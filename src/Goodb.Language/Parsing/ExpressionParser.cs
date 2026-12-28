@@ -59,6 +59,9 @@ internal sealed class ExpressionParser(
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
 
+    /// <summary>When set, a subquery in parentheses reports this descriptor and message instead of <c>ORM140</c>.</summary>
+    public (DiagnosticDescriptor Descriptor, string Message)? SubqueryRefusal { get; init; }
+
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
@@ -878,9 +881,6 @@ internal sealed class ExpressionParser(
         && Next is { Kind: TokenKind.Identifier, Text: not ("in" or "not") }
         && Position + 2 < tokens.Count
         && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" };
-
-    /// <summary>When set, a subquery in parentheses reports this descriptor and message instead of <c>ORM140</c>.</summary>
-    public (DiagnosticDescriptor Descriptor, string Message)? SubqueryRefusal { get; init; }
 
     private Expression? ParseQueryInParentheses(Token open)
     {

@@ -404,6 +404,7 @@ internal sealed partial class UnitParser
     {
         var elseLocation = LocationOf(Current);
         _pos++; // 'else'
+
         CursorHere?.Expects(
             new ExpectedWords(matched is null ? ["discard"] : ["update", "discard", "keep"])
         );
@@ -496,6 +497,7 @@ internal sealed partial class UnitParser
             {
                 hasBlock = true;
                 var start = _pos;
+
                 isWhole = ParseAssignmentBlock(
                     alias,
                     assignments,

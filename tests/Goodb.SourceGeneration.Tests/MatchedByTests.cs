@@ -344,6 +344,7 @@ public sealed class MatchedByTests
     {
         var unit =
             $"mutation m({Parameters}) {{ insert Item i matched by {matchedBy} {Block} {tail} }}";
+
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -355,6 +356,7 @@ public sealed class MatchedByTests
     {
         var unit =
             $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update }}";
+
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -501,9 +503,11 @@ public sealed class MatchedByTests
         await Assert
             .That(Diagnostics(bound).Select(x => x.Split(' ')[0]))
             .IsEquivalentTo(["ORM092"]);
+
         await Assert
             .That(Diagnostics(loneOptional).Select(x => x.Split(' ')[0]))
             .IsEquivalentTo(["ORM093"]);
+
         await Assert.That(Diagnostics(withKeep)).IsEmpty();
     }
 
@@ -519,6 +523,7 @@ public sealed class MatchedByTests
         await Assert
             .That(Diagnostics(noReturning).Select(x => x.Split(' ')[0]))
             .IsEquivalentTo(["ORM581"]);
+
         await Assert
             .That(Diagnostics(partialInList).Select(x => x.Split(' ')[0]))
             .IsEquivalentTo(["ORM582"]);
@@ -706,6 +711,7 @@ public sealed class MatchedByTests
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
+
         await Assert
             .That(diagnostics[0])
             .StartsWith(

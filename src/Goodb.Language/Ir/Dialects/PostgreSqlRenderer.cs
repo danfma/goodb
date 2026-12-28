@@ -96,6 +96,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         {
             var written = ColumnPosition(insert.Columns, x.Column);
             var sqlType = ColumnCast.Of(x.Stored)?.Sql ?? TypeName(x.Stored.Value.Name);
+
             var expr =
                 written < 0 ? $"CAST(NULL AS {sqlType})" : $"CAST({values[written]} AS {sqlType})";
 
@@ -287,10 +288,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         if (insert.OnConflict is { Update.Condition: not null } && joinKey.Count > 0)
         {
             var firstKeyPos = ColumnPosition(insert.Columns, joinKey[0].Column);
+
             var keyRefs = Enumerable
                 .Range(0, joinKey.Count)
                 .Select(i => $"__items.__k{i}")
                 .ToList();
+
             var notNulls = keyRefs.Select(k => $"{k} IS NOT NULL");
             var firstVal = selectedList[firstKeyPos];
 

@@ -246,6 +246,7 @@ public sealed class MatchedByConformanceTests
             new ReadingInput(1, 10, "s1"),
             new ReadingInput(2, 20, "s2"),
         ]);
+
         await session.SeedReadingNull(3, "s3");
 
         // In one list: id=1 older (refused), id=2 newer (updated), id=3 stored NULL (refused), id=4 brand new (inserted).
@@ -457,11 +458,14 @@ public sealed class MatchedByConformanceTests
         await Assert.That(relay.Trips).IsEqualTo(1);
 
         relay.CountTrips();
+
         var list = await session.RecordReadingsKeepOrdered([
             new ReadingInput(1, 5, "stale"),
             new ReadingInput(2, 20, "fresh"),
         ]);
+
         await Assert.That(relay.Trips).IsEqualTo(1);
+
         await Assert
             .That(list.Select(x => (x.Id, x.Val)))
             .IsEquivalentTo([(1, "r1"), (2, "fresh")]);
@@ -754,19 +758,23 @@ public sealed class MatchedByConformanceTests
         {
             await using var conn = new NpgsqlConnection(harness.ConnectionString);
             await conn.OpenAsync();
+
             await using var cmd = new NpgsqlCommand(
                 "SELECT count(*) FROM matched_by.update_audit",
                 conn
             );
+
             return Convert.ToInt32(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
         }
 
         await using var sqlite = new SqliteConnection(harness.ConnectionString);
         await sqlite.OpenAsync();
+
         await using var sqliteCmd = new SqliteCommand(
             "SELECT count(*) FROM matched_by_update_audit",
             sqlite
         );
+
         return Convert.ToInt32(await sqliteCmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 }

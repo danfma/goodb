@@ -3032,6 +3032,7 @@ internal sealed class OnConflictRewriter
         }
 
         var candidateText = candidate.ToString();
+
         var plainLength =
             "else update ".Length + (_code[updateClose].End - _code[updateOpen].Start);
 
@@ -3175,34 +3176,7 @@ internal sealed class OnConflictRewriter
                 return null;
             }
 
-            string op;
-            int valueStart;
-
-            if (_code.Is(opIndex, "="))
-            {
-                op = "=";
-                valueStart = opIndex + 1;
-            }
-            else if (
-                opIndex + 1 < closeBrace
-                && (_code.Is(opIndex, "+") || _code.Is(opIndex, "-"))
-                && _code.Is(opIndex + 1, "=")
-            )
-            {
-                op = _code[opIndex].Value + "=";
-                valueStart = opIndex + 2;
-            }
-            else if (
-                opIndex + 2 < closeBrace
-                && _code.Is(opIndex, "?")
-                && _code.Is(opIndex + 1, "?")
-                && _code.Is(opIndex + 2, "=")
-            )
-            {
-                op = "??=";
-                valueStart = opIndex + 3;
-            }
-            else
+            if (ReadAssignmentOperator(opIndex, closeBrace) is not var (op, valueStart))
             {
                 return null;
             }
@@ -3561,6 +3535,35 @@ internal sealed class OnConflictRewriter
         }
 
         return k >= 0 && _code.Is(k, "insert") ? openBrace : -1;
+    }
+
+    private (string Operator, int ValueStart)? ReadAssignmentOperator(int opIndex, int closeBrace)
+    {
+        if (_code.Is(opIndex, "="))
+        {
+            return ("=", opIndex + 1);
+        }
+
+        if (
+            opIndex + 1 < closeBrace
+            && (_code.Is(opIndex, "+") || _code.Is(opIndex, "-"))
+            && _code.Is(opIndex + 1, "=")
+        )
+        {
+            return (_code[opIndex].Value + "=", opIndex + 2);
+        }
+
+        if (
+            opIndex + 2 < closeBrace
+            && _code.Is(opIndex, "?")
+            && _code.Is(opIndex + 1, "?")
+            && _code.Is(opIndex + 2, "=")
+        )
+        {
+            return ("??=", opIndex + 3);
+        }
+
+        return null;
     }
 }
 

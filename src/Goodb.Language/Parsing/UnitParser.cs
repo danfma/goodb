@@ -2151,34 +2151,17 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var isRead = false;
+        var (isRead, resolvedKind) = ParseCommandBody(
+            kind,
+            name,
+            alias,
+            assignments,
+            filters,
+            out isWhole,
+            out conflict
+        );
 
-        if (kind == CommandKind.Insert)
-        {
-            isRead = ParseInsertBody(name, alias, assignments, out isWhole, out conflict);
-        }
-        else if (kind == CommandKind.Update)
-        {
-            ExpectAtCursor("matched");
-
-            if (IsKeyword("matched"))
-            {
-                isRead = ParseUpdateMatchedBy(name, alias, assignments, out isWhole, out conflict);
-
-                if (isRead)
-                {
-                    kind = CommandKind.Insert;
-                }
-            }
-            else
-            {
-                isRead = ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
-            }
-        }
-        else
-        {
-            isRead = ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
-        }
+        kind = resolvedKind;
 
         // 'returning' reads the rows that are written, not the items.
         var listRow = _listRow;
@@ -2353,6 +2336,47 @@ internal sealed partial class UnitParser
         _pos++;
 
         return true;
+    }
+
+    private (bool IsRead, CommandKind Kind) ParseCommandBody(
+        CommandKind kind,
+        string name,
+        string alias,
+        List<Assignment> assignments,
+        List<WhereClause> filters,
+        out bool isWhole,
+        out ConflictClause? conflict
+    )
+    {
+        conflict = null;
+
+        if (kind == CommandKind.Insert)
+        {
+            return (
+                ParseInsertBody(name, alias, assignments, out isWhole, out conflict),
+                CommandKind.Insert
+            );
+        }
+
+        if (kind == CommandKind.Update)
+        {
+            ExpectAtCursor("matched");
+
+            if (IsKeyword("matched"))
+            {
+                var read = ParseUpdateMatchedBy(
+                    name,
+                    alias,
+                    assignments,
+                    out isWhole,
+                    out conflict
+                );
+
+                return (read, read ? CommandKind.Insert : CommandKind.Update);
+            }
+        }
+
+        return (ParseFilteredBody(kind, alias, assignments, filters, out isWhole), kind);
     }
 
     // insert's optional 'matched by', its block, then the 'else' (or legacy 'on conflict') clause it may have.
