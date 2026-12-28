@@ -2137,9 +2137,15 @@ internal sealed partial class UnitParser
             CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
         }
 
+        if (kind == CommandKind.Delete && IsKeyword("matched"))
+        {
+            ReportMatchedByOrElse(name, "'matched by' stands only on an 'insert' or an 'update'");
+            return null;
+        }
+
         var isRead =
             kind == CommandKind.Insert
-                ? ParseInsertBody(alias, assignments, out isWhole, out conflict)
+                ? ParseInsertBody(name, alias, assignments, out isWhole, out conflict)
                 : ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
 
         // 'returning' reads the rows that are written, not the items.
@@ -2157,12 +2163,18 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (conflict is null && IsKeyword("else"))
+        {
+            ReportMatchedByOrElse(name, "'else' follows an 'insert' or an 'update … matched by'");
+            return null;
+        }
+
         if (IsAtCursor)
         {
             _cursor?.Expects(
                 new ExpectedWords(
                     kind == CommandKind.Insert && conflict is null
-                        ? ["on conflict", "returning"]
+                        ? ["else", "on conflict", "returning"]
                         : ["returning"]
                 )
             );
@@ -2202,6 +2214,12 @@ internal sealed partial class UnitParser
             if (IsOnConflict())
             {
                 Unsupported("'on conflict' comes before 'returning'");
+                return null;
+            }
+
+            if (IsKeyword("else"))
+            {
+                ReportMatchedByOrElse(name, "'else' comes before 'returning'");
                 return null;
             }
         }
@@ -2305,8 +2323,10 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    // insert's block, then the 'on conflict' clause it may have. False after reporting why it cannot be read.
+    // insert's optional 'matched by', its block, then the 'else' (or legacy 'on conflict') clause it may have.
+    // False after reporting why it cannot be read.
     private bool ParseInsertBody(
+        string mutation,
         string alias,
         List<Assignment> assignments,
         out bool isWhole,
@@ -2315,6 +2335,16 @@ internal sealed partial class UnitParser
     {
         conflict = null;
         isWhole = true;
+
+        var matched = default(MatchedByHeader);
+
+        if (IsKeyword("matched"))
+        {
+            if (!ParseMatchedBy(alias, out matched))
+            {
+                return false;
+            }
+        }
 
         // Before the block, '{' opens the block itself.
         if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
@@ -2326,6 +2356,24 @@ internal sealed partial class UnitParser
 
         if (RefuseManyRows())
         {
+            return false;
+        }
+
+        if (IsKeyword("else"))
+        {
+            conflict = ParseInsertElse(alias, matched);
+
+            return conflict is not null;
+        }
+
+        if (matched is not null)
+        {
+            ReportMatchedByOrElse(
+                matched.Location,
+                mutation,
+                "'matched by' requires an 'else' clause ('else keep', 'else discard', or 'else update')"
+            );
+
             return false;
         }
 

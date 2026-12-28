@@ -267,3 +267,5 @@ ORM581  | GoodbQL | Error    | 'on conflict … keep' without 'returning'
 ORM582  | GoodbQL | Error    | Conflict target cannot match every item of a list
 ORM583  | GoodbQL | Error    | Invalid 'force:' of a policy
 ORM585  | GoodbQL | Warning  | Mutation that may stay half written
+ORM590  | GoodbQL | Error    | Invalid 'matched by' or 'else' clause
+ORM592  | GoodbQL | Error    | Primary key assigned in 'else update'

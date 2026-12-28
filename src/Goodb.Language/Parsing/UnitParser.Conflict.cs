@@ -12,7 +12,124 @@ internal sealed partial class UnitParser
     private const string ManyRows =
         "an insert writes one row; many rows are written from a list of records, as 'insert Entity x from item in list { … }'";
 
+    private sealed record MatchedByHeader(
+        IReadOnlyList<string> Key,
+        Expression? Condition,
+        LocationInfo Location
+    );
+
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
+
+    // 'matched by member, … [where condition]' before the block of an insert (083).
+    private bool ParseMatchedBy(string alias, out MatchedByHeader? matched)
+    {
+        matched = null;
+        var location = LocationOf(Current);
+        _pos++; // 'matched'
+        ExpectAtCursor("by");
+
+        if (!ExpectKeyword("by"))
+        {
+            return false;
+        }
+
+        var key = new List<string>();
+        var written = WrittenSoFar();
+
+        do
+        {
+            if (ExpectsRowMember(alias, RowMemberUse.ConflictKey, written, []))
+            {
+                break;
+            }
+
+            if (ParseConflictMember(alias) is not { } member)
+            {
+                return false;
+            }
+
+            written?.Add(member);
+            key.Add(member);
+        } while (ConsumeToken(TokenKind.Comma));
+
+        var condition = default(Expression);
+
+        if (ConsumeKeyword("where"))
+        {
+            var start = _pos;
+            condition = ParseExpression();
+
+            if (condition is null)
+            {
+                return false;
+            }
+
+            SayMembers(alias, start, _pos);
+        }
+
+        matched = new MatchedByHeader(key, condition, location);
+
+        return true;
+    }
+
+    // 'else keep | else discard | else update { … }' after the block of an insert (083).
+    private ConflictClause? ParseInsertElse(string alias, MatchedByHeader? matched)
+    {
+        var elseLocation = LocationOf(Current);
+        _pos++; // 'else'
+        CursorHere?.Expects(new ExpectedWords(["update", "discard", "keep"]));
+
+        var action =
+            ConsumeKeyword("discard") ? ConflictAction.Ignore
+            : ConsumeKeyword("keep") ? ConflictAction.Keep
+            : ConflictAction.Update;
+
+        var key = matched?.Key ?? [];
+        var assignments = new List<Assignment>();
+        var isWhole = true;
+
+        if (action == ConflictAction.Update)
+        {
+            if (!ConsumeKeyword("update"))
+            {
+                Error($"expected 'update', 'discard', or 'keep' but found '{Describe(Current)}'");
+                return null;
+            }
+
+            var start = _pos;
+            isWhole = ParseAssignmentBlock(alias, assignments, RowMemberUse.ConflictUpdate, key);
+
+            if (RefusePreviousRow(alias, start, _pos))
+            {
+                return null;
+            }
+        }
+
+        return new ConflictClause(
+            new EquatableArray<string>([.. key]),
+            action,
+            new EquatableArray<Assignment>([.. assignments]),
+            matched?.Location ?? elseLocation
+        )
+        {
+            Alias = alias,
+            IsForAnyKey = matched is null,
+            Condition = matched?.Condition,
+            LeavesAssignmentsOut = !isWhole,
+        };
+    }
+
+    private void ReportMatchedByOrElse(string mutation, string message) =>
+        ReportMatchedByOrElse(LocationOf(Current), mutation, message);
+
+    private void ReportMatchedByOrElse(LocationInfo location, string mutation, string message) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidMatchedByOrElse,
+                location,
+                new EquatableArray<string>([mutation, message])
+            )
+        );
 
     // conflict := 'on' 'conflict' (target ('where' condition)?)? ('update' block | 'ignore' | 'keep')
     // target := '(' member (',' member)* ')'
@@ -74,6 +191,7 @@ internal sealed partial class UnitParser
                 IsForAnyKey = isForAnyKey,
                 Condition = condition,
                 LeavesAssignmentsOut = !isWhole,
+                IsLegacy = true,
             };
     }
 

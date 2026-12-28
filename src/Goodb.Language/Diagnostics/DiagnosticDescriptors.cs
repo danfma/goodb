@@ -2818,6 +2818,26 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM590 — <c>matched by</c> or <c>else</c> where the other is missing, or a form that is not there (083).</summary>
+    public static readonly DiagnosticDescriptor InvalidMatchedByOrElse = new(
+        id: "ORM590",
+        title: "Invalid 'matched by' or 'else' clause",
+        messageFormat: "Mutation '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM592 — the primary key assigned in <c>else update</c> (083).</summary>
+    public static readonly DiagnosticDescriptor PrimaryKeyAssignedInElseUpdate = new(
+        id: "ORM592",
+        title: "Primary key assigned in 'else update'",
+        messageFormat: "Mutation '{0}' assigns '{1}', a member of the primary key, in 'else update'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

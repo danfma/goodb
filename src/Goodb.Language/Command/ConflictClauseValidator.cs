@@ -27,11 +27,17 @@ internal sealed class ConflictClauseValidator(
         conflict is { IsForAnyKey: true, IsIgnore: false }
             ?
             [
-                Report(
-                    DiagnosticDescriptors.ConflictUpdateWithoutTarget,
-                    command.Name,
-                    conflict.IsKeep ? "keep" : "update"
-                ),
+                conflict.IsLegacy
+                    ? Report(
+                        DiagnosticDescriptors.ConflictUpdateWithoutTarget,
+                        command.Name,
+                        conflict.IsKeep ? "keep" : "update"
+                    )
+                    : Report(
+                        DiagnosticDescriptors.InvalidMatchedByOrElse,
+                        command.Name,
+                        $"'else {(conflict.IsKeep ? "keep" : "update")}' needs 'matched by' to name the key; only 'else discard' goes without it"
+                    ),
             ]
             : OfReadableClause();
 
@@ -181,14 +187,30 @@ internal sealed class ConflictClauseValidator(
         }
 
         var assigned = conflict.Assignments.Select(x => x.Column).ToList();
+        var primaryKey = PrimaryKeyColumns();
 
         // A target that names no member has no columns, and is refused as no key.
-        if (ColumnsOf(conflict.Key) is { } target)
+        var target = ColumnsOf(conflict.Key);
+
+        foreach (var group in conflict.Assignments.GroupBy(x => x.Column))
         {
-            foreach (var member in assigned.Distinct().Where(x => Writes(x, target)))
+            var member = group.Key;
+            var first = group.First();
+
+            if (target is not null && Writes(member, target))
             {
-                yield return Report(
+                yield return ReportAt(
                     DiagnosticDescriptors.ConflictKeyAssigned,
+                    first.ColumnLocation ?? first.Location,
+                    command.Name,
+                    member
+                );
+            }
+            else if (!conflict.IsLegacy && primaryKey.Count > 0 && Writes(member, primaryKey))
+            {
+                yield return ReportAt(
+                    DiagnosticDescriptors.PrimaryKeyAssignedInElseUpdate,
+                    first.ColumnLocation ?? first.Location,
                     command.Name,
                     member
                 );
@@ -204,6 +226,12 @@ internal sealed class ConflictClauseValidator(
             );
         }
     }
+
+    private HashSet<string> PrimaryKeyColumns() =>
+        new(
+            entities.KeyOf(root, convention).Columns.Select(x => x.Column),
+            System.StringComparer.Ordinal
+        );
 
     // A partial index or an optional member in the target may not conflict, so a join by the target cannot match it (080).
     private IEnumerable<DiagnosticInfo> UnreliableTargetInList()
@@ -270,5 +298,11 @@ internal sealed class ConflictClauseValidator(
         Report(DiagnosticDescriptors.UnsupportedUpsert, $"Mutation '{command.Name}': {reason}");
 
     private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
-        new(descriptor, conflict.Location, new EquatableArray<string>(args));
+        ReportAt(descriptor, conflict.Location, args);
+
+    private static DiagnosticInfo ReportAt(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) => new(descriptor, location, new EquatableArray<string>(args));
 }

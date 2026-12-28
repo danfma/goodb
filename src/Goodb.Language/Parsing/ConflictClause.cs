@@ -48,4 +48,7 @@ internal sealed record ConflictClause(
 
     /// <summary>Whether the parser left out an assignment of the <c>update</c> block (036).</summary>
     public bool LeavesAssignmentsOut { get; init; }
+
+    /// <summary>Whether this clause was written in the legacy <c>on conflict</c> syntax (temporary until step 2 removes it).</summary>
+    public bool IsLegacy { get; init; }
 }
