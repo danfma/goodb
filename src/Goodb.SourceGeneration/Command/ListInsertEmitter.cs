@@ -19,9 +19,6 @@ internal static class ListInsertEmitter
 
     private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
 
-    private const string UnmatchedRowMessage =
-        "Goodb: a row returned by an ordered insert did not match any item of the list.";
-
     /// <summary>The method of a mutation that is this one statement, which is not sent for an empty list.</summary>
     public static string Emit(
         PlannedMutation mutation,
@@ -327,7 +324,7 @@ internal static class ListInsertEmitter
     }
 
     // 080: SQLite inserts one item at a time inside a transaction or savepoint so the order holds by construction;
-    // PostgreSQL runs one statement with WITH ORDINALITY and checks that every written row matched its item.
+    // PostgreSQL runs one statement with WITH ORDINALITY and aborts on the server if any written row matches no item.
     private static void WriteOrdered(
         SourceWriter w,
         RowsFromList rows,
@@ -342,14 +339,70 @@ internal static class ListInsertEmitter
         bool readsValues
     )
     {
-        var list = MethodScope.Identifier(rows.Parameter);
         var insert = (InsertStatement)step.Statement;
-        var ordered = insert.OrderByItem!;
+
+        w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
+
+        WriteOrderedSqlite(
+            w,
+            rows,
+            step,
+            insert,
+            result,
+            materializer,
+            suffix,
+            local,
+            ownsTransaction,
+            cancellationToken,
+            policed,
+            readsValues
+        );
+
+        w.Close();
+        w.Open($"else if ({UnitWriter.SessionName}.Dialect == {DialectId}.PostgreSql)");
+
+        WriteOrderedPostgreSql(
+            w,
+            rows,
+            step,
+            result,
+            materializer,
+            suffix,
+            local,
+            cancellationToken,
+            policed,
+            readsValues
+        );
+
+        w.Close();
+        w.Open("else");
+
+        w.Line(
+            $"throw new global::System.NotSupportedException($\"Goodb: dialect '{{{UnitWriter.SessionName}.Dialect}}' does not support ordered list inserts.\");"
+        );
+
+        w.Close();
+    }
+
+    private static void WriteOrderedSqlite(
+        SourceWriter w,
+        RowsFromList rows,
+        PlannedCommand step,
+        InsertStatement insert,
+        StepResult result,
+        string materializer,
+        string suffix,
+        string? local,
+        bool ownsTransaction,
+        string cancellationToken,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues
+    )
+    {
+        var list = MethodScope.Identifier(rows.Parameter);
         var statement = MethodScope.Statement + suffix;
         var query = MethodScope.Query + suffix;
         var collected = local is null ? MethodScope.Result : MethodScope.Rows + suffix;
-
-        w.Open($"if ({UnitWriter.SessionName}.Dialect == {DialectId}.Sqlite)");
 
         if (ownsTransaction)
         {
@@ -428,9 +481,25 @@ internal static class ListInsertEmitter
         }
 
         w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");
-        w.Close();
-        w.Open("else");
+    }
 
+    private static void WriteOrderedPostgreSql(
+        SourceWriter w,
+        RowsFromList rows,
+        PlannedCommand step,
+        StepResult result,
+        string materializer,
+        string suffix,
+        string? local,
+        string cancellationToken,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues
+    )
+    {
+        var list = MethodScope.Identifier(rows.Parameter);
+        var statement = MethodScope.Statement + suffix;
+        var query = MethodScope.Query + suffix;
+        var collected = local is null ? MethodScope.Result : MethodScope.Rows + suffix;
         var postgresSql = PostgreSqlRenderer.Instance.Render(step.Statement);
 
         PreparedStatementWriter.WriteRendered(
@@ -450,41 +519,12 @@ internal static class ListInsertEmitter
             $"var {collected} = new global::System.Collections.Generic.List<{result.Clr}>({list}.Count);"
         );
 
-        if (ordered.GeneratedKey is null)
-        {
-            var rowType = $"({result.Clr} Row, bool Matched)";
-            var body = MaterializerBody(materializer);
-
-            w.Line(
-                $"var {query} = new {Abs}.Querying.CompiledQuery<{rowType}>({statement}, static reader => ({body}, !reader.IsNull({step.ResultColumns})));"
-            );
-
-            w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
-            w.Open($"if (!{MethodScope.Row}.Matched)");
-            w.Line($"{UnitWriter.SessionName}.ForbidCommit();");
-
-            w.Line(
-                $"throw new global::System.InvalidOperationException(\"{UnmatchedRowMessage}\");"
-            );
-
-            w.Close();
-            w.Line($"{collected}.Add({MethodScope.Row}.Row);");
-            w.Close();
-        }
-        else
-        {
-            w.Line(Query(query, statement, result.Clr, materializer));
-            w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
-            w.Line($"{collected}.Add({MethodScope.Row});");
-            w.Close();
-        }
-
-        w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");
+        w.Line(Query(query, statement, result.Clr, materializer));
+        w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
+        w.Line($"{collected}.Add({MethodScope.Row});");
         w.Close();
+        w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");
     }
-
-    private static string MaterializerBody(string materializer) =>
-        materializer.Substring(materializer.IndexOf("=> ", StringComparison.Ordinal) + 3);
 
     private static void WriteStatement(
         SourceWriter w,

@@ -189,7 +189,7 @@ public sealed class OrderedInsertTests
         await Assert.That(generated).DoesNotContain("nextval");
         await Assert.That(generated).Contains("WITH __input AS MATERIALIZED");
         await Assert.That(generated).Contains("LEFT JOIN (SELECT __k0");
-        await Assert.That(generated).Contains("__session.ForbidCommit()");
+        await Assert.That(generated).Contains("goodb-ordered-row-unmatched");
     }
 
     [Test]

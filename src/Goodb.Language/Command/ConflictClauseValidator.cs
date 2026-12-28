@@ -17,7 +17,8 @@ internal sealed class ConflictClauseValidator(
     CatalogEntity root,
     EntityCatalog entities,
     NamingConvention convention,
-    bool isBound = false
+    bool isBound = false,
+    bool isPreceding = false
 )
 {
     private readonly EntityModel _entity = root.Model;
@@ -131,7 +132,7 @@ internal sealed class ConflictClauseValidator(
     // 'keep' returns the row that exists without changing it (080).
     private IEnumerable<DiagnosticInfo> Kept()
     {
-        if (!isBound && command.Returning is null)
+        if (!isBound && (isPreceding || command.Returning is null))
         {
             yield return Report(DiagnosticDescriptors.ConflictKeepWithoutReturning, command.Name);
         }
@@ -146,21 +147,12 @@ internal sealed class ConflictClauseValidator(
 
         if (!command.LeavesAssignmentsOut)
         {
-            var omissions = InsertOmissions.Of(command, _entity, entities.PositionsOf(root));
+            // FilledMemberValidator already reports '@generated' and single-PK '@default(f())' targets.
+            var singleKey = EntityColumns.SingleKey(_entity)?.Name;
 
-            var generated = omissions
-                .ByDatabase.Select(x => x.Name)
-                .FirstOrDefault(conflict.Key.Contains);
-
-            if (generated is not null)
-            {
-                yield return Unsupported(
-                    $"'on conflict … keep' cannot target '@generated' member '{generated}' unless it is assigned with 'overwrite'"
-                );
-            }
-
-            var computedDefault = omissions
-                .BySchema.Where(x => x.Default?.Call is not null)
+            var computedDefault = InsertOmissions
+                .Of(command, _entity, entities.PositionsOf(root))
+                .BySchema.Where(x => x.Default?.Call is not null && x.Name != singleKey)
                 .Select(x => x.Name)
                 .FirstOrDefault(conflict.Key.Contains);
 

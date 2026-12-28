@@ -47,6 +47,13 @@ entity CaseTag {
   label: String;
 }
 
+@unique(code, where: active)
+entity Tagged {
+  id: Int @primary;
+  code: String;
+  active: Bool;
+}
+
 record NewShift {
   id: Int;
   code: String;
@@ -77,6 +84,12 @@ record NewCaseTag {
   id: Int;
   code: String;
   label: String;
+}
+
+record NewTagged {
+  id: Int;
+  code: String;
+  active: Bool;
 }
 
 mutation add_venue(tenant_id: Int, id: Int, name: String) {
@@ -218,6 +231,20 @@ mutation add_tenant_notes_ordered(notes: List<NewTenantNote>) {
 mutation upsert_case_tags_ordered(tags: List<NewCaseTag>) {
   insert CaseTag t from row in tags { t.id = row.id t.code = row.code t.label = row.label }
   on conflict (t.code) update { t.label = row.label }
+  returning t
+  order by row
+}
+
+mutation ignore_tagged_by_code_ordered(tags: List<NewTagged>) {
+  insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
+  on conflict (t.code) ignore
+  returning t
+  order by row
+}
+
+mutation ignore_tagged_any_ordered(tags: List<NewTagged>) {
+  insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
+  on conflict ignore
   returning t
   order by row
 }

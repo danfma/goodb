@@ -303,6 +303,35 @@ public sealed class OrderedInsertConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task On_conflict_ignore_over_partial_unique_index_keeps_relative_order(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.IgnoreTaggedByCodeOrdered([new NewTagged(1, "x", true)]);
+
+        var byCode = await session.IgnoreTaggedByCodeOrdered([
+            new NewTagged(200, "x", true),
+            new NewTagged(201, "y", true),
+            new NewTagged(200, "x", false),
+        ]);
+
+        await Assert.That(byCode.Select(x => x.Id).SequenceEqual([201, 200])).IsTrue();
+
+        var any = await session.IgnoreTaggedAnyOrdered([
+            new NewTagged(300, "x", true),
+            new NewTagged(301, "z", true),
+            new NewTagged(300, "x", false),
+        ]);
+
+        await Assert.That(any.Select(x => x.Id).SequenceEqual([301, 300])).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Generated_key_with_ignore_keeps_relative_order(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
@@ -540,15 +569,28 @@ public sealed class OrderedInsertConformanceTests
         );
 
         await using var session = await harness.Factory.OpenSessionAsync();
-        await using var tx = await session.BeginTransactionAsync();
 
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await Assert
+                .That(async () =>
+                    await session.AddShiftsOrdered(1, Hall, [new NewShift(1, "t1", "one")])
+                )
+                .Throws<InvalidOperationException>();
+
+            await Assert
+                .That(async () => await tx.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        // Outside an explicit transaction, the server-side failure aborts the statement so nothing stays written.
         await Assert
             .That(async () =>
-                await session.AddShiftsOrdered(1, Hall, [new NewShift(1, "t1", "one")])
+                await session.AddShiftsOrdered(1, Hall, [new NewShift(2, "t2", "two")])
             )
             .Throws<InvalidOperationException>();
 
-        await Assert.That(async () => await tx.CommitAsync()).Throws<InvalidOperationException>();
+        await Assert.That(await session.AllShifts().ToListAsync()).IsEmpty();
     }
 
     private static async Task<ProviderHarness> WithVenue(string provider)

@@ -207,7 +207,8 @@ internal static class MutationJudge
                     entities,
                     convention,
                     diagnostics,
-                    isBound: preceding.Binding is not null
+                    isBound: preceding.Binding is not null,
+                    isPreceding: true
                 )
             )
             {
@@ -226,11 +227,21 @@ internal static class MutationJudge
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
-        bool isBound = false
+        bool isBound = false,
+        bool isPreceding = false
     )
     {
         var ok = ValidateValues(command, root, entities, diagnostics);
-        ok &= ValidateConflict(command, root, entities, convention, diagnostics, isBound);
+
+        ok &= ValidateConflict(
+            command,
+            root,
+            entities,
+            convention,
+            diagnostics,
+            isBound,
+            isPreceding
+        );
 
         var overruled = new FilledMemberValidator(command, root, entities, convention).Problems();
         diagnostics.AddRange(overruled);
@@ -258,7 +269,8 @@ internal static class MutationJudge
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
-        bool isBound
+        bool isBound,
+        bool isPreceding
     )
     {
         if (command.Conflict is not { } conflict)
@@ -272,8 +284,10 @@ internal static class MutationJudge
             root,
             entities,
             convention,
-            isBound
+            isBound,
+            isPreceding
         );
+
         var problems = clause.Problems();
         diagnostics.AddRange(problems);
 

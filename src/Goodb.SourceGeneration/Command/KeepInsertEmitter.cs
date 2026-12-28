@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema.Policies;
@@ -18,9 +19,6 @@ internal static class KeepInsertEmitter
 
     private const string MissingRowMessage =
         "Goodb: 'on conflict … keep' neither inserted nor found the row.";
-
-    private const string MissingListRowMessage =
-        "Goodb: 'on conflict … keep' neither inserted nor found every row.";
 
     /// <summary>Emits a standalone plain insert with <c>on conflict (…) keep</c>.</summary>
     public static string EmitPlain(
@@ -145,7 +143,7 @@ internal static class KeepInsertEmitter
             ownsTransaction,
             cancellationToken,
             $"{collected}.Count < {list}.Count",
-            MissingListRowMessage
+            InsertRowFailureMarker.KeptRowMissingMessage
         );
 
         w.Line(local is null ? $"return {collected};" : $"{local} = {collected};");

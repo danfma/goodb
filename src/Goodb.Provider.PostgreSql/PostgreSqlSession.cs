@@ -284,9 +284,9 @@ internal sealed class PostgreSqlSession(
         {
             throw mismatch;
         }
-        catch (PostgresException x) when (KeptRowMissing.Of(x) is { } missing)
+        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
         {
-            throw missing;
+            throw failure;
         }
         finally
         {
@@ -548,6 +548,10 @@ internal sealed class PostgreSqlSession(
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
+        {
+            throw failure;
         }
     }
 

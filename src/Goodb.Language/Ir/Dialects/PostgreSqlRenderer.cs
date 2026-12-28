@@ -44,7 +44,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 var expr = RenderRead("__t." + Quote(x.Column), x) ?? ("__t." + Quote(x.Column));
 
                 return i == 0
-                    ? $"CASE WHEN {checkCol} IS NULL THEN {RenderMismatch(KeptRowMissingMarker.Value, expr)} ELSE {expr} END"
+                    ? $"CASE WHEN {checkCol} IS NULL THEN {RenderMismatch(InsertRowFailureMarker.KeptRowMissingValue, expr)} ELSE {expr} END"
                     : expr;
             }
         );
@@ -208,8 +208,11 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         var outerCols = Enumerable
             .Range(0, returning.Count)
-            .Select(i => $"__written.__r{i}")
-            .Append(ItemOrder);
+            .Select(i =>
+                i == 0
+                    ? $"CASE WHEN {ItemOrder} IS NULL THEN {RenderMismatch(InsertRowFailureMarker.OrderedRowUnmatchedValue, "__written.__r0")} ELSE __written.__r0 END"
+                    : $"__written.__r{i}"
+            );
 
         var keyAliases = Enumerable.Range(0, joinKey.Count).Select(i => $"__k{i}").ToList();
         var keyList = string.Join(", ", keyAliases);

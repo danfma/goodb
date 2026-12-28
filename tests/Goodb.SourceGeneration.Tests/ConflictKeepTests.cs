@@ -62,6 +62,12 @@ public sealed class ConflictKeepTests
           label: String;
         }
 
+        entity VolatileCodeTag {
+          id: Int @primary;
+          code: Uuid @unique @default(next_uuid());
+          label: String;
+        }
+
         entity LiteralTag {
           id: Int @primary;
           code: String @unique @default("default-code");
@@ -73,6 +79,7 @@ public sealed class ConflictKeepTests
         record NewStep { label: String; }
         record NewCaseTag { id: Int; code: String; label: String; }
         record NewVolatileTag { label: String; }
+        record NewVolatileCodeTag { id: Int; label: String; }
         record NewLiteralTag { id: Int; label: String; }
         """;
 
@@ -210,10 +217,22 @@ public sealed class ConflictKeepTests
             }
             """;
 
+        const string UnboundPrecedingListWithReturning = """
+            mutation two_list(tags: List<NewTag>, label: String) {
+              insert Tag t from row in tags { t.id = row.id t.name = row.name }
+              on conflict (t.name) keep
+              returning t
+              insert Step s { s.label = label }
+            }
+            """;
+
         await Assert.That(Filled.Diagnostics(Schema, Plain).Select(CodeOf)).Contains("ORM581");
         await Assert.That(Filled.Diagnostics(Schema, List).Select(CodeOf)).Contains("ORM581");
         await Assert
             .That(Filled.Diagnostics(Schema, UnboundPreceding).Select(CodeOf))
+            .Contains("ORM581");
+        await Assert
+            .That(Filled.Diagnostics(Schema, UnboundPrecedingListWithReturning).Select(CodeOf))
             .Contains("ORM581");
     }
 
@@ -276,6 +295,22 @@ public sealed class ConflictKeepTests
             }
             """;
 
+        const string VolatileSecondaryList = """
+            mutation keep_volatile_codes(items: List<NewVolatileCodeTag>) {
+              insert VolatileCodeTag v from row in items { v.id = row.id v.label = row.label }
+              on conflict (v.code) keep
+              returning v
+            }
+            """;
+
+        const string GeneratedTarget = """
+            mutation keep_step_by_id(label: String) {
+              insert Step s { s.label = label }
+              on conflict (s.id) keep
+              returning s
+            }
+            """;
+
         const string LiteralList = """
             mutation keep_literals(items: List<NewLiteralTag>) {
               insert LiteralTag t from row in items { t.id = row.id t.label = row.label }
@@ -284,11 +319,18 @@ public sealed class ConflictKeepTests
             }
             """;
 
+        // Single-PK '@default(f())' and '@generated' are reported once by FilledMemberValidator without duplicate ORM093.
         await Assert
-            .That(Filled.Diagnostics(Schema, VolatilePlain).Select(CodeOf))
-            .Contains("ORM093");
+            .That(Filled.Diagnostics(Schema, VolatilePlain).Select(CodeOf).ToList())
+            .IsEquivalentTo(["ORM526"]);
         await Assert
-            .That(Filled.Diagnostics(Schema, VolatileList).Select(CodeOf))
+            .That(Filled.Diagnostics(Schema, VolatileList).Select(CodeOf).ToList())
+            .IsEquivalentTo(["ORM526"]);
+        await Assert
+            .That(Filled.Diagnostics(Schema, GeneratedTarget).Select(CodeOf).ToList())
+            .IsEquivalentTo(["ORM160"]);
+        await Assert
+            .That(Filled.Diagnostics(Schema, VolatileSecondaryList).Select(CodeOf))
             .Contains("ORM093");
         await Assert.That(Filled.Diagnostics(Schema, LiteralList)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, LiteralList)).IsEmpty();

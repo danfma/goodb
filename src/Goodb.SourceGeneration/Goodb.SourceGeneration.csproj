@@ -22,8 +22,8 @@
       LinkBase="Language"
     />
     <Compile
-      Include="..\Shared\PostgreSql\KeptRowMissingMarker.cs"
-      Link="Shared\KeptRowMissingMarker.cs"
+      Include="..\Shared\PostgreSql\InsertRowFailureMarker.cs"
+      Link="Shared\InsertRowFailureMarker.cs"
     />
     <Compile
       Include="..\Shared\SharedParts\SharedPartMarker.cs"

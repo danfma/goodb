@@ -50,5 +50,5 @@ tests/Goodb.UserTypes.Persistence/absence.goql:who:value:variable:1
 # `order by row` in a mutation orders by the item alias (080); TextMate shares `order by` with queries, where a bare
 # name is a `let` value.
 tests/Goodb.Providers.ConformanceTests/schema/conflict_keep.goql:row:variable:parameter:5
-tests/Goodb.Providers.ConformanceTests/schema/ordered_insert.goql:row:variable:parameter:16
+tests/Goodb.Providers.ConformanceTests/schema/ordered_insert.goql:row:variable:parameter:18
 tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql:row:variable:parameter:1

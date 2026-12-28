@@ -541,7 +541,8 @@ internal static class CommandStatements
                 root,
                 entities,
                 convention,
-                translated
+                translated,
+                writtenColumns
             );
 
             foreach (var colName in extraColumns)
@@ -560,33 +561,60 @@ internal static class CommandStatements
         return new OrderedInsert(GeneratedKey: null, new EquatableArray<ColumnExpr>([.. keyCols]));
     }
 
-    // An earlier item ignored on another unique key must not lend its ordinality to a later item that shares the PK.
+    // An earlier item ignored on another unique key (or partial unique index condition) must not lend its ordinality
+    // to a later item that shares the PK.
     private static IEnumerable<string> IgnoreDisambiguationColumns(
         ConflictClause ignore,
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        TranslatedCommand translated
+        TranslatedCommand translated,
+        HashSet<string> writtenColumns
     )
     {
-        if (!ignore.IsForAnyKey)
-        {
-            return translated.ConflictKey;
-        }
-
         var columnsByMember = EntityColumns.ColumnsByMember(
             root.Model,
             x => entities.ColumnsOf(root, x, convention),
             convention
         );
 
+        var uniqueIndexes = root.Model.Indexes.Where(x => x.IsUnique).ToList();
+
+        if (!ignore.IsForAnyKey)
+        {
+            var keySet = new HashSet<string>(ignore.Key, StringComparer.Ordinal);
+
+            var matchingPartial = uniqueIndexes
+                .Where(x =>
+                    (x.Where is not null || x.Sql is not null)
+                    && x.Members.Count == keySet.Count
+                    && x.Members.All(m => keySet.Contains(m.Name))
+                )
+                .ToList();
+
+            if (matchingPartial.Any(x => x.Sql is not null))
+            {
+                return writtenColumns;
+            }
+
+            var conditionColumns = matchingPartial
+                .SelectMany(x => x.NamedMembers)
+                .SelectMany(member =>
+                    columnsByMember.TryGetValue(member, out var cols) ? cols : []
+                );
+
+            return translated.ConflictKey.Concat(conditionColumns);
+        }
+
+        if (uniqueIndexes.Any(x => x.Sql is not null))
+        {
+            return writtenColumns;
+        }
+
         return UniqueKeys
             .Of(root.Model)
             .SelectMany(x => x)
-            .Concat(
-                root.Model.Indexes.Where(x => x.IsUnique)
-                    .SelectMany(x => x.Members.Select(y => y.Name))
-            )
+            .Concat(uniqueIndexes.SelectMany(x => x.NamedMembers))
             .SelectMany(member => columnsByMember.TryGetValue(member, out var cols) ? cols : []);
     }
 

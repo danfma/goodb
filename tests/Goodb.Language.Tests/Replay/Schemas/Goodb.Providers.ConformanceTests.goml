@@ -1812,6 +1812,12 @@ create entity CaseTag {
   code: String @unique @postgres::column_type("public.citext");
   label: String;
 }
+create @unique(code, where: active)
+entity Tagged {
+  id: Int @primary;
+  code: String;
+  active: Bool;
+}
 
 create module conflict_keep;
 create session tenant: Int;
