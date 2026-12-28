@@ -458,6 +458,8 @@ alter entity Ticket {
 `adopt` takes what `add` takes: `@index`, `@postgres::index` and `@unique(…, where: …)`. `apply` looks for the index by its
 name before anything of that migration runs, and [compares it](#what-is-compared-of-an-index); it runs no SQL and records.
 One that is missing or is another is `ORM575`, which says what differs. For the replay it is `add`.
+The file is not the one that `create` hashed any more: run `goodb migration lock`, or `status --strict` fails for the stale
+hash (`ORM235`).
 
 The database is compared as the migrations before it left it, so the migration of an `adopt` leaves what the index is
 over as it was: one that makes, drops, renames or moves its table, renames, drops or makes again a column of its key, `include:` or condition, or
