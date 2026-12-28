@@ -83,7 +83,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         }
 
         var isInIndex = conflict.Condition is { } condition
-            ? IndexCondition(condition) + " IS TRUE"
+            ? "(" + IndexCondition(condition) + ") IS TRUE"
             : null;
 
         // The condition reads the columns by their names, so the rows are given those of the table before it is asked.
@@ -117,7 +117,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         );
     }
 
-    // A column that the insert leaves out has no value. Without it here, SQLite would read its name in quotes as a text.
+    // Each value gets the type and the collation of its column, by which the condition compares it. A column that the
+    // insert leaves out has no value: without it here, SQLite would read its name in quotes as a text.
     private string NamedAsTheTable(
         InsertStatement insert,
         ConflictResolution conflict,
@@ -125,12 +126,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         IReadOnlyList<string> values
     )
     {
-        var columns = values
-            .Zip(insert.Columns, (value, column) => value + " AS " + Quote(column))
-            .Concat(conflict.LeftOut.Select(x => "NULL AS " + Quote(x)));
+        var columns = conflict.Columns.Select(x =>
+        {
+            var written = Position(insert.Columns, x.Column);
+
+            return AsStored(written < 0 ? "NULL" : values[written], x.Stored)
+                + " AS "
+                + Quote(x.Column);
+        });
 
         return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {QualifyTable(insert.Table)}";
     }
+
+    private string AsStored(string value, StoredType type) =>
+        type.Value == GoodbType.Decimal
+            ? $"CAST({value} AS TEXT) COLLATE {DecimalCollation}"
+            : $"CAST({value} AS {TypeName(type.Value.Name)})";
 
     private static int Position(IReadOnlyList<string> columns, string column)
     {

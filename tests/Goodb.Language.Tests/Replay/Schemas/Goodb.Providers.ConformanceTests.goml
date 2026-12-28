@@ -1550,6 +1550,22 @@ create entity Sample {
   raw: JsonText?;
   text: String?;
 }
+create @unique(code, where: price < 10, name: "offer_cheap_key")
+@unique(tag, where: price > 10, name: "offer_dear_key")
+@unique(slot, where: is_open == true || price is null, name: "offer_open_key")
+@unique(shelf, where: !(is_open == true), name: "offer_shut_key")
+@unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key")
+entity Offer {
+  id: Int @primary;
+  code: String;
+  tag: String;
+  slot: String;
+  shelf: String;
+  rack: String;
+  note: String;
+  price: Decimal?;
+  is_open: Bool?;
+}
 create entity Fare { amount: Decimal @primary; label: String; }
 create @unique(code, where: active == true && retired_at is null)
 @unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key")

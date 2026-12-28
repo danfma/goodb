@@ -77,7 +77,7 @@ internal static class CommandStatements
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
                 handedBack.Count == 0 ? null : handedBack,
-                Resolution(cmd, root, entities, convention, translated, written)
+                Resolution(cmd, root, entities, convention, translated)
             )
             {
                 Rows = translated.Rows,
@@ -177,8 +177,7 @@ internal static class CommandStatements
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
-        TranslatedCommand translated,
-        IReadOnlyList<SqlAssignment> written
+        TranslatedCommand translated
     )
     {
         var entity = root.Model;
@@ -207,14 +206,7 @@ internal static class CommandStatements
             Condition = conflict.IsForAnyKey
                 ? null
                 : IndexCondition(command, conflict, root, entities, convention),
-            LeftOut = command.Rows is null
-                ? []
-                :
-                [
-                    .. ColumnsOfTheTable(root, entities, convention)
-                        .Select(x => x.Column)
-                        .Where(x => written.All(y => y.Column != x)),
-                ],
+            Columns = command.Rows is null ? [] : ColumnsOfTheTable(root, entities, convention),
         };
     }
 

@@ -105,3 +105,110 @@ query cards() {
   order by c.id
   select c
 }
+
+# Conditions that depend on how the column compares, and on the precedence of what they are written with.
+@unique(code, where: price < 10, name: "offer_cheap_key")
+@unique(tag, where: price > 10, name: "offer_dear_key")
+@unique(slot, where: is_open == true || price is null, name: "offer_open_key")
+@unique(shelf, where: !(is_open == true), name: "offer_shut_key")
+@unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key")
+entity Offer {
+  id: Int @primary;
+  code: String;
+  tag: String;
+  slot: String;
+  shelf: String;
+  rack: String;
+  note: String;
+  price: Decimal?;
+  is_open: Bool?;
+}
+
+record NewOffer {
+  id: Int;
+  key: String;
+  own: String;
+  price: Decimal?;
+  is_open: Bool?;
+}
+
+mutation save_offers_by_code(note: String, offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.code = row.key
+    o.tag = row.own
+    o.slot = row.own
+    o.shelf = row.own
+    o.rack = row.own
+    o.note = note
+    o.price = row.price
+    o.is_open = row.is_open
+  }
+  on conflict (o.code) update { o.note = note }
+}
+
+mutation save_offers_by_tag(note: String, offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.tag = row.key
+    o.code = row.own
+    o.slot = row.own
+    o.shelf = row.own
+    o.rack = row.own
+    o.note = note
+    o.price = row.price
+    o.is_open = row.is_open
+  }
+  on conflict (o.tag) update { o.note = note }
+}
+
+mutation save_offers_by_slot(note: String, offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.slot = row.key
+    o.code = row.own
+    o.tag = row.own
+    o.shelf = row.own
+    o.rack = row.own
+    o.note = note
+    o.price = row.price
+    o.is_open = row.is_open
+  }
+  on conflict (o.slot) update { o.note = note }
+}
+
+mutation save_offers_by_shelf(note: String, offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.shelf = row.key
+    o.code = row.own
+    o.tag = row.own
+    o.slot = row.own
+    o.rack = row.own
+    o.note = note
+    o.price = row.price
+    o.is_open = row.is_open
+  }
+  on conflict (o.shelf) update { o.note = note }
+}
+
+mutation save_offers_by_rack(note: String, offers: List<NewOffer>) {
+  insert Offer o from row in offers {
+    o.id = row.id
+    o.rack = row.key
+    o.code = row.own
+    o.tag = row.own
+    o.slot = row.own
+    o.shelf = row.own
+    o.note = note
+    o.price = row.price
+    o.is_open = row.is_open
+  }
+  on conflict (o.rack) update { o.note = note }
+}
+
+query offers() {
+  from o in Offer
+  order by o.id
+  select o
+}

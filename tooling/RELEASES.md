@@ -14,6 +14,11 @@
 
 - A member that has to have a value is no longer offered a parameter that may be missing, nor a session value before `is null`.
 
+### Build — a long chain of arithmetic (055)
+
+- A chain of some 500 `+` could overflow the stack of the compiler, which ended without a diagnostic. It takes a third less
+  of it.
+
 ### PostgreSQL provider — a list of instants is typed (055)
 
 - A `List` of optional `DateTime` whose first item held nothing was typed by Npgsql as `timestamp`, and failed. The

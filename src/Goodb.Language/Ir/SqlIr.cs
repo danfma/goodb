@@ -143,10 +143,10 @@ internal sealed record ConflictResolution(
     public CheckCondition? Condition { get; init; }
 
     /// <summary>
-    /// The columns of the table that an insert from a list (055) does not write, which the condition may read; empty for
-    /// every other insert.
+    /// The columns of the table, which the condition may read whether an insert from a list (055) writes them or not;
+    /// empty for every other insert.
     /// </summary>
-    public IReadOnlyList<string> LeftOut { get; init; } = [];
+    public IReadOnlyList<ColumnExpr> Columns { get; init; } = [];
 }
 
 /// <summary>A primary key of one column and the GoodbQL type of its values.</summary>

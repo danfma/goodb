@@ -169,6 +169,57 @@ public sealed class ListInsertScaleConformanceTests
             .IsEqualTo("1 first,2 first,3 second,4 second,6 second");
     }
 
+    // Two items of one key: in the index they are refused, and outside it both are written.
+    [Test]
+    [Arguments("code", 5, null, true)]
+    [Arguments("code", 50, null, false)]
+    [Arguments("code", null, null, false)]
+    [Arguments("tag", 5, null, false)]
+    [Arguments("tag", 50, null, true)]
+    [Arguments("slot", 5, true, true)]
+    [Arguments("slot", 5, false, false)]
+    [Arguments("slot", null, false, true)]
+    [Arguments("shelf", 5, false, true)]
+    [Arguments("shelf", 5, true, false)]
+    [Arguments("shelf", 5, null, false)]
+    [Arguments("rack", 5, null, true)]
+    [Arguments("rack", 50, null, false)]
+    public async Task A_condition_takes_the_same_items_on_both_databases(
+        string key,
+        int? price,
+        bool? isOpen,
+        bool isTwice
+    )
+    {
+        foreach (var provider in (string[])["postgres", "sqlite"])
+        {
+            await using var harness = await ProviderHarness.CreateAsync(provider);
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            NewOffer Of(int id, string named) => new(id, named, $"own {id}", price, isOpen);
+
+            await SaveAsync(session, key, [Of(1, "A")]);
+
+            var saves = async () => await SaveAsync(session, key, [Of(2, "B"), Of(3, "B")]);
+
+            if (isTwice)
+            {
+                await Assert.That(saves).Throws<DbException>().Because(provider);
+            }
+            else
+            {
+                await saves();
+            }
+
+            var ids = (await session.Offers().ToListAsync()).Select(x => x.Id);
+
+            await Assert
+                .That(string.Join(",", ids))
+                .IsEqualTo(isTwice ? "1" : "1,2,3")
+                .Because(provider);
+        }
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
@@ -203,6 +254,16 @@ public sealed class ListInsertScaleConformanceTests
 
         await Assert.That(string.Join(",", ends)).IsEqualTo("9,,");
     }
+
+    private static ValueTask<int> SaveAsync(ISession session, string key, NewOffer[] offers) =>
+        key switch
+        {
+            "code" => session.SaveOffersByCode("saved", offers),
+            "tag" => session.SaveOffersByTag("saved", offers),
+            "slot" => session.SaveOffersBySlot("saved", offers),
+            "shelf" => session.SaveOffersByShelf("saved", offers),
+            _ => session.SaveOffersByRack("saved", offers),
+        };
 
     private static async Task<string> CardsAsync(ISession session) =>
         string.Join(",", (await session.Cards().ToListAsync()).Select(x => $"{x.Id} {x.Note}"));

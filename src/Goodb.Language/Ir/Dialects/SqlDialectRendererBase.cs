@@ -1200,7 +1200,21 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             _ => RenderBare(expr, numbered),
         };
 
+    // A chain of operators is as deep as it is long, and the frame of a method has room for every case of its 'switch':
+    // the one that a chain goes through is apart, or a long one overflows the stack of the compiler.
     private string RenderBare(SqlExpr expr, bool numbered) =>
+        expr is ArithmeticExpr arithmetic
+            ? RenderTerms(arithmetic, numbered)
+            : RenderAnyOther(expr, numbered);
+
+    private string RenderTerms(ArithmeticExpr arithmetic, bool numbered) =>
+        RenderArithmetic(
+            arithmetic,
+            RenderTerm(arithmetic.Left, arithmetic.Operator, isRight: false, numbered),
+            RenderTerm(arithmetic.Right, arithmetic.Operator, isRight: true, numbered)
+        );
+
+    private string RenderAnyOther(SqlExpr expr, bool numbered) =>
         expr switch
         {
             ColumnExpr { Alias: null } c => Quote(c.Column),
@@ -1215,11 +1229,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
             NowExpr => NativeFunc("now"),
             NullExpr => "NULL",
-            ArithmeticExpr a => RenderArithmetic(
-                a,
-                RenderTerm(a.Left, a.Operator, isRight: false, numbered),
-                RenderTerm(a.Right, a.Operator, isRight: true, numbered)
-            ),
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             CollectionTextExpr c => RenderCollectionText(RenderExpr(c.Operand, numbered), c.Type),
