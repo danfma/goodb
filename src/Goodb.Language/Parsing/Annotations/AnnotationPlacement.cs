@@ -65,6 +65,12 @@ internal static class AnnotationPlacement
                 : "'@schema' goes after the name of a module; an entity takes '@table(schema: \"…\")'";
         }
 
+        if (LacksMembers(definition, annotation, target))
+        {
+            return $"'@{definition.Name}' over an entity says which members: write '@{definition.Name}(a, b)' before "
+                + $"'entity {target.Name}', or '@{definition.Name}' after the type of the member";
+        }
+
         if (definition.Name == AnnotationCatalog.Index)
         {
             return OfAnIndex(annotation, target);
@@ -98,14 +104,9 @@ internal static class AnnotationPlacement
     // An index is of a table: on an entity it names its members, and on a member it is of that one.
     private static string? OfAnIndex(Annotation annotation, AnnotationTarget target)
     {
-        var namesNone = annotation.Arguments.All(x => x.Name is not null);
-
         if (target.IsEntity)
         {
-            return namesNone
-                ? $"'@index' over an entity says which members: write '@index(a, b)' before 'entity {target.Name}', "
-                    + "or '@index' after the type of the member"
-                : null;
+            return null;
         }
 
         if (
@@ -115,7 +116,7 @@ internal static class AnnotationPlacement
                 or DeclarationKind.ValueCollection
         )
         {
-            return namesNone
+            return NamesNone(annotation)
                 ? null
                 : $"'{annotation.Text}' names members, and on a member an index is of that member; "
                     + $"write it before 'entity {target.Entity ?? "…"}'";
@@ -174,16 +175,30 @@ internal static class AnnotationPlacement
             return null;
         }
 
-        if (definition.Constraint is not (ConstraintKind.Primary or ConstraintKind.Unique))
-        {
-            return $"'@{definition.Name}' is about one member; write it after the type of the member";
-        }
-
-        return annotation.Arguments.Any(x => x.Name is null)
+        return IsAboutMembers(definition)
             ? null
-            : $"'@{definition.Name}' over an entity says which members: write '@{definition.Name}(a, b)' before "
-                + $"'entity {target.Name}', or '@{definition.Name}' after the type of the member";
+            : $"'@{definition.Name}' is about one member; write it after the type of the member";
     }
+
+    /// <summary>Whether it has to say which members of the entity it is about, before anything else, and does not.</summary>
+    public static bool LacksMembers(
+        AnnotationDefinition definition,
+        Annotation annotation,
+        AnnotationTarget target
+    ) => target.IsEntity && IsAboutMembers(definition) && NamesNone(annotation);
+
+    /// <summary>Whether it names no member there, as it is about the one that it is written after.</summary>
+    public static bool IsAboutItsOwnMember(
+        AnnotationDefinition definition,
+        AnnotationTarget target
+    ) => !target.IsEntity && IsAboutMembers(definition);
+
+    private static bool IsAboutMembers(AnnotationDefinition definition) =>
+        definition.Name == AnnotationCatalog.Index
+        || definition.Constraint is ConstraintKind.Primary or ConstraintKind.Unique;
+
+    private static bool NamesNone(Annotation annotation) =>
+        annotation.Arguments.All(x => x.Name is not null);
 
     private static string NounOf(DeclarationKind kind) =>
         (kind == DeclarationKind.Trait ? EntityKind.Trait : EntityKind.Abstract).Noun();

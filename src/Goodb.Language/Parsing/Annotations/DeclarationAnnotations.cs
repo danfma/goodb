@@ -244,11 +244,21 @@ internal static class DeclarationAnnotations
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
         var isDefault = definition?.CallsFunctions == true;
 
+        var lacksMembers =
+            definition is not null
+            && target is not null
+            && AnnotationPlacement.LacksMembers(definition, annotation, target);
+
+        var isAboutItsOwnMember =
+            definition is not null
+            && target is not null
+            && AnnotationPlacement.IsAboutItsOwnMember(definition, target);
+
         return new ExpectedMemberName(entity)
         {
-            // The condition stands before them.
+            // The condition stands before them, and so do the members over an entity.
             ArgumentNames =
-                definition is null || isInCondition
+                definition is null || isInCondition || lacksMembers
                     ? []
                     :
                     [
@@ -257,11 +267,12 @@ internal static class DeclarationAnnotations
                             .Where(x => written.All(a => a.Name != x))
                             .Where(x => IsStillOffered(x, annotation, written)),
                     ],
-            // None without a name comes after one that has it, or after a condition.
+            // None without a name comes after one that has it, or after a condition, or on a member.
             IsNamed =
                 !isInCondition
                 && (
-                    written.Count > 0
+                    isAboutItsOwnMember
+                    || written.Count > 0
                     || definition?.HasCondition == true
                     || annotation.IsConditional
                 ),

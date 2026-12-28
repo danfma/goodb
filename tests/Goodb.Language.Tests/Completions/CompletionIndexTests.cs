@@ -35,6 +35,41 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
+    [Arguments("@index(|)")]
+    [Arguments("@index(|n)")]
+    [Arguments("@postgres::index(|n, include: (id))")]
+    [Arguments("@unique(|)")]
+    [Arguments("@unique(|n, name: \"a\")")]
+    [Arguments("@primary(|)")]
+    public async Task An_entity_is_offered_its_members_before_any_name(string annotation)
+    {
+        var labels = Asked.Labels($"module shop;\n{annotation}\n{Members}");
+
+        await Assert.That(labels).IsEquivalentTo(["id", "n"]);
+    }
+
+    [Test]
+    [Arguments("@index(|)", "where,name,language")]
+    [Arguments("@unique(|)", "where,name")]
+    [Arguments("@primary(|)", "name")]
+    public async Task A_member_is_offered_the_names_alone(string annotation, string expected)
+    {
+        var labels = Asked.Labels(
+            $"module shop;\nentity P {{ id: Int @primary; n: Int {annotation}; }}"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(expected.Split(','));
+    }
+
+    // It is wrong already: a member comes before the names, and none of these makes it right.
+    [Test]
+    [Arguments("@unique(name: \"a\", |)")]
+    [Arguments("@index(where: n > 1, |)")]
+    public async Task An_entity_that_names_no_member_is_offered_nothing_after_a_name(
+        string annotation
+    ) => await Assert.That(Asked.Labels($"module shop;\n{annotation}\n{Members}")).IsEmpty();
+
+    [Test]
     [Arguments("t.|", "venue,name")]
     [Arguments("t.venue, t.|", "name")]
     public async Task A_conflict_target_is_offered_the_members_of_a_partial_unique_index(

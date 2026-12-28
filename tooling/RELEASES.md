@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language server — what stands between the parentheses of an index (039, 063)
+
+- Over an entity, `@index(`, `@unique(` and `@primary(` are offered the members first, and `where:`, `name:` and the
+  others after one. On a member they are offered the names alone. What was offered before did not build (`ORM036`).
+
 ### Fixed — `order by row` compared each row with every item on PostgreSQL (080)
 
 - The time of an `insert` from a list with `returning … order by row` grew with the square of the list. The rows meet the
