@@ -30,8 +30,8 @@ export default defineConfig({
     config: (markdown) => markdown.use(linksOutsideDocs, repository),
   },
   locales: {
-    root: english(repository),
-    pt: portuguese(repository, translated),
+    root: english(repository, docs),
+    pt: portuguese(repository, docs, translated),
   },
   themeConfig: {
     // Most pages have no translation: the language menu goes to the home of the other language,
