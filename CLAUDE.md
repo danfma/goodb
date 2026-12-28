@@ -31,7 +31,7 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 **Feature 055 – Records** (`specs/055-records/spec.md`): `record Name [extending Trait] { … }` is a type with members and no
 table, of its module over all files (`Parsing/Records`; `struct` is `ORM440`). A mutation takes `Record` and `List<Record>`
 parameters, and `insert E a from row in list { … }` is one statement: PostgreSQL `unnest`, SQLite `json_each`
-(`InsertedRows`, `RowValueExpr`, `ListInsertEmitter`). `returning` is an `IAsyncEnumerable` in no promised order (`ORM441`–`445`).
+(`InsertedRows`, `RowValueExpr`, `ListInsertEmitter`). `returning` is `ValueTask<IReadOnlyList<T>>` in no promised order (`ORM441`–`445`).
 
 **Feature 056 – Several Results Without `from`** (`specs/056-several-results/spec.md`): a query without `from` selects
 collections, aggregates, calls, parameters or `let` values in one statement and one snapshot (`SingleRowSource`,

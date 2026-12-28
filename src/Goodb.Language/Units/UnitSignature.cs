@@ -48,10 +48,12 @@ internal static class UnitSignature
 
         var optional = command.MayReturnNoRow ? "?" : string.Empty;
 
-        // The rows of an insert from a list are many, and are given one by one (055).
-        var returned = StreamsRows(mutation)
-            ? $"global::System.Collections.Generic.IAsyncEnumerable<{clr}>"
-            : $"async global::System.Threading.Tasks.ValueTask<{clr}{optional}>";
+        // The rows of an insert from a list are many, returned as a list once written (055).
+        var result = step.ReturnsRowsFromList
+            ? $"global::System.Collections.Generic.IReadOnlyList<{clr}>"
+            : clr + optional;
+
+        var returned = $"async global::System.Threading.Tasks.ValueTask<{result}>";
 
         return Declaration(
             returned,
@@ -60,20 +62,6 @@ internal static class UnitSignature
             CancellationToken(command)
         );
     }
-
-    /// <summary>Whether the method of a mutation gives the rows it writes one by one.</summary>
-    public static bool StreamsRows(PlannedMutation mutation) =>
-        mutation.Terminal is { Command.Rows: not null, Result: not null };
-
-    /// <summary>The declaration of the async iterator that gives them, which takes the token of an enumeration.</summary>
-    public static string IteratorOf(PlannedMutation mutation) =>
-        Of(mutation)
-            .Replace("public ", "public async ")
-            .Replace(
-                CancellationTokenType,
-                "[global::System.Runtime.CompilerServices.EnumeratorCancellation] "
-                    + CancellationTokenType
-            );
 
     /// <summary>What each element (or the single row without <c>from</c>) of a query is.</summary>
     public static string ResultType(QueryModel query, PlannedQuery plan, CatalogEntity? root)

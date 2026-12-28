@@ -99,20 +99,17 @@ public sealed class ListInsertScaleConformanceTests
         await Assert.That(two).IsEqualTo(2);
     }
 
-    // The statement has written every row before the first is given.
+    // Awaiting the mutation writes every row even when the caller ignores the returned list.
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task A_reader_that_leaves_after_one_row_leaves_every_row_written(string provider)
+    public async Task Ignoring_the_returned_list_leaves_every_row_written(string provider)
     {
         await using var harness = await WithVenueAsync(provider);
 
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            await foreach (var _ in session.AddShiftsReturning(1, Hall, Shifts(500)))
-            {
-                break;
-            }
+            _ = await session.AddShiftsReturning(1, Hall, Shifts(500));
         }
 
         await using var other = await harness.Factory.OpenSessionAsync();

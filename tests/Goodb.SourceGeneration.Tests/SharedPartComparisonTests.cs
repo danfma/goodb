@@ -373,6 +373,192 @@ public sealed class SharedPartComparisonTests
         await Assert.That(result.Diagnostics).IsNotEmpty();
     }
 
+    // A member of a record (055) is a value of the caller, whatever the statement takes from it.
+    [Test]
+    [Arguments(
+        "mutation m(t: Int, r: R) { insert U u { u.id = 1, u.tenant_id = t, u.p = r.p } }",
+        "r.P.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(r: R) { insert U u { u.id = 1, u.tenant_id = r.t, u.p = r.p } }",
+        "r.P.TenantId != r.T"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, r: R) { insert U u { u.id = 1, u.tenant_id = r.t, u.p = p } }",
+        "p.TenantId != r.T"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, r: R) { insert U u { u.id = 1, u.tenant_id = r.small, u.p = p } }",
+        "p.TenantId != r.Small"
+    )]
+    [Arguments(
+        "mutation m(r: R) { update U u where u.id == 1 && u.tenant_id == r.t set { u.p = r.p } }",
+        "r.P.TenantId != r.T"
+    )]
+    [Arguments(
+        "mutation m(r: R) { insert C c { c.tenant_id = r.t, c.id = 1, c.p = r.p } "
+            + "on conflict (c.tenant_id, c.id) update { c.p = r.other } }",
+        "r.Other.TenantId != r.T"
+    )]
+    [Arguments(
+        "mutation m(t: Int, rows: List<R>) { insert U u from row in rows { u.id = row.t, u.tenant_id = t, u.p = row.p } }",
+        "__item.P.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, rows: List<R>) { insert U u from row in rows { u.id = 1, u.tenant_id = row.t, u.p = p } }",
+        "p.TenantId != __item.T"
+    )]
+    [Arguments(
+        "mutation m(p: Pair, rows: List<R>) { insert C c from row in rows { c.tenant_id = row.t, c.id = 1, c.p = row.p } "
+            + "on conflict (c.tenant_id, c.id) update { c.p = p } }",
+        "p.TenantId != __item.T"
+    )]
+    [Arguments(
+        "mutation m(t: Int, r: R) { insert U u { u.id = 1, u.tenant_id = t, u.p = r.p, u.q = r.q } }",
+        "r.Q?.TenantId is { } __claimed0 && __claimed0 != t"
+    )]
+    public async Task A_member_of_a_record_is_compared_before_the_statement(
+        string unit,
+        string difference
+    )
+    {
+        var generated = Generated(
+            "@primary(tenant_id, id) entity C { tenant_id: Int; id: Int; p: Pair(tenant_id: tenant_id); }\n"
+                + "record R { t: Int; small: Short; p: Pair; other: Pair; q: Pair?; }\n"
+                + unit
+        );
+
+        await ComparedInCSharp(generated, difference);
+    }
+
+    [Test]
+    [Arguments("mutation m(r: R) { insert U u { u.id = 1, u.tenant_id = r.t + 1, u.p = r.p } }")]
+    [Arguments("mutation m(r: R) { update U u where u.id == 1 set { u.p = r.p } }")]
+    public async Task A_value_that_only_the_database_knows_stays_in_the_statement(string unit)
+    {
+        var generated = Generated("record R { t: Int; p: Pair; }\n" + unit);
+
+        await LeftToTheStatement(generated);
+    }
+
+    [Test]
+    [Arguments(
+        "mutation m(r: R) { insert S s { s.id = 1, s.p = r.p } }",
+        "r.P.TenantId != __appSessionValues.Tenant"
+    )]
+    [Arguments(
+        "mutation m(rows: List<R>) { insert S s from row in rows { s.id = row.t, s.p = row.p } }",
+        "__item.P.TenantId != __appSessionValues.Tenant"
+    )]
+    public async Task A_member_of_a_record_is_compared_with_a_session_value_before_the_statement(
+        string unit,
+        string difference
+    )
+    {
+        var generated = Generated(
+            "session tenant: Int;\n"
+                + "entity S { id: Int @primary; tenant_id: Int @default(session::tenant); p: Pair(tenant_id: tenant_id); }\n"
+                + "record R { t: Int; p: Pair; }\n"
+                + unit
+        );
+
+        await ComparedInCSharp(generated, difference);
+    }
+
+    [Test]
+    public async Task A_member_of_a_record_in_an_atomic_block_is_compared_before_the_transaction()
+    {
+        var generated = Generated(
+            "record R { t: Int; p: Pair; }\n"
+                + "mutation m(t: Int, rows: List<R>) { atomic { "
+                + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
+                + "insert U u from row in rows { u.id = row.t, u.tenant_id = t, u.p = row.p } "
+                + "returning u.id } }"
+        );
+
+        await ComparedInCSharp(generated, "__item.P.TenantId != t");
+
+        await Assert
+            .That(generated.IndexOf("if (__item.P.TenantId != t)", StringComparison.Ordinal))
+            .IsLessThan(generated.IndexOf("JoinOrBeginTransactionAsync", StringComparison.Ordinal));
+    }
+
+    // What is compared is what is bound: the value of the converter, an instant or the ticks of a time.
+    [Test]
+    [Arguments(
+        "mutation m(r: R) { insert X x { x.id = 1, x.tenant = r.tenant, x.held = r.held } }"
+    )]
+    [Arguments(
+        "mutation m(rows: List<R>) { insert X x from r in rows { x.id = 1, x.tenant = r.tenant, x.held = r.held } }"
+    )]
+    [Arguments(
+        "mutation m(rows: List<R>) { insert V v from r in rows { v.id = 1, v.at = r.at, v.slot = r.slot } }"
+    )]
+    [Arguments(
+        "mutation m(rows: List<R>) { insert W w from r in rows "
+            + "{ w.id = 1, w.local = r.local, w.ratio = r.ratio, w.time = r.time, w.odd = r.odd } }"
+    )]
+    public async Task The_comparison_of_a_member_of_a_record_compiles_for_every_type(string unit)
+    {
+        var goql =
+            Schema
+            + "scalar Tenant extending Int @csharp(\"Domain.Tenant\", converter: \"Domain.TenantConverter\");\n"
+            + "@primary(tenant, id) entity Held { tenant: Tenant; id: Int; }\n"
+            + "entity X { id: Int @primary; tenant: Tenant; held: Held(tenant: tenant)?; }\n"
+            + "record R { tenant: Tenant; held: Held?; at: DateTime; slot: Slot; "
+            + "local: LocalDateTime; ratio: Float; time: Time; odd: Odd; }\n"
+            + unit;
+
+        const string Domain = """
+            namespace Domain;
+
+            public readonly record struct Tenant(int Value);
+
+            public sealed class TenantConverter
+                : global::Goodb.Abstractions.Mapping.IDatabaseConverter<Tenant, int>
+            {
+                public static int ToDatabase(Tenant value) => value.Value;
+
+                public static Tenant FromDatabase(int value) => new(value);
+            }
+            """;
+
+        await Assert.That(GeneratedCodeCompilation.Errors(goql, Domain)).IsEmpty();
+    }
+
+    // When a shared part of a record or list item waits for a binding, the check runs after the statement and forbids commit (070).
+    [Test]
+    [Arguments(
+        "mutation m(t: Int, r: R) { "
+            + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
+            + "insert U u { u.id = 1, u.tenant_id = r.t, u.p = made } }",
+        "if (made.TenantId != r.T)"
+    )]
+    [Arguments(
+        "mutation m(t: Int, rows: List<R>) { "
+            + "with made = (insert Pair x { x.tenant_id = t + 0, x.id = 1 }) "
+            + "insert U u from row in rows { u.id = row.t, u.tenant_id = row.t, u.p = made } }",
+        "if (made.TenantId != __item.T)"
+    )]
+    public async Task A_member_of_a_record_compared_with_a_binding_forbids_commit_after_the_statement(
+        string unit,
+        string condition
+    )
+    {
+        var generated = Generated("record R { t: Int; p: Pair; }\n" + unit);
+
+        await Assert.That(generated).Contains(condition);
+        await Assert.That(generated).Contains("ForbidCommit();");
+
+        await Assert
+            .That(generated.IndexOf(condition, StringComparison.Ordinal))
+            .IsGreaterThan(generated.IndexOf("ExecuteCommandAsync(", StringComparison.Ordinal));
+
+        await Assert
+            .That(generated.IndexOf("ForbidCommit();", StringComparison.Ordinal))
+            .IsGreaterThan(generated.IndexOf(condition, StringComparison.Ordinal));
+    }
+
     private static async Task ComparedInCSharp(string generated, string difference)
     {
         await Assert.That(generated).Contains($"if ({difference})");
@@ -382,7 +568,10 @@ public sealed class SharedPartComparisonTests
             .IsLessThan(generated.IndexOf("PreparedStatement(", StringComparison.Ordinal));
 
         await Assert.That(generated).DoesNotContain("goodb-shared-part");
-        await Assert.That(generated).DoesNotContain("CASE");
+
+        await Assert
+            .That(generated.Replace("CASE WHEN count(*) OVER", "", StringComparison.Ordinal))
+            .DoesNotContain("CASE");
     }
 
     private static async Task LeftToTheStatement(string generated)

@@ -72,70 +72,191 @@ internal static class IndexRules
         Dictionary<string, IReadOnlyList<string>> columns
     )
     {
-        var held = new HashSet<string>(System.StringComparer.Ordinal);
+        // What the key brings is known once its own problems are read, which come first.
+        var keyColumns = new Dictionary<string, string>(System.StringComparer.Ordinal);
 
-        foreach (var member in index.Members.Concat(index.Include))
+        return KeyProblems(entity, index, members, columns, keyColumns)
+            .Concat(IncludeProblems(entity, index, members, columns, keyColumns));
+    }
+
+    /// <summary>The problems of the members of the key, which leave each column in <paramref name="keyColumns"/>.</summary>
+    private static IEnumerable<DiagnosticInfo> KeyProblems(
+        EntityModel entity,
+        IndexModel index,
+        IReadOnlyList<PropertyModel> members,
+        Dictionary<string, IReadOnlyList<string>> columns,
+        Dictionary<string, string> keyColumns
+    )
+    {
+        var keyNames = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var member in index.Members)
         {
-            var property = members.FirstOrDefault(x => x.Name == member.Name);
-
-            if (entity.Collections.Any(x => x.Name == member.Name))
+            if (ProblemOfMember(entity, member, members) is { } problem)
             {
-                yield return Unusable(
-                    entity,
-                    member,
-                    "it is a collection with a table of its own, and has no column in that of the entity"
+                yield return problem;
+
+                continue;
+            }
+
+            if (!keyNames.Add(member.Name))
+            {
+                yield return Unusable(entity, member, "it is named twice");
+
+                continue;
+            }
+
+            var memberColumns = columns[member.Name];
+
+            if (AlreadyBrought(entity, member, memberColumns, keyColumns) is { } redundant)
+            {
+                yield return redundant;
+
+                continue;
+            }
+
+            RecordColumns(memberColumns, member.Name, keyColumns);
+        }
+    }
+
+    /// <summary>The problems of the members of <c>include:</c>, given what the key already brings.</summary>
+    private static IEnumerable<DiagnosticInfo> IncludeProblems(
+        EntityModel entity,
+        IndexModel index,
+        IReadOnlyList<PropertyModel> members,
+        Dictionary<string, IReadOnlyList<string>> columns,
+        Dictionary<string, string> keyColumns
+    )
+    {
+        var includeNames = new HashSet<string>(System.StringComparer.Ordinal);
+        var includeColumns = new Dictionary<string, string>(System.StringComparer.Ordinal);
+
+        foreach (var member in index.Include)
+        {
+            if (ProblemOfMember(entity, member, members) is { } problem)
+            {
+                yield return problem;
+
+                continue;
+            }
+
+            if (!includeNames.Add(member.Name))
+            {
+                yield return Unusable(entity, member, "it is named twice");
+
+                continue;
+            }
+
+            var memberColumns = columns[member.Name];
+
+            if (memberColumns.All(keyColumns.ContainsKey))
+            {
+                yield return Refused(
+                    member.Location,
+                    $"'{member.Name}' of '{entity.Name}' is in the key of the index, so 'include:' does not take it"
                 );
 
                 continue;
             }
 
-            if (property is null)
+            if (
+                AlreadyBrought(entity, member, memberColumns, keyColumns, includeColumns) is
+                { } redundant
+            )
             {
-                yield return entity.References.Any(x => x.Name == member.Name)
-                    ? Unusable(
-                        entity,
-                        member,
-                        "it is a collection of entities, which has no column"
-                    )
-                    : new DiagnosticInfo(
-                        DiagnosticDescriptors.ConstraintUnknownMember,
-                        member.Location,
-                        new EquatableArray<string>([member.Name, entity.Name])
-                    );
+                yield return redundant;
 
                 continue;
             }
 
-            if (property.DslType == "JsonText")
-            {
-                yield return Unusable(
-                    entity,
-                    member,
-                    "PostgreSQL cannot order or compare a JsonText"
+            RecordColumns(memberColumns, member.Name, includeColumns, keyColumns);
+        }
+    }
+
+    private static DiagnosticInfo? ProblemOfMember(
+        EntityModel entity,
+        IndexMember member,
+        IReadOnlyList<PropertyModel> members
+    )
+    {
+        if (entity.Collections.Any(x => x.Name == member.Name))
+        {
+            return Unusable(
+                entity,
+                member,
+                "it is a collection with a table of its own, and has no column in that of the entity"
+            );
+        }
+
+        var property = members.FirstOrDefault(x => x.Name == member.Name);
+
+        if (property is null)
+        {
+            return entity.References.Any(x => x.Name == member.Name)
+                ? Unusable(entity, member, "it is a collection of entities, which has no column")
+                : new DiagnosticInfo(
+                    DiagnosticDescriptors.ConstraintUnknownMember,
+                    member.Location,
+                    new EquatableArray<string>([member.Name, entity.Name])
                 );
+        }
 
+        return property.DslType == "JsonText"
+            ? Unusable(entity, member, "PostgreSQL cannot order or compare a JsonText")
+            : null;
+    }
+
+    // A member whose columns were all brought by earlier members adds none, and makes the column order ambiguous.
+    private static DiagnosticInfo? AlreadyBrought(
+        EntityModel entity,
+        IndexMember member,
+        IReadOnlyList<string> memberColumns,
+        params Dictionary<string, string>[] held
+    )
+    {
+        var holders = new List<string>();
+
+        foreach (var column in memberColumns)
+        {
+            var holder = held.Select(x => x.TryGetValue(column, out var owner) ? owner : null)
+                .FirstOrDefault(x => x is not null);
+
+            if (holder is null)
+            {
+                return null;
+            }
+
+            if (!holders.Contains(holder))
+            {
+                holders.Add(holder);
+            }
+        }
+
+        var subject = memberColumns.Count == 1 ? "its column is" : "its columns are";
+        var by = string.Join(", ", holders.Select(x => $"'{x}'"));
+
+        return Unusable(
+            entity,
+            member,
+            $"{subject} already brought by {by}; leave '{member.Name}' out"
+        );
+    }
+
+    private static void RecordColumns(
+        IReadOnlyList<string> memberColumns,
+        string member,
+        Dictionary<string, string> target,
+        Dictionary<string, string>? already = null
+    )
+    {
+        foreach (var column in memberColumns)
+        {
+            if (already?.ContainsKey(column) == true || target.ContainsKey(column))
+            {
                 continue;
             }
 
-            // A member that is named twice, or a column that two members hold.
-            if (columns[member.Name].Any(x => !held.Add(x)))
-            {
-                if (index.Include.Contains(member) && index.Members.Any(x => x.Name == member.Name))
-                {
-                    yield return Refused(
-                        member.Location,
-                        $"'{member.Name}' of '{entity.Name}' is in the key of the index, so 'include:' does not take it"
-                    );
-                }
-                else
-                {
-                    yield return Unusable(
-                        entity,
-                        member,
-                        "it is named twice, or holds a column that another member of the index holds"
-                    );
-                }
-            }
+            target[column] = member;
         }
     }
 
@@ -175,7 +296,10 @@ internal static class IndexRules
             yield return Refused(index.Location, $"a '{method}' index has no order, so no 'desc'");
         }
 
-        if (method == "hash" && index.Members.Sum(x => columns[x.Name].Count) > 1)
+        if (
+            method == "hash"
+            && index.Members.SelectMany(x => columns[x.Name]).Distinct().Count() > 1
+        )
         {
             yield return Refused(index.Location, "a 'hash' index is over one column");
         }

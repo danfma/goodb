@@ -31,6 +31,30 @@ internal sealed partial class UnitScope
     public string PathOfRowColumn(int column) =>
         ((RowColumnInput)_binds[_rowBinds[column] - 1].Input).Member;
 
+    /// <summary>
+    /// The number of the parameter that an expression is, with nothing computed from it: for a member of the item of a
+    /// row, that of its list. Null for every other expression.
+    /// </summary>
+    public int? ParameterOf(SqlExpr expression) =>
+        expression switch
+        {
+            ParamExpr x => x.Index,
+            RowValueExpr x => _rowBinds[x.Column],
+            _ => null,
+        };
+
+    /// <summary>
+    /// The number of the parameter that a SQL value binds directly, or null when it is computed or known only by the
+    /// database.
+    /// </summary>
+    public int? ParameterOf(SqlValue value) =>
+        value switch
+        {
+            ParamValue x => x.Index,
+            ComputedValue x => ParameterOf(x.Expr),
+            _ => null,
+        };
+
     // The record that a name holds: the item of the row, or a parameter. Null for every other name.
     private RecordSource? RecordNamed(string name)
     {

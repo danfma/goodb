@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -48,16 +49,18 @@ internal sealed class FixedColumns
     /// <summary>The columns of a conflict key: the row that conflicts holds there what the insert writes.</summary>
     /// <param name="key">The columns of the key.</param>
     /// <param name="inserted">What the insert writes.</param>
+    /// <param name="scope">What knows the parameter that a member of a record is (055).</param>
     public static FixedColumns ByConflictKey(
         IReadOnlyList<string> key,
-        IEnumerable<SqlAssignment> inserted
+        IEnumerable<SqlAssignment> inserted,
+        UnitScope scope
     ) =>
         new(
             from assignment in inserted
             where key.Contains(assignment.Column)
-            let value = assignment.Value as ParamValue
-            where value is not null
-            select (assignment.Column, value.Index)
+            let parameter = scope.ParameterOf(assignment.Value)
+            where parameter is not null
+            select (assignment.Column, parameter.Value)
         );
 
     // Nothing but '&&' is walked into: under '||', '!' or a 'when', a row need not meet the comparison. A subquery that

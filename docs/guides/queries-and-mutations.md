@@ -256,8 +256,8 @@ No row is written, also by an `update` that reaches several rows of which one di
 is not how "no row was found" looks: that stays a count of 0 or a null result.
 
 - When the statement gives both values, they are compared before anything is sent, so a transaction of yours stays able
-  to commit. A date and time is compared to the microsecond, as it is stored. Parameters, literals, session values and
-  the key of a `with` binding are values it gives, and the statement gives the shared member by one of:
+  to commit. A date and time is compared to the microsecond, as it is stored. Parameters, members of a
+  `record` (for a list, those of each item), literals, session values and the key of a `with` binding are values it gives, and the statement gives the shared member by one of:
   - assigning it (`e.tenant_id = tenant`);
   - in the `where` of an `update`, comparing it with `==`, alone or joined by `&&`
     (`where e.tenant_id == tenant && e.id == id`, or by the key of a reference, `e.holder.id == holder`);
@@ -1193,7 +1193,9 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
   one. The block cannot assign a column of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
 - `on conflict ignore`, without a target, does the same when **any** unique key conflicts: the primary key, a `unique`
-  constraint or a partial unique index. A violation of anything else (`NOT NULL`, a check, a foreign key) still fails.
+  constraint or a partial unique index. On PostgreSQL it also covers a non-deferrable exclusion constraint (such as
+  `EXCLUDE USING gist`, added in `postgres::sql`), returning `null` and leaving the transaction usable; a deferrable
+  exclusion constraint still fails. A violation of anything else (`NOT NULL`, a check, a foreign key) still fails.
 - `update` needs a target (`ORM513`): the database may find a row for more than one key.
 - A conflict on a unique key that the target does not name is an error of the database.
 
@@ -1257,9 +1259,10 @@ It is **one statement**, whose text does not change with the number of items: Po
 that is used (`unnest`), and SQLite one JSON array (`json_each`). Everything a plain `insert` fills is filled, and either
 every row is written or none.
 
-- Without `returning` the method gives the number of rows written. With `returning` it is an `IAsyncEnumerable`, and **the
-  order of its rows is not promised**: take the key, or whatever tells which item a row came from, along. The statement runs
-  when the rows are enumerated: not when the method is called, and again at each enumeration.
+- Without `returning` the method gives `ValueTask<int>`, the number of rows written. With `returning` it gives
+  `ValueTask<IReadOnlyList<T>>`, and **the order of its rows is not promised**: take the key, or whatever tells which item
+  a row came from, along. The statement runs once when the call is awaited — ignoring the returned list still writes the
+  rows, and enumerating it twice never writes again.
 - An empty list writes nothing and sends nothing. A null list or item throws `ArgumentNullException`.
 - A position that an insert computes (`index:`) follows the order of the list, for each owner, after the positions the
   owner has. Two inserts at once may take the same positions, as two plain inserts may; a `@unique` over the owner and the

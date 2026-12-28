@@ -296,16 +296,16 @@ static async Task<string> Crates(ISession session)
     ]);
 
     var none = await session.AddCrates([]);
-    var returned = new List<int>();
+    var noneReturned = await session.AddCratesReturning([]);
 
-    await foreach (
-        var id in session.AddCratesReturning([
-            new NewCrate(first + 2, "c", null, null),
-            new NewCrate(first + 3, "d", null, null),
-        ])
-    )
+    var returned = await session.AddCratesReturning([
+        new NewCrate(first + 2, "c", null, null),
+        new NewCrate(first + 3, "d", null, null),
+    ]);
+
+    if (noneReturned.Count != 0)
     {
-        returned.Add(id - first);
+        throw new InvalidOperationException($"Expected empty list, got {noneReturned.Count}.");
     }
 
     await session.AddCrate(new NewCrate(first + 4, "e", 2m, null));
@@ -313,7 +313,7 @@ static async Task<string> Crates(ISession session)
     var read = new StringBuilder();
     read.Append(
         CultureInfo.InvariantCulture,
-        $"{written} {none} {string.Join(',', returned.Order())}"
+        $"{written} {none} {string.Join(',', returned.Select(id => id - first).Order())}"
     );
 
     await foreach (var crate in session.CratesFrom(first))

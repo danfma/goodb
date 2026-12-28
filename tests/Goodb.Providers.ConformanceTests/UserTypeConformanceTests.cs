@@ -428,12 +428,10 @@ public sealed class UserTypeConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        var written = await session
-            .AddMembers([
-                new NewMember(Ada, AdaMail, null, null),
-                new NewMember(Bob, BobMail, Priority.From(5), Seen),
-            ])
-            .ToListAsync();
+        var written = await session.AddMembers([
+            new NewMember(Ada, AdaMail, null, null),
+            new NewMember(Bob, BobMail, Priority.From(5), Seen),
+        ]);
 
         var bob = written.Single(x => x.Id == Bob);
 

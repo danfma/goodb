@@ -38,8 +38,7 @@ internal static class StatementRuns
             // A comparison that waits for a binding comes after every statement before its own, as when each went alone.
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
-            var isByItself =
-                step.Collections.Count > 0 || step is { Command.Rows: not null, Result: not null };
+            var isByItself = step.Collections.Count > 0 || step.ReturnsRowsFromList;
 
             var crossesBlock =
                 runs.Count > 0 && step.Command.Block != BlockOf(runs[runs.Count - 1]);

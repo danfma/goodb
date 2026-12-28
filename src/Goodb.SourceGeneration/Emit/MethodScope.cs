@@ -27,6 +27,7 @@ internal static class MethodScope
     public const string Batch = ReservedPrefix + "batch";
     public const string Answer = ReservedPrefix + "answer";
     public const string Row = ReservedPrefix + "row";
+    public const string Rows = ReservedPrefix + "rows";
     public const string HasRow = ReservedPrefix + "hasRow";
     public const string CastPrefix = ReservedPrefix + "castTo";
     public const string CollationPrefix = ReservedPrefix + "collate";

@@ -9,11 +9,7 @@ namespace Goodb.SourceGeneration.Command;
 internal static class MutationMethods
 {
     internal static SourceWriter Open(PlannedMutation mutation) =>
-        new SourceWriter().Open(
-            UnitSignature.StreamsRows(mutation)
-                ? UnitSignature.IteratorOf(mutation)
-                : UnitSignature.Of(mutation)
-        );
+        new SourceWriter().Open(UnitSignature.Of(mutation));
 
     internal static void Require(
         SourceWriter w,

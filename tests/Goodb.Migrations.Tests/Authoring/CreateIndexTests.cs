@@ -151,6 +151,60 @@ public class CreateIndexTests
         await Assert.That(Created(all, schema)).IsEmpty();
     }
 
+    // An unnamed index that changes together with a rename keeps its derived name after the rename, so leaving the
+    // generated `add @index(...)` in the same block gives ORM032.
+    [Test]
+    [Arguments(
+        "@index(M) entity Item { id: Int @primary; M: Int; }",
+        "@index(M desc) entity Item { id: Int @primary; M: Int; }",
+        "@index(fresh desc)"
+    )]
+    [Arguments(
+        "@index(id, where: M > 0) entity Item { id: Int @primary; M: Int; }",
+        "@index(id, where: M > 1) entity Item { id: Int @primary; M: Int; }",
+        "@index(id, where: fresh > 1)"
+    )]
+    [Arguments(
+        "@unique(M, where: M > 0) entity Item { id: Int @primary; M: Int; }",
+        "@unique(M, where: M > 1) entity Item { id: Int @primary; M: Int; }",
+        "@unique(fresh, where: fresh > 1)"
+    )]
+    [Arguments(
+        "@postgres::index(M, include: (k)) entity Item { id: Int @primary; k: Int; M: Int; }",
+        "@postgres::index(M, include: (id)) entity Item { id: Int @primary; k: Int; M: Int; }",
+        "@postgres::index(fresh, include: (id))"
+    )]
+    [Arguments(
+        "@index(M) entity Item { id: Int @primary; M: Int; }",
+        "@index(M) entity Item { id: Int @primary; M: Int; }",
+        "@index(fresh)"
+    )]
+    public async Task A_suggested_rename_tells_to_leave_out_an_unnamed_index_it_takes_along(
+        string before,
+        string after,
+        string addedIndex
+    )
+    {
+        var created = $"create module m; create {before.Replace("M", "old")}";
+        var schema = $"module m; {after.Replace("M", "fresh")}";
+        var text = Created([created], schema);
+
+        await Assert.That(text).Contains("// rename old to fresh;");
+
+        await Assert
+            .That(text)
+            .Contains(
+                $"// Leave out each other line that says `{addedIndex}` too: the rename takes it along,"
+            );
+
+        // Following the suggestion (rename alone) replays without ORM032, and the next create finishes the change.
+        const string Renamed = "module m; alter entity Item { rename old to fresh; }";
+        var next = Created([created, Renamed], schema);
+        var all = next.Length == 0 ? new[] { created, Renamed } : [created, Renamed, next];
+
+        await Assert.That(Created(all, schema)).IsEmpty();
+    }
+
     // A collection of values is one column (037), and its annotations are read apart from those of other members.
     [Test]
     public async Task An_index_after_a_collection_of_values_is_added_and_replayed()

@@ -9,6 +9,9 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class FilledDocumentation
 {
+    private const string UnorderedReturning =
+        "The order of the rows is not guaranteed. Return the key to match them with the items.";
+
     /// <summary>The documentation line, or null when nothing is implicit.</summary>
     /// <param name="steps">The statements of the mutation, in the order they run.</param>
     public static string? Of(IReadOnlyList<PlannedCommand> steps)
@@ -59,6 +62,7 @@ internal static class FilledDocumentation
             Sentence("Filled by the schema: ", schema, "."),
             Sentence(string.Empty, incremented, Incremented(incremented)),
             Sentence("On conflict, ", onConflict, Incremented(onConflict)),
+            steps.Any(x => x.ReturnsRowsFromList) ? UnorderedReturning : null,
         }
             .OfType<string>()
             .ToList();

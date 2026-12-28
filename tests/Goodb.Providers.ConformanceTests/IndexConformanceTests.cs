@@ -1,7 +1,9 @@
+using System.Threading;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Desk;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -178,6 +180,77 @@ public sealed class IndexConformanceTests
         var after = await harness.RowsAsync(names);
 
         await Assert.That(string.Join(' ', after)).IsEqualTo(string.Join(' ', before));
+    }
+
+    // EnsureCreated must not acquire SHARE locks on existing tables when every index already exists (063).
+    [Test]
+    public async Task Second_ensure_created_does_not_wait_on_uncommitted_write_in_postgres()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var writer = await harness.Factory.OpenSessionAsync();
+
+        await using var transaction = await writer.BeginTransactionAsync();
+        await writer.OpenTicket(1, "hall", "row a", "one");
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await GoodbPostgres.EnsureCreatedAsync(harness.ConnectionString, timeout.Token);
+
+        await transaction.CommitAsync();
+
+        var rows = await harness.RowsAsync(RowsOf("postgres"));
+
+        await Assert.That(string.Join(' ', rows)).IsEqualTo("1");
+    }
+
+    // A role that does not own the tables passes EnsureCreated when every schema, table and index is already there.
+    [Test]
+    public async Task Non_owner_role_passes_ensure_created_when_nothing_is_missing_in_postgres()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        var role = "non_owner_" + Guid.NewGuid().ToString("N")[..8];
+        var builder = new NpgsqlConnectionStringBuilder(harness.ConnectionString);
+
+        await using (var admin = new NpgsqlConnection(harness.ConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var setup = admin.CreateCommand();
+
+            setup.CommandText =
+                $"CREATE ROLE \"{role}\" LOGIN PASSWORD 'secret'; "
+                + $"GRANT CREATE ON DATABASE \"{builder.Database}\" TO \"{role}\"; "
+                + $"DO $$ DECLARE s text; BEGIN "
+                + $"FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname <> 'information_schema' LOOP "
+                + $"EXECUTE format('GRANT USAGE, CREATE ON SCHEMA %I TO %I', s, '{role}'); "
+                + $"END LOOP; END $$;";
+
+            await setup.ExecuteNonQueryAsync();
+        }
+
+        builder.Username = role;
+        builder.Password = "secret";
+        builder.Pooling = false;
+
+        try
+        {
+            await GoodbPostgres.EnsureCreatedAsync(builder.ConnectionString);
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(harness.ConnectionString);
+            await admin.OpenAsync();
+            await using var cleanup = admin.CreateCommand();
+
+            cleanup.CommandText =
+                $"REVOKE ALL ON DATABASE \"{builder.Database}\" FROM \"{role}\"; "
+                + $"DO $$ DECLARE s text; BEGIN "
+                + $"FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname <> 'information_schema' LOOP "
+                + $"EXECUTE format('REVOKE ALL ON SCHEMA %I FROM %I', s, '{role}'); "
+                + $"END LOOP; END $$; "
+                + $"DROP ROLE IF EXISTS \"{role}\";";
+
+            await cleanup.ExecuteNonQueryAsync();
+        }
     }
 
     [Test]

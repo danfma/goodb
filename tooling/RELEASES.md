@@ -51,8 +51,15 @@
 - `record Name [extending Trait] { … }` is the word for what 048 called `struct`, which was never released and is now
   `ORM440`. It belongs to its module over all its files, and may hold the composite key of an entity.
 - A mutation takes `Record` and `List<Record>` parameters. `insert E a from row in list { … }` writes one row for each item,
-  in one statement, with `returning` as an `IAsyncEnumerable`. New diagnostics: `ORM440` to `ORM445`.
+  in one statement, with `returning` as `ValueTask<IReadOnlyList<T>>`. New diagnostics: `ORM440` to `ORM445`.
+- **Breaking**: an insert from a list with `returning` returns `ValueTask<IReadOnlyList<T>>` instead of
+  `IAsyncEnumerable<T>`, writing once when awaited. Write `var rows = await session.AddShiftsReturning(…);` for what was
+  read with `await foreach` or `.ToListAsync()`.
 - In a `with`, a list that is only counted goes in the round trip of the insert of its parent.
+- **Breaking**: a key of another owner that comes from a member of a `record`, or of an item of a list, throws
+  `SharedPartMismatchException` before anything is sent, as one of a parameter does, so the transaction can still be
+  committed. It therefore throws also where an `update` would reach no row, or an upsert would find no conflict.
+- A null item of a list says its position in the `ArgumentNullException`, which names the parameter.
 
 ### Language server — values that a member takes (055)
 
@@ -243,12 +250,17 @@
   and `ORM551` (an index on an `external entity`, which takes a partial `@unique` alone).
 - `where:` of an index may be SQL, with `language: "sql"` and a `name:`, by the rules of a check in SQL. SQLite does not
   build a table again while such SQL names a column that was renamed or dropped (`ORM249`).
+- A `remove` and then an `add` of a check or an index in SQL makes it anew, even when its text is the same, so that it
+  binds to the column that currently holds the name.
 - A function called in a `@check` is refused with `ORM132`; `std::now()` there said `ORM001`.
 - `on conflict` may name the members of a partial unique index. `on conflict ignore` needs no target; `update` without one
   is `ORM513`.
 - `.goml` has `add @index(…)` and `remove @index(name: …)`, and `create @index(…) entity`, or `@index` after a member there. `migration
   create` writes them, and `apply`, `script` and replay read them.
-- `EnsureCreatedAsync` creates the indexes, and those that are missing on a table that exists.
+- `EnsureCreatedAsync` creates the indexes, and those that are missing on a table that exists. On PostgreSQL an index that is
+  there locks nothing and asks for no owner.
+- A column that several members of an `@index`, a `@unique(…, where:)` or an `include:` bring is taken once, at its first
+  place, where it was `ORM508`. A member that brings no column of its own is still refused.
 
 ### Grammar — indexes (063)
 

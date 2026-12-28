@@ -23,17 +23,22 @@ internal static class BoundExpression
     /// <summary>The value that one item of the list gives a column, where the item is <paramref name="item"/>.</summary>
     public static string ItemOf(RowColumnInput input, string item) => item + "." + input.Member;
 
-    // The values of one member over the items, as they are bound.
-    private static string OfColumn(RowColumnInput input, GoodbType type)
-    {
-        var read = ItemOf(input, "x");
+    /// <summary>What the statement binds for one item of the list, where the item is <paramref name="item"/>.</summary>
+    public static string OfItem(SqlBind bind, string item) =>
+        bind.Input is RowColumnInput column ? OneOf(column, bind.Type, item) : Of(bind);
 
-        var bound = input.Converted is { } converted
+    // The values of one member over the items, as they are bound.
+    private static string OfColumn(RowColumnInput input, GoodbType type) =>
+        "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
+        + $"{MethodScope.Identifier(input.Parameter)}, static x => {OneOf(input, type, "x")}))";
+
+    private static string OneOf(RowColumnInput input, GoodbType type, string item)
+    {
+        var read = ItemOf(input, item);
+
+        return input.Converted is { } converted
             ? ValueConversion.Bind(type, read, converted)
             : ValueConversion.Bind(type, read);
-
-        return "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
-            + $"{MethodScope.Identifier(input.Parameter)}, static x => {bound}))";
     }
 
     /// <summary>One value of the type, as it is bound.</summary>

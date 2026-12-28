@@ -905,6 +905,8 @@ entity Ticket {
   indexes to who extends them, each over its own table.
 - A reference stands for its columns. A collection of values is one column and may be a member; a collection of entities
   and a `JsonText` may not (`ORM508`), and neither may a member named twice.
+- A column that several members bring, as [references that share](#references-that-share-members-of-the-owner) a tenant do,
+  is in the index once, at its first place. A member that adds no column is refused (`ORM508`): write `@index(tenant_id, child)`, not `@index(child, tenant_id)`.
 - `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
   It reads the members of the entity alone: a path through a reference, a subquery, a parameter, `std::now()` and
   `session::` are refused (`ORM509`), as the databases refuse them.
@@ -920,8 +922,8 @@ entity Ticket {
   module, as the table does. Two declarations that say the same are one index; two that say something else and would have
   one name are `ORM032`, and one of them needs `name:`.
 - `EnsureCreated` creates, on a table that exists, the indexes that are missing by name, and leaves the others. It fails, and
-  makes nothing, where such a table has no column for one or holds rows that a partial `@unique` refuses. For each index,
-  even one that is there, PostgreSQL asks for the owner of the table, and holds back writes to it until `EnsureCreated`
+  makes nothing, where such a table has no column for one or holds rows that a partial `@unique` refuses. For each index
+  that is missing, PostgreSQL asks for the owner of the table, and holds back writes to it until `EnsureCreated`
   ends: where that matters at the start of an application, use migrations.
 - Goodb creates no index that the schema does not say, not even for a [foreign key](#foreign-keys).
 
@@ -951,7 +953,7 @@ entity Event {
 `using:` is `"btree"`, `"hash"`, `"gin"`, `"gist"` or `"brin"`, and `include:` is a member, or members in parentheses, that
 the index carries without ordering by them. SQLite creates nothing for `@postgres::index`. The build refuses (`ORM510`)
 `desc` with a method other than `btree`, several members with `hash`, `include:` with a method other than `btree` and
-`gist`, a member that is in the index and in `include:`, `using:` or `include:` on `@index` or `@unique`, and
+`gist`, a member whose columns are all in the key of the index and is in `include:`, `using:` or `include:` on `@index` or `@unique`, and
 `@sqlite::index`. Whether the method can index the type of a column is left to PostgreSQL: `gin` over a `String`, say,
 needs an extension.
 

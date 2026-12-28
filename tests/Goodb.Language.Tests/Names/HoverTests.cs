@@ -168,6 +168,26 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_list_insert_with_returning_shows_its_ValueTask_list_signature()
+    {
+        const string units = """
+            module shop;
+            entity Tag { id: Int @primary; name: String; }
+            record NewTag { id: Int; name: String; }
+            mutation add_tags(tags: List<NewTag>) {
+                insert Tag t from row in tags { t.id = row.id t.name = row.name }
+                returning t
+            }
+            """;
+
+        await Assert
+            .That(HoverOn(units, "add_tags(").Signature)
+            .IsEqualTo(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Tag>> AddTags(global::System.Collections.Generic.IReadOnlyList<global::Sample.Shop.NewTag> tags, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+    }
+
+    [Test]
     public async Task A_several_results_query_without_from_shows_its_ValueTask_signature_and_let_types()
     {
         const string units = """

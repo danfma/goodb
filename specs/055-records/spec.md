@@ -93,7 +93,8 @@ mutation add_shift(venue: Venue, shift: NewShift) {
   In a `with`, the statement that only counts is sent with the batch it belongs to, and writes no row.
   A null list or a null item throws `ArgumentNullException` before anything is sent.
 - **FR-014**: Without `returning` the result is `ValueTask<int>`, the number of rows written. With `returning`, it is
-  `IAsyncEnumerable<T>`, and **the order of the rows is not promised**: take the key along.
+  `ValueTask<IReadOnlyList<T>>`, written once when awaited, and **the order of the rows is not promised**: take the key along.
+  A failure while a row is read fails the call and forbids the commit of an active session transaction.
 - **FR-015**: A position that an insert computes (034 `index:`) follows the order of the list, for each owner: the
   highest of the owner plus 1, then the items of that owner in turn. Two inserts at once may take the same positions, as
   two plain inserts may (034 FR-026); a `@unique` over the owner and the position refuses the second, whole.
@@ -108,7 +109,8 @@ mutation add_shift(venue: Venue, shift: NewShift) {
 - **FR-019**: In a mutation with `with` it stands after the insert of its parent. Before the last command (070) what it
   returns is dropped. A binding does not hold many rows (`ORM443`). One that only counts goes in the batch of
   its parent (053), one round trip for both; one with `returning` is sent by itself, since a batch reads one row of each
-  statement. With `returning` in a block `atomic`, the rows are read before it commits and given after.
+  statement. With `returning` in a block `atomic`, the rows are read before it commits and returned after as
+  `IReadOnlyList<T>`.
 - **FR-020**: It writes no collection with `table:` (048), has no `for`, and is not written in a migration (`ORM443`).
 
 ### Measured

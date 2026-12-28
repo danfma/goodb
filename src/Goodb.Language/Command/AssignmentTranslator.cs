@@ -239,7 +239,15 @@ internal sealed class AssignmentTranslator(
             if (key.FirstOrDefault(x => x.Column == column.Referenced) is { } part)
             {
                 var input = keyPart(new ReferenceKeyPart(part.Property) { CSharp = part.CSharp });
-                Claim(reference, column, columns, input, copied: null);
+
+                Claim(
+                    reference,
+                    column,
+                    columns,
+                    input,
+                    copied: null,
+                    mayBeMissing: input is ParameterInput { MayBeMissing: true }
+                );
             }
         }
     }
@@ -249,7 +257,8 @@ internal sealed class AssignmentTranslator(
         ReferenceColumn shared,
         IReadOnlyList<ReferenceColumn> own,
         SqlInput? input,
-        SqlExpr? copied
+        SqlExpr? copied,
+        bool mayBeMissing
     ) =>
         _claims.Add(
             new SharedPartClaim(
@@ -265,6 +274,7 @@ internal sealed class AssignmentTranslator(
             {
                 Input = input,
                 Copied = copied,
+                MayBeMissing = mayBeMissing,
             }
         );
 
@@ -342,7 +352,7 @@ internal sealed class AssignmentTranslator(
         {
             if (operand.Key!.Part(column.Referenced) is { } part)
             {
-                Claim(reference, column, columns, input: null, part.Sql);
+                Claim(reference, column, columns, input: null, part.Sql, operand.CanBeNull);
             }
         }
 

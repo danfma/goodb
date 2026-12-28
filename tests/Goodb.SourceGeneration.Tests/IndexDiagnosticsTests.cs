@@ -240,6 +240,183 @@ public sealed class IndexDiagnosticsTests
         await Assert.That(string.Join(' ', diagnostics.Select(x => x.Id))).IsEqualTo(expected);
     }
 
+    // Shared columns across references and members are deduplicated at their first place, as in @unique constraints.
+    [Test]
+    [Arguments(
+        "@index(buffet, venue, starts_at desc)",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_venue_id_starts_at_idx\" ON \"app\".\"shift\" (\"buffet\", \"venue_id\", \"starts_at\" DESC)"
+    )]
+    [Arguments(
+        "@unique(buffet, venue, name, where: live)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS \"shift_buffet_venue_id_name_key\" ON \"app\".\"shift\" (\"buffet\", \"venue_id\", \"name\") WHERE \"live\""
+    )]
+    [Arguments(
+        "@index(child, room)",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_child_id_room_id_idx\" ON \"app\".\"shift\" (\"buffet\", \"child_id\", \"room_id\")"
+    )]
+    [Arguments(
+        "@index(buffet, child, room)",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_child_id_room_id_idx\" ON \"app\".\"shift\" (\"buffet\", \"child_id\", \"room_id\")"
+    )]
+    [Arguments(
+        "@unique(buffet, child, room, where: live)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS \"shift_buffet_child_id_room_id_key\" ON \"app\".\"shift\" (\"buffet\", \"child_id\", \"room_id\") WHERE \"live\""
+    )]
+    [Arguments(
+        "@index(buffet, starts_at, venue)",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_starts_at_venue_id_idx\" ON \"app\".\"shift\" (\"buffet\", \"starts_at\", \"venue_id\")"
+    )]
+    [Arguments(
+        "@postgres::index(child, include: (room))",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_child_id_idx\" ON \"app\".\"shift\" (\"buffet\", \"child_id\") INCLUDE (\"room_id\")"
+    )]
+    [Arguments(
+        "@postgres::index(buffet, include: (venue))",
+        "CREATE INDEX IF NOT EXISTS \"shift_buffet_idx\" ON \"app\".\"shift\" (\"buffet\") INCLUDE (\"venue_id\")"
+    )]
+    [Arguments(
+        "@postgres::index(starts_at, include: (child, room))",
+        "CREATE INDEX IF NOT EXISTS \"shift_starts_at_idx\" ON \"app\".\"shift\" (\"starts_at\") INCLUDE (\"buffet\", \"child_id\", \"room_id\")"
+    )]
+    public async Task Shared_columns_in_an_index_are_taken_once_at_their_first_place(
+        string annotation,
+        string expectedSql
+    )
+    {
+        var result = RunShared(annotation, "");
+
+        await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert.That(generated).Contains(expectedSql);
+    }
+
+    [Test]
+    [Arguments("@index(venue, buffet)", "ORM508", "leave 'buffet' out")]
+    [Arguments("@index(venue, starts_at, buffet)", "ORM508", "leave 'buffet' out")]
+    [Arguments("@index(child, room, buffet)", "ORM508", "leave 'buffet' out")]
+    [Arguments(
+        "@postgres::index(starts_at, include: (venue, buffet))",
+        "ORM508",
+        "leave 'buffet' out"
+    )]
+    [Arguments("@postgres::index(venue, include: (buffet))", "ORM510", "in the key")]
+    public async Task A_member_whose_columns_were_already_brought_is_refused(
+        string annotation,
+        string id,
+        string message
+    )
+    {
+        var diagnostics = RunShared(annotation, "").Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id).Distinct()).IsEquivalentTo([id]);
+
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains(message);
+    }
+
+    [Test]
+    [Arguments("(s.buffet, s.venue, s.name)")]
+    [Arguments("(s.venue, s.name)")]
+    public async Task A_conflict_target_matches_a_partial_unique_index_with_shared_columns(
+        string target
+    )
+    {
+        var unit =
+            "mutation put(id: Int, buffet: Int, venue: Venue, name: String) "
+            + $"{{ insert Shift s {{ s.id = id s.buffet = buffet s.venue = venue s.name = name s.starts_at = 1 s.live = true }} "
+            + $"on conflict {target} ignore }}";
+
+        var result = RunShared("@unique(buffet, venue, name, where: live)", unit);
+
+        await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert
+            .That(generated)
+            .Contains("ON CONFLICT (\"buffet\", \"venue_id\", \"name\") WHERE \"live\" DO NOTHING");
+    }
+
+    [Test]
+    public async Task Two_indexes_over_the_same_deduplicated_columns_behave_as_duplicates()
+    {
+        var same = RunShared("@index(child, room) @index(buffet, child, room)", "");
+
+        await Assert.That(same.Diagnostics.Select(x => x.ToString())).IsEmpty();
+
+        var generated = string.Join("\n", same.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert
+            .That(
+                generated.Split("\"shift_buffet_child_id_room_id_idx\" ON \"app\".\"shift\"").Length
+                    - 1
+            )
+            .IsEqualTo(1);
+
+        var clash = RunShared("@index(child, room) @index(buffet, child, room, where: live)", "");
+
+        await Assert.That(clash.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+    }
+
+    [Test]
+    public async Task EnsureCreated_index_sql_guards_with_to_regclass_and_escapes_dollar_tag()
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    """
+                    module app;
+                    @index(code, where: "code <> '$goodb$'", language: "sql", name: "ix_special'name")
+                    entity T { id: Int @primary; code: String; }
+                    """
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        await Assert.That(result.Diagnostics.Select(x => x.ToString())).IsEmpty();
+
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "DO $goodb0$ BEGIN IF to_regclass('\"app\".\"ix_special''name\"') IS NULL THEN CREATE INDEX IF NOT EXISTS \"ix_special'name\" ON \"app\".\"t\" (\"code\") WHERE (code <> '$goodb$'); END IF; END $goodb0$"
+            );
+    }
+
+    private static GeneratorDriverRunResult RunShared(string annotations, string units) =>
+        GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    $$"""
+                    module app;
+                    @primary(buffet, id) entity Venue { buffet: Int; id: Int; }
+                    @primary(buffet, id) entity Child { buffet: Int; id: Int; }
+                    @primary(buffet, id) entity Room { buffet: Int; id: Int; }
+                    {{annotations}}
+                    entity Shift {
+                      id: Int @primary;
+                      buffet: Int;
+                      venue: Venue(buffet: buffet)?;
+                      child: Child(buffet: buffet)?;
+                      room: Room(buffet: buffet)?;
+                      name: String;
+                      starts_at: Int;
+                      live: Bool;
+                    }
+                    {{units}}
+                    """
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
     private static ImmutableArray<Diagnostic> Diagnostics(string annotations, string units) =>
         GeneratorTestHarness
             .CreateDriver(

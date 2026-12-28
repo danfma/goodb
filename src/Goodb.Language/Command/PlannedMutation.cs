@@ -45,6 +45,9 @@ internal sealed record PlannedCommand(
 
     /// <summary>How many columns of the statement are those of its result.</summary>
     public int ResultColumns { get; init; }
+
+    /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
+    public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
 }
 
 /// <summary>A statement that runs before the last one, and the name of <c>with</c> that holds its result, if any.</summary>

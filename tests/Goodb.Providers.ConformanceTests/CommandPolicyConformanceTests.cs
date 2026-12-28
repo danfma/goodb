@@ -58,8 +58,7 @@ public sealed class CommandPolicyConformanceTests
         ),
         ["insert from a list returning"] = (
             [Insert, Select],
-            async x =>
-                await x.PurgeAddAllReturning([new NewNote(2, North, "new")]).SingleAsync() == 2
+            async x => (await x.PurgeAddAllReturning([new NewNote(2, North, "new")])).Single() == 2
         ),
         ["insert from a list on conflict update"] = (
             [Insert, Select, Update],

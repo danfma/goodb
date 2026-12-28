@@ -101,6 +101,98 @@ public sealed class ListInsertTests
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
     }
 
+    // Returning from a list insert gives ValueTask<IReadOnlyList<T>>, never an async iterator (055).
+    [Test]
+    public async Task Returning_from_a_list_gives_a_value_task_of_a_read_only_list()
+    {
+        var generated = Filled.Generated(Schema, Units);
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Shift>> AddShiftsAt("
+            );
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<long>> AddSteps("
+            );
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Step>> AddAndReturn("
+            );
+
+        await Assert.That(generated).DoesNotContain("IAsyncEnumerable");
+        await Assert.That(generated).DoesNotContain("EnumeratorCancellation");
+        await Assert.That(generated).DoesNotContain("yield ");
+    }
+
+    // Returning from a list insert gives ValueTask<IReadOnlyList<T>> also inside atomic, after a batch, and dropped.
+    [Test]
+    public async Task Returning_from_a_list_in_atomic_or_after_a_batch_reads_all_rows_before_returning()
+    {
+        const string JointUnits = """
+            mutation add_atomic(steps: List<NewStep>) {
+              atomic {
+                insert Step s from row in steps { s.label = row.label }
+                returning s.id
+              }
+            }
+            mutation add_after_batch(first: String, second: String, steps: List<NewStep>) {
+              with a = (insert Step p { p.label = first })
+              insert Step q { q.label = second }
+              insert Step s from row in steps { s.label = row.label }
+              returning s
+            }
+            mutation add_dropped_before(steps: List<NewStep>, last: String) {
+              insert Step s from row in steps { s.label = row.label }
+              returning s.id
+              insert Step p { p.label = last }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, JointUnits)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, JointUnits)).IsEmpty();
+
+        var generated = Filled.Generated(Schema, JointUnits);
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<long>> AddAtomic("
+            );
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "public async global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Step>> AddAfterBatch("
+            );
+
+        await Assert.That(generated).Contains("ExecuteBatchAsync(");
+        await Assert.That(generated).Contains("Array.Empty<long>()");
+        await Assert.That(generated).Contains("Array.Empty<Step>()");
+        await Assert.That(generated).DoesNotContain("IAsyncEnumerable");
+        await Assert.That(generated).DoesNotContain("EnumeratorCancellation");
+        await Assert.That(generated).DoesNotContain("yield ");
+    }
+
+    [Test]
+    public async Task A_null_item_names_the_list_parameter_and_its_position()
+    {
+        var generated = Filled.Generated(Schema, Units);
+
+        await Assert.That(generated).DoesNotContain("ThrowIfNull(__item)");
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "throw new global::System.ArgumentNullException(nameof(shifts), $\"Goodb: item at index {__at} is null.\");"
+            );
+    }
+
     // A member of the item is read as the row that was proposed, whatever its type.
     [Test]
     [Arguments("String")]

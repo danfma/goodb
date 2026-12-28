@@ -35,6 +35,15 @@ record PlacedShift {
   venue: Venue?;
 }
 
+// Both owners of a row in one record: the tenant of the row, and that of the key of its venue.
+record TenantShift {
+  tenant: Int;
+  id: Int;
+  name: String;
+  starts_at: Time;
+  venue: Venue?;
+}
+
 entity Step {
   id: Long @primary @generated;
   label: String @unique;
@@ -141,6 +150,52 @@ mutation place_shift(tenant_id: Int, shift: PlacedShift) {
     s.name = shift.name
     s.starts_at = shift.starts_at
   }
+}
+
+mutation place_tenant_shifts(shifts: List<TenantShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = row.tenant
+    s.id = row.id
+    s.venue = row.venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+mutation place_tenant_shift(shift: TenantShift) {
+  insert Shift s {
+    s.tenant_id = shift.tenant
+    s.id = shift.id
+    s.venue = shift.venue
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+  }
+}
+
+// The owner is of the item, and the key is one for all of them.
+mutation gather_shifts(venue: Venue, shifts: List<TenantShift>) {
+  insert Shift s from row in shifts {
+    s.tenant_id = row.tenant
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+mutation open_and_place(tenant_id: Int, id: Int, name: String, shifts: List<PlacedShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = row.venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+}
+
+mutation move_tenant_shift(shift: TenantShift) {
+  update Shift s where s.tenant_id == shift.tenant && s.id == shift.id set { s.venue = shift.venue }
 }
 
 mutation save_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -291,4 +346,70 @@ mutation add_shifts_between_blocks(tenant_id: Int, venue: Venue, first: String, 
   }
   returning s.id
   atomic { insert Step b { b.label = last } }
+}
+
+# A list insert with returning alone inside an atomic block.
+mutation add_shifts_returning_atomic(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
+  atomic {
+    insert Shift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = venue
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+    returning s.id
+  }
+}
+
+# A list insert with returning after a batch of commands, outside and inside atomic.
+mutation open_and_log_returning(tenant_id: Int, id: Int, name: String, label: String, shifts: List<NewShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Step p { p.label = label }
+  insert Shift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = opened
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
+  returning s.id
+}
+
+mutation open_and_log_returning_atomic(tenant_id: Int, id: Int, name: String, label: String, shifts: List<NewShift>) {
+  atomic {
+    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    insert Step p { p.label = label }
+    insert Shift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = opened
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+    returning s.id
+  }
+}
+
+# A record member and a list item compared against a with binding after the first statement ran (070).
+mutation open_and_attach_shift(tenant_id: Int, id: Int, name: String, shift: TenantShift) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s {
+    s.tenant_id = shift.tenant
+    s.id = shift.id
+    s.venue = opened
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+  }
+}
+
+mutation open_and_attach_shifts(tenant_id: Int, id: Int, name: String, shifts: List<TenantShift>) {
+  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  insert Shift s from row in shifts {
+    s.tenant_id = row.tenant
+    s.id = row.id
+    s.venue = opened
+    s.name = row.name
+    s.starts_at = row.starts_at
+  }
 }

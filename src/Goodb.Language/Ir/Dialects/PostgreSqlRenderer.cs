@@ -120,6 +120,27 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
     }
 
+    // CREATE INDEX IF NOT EXISTS acquires a SHARE lock and checks table ownership even when the index already exists.
+    // Check to_regclass first so EnsureCreated skips existing indexes without locking or requiring table ownership.
+    protected override string RenderCreateIndex(CreateIndexStatement create)
+    {
+        var statement = base.RenderCreateIndex(create);
+
+        if (!create.IfNotExists)
+        {
+            return statement;
+        }
+
+        var qualified = create.Table.Schema is { } schema
+            ? Quote(schema) + "." + Quote(IndexName(create.Table, create.Index))
+            : Quote(IndexName(create.Table, create.Index));
+
+        var escaped = qualified.Replace("'", "''");
+        var body = $" BEGIN IF to_regclass('{escaped}') IS NULL THEN {statement}; END IF; END ";
+
+        return "DO " + DollarQuote(body);
+    }
+
     // Without FORCE, so that the owner, who runs the migrations, sees every row.
     public string EnableRowSecurity(TableRef table) =>
         "ALTER TABLE " + QualifyTable(table) + " ENABLE ROW LEVEL SECURITY";
@@ -585,4 +606,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         condition is LogicalExpr { Operator: LogicalOperator.And } both
             ? Conjuncts(both.Left).Concat(Conjuncts(both.Right))
             : [condition];
+
+    private static string DollarQuote(string body)
+    {
+        var tag = "$goodb$";
+        var suffix = 0;
+
+        while (body.Contains(tag))
+        {
+            tag = $"$goodb{suffix++}$";
+        }
+
+        return tag + body + tag;
+    }
 }

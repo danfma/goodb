@@ -296,7 +296,7 @@ internal static class MutationPlanner
                 conflict.Claims,
                 new StoredRow(
                     command.Alias,
-                    FixedColumns.ByConflictKey(conflictKey, assignments.Concat(filled))
+                    FixedColumns.ByConflictKey(conflictKey, assignments.Concat(filled), scope)
                 )
             );
 

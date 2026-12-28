@@ -93,7 +93,7 @@ internal static class IndexDefinitions
         );
 
         return index.Members.All(x => columns.ContainsKey(x.Name))
-            ? DerivedName(table, index, index.Members.SelectMany(x => columns[x.Name]))
+            ? DerivedName(table, index, index.Members.SelectMany(x => columns[x.Name]).Distinct())
             : null;
     }
 
@@ -149,10 +149,14 @@ internal static class IndexDefinitions
         NamingConvention convention
     )
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        // A column shared across members is taken once, at its first place (040, 063).
         var key = index
             .Members.SelectMany(x =>
                 ColumnsOf(entity, x.Name, columns).Select(c => new IndexColumn(c, x.Descending))
             )
+            .Where(x => seen.Add(x.Column))
             .ToArray();
 
         var condition = ConditionOf(entity, index, members, convention);
@@ -165,7 +169,9 @@ internal static class IndexDefinitions
             IsPostgreSqlOnly = index.IsPostgreSqlOnly,
             Method = index.Method is { } method ? IndexAccessMethod.From(method) : null,
             Include = new EquatableArray<string>([
-                .. index.Include.SelectMany(x => ColumnsOf(entity, x.Name, columns)),
+                .. index
+                    .Include.SelectMany(x => ColumnsOf(entity, x.Name, columns))
+                    .Where(seen.Add),
             ]),
         };
     }

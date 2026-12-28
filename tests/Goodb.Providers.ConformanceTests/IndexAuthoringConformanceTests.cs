@@ -118,6 +118,73 @@ public sealed class IndexAuthoringConformanceTests
         await AppliesToBothAsync(migrations);
     }
 
+    // Shared columns in indexes and include: agree across create, replay, apply, and EnsureCreated on both databases.
+    [Test]
+    public async Task Create_and_apply_agree_on_indexes_over_shared_references()
+    {
+        const string Base = """
+            module shop;
+            @primary(tenant_id, id) entity Child { tenant_id: Int; id: Int; }
+            @primary(tenant_id, id) entity Room { tenant_id: Int; id: Int; }
+            entity Stay {
+              id: Int @primary;
+              tenant_id: Int;
+              child: Child(tenant_id: tenant_id);
+              room: Room(tenant_id: tenant_id);
+              starts_at: Int;
+              live: Bool;
+            }
+            """;
+
+        const string WithShort = """
+            module shop;
+            @primary(tenant_id, id) entity Child { tenant_id: Int; id: Int; }
+            @primary(tenant_id, id) entity Room { tenant_id: Int; id: Int; }
+            @index(child, room)
+            @unique(tenant_id, child, room, where: live)
+            @postgres::index(child, include: (room))
+            @postgres::index(starts_at, include: (child, room))
+            entity Stay {
+              id: Int @primary;
+              tenant_id: Int;
+              child: Child(tenant_id: tenant_id);
+              room: Room(tenant_id: tenant_id);
+              starts_at: Int;
+              live: Bool;
+            }
+            """;
+
+        // Writing tenant_id explicitly before child, room produces the exact same columns and index name.
+        var withExplicit = WithShort.Replace(
+            "@index(child, room)",
+            "@index(tenant_id, child, room)"
+        );
+
+        var migrations = Authored(Base, WithShort, Base);
+
+        await Assert.That(migrations[1]).Contains("add @index(child, room);");
+
+        await Assert
+            .That(migrations[1])
+            .Contains("add @unique(tenant_id, child, room, where: live);");
+
+        await Assert.That(migrations[1]).Contains("add @postgres::index(child, include: (room));");
+
+        await Assert
+            .That(migrations[2])
+            .Contains("remove @index(name: \"stay_tenant_id_child_id_room_id_idx\");");
+
+        await Assert
+            .That(migrations[2])
+            .Contains("remove @index(name: \"stay_tenant_id_child_id_room_id_key\");");
+
+        await Assert.That(IsUnchanged(WithShort, migrations[..2])).IsTrue();
+        await Assert.That(IsUnchanged(withExplicit, migrations[..2])).IsTrue();
+
+        await AppliesToBothAsync(migrations[..2]);
+        await AppliesToBothAsync(migrations);
+    }
+
     // The migration that 'create' writes to each schema in turn; its 'keep' of a member is turned into a 'drop'.
     private static string[] Authored(params string[] schemas)
     {

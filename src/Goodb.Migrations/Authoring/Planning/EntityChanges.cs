@@ -5,7 +5,9 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -385,25 +387,26 @@ internal sealed class EntityChanges
                         $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
                         $"rename {x.Name} to {member.Name};",
                     }
-                        .Concat(TakenAlong(x.Name))
+                        .Concat(TakenAlong(x.Name, member.Name))
                         .Concat(SqlComments())
                 ),
         ];
 
-    // What is over the member and has a name of its own is taken by the rename, as it was: a line of the block that says
-    // it would make it twice. What changes in it is left for the next 'create', in whatever way it changes.
-    private IReadOnlyList<string> TakenAlong(string member)
+    // What is over the member and has a name of its own — or an unnamed index whose derived name meets a new index
+    // after the rename — is taken by the rename, as it was: a line of the block that says it would make it twice
+    // (ORM032). What changes in it is left for the next 'create', in whatever way it changes.
+    private IReadOnlyList<string> TakenAlong(string from, string to)
     {
         var constraints = Source
             .Constraints.Where(x =>
-                x.Declaration is { SqlName: not null, Sql: null } && x.Members.Contains(member)
+                x.Declaration is { SqlName: not null, Sql: null } && x.Members.Contains(from)
             )
             .Select(x => x.DatabaseName);
 
         var indexes = Source
             .Indexes.Where(x =>
                 x.Declaration is { SqlName: not null, Sql: null }
-                && x.Declaration.NamedMembers.Contains(member)
+                && x.Declaration.NamedMembers.Contains(from)
             )
             .Select(x => x.DatabaseName);
 
@@ -416,6 +419,7 @@ internal sealed class EntityChanges
             .Concat(indexes)
             .Where(declared.Contains)
             .Select(GoodbqlText.Quoted)
+            .Concat(UnnamedIndexesTakenAlong(from, to))
             .Distinct()
             .ToList();
 
@@ -426,6 +430,43 @@ internal sealed class EntityChanges
                 $"Leave out each other line that says {string.Join(", ", names)} too: the rename takes it along,",
                 "and the next `create` writes what else changes in it.",
             ];
+    }
+
+    // An unnamed index over the old member derives a name from the new one when renamed; any new index in the block
+    // that derives the same name would collide with it (ORM032).
+    private IEnumerable<string> UnnamedIndexesTakenAlong(string from, string to)
+    {
+        var renamed = Source.Model.Renamed(from, to);
+
+        var carriedNames = Source
+            .Model.Indexes.Select((source, i) => (Source: source, Renamed: renamed.Indexes[i]))
+            .Where(x =>
+                x.Source is { SqlName: null, Sql: null } && x.Source.NamedMembers.Contains(from)
+            )
+            .Select(x =>
+                IndexDefinitions.NameOf(
+                    renamed,
+                    x.Renamed,
+                    Target.Table.Name,
+                    Source.Targets,
+                    _convention
+                )
+            )
+            .OfType<string>()
+            .ToHashSet(SqliteNameComparer.Instance);
+
+        if (carriedNames.Count == 0)
+        {
+            return [];
+        }
+
+        return _pair
+            .Difference.NewIndexes.Where(x => carriedNames.Contains(x.DatabaseName))
+            .Select(x =>
+                x.Declaration.SqlName is { } written
+                    ? GoodbqlText.Quoted(written)
+                    : $"`{DeclarationText.OfIndex(x.Declaration)}`"
+            );
     }
 
     // A column that changes its name is not followed into SQL, which is not read (061).

@@ -1,0 +1,55 @@
+# Feature 063 beside 040: indexes and partial uniques over references that share the tenant.
+module index_meetings;
+
+@primary(tenant_id, id)
+entity Child {
+  tenant_id: Int;
+  id: Int;
+}
+
+@primary(tenant_id, id)
+entity Room {
+  tenant_id: Int;
+  id: Int;
+}
+
+@index(tenant_id, child, room)
+@unique(tenant_id, child, room, where: live)
+@postgres::index(child, include: (room))
+entity Stay {
+  id: Int @primary;
+  tenant_id: Int;
+  child: Child(tenant_id: tenant_id);
+  room: Room(tenant_id: tenant_id);
+  live: Bool;
+}
+
+mutation add_child(tenant_id: Int, id: Int) {
+  insert Child c { c.tenant_id = tenant_id c.id = id }
+}
+
+mutation add_room(tenant_id: Int, id: Int) {
+  insert Room r { r.tenant_id = tenant_id r.id = id }
+}
+
+mutation place_stay(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
+  insert Stay s { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
+  on conflict (s.tenant_id, s.child, s.room) ignore
+}
+
+mutation place_stay_short(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
+  insert Stay s { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
+  on conflict (s.child, s.room) ignore
+}
+
+# Used on PostgreSQL with a hand-written EXCLUDE USING gist constraint.
+entity Reservation {
+  id: Int @primary;
+  starts_at: Int;
+  ends_at: Int;
+}
+
+mutation reserve_slot(id: Int, starts_at: Int, ends_at: Int) {
+  insert Reservation r { r.id = id r.starts_at = starts_at r.ends_at = ends_at }
+  on conflict ignore
+}

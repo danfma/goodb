@@ -30,8 +30,14 @@ internal sealed record SharedPartClaim(
     /// <summary>The part of a key that a parameter or a binding holds; null for a copied one.</summary>
     public SqlInput? Input { get; init; }
 
-    /// <summary>The part of a key that the row holds; null for one that the caller gives.</summary>
+    /// <summary>
+    /// The part of a key that is read as an expression, of the row or of a record of the caller (055); null for one that
+    /// a parameter or a binding holds.
+    /// </summary>
     public SqlExpr? Copied { get; init; }
+
+    /// <summary>Whether there may be no key, whose part is then not compared.</summary>
+    public bool MayBeMissing { get; init; }
 }
 
 /// <summary>A shared part that the caller gives both values of, which C# compares.</summary>
@@ -42,6 +48,12 @@ internal sealed record SharedPartCheck(SharedMemberName Name, SqlBind Claimed, S
 {
     /// <summary>Whether a value is the result of an earlier statement, which has to run first.</summary>
     public bool WaitsForABinding => Claimed.Input is BindingInput || Held.Input is BindingInput;
+
+    /// <summary>Whether a value is of an item of the list that the insert writes, each of which is compared (055).</summary>
+    public bool IsOfItems => Claimed.Input is RowColumnInput || Held.Input is RowColumnInput;
+
+    /// <summary>Whether there may be no key, whose part is then not compared.</summary>
+    public bool ClaimMayBeMissing { get; init; }
 }
 
 /// <summary>The row that exists when a statement changes it.</summary>
@@ -107,7 +119,7 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     {
         var given = written.FirstOrDefault(x => x.Column == claim.Column)?.Value;
 
-        if (claim.Input is { } input && KnownValue(claim, given, stored) is { } held)
+        if (InputOf(claim) is { } input && KnownValue(claim, given, stored) is { } held)
         {
             LeaveToCSharp(claim, input, held);
 
@@ -125,19 +137,27 @@ internal sealed class SharedPartComparisons(UnitScope scope)
         return given is null && stored is null ? null : InStatement(claim, given, stored);
     }
 
+    // The part of the key as the caller gives it, or null where only the database knows it.
+    private SqlInput? InputOf(SharedPartClaim claim) =>
+        claim.Input
+        ?? (
+            claim.Copied is { } copied && scope.ParameterOf(copied) is { } index
+                ? scope.Binds[index - 1].Input
+                : null
+        );
+
     // What C# has for the column as the row holds it once written, or null where only the database knows. Every
     // parameter of a command comes from the caller: itself, a binding, a literal or a value of the session (041), which
-    // is how a key of another tenant is refused.
+    // is how a key of another tenant is refused. A member of a record (055) is written as an expression.
     private SqlBind? KnownValue(SharedPartClaim claim, SqlValue? given, StoredRow? stored) =>
-        given switch
-        {
-            ParamValue x => scope.Binds[x.Index - 1],
-            null => stored
+        given is not null
+            ? scope.ParameterOf(given) is { } index
+                ? scope.Binds[index - 1]
+                : null
+            : stored
                 ?.Fixed.ParametersOf(claim.Column)
                 .Select(x => scope.Binds[x - 1])
-                .FirstOrDefault(x => ComparesAsInCSharp(claim, x)),
-            _ => null,
-        };
+                .FirstOrDefault(x => ComparesAsInCSharp(claim, x));
 
     // Whether a row that the database finds equal to the value holds what C# finds equal to it.
     private bool ComparesAsInCSharp(SharedPartClaim claim, SqlBind value)
@@ -152,7 +172,12 @@ internal sealed class SharedPartComparisons(UnitScope scope)
     }
 
     private void LeaveToCSharp(SharedPartClaim claim, SqlInput input, SqlBind held) =>
-        _checks.Add(new SharedPartCheck(claim.Name, new SqlBind(input, claim.Type, []), held));
+        _checks.Add(
+            new SharedPartCheck(claim.Name, new SqlBind(input, claim.Type, []), held)
+            {
+                ClaimMayBeMissing = claim.MayBeMissing,
+            }
+        );
 
     private SharedPartTest InStatement(SharedPartClaim claim, SqlValue? given, StoredRow? stored)
     {

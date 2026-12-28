@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.IndexMeetings;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -161,6 +162,94 @@ public sealed class IndexMeetingConformanceTests
 
         await Assert.That(string.Join(' ', rows)).IsEqualTo("1 3");
         await Assert.That((await Caller.NotesAsync(harness)).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_partial_unique_index_over_shared_references_deduplicates_columns_on_conflict(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddChild(1, 10);
+        await session.AddRoom(1, 20);
+        var child = new ChildKey(1, 10);
+        var room = new RoomKey(1, 20);
+
+        var first = await session.PlaceStay(1, 1, child, room, live: true);
+        var repeatedFull = await session.PlaceStay(2, 1, child, room, live: true);
+        var repeatedShort = await session.PlaceStayShort(3, 1, child, room, live: true);
+        var inactive = await session.PlaceStayShort(4, 1, child, room, live: false);
+        var inactiveAgain = await session.PlaceStay(5, 1, child, room, live: false);
+
+        await Assert.That(first).IsNotNull();
+        await Assert.That(repeatedFull).IsNull();
+        await Assert.That(repeatedShort).IsNull();
+        await Assert.That(inactive).IsNotNull();
+        await Assert.That(inactiveAgain).IsNotNull();
+    }
+
+    // PostgreSQL covers a non-deferrable EXCLUDE USING gist constraint under `on conflict ignore`, but not a deferrable one.
+    [Test]
+    public async Task On_conflict_ignore_without_target_covers_non_deferrable_exclusion_constraint_on_postgres()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        await using (var connection = new NpgsqlConnection(harness.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var add = connection.CreateCommand();
+
+            add.CommandText =
+                "ALTER TABLE index_meetings.reservation "
+                + "ADD CONSTRAINT reservation_no_overlap EXCLUDE USING gist (int4range(starts_at, ends_at) WITH &&)";
+
+            await add.ExecuteNonQueryAsync();
+        }
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            var first = await session.ReserveSlot(1, 10, 14);
+            var overlapping = await session.ReserveSlot(2, 12, 16);
+            var after = await session.ReserveSlot(3, 14, 18);
+
+            await Assert.That(first).IsNotNull();
+            await Assert.That(overlapping).IsNull();
+            await Assert.That(after).IsNotNull();
+
+            await transaction.CommitAsync();
+        }
+
+        var rows = await harness.RowsAsync("SELECT id FROM index_meetings.reservation ORDER BY id");
+
+        await Assert.That(string.Join(' ', rows)).IsEqualTo("1 3");
+
+        // A deferrable exclusion constraint is not covered by ON CONFLICT DO NOTHING.
+        await using (var connection = new NpgsqlConnection(harness.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var alter = connection.CreateCommand();
+
+            alter.CommandText =
+                "ALTER TABLE index_meetings.reservation DROP CONSTRAINT reservation_no_overlap; "
+                + "ALTER TABLE index_meetings.reservation "
+                + "ADD CONSTRAINT reservation_no_overlap EXCLUDE USING gist (int4range(starts_at, ends_at) WITH &&) DEFERRABLE";
+
+            await alter.ExecuteNonQueryAsync();
+        }
+
+        var error = await Assert
+            .That(async () => await session.ReserveSlot(4, 11, 13))
+            .Throws<PostgresException>();
+
+        await Assert
+            .That(error!.SqlState)
+            .IsEqualTo(PostgresErrorCodes.ObjectNotInPrerequisiteState);
     }
 
     private static string Table(string provider, string name) =>

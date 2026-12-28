@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Microsoft.CodeAnalysis.CSharp;
@@ -15,15 +16,20 @@ internal static class SharedPartCheckWriter
     /// <summary>The comparisons that are made before anything is sent.</summary>
     public static void Write(SourceWriter writer, IReadOnlyList<SharedPartCheck> checks)
     {
-        foreach (var check in checks)
+        foreach (var check in checks.Where(x => !x.IsOfItems))
         {
-            var name = check.Name;
+            WriteOne(writer, check);
+        }
 
-            writer.Open($"if ({Compared(writer, check)})");
+        // The items are looked at once, whatever is compared of each (055).
+        foreach (var ofList in checks.Where(x => x.IsOfItems).GroupBy(ListOf))
+        {
+            ItemLoop.Open(writer, ofList.Key);
 
-            writer.Line(
-                $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
-            );
+            foreach (var check in ofList)
+            {
+                WriteOne(writer, check);
+            }
 
             writer.Close();
         }
@@ -52,12 +58,28 @@ internal static class SharedPartCheckWriter
         writer.Close();
     }
 
+    private static void WriteOne(SourceWriter writer, SharedPartCheck check)
+    {
+        var name = check.Name;
+
+        writer.Open($"if ({Compared(writer, check)})");
+
+        writer.Line(
+            $"throw new {MismatchException}({Literal(name.Entity)}, {Literal(name.Reference)}, {Literal(name.Member)});"
+        );
+
+        writer.Close();
+    }
+
+    private static string ListOf(SharedPartCheck check) =>
+        ((check.Claimed.Input as RowColumnInput) ?? (RowColumnInput)check.Held.Input).Parameter;
+
     // The part of a key that is missing (052) is not compared.
     private static string Compared(SourceWriter writer, SharedPartCheck check)
     {
-        var claimed = BoundExpression.Of(check.Claimed);
+        var claimed = BoundExpression.OfItem(check.Claimed, ItemLoop.Item);
 
-        if (check.Claimed.Input is not ParameterInput { MayBeMissing: true })
+        if (!check.ClaimMayBeMissing)
         {
             return Differs(check, claimed);
         }
@@ -71,7 +93,7 @@ internal static class SharedPartCheckWriter
     // Two values differ when the database would hold two: a date and time to the microsecond.
     private static string Differs(SharedPartCheck check, string claimed)
     {
-        var held = BoundExpression.Of(check.Held);
+        var held = BoundExpression.OfItem(check.Held, ItemLoop.Item);
 
         return check.Claimed.Type.Name switch
         {

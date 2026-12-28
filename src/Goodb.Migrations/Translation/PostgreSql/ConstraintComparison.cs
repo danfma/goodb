@@ -17,6 +17,7 @@ internal static class ConstraintComparison
         PhysicalTable after,
         ColumnComparison columns,
         MemberOrigins origins,
+        AsideConstraints aside,
         OrderedChanges changes,
         List<PendingRename> renames
     )
@@ -46,8 +47,9 @@ internal static class ConstraintComparison
 
         foreach (var (_, name) in origins.RemovedByName.Where(x => x.Entity == after.Id))
         {
-            // One that says what another is to say stays: under its name, or renamed to that one's.
-            if (staying.Any(x => IsNamed(x.Before, name)))
+            // One that says what another is to say stays: under its name, or renamed to that one's
+            // (including one already moved to an aside name before table moves).
+            if (staying.Any(x => IsNamed(x.Before, name) || aside.Matches(x.Before, name)))
             {
                 continue;
             }

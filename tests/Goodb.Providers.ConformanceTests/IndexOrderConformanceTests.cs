@@ -82,6 +82,42 @@ public sealed class IndexOrderConformanceTests
         await databases.ApplyAsync(Directory(Two, Swapped), SqliteDirectory(Two, Swapped));
     }
 
+    // A table taking the former name of a @unique constraint that is renamed in the same migration must not hit 42P07.
+    [Test]
+    [Arguments(
+        "create module moved; create @unique(v, name: \"taken\") entity One { id: Int @primary; v: Int; } create entity Two { id: Int @primary; }",
+        "module moved; rename entity Two to Taken; alter entity One { remove @unique(v); add @unique(v, name: \"kept\"); }"
+    )]
+    [Arguments(
+        "create module moved; create @unique(v) entity One { id: Int @primary; v: Int; } create entity Two { id: Int @primary; }",
+        "module moved; rename entity Two to OneVKey; alter entity One { rename v to w; }"
+    )]
+    [Arguments(
+        "create module moved; create @unique(v, name: \"taken\") entity One { id: Int @primary; v: Int; }",
+        "module moved; rename entity One to Taken; alter entity Taken { remove @unique(v); add @unique(v, name: \"kept\"); }"
+    )]
+    [Arguments(
+        "create module moved; create @unique(v, name: \"taken\") entity One { id: Int @primary; v: Int; }",
+        "module moved; create entity Taken { id: Int @primary; } alter entity One { remove @unique(v); add @unique(v, name: \"kept\"); }"
+    )]
+    [Arguments(
+        "create module moved; create @unique(v, name: \"taken\") entity One { id: Int @primary; v: Int; } create entity Two { id: Int @primary; }",
+        "module moved; rename entity Two to Taken; alter entity One { remove constraint \"taken\"; add @unique(v, name: \"kept\"); }"
+    )]
+    [Arguments(
+        "create module a @schema(\"a\"); create @unique(v, name: \"taken\") entity One { id: Int @primary; v: Int; } create module b @schema(\"b\"); create entity One { id: Int @primary; }",
+        "alter module a @schema(\"b\"); rename entity b.One to Taken; alter entity a.One { remove @unique(v); add @unique(v, name: \"kept\"); }"
+    )]
+    public async Task A_table_takes_the_former_name_of_a_renamed_unique_constraint(
+        string initial,
+        string renamed
+    )
+    {
+        await using var databases = await BothAsync.CreateAsync();
+
+        await databases.ApplyAsync(Directory(initial, renamed), SqliteDirectory(initial, renamed));
+    }
+
     // The check of SQLite that has the same name was removed by no one (061): it follows the column that is renamed, and
     // a table that has to be built again is refused.
     [Test]

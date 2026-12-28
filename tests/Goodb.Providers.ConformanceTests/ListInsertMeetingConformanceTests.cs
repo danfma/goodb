@@ -28,9 +28,10 @@ public sealed class ListInsertMeetingConformanceTests
         await using var school = await IsolatedSchool.CreateAsync();
         await using var session = await school.OpenAsync(North);
 
-        var keys = await session
-            .TenantKeyAddOperations([new NewOperation(1, "one"), new NewOperation(2, "two")])
-            .ToListAsync();
+        var keys = await session.TenantKeyAddOperations([
+            new NewOperation(1, "one"),
+            new NewOperation(2, "two"),
+        ]);
 
         var rows = await school.RowsAsOwnerAsync("SELECT tenant_id::text FROM isolation.operation");
 
@@ -95,9 +96,10 @@ public sealed class ListInsertMeetingConformanceTests
             IsolatedSchool.ValuesOf(North)
         );
 
-        var keys = await session
-            .TenantKeyAddOperations([new NewOperation(1, "one"), new NewOperation(2, "two")])
-            .ToListAsync();
+        var keys = await session.TenantKeyAddOperations([
+            new NewOperation(1, "one"),
+            new NewOperation(2, "two"),
+        ]);
 
         var written = await session.TenantKeyAddSteps([
             new NewStep(10, new OperationKey(North, 1), "first"),
@@ -228,9 +230,10 @@ public sealed class ListInsertMeetingConformanceTests
         await session.AddDepositor(1, "ada");
         await session.StoreCrate(1, 1, "a", 5);
 
-        var stocks = await session
-            .StoreCrates([new CrateArrival(2, 1, "a", 7), new CrateArrival(3, 1, "b", 2)])
-            .ToListAsync();
+        var stocks = await session.StoreCrates([
+            new CrateArrival(2, 1, "a", 7),
+            new CrateArrival(3, 1, "b", 2),
+        ]);
 
         await Assert.That(string.Join(",", stocks.Order())).IsEqualTo("2,7");
     }
@@ -246,13 +249,14 @@ public sealed class ListInsertMeetingConformanceTests
 
         await Assert
             .That(async () =>
-                await session
-                    .StoreCrates([new CrateArrival(1, 1, "a", 1), new CrateArrival(2, 1, "a", 2)])
-                    .ToListAsync()
+                await session.StoreCrates([
+                    new CrateArrival(1, 1, "a", 1),
+                    new CrateArrival(2, 1, "a", 2),
+                ])
             )
             .Throws<DbException>();
 
-        var stocks = await session.StoreCrates([new CrateArrival(3, 1, "a", 9)]).ToListAsync();
+        var stocks = await session.StoreCrates([new CrateArrival(3, 1, "a", 9)]);
 
         await Assert.That(stocks.Single()).IsEqualTo(9);
     }

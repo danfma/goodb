@@ -51,13 +51,10 @@ internal static class TableComparison
 
         var tables = matched.Select(x => (From: x.Before.Table, To: x.After.Table)).ToList();
 
-        // Before the moves: an index keeps its name, which has to be free in the schema that its table goes to.
-        var standing = matched.Select(x => x.Before).ToList();
-
+        // Before the moves: an index keeps its name, which has to be free in the schema that its table goes to,
+        // and any constraint index whose former name a moved or renamed table will take must be put aside first.
         var freed = matched
-            .Select(x =>
-                (Before: SettingIndexesAside(x, standing, columns[x.After.Id], changes), x.After)
-            )
+            .Select(x => SettingIndexesAside(x, matched, columns[x.After.Id], changes))
             .ToList();
 
         // The names of indexes in each schema that a table is in, before it moves or after.
@@ -113,20 +110,28 @@ internal static class TableComparison
 
     // Up to the first table with a problem: the changes of a migration that has one never run.
     private static string? WriteEach(
-        IReadOnlyList<(PhysicalTable Before, PhysicalTable After)> tables,
+        IReadOnlyList<PreparedTable> tables,
         Dictionary<int, ColumnComparison> columns,
         MemberOrigins origins,
         OrderedChanges changes,
         List<PendingRename> renames
     )
     {
-        foreach (var (before, after) in tables)
+        foreach (var (before, after, aside) in tables)
         {
             var comparison = columns[after.Id];
 
             var problem =
                 comparison.Write(changes)
-                ?? ConstraintComparison.Write(before, after, comparison, origins, changes, renames);
+                ?? ConstraintComparison.Write(
+                    before,
+                    after,
+                    comparison,
+                    origins,
+                    aside,
+                    changes,
+                    renames
+                );
 
             if (problem is not null)
             {
@@ -137,62 +142,98 @@ internal static class TableComparison
         return null;
     }
 
-    // The table as it is once the index names that another table of its new schema has are put aside.
-    private static PhysicalTable SettingIndexesAside(
+    // The table as it is once the index names that another table of its new schema has, or that a moved or renamed
+    // table will take in its current or destination schema before RenamedConstraints runs, are put aside.
+    private static PreparedTable SettingIndexesAside(
         (PhysicalTable Before, PhysicalTable After) table,
-        IReadOnlyList<PhysicalTable> standing,
+        IReadOnlyList<(PhysicalTable Before, PhysicalTable After)> matched,
         ColumnComparison columns,
         OrderedChanges changes
     )
     {
         var (before, after) = table;
+        var taken = new HashSet<string>(System.StringComparer.Ordinal);
 
-        if (before.Table.Schema == after.Table.Schema)
+        if (before.Table.Schema != after.Table.Schema)
         {
-            return before;
+            // A table that is there and still has its older name takes it from an index as much as another index does.
+            var there = matched
+                .Select(x => x.Before)
+                .Where(x => x.Id != before.Id && x.Table.Schema == after.Table.Schema)
+                .ToList();
+
+            taken.UnionWith(there.SelectMany(IndexComparison.IndexNamesOf));
+            taken.UnionWith(there.Select(x => x.Table.Name));
         }
 
-        // A table that is there and still has its older name takes it from an index as much as another index does.
-        var there = standing
-            .Where(x => x.Id != before.Id && x.Table.Schema == after.Table.Schema)
-            .ToList();
+        // MovedTables runs before RenamedConstraints, so a table taking a staying constraint's old name needs it freed.
+        taken.UnionWith(
+            matched
+                .Where(x =>
+                    x.Before.Table != x.After.Table
+                    && (
+                        x.After.Table.Schema == before.Table.Schema
+                        || x.After.Table.Schema == after.Table.Schema
+                    )
+                )
+                .Select(x => x.After.Table.Name)
+        );
 
-        var taken = there
-            .SelectMany(IndexComparison.IndexNamesOf)
-            .Concat(there.Select(x => x.Table.Name))
-            .ToHashSet();
+        if (taken.Count == 0)
+        {
+            return new PreparedTable(before, after, AsideConstraints.Empty);
+        }
 
         var staying = DerivedNames
             .Pair(before.Constraints, after.Constraints, columns.Renames)
             .Pairs.Select(x => x.Before.Name)
             .ToHashSet();
 
-        var aside = before
-            .Constraints.Where(x =>
-                x.IsIndex() && taken.Contains(x.Name) && staying.Contains(x.Name)
-            )
-            .ToDictionary(x => x.Name, x => $"{Aside}{before.Id}_{x.Name}");
+        var aside = new AsideConstraints(
+            before
+                .Constraints.Where(x =>
+                    x.IsIndex() && taken.Contains(x.Name) && staying.Contains(x.Name)
+                )
+                .Select((x, i) => (x.Name, Aside: $"{Aside}{before.Id}_{i}"))
+                .ToDictionary(x => x.Name, x => x.Aside)
+        );
 
-        foreach (var constraint in before.Constraints.Where(x => aside.ContainsKey(x.Name)))
+        foreach (var constraint in before.Constraints.Where(x => aside.Contains(x.Name)))
         {
             changes.Add(
                 ChangePhase.MovedTables,
-                new RenameConstraint(before.Table, constraint, aside[constraint.Name])
+                new RenameConstraint(before.Table, constraint, aside.AsideOf(constraint.Name))
             );
         }
 
-        return aside.Count == 0
+        var renamed = aside.IsEmpty
             ? before
             : before with
             {
-                Constraints =
-                [
-                    .. before.Constraints.Select(x =>
-                        aside.TryGetValue(x.Name, out var name) ? x with { Name = name } : x
-                    ),
-                ],
+                Constraints = RenameIn(before.Constraints),
+                Declared = before.Declared with
+                {
+                    TableConstraints = before.Declared.TableConstraints is { } declared
+                        ? RenameIn(declared)
+                        : null,
+                },
             };
+
+        return new PreparedTable(renamed, after, aside);
+
+        IReadOnlyList<ConstraintDef> RenameIn(IReadOnlyList<ConstraintDef> constraints) =>
+            [
+                .. constraints.Select(x =>
+                    aside.TryGetAside(x.Name, out var name) ? x with { Name = name } : x
+                ),
+            ];
     }
+
+    private sealed record PreparedTable(
+        PhysicalTable Before,
+        PhysicalTable After,
+        AsideConstraints Aside
+    );
 
     // A table takes a name that another one gives up, or finds its own in the schema it goes to, by way of one aside.
     // An index is a name of a schema as a table is, so a table does not go to another schema under the name of one.

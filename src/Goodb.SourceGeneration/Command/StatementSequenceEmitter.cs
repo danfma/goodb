@@ -98,14 +98,7 @@ internal static class StatementSequenceEmitter
             }
         }
 
-        if (UnitSignature.StreamsRows(mutation))
-        {
-            ListInsertEmitter.WriteRows(w);
-        }
-        else
-        {
-            w.Line($"return {MethodScope.Result};");
-        }
+        w.Line($"return {MethodScope.Result};");
 
         w.Close();
         return w.ToString().TrimEnd('\n');
@@ -190,7 +183,7 @@ internal static class StatementSequenceEmitter
                 list,
                 steps[0].Result,
                 steps[0].Suffix,
-                steps[0].Target,
+                steps[0].Local,
                 cancellationToken,
                 policed,
                 readsValues
@@ -395,10 +388,13 @@ internal static class StatementSequenceEmitter
 
         public string Answer => MethodScope.Answer + Suffix;
 
+        /// <summary>The local that holds the value, or null when no one reads it.</summary>
+        public string? Local =>
+            IsDropped ? null
+            : IsLast ? MethodScope.Result
+            : MethodScope.Identifier(Run.Binding!);
+
         /// <summary>What the value is assigned to: a new local, or nothing when no one reads it.</summary>
-        public string Target =>
-            IsDropped ? "_"
-            : IsLast ? $"var {MethodScope.Result}"
-            : $"var {MethodScope.Identifier(Run.Binding!)}";
+        public string Target => Local is { } local ? $"var {local}" : "_";
     }
 }

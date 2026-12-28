@@ -1,5 +1,11 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Roster;
@@ -46,18 +52,143 @@ public sealed class ListInsertConformanceTests
     {
         await using var harness = await WithVenue(provider);
         var log = new RecordedLog();
+
         await using var factory =
             provider == "postgres"
                 ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
                 : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
+
         await using var session = await factory.OpenSessionAsync();
 
         var written = await session.AddShifts(1, Hall, []);
-        var returned = await session.AddShiftsReturning(1, Hall, []).ToListAsync();
+        var returned = await session.AddShiftsReturning(1, Hall, []);
 
         await Assert.That(written).IsEqualTo(0);
         await Assert.That(returned).IsEmpty();
         await Assert.That(log.Entries.Where(x => x.Properties.ContainsKey("Sql"))).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Returning_writes_once_when_awaited_and_never_writes_again(string provider)
+    {
+        await using var harness = await WithVenue(provider);
+        var log = new RecordedLog();
+
+        await using var factory =
+            provider == "postgres"
+                ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, log.ForPostgreSql())
+                : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, log.ForSqlite());
+
+        await using var session = await factory.OpenSessionAsync();
+
+        // Whoever forgets the result has still written every row.
+        _ = await session.AddShiftsReturning(
+            1,
+            Hall,
+            [Shift(1, "first", 8), Shift(2, "second", 9)]
+        );
+
+        var returned = await session.AddShiftsReturning(
+            1,
+            Hall,
+            [Shift(3, "third", 10), Shift(4, "fourth", 11), Shift(5, "fifth", 12)]
+        );
+
+        var sqlCountAfterWrite = log.Entries.Count(x => x.Properties.ContainsKey("Sql"));
+
+        // Enumerating twice reads the same list and sends nothing to the database.
+        var firstPass = returned.Select(x => x.Id).Order().ToArray();
+        var secondPass = returned.Select(x => x.Id).Order().ToArray();
+
+        await Assert.That(sqlCountAfterWrite).IsEqualTo(2);
+
+        await Assert
+            .That(log.Entries.Count(x => x.Properties.ContainsKey("Sql")))
+            .IsEqualTo(sqlCountAfterWrite);
+
+        await Assert.That(firstPass.SequenceEqual([3, 4, 5])).IsTrue();
+        await Assert.That(secondPass.SequenceEqual([3, 4, 5])).IsTrue();
+        await Assert.That((returned as List<Shift>)?.Capacity).IsEqualTo(3);
+
+        var stored = await session.Shifts().ToListAsync();
+
+        await Assert.That(stored.Count).IsEqualTo(5);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_failure_while_reading_a_returned_row_forbids_the_commit(string provider)
+    {
+        await using var harness = await WithVenue(provider);
+
+        await using var underlying =
+            provider == "postgres"
+                ? GoodbPostgres.CreateDataSource(harness.ConnectionString)
+                : GoodbSqlite.CreateDataSource(harness.ConnectionString);
+
+        await using var factory = new SessionFactory(new FailingOnSecondRowDataSource(underlying));
+        await using var session = await factory.OpenSessionAsync();
+
+        await using (var transaction = await session.BeginTransactionAsync())
+        {
+            await session.AddShift(1, Hall, Shift(1, "kept-until-failure", 8));
+
+            await Assert
+                .That(async () =>
+                    await session.AddShiftsReturning(
+                        1,
+                        Hall,
+                        [Shift(2, "row-one", 9), Shift(3, "row-two", 10)]
+                    )
+                )
+                .Throws<IOException>();
+
+            await Assert
+                .That(async () => await transaction.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await using var verify = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That(await verify.Shifts().ToListAsync()).IsEmpty();
+    }
+
+    // A mid-read failure inside an atomic block undoes the parent and the list together.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_failure_while_reading_returned_rows_in_atomic_undoes_the_whole_block(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+
+        await using var underlying =
+            provider == "postgres"
+                ? GoodbPostgres.CreateDataSource(harness.ConnectionString)
+                : GoodbSqlite.CreateDataSource(harness.ConnectionString);
+
+        await using var failing = new SessionFactory(new FailingOnSecondRowDataSource(underlying));
+        await using var session = await failing.OpenSessionAsync();
+
+        await Assert
+            .That(async () =>
+                await session.OpenVenueReturning(
+                    1,
+                    1,
+                    "rolled back",
+                    [Shift(1, "a", 8), Shift(2, "b", 9)]
+                )
+            )
+            .Throws<IOException>();
+
+        await using var verify = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That(await harness.RowsAsync(VenueCount(provider))).IsEquivalentTo(["0"]);
+        await Assert.That(await verify.Shifts().ToListAsync()).IsEmpty();
     }
 
     [Test]
@@ -71,12 +202,18 @@ public sealed class ListInsertConformanceTests
         await Assert
             .That(async () => await session.AddShift(1, Hall, null!))
             .Throws<ArgumentNullException>();
-        await Assert
+
+        var nullList = await Assert
             .That(async () => await session.AddShifts(1, Hall, null!))
             .Throws<ArgumentNullException>();
-        await Assert
+
+        var nullItem = await Assert
             .That(async () => await session.AddShifts(1, Hall, [Shift(1, "early", 8), null!]))
             .Throws<ArgumentNullException>();
+
+        await Assert.That(nullList!.ParamName).IsEqualTo("shifts");
+        await Assert.That(nullItem!.ParamName).IsEqualTo("shifts");
+        await Assert.That(nullItem.Message).Contains("1");
         await Assert.That(await session.Shifts().ToListAsync()).IsEmpty();
     }
 
@@ -188,9 +325,11 @@ public sealed class ListInsertConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.AddShifts(1, Hall, [Shift(1, "early", 8)]);
 
-        var written = await session
-            .KeepShifts(1, Hall, [Shift(1, "other", 9), Shift(2, "late", 16), Shift(2, "two", 17)])
-            .ToListAsync();
+        var written = await session.KeepShifts(
+            1,
+            Hall,
+            [Shift(1, "other", 9), Shift(2, "late", 16), Shift(2, "two", 17)]
+        );
 
         var shifts = await session.Shifts().ToListAsync();
 
@@ -225,14 +364,21 @@ public sealed class ListInsertConformanceTests
 
         var written = await session.OpenVenue(1, 1, "a", [Shift(1, "early", 8)]);
         var none = await session.OpenVenue(1, 2, "b", []);
-        var returned = await session
-            .OpenVenueReturning(1, 3, "c", [Shift(2, "x", 9), Shift(3, "y", 10)])
-            .ToListAsync();
+
+        var returned = await session.OpenVenueReturning(
+            1,
+            3,
+            "c",
+            [Shift(2, "x", 9), Shift(3, "y", 10)]
+        );
+
+        var noneReturned = await session.OpenVenueReturning(1, 4, "d", []);
 
         await Assert.That(written).IsEqualTo(1);
         await Assert.That(none).IsEqualTo(0);
         await Assert.That(returned.Order().SequenceEqual([2, 3])).IsTrue();
-        await Assert.That(await harness.RowsAsync(VenueCount(provider))).IsEquivalentTo(["3"]);
+        await Assert.That(noneReturned).IsEmpty();
+        await Assert.That(await harness.RowsAsync(VenueCount(provider))).IsEquivalentTo(["4"]);
     }
 
     // The parent goes with the list that is refused.
@@ -260,7 +406,7 @@ public sealed class ListInsertConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        var steps = await session.AddSteps([new("a"), new("b"), new("c")]).ToListAsync();
+        var steps = await session.AddSteps([new("a"), new("b"), new("c")]);
 
         await Assert
             .That(string.Join(",", steps.OrderBy(x => x.Id).Select(x => x.Label)))
@@ -375,5 +521,82 @@ public sealed class ListInsertConformanceTests
         await session.AddVenue(1, 10, "hall");
 
         return harness;
+    }
+
+    // Yields the first real row from the provider and throws on the second, simulating a mid-read failure.
+    private sealed class FailingOnSecondRowDataSource(IDataSource inner) : IDataSource
+    {
+        public async ValueTask<IDbSession> OpenAsync(
+            CancellationToken cancellationToken = default
+        ) => new FailingSession(await inner.OpenAsync(cancellationToken));
+
+        public async ValueTask<IDbSession> OpenAsync(
+            IReadOnlyList<SessionSetting> settings,
+            CancellationToken cancellationToken = default
+        ) => new FailingSession(await inner.OpenAsync(settings, cancellationToken));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private sealed class FailingSession(IDbSession session) : IDbSession
+        {
+            public DialectId Dialect => session.Dialect;
+
+            public bool HoldsPolicies => session.HoldsPolicies;
+
+            public bool InCallersTransaction => session.InCallersTransaction;
+
+            public bool CommitsBatchAsOne => session.CommitsBatchAsOne;
+
+            public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
+                session.BeginAsync(cancellationToken);
+
+            public ValueTask<IDbCheckpoint> SetCheckpointAsync(
+                CancellationToken cancellationToken = default
+            ) => session.SetCheckpointAsync(cancellationToken);
+
+            public ValueTask CommitAsync(CancellationToken cancellationToken = default) =>
+                session.CommitAsync(cancellationToken);
+
+            public ValueTask RollbackAsync(CancellationToken cancellationToken = default) =>
+                session.RollbackAsync(cancellationToken);
+
+            public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
+                session.LockSchemaAsync(cancellationToken);
+
+            public ValueTask<int> ExecuteAsync(
+                AdmittedStatement statement,
+                CancellationToken cancellationToken = default
+            ) => session.ExecuteAsync(statement, cancellationToken);
+
+            public ValueTask ExecuteBatchAsync(
+                IReadOnlyList<BatchedStatement> statements,
+                CancellationToken cancellationToken = default
+            ) => session.ExecuteBatchAsync(statements, cancellationToken);
+
+            public async IAsyncEnumerable<TRow> QueryAsync<TRow>(
+                AdmittedStatement statement,
+                RowMaterializer<TRow> materialize,
+                [EnumeratorCancellation] CancellationToken cancellationToken = default
+            )
+            {
+                var seen = 0;
+
+                await foreach (
+                    var row in session
+                        .QueryAsync(statement, materialize, cancellationToken)
+                        .WithCancellation(cancellationToken)
+                )
+                {
+                    if (seen++ == 1)
+                    {
+                        throw new IOException("Read failed on second row.");
+                    }
+
+                    yield return row;
+                }
+            }
+
+            public ValueTask DisposeAsync() => session.DisposeAsync();
+        }
     }
 }

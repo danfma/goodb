@@ -135,6 +135,57 @@ public sealed class AtomicMeetingConformanceTests
         await Assert.That((page.Total, relay.Trips)).IsEqualTo((2, 2));
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_list_with_returning_reads_all_rows_in_atomic_in_with_and_after_a_batch(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddVenue(1, 10, "hall");
+
+        var atomicIds = await session.AddShiftsReturningAtomic(1, Hall, [Shift(1), Shift(2)]);
+        var atomicEmpty = await session.AddShiftsReturningAtomic(1, Hall, []);
+
+        var withBatchIds = await session.OpenAndLogReturning(
+            1,
+            11,
+            "annex",
+            "logged",
+            [Shift(3), Shift(4)]
+        );
+
+        var withBatchEmpty = await session.OpenAndLogReturning(1, 12, "empty", "logged empty", []);
+
+        var atomicBatchIds = await session.OpenAndLogReturningAtomic(
+            1,
+            13,
+            "wing",
+            "logged atomic",
+            [Shift(5), Shift(6)]
+        );
+
+        var atomicBatchEmpty = await session.OpenAndLogReturningAtomic(
+            1,
+            14,
+            "wing empty",
+            "logged atomic empty",
+            []
+        );
+
+        await session.AddShiftsBetweenBlocks(1, Hall, "before empty", [], "after empty");
+
+        await Assert.That(string.Join(",", atomicIds.Order())).IsEqualTo("1,2");
+        await Assert.That(atomicEmpty).IsEmpty();
+        await Assert.That(string.Join(",", withBatchIds.Order())).IsEqualTo("3,4");
+        await Assert.That(withBatchEmpty).IsEmpty();
+        await Assert.That(string.Join(",", atomicBatchIds.Order())).IsEqualTo("5,6");
+        await Assert.That(atomicBatchEmpty).IsEmpty();
+        await Assert.That(await ShiftsAsync(session)).IsEqualTo("1,2,3,4,5,6");
+    }
+
     private static NewShift Shift(int id) => new(id, $"shift {id}", new TimeOnly(8, 0), null);
 
     private static async Task<string> ShiftsAsync(ISession session) =>

@@ -24,6 +24,9 @@ public sealed class FilledDocumentationTests
         entity Line { id: Int @primary; order: Order; qty: Int @default(1); }
 
         entity Plain { id: Int @primary; name: String; }
+
+        record NewPlain { id: Int; name: String; }
+        record NewOrder { total: Int; }
         """;
 
     private const string Note = "<c>note</c> = \"a &lt;b&gt; &amp; \"c\"\\nd\"";
@@ -121,6 +124,47 @@ public sealed class FilledDocumentationTests
 
         await Assert.That(Documentation(units)).Contains("Filled by the database");
         await Assert.That(Filled.CompileErrors(Schema, units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_list_insert_with_returning_says_that_the_order_is_not_guaranteed()
+    {
+        var plain = Documentation(
+            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id p.name = row.name } returning p }"
+        );
+
+        var filled = Documentation(
+            "mutation place(items: List<NewOrder>) { insert Order o from row in items { o.total = row.total } returning o.id }"
+        );
+
+        await Assert
+            .That(plain)
+            .IsEqualTo(
+                "/// <summary>The order of the rows is not guaranteed. Return the key to match them with the items.</summary>"
+            );
+
+        await Assert.That(filled).Contains("Filled by the database: <c>id</c>.");
+
+        await Assert
+            .That(filled)
+            .EndsWith(
+                " The order of the rows is not guaranteed. Return the key to match them with the items.</summary>"
+            );
+    }
+
+    [Test]
+    public async Task A_list_insert_without_returning_does_not_mention_row_order()
+    {
+        var plain = Documentation(
+            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id p.name = row.name } }"
+        );
+
+        var filled = Documentation(
+            "mutation place(items: List<NewOrder>) { insert Order o from row in items { o.total = row.total } }"
+        );
+
+        await Assert.That(plain).IsEmpty();
+        await Assert.That(filled).DoesNotContain("order of the rows");
     }
 
     // The documentation of the generated method, which the binding of the entity has no part in.

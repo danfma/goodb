@@ -1683,6 +1683,31 @@ entity Slot {
   hits: Int;
   code: String? @unique(where: "code <> ''", language: "sql", name: "slot_code_key");
 }
+create @primary(tenant_id, id)
+entity Child {
+  tenant_id: Int;
+  id: Int;
+}
+create @primary(tenant_id, id)
+entity Room {
+  tenant_id: Int;
+  id: Int;
+}
+create @index(tenant_id, child, room)
+@unique(tenant_id, child, room, where: live)
+@postgres::index(child, include: (room))
+entity Stay {
+  id: Int @primary;
+  tenant_id: Int;
+  child: Child(tenant_id: tenant_id);
+  room: Room(tenant_id: tenant_id);
+  live: Bool;
+}
+create entity Reservation {
+  id: Int @primary;
+  starts_at: Int;
+  ends_at: Int;
+}
 
 create module index_shared;
 create entity Issuer { id: Int @primary; }

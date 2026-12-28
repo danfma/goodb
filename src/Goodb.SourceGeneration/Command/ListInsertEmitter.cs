@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -14,10 +15,6 @@ namespace Goodb.SourceGeneration.Command;
 internal static class ListInsertEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
-
-    private const string Item = "__item";
-
-    private const string Row = "__row";
 
     /// <summary>The method of a mutation that is this one statement, which is not sent for an empty list.</summary>
     public static string Emit(
@@ -37,24 +34,21 @@ internal static class ListInsertEmitter
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.Emit(w, mutation);
         EmitItemGuards(w, step);
-        WriteNothingForNone(w, mutation, command.Rows!);
+        WriteNothingForNone(w, result, command.Rows!);
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
 
-        PreparedStatementWriter.Write(
+        WriteStatement(
             w,
             MethodScope.Statement,
-            step.Statement,
-            step.Binds,
-            UnitWriter.SessionName,
+            step,
             policed,
-            locksRows: false,
-            readsValues: SessionRequirements.ReadsValues([step.Binds])
+            SessionRequirements.ReadsValues([step.Binds])
         );
 
         if (result.Materializer is { } materializer)
         {
-            WriteStream(w, result.Clr, materializer, cancellationToken);
+            WriteList(w, command.Rows!, result.Clr, materializer, cancellationToken);
         }
         else
         {
@@ -76,13 +70,23 @@ internal static class ListInsertEmitter
 
         var list = MethodScope.Identifier(rows.Parameter);
         w.Line($"global::System.ArgumentNullException.ThrowIfNull({list});");
-        w.Open($"foreach (var {Item} in {list})");
-        w.Line($"global::System.ArgumentNullException.ThrowIfNull({Item});");
+        ItemLoop.Open(w, rows.Parameter);
+        w.Open($"if ({ItemLoop.Item} is null)");
+
+        w.Line(
+            $"throw new global::System.ArgumentNullException(nameof({list}), $\"Goodb: item at index {{{ItemLoop.Position}}} is null.\");"
+        );
+
+        w.Close();
 
         var guards = step
             .Binds.Select(x =>
                 x.Input is RowColumnInput column
-                    ? GuardOfMember(x.Type, BoundExpression.ItemOf(column, Item), column.Converted)
+                    ? GuardOfMember(
+                        x.Type,
+                        BoundExpression.ItemOf(column, ItemLoop.Item),
+                        column.Converted
+                    )
                     : null
             )
             .OfType<string>()
@@ -129,34 +133,47 @@ internal static class ListInsertEmitter
         $"{{ if ({value} is {{ }} {name}) {{ {ValueConversion.Guard(type.Name, asked)}; }} }}";
 
     /// <summary>An empty list writes no row, and nothing is sent for it.</summary>
-    private static void WriteNothingForNone(
-        SourceWriter w,
-        PlannedMutation mutation,
-        RowsFromList rows
-    )
+    private static void WriteNothingForNone(SourceWriter w, StepResult result, RowsFromList rows)
     {
         w.Open($"if ({MethodScope.Identifier(rows.Parameter)}.Count == 0)");
-        w.Line(UnitSignature.StreamsRows(mutation) ? "yield break;" : "return 0;");
+
+        w.Line(
+            result.Materializer is not null
+                ? $"return global::System.Array.Empty<{result.Clr}>();"
+                : "return 0;"
+        );
+
         w.Close();
     }
 
-    /// <summary>Gives the rows of the statement one by one.</summary>
-    private static void WriteStream(
+    /// <summary>Reads the written rows into one list of their expected size and returns it.</summary>
+    private static void WriteList(
         SourceWriter w,
+        RowsFromList rows,
         string clr,
         string materializer,
         string cancellationToken
     )
     {
-        w.Line(Query(clr, materializer));
-        w.Open($"await foreach (var {Row} in {Rows(cancellationToken)})");
-        w.Line($"yield return {Row};");
+        var list = MethodScope.Identifier(rows.Parameter);
+        w.Line(Query(MethodScope.Query, MethodScope.Statement, clr, materializer));
+
+        w.Line(
+            $"var {MethodScope.Result} = new global::System.Collections.Generic.List<{clr}>({list}.Count);"
+        );
+
+        w.Open(
+            $"await foreach (var {MethodScope.Row} in {Rows(MethodScope.Query, cancellationToken)})"
+        );
+        w.Line($"{MethodScope.Result}.Add({MethodScope.Row});");
         w.Close();
+        w.Line($"return {MethodScope.Result};");
     }
 
     /// <summary>
     /// The statement in a run of its own of a mutation of several, whose rows are read before what holds the run commits.
-    /// Only the last command of a mutation gives rows: the others give the count to <paramref name="target"/>.
+    /// Only the last command of a mutation gives rows: the others give the count to <paramref name="local"/>, or drop it
+    /// when <paramref name="local"/> is null.
     /// </summary>
     public static void WriteStep(
         SourceWriter w,
@@ -164,7 +181,7 @@ internal static class ListInsertEmitter
         PlannedCommand step,
         StepResult result,
         string suffix,
-        string target,
+        string? local,
         string cancellationToken,
         IReadOnlyList<PolicedEntity> policed,
         bool readsValues
@@ -173,6 +190,61 @@ internal static class ListInsertEmitter
         var list = MethodScope.Identifier(rows.Parameter);
         var statement = MethodScope.Statement + suffix;
 
+        if (result.Materializer is not { } materializer)
+        {
+            if (local is not null)
+            {
+                w.Line($"var {local} = 0;");
+            }
+
+            w.Open($"if ({list}.Count > 0)");
+            WriteStatement(w, statement, step, policed, readsValues);
+
+            w.Line(
+                local is null
+                    ? $"{Write(statement, cancellationToken)};"
+                    : $"{local} = {Write(statement, cancellationToken)};"
+            );
+
+            w.Close();
+
+            return;
+        }
+
+        if (local is null)
+        {
+            throw new ArgumentNullException(nameof(local));
+        }
+
+        var query = MethodScope.Query + suffix;
+        var collected = MethodScope.Rows + suffix;
+
+        w.Line(
+            $"var {local} = (global::System.Collections.Generic.IReadOnlyList<{result.Clr}>)global::System.Array.Empty<{result.Clr}>();"
+        );
+
+        w.Open($"if ({list}.Count > 0)");
+        WriteStatement(w, statement, step, policed, readsValues);
+        w.Line(Query(query, statement, result.Clr, materializer));
+
+        w.Line(
+            $"var {collected} = new global::System.Collections.Generic.List<{result.Clr}>({list}.Count);"
+        );
+
+        w.Open($"await foreach (var {MethodScope.Row} in {Rows(query, cancellationToken)})");
+        w.Line($"{collected}.Add({MethodScope.Row});");
+        w.Close();
+        w.Line($"{local} = {collected};");
+        w.Close();
+    }
+
+    private static void WriteStatement(
+        SourceWriter w,
+        string statement,
+        PlannedCommand step,
+        IReadOnlyList<PolicedEntity> policed,
+        bool readsValues
+    ) =>
         PreparedStatementWriter.Write(
             w,
             statement,
@@ -184,38 +256,13 @@ internal static class ListInsertEmitter
             readsValues
         );
 
-        if (result.Materializer is not { } materializer)
-        {
-            w.Line($"{target} = {list}.Count == 0 ? 0 : {Write(statement, cancellationToken)};");
-
-            return;
-        }
-
-        w.Line($"{target} = new global::System.Collections.Generic.List<{result.Clr}>();");
-
-        w.Open($"if ({list}.Count > 0)");
-        w.Line(Query(result.Clr, materializer));
-        w.Open($"await foreach (var {Row} in {Rows(cancellationToken)})");
-        w.Line($"{MethodScope.Result}.Add({Row});");
-        w.Close();
-        w.Close();
-    }
-
-    /// <summary>Gives the rows that were read before the commit.</summary>
-    public static void WriteRows(SourceWriter w)
-    {
-        w.Open($"foreach (var {Row} in {MethodScope.Result})");
-        w.Line($"yield return {Row};");
-        w.Close();
-    }
-
     private static string Write(string statement, string cancellationToken) =>
         $"await {UnitWriter.SessionName}.ExecuteWriteAsync({statement}, {cancellationToken}).ConfigureAwait(false)";
 
-    private static string Query(string clr, string materializer) =>
-        $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}>({MethodScope.Statement}, {materializer});";
+    private static string Query(string query, string statement, string clr, string materializer) =>
+        $"var {query} = new {Abs}.Querying.CompiledQuery<{clr}>({statement}, {materializer});";
 
-    private static string Rows(string cancellationToken) =>
+    private static string Rows(string query, string cancellationToken) =>
         "global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait("
-        + $"{UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken}), false)";
+        + $"{UnitWriter.SessionName}.QueryAsync({query}, {cancellationToken}), false)";
 }
