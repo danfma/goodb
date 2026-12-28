@@ -1,0 +1,19 @@
+{
+  "name": "goodb-docs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview .",
+    "test": "node --test scripts/translations.test.mjs .vitepress/markdown-links.test.mjs",
+    "check": "node scripts/check-translations.mjs",
+    "record": "node scripts/check-translations.mjs --record"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

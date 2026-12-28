@@ -47,5 +47,9 @@ tooling/zed-goodbql/grammars/
 # node-types.json, tree_sitter/) ARE committed — they are distributable artifacts so
 # consumers (Zed) do not need the tree-sitter CLI to build the grammar.
 
+# Documentation site (docs/)
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
 # Agent worktrees (Orca / Claude Code): local checkouts nested in the repo
 .claude/worktrees/
