@@ -452,7 +452,8 @@ see it refers to. Removing it deletes no data.
 - the foreign key of a reference is removed, **if it is there**: it is looked up by name, or by its column and the table
   referred to (one made by hand to another table stays);
 - a required column loses `NOT NULL`, or every new insert would fail;
-- **every `@check` that names it, and every `@unique` over it and other members, is removed**, as part of `keep`. They are
+- **every `@check` that names it, and every `@unique` over it and other members, is removed**, as part of `keep`. So is a
+  `@unique` over one part of a composite reference, or over a column that the reference shares (040). They are
   rules the schema can no longer state, and they can refuse new rows: `@check(phone is not null || email is not null)` would
   refuse every insert without an email once `phone` is no longer written. No data goes with them;
 - the default of the column stays, so a kept member with `@default` or `@concurrency` is filled for new rows;
@@ -772,8 +773,14 @@ What follows from it, and what this text did not say (each the narrower reading)
   is part of an `insert` of a mutation, and is taken.
 - **Names** are resolved as in a mutation of the module in force: the entity of that module, else the only one of the name.
   Without a `module x;` and with several modules, a name that two have is ambiguous.
-- **Functions**: `std::` functions as in a mutation. A migration declares no function of the database, so a call of one is
-  refused.
+- **Functions**: `std::` functions as in a mutation. A call of a function of the database that a person writes is
+  refused. A `@default` that calls one and is **left out** of an `insert` is called, as the `insert` of a mutation does:
+  the function as declared at that line of the history, of its own module or of another (072). Where the function has no
+  name for the database of the migration (`postgres::` alone, on SQLite), `apply` runs no pending migration and
+  `script` writes nothing, and both say to assign the member. A function that is not in the database is
+  refused by the database (`ORM251`).
+- **Session values**: a migration has no session, so a `session::x` written in a statement is `ORM239`, as is an
+  `insert` that leaves out a member whose default is `session::x`, which says to assign it.
 - **Positions of a `List`**: the replayed schema has no collections of entities, so an `insert` computes no position, and the
   member is written.
 - **Collections of values** ([037](../037-value-collections/spec.md)): what a mutation does with literals, `+=`, `-=` and
@@ -1036,7 +1043,8 @@ created the table when it was not there, and waited for the lock.)
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
 (`ORM244` for rows that refuse, `ORM251` otherwise). A migration with no SQL for PostgreSQL (`ORM243`) stops `apply` in
-its turn, as one that drops without `--allow-destructive` does, and `script` writes nothing with it. A `sql` block for
+its turn, as one that drops without `--allow-destructive` does, and `script` writes nothing with it; one that has a
+call with no name for the database stops `apply` before the first pending migration. A `sql` block for
 SQLite alone is warned about. Without a transaction, also which statements of that file ran; a
 cancellation says the same.
 "Rows that refuse" are the failures of the statements the tool writes for a required column, a `unique`, a `check` or a

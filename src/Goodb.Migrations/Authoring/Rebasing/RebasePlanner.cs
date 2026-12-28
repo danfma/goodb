@@ -25,7 +25,7 @@ internal static class RebasePlanner
         NamingConvention convention
     )
     {
-        var replay = MigrationReplay.Run(
+        var (replay, _) = MigrationReplay.RunWhereverItHolds(
             [.. order.Select(x => ReadMigration.Of(x.File).File)],
             convention
         );

@@ -27,6 +27,7 @@
     <Project Path="tests/Goodb.Parity.Tests/Goodb.Parity.Tests.csproj" />
     <Project Path="tests/Goodb.Migrations.Tests/Goodb.Migrations.Tests.csproj" />
     <Project Path="tests/Goodb.Migrations.FunctionalTests/Goodb.Migrations.FunctionalTests.csproj" />
+    <Project Path="tests/Goodb.PostgreSqlAlone.Tests/Goodb.PostgreSqlAlone.Tests.csproj" />
     <Project Path="tests/Goodb.Provider.PostgreSql.Tests/Goodb.Provider.PostgreSql.Tests.csproj" />
     <Project Path="tests/Goodb.Providers.ConformanceTests/Goodb.Providers.ConformanceTests.csproj" />
     <Project Path="tests/Goodb.UserTypes.Domain/Goodb.UserTypes.Domain.csproj" />

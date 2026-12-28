@@ -29,6 +29,11 @@ internal sealed class PreparedMigration
     /// <summary>Why there is no SQL for it on this database (<c>ORM243</c>), or null.</summary>
     public MigrationRefusal? Unwritable { get; private init; }
 
+    /// <summary>
+    /// That a call in it has no name for this database (<c>ORM243</c>), for which no pending migration runs; or null.
+    /// </summary>
+    public MigrationRefusal? UnnamedCall { get; private init; }
+
     /// <summary>What is said when it runs: what of it does not run on this database.</summary>
     public IReadOnlyList<string> Notes { get; private init; } = [];
 
@@ -70,7 +75,8 @@ internal sealed class PreparedMigration
         IChangeWriter writer,
         bool withoutTransaction = false,
         MigrationRefusal? unwritable = null,
-        IReadOnlyList<string>? notes = null
+        IReadOnlyList<string>? notes = null,
+        MigrationRefusal? unnamedCall = null
     )
     {
         var isKeptWhole = changes.All(x => x.Change is RunSql sql && writer.IsOneStatement(sql));
@@ -92,6 +98,7 @@ internal sealed class PreparedMigration
         )
         {
             Unwritable = unwritable,
+            UnnamedCall = unnamedCall,
             Notes = notes ?? [],
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes

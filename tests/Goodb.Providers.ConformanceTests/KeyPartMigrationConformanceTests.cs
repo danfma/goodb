@@ -1,0 +1,346 @@
+using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
+using Goodb.Migrations.Recording;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 040: the migrations over keys that name one part of a reference, <c>enrollment.id</c>, written by hand and by
+/// <c>create</c>, on PostgreSQL and SQLite.
+/// </summary>
+public sealed class KeyPartMigrationConformanceTests
+{
+    private const string Enrollment =
+        "@unique(tenant_id, id, student_id) @primary(tenant_id, id) "
+        + "entity Enrollment { tenant_id: Int; id: Int; student_id: Int; } ";
+
+    private const string Members =
+        "id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; "
+        + "enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); ";
+
+    private const string Key = "@unique(tenant_id, enrollment.id, sheet_date)";
+
+    private const string Sheet = Enrollment + Key + " entity Sheet { " + Members + "}";
+
+    private const string Created =
+        "create module school; "
+        + "create "
+        + Enrollment
+        + "create entity Sheet { "
+        + Members
+        + "}";
+
+    private const string Uniques =
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        + "WHERE conrelid = 'school.sheet'::regclass AND contype = 'u' ORDER BY 1";
+
+    private const string Exact = "UNIQUE (tenant_id, enrollment_id, sheet_date)";
+
+    [Test]
+    public async Task A_key_is_added_and_removed_under_the_names_of_parts()
+    {
+        await using var database = await AppliesAsync(
+            Created,
+            "alter entity Sheet { add " + Key + "; add @unique(enrollment.id, student_id); }",
+            "alter entity Sheet { remove @unique(enrollment.id, student_id); }"
+        );
+
+        await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([Exact]);
+    }
+
+    [Test]
+    public async Task A_renamed_reference_and_a_renamed_part_stay_in_the_key()
+    {
+        await using var database = await AppliesAsync(
+            "create module school; create "
+                + Enrollment
+                + "create "
+                + Key
+                + " entity Sheet { "
+                + Members
+                + "}",
+            "alter entity Sheet { rename enrollment to course; }",
+            "alter entity Enrollment { rename id to number; }",
+            "alter entity Sheet { remove @unique(tenant_id, course.number, sheet_date); "
+                + "add @unique(tenant_id, course.number, sheet_date); }"
+        );
+
+        await Assert
+            .That(await database.RowsAsync(Uniques))
+            .IsEquivalentTo(["UNIQUE (tenant_id, course_number, sheet_date)"]);
+    }
+
+    [Test]
+    [Arguments(Key)]
+    [Arguments("@unique(tenant_id, enrollment, sheet_date)")]
+    public async Task What_create_removes_is_written_as_it_was_declared(string key)
+    {
+        var bare = Enrollment + "entity Sheet { " + Members + "}";
+        var keyed = Authored(
+            SchemaState.Empty,
+            Enrollment + key + " entity Sheet { " + Members + "}"
+        );
+        var removed = Authored(Replayed(keyed), bare);
+
+        await Assert.That(removed).Contains("remove " + key);
+        await using var database = await AppliesAsync(keyed, removed);
+        await Assert.That(await database.RowsAsync(Uniques)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("enrollment", "enrollment.id", "UNIQUE (enrollment_id, sheet_date)")]
+    [Arguments(
+        "enrollment.id",
+        "enrollment.tenant_id",
+        "UNIQUE (enrollment_tenant_id, sheet_date)"
+    )]
+    [Arguments(
+        "enrollment.id",
+        "enrollment",
+        "UNIQUE (enrollment_tenant_id, enrollment_id, sheet_date)"
+    )]
+    public async Task Create_sees_which_columns_of_a_reference_a_key_has(
+        string before,
+        string after,
+        string catalogue
+    )
+    {
+        const string Referred =
+            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } ";
+
+        string Keyed(string named) =>
+            Referred
+            + $"@unique({named}, sheet_date) "
+            + "entity Sheet { id: Int @primary; enrollment: Enrollment; sheet_date: Date; }";
+
+        var first = Authored(SchemaState.Empty, Keyed(before));
+        var changed = Authored(Replayed(first), Keyed(after));
+
+        await Assert.That(changed).Contains($"remove @unique({before}, sheet_date)");
+        await Assert.That(changed).Contains($"add @unique({after}, sheet_date)");
+        await using var database = await AppliesAsync(first, changed);
+        await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([catalogue]);
+    }
+
+    // As with any other key, what refers to it is redeclared, whose columns change with it.
+    [Test]
+    [Arguments("enrollment.id, seat", "enrollment.tenant_id, seat")]
+    [Arguments("enrollment, seat", "enrollment.id, seat")]
+    [Arguments("enrollment.id, seat", "enrollment, seat")]
+    [Arguments("enrollment.id, enrollment.tenant_id", "enrollment.tenant_id, enrollment.id")]
+    [Arguments(
+        "enrollment.id, seat, enrollment.tenant_id",
+        "enrollment.id, enrollment.tenant_id, seat"
+    )]
+    public async Task Create_declares_again_a_primary_key_that_has_other_parts(
+        string before,
+        string after
+    )
+    {
+        string Keyed(string named) =>
+            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+            + $"@primary({named}) entity Grade {{ enrollment: Enrollment; seat: Int; }} "
+            + "entity Remark { id: Int @primary; grade: Grade; }";
+
+        var first = Authored(SchemaState.Empty, Keyed(before));
+        var changed = Authored(Replayed(first), Keyed(after));
+
+        var declared = changed[..changed.IndexOf("} run {", System.StringComparison.Ordinal)];
+        await Assert.That(declared).StartsWith("module school;");
+        await Assert.That(declared).Contains($"add @primary({after});");
+    }
+
+    [Test]
+    public async Task A_kept_key_with_a_part_of_a_dropped_entity_can_be_planned()
+    {
+        var state = MigrationReplay
+            .Run(
+                [
+                    MigrationParser.Parse(
+                        "migrations/0001_m.goml",
+                        Authored(SchemaState.Empty, Sheet)
+                    ),
+                    MigrationParser.Parse(
+                        "migrations/0002_m.goml",
+                        "module school; keep entity Sheet; keep entity Enrollment;"
+                    ),
+                    MigrationParser.Parse(
+                        "migrations/0003_m.goml",
+                        "module school; drop entity Enrollment;"
+                    ),
+                ],
+                NamingConvention.SnakeCase
+            )
+            .Final;
+
+        await Assert
+            .That(() => Planned(state, "entity Other { id: Int @primary; }"))
+            .ThrowsNothing();
+    }
+
+    // What stays is a rule over all the columns that the reference has of its own, or it is another rule.
+    [Test]
+    [Arguments("@unique(enrollment)", "Enrollment", "UNIQUE (enrollment_tenant_id, enrollment_id)")]
+    [Arguments("@unique(enrollment.id)", "Enrollment", "")]
+    [Arguments(
+        "@unique(enrollment.id)",
+        "Enrollment(tenant_id: tenant_id)",
+        "UNIQUE (enrollment_id)"
+    )]
+    [Arguments("@unique(enrollment.tenant_id)", "Enrollment(tenant_id: tenant_id)", "")]
+    [Arguments("@unique(enrollment)", "Enrollment(tenant_id: tenant_id)", "")]
+    public async Task A_reference_that_is_kept_keeps_no_other_unique_than_its_own(
+        string unique,
+        string type,
+        string catalogue
+    )
+    {
+        const string Referred =
+            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } ";
+
+        const string Own = "entity Sheet { id: Int @primary; tenant_id: Int; ";
+
+        var first = Authored(SchemaState.Empty, $"{Referred}{unique} {Own}enrollment: {type}; }}");
+
+        var kept = Authored(Replayed(first), Referred + Own + "}");
+
+        await Assert.That(kept).Contains("keep enrollment;");
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            Directory(first, kept)
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        string[] expected = catalogue.Length == 0 ? [] : [catalogue];
+        await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo(expected);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(first, kept);
+
+        var uniques = await sqlite.RowsAsync(
+            "SELECT 'UNIQUE (' || group_concat(c.name, ', ') || ')' "
+                + "FROM pragma_index_list('school.sheet') AS i, pragma_index_info(i.name) AS c "
+                + "WHERE i.origin = 'u' GROUP BY i.name"
+        );
+
+        await Assert.That(uniques).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task What_create_writes_gives_the_key_and_finds_nothing_more()
+    {
+        var first = Authored(SchemaState.Empty, Sheet);
+
+        await Assert.That(first).Contains("enrollment.id");
+
+        var added = Authored(
+            Replayed(Authored(SchemaState.Empty, Enrollment + "entity Sheet { " + Members + "}")),
+            Sheet
+        );
+
+        await Assert.That(added).Contains("add @unique(tenant_id, enrollment.id, sheet_date)");
+        await Assert.That(Authored(Replayed(first), Sheet)).IsEmpty();
+
+        await using var database = await AppliesAsync(first);
+        await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([Exact]);
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(first);
+        await Assert.That(await sqlite.DifferenceAsync(first)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_table_made_by_hand_with_the_exact_key_is_taken_by_a_baseline()
+    {
+        var first = Authored(SchemaState.Empty, Sheet);
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA school; "
+                + "CREATE TABLE school.enrollment (tenant_id integer, id integer, student_id integer NOT NULL, "
+                + "CONSTRAINT enrollment_pkey PRIMARY KEY (tenant_id, id), "
+                + "CONSTRAINT enrollment_tenant_id_id_student_id_key UNIQUE (tenant_id, id, student_id)); "
+                + "CREATE TABLE school.sheet (id integer CONSTRAINT sheet_pkey PRIMARY KEY, "
+                + "tenant_id integer NOT NULL, student_id integer NOT NULL, sheet_date date NOT NULL, "
+                + "enrollment_id integer NOT NULL, "
+                + "CONSTRAINT sheet_tenant_id_enrollment_id_sheet_date_key UNIQUE (tenant_id, enrollment_id, sheet_date), "
+                + "CONSTRAINT sheet_tenant_id_enrollment_id_student_id_fkey "
+                + "FOREIGN KEY (tenant_id, enrollment_id, student_id) "
+                + "REFERENCES school.enrollment (tenant_id, id, student_id))"
+        );
+
+        var report = await new MigrationRecorder(
+            Directory(("base", first)),
+            database.DataSource,
+            "1"
+        ).BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Notes).IsEmpty();
+        await Assert.That(Authored(Replayed(first), Sheet)).IsEmpty();
+    }
+
+    private static SchemaState Replayed(params string[] texts) =>
+        MigrationReplay
+            .Run(
+                [
+                    .. texts.Select(
+                        (x, i) => MigrationParser.Parse($"migrations/{i + 1:0000}_m.goml", x)
+                    ),
+                ],
+                NamingConvention.SnakeCase
+            )
+            .Final;
+
+    private static MigrationPlan Planned(SchemaState state, string project)
+    {
+        var declared = DeclaredSchema.Read(
+            [new SchemaSource("schema/school.goql", "module school; " + project, "snake_case")],
+            NamingConvention.SnakeCase
+        );
+
+        return MigrationPlanner.Plan(
+            state,
+            SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
+            NamingConvention.SnakeCase,
+            declared.Extensions
+        );
+    }
+
+    private static string Authored(SchemaState state, string project) =>
+        Planned(state, project).Text;
+
+    // Applies each file to an empty database, and holds what it then has to the schema.
+    private static async Task<AppliedDatabase> AppliesAsync(params string[] texts)
+    {
+        var directory = Directory(texts);
+        var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
+            directory,
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var final = directory.InFileOrder.Replay.Final;
+        await using var created = await CreatedAsync(final);
+
+        await Assert
+            .That(await DifferenceAsync(created, final, database.ConnectionString))
+            .IsEqualTo(string.Empty);
+
+        return database;
+    }
+}

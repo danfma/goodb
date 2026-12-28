@@ -30,11 +30,30 @@ internal readonly record struct ProjectSettings(
     /// <summary>Who sees the generated types (060).</summary>
     public TypeAccessibility Accessibility { get; init; }
 
+    /// <summary>Where the schema has to run (077).</summary>
+    public TargetDatabase Database { get; init; }
+
     /// <summary>What is wrong with the settings themselves, which no file of the project is the place of.</summary>
-    public IEnumerable<DiagnosticInfo> Problems() =>
-        Accessibility == TypeAccessibility.Unrecognized
-            ? [new DiagnosticInfo(DiagnosticDescriptors.UnrecognizedAccessibility, null, default)]
-            : [];
+    public IEnumerable<DiagnosticInfo> Problems()
+    {
+        if (Accessibility == TypeAccessibility.Unrecognized)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.UnrecognizedAccessibility,
+                null,
+                default
+            );
+        }
+
+        if (Database == TargetDatabase.Unrecognized)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.UnrecognizedDatabase,
+                null,
+                default
+            );
+        }
+    }
 
     /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
     public string NamespaceOf(string filePath, string moduleName) =>

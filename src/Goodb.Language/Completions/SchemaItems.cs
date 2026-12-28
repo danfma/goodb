@@ -204,6 +204,7 @@ internal static class SchemaItems
         return MemberItems
             .Properties(entity, subject)
             .Concat(MemberItems.References(entity, subject))
+            .Concat(expected.IsOfKey ? PartItems.OfSharedReferences(entity, subject) : [])
             .Concat(argumentNames);
     }
 

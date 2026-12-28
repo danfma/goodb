@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
@@ -16,7 +17,7 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <param name="Module">The module of the entity.</param>
 /// <param name="Model">The declaration that the shape was taken from, which a statement is written from.</param>
 /// <param name="Table">The table on PostgreSQL, with its schema.</param>
-/// <param name="SqliteTable">The name of the table on SQLite.</param>
+/// <param name="SqliteTable">The name of the table on SQLite; null for a schema that does not run there (077).</param>
 /// <param name="Members">The members that have a column.</param>
 /// <param name="Constraints">Every constraint that the table is created with, its key included.</param>
 /// <param name="Targets">What the columns of its references were read from.</param>
@@ -24,7 +25,7 @@ internal sealed record EntityShape(
     string Module,
     EntityModel Model,
     TableRef Table,
-    string SqliteTable,
+    string? SqliteTable,
     IReadOnlyList<MemberShape> Members,
     IReadOnlyList<ComparedConstraint> Constraints,
     ReferenceTargets Targets
@@ -43,20 +44,33 @@ internal sealed record EntityShape(
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
 
+    private ComparedConstraint? PrimaryKey =>
+        Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey);
+
     /// <summary>The members of the primary key, in its order; none without a key.</summary>
-    public IReadOnlyList<string> Key =>
-        Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
+    public IReadOnlyList<string> Key => PrimaryKey?.Members ?? [];
+
+    // Two parts of one reference are one member and a composite key.
+    private bool HasKeyOfOneName => Key.Count == 1 && !EntityColumns.HasCompositeKey(Model);
 
     /// <summary>The type of the key when it is of one member, which a reference of one column takes; else null.</summary>
-    public string? SingleKeyType => Key.Count == 1 ? Member(Key[0])!.Type : null;
+    public string? SingleKeyType => HasKeyOfOneName ? Member(Key[0])!.Type : null;
 
     /// <summary>The column type of that key; null for that of its type, or without such a key.</summary>
     public DatabaseColumnType? SingleKeyColumnType =>
-        Key.Count == 1 ? Member(Key[0])!.ColumnType : null;
+        HasKeyOfOneName ? Member(Key[0])!.ColumnType : null;
 
-    /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
+    /// <summary>The constraints that are not over one member alone: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
+
+    /// <summary>The databases that the schema runs on (077).</summary>
+    public TargetDatabase Database { get; init; }
+
+    /// <summary>Whether both have a primary key of the same members, and of the same columns of them.</summary>
+    public bool HasKeyOf(EntityShape other) =>
+        Key.SequenceEqual(other.Key)
+        && (PrimaryKey?.PartLayout ?? new([])).Equals(other.PrimaryKey?.PartLayout ?? new([]));
 
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
 
@@ -67,7 +81,7 @@ internal sealed record EntityShape(
     public bool RefersTo(QualifiedEntityName entity) =>
         Members.Any(x => x.IsReference && TargetOf(x) == entity);
 
-    /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
+    /// <summary>The constraints over the columns of that member and no other.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
         Constraints.Where(x => x.OwnerMember == member);
 
@@ -79,7 +93,7 @@ internal sealed record EntityShape(
 
     /// <summary>Whether either database has one name for the two, which is enough to refuse the second.</summary>
     public bool CollidesOnTableWith(EntityShape other) =>
-        TableKeys.Of(Table).Intersect(TableKeys.Of(other.Table)).Any();
+        TableKeys.Of(Table, Database).Intersect(TableKeys.Of(other.Table, Database)).Any();
 
     /// <summary>Whether either database has one name for a table of a collection of each (048).</summary>
     public bool CollidesOnCollectionTableWith(EntityShape other) =>
@@ -91,8 +105,15 @@ internal sealed record EntityShape(
     public bool SharesATableNameWith(EntityShape other) =>
         Keys(Tables).Intersect(Keys(other.Tables)).Any();
 
-    private static IEnumerable<string> Keys(IEnumerable<TableRef> tables) =>
-        tables.SelectMany(TableKeys.Of);
+    /// <summary>Those of <paramref name="tables"/> that no database has one name for with any of <paramref name="others"/>.</summary>
+    public IEnumerable<TableRef> Without(
+        IEnumerable<TableRef> tables,
+        IEnumerable<TableRef> others
+    ) => tables.Where(x => !Keys(others).Intersect(Keys([x])).Any());
+
+    /// <summary>What <paramref name="tables"/> are told apart by on the databases of the schema.</summary>
+    public IEnumerable<string> Keys(IEnumerable<TableRef> tables) =>
+        tables.SelectMany(x => TableKeys.Of(x, Database));
 }
 
 /// <summary>A member as the column that it is.</summary>
@@ -166,11 +187,62 @@ internal sealed record ComparedConstraint(
     ConstraintModel? Declaration
 )
 {
-    /// <summary>The member that restates it when it is altered; none when it is one of the entity.</summary>
+    /// <summary>The member that it is over alone; none when it is one of the entity.</summary>
     public string? OwnerMember => Members.Count == 1 ? Members[0] : null;
 
+    /// <summary>
+    /// The member that takes it away when it is altered, or null. The names of the declaration say it, as in a replay: two
+    /// parts of one reference are two names, and a shared part is a column of another member.
+    /// </summary>
+    public string? RestatingMember =>
+        Declaration is { Targets: { Count: > 0 } names }
+            ? names.Count == 1
+                ? PartName.MemberOf(names[0])
+                : null
+            : OwnerMember;
+
+    /// <summary>
+    /// The members that the declaration names, which take it away when they are kept: that of <c>reference.part</c> is the
+    /// reference, whichever member has the column.
+    /// </summary>
+    public IEnumerable<string> NamedMembers =>
+        Declaration is { Targets: { Count: > 0 } names }
+            ? names.Select(PartName.MemberOf)
+            : Members;
+
+    /// <summary>Whether it is a <c>unique</c> that stays on the columns of the member when the member is kept.</summary>
+    public bool StaysWith(string member) =>
+        Role == ConstraintRole.Unique
+        && OwnerMember == member
+        && RestatingMember == member
+        && PartLayout.Count == 0;
+
+    /// <summary>
+    /// What it has, column by column, when it takes a reference of several columns in any other way than whole and in
+    /// their order; else empty.
+    /// </summary>
+    public EquatableArray<string> PartLayout { get; init; } = new([]);
+
+    /// <summary>
+    /// The part that each of its columns holds of the key that a reference refers to, and nothing for a column of a
+    /// value or of another member.
+    /// </summary>
+    public EquatableArray<string> HeldParts { get; init; } = new([]);
+
+    private bool NamesAPart =>
+        Declaration?.Targets.Any(x => PartName.PartOf(x) is not null) == true;
+
+    // A reference that starts or stops sharing, or whose target has another key, has other columns under its name: a
+    // key that names parts does not follow it, as one that names it whole does.
+    private bool HoldsThePartsOf(ComparedConstraint other) =>
+        HeldParts.Equals(other.HeldParts) || !(NamesAPart || other.NamesAPart);
+
     public bool SaysTheSameAs(ComparedConstraint other) =>
-        Role == other.Role && Members.Equals(other.Members) && Condition == other.Condition;
+        Role == other.Role
+        && HoldsThePartsOf(other)
+        && Members.Equals(other.Members)
+        && PartLayout.Equals(other.PartLayout)
+        && Condition == other.Condition;
 
     public bool IsSameAs(ComparedConstraint other) => SaysTheSameAs(other) && Name == other.Name;
 }

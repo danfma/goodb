@@ -45,6 +45,8 @@ public sealed partial class CompletionAcceptanceTests
         "is a collection",
         "is a list",
         "is optional",
+        // ORM150: the same member is right in braces, as 'returning { t.seen }'.
+        "of an optional member could not tell",
         "is not a method",
         "a parameter, a literal or a 'with' binding of that type",
     ];

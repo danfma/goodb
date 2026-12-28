@@ -152,6 +152,7 @@ internal static class PolicyDefinition
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -174,6 +175,7 @@ internal static class PolicyDefinition
             members,
             convention,
             value => Read(value, sessions, diagnostics),
+            database,
             diagnostics
         );
     }
@@ -191,7 +193,7 @@ internal static class PolicyDefinition
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions
     ) =>
-        Condition(policy, entity.Name, members, convention, sessions, [])
+        Condition(policy, entity.Name, members, convention, sessions, TargetDatabase.PostgreSql, [])
         ?? throw new System.InvalidOperationException(
             $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
         );

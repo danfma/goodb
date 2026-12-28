@@ -14,7 +14,8 @@ internal static class PolicyRules
         EntityModel entity,
         ReferenceTargets referred,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database
     )
     {
         if (entity.Policies.Count == 0)
@@ -46,6 +47,7 @@ internal static class PolicyRules
                 members,
                 convention,
                 sessions,
+                database,
                 problems
             );
         }

@@ -145,7 +145,7 @@ internal static class GoodbCompletions
         var schema = new SchemaLinker([
             .. files.Where(x => x.Path != question.Path).Select(x => x.Schema),
             read,
-        ]).Linked(read, question.Settings.Naming);
+        ]).Linked(read, question.Settings.Naming, question.Settings.Database);
 
         var before = files.FirstOrDefault(x => x.Path == question.Path)?.Schema;
 

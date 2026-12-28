@@ -158,6 +158,7 @@ ORM340  | GoodbQL | Error    | Key that leads back to itself
 ORM341  | GoodbQL | Error    | One column name for several columns
 ORM342  | GoodbQL | Error    | Several columns where one value is expected
 ORM343  | GoodbQL | Error    | Entity named as the key type of another
+ORM345  | GoodbQL | Warning  | Column that a key does not name
 ORM350  | GoodbQL | Error    | Shared part that the target does not have
 ORM351  | GoodbQL | Error    | Member that cannot hold a shared part
 ORM352  | GoodbQL | Error    | Shared parts without a unique constraint
@@ -256,3 +257,4 @@ ORM552  | GoodbQL | Error    | Collection with a table under a policy of one com
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
+ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase

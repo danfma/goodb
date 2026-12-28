@@ -34,7 +34,7 @@ app.Add("migration create", AuthoringCommands.CreateAsync);
 app.Add("migration rebase", AuthoringCommands.RebaseAsync);
 app.Add("migration lock", AuthoringCommands.Lock);
 app.Add("migration apply", DeploymentCommands.ApplyAsync);
-app.Add("migration script", DeploymentCommands.Script);
+app.Add("migration script", DeploymentCommands.ScriptAsync);
 app.Add("migration status", HistoryCommands.StatusAsync);
 app.Add("migration baseline", HistoryCommands.BaselineAsync);
 app.Add("migration mark", HistoryCommands.MarkAsync);

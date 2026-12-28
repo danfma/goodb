@@ -221,7 +221,7 @@ internal sealed class EntityAlteration
                     owner is null
                     && constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary
                     && constraint.Targets.Count == 1
-                    && constraint.Targets[0] == name
+                    && PartName.MemberOf(constraint.Targets[0]) == name
             )
             .With(change.Member.Parsed);
 
@@ -868,7 +868,8 @@ internal sealed class EntityAlteration
                 model,
                 Database.References.TargetsOf(_entity, model),
                 Database.Convention,
-                _entity.Module.SessionValues
+                _entity.Module.SessionValues,
+                Database.Target
             ),
             location
         );

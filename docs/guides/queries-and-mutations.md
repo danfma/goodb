@@ -1181,7 +1181,8 @@ the whole unit of work again. Goodb does not retry by itself. `on conflict ignor
 - `where` after the target names one of two partial unique indexes over the same members (`ORM512`). It is the condition of
   the index (`ORM511`), and a target that is a key takes none (`ORM514`). With one index, leave it out: the build writes it.
   `where` never picks an index whose condition is SQL, which is the target only when it is the one key over its members. An index over the one `Int`
-  or `Long` key with other members is no target (`ORM093`), as SQLite cannot find it.
+  or `Long` key with other members is no target (`ORM093`), as SQLite cannot find it; a project for
+  [PostgreSQL alone](goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) takes it.
 - The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
   the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the
   value of a `@default` member that it does not assign. `ignore` changes nothing.

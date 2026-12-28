@@ -860,6 +860,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM132 where the project runs on PostgreSQL alone (077).</summary>
+    public static readonly DiagnosticDescriptor UnrunnableCheckOnPostgreSql = new(
+        id: "ORM132",
+        title: "Check that PostgreSQL cannot run",
+        messageFormat: "A check of '{0}' cannot run on PostgreSQL: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM133 where the project runs on PostgreSQL alone (077).</summary>
+    public static readonly DiagnosticDescriptor EntityWithoutColumnOnPostgreSql = new(
+        id: "ORM133",
+        title: "Entity without a column",
+        messageFormat: "Entity '{0}' has no column, and no insert can write a row of it; give it a member, such as an id",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Two tables or constraints would have one name in the database.</summary>
     public static readonly DiagnosticDescriptor RepeatedRelationName = new(
         id: "ORM032",
@@ -1298,6 +1318,17 @@ internal static class DiagnosticDescriptors
         messageFormat: "Entity '{0}' has the name of the type generated for the composite key of '{1}'; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A key that has a shared column that it does not name (040).</summary>
+    public static readonly DiagnosticDescriptor UnnamedKeyColumn = new(
+        id: "ORM345",
+        title: "Column that a key does not name",
+        messageFormat: "'@{0}' of '{1}' names '{2}', which brings the column {3} that it does not name: name {4} too, "
+            + "or write {5} in place of '{2}' for a key without {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
 
@@ -2683,6 +2714,16 @@ internal static class DiagnosticDescriptors
         id: "ORM555",
         title: "List parameter of an entity",
         messageFormat: "Parameter '{0}' is a list of the entity '{1}'{2}; a 'List' parameter holds only value types and scalars, or records in a mutation",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM564 — a value of 'GoodbDatabase' that there is not (077).</summary>
+    public static readonly DiagnosticDescriptor UnrecognizedDatabase = new(
+        id: "ORM564",
+        title: "Unknown value of GoodbDatabase",
+        messageFormat: "GoodbDatabase is not 'PostgreSql', the one value it takes; write it, or remove the property for a schema that runs on both databases",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

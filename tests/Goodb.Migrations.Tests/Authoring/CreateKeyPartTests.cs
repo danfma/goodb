@@ -1,0 +1,236 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+/// <summary>
+/// What <c>create</c> writes of a key that names one part of a reference, <c>enrollment.id</c> (040): each change of the
+/// key, alone and with a change of the members that it names, replays and leaves nothing for a second <c>create</c>.
+/// </summary>
+public class CreateKeyPartTests
+{
+    private static readonly string[] Uniques =
+    [
+        "",
+        "@unique(enrollment)",
+        "@unique(enrollment.id)",
+        "@unique(enrollment.tenant_id)",
+        "@unique(enrollment.id, enrollment.tenant_id)",
+        "@unique(enrollment.tenant_id, enrollment.id)",
+        "@unique(enrollment.id, seat)",
+        "@unique(enrollment.id) @unique(enrollment.id, seat)",
+    ];
+
+    private static readonly string[] PrimaryKeys =
+    [
+        "@primary(enrollment, seat)",
+        "@primary(enrollment.id, seat)",
+        "@primary(enrollment.tenant_id, seat)",
+        "@primary(enrollment.id, enrollment.tenant_id)",
+        "@primary(enrollment.tenant_id, enrollment.id)",
+        "@primary(enrollment.id, seat, enrollment.tenant_id)",
+    ];
+
+    // The reference of its own columns, the one that shares, and both once they are optional.
+    private static readonly string[] Own =
+    [
+        "seat: Int; enrollment: Enrollment;",
+        "seat: Int; enrollment: Enrollment?;",
+        "seat: Long; enrollment: Enrollment;",
+    ];
+
+    private static readonly string[] Shared =
+    [
+        "seat: Int; tenant_id: Int; enrollment: Enrollment(tenant_id: tenant_id);",
+        "seat: Int; tenant_id: Int; enrollment: Enrollment(tenant_id: tenant_id)?;",
+        "seat: Int; tenant_id: Int @default(1); enrollment: Enrollment(tenant_id: tenant_id);",
+    ];
+
+    [Test]
+    public async Task A_unique_that_changes_is_written_so_that_it_replays()
+    {
+        await Assert.That(Problems(Uniques, Own, "id: Int @primary; ")).IsEmpty();
+        await Assert.That(Problems(Uniques, Shared, "id: Int @primary; ")).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_unique_stays_right_when_its_reference_starts_or_stops_sharing()
+    {
+        string[] members = [Own[0], "tenant_id: Int; " + Own[0], Shared[0]];
+
+        await Assert.That(Problems(Uniques, members, "id: Int @primary; ")).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_primary_key_that_changes_is_written_so_that_it_replays()
+    {
+        await Assert.That(Problems(PrimaryKeys, [Own[0], Own[2]], "")).IsEmpty();
+        await Assert.That(Problems(PrimaryKeys, [Shared[0], Shared[2]], "")).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_unique_goes_with_the_reference_that_it_names_a_part_of_and_comes_back_with_it()
+    {
+        string[] own = [.. Uniques.Select(x => Schema(x, "id: Int @primary; " + Own[0]))];
+        string[] shared = [.. Uniques.Select(x => Schema(x, "id: Int @primary; " + Shared[0]))];
+
+        string[] alone =
+        [
+            Schema("", "id: Int @primary; seat: Int; tenant_id: Int;"),
+            Schema("@unique(tenant_id)", "id: Int @primary; seat: Int; tenant_id: Int;"),
+            Schema("@unique(tenant_id, seat)", "id: Int @primary; seat: Int; tenant_id: Int;"),
+        ];
+
+        string[] with =
+        [
+            .. own,
+            .. shared,
+            Schema("@unique(enrollment.tenant_id, seat)", "id: Int @primary; " + Shared[0]),
+        ];
+
+        var problems = with.SelectMany(before =>
+                alone.SelectMany(kept =>
+                    with.Select(after =>
+                        (
+                            Steps: (string[])[before, kept, after],
+                            Problem: Problem(before, kept, after)
+                        )
+                    )
+                )
+            )
+            .Where(x => x.Problem is not null)
+            .Select(x => $"{string.Join("\n=> ", x.Steps)}\n{x.Problem}")
+            .ToList();
+
+        await Assert.That(problems).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("@unique(enrollment)", "enrollment: Enrollment;", 1)]
+    [Arguments("@unique(enrollment.id)", "enrollment: Enrollment;", 0)]
+    [Arguments("@unique(enrollment.id)", "enrollment: Enrollment(tenant_id: tenant_id);", 1)]
+    [Arguments("@unique(enrollment.tenant_id)", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
+    [Arguments("@unique(enrollment)", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
+    public async Task A_kept_reference_keeps_the_unique_over_exactly_its_own_columns(
+        string unique,
+        string reference,
+        int uniques
+    )
+    {
+        const string members = "id: Int @primary; tenant_id: Int; ";
+
+        var rounds = new CreateRounds();
+
+        await Assert
+            .That(rounds.Create(Schemas.Project(Schema(unique, members + reference))))
+            .IsNull();
+        await Assert.That(rounds.Create(Schemas.Project(Schema("", members)))).IsNull();
+        await Assert.That(rounds.State.Columns.Single().Uniques.Count).IsEqualTo(uniques);
+    }
+
+    // The entity that refers is live: its key goes and comes with the columns of the reference, in the same 'declare'.
+    [Test]
+    [Arguments("enrollment: Enrollment;")]
+    [Arguments("enrollment: Enrollment(tenant_id: tenant_id);")]
+    public async Task A_part_that_leaves_the_key_of_a_live_reference_takes_the_unique_with_it(
+        string reference
+    )
+    {
+        string School(string key, string part) =>
+            $"module school; @primary(tenant_id, {key}) entity Enrollment {{ tenant_id: Int; id: Int; number: Int; }} "
+            + $"@unique(enrollment.{part}, seat) entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} }}";
+
+        foreach (var part in new[] { "number", "tenant_id" })
+        {
+            var rounds = new CreateRounds();
+
+            await Assert.That(rounds.Create(Schemas.Project(School("id", "id")))).IsNull();
+            await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
+            await Assert
+                .That(rounds.Migrations[^1])
+                .Contains("remove @unique(enrollment.id, seat);");
+            await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
+            await Assert.That(rounds.Migrations.Count).IsEqualTo(2);
+        }
+    }
+
+    // The new key of the target can be held, but it has not the part that the key of the kept entity names.
+    [Test]
+    [Arguments("@unique(enrollment.id, seat)", "")]
+    [Arguments("@unique(enrollment.id, seat)", "@unique(enrollment.number, seat)")]
+    [Arguments("@unique(enrollment.id, seat, name: \"one_seat\")", "")]
+    [Arguments("@unique(enrollment.id, seat) @unique(enrollment.id, seat, name: \"twin\")", "")]
+    [Arguments("@primary(enrollment.id, seat)", "@primary(enrollment.number, seat)")]
+    public async Task A_kept_entity_comes_back_without_the_key_over_a_part_that_left(
+        string was,
+        string next
+    )
+    {
+        const string enrollment =
+            "@primary(tenant_id, number) entity Enrollment { tenant_id: Int; id: Int; number: Int; }";
+
+        var id = was.StartsWith("@primary", System.StringComparison.Ordinal)
+            ? ""
+            : "code: Int @primary; ";
+
+        foreach (var reference in new[] { "", "(tenant_id: tenant_id)" })
+        {
+            var members =
+                $"{{ {id}tenant_id: Int; seat: Int; enrollment: Enrollment{reference}; }}";
+
+            string[] migrations =
+            [
+                "create module school; create @primary(tenant_id, id) entity Enrollment "
+                    + $"{{ tenant_id: Int; id: Int; number: Int; }} create {was} entity Sheet {members}",
+                "module school; keep entity Sheet;",
+                "module school; declare { alter entity Enrollment { remove @primary(tenant_id, id); "
+                    + "add @primary(tenant_id, number); } } run { sql { SELECT 1 } }",
+            ];
+
+            await Assert
+                .That(Schemas.Created(migrations, $"module school; {enrollment}"))
+                .IsEmpty();
+
+            string[] project = [$"module school; {enrollment} {next} entity Sheet {members}"];
+            var restored = Schemas.Created(migrations, project);
+
+            foreach (var key in was.Split(" @"))
+            {
+                await Assert.That(restored).Contains($"remove @{key.TrimStart('@')};");
+            }
+
+            var written = restored.Replace("todo;", "sql { SELECT 1 }");
+
+            await Assert.That(Schemas.Created([.. migrations, written], project)).IsEmpty();
+        }
+    }
+
+    private static List<string> Problems(string[] keys, string[] members, string id)
+    {
+        var schemas = keys.SelectMany(x => members.Select(y => Schema(x, id + y))).ToList();
+
+        return
+        [
+            .. schemas.SelectMany(before =>
+                schemas
+                    .Select(after => (after, Problem: Problem(before, after)))
+                    .Where(x => x.Problem is not null)
+                    .Select(x => $"{before}\n=> {x.after}\n{x.Problem}")
+            ),
+        ];
+    }
+
+    private static string? Problem(params string[] schemas)
+    {
+        var rounds = new CreateRounds();
+
+        return schemas
+            .Select(x => rounds.Create(Schemas.Project(x)))
+            .FirstOrDefault(x => x is not null);
+    }
+
+    private static string Schema(string key, string members) =>
+        "module school; @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+        + $"{key} entity Sheet {{ {members} }}";
+}

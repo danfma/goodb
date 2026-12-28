@@ -233,7 +233,11 @@ internal static class ProjectCheck
         ];
 
         // 049: the references are followed over the files once all of them are read.
-        var linked = SchemaLinker.Link([.. parsed.Select(x => x.Schema)], settings.Naming);
+        var linked = SchemaLinker.Link(
+            [.. parsed.Select(x => x.Schema)],
+            settings.Naming,
+            settings.Database
+        );
 
         return ([.. parsed.Select((x, i) => x with { Schema = linked[i] })], declarations);
     }

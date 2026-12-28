@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -14,7 +15,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// compared as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas are
 /// compared exactly. SQLite has none: an index there shares one set of names with every table and index of the database. What is added under one owner can be taken out again.
 /// </summary>
-internal sealed class RelationNames
+internal sealed class RelationNames(TargetDatabase database)
 {
     // No database schema has this name, so it stands for the names of a SQLite database.
     private const string SqliteNames = "\0sqlite";
@@ -164,8 +165,17 @@ internal sealed class RelationNames
         return [.. Take(relation with { Database = database })];
     }
 
-    private IEnumerable<DiagnosticInfo> Take(Relation relation)
+    private IEnumerable<DiagnosticInfo> Take(Relation named)
     {
+        // SQLite has no names to say anything of in a schema that never runs there (077).
+        var relation = database.IsPostgreSqlAlone()
+            ? named with
+            {
+                SqliteName = null,
+                IsOnPostgreSqlAlone = true,
+            }
+            : named;
+
         var keys = relation.Keys().ToList();
 
         // Every holder, since the first may be of the other database.
@@ -364,6 +374,8 @@ internal sealed class RelationNames
         /// <summary>The name in the one set of names of SQLite, for a table and for an index.</summary>
         public string? SqliteName { get; init; }
 
+        public bool IsOnPostgreSqlAlone { get; init; }
+
         // What the name has to be alone in.
         public IEnumerable<NameKey> Keys()
         {
@@ -400,18 +412,27 @@ internal sealed class RelationNames
 
         // The name of a table alone does not say it: SQLite keeps those of two schemas apart by a prefix.
         private bool IsOfTheTableOf(Relation other) =>
-            SqliteNameComparer.Instance.Equals(
-                SqliteRenderer.TableName(Table),
-                SqliteRenderer.TableName(other.Table)
-            )
-            || (
-                ConstraintNames.AsStored(Table.Schema!)
-                    == ConstraintNames.AsStored(other.Table.Schema!)
-                && SqliteNameComparer.Instance.Equals(
-                    ConstraintNames.AsStored(Table.Name),
-                    ConstraintNames.AsStored(other.Table.Name)
-                )
+            IsOnPostgreSqlAlone
+                ? IsNamedLikeTheTableOf(other) && !MeetsOnPostgreSql(other)
+                : SqliteNameComparer.Instance.Equals(
+                    SqliteRenderer.TableName(Table),
+                    SqliteRenderer.TableName(other.Table)
+                ) || IsNamedLikeTheTableOf(other);
+
+        private bool IsNamedLikeTheTableOf(Relation other) =>
+            ConstraintNames.AsStored(Table.Schema!) == ConstraintNames.AsStored(other.Table.Schema!)
+            && SqliteNameComparer.Instance.Equals(
+                ConstraintNames.AsStored(Table.Name),
+                ConstraintNames.AsStored(other.Table.Name)
             );
+
+        // Two tables whose names differ in case are two on PostgreSQL alone, and what is derived from their names
+        // differs in case too. One name that both write is still one name of their schema.
+        private bool MeetsOnPostgreSql(Relation other) =>
+            TableKeys.OnPostgreSql(Table) != TableKeys.OnPostgreSql(other.Table)
+            && Scope.HasFlag(RelationScope.Schema)
+            && other.Scope.HasFlag(RelationScope.Schema)
+            && ConstraintNames.AsStored(Name) == ConstraintNames.AsStored(other.Name);
     }
 }
 

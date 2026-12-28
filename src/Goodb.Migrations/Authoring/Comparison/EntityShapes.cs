@@ -25,6 +25,7 @@ internal static class EntityShapes
     /// <param name="convention">The naming convention.</param>
     /// <param name="sessions">The session values of the module.</param>
     /// <param name="functions">The functions of the module.</param>
+    /// <param name="target">The databases that the schema runs on (077).</param>
     public static EntityShape Of(
         EntityModel entity,
         string module,
@@ -32,7 +33,8 @@ internal static class EntityShapes
         ReferenceTargets targets,
         NamingConvention convention,
         IReadOnlyList<SessionValueModel> sessions,
-        DeclaredFunctions functions
+        DeclaredFunctions functions,
+        TargetDatabase target
     )
     {
         var table = TableLowering.BuildCreateTable(
@@ -60,7 +62,7 @@ internal static class EntityShapes
             module,
             entity,
             table.Table,
-            SqliteRenderer.TableName(table.Table),
+            target.IsPostgreSqlAlone() ? null : SqliteRenderer.TableName(table.Table),
             members,
             constraints,
             targets
@@ -79,6 +81,7 @@ internal static class EntityShapes
                     x.Says == y.Says
                     && SqliteNameComparer.Instance.Equals(x.DatabaseName, y.DatabaseName)
             ),
+            Database = target,
         };
     }
 
@@ -263,7 +266,49 @@ internal static class EntityShapes
             derived == definition.Name ? Derived(constraint!.Kind) : definition.Name,
             definition.Name,
             constraint
+        )
+        {
+            PartLayout = PartLayout(definition.Columns, byColumn),
+            HeldParts = HeldParts(entity, definition.Columns, targets, convention),
+        };
+    }
+
+    private static EquatableArray<string> HeldParts(
+        EntityModel entity,
+        IReadOnlyList<string> columns,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        var parts = EntityColumns
+            .ToOne(entity)
+            .SelectMany(x => targets.ColumnsOf(entity, x, convention).Own())
+            .ToDictionary(x => x.Column, x => x.Part ?? string.Empty);
+
+        return new([
+            .. columns.Select(x => parts.TryGetValue(x, out var part) ? part : string.Empty),
+        ]);
+    }
+
+    // Members alone do not tell a whole reference from one of its parts, one part from another, nor their order.
+    private static EquatableArray<string> PartLayout(
+        IReadOnlyList<string> columns,
+        Dictionary<string, string> byColumn
+    )
+    {
+        var composite = byColumn
+            .GroupBy(x => x.Value, x => x.Key)
+            .Where(x => x.Count() > 1)
+            .ToDictionary(x => x.Key, x => x.ToList());
+
+        var isWhole = composite.Values.All(own =>
+            !own.Any(columns.Contains)
+            || columns.SkipWhile(x => x != own[0]).Take(own.Count).SequenceEqual(own)
         );
+
+        return isWhole
+            ? new([])
+            : new([.. columns.Select(x => composite.ContainsKey(byColumn[x]) ? x : byColumn[x])]);
     }
 
     // A 'unique' over the column of the key gives the key its name.

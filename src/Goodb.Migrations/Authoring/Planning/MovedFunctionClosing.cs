@@ -16,13 +16,15 @@ internal static class MovedFunctionClosing
     /// <param name="plan">The migration as planned.</param>
     /// <param name="after">What the migrations give with it.</param>
     /// <param name="convention">The naming convention of the project.</param>
+    /// <param name="target">The databases that the project says its schema runs on (077).</param>
     public static MigrationPlan Of(
         MigrationPlan plan,
         SchemaState after,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase target = TargetDatabase.Every
     )
     {
-        var replayed = new ReplayedSchema(after, convention);
+        var replayed = new ReplayedSchema(after, convention, target);
         var closing = new MigrationText();
 
         // A module that the migration keeps takes its functions with it.

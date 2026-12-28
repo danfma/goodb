@@ -72,7 +72,10 @@ internal sealed class ConflictClauseValidator(
 
         // Without a target every unique key counts, and a row that two inserts compute alike would be left out.
         var targeted = conflict.IsForAnyKey ? MembersOfUniqueKeys() : conflict.Key;
-        var computed = targeted.FirstOrDefault(leftOut.Contains);
+
+        var computed = targeted.FirstOrDefault(name =>
+            leftOut.Any(x => EntityColumns.IsNamedBy(_entity, x, name))
+        );
 
         if (computed is not null)
         {

@@ -43,7 +43,13 @@ internal static class EntityStatements
 
         if (
             migration.RefuseForEach(
-                SessionRules.ProblemsOf(model, targets, database.Convention, module.SessionValues),
+                SessionRules.ProblemsOf(
+                    model,
+                    targets,
+                    database.Convention,
+                    module.SessionValues,
+                    database.Target
+                ),
                 statement.Entity.Location
             )
         )

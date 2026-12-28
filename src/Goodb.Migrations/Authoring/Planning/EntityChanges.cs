@@ -362,7 +362,9 @@ internal sealed class EntityChanges
         // Restating a reference takes its 'unique' away, which is an annotation of the entity.
         if (member.IsReference)
         {
-            foreach (var constraint in constraints.Added.Where(x => x.OwnerMember == member.Name))
+            foreach (
+                var constraint in constraints.Added.Where(x => x.RestatingMember == member.Name)
+            )
             {
                 _changes.Complete(
                     new ChangeLine($"add {DeclarationText.OfEntity(constraint.Declaration!)};"),
@@ -399,7 +401,7 @@ internal sealed class EntityChanges
     {
         var constraints = Source
             .Constraints.Where(x =>
-                x.Declaration is { SqlName: not null, Sql: null } && x.Members.Contains(from)
+                x.Declaration is { SqlName: not null, Sql: null } && x.NamedMembers.Contains(from)
             )
             .Select(x => x.DatabaseName);
 
@@ -500,9 +502,10 @@ internal sealed class EntityChanges
         var verb = said.Count == 1 ? "has" : "have";
 
         // SQLite holds nothing of what is of PostgreSQL alone.
-        var consequence = kept.All(x => x.IsPostgreSqlAlone)
-            ? ""
-            : ", or SQLite refuses to build the table again";
+        var consequence =
+            Source.SqliteTable is null || kept.All(x => x.IsPostgreSqlAlone)
+                ? ""
+                : ", or SQLite refuses to build the table again";
 
         return
         [

@@ -53,10 +53,15 @@ public sealed class UserSolution : IDisposable
         string framework = "net10.0",
         IReadOnlyList<string>? references = null,
         string? abstractions = null,
-        string? accessibility = null
+        string? accessibility = null,
+        string? database = null
     )
     {
         var projects = (references ?? []).Select(x => $"../{x}/{x}.csproj");
+
+        var databaseLine = database is null
+            ? string.Empty
+            : $"\n    <GoodbDatabase>{database}</GoodbDatabase>";
 
         Write(
             $"{name}/{name}.csproj",
@@ -67,12 +72,13 @@ public sealed class UserSolution : IDisposable
                 <OutputType>{(executable ? "Exe" : "Library")}</OutputType>
                 <Nullable>enable</Nullable>
                 <ImplicitUsings>enable</ImplicitUsings>
-                <GoodbAccessibility>{accessibility}</GoodbAccessibility>
+                <GoodbAccessibility>{accessibility}</GoodbAccessibility>{databaseLine}
               </PropertyGroup>
               <ItemGroup>
                 <CompilerVisibleProperty Include="RootNamespace" />
                 <CompilerVisibleProperty Include="ProjectDir" />
                 <CompilerVisibleProperty Include="GoodbAccessibility" />
+                <CompilerVisibleProperty Include="GoodbDatabase" />
                 <AdditionalFiles Include="schema/*.goql" />
               </ItemGroup>
               <ItemGroup>

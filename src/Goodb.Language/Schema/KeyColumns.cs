@@ -67,6 +67,18 @@ internal sealed record ReferenceColumn(
     /// </summary>
     public string? Holder { get; init; }
 
+    /// <summary>
+    /// The member of the target that holds the column there, when the part that was written shares it; null when it is of
+    /// that part.
+    /// </summary>
+    public string? PartHolder { get; init; }
+
+    /// <summary>
+    /// The one member of the target that <c>reference.part</c> names the column by, whichever of the shared parts led to
+    /// it; null without a path.
+    /// </summary>
+    public string? Part => PartHolder ?? (Path.Count > 0 ? Path[0] : null);
+
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 

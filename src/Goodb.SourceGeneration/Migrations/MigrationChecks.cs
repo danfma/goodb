@@ -99,14 +99,15 @@ internal static class MigrationChecks
             }
         );
 
-        Replay(context, set);
+        Replay(context, set, config.Select(static (x, _) => x.Database));
     }
 
     // Each file is parsed by itself, so that an edit of one parses that one alone. Without migrations there is nothing
     // to replay.
     private static void Replay(
         IncrementalGeneratorInitializationContext context,
-        IncrementalValueProvider<MigrationSet> set
+        IncrementalValueProvider<MigrationSet> set,
+        IncrementalValueProvider<TargetDatabase> database
     )
     {
         var parsed = set.SelectMany(
@@ -123,10 +124,11 @@ internal static class MigrationChecks
 
         var diagnostics = parsed
             .Combine(convention)
+            .Combine(database)
             .Select(
                 static (pair, _) =>
-                    pair.Right is { } written
-                        ? Replayed(pair.Left, written)
+                    pair.Left.Right is { } written
+                        ? Replayed(pair.Left.Left, written, pair.Right)
                         : new EquatableArray<DiagnosticInfo>([])
             )
             .WithTrackingName(TrackingNames.ReplayMigrations);
@@ -145,6 +147,7 @@ internal static class MigrationChecks
 
     private static EquatableArray<DiagnosticInfo> Replayed(
         ImmutableArray<MigrationFile> files,
-        NamingConvention convention
-    ) => new([.. MigrationReplay.Run(files, convention).Diagnostics]);
+        NamingConvention convention,
+        TargetDatabase database
+    ) => new([.. MigrationReplay.Run(files, convention, database).Diagnostics]);
 }

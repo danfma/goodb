@@ -53,6 +53,41 @@
   schema declares, from a migration that moves the table to another name or schema, renames a column that the policy
   reads, changes its type, or adds or removes a policy of the table.
 
+### Language — one part of a reference in a key (040)
+
+- `reference.part` in `@unique`, `@primary`, the target of `on conflict` and `.goml` is the column that the reference holds
+  for that part. `ORM345` warns where a key brings a shared column that it does not name. Completion offers the names.
+  The grammars are unchanged.
+- **Break**: a project that takes warnings as errors stops at `ORM345`. Name the columns that the key is to have
+  (`@unique(tenant_id, enrollment.id)`), or keep it a warning with `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
+- **Break**: a column that a key names twice, by a member and by the part of a reference that shares it, is `ORM036`, and
+  a `@default` on a member that the primary key names as such a part is `ORM156`.
+- `@index` and `@unique(…, where:)` take no part of a reference: `ORM508`. A part that is a composite reference has the
+  columns of its own, and one that it shares is named too: `@unique(grade.tenant_id, grade.enrollment)`.
+- **Break**, for a history that keeps a reference which shares a column: `keep` takes away a `@unique` over a column that
+  the reference shares, or over one of its parts. It was replayed as one over the other columns of the reference. A
+  later `remove @unique(enrollment)` of that history is refused: write `remove constraint "…"`, which takes away the
+  constraint if it is there. A database that applied the `keep` before may still have it, for `sql` to drop.
+
+### Build — a `@default(session::x)` with no `session x` and an `insert` that leaves the member out (041)
+
+- The generator threw, and the build said only `CS8785` and generated nothing. It now says `ORM356` at the default.
+
+### Build — arithmetic with a session value in a `@policy` (041)
+
+- `+ - * / %` and a sign over `session::x` in a policy stopped the generator (`CS8785`, no place). They are written now.
+
+### Migrations — a function with no name for the database stops `apply` before the first migration (066)
+
+- A pending `insert` that needs a function with no name for the database (`ORM243`) was refused only when its
+  migration was reached, after the earlier ones had run. Now `apply` refuses first and applies nothing.
+
+### Migrations — no `session::x` in a data statement (031)
+
+- A `session::x` written in an `insert`, `update` or `delete` of a migration was taken, and `apply` threw
+  `NotSupportedException`. It is now `ORM239` at the value, in the build, `script` and `goodb-language-server`: write
+  the value itself.
+
 ### Language — several results without `from` (056)
 
 - A query without `from` may select parenthesized queries (collections or aggregates), declared functions, parameters, `let`
@@ -123,6 +158,16 @@
 
 - Tree-sitter: `record`, and names in quotes in the parentheses of a collection, in schemas and migrations. TextMate
   highlights the same words. The Zed extension pins them, as version 0.15.0.
+
+### Build — a project that runs on PostgreSQL alone (077)
+
+- `<GoodbDatabase>PostgreSql</GoodbDatabase>` lifts the refusals that exist for SQLite: two tables of one name in two
+  modules, one index name in two modules, two tables whose names differ in case alone, `Decimal` arithmetic and text `+`
+  in a `@check`, a policy or the `where:` of an index, and the warning `ORM066`. Another value is `ORM564`.
+- The generated code then has no SQL of SQLite. A SQLite session, `EnsureCreated` on SQLite and `goodb migration`
+  over SQLite refuse the schema. Without the property nothing changes.
+- `goodb migration script` reads the project of the current folder when the provider is SQLite.
+- `ORM133` says that no `insert` can write a row of an entity without a column.
 
 ### Runtime — the PostgreSQL provider on Npgsql 10
 
@@ -205,8 +250,9 @@
 - Where both modules declare it with the same SQL, as 066 asked for, the next `migration create` writes one migration that
   names the module (`alter id: Uuid @default(platform.f());`). The `DEFAULT` of the column is the same text; the second
   `function` may then go from the schema.
-- An `insert` of a migration that leaves out a member whose default is a function is `ORM239`, and says to assign it; it
-  was an exception without a place.
+- An `insert` of a migration that leaves out a member whose default is a function calls it, as that of a mutation does
+  (031). Where the function has no name for the database, `apply` and `script` refuse the migration and say to assign the
+  member. A member left out whose default is `session::x` is `ORM239`; it was an exception of `apply`.
 - Migration files that exist replay as they did. A migration names the module of a function when it is not that of the
   entity (`@default(platform.f())`), and `create` writes it so.
 - Completion offers the functions of other modules in `@default(`, and the traits and abstract entities of other files after

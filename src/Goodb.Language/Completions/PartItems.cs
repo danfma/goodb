@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>The <c>reference.part</c> names that a key or an <c>on conflict</c> may write (040).</summary>
+internal static class PartItems
+{
+    /// <summary>Those that a key of the entity is written with.</summary>
+    public static IEnumerable<Completion> OfKeys(EntityModel entity) =>
+        UniqueKeys
+            .Of(entity)
+            .SelectMany(x => x)
+            .Where(x => PartName.PartOf(x) is not null)
+            .Distinct()
+            .Select(Item);
+
+    /// <summary>
+    /// The parts that a reference which shares holds itself: with its whole name a key has the shared columns too.
+    /// </summary>
+    public static IEnumerable<Completion> OfSharedReferences(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) =>
+        EntityColumns
+            .ToOne(entity.Model)
+            .Where(x => x.Shared.Count > 0)
+            .SelectMany(reference =>
+                subject.Entities.Referred(subject.Module, reference.TargetEntity) is { } target
+                    ? EntityColumns
+                        .KeyMemberNames(target.Model)
+                        .Where(part => reference.Shared.All(x => x.Part != part))
+                        .Select(part => Item(PartName.Of(reference.Name, part)))
+                    : []
+            );
+
+    private static Completion Item(string name) => new(name, CompletionKind.Member);
+}

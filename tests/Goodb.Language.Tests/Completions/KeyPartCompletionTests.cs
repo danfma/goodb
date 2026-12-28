@@ -1,0 +1,48 @@
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>Where a key is written, the <c>reference.part</c> that names one part of a reference is offered (040).</summary>
+public sealed class KeyPartCompletionTests
+{
+    private const string School = """
+        module school;
+
+        @unique(tenant_id, id, student_id)
+        @primary(tenant_id, id)
+        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; }
+
+        """;
+
+    private const string Members = """
+        {
+            id: Uuid @primary;
+            tenant_id: Uuid;
+            student_id: Uuid;
+            sheet_date: Date;
+            enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+        }
+        """;
+
+    [Test]
+    public async Task A_key_is_offered_the_part_of_a_reference_that_shares()
+    {
+        var labels = Asked.Labels(School + "@unique(tenant_id, |)\nentity Sheet " + Members);
+
+        await Assert.That(labels).Contains("enrollment");
+        await Assert.That(labels).Contains("enrollment.id");
+        await Assert.That(labels).DoesNotContain("enrollment.tenant_id");
+    }
+
+    [Test]
+    public async Task A_conflict_is_offered_the_part_that_a_key_names()
+    {
+        var labels = Asked.Labels(
+            School
+                + "@unique(tenant_id, enrollment.id, sheet_date)\nentity Sheet "
+                + Members
+                + "\nmutation m(t: Uuid) { insert Sheet s { s.tenant_id = t } on conflict (s.tenant_id, |) ignore }"
+        );
+
+        await Assert.That(labels).Contains("s.enrollment.id");
+        await Assert.That(labels).DoesNotContain("s.enrollment");
+    }
+}

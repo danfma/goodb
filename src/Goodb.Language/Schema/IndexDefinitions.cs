@@ -194,7 +194,15 @@ internal static class IndexDefinitions
         }
 
         return new ExpressionCondition(
-            CheckDefinition.ConditionOfIndex(index, entity.Name, members, convention, [])
+            // As that of a check: validation has judged it for the databases of the project (077).
+            CheckDefinition.ConditionOfIndex(
+                index,
+                entity.Name,
+                members,
+                convention,
+                TargetDatabase.PostgreSql,
+                []
+            )
                 ?? throw new InvalidOperationException(
                     $"An index of entity '{entity.Name}' reached the emitters without a valid condition."
                 )

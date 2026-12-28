@@ -6,6 +6,8 @@
     <CompilerVisibleProperty Include="GoodbNamingConvention" />
     <!-- public, the default, or internal: who sees the generated types (specs/060). -->
     <CompilerVisibleProperty Include="GoodbAccessibility" />
+    <!-- PostgreSql: the schema never runs on SQLite (specs/077). -->
+    <CompilerVisibleProperty Include="GoodbDatabase" />
     <!-- false: the build says nothing of the migrations and the lock (specs/031). -->
     <CompilerVisibleProperty Include="GoodbMigrationChecks" />
     <!-- Where a file from outside of the project folder belongs, for its namespace. -->

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -65,11 +66,13 @@ internal sealed record MemberStep(
 /// <param name="Written">The statement.</param>
 /// <param name="Plan">The one translation of it, that of a mutation.</param>
 /// <param name="Schema">The schema at its line.</param>
+/// <param name="Unavailable">The databases that have no name for a function that it calls (042).</param>
 internal sealed record DataStep(
     MigrationFile File,
     DataStatement Written,
     PlannedCommand Plan,
-    SchemaState Schema
+    SchemaState Schema,
+    IReadOnlyList<UnavailableOn> Unavailable
 ) : ReplayStep(File, Written, Schema, Schema);
 
 /// <summary>The steps of one statement, taken while it is applied.</summary>

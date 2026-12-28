@@ -2,6 +2,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -486,13 +487,20 @@ internal static class AnnotationReader
             return ReadNames(tokens, name!, location);
         }
 
-        var takesFunction = AnnotationCatalog.Find(forms.Annotation)?.CallsFunctions == true;
+        var definition = AnnotationCatalog.Find(forms.Annotation);
+        var takesFunction = definition?.CallsFunctions == true;
+
+        // An index has no part of a reference, and says so of the whole name.
+        var takesMembers =
+            forms.IsOfAnIndex
+            || definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique;
 
         var read =
             StartsList(tokens, name) ? ReadList(tokens, name)
             : StartsSessionValue(tokens) ? ReadSessionValue(tokens, name)
             : takesFunction && StartsFunctionCall(tokens) ? DefaultCallReader.Read(tokens, name)
             : StartsCall(tokens) ? ReadCall(tokens, name, forms.Annotation)
+            : takesMembers ? ReadMember(tokens, name)
             : ReadValue(tokens, name);
 
         if (read is not { } argument)
@@ -576,6 +584,31 @@ internal static class AnnotationReader
                 Location = location,
             }
             : null;
+    }
+
+    // A member of a key, or 'reference.part' (040). Further steps are read too, so that the whole name is refused.
+    private static AnnotationArgument? ReadMember(TokenStream tokens, string? name)
+    {
+        var read = ReadValue(tokens, name);
+
+        if (read is not { Kind: TokenKind.Identifier })
+        {
+            return read;
+        }
+
+        while (tokens.Accept(TokenKind.Dot))
+        {
+            if (tokens.Current.Kind != TokenKind.Identifier)
+            {
+                tokens.Error("expected a member name after '.'");
+
+                return null;
+            }
+
+            read = read with { Value = PartName.Of(read.Value, tokens.Advance().Text) };
+        }
+
+        return read;
     }
 
     // 'session::name' (041), which has no parentheses.

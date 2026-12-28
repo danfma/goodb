@@ -167,7 +167,7 @@ internal static class MemberDeclarations
     /// <c>unique</c> or a key over it.
     /// </summary>
     public static bool Names(ConstraintModel constraint, string member) =>
-        constraint.Targets.Contains(member)
+        constraint.Targets.Any(x => PartName.MemberOf(x) == member)
         || constraint
             .Check?.DescendantsAndSelf()
             .OfType<NameExpression>()
@@ -182,7 +182,8 @@ internal static class MemberDeclarations
         constraint.Kind == ConstraintKind.Unique
         && (
             owner is null
-                ? constraint.Targets.Count == 1 && constraint.Targets[0] == member
+                ? constraint.Targets.Count == 1
+                    && PartName.MemberOf(constraint.Targets[0]) == member
                 : owner.Name == member
         );
 
@@ -291,6 +292,18 @@ internal static class MemberDeclarations
                         }
                 ),
             ]),
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. entity.Constraints.Select(x =>
+                    x with
+                    {
+                        Targets = new EquatableArray<string>([
+                            .. x.Targets.Select(t =>
+                                PartName.WithPartRenamed(t, reference, from, to)
+                            ),
+                        ]),
+                    }
+                ),
+            ]),
         };
 
     private static EquatableArray<ConstraintModel> Renaming(
@@ -303,7 +316,7 @@ internal static class MemberDeclarations
                 x with
                 {
                     Targets = new EquatableArray<string>([
-                        .. x.Targets.Select(t => t == from ? to : t),
+                        .. x.Targets.Select(t => PartName.WithMemberRenamed(t, from, to)),
                     ]),
                     Check = x.Check is null ? null : Renaming(x.Check, from, to),
                 }

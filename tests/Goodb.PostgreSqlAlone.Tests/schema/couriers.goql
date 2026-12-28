@@ -1,0 +1,41 @@
+# 077: compiled for PostgreSQL alone. The schema would run on SQLite too, so that the tests that read every schema of the
+# repository can read this one.
+module couriers;
+
+entity Parcel {
+  id: Int @primary;
+  code: String;
+}
+
+record ParcelRow {
+  id: Int;
+  code: String;
+}
+
+mutation add_parcel(id: Int, code: String) {
+  insert Parcel p { p.id = id p.code = code }
+}
+
+mutation add_parcel_returning(id: Int, code: String) {
+  insert Parcel p { p.id = id p.code = code }
+  returning p
+}
+
+mutation add_parcels(rows: List<ParcelRow>) {
+  insert Parcel p from row in rows { p.id = row.id p.code = row.code }
+}
+
+mutation add_two_parcels(first_id: Int, second_id: Int, code: String) {
+  with first = (insert Parcel p { p.id = first_id p.code = code })
+  insert Parcel p { p.id = second_id p.code = code }
+}
+
+query parcel_codes() {
+  from p in Parcel
+  order by p.id
+  select { code = p.code.ToLower() }
+}
+
+query parcel_count() {
+  select { total = (from p in Parcel select p).Count() }
+}

@@ -71,7 +71,8 @@ internal abstract record ConflictTarget
         }
 
         if (
-            RowIdKey.Of(entity) is { } rowId
+            !entities.Database.IsPostgreSqlAlone()
+            && RowIdKey.Of(entity) is { } rowId
             && EntityColumns.ValueColumn(rowId, convention) is var rowIdColumn
             && named!.Contains(rowIdColumn)
         )
@@ -88,7 +89,8 @@ internal abstract record ConflictTarget
         var partial = new PartialIndexes(
             entity,
             EntityColumns.ConstraintMembers(entity, x => entities.ColumnsOf(root, x, convention)),
-            convention
+            convention,
+            entities.Database
         );
 
         // An index whose condition is refused where it is declared names nothing, and nothing more is said of it.
@@ -187,7 +189,8 @@ internal abstract record ConflictTarget
     private sealed class PartialIndexes(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         // Declarations that say the same are one index, so what counts is each condition once. Null when one of them is
@@ -257,6 +260,7 @@ internal abstract record ConflictTarget
                 entity.Name,
                 members,
                 convention,
+                database,
                 diagnostics,
                 alias
             );

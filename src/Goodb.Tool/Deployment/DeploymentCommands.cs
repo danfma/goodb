@@ -48,6 +48,15 @@ internal static class DeploymentCommands
     {
         await using var target = DatabaseTarget.Required(connection);
         var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+        var request = new ProjectRequest(project, noBuild, configuration, framework);
+
+        await SqliteAdmission.RequireAsync(
+            target.Database,
+            directory,
+            request,
+            said: null,
+            cancellationToken
+        );
 
         var applier = new MigrationApplier(
             target.DataSource,
@@ -86,8 +95,6 @@ internal static class DeploymentCommands
             Console.WriteLine("Already up to date.");
         }
 
-        var request = new ProjectRequest(project, noBuild, configuration, framework);
-
         if (request.IsGiven)
         {
             await WarnOfMissingFunctionsAsync(target, directory, request, cancellationToken);
@@ -107,14 +114,13 @@ internal static class DeploymentCommands
     {
         try
         {
-            var sources = ProjectSchema.Read(
-                await ProjectBuild.OfAsync(request, Console.Error, cancellationToken)
-            );
+            var built = await ProjectBuild.OfAsync(request, Console.Error, cancellationToken);
+            var sources = ProjectSchema.Read(built);
 
-            var missing = await new MigrationStatusReader(
-                directory,
-                target.Database
-            ).MissingFunctionsAsync(target.DataSource, sources, cancellationToken);
+            var missing = await new MigrationStatusReader(directory, target.Database)
+            {
+                Target = built.Database,
+            }.MissingFunctionsAsync(target.DataSource, sources, cancellationToken);
 
             ProblemPresenter.Warn(
                 missing?.Select(x => "the database does not have the function " + x)
@@ -146,17 +152,28 @@ internal static class DeploymentCommands
     /// <param name="allowDestructive">Allow migrations that drop data.</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
-    public static int Script(
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public static async Task<int> ScriptAsync(
         string? provider = null,
         int? from = null,
         int? to = null,
         bool allowDestructive = false,
         string? migrationsDir = null,
-        string? historySchema = null
+        string? historySchema = null,
+        CancellationToken cancellationToken = default
     )
     {
         var database = DatabaseOf(provider);
         var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+
+        await SqliteAdmission.RequireAsync(
+            database,
+            directory,
+            ProjectRequest.OfCurrentFolder,
+            said: null,
+            cancellationToken
+        );
+
         var sequence = PreparedDirectory.Of(directory, database).Sequence;
         var (first, last) = (from ?? 1, to ?? int.MaxValue);
 

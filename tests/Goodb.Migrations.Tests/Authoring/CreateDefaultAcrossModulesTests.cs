@@ -368,14 +368,13 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     }
 
     [Test]
-    public async Task A_data_statement_that_leaves_the_default_out_is_told_to_assign_it()
+    public async Task A_data_statement_leaves_the_default_out_or_assigns_it()
     {
         var first = Created([], Platform, App);
 
         await Assert
             .That(() => Replayed(first, "module m;\ninsert Seat s { s.id = 1 }"))
-            .Throws<InvalidOperationException>()
-            .WithMessageContaining("assign 'at'");
+            .ThrowsNothing();
 
         await Assert
             .That(() =>

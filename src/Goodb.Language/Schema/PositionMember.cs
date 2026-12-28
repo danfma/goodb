@@ -34,7 +34,7 @@ internal static class PositionMember
             return $"'{name}' is already filled, by its {FillerOf(member)}";
         }
 
-        return EntityColumns.KeyMemberNames(element).Contains(name)
+        return EntityColumns.KeyNames(element).Any(x => EntityColumns.IsNamedBy(element, name, x))
             ? $"'{name}' is part of the primary key, which does not change"
             : null;
     }

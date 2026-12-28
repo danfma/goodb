@@ -11,13 +11,17 @@ namespace Goodb.Language.Tests.Replay;
 internal static class Replayed
 {
     public static ReplayResult Run(params string[] migrations) =>
+        Run(TargetDatabase.Every, migrations);
+
+    public static ReplayResult Run(TargetDatabase database, params string[] migrations) =>
         MigrationReplay.Run(
             [
                 .. migrations.Select(
                     (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
                 ),
             ],
-            NamingConvention.SnakeCase
+            NamingConvention.SnakeCase,
+            database
         );
 
     /// <summary>A replay that has to be without errors.</summary>

@@ -1,0 +1,414 @@
+using Microsoft.CodeAnalysis;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>
+/// A key says every column it has (040): a reference that shares parts puts all of them in a key that names it, which is a
+/// warning when the key does not name one, and <c>reference.part</c> names the column of one part alone.
+/// </summary>
+public sealed class KeyPartNameTests
+{
+    private const string Enrollment = """
+        module school;
+
+        @unique(tenant_id, id, student_id)
+        @primary(tenant_id, id)
+        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; }
+
+        """;
+
+    private const string Members = """
+        id: Uuid @primary;
+        tenant_id: Uuid;
+        student_id: Uuid;
+        sheet_date: Date;
+        enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+        """;
+
+    [Test]
+    public async Task A_shared_member_that_the_key_does_not_name_is_a_warning()
+    {
+        var result = Run(Sheet("@unique(tenant_id, enrollment, sheet_date)"));
+
+        var warning = result.Diagnostics.Single();
+
+        await Assert.That(warning.Id).IsEqualTo("ORM345");
+        await Assert.That(warning.Severity).IsEqualTo(DiagnosticSeverity.Warning);
+
+        await Assert
+            .That(warning.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
+            .IsEqualTo(
+                "'@unique' of 'Sheet' names 'enrollment', which brings the column 'student_id' that it does not name: "
+                    + "name 'student_id' too, or write 'enrollment.id' in place of 'enrollment' for a key without 'student_id'"
+            );
+    }
+
+    [Test]
+    public async Task A_key_that_names_the_reference_has_the_columns_that_it_had()
+    {
+        var sources = GeneratedOutput.Sources(
+            Run(Sheet("@unique(tenant_id, enrollment, sheet_date)"))
+        );
+
+        await Assert
+            .That(sources)
+            .Contains("(\"tenant_id\", \"enrollment_id\", \"student_id\", \"sheet_date\")");
+    }
+
+    [Test]
+    [Arguments("@unique(enrollment)")]
+    [Arguments("@primary(enrollment, sheet_date)")]
+    public async Task The_columns_of_a_reference_are_not_dropped_for_it(string key)
+    {
+        var members = key[1] == 'p' ? Members.Replace("id: Uuid @primary;", "id: Uuid;") : Members;
+
+        var result = Run(Sheet(key, members));
+
+        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM345");
+        await Assert
+            .That(GeneratedOutput.Sources(result))
+            .Contains("(\"tenant_id\", \"enrollment_id\", \"student_id\"");
+    }
+
+    [Test]
+    [Arguments(
+        "@unique(tenant_id, enrollment.id, sheet_date)",
+        "(\"tenant_id\", \"enrollment_id\", \"sheet_date\")"
+    )]
+    [Arguments("@unique(enrollment.id)", "UNIQUE (\"enrollment_id\")")]
+    [Arguments("@unique(enrollment.tenant_id, sheet_date)", "(\"tenant_id\", \"sheet_date\")")]
+    [Arguments(
+        "@unique(student_id, tenant_id, enrollment, sheet_date)",
+        "(\"student_id\", \"tenant_id\", \"enrollment_id\", \"sheet_date\")"
+    )]
+    public async Task A_key_that_says_its_columns_has_those(string key, string columns)
+    {
+        var result = Run(Sheet(key));
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(GeneratedOutput.Sources(result)).Contains(columns);
+    }
+
+    [Test]
+    [Arguments("@unique(tenant_id, enrollment.sheet_date)", "enrollment.sheet_date")]
+    [Arguments("@unique(tenant_id, enrollment.id.value)", "enrollment.id.value")]
+    [Arguments("@unique(tenant_id, tenant_id.id)", "tenant_id.id")]
+    [Arguments("@unique(tenant_id, nothing.id)", "nothing.id")]
+    public async Task A_part_that_the_reference_does_not_have_is_an_error(string key, string named)
+    {
+        var result = Run(Sheet(key));
+
+        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM031");
+        await Assert
+            .That(GeneratedOutput.Messages(result).Where(x => x.Contains(named)))
+            .IsNotEmpty();
+    }
+
+    [Test]
+    public async Task A_part_of_a_reference_that_shares_nothing_is_its_column()
+    {
+        var result = Run(
+            "module school; entity Writer { id: Int @primary; } "
+                + "@unique(writer.id, day) entity Note { id: Int @primary; writer: Writer; day: Date; }"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(GeneratedOutput.Sources(result)).Contains("(\"writer_id\", \"day\")");
+    }
+
+    [Test]
+    public async Task A_primary_key_of_parts_is_what_is_referred_to()
+    {
+        var result = Run(
+            Enrollment
+                + "@primary(tenant_id, enrollment.id, sheet_date) entity Sheet { "
+                + Members.Replace("id: Uuid @primary;", "note: String;")
+                + " } entity Line { id: Uuid @primary; sheet: Sheet; }"
+        );
+
+        var sources = GeneratedOutput.Sources(result);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert
+            .That(sources)
+            .Contains(
+                "record struct SheetKey(global::System.Guid TenantId, global::System.Guid EnrollmentId, "
+                    + "global::System.DateOnly SheetDate)"
+            );
+        await Assert
+            .That(sources)
+            .Contains("PRIMARY KEY (\"tenant_id\", \"enrollment_id\", \"sheet_date\")");
+        await Assert.That(sources).DoesNotContain("sheet_student_id");
+    }
+
+    [Test]
+    [Arguments("s.tenant_id, s.enrollment.id, s.sheet_date", true)]
+    [Arguments("s.tenant_id, s.enrollment, s.sheet_date", false)]
+    [Arguments("s.tenant_id, s.enrollment.sheet_date", false)]
+    [Arguments("s.tenant_id, s.enrollment.id.value, s.sheet_date", false)]
+    public async Task A_conflict_is_on_the_columns_of_a_key(string target, bool isKey)
+    {
+        var result = Run(
+            Sheet("@unique(tenant_id, enrollment.id, sheet_date)")
+                + " mutation m(i: Uuid, e: Enrollment, t: Uuid, u: Uuid, d: Date) { insert Sheet s "
+                + "{ s.id = i, s.tenant_id = t, s.student_id = u, s.sheet_date = d, s.enrollment = e } "
+                + $"on conflict ({target}) ignore }}"
+        );
+
+        await Assert.That(result.Diagnostics.IsEmpty).IsEqualTo(isKey);
+
+        if (isKey)
+        {
+            await Assert
+                .That(GeneratedOutput.Sources(result))
+                .Contains("ON CONFLICT (\"tenant_id\", \"enrollment_id\", \"sheet_date\")");
+        }
+    }
+
+    [Test]
+    [Arguments("@unique(tenant_id, enrollment.tenant_id)", "tenant_id")]
+    [Arguments("@unique(enrollment.student_id, student_id)", "student_id")]
+    [Arguments("@primary(tenant_id, enrollment.tenant_id)", "tenant_id")]
+    [Arguments("@unique(enrollment.id, enrollment)", "enrollment")]
+    public async Task One_column_is_not_named_twice_by_two_names(string key, string repeated)
+    {
+        var members = key[1] == 'p' ? Members.Replace("id: Uuid @primary;", "id: Uuid;") : Members;
+
+        var result = Run(Sheet(key, members));
+
+        await Assert
+            .That(
+                result.Diagnostics.Select(x =>
+                    x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+                )
+            )
+            .Contains(x => x.Contains($"'{repeated}' is named more than once"));
+    }
+
+    // 'grade.enrollment' is the whole of 'enrollment', which holds that part.
+    [Test]
+    [Arguments("@unique(grade.enrollment, enrollment.id)", true)]
+    [Arguments("@unique(enrollment.id, grade.enrollment)", true)]
+    [Arguments("@unique(grade.enrollment, grade.number)", false)]
+    public async Task A_part_held_by_a_whole_reference_has_its_columns(string key, bool isTwice)
+    {
+        var result = Run(
+            "module school; @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+                + "@primary(enrollment, number) entity Grade { enrollment: Enrollment; number: Int; } "
+                + $"{key} entity Note {{ id: Int @primary; enrollment: Enrollment; grade: Grade(enrollment: enrollment); }}"
+        );
+
+        var said = result.Diagnostics.Select(x =>
+            x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+        );
+
+        await Assert
+            .That(said.Any(x => x.Contains("'enrollment' is named more than once")))
+            .IsEqualTo(isTwice);
+    }
+
+    // One that the part shares is of the member that holds it, which the key names for itself.
+    [Test]
+    [Arguments("@unique(grade.enrollment)", "UNIQUE (\"grade_enrollment_id\")")]
+    [Arguments(
+        "@unique(grade.tenant_id, grade.enrollment)",
+        "UNIQUE (\"grade_tenant_id\", \"grade_enrollment_id\")"
+    )]
+    public async Task A_part_that_is_a_reference_has_the_columns_of_its_own(
+        string key,
+        string constraint
+    )
+    {
+        var result = Run(
+            "module school; @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+                + "@primary(tenant_id, enrollment, number) entity Grade { tenant_id: Int; number: Int; "
+                + "enrollment: Enrollment(tenant_id: tenant_id); } "
+                + $"{key} entity Note {{ id: Int @primary; grade: Grade; }}"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(GeneratedOutput.Sources(result)).Contains(constraint);
+    }
+
+    // The function gives another value at each insert, by whichever name the target has the column.
+    [Test]
+    [Arguments("s.code")]
+    [Arguments("s.enrollment.id")]
+    public async Task A_conflict_over_a_key_that_a_function_fills_is_refused_by_the_name_of_a_part(
+        string target
+    )
+    {
+        var result = Run(
+            "module m; function next(): Int = postgres::\"public.next\", sqlite::\"next\"; "
+                + "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+                + "entity Sheet { code: Int @primary @default(next()); marks: Int; enrollment: Enrollment(id: code); } "
+                + "mutation save(tenant: Enrollment, marks: Int) { insert Sheet s { s.enrollment = tenant, s.marks = marks } "
+                + $"on conflict ({target}) update {{ s.marks = marks }} }}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM526");
+    }
+
+    // Both parts lead to the tenant, which is that of the member that holds it in the target, in any order.
+    [Test]
+    [Arguments("tenant_id: tenant_id, school: school")]
+    [Arguments("school: school, tenant_id: tenant_id")]
+    [Arguments("school: school")]
+    public async Task The_order_of_the_shared_parts_does_not_say_which_one_a_column_is(string parts)
+    {
+        string Sources(string key) =>
+            GeneratedOutput.Sources(
+                Run(
+                    "module m; @primary(tenant_id, id) entity School { tenant_id: Int; id: Int; } "
+                        + "@unique(tenant_id, school, id) @unique(school, id) @primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; "
+                        + "school: School(tenant_id: tenant_id); } "
+                        + $"{key} entity Seat {{ id: Int @primary; row: Int; tenant_id: Int; "
+                        + $"school: School(tenant_id: tenant_id); s: Student({parts}); }}"
+                )
+            );
+
+        await Assert
+            .That(Sources("@unique(s.tenant_id, row)"))
+            .Contains("UNIQUE (\"tenant_id\", \"row\")");
+        await Assert
+            .That(Sources("@unique(s.school, row)"))
+            .Contains("UNIQUE (\"school_id\", \"row\")");
+    }
+
+    [Test]
+    [Arguments("@index(enrollment.id)")]
+    [Arguments("@index(sheet_date, enrollment.id desc)")]
+    public async Task An_index_takes_no_part_of_a_reference(string index)
+    {
+        var result = Run(Sheet(index));
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM508"]);
+    }
+
+    // The unique that ORM352 asks for, once it is written, is taken.
+    [Test]
+    public async Task What_is_asked_for_names_no_column_twice()
+    {
+        const string asked = "@unique(tenant_id, student_id, enrollment.id)";
+
+        string School(string unique) =>
+            "module school; @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
+            + $"{unique} @primary(enrollment.id, enrollment.tenant_id) entity Grade {{ tenant_id: Int; "
+            + "student_id: Int; enrollment: Enrollment(tenant_id: tenant_id); } "
+            + "entity Note { id: Int @primary; tenant_id: Int; student_id: Int; "
+            + "grade: Grade(tenant_id: tenant_id, student_id: student_id); }";
+
+        var said = Run(School(""))
+            .Diagnostics.Select(x =>
+                x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+            );
+
+        await Assert.That(said).Contains(x => x.Contains(asked));
+        await Assert.That(Run(School(asked)).Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_key_that_a_trait_gives_is_told_of_once()
+    {
+        var result = Run(
+            Enrollment
+                + "@unique(enrollment) trait Enrolled { tenant_id: Uuid; "
+                + "enrollment: Enrollment(tenant_id: tenant_id); } "
+                + "entity Grade extending Enrolled { id: Uuid @primary; } "
+                + "entity Remark extending Enrolled { id: Uuid @primary; }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM345"]);
+    }
+
+    // An index has no part of a reference (063), and says so where the way out would be looked for.
+    [Test]
+    public async Task A_partial_unique_index_takes_the_whole_reference_alone()
+    {
+        var result = Run(Sheet("@unique(tenant_id, enrollment.id, where: sheet_date is null)"));
+
+        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM508");
+        await Assert
+            .That(GeneratedOutput.Messages(result))
+            .Contains(x => x.Contains("write 'enrollment'"));
+    }
+
+    [Test]
+    public async Task The_unique_that_a_reference_asks_for_is_one_that_is_taken()
+    {
+        const string Rest =
+            "entity Grade { tenant_id: Uuid; enrollment: Enrollment; } "
+            + "entity Remark { id: Uuid @primary; enrollment: Enrollment; grade: Grade(enrollment: enrollment); }";
+
+        const string Key = "@primary(tenant_id, enrollment.id) ";
+        const string Added = "@unique(enrollment, tenant_id)";
+
+        var asked = Run(Enrollment + Key + Rest);
+
+        await Assert.That(GeneratedOutput.Ids(asked)).IsEquivalentTo(["ORM352"]);
+        await Assert
+            .That(GeneratedOutput.Messages(asked).Single())
+            .Contains($"add {Added} to 'Grade'");
+        await Assert.That(Run(Enrollment + Key + Added + " " + Rest).Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("@primary(id, tenant_id)")]
+    [Arguments("@primary(id, enrollment.tenant_id)")]
+    public async Task A_member_that_the_key_names_as_a_part_has_no_default_as_any_of_a_key(
+        string key
+    )
+    {
+        var members = Members
+            .Replace("id: Uuid @primary;", "id: Uuid;")
+            .Replace(
+                "\ntenant_id: Uuid;",
+                "\ntenant_id: Uuid @default(\"5b0c6f0e-7f0c-4a58-9d3e-0d4f3f0d8a11\");"
+            );
+
+        await Assert.That(GeneratedOutput.Ids(Run(Sheet(key, members)))).Contains("ORM156");
+    }
+
+    [Test]
+    public async Task Two_parts_of_one_reference_are_a_key_of_several_for_a_table_of_a_collection()
+    {
+        var result = Run(
+            Enrollment
+                + "@primary(enrollment.id, enrollment.tenant_id) "
+                + "entity Grade { enrollment: Enrollment; tags: Set<String>(table: \"grade_tags\", owner: \"grade\"); }"
+        );
+
+        await Assert
+            .That(GeneratedOutput.Messages(result))
+            .Contains(x => x.Contains("the key of 'Grade' is several"));
+    }
+
+    // The type of the key is generated for the two columns, which one member alone holds.
+    [Test]
+    public async Task A_key_of_parts_of_one_reference_has_the_names_of_a_composite_key()
+    {
+        const string Grade = """
+            module school;
+
+            @primary(key, seat)
+            entity Course { key: Uuid; seat: Uuid; }
+
+            @primary(grade.key, grade.seat)
+            entity Grade { grade: Course; }
+            """;
+
+        var errors = Run(Grade)
+            .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)
+            .Select(x => x.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+
+        await Assert.That(errors).Contains(x => x.Contains("GradeKey"));
+    }
+
+    private static string Sheet(string key, string members = Members) =>
+        $"{Enrollment}{key}\nentity Sheet {{ {members} }}";
+
+    private static GeneratorDriverRunResult Run(string goql) => GeneratedOutput.Run(goql);
+}

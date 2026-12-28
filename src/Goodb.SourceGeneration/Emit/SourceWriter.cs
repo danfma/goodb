@@ -1,4 +1,5 @@
 using System.Text;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -9,6 +10,12 @@ internal sealed class SourceWriter
     private readonly StringBuilder _sb = new();
     private int _indent;
     private int _locals;
+
+    /// <summary>The databases that the SQL written here is for (077).</summary>
+    public TargetDatabase Database { get; init; }
+
+    /// <summary>One renderer for each of these databases.</summary>
+    public IReadOnlyList<ISqlDialectRenderer> Renderers => DialectRenderers.Of(Database);
 
     /// <summary>A name for a local that nothing else written here has.</summary>
     public string Local(string prefix) =>

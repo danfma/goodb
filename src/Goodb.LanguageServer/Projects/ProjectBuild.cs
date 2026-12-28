@@ -50,6 +50,9 @@ internal sealed record ProjectBuild(
     /// <summary>Who sees the generated types (060).</summary>
     public TypeAccessibility Accessibility { get; init; }
 
+    /// <summary>Where the schema has to run (077).</summary>
+    public TargetDatabase Database { get; init; }
+
     /// <summary>The path of the file with what is shared and read after the project file, when there is one above.</summary>
     public string? SharedTargetsFile { get; init; }
 
@@ -59,6 +62,7 @@ internal sealed record ProjectBuild(
         {
             RunsOnSqliteAlone = RunsOnSqliteAlone,
             Accessibility = Accessibility,
+            Database = Database,
         };
 
     /// <summary>

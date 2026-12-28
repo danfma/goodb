@@ -83,7 +83,7 @@ internal static class EntityMemberNames
     {
         var key = EntityColumns.KeyMemberNames(entity);
 
-        if (key.Count < 2)
+        if (!EntityColumns.HasCompositeKey(entity))
         {
             return [];
         }

@@ -27,10 +27,37 @@ internal sealed record ReplayResult(
 internal static class MigrationReplay
 {
     /// <summary>
+    /// The replay of files of which no project says where they run (077): as for every database, and what only
+    /// PostgreSQL can hold as for it alone. With errors either way, they are told as for every database.
+    /// </summary>
+    public static (ReplayResult Result, TargetDatabase Target) RunWhereverItHolds(
+        IReadOnlyList<MigrationFile> files,
+        NamingConvention convention
+    )
+    {
+        var every = Run(files, convention);
+
+        if (!every.Diagnostics.Any(x => x.IsErrorBesidesTodo))
+        {
+            return (every, TargetDatabase.Every);
+        }
+
+        var alone = Run(files, convention, TargetDatabase.PostgreSql);
+
+        return alone.Diagnostics.Any(x => x.IsErrorBesidesTodo)
+            ? (every, TargetDatabase.Every)
+            : (alone, TargetDatabase.PostgreSql);
+    }
+
+    /// <summary>
     /// Replays <paramref name="files"/>, in the order of their numbers. It stops after the first migration that is
     /// refused: what is missing from the schema then would be told as errors of those after it.
     /// </summary>
-    public static ReplayResult Run(IReadOnlyList<MigrationFile> files, NamingConvention convention)
+    public static ReplayResult Run(
+        IReadOnlyList<MigrationFile> files,
+        NamingConvention convention,
+        TargetDatabase target = TargetDatabase.Every
+    )
     {
         if (!files.All(x => x.IsValid))
         {
@@ -41,7 +68,7 @@ internal static class MigrationReplay
             );
         }
 
-        var database = new ReplayedDatabase(convention);
+        var database = new ReplayedDatabase(convention, target);
         var rules = new ReplayedSchemaRules(database);
         var data = new DataStatementJudge(database, rules);
         var steps = new List<ReplayStep>();
@@ -59,7 +86,9 @@ internal static class MigrationReplay
                 {
                     if (data.Judge(migration, written, state) is { } plan)
                     {
-                        steps.Add(new DataStep(file, written, plan, state));
+                        steps.Add(
+                            new DataStep(file, written, plan.Terminal, state, plan.Unavailable)
+                        );
                     }
 
                     continue;

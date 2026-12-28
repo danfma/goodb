@@ -164,8 +164,10 @@ internal sealed class MigrationApplier(
             onWarning?.Invoke(warning);
         }
 
-        var lacking = await LackingAsync(source, held.Session, pending, cancellationToken)
-            .ConfigureAwait(false);
+        var lacking =
+            UnnamedCallOf(pending)
+            ?? await LackingAsync(source, held.Session, pending, cancellationToken)
+                .ConfigureAwait(false);
 
         if (lacking is not null)
         {
@@ -297,4 +299,13 @@ internal sealed class MigrationApplier(
                 : MigrationRefusal.NotApplied(pending[0], problem, []);
         }
     }
+
+    // A call with no name for the database keeps every pending migration from running (042).
+    private static MigrationRefusal? UnnamedCallOf(IReadOnlyList<PreparedMigration> pending) =>
+        pending.Select(x => x.UnnamedCall).FirstOrDefault(x => x is not null) is { } unnamed
+            ? unnamed with
+            {
+                Message = unnamed.Message + "\nNothing was applied.",
+            }
+            : null;
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -125,7 +126,7 @@ internal sealed partial class UnitParser
                 continue;
             }
 
-            if (ParseMemberRef(alias) is not { } member)
+            if (ParseConflictMember(alias) is not { } member)
             {
                 return null;
             }
@@ -136,6 +137,30 @@ internal sealed partial class UnitParser
         }
 
         return Expect(TokenKind.RightParen, "')' to close the conflict key") ? key : null;
+    }
+
+    // A member of the row, or 'reference.part' of it (040). Further steps are read too, so that the whole name is
+    // refused as no key.
+    private string? ParseConflictMember(string alias)
+    {
+        var member = ParseMemberRef(alias);
+
+        while (member is not null && Current.Kind == TokenKind.Dot)
+        {
+            _pos++;
+
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                Error("expected a member name after '.'");
+
+                return null;
+            }
+
+            member = PartName.Of(member, Current.Text);
+            _pos++;
+        }
+
+        return member;
     }
 
     private bool ParseConflictUpdate(

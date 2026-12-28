@@ -75,6 +75,9 @@ internal static class PostgreSqlArithmetic
                 return OfColumn(x.Type);
             case LiteralExpr x:
                 return OfLiteral(x.Text);
+            // Written with the cast to its type, so it is a number of that type, as a column is.
+            case SessionExpr x:
+                return OfColumn(x.Type);
             case GroupExpr x:
                 return Computed(x.Inner);
             case CastExpr x:

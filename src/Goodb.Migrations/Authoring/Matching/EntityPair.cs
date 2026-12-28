@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Matching;
 
@@ -26,6 +28,19 @@ internal sealed record EntityPair(
     public bool IsRestored => Kept is not null;
 
     /// <summary>
+    /// The keys that a kept entity comes back with and that name a part (040) which the key of a reference has no more:
+    /// <see cref="Source"/> has none of them.
+    /// </summary>
+    public IEnumerable<ConstraintModel> ConstraintsOfPartsThatLeft =>
+        Kept is null
+            ? []
+            : Kept.Entity.Constraints.Where(x =>
+                x.Targets.Any(name => PartName.PartOf(name) is not null)
+                && x.Targets.All(name => Source.Model.Has(PartName.MemberOf(name)))
+                && !Source.Model.Constraints.Contains(x)
+            );
+
+    /// <summary>
     /// Whether the entity is external on either side (049): one statement declares it whole and touches no column, so
     /// that the rules of a change to its members ask nothing of it.
     /// </summary>
@@ -34,7 +49,7 @@ internal sealed record EntityPair(
     /// <summary>Whether what refers to the entity cannot stay as it is: other members, or a key that no
     /// <c>alter</c> gives.</summary>
     public bool HasAnotherKey =>
-        !Source.Key.SequenceEqual(Target.Key)
+        !Source.HasKeyOf(Target)
         || Source.Key.Any(x =>
             Target.Member(x) is { } member && !ColumnAlteration.Allows(Source.Member(x)!, member)
         );

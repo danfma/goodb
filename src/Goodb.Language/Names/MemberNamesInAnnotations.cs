@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Names;
 
@@ -30,9 +31,10 @@ internal static class MemberNamesInAnnotations
                 ? annotation.Arguments.Where(x => x.Name is null && x.Location is not null)
                 : [];
 
+            // Of 'reference.part' (040) the reference, which is where the argument stands.
             foreach (var argument in targets)
             {
-                said.MemberOf(entity, argument.Location!, argument.Value);
+                said.MemberOf(entity, argument.Location!, PartName.MemberOf(argument.Value));
             }
 
             var included = isOfEntity

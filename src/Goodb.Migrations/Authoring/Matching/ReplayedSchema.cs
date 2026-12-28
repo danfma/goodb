@@ -13,15 +13,20 @@ using Goodb.SourceGeneration.Schema.Policies;
 namespace Goodb.Migrations.Authoring.Matching;
 
 /// <summary>What the migrations give, as <c>create</c> reads it: the live shapes, and what is kept.</summary>
-internal sealed class ReplayedSchema(SchemaState state, NamingConvention convention)
+internal sealed class ReplayedSchema(
+    SchemaState state,
+    NamingConvention convention,
+    TargetDatabase target
+)
 {
     // Each module with the module of the target of each reference (049).
     private readonly IReadOnlyList<SchemaModel> _linked = SchemaLinker.Link(
         state.Modules,
-        convention
+        convention,
+        target
     );
 
-    public SchemaShape Live { get; } = SchemaShape.Of(state.Modules, convention);
+    public SchemaShape Live { get; } = SchemaShape.Of(state.Modules, convention, target);
 
     public IReadOnlyList<KeptEntity> KeptEntities => state.Entities;
 
@@ -174,16 +179,32 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     /// </summary>
     public EntityShape ShapeOf(KeptEntity kept, string moduleSchema)
     {
-        var declared = Keyed(ReachedFrom(kept.Module), kept);
+        var targets = ReferenceTargets.Of(Keyed(ReachedFrom(kept.Module), kept));
 
         return EntityShapes.Of(
-            Placed(kept),
+            WithoutPartsThatLeft(Placed(kept), targets),
             kept.Module,
             moduleSchema,
-            ReferenceTargets.Of(declared),
+            targets,
             convention,
             SessionsOf(kept.Module),
-            new DeclaredFunctions(kept.Module, state.Function)
+            new DeclaredFunctions(kept.Module, state.Function),
+            target
+        );
+    }
+
+    // The key of a target may have changed since the entity was kept, and a constraint may name a part that it has no more.
+    private EntityModel WithoutPartsThatLeft(EntityModel entity, ReferenceTargets targets)
+    {
+        var named = EntityColumns.ColumnsByMember(
+            entity,
+            x => targets.ColumnsOf(entity, x, convention),
+            convention
+        );
+
+        return entity.WithoutConstraints(
+            (constraint, _) =>
+                constraint.Targets.Any(x => PartName.PartOf(x) is not null && !named.ContainsKey(x))
         );
     }
 
@@ -280,7 +301,7 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
 
         var model = state.Modules.First(x => x.ModuleName == module.Name);
 
-        return ModuleShape.Of(model with { ModuleSchema = project.Annotated }, convention);
+        return ModuleShape.Of(model with { ModuleSchema = project.Annotated }, convention, target);
     }
 
     /// <summary>The database schema that a module has, whatever its entities are.</summary>
@@ -302,7 +323,9 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
                 .. kept.Entity.References.Where(x => !gone.Contains(x.Name)),
             ]),
             Constraints = new EquatableArray<ConstraintModel>([
-                .. kept.Entity.Constraints.Where(x => !x.Targets.Any(gone.Contains)),
+                .. kept.Entity.Constraints.Where(x =>
+                    !x.Targets.Select(PartName.MemberOf).Any(gone.Contains)
+                ),
             ]),
         };
     }

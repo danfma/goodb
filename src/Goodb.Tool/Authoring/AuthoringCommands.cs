@@ -40,15 +40,16 @@ internal static class AuthoringCommands
     {
         var request = new ProjectRequest(project, noBuild, configuration, framework);
 
-        var sources = ProjectSchema.Read(
-            await ProjectBuild.OfAsync(request, Console.Out, cancellationToken)
-        );
+        var built = await ProjectBuild.OfAsync(request, Console.Out, cancellationToken);
+        var sources = ProjectSchema.Read(built);
 
         var folder = MigrationsFolder.At(migrationsDir);
         folder.WarnOfEarlierMigrations();
         var author = new MigrationAuthor(folder.ForWriting());
         cancellationToken.ThrowIfCancellationRequested();
-        var result = author.Create(new MigrationRequest(sources, name, empty));
+        var result = author.Create(
+            new MigrationRequest(sources, name, empty) { Target = built.Database }
+        );
 
         ProblemPresenter.Show(result.Diagnostics);
 

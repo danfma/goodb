@@ -39,6 +39,25 @@ public sealed class PolicyDiagnosticsTests
     }
 
     [Test]
+    [Arguments("n + session::i > 0")]
+    [Arguments("session::i - n > 0")]
+    [Arguments("session::i * session::i / 2 % 3 > n")]
+    [Arguments("-session::i < n")]
+    [Arguments("(n & session::i) + 1 > 0")]
+    [Arguments("r + session::d > 0")]
+    [Arguments("session::i + 1.5 > n")]
+    public async Task A_policy_that_computes_with_a_session_value_is_accepted(string condition)
+    {
+        var ids = Ids(
+            "module school;\nsession i: Int;\nsession d: Double;\n"
+                + $"@postgres::policy({condition})\n"
+                + "entity Student { id: Uuid @primary; n: Int; r: Double; }"
+        );
+
+        await Assert.That(ids).IsEmpty();
+    }
+
+    [Test]
     public async Task A_policy_of_a_trait_is_accepted()
     {
         var ids = Ids(
@@ -119,6 +138,29 @@ public sealed class PolicyDiagnosticsTests
         );
 
         await Assert.That(ids).Contains("ORM356");
+    }
+
+    // The insert leaves the member to its default, which there is no value for: the error is that of the declaration.
+    [Test]
+    [Arguments("")]
+    [Arguments("mutation add_note(id: Uuid) { insert Note n { n.id = id } }")]
+    [Arguments(
+        "mutation add_note(id: Uuid) { insert Note n { n.id = id } }\n"
+            + "mutation put_note(id: Uuid) { insert Note n { n.id = id } on conflict (n.id) ignore }"
+    )]
+    public async Task An_undeclared_session_value_of_a_default_is_told_once_at_the_default(
+        string mutations
+    )
+    {
+        var said = Diagnostics(
+            "module school;\n"
+                + "entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }\n"
+                + mutations
+        );
+
+        await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(["ORM356"]);
+
+        await Assert.That(said.Single().Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(1);
     }
 
     [Test]
@@ -305,7 +347,7 @@ public sealed class PolicyDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@unique(shelf, label)", new string[0])]
+    [Arguments("@unique(shelf, label)", new[] { "ORM345" })]
     [Arguments("@unique(shop, label)", new string[0])]
     [Arguments("@unique(label)", new[] { "ORM361" })]
     public async Task A_unique_value_is_told_apart_by_the_columns_of_its_references(
@@ -313,17 +355,31 @@ public sealed class PolicyDiagnosticsTests
         string[] expected
     )
     {
-        var ids = Ids(
+        var schema =
             Tenant
-                + Shop
-                + Shelf
-                + ShopPolicy
-                + "@primary(shop, id)\n"
-                + unique
-                + "\nentity Box { shop: Shop; id: Uuid; label: String; shelf: Shelf(shop: shop); }"
-        );
+            + Shop
+            + Shelf
+            + ShopPolicy
+            + "@primary(shop, id)\n"
+            + unique
+            + "\nentity Box { shop: Shop; id: Uuid; label: String; shelf: Shelf(shop: shop); }";
 
-        await Assert.That(ids).IsEquivalentTo(expected);
+        var said = Diagnostics(schema);
+
+        await Assert.That(said.Select(x => x.Id)).IsEquivalentTo(expected);
+
+        if (expected.Length == 1)
+        {
+            var diagnostic = said.Single();
+            var span = diagnostic.Location.SourceSpan;
+            var uniqueLine = schema.Split('\n').TakeWhile(x => x != unique).Count();
+
+            await Assert
+                .That(diagnostic.Location.GetLineSpan().StartLinePosition.Line)
+                .IsEqualTo(uniqueLine);
+
+            await Assert.That(schema.Substring(span.Start, span.Length)).IsEqualTo("unique");
+        }
     }
 
     [Test]

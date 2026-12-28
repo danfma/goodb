@@ -13,7 +13,8 @@ internal static class IndexRules
     public static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
         ReferenceTargets referred,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         if (entity.Indexes.Count == 0)
@@ -57,6 +58,7 @@ internal static class IndexRules
                     entity.Name,
                     members,
                     convention,
+                    database,
                     diagnostics
                 );
             }
@@ -189,6 +191,21 @@ internal static class IndexRules
         }
 
         var property = members.FirstOrDefault(x => x.Name == member.Name);
+
+        if (
+            PartName.PartOf(member.Name) is not null
+            && EntityColumns
+                .ToOne(entity)
+                .FirstOrDefault(x => x.Name == PartName.MemberOf(member.Name))
+                is { } whole
+        )
+        {
+            return Unusable(
+                entity,
+                member,
+                $"a part of a reference is named by a key, and not by an index, as '@unique' with 'where:' is; write '{whole.Name}', whose columns are all in the index then"
+            );
+        }
 
         if (property is null)
         {

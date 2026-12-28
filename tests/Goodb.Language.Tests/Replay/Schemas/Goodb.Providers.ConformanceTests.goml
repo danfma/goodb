@@ -1458,6 +1458,13 @@ create @unique(page, locale) entity Label {
   page: downstream.Page;
 }
 
+create module key_parts;
+create @unique(tenant_id, id, student_id) @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; student_id: Int; }
+create @unique(tenant_id, enrollment.id, sheet_date) entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; marks: Int; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); }
+create @unique(tenant_id, enrollment, sheet_date) entity Wide { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); }
+create @primary(tenant_id, enrollment.id) entity Grade { tenant_id: Int; student_id: Int; score: Int; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); }
+create entity Remark { id: Int @primary; tenant_id: Int; grade: Grade(tenant_id: tenant_id); }
+
 create module larder;
 create session crock_id: Int;
 create @postgres::policy(id == session::crock_id)
@@ -1475,6 +1482,15 @@ create entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffe
 create @primary(buffet, shelf)
 entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; }
 create entity Pin { id: Int @primary; slot: Slot; }
+
+create module quota;
+create session headroom: Int;
+create session factor: Long;
+create session rate: Double;
+create @postgres::policy(n + session::headroom > 10)
+entity Gauge { id: Int @primary; n: Int; }
+create @postgres::policy((n * session::factor - session::headroom) % 100 >= 0 && -session::headroom < n / session::factor && r + session::rate > 1.5)
+entity Meter { id: Int @primary; n: Int; r: Double; }
 
 create module rack;
 

@@ -193,7 +193,8 @@ public sealed class SharedPartReferenceTests
         var result = Run(Keyed + unit);
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics).IsEmpty();
+        // The key of 'Visit' has a column that it does not name, which is only a warning.
+        await Assert.That(result.Diagnostics.Where(x => x.Id != "ORM345")).IsEmpty();
     }
 
     [Test]

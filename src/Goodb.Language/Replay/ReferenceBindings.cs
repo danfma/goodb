@@ -155,6 +155,7 @@ internal sealed class ReferenceBindings(System.Func<string, ReplayedModule?> mod
                     target
                         .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
                         .SelectMany(x => x.Targets)
+                        .Select(PartName.MemberOf)
                 )
                 .ToList();
 

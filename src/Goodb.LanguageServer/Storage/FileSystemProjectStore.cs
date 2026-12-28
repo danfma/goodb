@@ -74,6 +74,8 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
                 properties.ValueOf(TypeAccessibilities.PropertyName)
             ),
 
+            Database = TargetDatabases.Parse(properties.ValueOf(TargetDatabases.PropertyName)),
+
             // A file that cannot be read may say otherwise.
             RunsOnSqliteAlone =
                 !(sharedProperties.IsUnreadable || project.IsUnreadable || targets.IsUnreadable)

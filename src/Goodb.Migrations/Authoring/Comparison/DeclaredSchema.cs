@@ -33,7 +33,8 @@ internal sealed record DeclaredSchema(
 
     public static DeclaredSchema Read(
         IReadOnlyList<SchemaSource> sources,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase target = TargetDatabase.Every
     )
     {
         var ordered = sources
@@ -42,8 +43,8 @@ internal sealed record DeclaredSchema(
             .ToList();
 
         // Together: an alias of one file serves every file of its module (035).
-        var files = SchemaReader.ReadAll(ordered, convention);
-        var diagnostics = Problems(files, ordered, convention).ToList();
+        var files = SchemaReader.ReadAll(ordered, convention, target);
+        var diagnostics = Problems(files, ordered, convention, target).ToList();
 
         if (diagnostics.Any(x => x.IsError))
         {
@@ -65,13 +66,14 @@ internal sealed record DeclaredSchema(
     private static IEnumerable<DiagnosticInfo> Problems(
         IReadOnlyList<SchemaModel> files,
         IReadOnlyList<(string Path, string Text)> sources,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase target
     ) =>
         files
             .SelectMany(x => SchemaReader.ProblemsOf(x, convention))
             // The build reads the units of each file too, which says what a schema does not: that it names no module.
             .Concat(UnitProblems(sources))
-            .Concat(EntityDeclarations.ClashesInTheDatabase(files, convention))
+            .Concat(EntityDeclarations.ClashesInTheDatabase(files, convention, target))
             .Distinct();
 
     private static IEnumerable<DiagnosticInfo> UnitProblems(

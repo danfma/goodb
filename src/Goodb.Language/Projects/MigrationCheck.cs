@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
@@ -38,13 +39,14 @@ internal static class MigrationCheck
                 .Where(x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path))
                 .SelectMany(x => LineEndWarnings.Of(x.Path, x.Text, isMigration: true)),
             .. set.Replayable is { } replayable
-                ? ProblemsOfReplay(replayable, cancellationToken)
+                ? ProblemsOfReplay(replayable, settings.Database, cancellationToken)
                 : [],
         ];
     }
 
     private static IEnumerable<DiagnosticInfo> ProblemsOfReplay(
         ReplayableMigrations replayable,
+        TargetDatabase database,
         CancellationToken cancellationToken
     )
     {
@@ -59,6 +61,6 @@ internal static class MigrationCheck
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return MigrationReplay.Run(parsed, replayable.Convention).Diagnostics;
+        return MigrationReplay.Run(parsed, replayable.Convention, database).Diagnostics;
     }
 }

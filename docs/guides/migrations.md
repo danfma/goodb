@@ -342,8 +342,13 @@ delete Coupon c where c.code == "expired";
 
 A statement is read against the schema **as it is at its line**, so it stays right when a later migration renames or
 drops what it names; a name that an earlier line dropped is `ORM239`. It takes no parameters, `with`, `returning`,
-`when` or function of the database, and `insert` writes one row. A member whose `@default` calls a function is assigned in
-the `insert`, which does not call it (`ORM239`).
+`when` or call of a function of the database, and `insert` writes one row.
+
+An `insert` that leaves out a member whose `@default` calls a function calls it, as that of a mutation does: the function
+as the migrations declare it at that line. A function without a name for a database, such as one of `postgres::` alone
+on SQLite, leaves the migration without SQL there: `apply` runs no pending migration and `script` writes nothing, so
+assign the member. A migration has no session: a `session::x` written in a statement is `ORM239`, and a member whose
+`@default` is `session::x` has to be assigned.
 
 `apply` runs the statements in the transaction of their migration, in the order written, and says how many rows each
 affected (not those of a cascade or a trigger). A migration `without transaction` holds none. When the database refuses

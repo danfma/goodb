@@ -21,7 +21,7 @@ internal static class EntityColumns
         SingleKey(entity) is not null || HasCompositeKey(entity);
 
     /// <summary>Whether the primary key is of several members, which have a column each or more.</summary>
-    public static bool HasCompositeKey(EntityModel entity) => KeyMemberNames(entity).Count > 1;
+    public static bool HasCompositeKey(EntityModel entity) => KeyNames(entity).Count > 1;
 
     /// <summary>The single (to-one) references, in declaration order — each backs a column.</summary>
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
@@ -47,10 +47,17 @@ internal static class EntityColumns
     }
 
     /// <summary>
-    /// The members that make up the primary key, references included: those marked <c>@primary</c> and those of
-    /// <c>@primary(…)</c>, in the order the entity names them. None without a key.
+    /// The members that make up the primary key, references included: those that <see cref="KeyNames"/> name, whole or
+    /// by a part.
     /// </summary>
     internal static IReadOnlyList<string> KeyMemberNames(EntityModel entity) =>
+        KeyNames(entity).Select(PartName.MemberOf).Distinct().ToList();
+
+    /// <summary>
+    /// What the primary key names: the members marked <c>@primary</c> and those of <c>@primary(…)</c>, which may be a
+    /// <see cref="PartName"/>, in the order the entity names them. None without a key.
+    /// </summary>
+    internal static IReadOnlyList<string> KeyNames(EntityModel entity) =>
         entity
             .Properties.Where(x => x.IsPrimary)
             .Select(x => x.Name)
@@ -61,6 +68,17 @@ internal static class EntityColumns
             )
             .Distinct()
             .ToList();
+
+    /// <summary>
+    /// Whether a name of a key is that of the member: its own, or a part of a reference that shares it (040).
+    /// </summary>
+    internal static bool IsNamedBy(EntityModel entity, string member, string name) =>
+        name == member
+        || PartName.PartOf(name) is { } part
+            && entity.References.Any(x =>
+                x.Name == PartName.MemberOf(name)
+                && x.Shared.Any(y => y.Part == part && y.Member == member)
+            );
 
     /// <summary>
     /// The column of a value member: the one <c>@column("…")</c> names, as written, or else its name under
@@ -127,7 +145,7 @@ internal static class EntityColumns
 
     /// <summary>
     /// Where a row keeps each of the <see cref="ConstraintMembers(EntityModel, ReferenceTargets, NamingConvention)"/>: the column of a value member, or those of a to-one
-    /// reference, the shared ones included.
+    /// reference, the shared ones included; and each <see cref="PartName"/> of a reference.
     /// </summary>
     internal static Dictionary<string, IReadOnlyList<string>> ColumnsByMember(
         EntityModel entity,
@@ -139,16 +157,31 @@ internal static class EntityColumns
             (x.Name, Columns: (IReadOnlyList<string>)[ValueColumn(x, convention)])
         );
 
-        var references = ToOne(entity)
-            .Select(x =>
-                (x.Name, Columns: (IReadOnlyList<string>)[.. columnsOf(x).Select(y => y.Column)])
-            );
+        var references = ToOne(entity).SelectMany(x => ColumnsByName(x.Name, columnsOf(x)));
 
         return values
             .Concat(references)
             .GroupBy(x => x.Name)
             .ToDictionary(x => x.Key, x => x.Last().Columns);
     }
+
+    // The reference under its own name, and under that of each of its parts.
+    private static IEnumerable<(string Name, IReadOnlyList<string> Columns)> ColumnsByName(
+        string reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        columns
+            .Select(x => x.Part)
+            .OfType<string>()
+            .Select(x => PartName.Of(reference, x))
+            .Distinct()
+            .Prepend(reference)
+            .Select(name =>
+                (
+                    name,
+                    (IReadOnlyList<string>)[.. PartName.Named(name, columns).Select(x => x.Column)]
+                )
+            );
 
     /// <summary>
     /// Whether a member of <see cref="ConstraintMembers(EntityModel, ReferenceTargets, NamingConvention)"/> is a reference of several columns, which is no one value: its

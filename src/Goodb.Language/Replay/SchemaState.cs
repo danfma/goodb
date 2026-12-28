@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Sessions;
@@ -38,6 +39,11 @@ internal sealed record SchemaState(
 
     /// <summary>The extensions of the database (043), live and kept, in the order of their names.</summary>
     public IReadOnlyList<ReplayedExtension> Extensions { get; init; } = [];
+
+    /// <summary>
+    /// The databases that the migrations were replayed for (077), which say what a check can be in the middle of a file.
+    /// </summary>
+    public TargetDatabase Database { get; init; } = TargetDatabase.Every;
 
     /// <summary>The function that a module, live or kept, has by that name at this state, if any.</summary>
     public DatabaseFunction? Function(string module, string name) =>

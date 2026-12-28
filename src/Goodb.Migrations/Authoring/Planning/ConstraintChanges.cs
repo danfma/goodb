@@ -4,6 +4,7 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
@@ -53,7 +54,7 @@ internal sealed class ConstraintChanges
         IsOfTheMember(constraint, entity, member)
         || (
             constraint.Role is ConstraintRole.PrimaryKey or ConstraintRole.Unique
-            && constraint.OwnerMember == member
+            && constraint.RestatingMember == member
         );
 
     /// <summary>Whether it is an annotation of the member in the declaration that the shape comes from.</summary>
@@ -62,7 +63,7 @@ internal sealed class ConstraintChanges
         EntityShape entity,
         string member
     ) =>
-        constraint.OwnerMember == member
+        constraint.RestatingMember == member
         && (
             constraint.Declaration is not { } declaration
             || entity.Model.Properties.Any(x =>
@@ -122,7 +123,7 @@ internal sealed class ConstraintChanges
 
         return source
             .Constraints.Where(x =>
-                (x.Role == ConstraintRole.PrimaryKey || !x.Members.Any(IsGone))
+                (x.Role == ConstraintRole.PrimaryKey || !x.NamedMembers.Any(IsGone))
                 && !altered.Any(member => IsTakenBy(x, source, member.Name))
                 && !(
                     IsMarkedKey(x, source)
@@ -149,7 +150,13 @@ internal sealed class ConstraintChanges
     /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
     public string RemovalOf(ComparedConstraint constraint)
     {
-        var members = string.Join(", ", constraint.Members);
+        // As it is declared: 'reference.part' is told by the names, not by the columns.
+        var members = string.Join(
+            ", ",
+            constraint.Declaration is { Targets.Count: > 0 } written
+                ? written.Targets
+                : constraint.Members
+        );
 
         return constraint.Role switch
         {
@@ -191,4 +198,17 @@ internal sealed class ConstraintChanges
         _pair.Source.Constraints.Count(x =>
             x.Role == ConstraintRole.Unique && x.Members.Equals(constraint.Members)
         ) > 1;
+
+    /// <summary>What <c>remove</c> names a key or a <c>unique</c> by, as it is declared.</summary>
+    public static string RemovalOf(ConstraintModel constraint)
+    {
+        var members = string.Join(", ", constraint.Targets);
+
+        return constraint switch
+        {
+            { Kind: ConstraintKind.Primary } => $"@primary({members})",
+            { SqlName: { } name } => $"@unique({members}, name: {GoodbqlText.Quoted(name)})",
+            _ => $"@unique({members})",
+        };
+    }
 }

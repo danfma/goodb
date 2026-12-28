@@ -9,6 +9,7 @@ using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
+using Goodb.SourceGeneration.Emit;
 using Goodb.Tool.CommandLine;
 using Goodb.Tool.CompiledSchema;
 using Goodb.Tool.Databases;
@@ -65,11 +66,11 @@ internal static class HistoryCommands
             await Console.Error.WriteLineAsync(folder.Missing);
         }
 
-        var sources = readsSchema
-            ? ProjectSchema.Read(
-                await ProjectBuild.OfAsync(request, Console.Out, cancellationToken)
-            )
+        var built = readsSchema
+            ? await ProjectBuild.OfAsync(request, Console.Out, cancellationToken)
             : null;
+
+        var sources = built is null ? null : ProjectSchema.Read(built);
 
         var reading = await ReadStatusAsync(
             folder,
@@ -77,6 +78,8 @@ internal static class HistoryCommands
             connection,
             historySchema,
             sources,
+            built?.Database,
+            request,
             cancellationToken
         );
 
@@ -121,7 +124,14 @@ internal static class HistoryCommands
     )
     {
         await using var target = DatabaseTarget.Existing(connection);
-        var recorder = RecorderOf(target, migrationsDir, historySchema);
+
+        var recorder = await RecorderOfAsync(
+            target,
+            migrationsDir,
+            historySchema,
+            cancellationToken
+        );
+
         var report = await recorder.BaselineAsync(through, cancellationToken);
 
         return Tell(report, "Recorded as applied, without running it");
@@ -159,7 +169,13 @@ internal static class HistoryCommands
         }
 
         await using var target = DatabaseTarget.Existing(connection);
-        var recorder = RecorderOf(target, migrationsDir, historySchema);
+
+        var recorder = await RecorderOfAsync(
+            target,
+            migrationsDir,
+            historySchema,
+            cancellationToken
+        );
 
         return applied
             ? Tell(
@@ -169,21 +185,31 @@ internal static class HistoryCommands
             : Tell(await recorder.ForgetAsync(migration, cancellationToken), "Forgot");
     }
 
-    private static MigrationRecorder RecorderOf(
+    private static async Task<MigrationRecorder> RecorderOfAsync(
         DatabaseTarget target,
         string? migrationsDir,
-        string? historySchema
-    ) =>
-        new(
-            PreparedDirectory.Of(
-                MigrationsFolder.At(migrationsDir).RequireExisting().Read(),
-                target.Database
-            ),
+        string? historySchema,
+        CancellationToken cancellationToken
+    )
+    {
+        var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
+
+        await SqliteAdmission.RequireAsync(
+            target.Database,
+            directory,
+            ProjectRequest.OfCurrentFolder,
+            said: null,
+            cancellationToken
+        );
+
+        return new MigrationRecorder(
+            PreparedDirectory.Of(directory, target.Database),
             target.DataSource,
             ToolRelease.Version,
             HistoryLocation.Of(historySchema),
             migrationsDir
         );
+    }
 
     private static async Task<StatusReading> ReadStatusAsync(
         MigrationsFolder folder,
@@ -191,6 +217,8 @@ internal static class HistoryCommands
         string? connection,
         string? historySchema,
         IReadOnlyList<SchemaSource>? sources,
+        TargetDatabase? said,
+        ProjectRequest request,
         CancellationToken cancellationToken
     )
     {
@@ -204,13 +232,24 @@ internal static class HistoryCommands
                 read.Directory,
                 PostgreSqlMigrationDatabase.Instance,
                 schema
-            ).ReadAsync(dataSource: null, sources, cancellationToken);
+            )
+            {
+                Target = said ?? TargetDatabase.Every,
+            }.ReadAsync(dataSource: null, sources, cancellationToken);
 
             return StatusReading.From(ofFiles, read.HasProblems);
         }
 
         var (opened, missing) = DatabaseTarget.ForReading(given);
         await using var target = opened;
+
+        await SqliteAdmission.RequireAsync(
+            target.Database,
+            read.Directory,
+            request,
+            said,
+            cancellationToken
+        );
 
         if (missing is not null)
         {
@@ -222,7 +261,10 @@ internal static class HistoryCommands
             target.Database,
             schema,
             migrationsDir
-        ).ReadAsync(target.DataSource, sources, cancellationToken);
+        )
+        {
+            Target = said ?? TargetDatabase.Every,
+        }.ReadAsync(target.DataSource, sources, cancellationToken);
 
         return StatusReading.From(status, read.HasProblems || missing is not null);
     }

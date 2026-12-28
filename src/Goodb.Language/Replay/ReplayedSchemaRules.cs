@@ -16,16 +16,21 @@ namespace Goodb.SourceGeneration.Replay;
 internal sealed class ReplayedSchemaRules
 {
     private readonly ReplayedDatabase _database;
-    private readonly RelationNames _names = new();
+    private readonly RelationNames _names;
 
     // The tables of the live entities as these rules last saw them, to tell two of one table as ORM013 at the end of a
     // migration. The index of the database has them at each statement, the kept ones included.
-    private readonly TableIndex _tables = new();
+    private readonly TableIndex _tables;
 
     // What an entity was to those that refer to it, when the rules last saw it.
     private readonly Dictionary<ReplayedEntity, TargetSignature?> _asTargets = [];
 
-    public ReplayedSchemaRules(ReplayedDatabase database) => _database = database;
+    public ReplayedSchemaRules(ReplayedDatabase database)
+    {
+        _database = database;
+        _tables = new TableIndex(database.Target);
+        _names = new RelationNames(database.Target);
+    }
 
     /// <summary>Applies the rules, once every statement of <paramref name="migration"/> has been applied.</summary>
     public void Check(ReplayedMigration migration)
@@ -164,22 +169,24 @@ internal sealed class ReplayedSchemaRules
             entity
                 .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
                 .Select(x => x.Targets.AsEnumerable())
-                .Prepend(EntityColumns.KeyMemberNames(entity.Model))
+                .Prepend(EntityColumns.KeyNames(entity.Model))
                 .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
         );
 
     // A value is held by one of its type, and a reference by one to the same entity.
-    private string PartOf(ReplayedEntity entity, string member)
+    private string PartOf(ReplayedEntity entity, string name)
     {
+        var member = PartName.MemberOf(name);
+
         if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
         {
-            return $"{member}:{property.DslType}:{property.IsNullable}";
+            return $"{name}:{property.DslType}:{property.IsNullable}";
         }
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == member);
         var target = _database.References.TargetOf(entity, member);
 
-        return $"{member}:{target?.Id}:{reference?.IsRequired}";
+        return $"{name}:{target?.Id}:{reference?.IsRequired}";
     }
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
@@ -230,7 +237,13 @@ internal sealed class ReplayedSchemaRules
 
         var sessions = entity.Module.SessionValues;
 
-        var problems = DeclarationRules.ProblemsOf(model, stubs, _database.Convention, sessions);
+        var problems = DeclarationRules.ProblemsOf(
+            model,
+            stubs,
+            _database.Convention,
+            sessions,
+            _database.Target
+        );
 
         if (problems.Count == 0)
         {
@@ -239,7 +252,13 @@ internal sealed class ReplayedSchemaRules
 
         // With a target of which nothing can be said: what stays is about the entity alone.
         var sound = stubs.Select(DeclarationRules.WithAPlainKey).ToList();
-        var own = DeclarationRules.ProblemsOf(model, sound, _database.Convention, sessions);
+        var own = DeclarationRules.ProblemsOf(
+            model,
+            sound,
+            _database.Convention,
+            sessions,
+            _database.Target
+        );
 
         foreach (var problem in problems)
         {
@@ -254,7 +273,8 @@ internal sealed class ReplayedSchemaRules
                                     model,
                                     [.. sound.Select((x, j) => i == j ? stubs[i] : x)],
                                     _database.Convention,
-                                    sessions
+                                    sessions,
+                                    _database.Target
                                 )
                             )
                     )
@@ -510,7 +530,11 @@ internal sealed class ReplayedSchemaRules
         return other is null
             ? null
             : EntityDeclarations
-                .SharingATable([Alone(other), Alone(entity)], _database.Convention)
+                .SharingATable(
+                    [Alone(other), Alone(entity)],
+                    _database.Convention,
+                    _database.Target
+                )
                 .FirstOrDefault();
     }
 

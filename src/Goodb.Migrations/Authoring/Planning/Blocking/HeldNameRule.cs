@@ -134,8 +134,7 @@ internal static class HeldNameRule
             .Pairs.Where(x => !x.Source.Model.IsExternal && !blockage.Holds(x.QualifiedName))
             .SelectMany(pair =>
                 pair.Difference.GoneMembers.SelectMany(member =>
-                    pair.Source.ConstraintsOf(member.Name)
-                        .Where(x => x.Role == ConstraintRole.Unique)
+                    pair.Source.Constraints.Where(x => x.StaysWith(member.Name))
                         .Select(x => new HeldName(
                             pair.Target.Table.Schema!,
                             pair.QualifiedName,

@@ -20,6 +20,7 @@ internal static class ListInsertEmitter
     public static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out RecordDeclaration? projection
     )
     {
@@ -30,7 +31,7 @@ internal static class ListInsertEmitter
 
         projection = result.Projection;
 
-        var w = MutationMethods.Open(mutation);
+        var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.Emit(w, mutation);
         EmitItemGuards(w, step);

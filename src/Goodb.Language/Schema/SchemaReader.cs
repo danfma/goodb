@@ -29,7 +29,8 @@ internal static class SchemaReader
     /// <summary>The files of a project, in the order given: an alias of one of them serves its module (035).</summary>
     public static IReadOnlyList<SchemaModel> ReadAll(
         IReadOnlyList<(string Path, string Text)> files,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database = TargetDatabase.Every
     )
     {
         var declaring = files
@@ -72,7 +73,8 @@ internal static class SchemaReader
                     }
                 ),
             ],
-            convention
+            convention,
+            database
         );
 
         return ModuleFunctions.Shared(linked);
@@ -100,6 +102,13 @@ internal static class SchemaReader
                 // Warnings, which are not among those of the model: any of them would leave it unread.
                 .Concat(
                     PolicyWarnings.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Reachable),
+                        convention
+                    )
+                )
+                .Concat(
+                    KeyColumnWarnings.Problems(
                         schema.Entities,
                         ReferenceTargets.Of(schema.Reachable),
                         convention

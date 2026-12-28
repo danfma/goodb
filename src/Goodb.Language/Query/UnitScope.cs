@@ -233,17 +233,32 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
+        if (unit.Entities.HasNoSession)
+        {
+            Report(
+                DiagnosticDescriptors.SessionValueNotAllowed,
+                value.Location,
+                $"a migration has no session, so it has no value of '{SessionExpression.Prefix}{value.Name}'"
+            );
+
+            return null;
+        }
+
         return Bind(access.Input, GoodbType.From(access.Declared.DslType));
     }
 
-    /// <summary>The session value that a member of an entity of <paramref name="module"/> takes by default.</summary>
-    public ParamValue SessionDefault(string module, string name)
+    /// <summary>
+    /// The session value that a member of an entity of <paramref name="module"/> takes by default; null without a
+    /// declaration of it, which is said of the schema, and the unit is then left out.
+    /// </summary>
+    public ParamValue? SessionDefault(string module, string name)
     {
-        var access =
-            unit.Entities.SessionValue(module, name)
-            ?? throw new System.InvalidOperationException(
-                $"'{SessionExpression.Prefix}{name}' reached the emitters without its declaration."
-            );
+        if (unit.Entities.SessionValue(module, name) is not { } access)
+        {
+            unit.Called.AddRefused();
+
+            return null;
+        }
 
         var type = GoodbType.From(access.Declared.DslType);
 

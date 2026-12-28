@@ -22,6 +22,7 @@ internal static class SchemaValidator
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="traits">The traits of the module.</param>
     /// <param name="sessions">The session values of the module (041).</param>
+    /// <param name="database">Where the schema has to run (077).</param>
     /// <param name="isEntity">
     /// Whether a name, as the file writes it, is that of an entity of the project; without it, of one that is at hand.
     /// </param>
@@ -34,6 +35,7 @@ internal static class SchemaValidator
         NamingConvention convention,
         IReadOnlyList<string> traits,
         IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database,
         System.Func<string, bool>? isEntity = null,
         System.Func<string, bool>? isRecord = null
     )
@@ -45,7 +47,7 @@ internal static class SchemaValidator
         diagnostics.AddRange(UndefinedTargets(entities, reachable, traits));
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred))
+            InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, referred, database))
         );
 
         diagnostics.AddRange(
@@ -55,20 +57,26 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(
                 entities,
-                x => PolicyRules.Problems(x, referred, convention, sessions)
+                x => PolicyRules.Problems(x, referred, convention, sessions, database)
             )
         );
 
         diagnostics.AddRange(PolicyRules.NameClashes(entities, convention));
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities, x => IndexRules.Problems(x, referred, convention))
+            InheritedProblems.ToldOnce(
+                entities,
+                x => IndexRules.Problems(x, referred, convention, database)
+            )
         );
 
         diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities.Where(x => !x.IsTemplate), TableShapeRules.Problems)
+            InheritedProblems.ToldOnce(
+                entities.Where(x => !x.IsTemplate),
+                x => TableShapeRules.Problems(x, database)
+            )
         );
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
@@ -97,7 +105,8 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             collectionTables
                 .SelectMany(x =>
-                    ConstraintProblems(x, referred).Concat(TableShapeRules.Problems(x))
+                    ConstraintProblems(x, referred, database)
+                        .Concat(TableShapeRules.Problems(x, database))
                 )
                 .Distinct()
         );
@@ -241,7 +250,7 @@ internal static class SchemaValidator
             yield break;
         }
 
-        var key = EntityColumns.KeyMemberNames(target);
+        var key = EntityColumns.KeyNames(target);
 
         if (key.Count == 0)
         {
@@ -379,9 +388,9 @@ internal static class SchemaValidator
         EntityModel entity,
         ReferenceTargets referred
     ) =>
-        ConstraintProblems(entity, referred)
+        ConstraintProblems(entity, referred, TargetDatabase.Every)
             .Concat(FilledMemberRules.Problems(entity, sessions: null))
-            .Concat(TableShapeRules.Problems(entity));
+            .Concat(TableShapeRules.Problems(entity, TargetDatabase.Every));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static List<DiagnosticInfo> ArgumentProblems(
@@ -409,7 +418,8 @@ internal static class SchemaValidator
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(
         EntityModel entity,
-        ReferenceTargets referred
+        ReferenceTargets referred,
+        TargetDatabase database
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
@@ -441,7 +451,7 @@ internal static class SchemaValidator
 
                 if (OfOneValue(c, entity) is null)
                 {
-                    CheckCondition(c, entity.Name, members, diagnostics);
+                    CheckCondition(c, entity.Name, members, database, diagnostics);
                 }
             }
         }
@@ -464,7 +474,9 @@ internal static class SchemaValidator
 
             foreach (var target in c.Targets.Distinct(System.StringComparer.Ordinal))
             {
-                var member = members.FirstOrDefault(x => x.Name == target);
+                var member =
+                    members.FirstOrDefault(x => x.Name == target)
+                    ?? PartMember(entity, referred, members, target);
 
                 if (member is null)
                 {
@@ -495,10 +507,42 @@ internal static class SchemaValidator
                 }
             }
 
-            CheckCondition(c, entity.Name, members, diagnostics);
+            CheckCondition(c, entity.Name, members, database, diagnostics);
         }
 
         return diagnostics;
+    }
+
+    // What stands for 'reference.part' among the members that a key may name: the reference, typed as that part, under
+    // the whole name. Null when the reference has no such part.
+    private static PropertyModel? PartMember(
+        EntityModel entity,
+        ReferenceTargets referred,
+        IReadOnlyList<PropertyModel> members,
+        string name
+    )
+    {
+        var reference = EntityColumns
+            .ToOne(entity)
+            .FirstOrDefault(x => x.Name == PartName.MemberOf(name));
+
+        if (PartName.PartOf(name) is null || reference is null)
+        {
+            return null;
+        }
+
+        var columns = PartName
+            .Named(name, referred.ColumnsOf(entity, reference, NamingConvention.Verbatim))
+            .ToList();
+
+        var whole = members.First(x => x.Name == reference.Name);
+
+        return columns.Count switch
+        {
+            0 => null,
+            1 => whole with { Name = name, DslType = columns[0].DslType },
+            _ => whole with { Name = name },
+        };
     }
 
     // A constraint speaks of one value, and a collection of values is none, whether it is named in the members of a
@@ -544,6 +588,7 @@ internal static class SchemaValidator
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics
     ) =>
         CheckDefinition.Condition(
@@ -551,6 +596,7 @@ internal static class SchemaValidator
             entity,
             members,
             NamingConvention.SnakeCase,
+            database,
             diagnostics
         );
 

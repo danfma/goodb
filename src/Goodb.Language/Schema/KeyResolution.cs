@@ -322,7 +322,7 @@ internal sealed class KeyResolution<TEntity>(
             ]);
         }
 
-        var members = EntityColumns.KeyMemberNames(declared);
+        var members = EntityColumns.KeyNames(declared);
 
         // A key of one reference is no key that another could hold.
         if (members.Count < 2)
@@ -377,7 +377,10 @@ internal sealed class KeyResolution<TEntity>(
                 );
             }
             else if (
-                EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member) is { } reference
+                EntityColumns
+                    .ToOne(declared)
+                    .FirstOrDefault(x => x.Name == PartName.MemberOf(member)) is
+                { } reference
             )
             {
                 var next = target(entity, reference);
@@ -410,7 +413,14 @@ internal sealed class KeyResolution<TEntity>(
                     return EntityKey.Without(KeyProblem.Cycle);
                 }
 
-                foreach (var column in resolved.Columns)
+                var named = PartName.Named(member, resolved.Columns).ToList();
+
+                if (named.Count == 0)
+                {
+                    return EntityKey.Without(KeyProblem.Missing);
+                }
+
+                foreach (var column in named)
                 {
                     // A shared column is that of the member that holds it, which the key may name too.
                     Add(
@@ -420,7 +430,7 @@ internal sealed class KeyResolution<TEntity>(
                             column.DslType,
                             column.IsShared
                                 ? column.HolderPath
-                                : new EquatableArray<string>([member, .. column.Path]),
+                                : new EquatableArray<string>([reference.Name, .. column.Path]),
                             column.Names
                         )
                         {

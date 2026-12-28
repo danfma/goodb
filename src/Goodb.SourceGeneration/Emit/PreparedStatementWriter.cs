@@ -85,8 +85,10 @@ internal static class PreparedStatementWriter
         string initializer
     )
     {
-        var dialects = DialectRenderers
-            .All.Select(x => (Renderer: x, Fragments: x.Compose(statement, placeholders: false)))
+        var dialects = writer
+            .Renderers.Select(x =>
+                (Renderer: x, Fragments: x.Compose(statement, placeholders: false))
+            )
             .ToList();
 
         var values = new List<BoundHere>();
@@ -382,7 +384,7 @@ internal static class PreparedStatementWriter
                 writer.Line($"    {DialectId}.{renderer.EnumMember} => {Literal(text)},");
             }
 
-            writer.Line(Unsupported(session));
+            writer.Line(Unsupported(writer, session));
             writer.Line("});");
         }
     }
@@ -392,22 +394,22 @@ internal static class PreparedStatementWriter
         writer.Line($"string __Ph(int n) => {session}.Dialect switch");
         writer.Line("{");
 
-        foreach (var renderer in DialectRenderers.All)
+        foreach (var renderer in writer.Renderers)
         {
             writer.Line(
                 $"    {DialectId}.{renderer.EnumMember} => {DynamicPlaceholder.Of(renderer, "n")},"
             );
         }
 
-        writer.Line(Unsupported(session));
+        writer.Line(Unsupported(writer, session));
         writer.Line("};");
     }
 
     private static string Condition(IReadOnlyList<string> guards) =>
         string.Join(" && ", guards.Select(x => MethodScope.Identifier(x) + " != null"));
 
-    private static string Unsupported(string session) =>
-        $"    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + {session}.Dialect + \".\"),";
+    private static string Unsupported(SourceWriter writer, string session) =>
+        "    " + DialectSwitch.DefaultArm(writer, session + ".Dialect");
 
     private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 }

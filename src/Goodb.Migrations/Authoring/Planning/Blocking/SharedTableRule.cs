@@ -120,7 +120,7 @@ internal static class SharedTableRule
         var held = left.SelectMany(x => x.Tables, (entity, table) => (entity, table))
             .Concat(
                 match.Pairs.SelectMany(
-                    x => Without(x.Source.CollectionTables, x.Target.CollectionTables),
+                    x => x.Target.Without(x.Source.CollectionTables, x.Target.CollectionTables),
                     (pair, table) => (entity: pair.Source, table)
                 )
             )
@@ -130,7 +130,7 @@ internal static class SharedTableRule
             .NewEntities.SelectMany(x => x.Tables, (entity, table) => (entity, table))
             .Concat(
                 match.Pairs.SelectMany(
-                    x => Without(x.Target.Tables, x.Source.Tables),
+                    x => x.Target.Without(x.Target.Tables, x.Source.Tables),
                     (pair, table) => (entity: pair.Target, table)
                 )
             )
@@ -140,7 +140,7 @@ internal static class SharedTableRule
         {
             var holders = held.Where(x =>
                 x.entity.QualifiedName != entity.QualifiedName
-                && Keys(x.table).Intersect(Keys(table)).Any()
+                && entity.Keys([x.table]).Intersect(entity.Keys([table])).Any()
             );
 
             foreach (var (other, _) in holders)
@@ -158,13 +158,6 @@ internal static class SharedTableRule
             }
         }
     }
-
-    private static IEnumerable<TableRef> Without(
-        IEnumerable<TableRef> tables,
-        IEnumerable<TableRef> others
-    ) => tables.Where(x => !others.SelectMany(Keys).Intersect(Keys(x)).Any());
-
-    private static IEnumerable<string> Keys(TableRef table) => TableKeys.Of(table);
 
     private static string NameBeside(EntityShape entity, EntityShape other) =>
         other.Module == entity.Module ? other.Name : other.QualifiedName.ToString();

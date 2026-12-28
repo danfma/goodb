@@ -1,8 +1,13 @@
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Files;
 using Goodb.Providers.ConformanceTests;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Tests.Authoring;
 
@@ -94,6 +99,61 @@ public class CreateOverRepositoryTests
             .ToList();
 
         await Assert.That(problems.Count).IsEqualTo(0).Because(problems.FirstOrDefault() ?? "");
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Projects))]
+    public async Task Existing_migrations_replay_to_the_same_lock_for_PostgreSQL_alone(
+        string project
+    )
+    {
+        var sources = RepositorySchemas
+            .FilesOf(project)
+            .Select(x => new SchemaSource(
+                x,
+                File.ReadAllText(Path.Combine(RepositorySchemas.Root, x)),
+                "snake_case"
+            ))
+            .ToList();
+
+        var initial = MigrationProposal.Of([], new MigrationRequest(sources, "init"));
+
+        await Assert.That(initial.Diagnostics.Where(x => x.IsError)).IsEmpty();
+
+        if (initial.File is null)
+        {
+            return;
+        }
+
+        var directory = new MigrationDirectoryFile[]
+        {
+            new(initial.File.FileName.FileName, initial.File.Text),
+            new(MigrationLock.FileName, initial.File.LockText),
+        };
+
+        var postgresOnly = MigrationProposal.Of(
+            [],
+            new MigrationRequest(sources, "init") { Target = TargetDatabase.PostgreSql }
+        );
+
+        var replayed = ReplayedDirectory.Read(
+            directory,
+            NamingConvention.SnakeCase,
+            TargetDatabase.PostgreSql
+        );
+
+        var next = MigrationProposal.Of(
+            directory,
+            new MigrationRequest(sources, "next") { Target = TargetDatabase.PostgreSql }
+        );
+
+        await Assert.That(postgresOnly.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(postgresOnly.File).IsNotNull();
+        await Assert.That(postgresOnly.File!.Text).IsEqualTo(initial.File.Text);
+        await Assert.That(postgresOnly.File.LockText).IsEqualTo(initial.File.LockText);
+        await Assert.That(replayed.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(next.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(next.File).IsNull();
     }
 
     private static string Written(string name) =>

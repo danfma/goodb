@@ -70,7 +70,9 @@ internal static class PhysicalLowering
         return
         [
             .. now.Where(x => x.Model.IsExternal == areExternal)
-                .Select(x => TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention)),
+                .Select(x =>
+                    TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention, state.Database)
+                ),
         ];
     }
 
@@ -190,7 +192,8 @@ internal static class PhysicalLowering
         StateEntity entity,
         Targets targets,
         IEnumerable<KeptColumn> keptColumns,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         var model = Complete(entity.Model);
@@ -202,7 +205,7 @@ internal static class PhysicalLowering
             : ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
-            WithoutUntypedChecks(model, referred, convention),
+            WithoutUnready(model, referred, convention, database),
             entity.Schema,
             convention,
             referred,
@@ -533,7 +536,7 @@ internal static class PhysicalLowering
             .WithoutIndexes(x => x.NamedMembers.Any(m => !model.Has(m)))
             .WithoutConstraints(
                 (constraint, _) =>
-                    constraint.Targets.Any(x => !model.Has(x))
+                    constraint.Targets.Any(x => !model.Has(PartName.MemberOf(x)))
                     || constraint
                         .Check?.DescendantsAndSelf()
                         .OfType<NameExpression>()
@@ -541,28 +544,51 @@ internal static class PhysicalLowering
             );
 
     // Without the checks that do not type in the middle of a migration, as one over a member whose type a later
-    // statement of the file takes it away with.
-    private static EntityModel WithoutUntypedChecks(
+    // statement of the file takes it away with, and without what names a part that a reference does not have yet.
+    private static EntityModel WithoutUnready(
         EntityModel model,
         ReferenceTargets referred,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         var members = EntityColumns.ConstraintMembers(model, referred, convention);
+
+        var named = EntityColumns.ColumnsByMember(
+            model,
+            x => referred.ColumnsOf(model, x, convention),
+            convention
+        );
 
         var typed = model.WithoutIndexes(x =>
             (x.Method is { } method && !IndexAccessMethod.Exists(method))
             || (
                 x.Where is not null
-                && CheckDefinition.ConditionOfIndex(x, model.Name, members, convention, []) is null
+                && CheckDefinition.ConditionOfIndex(
+                    x,
+                    model.Name,
+                    members,
+                    convention,
+                    database,
+                    []
+                )
+                    is null
             )
         );
 
         return typed.WithoutConstraints(
             (constraint, _) =>
-                constraint.Check is not null
-                && CheckDefinition.Condition(constraint, model.Name, members, convention, [])
-                    is null
+                constraint.Targets.Any(x => !named.ContainsKey(x))
+                || constraint.Check is not null
+                    && CheckDefinition.Condition(
+                        constraint,
+                        model.Name,
+                        members,
+                        convention,
+                        database,
+                        []
+                    )
+                        is null
         );
     }
 

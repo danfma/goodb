@@ -21,3 +21,28 @@ entity Enrollment {
           (identifier)
           (option_member
             (identifier)))))))
+
+==================
+A key names one part of a reference (040)
+==================
+
+@unique(tenant_id, enrollment.id)
+entity Sheet {}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))))
+    (identifier)))

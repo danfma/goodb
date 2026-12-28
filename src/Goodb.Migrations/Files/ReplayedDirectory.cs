@@ -27,19 +27,23 @@ internal sealed record ReadMigration(
 /// <param name="Migrations">In the order of the files; none while the files are wrong.</param>
 /// <param name="Replay">The replay of them; an empty one while the files are wrong.</param>
 /// <param name="Diagnostics">Everything that is wrong or warned about, a <c>todo;</c> included.</param>
+/// <param name="Target">The databases that the replay is of (077).</param>
 internal sealed record ReplayedDirectory(
     MigrationSet Set,
     NamingConvention Convention,
     IReadOnlyList<ReadMigration> Migrations,
     ReplayResult Replay,
-    IReadOnlyList<DiagnosticInfo> Diagnostics
+    IReadOnlyList<DiagnosticInfo> Diagnostics,
+    TargetDatabase Target
 )
 {
     /// <param name="files">The migrations and the lock, in any order.</param>
     /// <param name="project">The convention of the project, for who has one: the lock has to say the same.</param>
+    /// <param name="target">The databases that the project says (077); null for who has no project.</param>
     public static ReplayedDirectory Read(
         IEnumerable<MigrationDirectoryFile> files,
-        NamingConvention? project = null
+        NamingConvention? project = null,
+        TargetDatabase? target = null
     )
     {
         var set = MigrationSet.Read(files);
@@ -56,18 +60,31 @@ internal sealed record ReplayedDirectory(
         {
             var nothing = new ReplayResult(SchemaState.Empty, [], []);
 
-            return new ReplayedDirectory(set, convention, [], nothing, diagnostics);
+            return new ReplayedDirectory(
+                set,
+                convention,
+                [],
+                nothing,
+                diagnostics,
+                target ?? TargetDatabase.Every
+            );
         }
 
         var migrations = set.Files.Select(ReadMigration.Of).ToList();
-        var replay = MigrationReplay.Run([.. migrations.Select(x => x.File)], convention);
+        IReadOnlyList<MigrationFile> read = [.. migrations.Select(x => x.File)];
+
+        // A project says where its files run; without one, the files do.
+        var (replay, held) = target is { } said
+            ? (MigrationReplay.Run(read, convention, said), said)
+            : MigrationReplay.RunWhereverItHolds(read, convention);
 
         return new ReplayedDirectory(
             set,
             convention,
             migrations,
             replay,
-            [.. diagnostics, .. replay.Diagnostics]
+            [.. diagnostics, .. replay.Diagnostics],
+            held
         );
     }
 }

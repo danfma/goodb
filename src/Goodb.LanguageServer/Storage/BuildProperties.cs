@@ -28,37 +28,61 @@ internal sealed partial class BuildProperties
     /// value may name is <c>MSBuildProjectName</c>.
     /// </summary>
     public string? ValueOf(string name) =>
-        _texts.Select(x => ValueIn(x, name)).LastOrDefault(x => x is not null);
+        _texts.Select(x => ValueIn(x, name)).LastOrDefault(x => x is not null)
+            is { Length: > 0 } value
+            ? value
+            : null;
+
+    // A property with a condition has more than its name in its tag. An empty tag still clears an earlier file's value.
+    private string? ValueIn(string text, string name)
+    {
+        var open = "<" + name;
+        var limit = text.Length;
+
+        while (limit > 0)
+        {
+            var start = text.LastIndexOf(open, limit - 1, StringComparison.OrdinalIgnoreCase);
+
+            if (start < 0)
+            {
+                return null;
+            }
+
+            limit = start;
+
+            if (IsInConditionalGroup(text[..start]))
+            {
+                continue;
+            }
+
+            var after = start + open.Length;
+
+            if (after < text.Length && text[after] == '>')
+            {
+                var value = text[(after + 1)..]
+                    .Split('<')[0]
+                    .Trim()
+                    .Replace(ProjectNameProperty, _projectName, StringComparison.OrdinalIgnoreCase);
+
+                return value.Length == 0 || value.Contains("$(", StringComparison.Ordinal)
+                    ? string.Empty
+                    : value;
+            }
+
+            if (IsSelfClosingEnd(text, after))
+            {
+                return string.Empty;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>What the texts of the files that set them say: a later one wins.</summary>
     /// <param name="texts">The files, in the order that the build reads them.</param>
     /// <param name="projectName">The name of the project file, without its extension.</param>
     public static BuildProperties Of(IEnumerable<string> texts, string projectName) =>
         new([.. texts.Select(x => Unconditional(XmlComments.RemovedFrom(x)))], projectName);
-
-    // A property with a condition has more than its name in its tag.
-    private string? ValueIn(string text, string name)
-    {
-        var tag = $"<{name}>";
-        var start = text.LastIndexOf(tag, StringComparison.OrdinalIgnoreCase);
-
-        while (start >= 0 && IsInConditionalGroup(text[..start]))
-        {
-            start = text[..start].LastIndexOf(tag, StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (start < 0)
-        {
-            return null;
-        }
-
-        var value = text[(start + tag.Length)..]
-            .Split('<')[0]
-            .Trim()
-            .Replace(ProjectNameProperty, _projectName, StringComparison.OrdinalIgnoreCase);
-
-        return value.Length == 0 || value.Contains("$(", StringComparison.Ordinal) ? null : value;
-    }
 
     // What is in a <Choose> is of a <When Condition=…> or of the <Otherwise> of one: conditional all of it.
     public static string Unconditional(string text)
@@ -88,6 +112,18 @@ internal sealed partial class BuildProperties
         return depth == 0
             ? kept.Append(text, from, text.Length - from).ToString()
             : kept.ToString();
+    }
+
+    private static bool IsSelfClosingEnd(string text, int index)
+    {
+        var position = index;
+
+        while (position < text.Length && char.IsWhiteSpace(text[position]))
+        {
+            position++;
+        }
+
+        return position + 1 < text.Length && text[position] == '/' && text[position + 1] == '>';
     }
 
     private static bool IsInConditionalGroup(string before)

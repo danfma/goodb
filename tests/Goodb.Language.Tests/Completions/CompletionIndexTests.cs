@@ -1,4 +1,6 @@
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -47,6 +49,25 @@ public sealed class CompletionIndexTests
         );
 
         await Assert.That(labels.Where(x => x != "id")).IsEquivalentTo(expected.Split(','));
+    }
+
+    // 077: PostgreSQL finds the index over a key too, and the build of a project for it alone accepts the target.
+    [Test]
+    public async Task A_conflict_target_is_offered_the_key_with_others_where_PostgreSQL_is_alone()
+    {
+        var labels = Asked
+            .At(
+                "module shop;\n@unique(id, venue, where: n > 0)\n"
+                    + "entity P { id: Int @primary; n: Int; venue: String; }\n"
+                    + "mutation put() { insert P t { t.id = 1 } on conflict (t.id, t.|) ignore }",
+                RepositoryProjects.Settings with
+                {
+                    Database = TargetDatabase.PostgreSql,
+                }
+            )
+            .Items.Select(x => x.Label);
+
+        await Assert.That(labels).Contains("venue");
     }
 
     // SQLite takes the key of integers as the number of the row, so the build refuses such a target (ORM093).

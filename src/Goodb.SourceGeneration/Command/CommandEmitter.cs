@@ -23,7 +23,8 @@ internal static class CommandEmitter
         string moduleName,
         IReadOnlyList<PlannedMutation> mutations,
         IReadOnlyList<PolicedEntity> policed,
-        TypeAccessibility accessibility
+        TypeAccessibility accessibility,
+        TargetDatabase database
     )
     {
         if (mutations.Count == 0)
@@ -37,7 +38,7 @@ internal static class CommandEmitter
         foreach (var mutation in mutations)
         {
             var command = mutation.Terminal.Command;
-            var method = EmitMethod(mutation, policed, out var projection);
+            var method = EmitMethod(mutation, policed, database, out var projection);
 
             var steps = mutation.Statements.ToList();
 
@@ -71,6 +72,7 @@ internal static class CommandEmitter
     private static string EmitMethod(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out RecordDeclaration? projection
     )
     {
@@ -83,7 +85,7 @@ internal static class CommandEmitter
             || mutation.Terminal.Collections.Count > 0
         )
         {
-            return StatementSequenceEmitter.Emit(mutation, policed, out projection);
+            return StatementSequenceEmitter.Emit(mutation, policed, database, out projection);
         }
 
         var step = mutation.Terminal;
@@ -91,12 +93,12 @@ internal static class CommandEmitter
 
         if (step.Command.Rows is not null)
         {
-            return ListInsertEmitter.Emit(mutation, policed, out projection);
+            return ListInsertEmitter.Emit(mutation, policed, database, out projection);
         }
 
         return step.Result is { } shape
-            ? EmitShapedMethod(mutation, shape, policed, out projection)
-            : EmitWriteMethod(mutation, policed);
+            ? EmitShapedMethod(mutation, shape, policed, database, out projection)
+            : EmitWriteMethod(mutation, policed, database);
     }
 
     // Emits a method whose statement RETURNs rows, materialized per the result shape (entity / projection /
@@ -105,6 +107,7 @@ internal static class CommandEmitter
         PlannedMutation mutation,
         ReturningShape shape,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out RecordDeclaration? projection
     )
     {
@@ -119,7 +122,7 @@ internal static class CommandEmitter
 
         var mayReturnNoRow = command.MayReturnNoRow;
 
-        var w = MutationMethods.Open(mutation);
+        var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);
@@ -170,12 +173,13 @@ internal static class CommandEmitter
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
     private static string EmitWriteMethod(
         PlannedMutation mutation,
-        IReadOnlyList<PolicedEntity> policed
+        IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database
     )
     {
         var step = mutation.Terminal;
         var command = step.Command;
-        var w = MutationMethods.Open(mutation);
+        var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
         ParameterGuards.EmitRecordNullGuards(w, mutation);
         MutationMethods.Require(w, [step], policed);

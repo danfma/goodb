@@ -37,11 +37,15 @@ internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
     }
 
     /// <summary>The shape of models that passed the rules of a schema: those of a project, or a replayed schema.</summary>
-    public static SchemaShape Of(IEnumerable<SchemaModel> modules, NamingConvention convention) =>
+    public static SchemaShape Of(
+        IEnumerable<SchemaModel> modules,
+        NamingConvention convention,
+        TargetDatabase target = TargetDatabase.Every
+    ) =>
         new([
             .. ModuleFunctions
-                .Called(SchemaLinker.Link([.. modules], convention))
-                .Select(x => ModuleShape.Of(x, convention)),
+                .Called(SchemaLinker.Link([.. modules], convention, target))
+                .Select(x => ModuleShape.Of(x, convention, target)),
         ]);
 }
 
@@ -68,7 +72,12 @@ internal sealed record ModuleShape(
 
     /// <param name="module">A module that is linked to the others (049).</param>
     /// <param name="convention">The naming convention.</param>
-    public static ModuleShape Of(SchemaModel module, NamingConvention convention)
+    /// <param name="target">The databases that the schema runs on (077).</param>
+    public static ModuleShape Of(
+        SchemaModel module,
+        NamingConvention convention,
+        TargetDatabase target
+    )
     {
         var schema = EntityTables.SchemaOf(module, convention);
         var targets = ReferenceTargets.Of(module.Reachable);
@@ -88,7 +97,8 @@ internal sealed record ModuleShape(
                             targets,
                             convention,
                             module.Sessions,
-                            DeclaredFunctions.Of(module)
+                            DeclaredFunctions.Of(module),
+                            target
                         )
                     ),
             ]

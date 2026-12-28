@@ -42,6 +42,8 @@ public static class SchemaInitializer
     {
         var bindings = EntityBindings.All();
 
+        RefuseBindingsWithoutSql(bindings, db.Dialect);
+
         // Outside the try: a session that is in a transaction of the caller refuses this, and it stays the caller's.
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
 
@@ -55,6 +57,19 @@ public static class SchemaInitializer
             // Not with the token of the call, which may be what stopped it.
             await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    // A binding of a schema that runs on PostgreSQL alone (GoodbDatabase) throws for another database when it is asked
+    // for its SQL. Asked here, it does so before any statement runs.
+    private static void RefuseBindingsWithoutSql(
+        IReadOnlyCollection<IEntityBinding> bindings,
+        DialectId dialect
+    )
+    {
+        foreach (var binding in bindings)
+        {
+            _ = binding.CreateSchemaSql(dialect);
         }
     }
 

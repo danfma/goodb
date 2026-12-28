@@ -38,14 +38,26 @@ internal static class SchemaFill
         [
             .. omitted
                 .BySchema.Where(x => x.Default?.Session is not null)
-                .Select(member => new SqlAssignment(
-                    EntityColumns.ValueColumn(member, convention),
-                    scope.SessionDefault(root.Module, member.Default!.Session!) with
-                    {
-                        Cast = ColumnCast.Of(member.Stored),
-                    }
-                )),
+                .Select(x => FromSession(x, root, convention, scope))
+                .OfType<SqlAssignment>(),
         ];
+
+    // None where the value has no declaration.
+    private static SqlAssignment? FromSession(
+        PropertyModel member,
+        CatalogEntity root,
+        NamingConvention convention,
+        UnitScope scope
+    ) =>
+        scope.SessionDefault(root.Module, member.Default!.Session!) is { } value
+            ? new SqlAssignment(
+                EntityColumns.ValueColumn(member, convention),
+                value with
+                {
+                    Cast = ColumnCast.Of(member.Stored),
+                }
+            )
+            : null;
 
     /// <summary>
     /// The calls of the functions of the database that an insert writes for the members that it leaves out (066). A
@@ -76,7 +88,7 @@ internal static class SchemaFill
     {
         var written = member.Default!.Call!;
 
-        var declared = new DeclaredFunctions(root.Module, entities.Functions.Find);
+        var declared = new DeclaredFunctions(root.Module, entities.DefaultFunctions);
 
         if (declared.CallOf(member) is not { } call)
         {
@@ -86,7 +98,7 @@ internal static class SchemaFill
         }
 
         // A unit that would call a function which its database has no name for throws there.
-        scope.Unit.Called.Add(call.Function, written.Written);
+        scope.Unit.Called.Add(call.Function, written.Written, member.Name);
 
         return new SqlAssignment(
             EntityColumns.ValueColumn(member, convention),

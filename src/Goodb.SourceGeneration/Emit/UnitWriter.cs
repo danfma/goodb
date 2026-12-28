@@ -93,22 +93,37 @@ internal static class UnitWriter
     }
 
     /// <summary>
-    /// Refuses, before any statement runs, a session of a database that has no name for a function of the unit (042).
+    /// Refuses, before any statement runs, a session of a database that the project does not run on (077), and one
+    /// of a database that has no name for a function of the unit (042).
     /// </summary>
     public static void WriteUnavailable(
         SourceWriter writer,
         IReadOnlyList<UnavailableOn> unavailable
     )
     {
-        foreach (var (database, function) in unavailable)
+        if (writer.Database.IsPostgreSqlAlone())
         {
-            var dialect = DialectRenderers.All.First(x => x.Database == database).EnumMember;
-
             WriteRefusal(
                 writer,
-                dialect,
-                $"Goodb: function '{function}' has no name for {database.Value}."
+                "!=",
+                PostgreSqlRenderer.Instance.EnumMember,
+                "Goodb: this unit is of a schema that runs on PostgreSQL alone (GoodbDatabase)."
             );
+        }
+
+        foreach (var (database, function) in unavailable)
+        {
+            var renderer = writer.Renderers.FirstOrDefault(x => x.Database == database);
+
+            if (renderer is not null)
+            {
+                WriteRefusal(
+                    writer,
+                    "==",
+                    renderer.EnumMember,
+                    $"Goodb: function '{function}' has no name for {database.Value}."
+                );
+            }
         }
     }
 
@@ -118,20 +133,26 @@ internal static class UnitWriter
     /// </summary>
     public static void WriteRowLockRefusal(SourceWriter writer, string unit, string rowLock)
     {
-        foreach (var renderer in DialectRenderers.All.Where(x => !x.LocksRows))
+        foreach (var renderer in writer.Renderers.Where(x => !x.LocksRows))
         {
             WriteRefusal(
                 writer,
+                "==",
                 renderer.EnumMember,
                 $"Goodb: query '{unit}' locks rows ('{rowLock}'), which {renderer.Database.Value} does not do."
             );
         }
     }
 
-    private static void WriteRefusal(SourceWriter writer, string dialect, string message) =>
+    private static void WriteRefusal(
+        SourceWriter writer,
+        string comparison,
+        string dialect,
+        string message
+    ) =>
         writer
             .Open(
-                $"if ({SessionName}.Dialect == global::Goodb.Abstractions.Providers.DialectId.{dialect})"
+                $"if ({SessionName}.Dialect {comparison} global::Goodb.Abstractions.Providers.DialectId.{dialect})"
             )
             .Line(
                 $"throw new global::System.NotSupportedException({SymbolDisplay.FormatLiteral(message, quote: true)});"

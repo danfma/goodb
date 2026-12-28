@@ -39,12 +39,16 @@ internal static class OrphanQuery
 
         var named = string.Join(", ", pairs.Select(x => $"\"{x.Column}\""));
 
+        string[] onSqlite = child.SqliteTable is null
+            ? []
+            : ["SQLite:     " + Query(SqliteRenderer.Instance, child.Table, parent.Table)];
+
         return
         [
             $"The foreign key of {named} comes back: rows may refer to a {parent.Name} that is gone. "
                 + "Find them with",
             "PostgreSQL: " + Query(PostgreSqlRenderer.Instance, child.Table, parent.Table),
-            "SQLite:     " + Query(SqliteRenderer.Instance, child.Table, parent.Table),
+            .. onSqlite,
         ];
 
         string Query(ISqlDialectRenderer renderer, TableRef from, TableRef to)

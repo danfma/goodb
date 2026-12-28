@@ -78,6 +78,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         out var accessibility
                     );
 
+                    provider.GlobalOptions.TryGetValue(
+                        $"build_property.{TargetDatabases.PropertyName}",
+                        out var database
+                    );
+
                     return new ProjectSettings(
                         rootNamespace,
                         projectDir,
@@ -86,6 +91,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                     {
                         Accessibility = TypeAccessibilities.Parse(accessibility),
+                        Database = TargetDatabases.Parse(database),
                     };
                 }
             )
@@ -221,10 +227,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         // that is collected again multiplies the paths that a driver which tracks its steps walks.
         var declaredSchemas = parsedSchemas
             .Collect()
-            .Combine(config.Select(static (x, _) => x.Naming))
+            .Combine(config.Select(static (x, _) => (x.Naming, x.Database)))
             .Select(
                 static (pair, _) =>
-                    new EquatableArray<SchemaModel>([.. SchemaLinker.Link(pair.Left, pair.Right)])
+                    new EquatableArray<SchemaModel>([
+                        .. SchemaLinker.Link(pair.Left, pair.Right.Naming, pair.Right.Database),
+                    ])
             )
             .WithTrackingName(TrackingNames.LinkSchema);
 
@@ -370,7 +378,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                                 @namespace,
                                 entity,
                                 createTable,
-                                policed
+                                policed,
+                                generatorConfig.Database
                             )
                         );
 
@@ -405,7 +414,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             createTable,
                             targets,
                             generatorConfig.Naming,
-                            policed
+                            policed,
+                            generatorConfig.Database
                         )
                     );
                 }
@@ -534,7 +544,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     judged,
                     generatorConfig.Naming,
                     projectEntities.Policed,
-                    generatorConfig.Accessibility
+                    generatorConfig.Accessibility,
+                    generatorConfig.Database
                 );
 
                 if (source is not null)
@@ -645,7 +656,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName,
                     judged.Mutations,
                     projectEntities.Policed,
-                    generatorConfig.Accessibility
+                    generatorConfig.Accessibility,
+                    generatorConfig.Database
                 );
 
                 if (source is not null)

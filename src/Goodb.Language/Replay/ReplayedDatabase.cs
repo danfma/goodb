@@ -27,7 +27,7 @@ internal sealed class ReplayedDatabase
     );
 
     private readonly ReferenceBindings _references;
-    private readonly TableIndex _tables = new();
+    private readonly TableIndex _tables;
 
     // Those whose table may not be the one that the index has, which is brought up to date once it is asked. A module
     // that moves changes the table of each of its entities, and most migrations never ask.
@@ -49,13 +49,21 @@ internal sealed class ReplayedDatabase
     private ImmutableSortedDictionary<string, ReplayedExtension> _extensions =
         ImmutableSortedDictionary.Create<string, ReplayedExtension>(StringComparer.Ordinal);
 
-    public ReplayedDatabase(NamingConvention convention)
+    public ReplayedDatabase(
+        NamingConvention convention,
+        TargetDatabase target = TargetDatabase.Every
+    )
     {
         Convention = convention;
+        Target = target;
+        _tables = new TableIndex(target);
         _references = new ReferenceBindings(Module);
     }
 
     public NamingConvention Convention { get; }
+
+    /// <summary>Where the schema has to run (077).</summary>
+    public TargetDatabase Target { get; }
 
     /// <summary>Whether anything was ever kept, so that there is something to meet.</summary>
     public bool HasKept => _kept.Any;
@@ -542,6 +550,7 @@ internal sealed class ReplayedDatabase
                 TargetsOf(modules.SelectMany(x => x.Identities), entities.Values, bindings)
             ),
             Extensions = new OnDemandList<ReplayedExtension>(() => extensions.Values),
+            Database = Target,
         };
     }
 

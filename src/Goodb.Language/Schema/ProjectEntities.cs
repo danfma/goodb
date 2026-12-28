@@ -77,11 +77,17 @@ internal sealed class ProjectEntities
 
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
-    public ProjectEntities(IEnumerable<SchemaModel> schemas, ProjectSettings settings)
+    /// <param name="defaultFunctions">See <see cref="DefaultFunctions"/>; null for those of <see cref="Functions"/>.</param>
+    public ProjectEntities(
+        IEnumerable<SchemaModel> schemas,
+        ProjectSettings settings,
+        FunctionLookup? defaultFunctions = null
+    )
     {
         Settings = settings;
         var files = schemas.ToList();
         Functions = new ProjectFunctions(files);
+        DefaultFunctions = defaultFunctions ?? Functions.Find;
         var homonyms = HomonymsOf(files);
 
         _records = files
@@ -196,6 +202,17 @@ internal sealed class ProjectEntities
 
     /// <summary>The functions of the database that the modules declare (042).</summary>
     public ProjectFunctions Functions { get; }
+
+    /// <summary>
+    /// Where the <c>@default</c> of a member left out finds its function: in <see cref="Functions"/>, but for a data statement
+    /// of a migration, which writes no call of its own (031).
+    /// </summary>
+    public FunctionLookup DefaultFunctions { get; }
+
+    /// <summary>
+    /// Whether no statement planned over these entities has a session, as those of a migration have none (031).
+    /// </summary>
+    public bool HasNoSession { get; init; }
 
     /// <summary>The entities of every module whose tables have a policy.</summary>
     public IReadOnlyList<PolicedEntity> Policed => _policed;

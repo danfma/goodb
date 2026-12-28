@@ -42,6 +42,10 @@ those of 042 too; a function that gives several rows, or none, throws.
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).
 
+**Feature 040 – Parts In Keys** (`specs/040-composite-references/spec.md`): `reference.part` in `@unique`, `@primary` and
+`on conflict` is kept as a dotted name (`PartName`), one column; `reference` alone still has the shared ones (`ORM345`).
+`EntityColumns.KeyNames` are the names, `KeyMemberNames` the members; a filter on constraint names has to know the dot.
+
 **Feature 069 – Commands of Policies** (`specs/069-policy-commands/spec.md`): `for:` gives a `to:` policy one command. A
 statement says the commands it runs on such a table (`StatementCommands`, `PreparedStatement.PolicedCommands`), and a
 session without values is asked about each; a new kind of statement has to be added there.
@@ -82,6 +86,10 @@ The statements over the items are one batch in a run of its own (`StatementRuns`
 `@unique(…, where:)`, which is an index (`EntityModel.Indexes`) and never a constraint, so nothing relies on it. `on conflict`
 names a partial one by its members (`ConflictTarget` finds the condition), and `on conflict ignore` needs no target. A
 `where:` in SQL is 061's: the same reader, a `name:` demanded, and `ORM249` on SQLite when the text names a column that moved.
+
+**Feature 077 – PostgreSQL Alone** (`specs/077-postgres-only/spec.md`): `<GoodbDatabase>PostgreSql</GoodbDatabase>`
+(`TargetDatabase`, never taken from the packages) lifts what is told only for SQLite, and writes no SQL of it (ask
+`SourceWriter.Renderers`, not `DialectRenderers.All`); migrations alone that only PostgreSQL holds are read for it.
 
 **Feature 041 – Policies** (`specs/041-policies/spec.md`): `session x: T;`, read as `session::x`, and `@postgres::policy(…)`. A
 session sends its values with every statement in one batch, and refuses a role that no policy holds. SQLite does not isolate.

@@ -17,6 +17,7 @@ public sealed class CompositeKeyNameTests
             enrollments: Set<Enrollment>(owner: student);
         }
 
+        @unique(student.id, id)
         entity Enrollment {
             id: Int @primary;
             tenant_id: Int;
@@ -88,6 +89,14 @@ public sealed class CompositeKeyNameTests
         await Assert
             .That(DeclaredAt(Schema, "Student(tenant_id: tenant_id)", ": tenant_id", skip: 2))
             .IsEqualTo(Schema.IndexOf("tenant_id: Int", ofEnrollment, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task The_reference_of_a_part_in_a_key_is_the_member()
+    {
+        await Assert
+            .That(DeclaredAt(Schema, "@unique(student.id", "student"))
+            .IsEqualTo(Schema.IndexOf("student: Student", StringComparison.Ordinal));
     }
 
     [Test]

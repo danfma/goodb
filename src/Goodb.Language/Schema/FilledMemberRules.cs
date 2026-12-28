@@ -169,7 +169,8 @@ internal static class FilledMemberRules
     private static bool IsPartOfKey(EntityModel entity, PropertyModel member) =>
         member.IsPrimary
         || entity.Constraints.Any(x =>
-            x.Kind == ConstraintKind.Primary && x.Targets.Contains(member.Name)
+            x.Kind == ConstraintKind.Primary
+            && x.Targets.Any(y => EntityColumns.IsNamedBy(entity, member.Name, y))
         );
 
     private static DiagnosticInfo Report(

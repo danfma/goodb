@@ -233,25 +233,17 @@ internal static class CommandStatements
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention
-    ) =>
-        // A column that references share is one, however many of the names bring it.
-        [.. conflict.Key.SelectMany(x => ColumnsOf(x, root, entities, convention)).Distinct()];
+    )
+    {
+        var columnsByMember = EntityColumns.ColumnsByMember(
+            root.Model,
+            x => entities.ColumnsOf(root, x, convention),
+            convention
+        );
 
-    private static IEnumerable<string> ColumnsOf(
-        string name,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention
-    ) =>
-        root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? [EntityColumns.ValueColumn(property, convention)]
-            : entities
-                .ColumnsOf(
-                    root,
-                    EntityColumns.ToOne(root.Model).First(x => x.Name == name),
-                    convention
-                )
-                .Select(x => x.Column);
+        // A column that references share is one, however many of the names bring it.
+        return [.. conflict.Key.SelectMany(x => columnsByMember[x]).Distinct()];
+    }
 
     // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
     // projected members; Scalar → the single member; Key → the columns of the key.

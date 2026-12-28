@@ -50,6 +50,8 @@ internal sealed class CheckSqlWriter
             ComplementExpr x => ArithmeticTranslator.Symbol(PrefixOperator.Complement)
                 + " "
                 + Arithmetic(x.Operand),
+            // Only a project of PostgreSQL alone joins texts in a definition (077).
+            ConcatExpr x => AsText(x.Left) + " || " + AsText(x.Right),
             // Where a wider number needs a word in a definition, the operation that needs it writes it.
             CastExpr x => Text(x.Operand),
             LogicalExpr x => Text(x.Left)
@@ -81,6 +83,9 @@ internal sealed class CheckSqlWriter
             ComplementExpr => "( " + Text(operand) + " )",
             _ => Text(operand),
         };
+
+    private string AsText(SqlExpr operand) =>
+        operand is ColumnExpr column ? _dialect.AsText(column, Text(column)) : Text(operand);
 
     private static string Stated(string? type, string sql) =>
         type is null ? sql : "CAST(" + sql + " AS " + type + ")";

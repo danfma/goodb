@@ -90,7 +90,7 @@ internal static class CollectionTableRules
                 owner.Name
             );
         }
-        else if (key.Count > 1 && collection.Table.Owner is not null)
+        else if (EntityColumns.HasCompositeKey(owner) && collection.Table.Owner is not null)
         {
             yield return Refused(
                 DiagnosticDescriptors.InvalidCollectionTableOption,

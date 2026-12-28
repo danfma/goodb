@@ -12,15 +12,23 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class TableShapeRules
 {
-    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
-        Columns(entity).Concat(RepeatedTargets(entity)).Concat(Keys(entity)).Concat(Names(entity));
+    public static IEnumerable<DiagnosticInfo> Problems(
+        EntityModel entity,
+        TargetDatabase database
+    ) =>
+        Columns(entity, database)
+            .Concat(RepeatedTargets(entity))
+            .Concat(Keys(entity))
+            .Concat(Names(entity));
 
-    private static IEnumerable<DiagnosticInfo> Columns(EntityModel entity)
+    private static IEnumerable<DiagnosticInfo> Columns(EntityModel entity, TargetDatabase database)
     {
         if (entity.Properties.Count == 0 && !EntityColumns.ToOne(entity).Any())
         {
             yield return new DiagnosticInfo(
-                DiagnosticDescriptors.EntityWithoutColumn,
+                database.IsPostgreSqlAlone()
+                    ? DiagnosticDescriptors.EntityWithoutColumnOnPostgreSql
+                    : DiagnosticDescriptors.EntityWithoutColumn,
                 entity.NameLocation,
                 new EquatableArray<string>([entity.Name])
             );
@@ -28,7 +36,7 @@ internal static class TableShapeRules
     }
 
     private static IEnumerable<DiagnosticInfo> RepeatedTargets(EntityModel entity) =>
-        entity.Constraints.SelectMany(RepeatedTargets);
+        entity.Constraints.SelectMany(x => RepeatedTargets(x).Concat(NamedByTwoNames(entity, x)));
 
     /// <summary>ORM036 for each member that a constraint of an entity names twice: no database takes it.</summary>
     public static IEnumerable<DiagnosticInfo> RepeatedTargets(ConstraintModel constraint) =>
@@ -36,6 +44,61 @@ internal static class TableShapeRules
             .Targets.GroupBy(x => x, System.StringComparer.Ordinal)
             .Where(x => x.Count() > 1)
             .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"));
+
+    // 'reference.part' is the column of the whole reference too, and of the member that holds a shared part (040).
+    private static IEnumerable<DiagnosticInfo> NamedByTwoNames(
+        EntityModel entity,
+        ConstraintModel constraint
+    )
+    {
+        var targets = constraint.Targets.Distinct(System.StringComparer.Ordinal).ToList();
+
+        return ColumnNames(entity, targets)
+            .GroupBy(x => x, System.StringComparer.Ordinal)
+            .Where(x => x.Count() > 1)
+            .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"));
+    }
+
+    /// <summary>
+    /// For each name of a key, the one under which its column is counted among them: two that are equal name one column.
+    /// </summary>
+    public static IReadOnlyList<string> ColumnNames(
+        EntityModel entity,
+        IReadOnlyList<string> targets
+    )
+    {
+        var names = targets.Select(x => ColumnName(entity, x, targets)).ToList();
+
+        // A shared part may be held by a whole reference, which has the column of each of its own parts.
+        return
+        [
+            .. names.Select(x => names.Contains(PartName.MemberOf(x)) ? PartName.MemberOf(x) : x),
+        ];
+    }
+
+    // The one name under which a column is counted among those of a key.
+    private static string ColumnName(EntityModel entity, string name, IReadOnlyList<string> targets)
+    {
+        if (PartName.PartOf(name) is not { } part)
+        {
+            return name;
+        }
+
+        var member = PartName.MemberOf(name);
+
+        // The whole reference has the column already.
+        if (targets.Contains(member))
+        {
+            return member;
+        }
+
+        var holder = entity
+            .References.FirstOrDefault(x => x.Name == member)
+            ?.Shared.FirstOrDefault(x => x.Part == part)
+            ?.Member;
+
+        return holder ?? name;
+    }
 
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)
     {

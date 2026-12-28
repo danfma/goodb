@@ -104,7 +104,7 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
             command.Conflict is not { } conflict
             || command.LeavesAssignmentsOut
             || EntityColumns.SingleKey(_entity) is not { Default.Call: { } call } key
-            || !conflict.Key.Contains(key.Name)
+            || !conflict.Key.Any(x => EntityColumns.IsNamedBy(_entity, key.Name, x))
             || command.Assignments.Any(x => x.Column == key.Name)
         )
         {

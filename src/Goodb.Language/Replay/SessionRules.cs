@@ -41,7 +41,8 @@ internal static class SessionRules
         EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database
     )
     {
         var unknown = entity
@@ -57,7 +58,7 @@ internal static class SessionRules
         return
         [
             .. unknown,
-            .. PolicyRules.Problems(entity, targets, convention, sessions),
+            .. PolicyRules.Problems(entity, targets, convention, sessions, database),
             .. PolicyRules.NameClashes(entity, convention),
         ];
     }

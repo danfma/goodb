@@ -72,7 +72,7 @@ internal sealed class SharedReference<TEntity>(
             members =
             [
                 .. EntityColumns
-                    .KeyMemberNames(referredModel)
+                    .KeyNames(referredModel)
                     .Union(reference.Shared.Select(x => x.Part)),
             ];
         }
@@ -116,7 +116,7 @@ internal sealed class SharedReference<TEntity>(
         HashSet<string> parts
     )
     {
-        var key = EntityColumns.KeyMemberNames(referredModel);
+        var key = EntityColumns.KeyNames(referredModel);
 
         if (SharedTargets.WantedUnique(key, parts) is not { } named)
         {
@@ -143,8 +143,16 @@ internal sealed class SharedReference<TEntity>(
 
     private static string UniqueToAdd(EntityModel referred, ReferenceModel reference)
     {
-        var key = EntityColumns.KeyMemberNames(referred);
-        var members = reference.Shared.Select(x => x.Part).Where(x => !key.Contains(x)).Concat(key);
+        var key = EntityColumns.KeyNames(referred);
+        var added = reference.Shared.Select(x => x.Part).Where(x => !key.Contains(x)).ToList();
+
+        // A member that is added may have the column of a part that the key names, which no key says twice.
+        var named = added.Concat(key).ToList();
+
+        var members = named
+            .Zip(TableShapeRules.ColumnNames(referred, named), (name, column) => (name, column))
+            .GroupBy(x => x.column, StringComparer.Ordinal)
+            .Select(x => x.First().name);
 
         return $"@unique({string.Join(", ", members)})";
     }
@@ -368,6 +376,7 @@ internal sealed class SharedReference<TEntity>(
             {
                 ColumnType = holding.ColumnType,
                 CSharp = holding.CSharp,
+                PartHolder = column.Holder,
                 Holder = holding.Holder ?? pair.Member,
                 HolderPath = holding.IsShared
                     ? holding.HolderPath
@@ -457,8 +466,11 @@ internal sealed class SharedReference<TEntity>(
     ) =>
         declared.Properties.FirstOrDefault(x => x.Name == member) is { } property
             ? [EntityColumns.ValueColumn(property, convention)]
-        : EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == member) is { } part
-            ? resolution.ColumnsOf(entity, part, target(entity, part)).Columns.Select(x => x.Column)
+        : EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == PartName.MemberOf(member))
+            is { } part
+            ? PartName
+                .Named(member, resolution.ColumnsOf(entity, part, target(entity, part)).Columns)
+                .Select(x => x.Column)
         : [];
 }
 
@@ -483,7 +495,7 @@ internal static class SharedTargets
     /// </summary>
     public static EntityModel WithUniqueOver(EntityModel referred, IReadOnlyList<string> parts)
     {
-        var key = EntityColumns.KeyMemberNames(referred);
+        var key = EntityColumns.KeyNames(referred);
 
         if (WantedUnique(key, parts) is not { } wanted)
         {

@@ -24,7 +24,8 @@ internal static class CheckDefinition
         constraint.Sql is { } sql
             ? new SqlCondition(sql)
             : new ExpressionCondition(
-                Condition(constraint, entity, members, convention, [])
+                // Validation has judged it for the databases of the project (077), so it is read by the widest rules.
+                Condition(constraint, entity, members, convention, TargetDatabase.PostgreSql, [])
                     ?? throw new System.InvalidOperationException(
                         $"A check of entity '{entity}' reached the emitters without a valid expression."
                     )
@@ -39,6 +40,7 @@ internal static class CheckDefinition
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -47,7 +49,7 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(entity, members, convention, diagnostics, sessions: null);
+        var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null);
 
         return IsCalling(expression, scope, "a check: a row is checked only when it is written")
             ? null
@@ -63,6 +65,7 @@ internal static class CheckDefinition
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics,
         string? alias = null
     )
@@ -72,7 +75,7 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(entity, members, convention, diagnostics, sessions: null)
+        var scope = new Scope(entity, members, convention, database, diagnostics, sessions: null)
         {
             IsOfAnIndex = true,
             Alias = alias,
@@ -94,10 +97,11 @@ internal static class CheckDefinition
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         System.Func<SessionExpression, Operand?> sessions,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics
     )
     {
-        var scope = new Scope(entity, members, convention, diagnostics, sessions);
+        var scope = new Scope(entity, members, convention, database, diagnostics, sessions);
 
         return new PredicateTranslator(scope).Condition(policy.Condition);
     }
@@ -124,6 +128,7 @@ internal static class CheckDefinition
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
+        TargetDatabase database,
         List<DiagnosticInfo> diagnostics,
         System.Func<SessionExpression, Operand?>? sessions
     ) : PredicateScope(diagnostics)
@@ -137,6 +142,8 @@ internal static class CheckDefinition
 
         private string Expression =>
             IsOfAnIndex ? "the condition of an index" : "a check expression";
+
+        public override bool IsForPostgreSqlAlone => database.IsPostgreSqlAlone();
 
         public override Operand? Session(SessionExpression value) =>
             sessions is null ? base.Session(value) : sessions(value);
@@ -285,8 +292,8 @@ internal static class CheckDefinition
             if (sessions is null)
             {
                 Report(
-                    IsOfAnIndex
-                        ? DiagnosticDescriptors.InvalidIndexCondition
+                    IsOfAnIndex ? DiagnosticDescriptors.InvalidIndexCondition
+                        : IsForPostgreSqlAlone ? DiagnosticDescriptors.UnrunnableCheckOnPostgreSql
                         : DiagnosticDescriptors.UnrunnableCheck,
                     location,
                     entity,

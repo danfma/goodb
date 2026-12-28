@@ -75,7 +75,7 @@ internal sealed class KeyRedefinitions
             }
         }
 
-        if (!pair.Source.Key.SequenceEqual(pair.Target.Key))
+        if (!pair.Source.HasKeyOf(pair.Target))
         {
             declared.UnionWith(pair.Source.Key);
             declared.UnionWith(pair.Target.Key);

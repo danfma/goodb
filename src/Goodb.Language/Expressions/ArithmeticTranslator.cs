@@ -106,11 +106,11 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     {
         var symbol = Symbol(operation);
 
-        // SQLite adds two texts as numbers, so a definition, which both databases run as written, joins none.
+        // SQLite adds two texts as numbers, so a definition that both databases run as written joins none.
         if (
             operation == ArithmeticOperator.Add
             && IsConcatenation(left.Type, right.Type)
-            && !scope.IsDefinition
+            && (!scope.IsDefinition || scope.IsForPostgreSqlAlone)
         )
         {
             return new Operand(new ConcatExpr(left.Sql, right.Sql), GoodbType.String)
@@ -139,15 +139,25 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             return null;
         }
 
-        if (scope.IsDefinition && !ComputesAlike(type))
+        if (IsNotDefinable(type))
         {
-            scope.Invalid(location, NotAlike(symbol, type));
+            scope.Invalid(location, NotDefinable(symbol, type));
             return null;
         }
 
-        if (scope.IsDefinition && operation == ArithmeticOperator.Modulo && !type.IsInteger)
+        // PostgreSQL has '%' for its numeric too, which SQLite would compute in floating point.
+        if (
+            scope.IsDefinition
+            && operation == ArithmeticOperator.Modulo
+            && !type.IsInteger
+            && !(scope.IsForPostgreSqlAlone && type == GoodbType.Decimal)
+        )
         {
-            scope.Invalid(location, $"'%' takes whole numbers, not a {type}");
+            var wanted = scope.IsForPostgreSqlAlone
+                ? "whole numbers or a Decimal"
+                : "whole numbers";
+
+            scope.Invalid(location, $"'%' takes {wanted}, not a {type}");
             return null;
         }
 
@@ -203,9 +213,9 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
         var type = operand.Type.Promoted(GoodbType.Int)!.Value;
 
-        if (scope.IsDefinition && !ComputesAlike(type))
+        if (IsNotDefinable(type))
         {
-            scope.Invalid(negation.Location, NotAlike("-", type));
+            scope.Invalid(negation.Location, NotDefinable("-", type));
             return null;
         }
 
@@ -327,8 +337,8 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
     // A definition holds its literals as written, so a computation over whole numbers alone stays in whole numbers,
     // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach. One
-    // that leaves the type of its literals is computed in a Double where one is expected; a check computes in no
-    // Decimal and no Float, so there it stays whole and is refused for the overflow.
+    // that leaves the type of its literals is computed in a Double where one is expected. For a Decimal or a
+    // Float it stays whole, and is refused for the overflow as C# refuses it.
     private GoodbType? Hint(Expression computation, GoodbType? expected) =>
         scope.IsDefinition
         && expected is { IsInteger: false } wanted
@@ -346,8 +356,17 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
     private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;
 
-    private static string NotAlike(string symbol, GoodbType type) =>
-        $"'{symbol}' on a {type} is not computed alike by the two databases";
+    // PostgreSQL alone computes every number of a definition as C# does, except a Float with anything else than a
+    // Float, which it computes in double precision.
+    private bool IsNotDefinable(GoodbType type) =>
+        scope.IsDefinition
+        && (scope.IsForPostgreSqlAlone ? type.Name == "Float" : !ComputesAlike(type));
+
+    private string NotDefinable(string symbol, GoodbType type) =>
+        scope.IsForPostgreSqlAlone
+            ? $"'{symbol}' on a {type} is not computed as a {type}: PostgreSQL computes it with a whole number or "
+                + "a literal in double precision"
+            : $"'{symbol}' on a {type} is not computed alike by the two databases";
 
     // As in C#, '+' joins two texts of which at least one is a String.
     private static bool IsConcatenation(GoodbType left, GoodbType right) =>

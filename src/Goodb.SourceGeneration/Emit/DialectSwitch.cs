@@ -42,7 +42,7 @@ internal static class DialectSwitch
         var armIndent = indent + "    ";
         var sqlIndent = armIndent + "    ";
 
-        foreach (var renderer in DialectRenderers.All)
+        foreach (var renderer in writer.Renderers)
         {
             var sql = render(renderer);
             var fence = new string('"', RawFence(sql));
@@ -52,13 +52,18 @@ internal static class DialectSwitch
             writer.Line(sqlIndent + fence + ",");
         }
 
-        writer.Line(
-            armIndent
-                + "_ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + "
-                + subject
-                + " + \".\"),"
-        );
+        writer.Line(armIndent + DefaultArm(writer, subject));
         writer.Line(indent + "}" + trailing);
+    }
+
+    /// <summary>The arm of a switch over dialects that refuses a database without SQL.</summary>
+    public static string DefaultArm(SourceWriter writer, string subject)
+    {
+        var message = writer.Database.IsPostgreSqlAlone()
+            ? "Goodb: the schema runs on PostgreSQL alone (GoodbDatabase), and has no SQL for "
+            : "Goodb: no SQL variant for dialect ";
+
+        return $"_ => throw new global::System.NotSupportedException(\"{message}\" + {subject} + \".\"),";
     }
 
     // The raw-string fence must be longer than the longest run of '"' in the content; never shorter than 3.

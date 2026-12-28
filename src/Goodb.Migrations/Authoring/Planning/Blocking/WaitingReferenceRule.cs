@@ -17,7 +17,7 @@ internal static class WaitingReferenceRule
         var waitedFor = match
             .NewEntities.Concat(
                 match
-                    .Pairs.Where(x => x.IsRestored || !x.Source.Key.SequenceEqual(x.Target.Key))
+                    .Pairs.Where(x => x.IsRestored || !x.Source.HasKeyOf(x.Target))
                     .Select(x => x.Target)
             )
             .Select(x => x.QualifiedName)

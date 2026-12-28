@@ -1,6 +1,7 @@
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 
@@ -15,6 +16,9 @@ internal interface IDatabaseTranslation
 {
     /// <summary>The dialect of the <c>sql</c> blocks that run on it.</summary>
     SqlDialects Dialect { get; }
+
+    /// <summary>Which database it is, as a function is given its name for it.</summary>
+    DatabaseName Database { get; }
 
     /// <summary>The name of that dialect, as a file writes it.</summary>
     string DialectName { get; }

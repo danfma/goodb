@@ -19,6 +19,9 @@ public interface IEntityBinding
     /// </summary>
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The schema DDL, or empty when not applicable.</returns>
+    /// <exception cref="NotSupportedException">
+    /// The schema of the entity does not run on the database of <paramref name="dialect"/>.
+    /// </exception>
     string CreateSchemaSql(DialectId dialect);
 
     /// <summary>The prebuilt <c>CREATE TABLE IF NOT EXISTS</c> DDL for this entity in the given dialect (FR-020/FR-045).</summary>

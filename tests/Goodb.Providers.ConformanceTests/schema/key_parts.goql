@@ -1,0 +1,89 @@
+# Feature 040: a key says every column it has, so one part of a reference that shares members is named alone.
+module key_parts;
+
+@unique(tenant_id, id, student_id)
+@primary(tenant_id, id)
+entity Enrollment { tenant_id: Int; id: Int; student_id: Int; }
+
+@unique(tenant_id, enrollment.id, sheet_date)
+entity Sheet {
+  id: Int @primary;
+  tenant_id: Int;
+  student_id: Int;
+  sheet_date: Date;
+  marks: Int;
+  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+}
+
+// The key that names the whole reference, which is as it was: it has the shared column too (ORM345).
+@unique(tenant_id, enrollment, sheet_date)
+entity Wide {
+  id: Int @primary;
+  tenant_id: Int;
+  student_id: Int;
+  sheet_date: Date;
+  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+}
+
+@primary(tenant_id, enrollment.id)
+entity Grade {
+  tenant_id: Int;
+  student_id: Int;
+  score: Int;
+  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+}
+
+entity Remark {
+  id: Int @primary;
+  tenant_id: Int;
+  grade: Grade(tenant_id: tenant_id);
+}
+
+record NewSheet {
+  id: Int;
+  sheet_date: Date;
+  marks: Int;
+  enrollment: Enrollment;
+}
+
+mutation add_enrollment(tenant: Int, id: Int, student: Int) {
+  insert Enrollment e { e.tenant_id = tenant, e.id = id, e.student_id = student }
+}
+
+mutation save_sheet(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment, marks: Int) {
+  insert Sheet s { s.id = id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = day, s.enrollment = enrollment, s.marks = marks }
+  on conflict (s.tenant_id, s.enrollment.id, s.sheet_date) update { s.marks = marks }
+}
+
+// The rows of a list (055) meet the key of the part, each by itself.
+mutation save_sheets(tenant: Int, student: Int, sheets: List<NewSheet>) {
+  insert Sheet s from row in sheets {
+    s.id = row.id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = row.sheet_date, s.marks = row.marks, s.enrollment = row.enrollment
+  }
+  on conflict (s.tenant_id, s.enrollment.id, s.sheet_date) update { s.marks = row.marks }
+}
+
+mutation save_wide(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment) {
+  insert Wide w { w.id = id, w.tenant_id = tenant, w.student_id = student, w.sheet_date = day, w.enrollment = enrollment }
+  on conflict (w.tenant_id, w.enrollment, w.sheet_date) ignore
+}
+
+mutation add_grade(tenant: Int, student: Int, enrollment: Enrollment, score: Int) {
+  insert Grade g { g.tenant_id = tenant, g.student_id = student, g.enrollment = enrollment, g.score = score }
+}
+
+mutation add_remark(id: Int, tenant: Int, grade: Grade) {
+  insert Remark r { r.id = id, r.tenant_id = tenant, r.grade = grade }
+}
+
+query sheets() {
+  from s in Sheet
+  order by s.id
+  select s { id, marks }
+}
+
+query remarks() {
+  from r in Remark
+  order by r.id
+  select r { id, grade: { score } }
+}

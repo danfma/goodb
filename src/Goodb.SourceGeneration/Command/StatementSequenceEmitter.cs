@@ -28,6 +28,7 @@ internal static class StatementSequenceEmitter
     internal static string Emit(
         PlannedMutation mutation,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out RecordDeclaration? projection
     )
     {
@@ -41,7 +42,7 @@ internal static class StatementSequenceEmitter
 
         var cancellationToken = UnitSignature.CancellationToken(terminal);
 
-        var w = MutationMethods.Open(mutation);
+        var w = MutationMethods.Open(mutation, database);
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
 

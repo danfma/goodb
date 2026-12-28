@@ -28,11 +28,13 @@ internal static class KeptColumns
         var property = model.Properties.First(x => x.Name == name);
         var convention = migration.Database.Convention;
 
+        var column = EntityColumns.ValueColumn(property, convention);
+
         return new KeptColumn(
             entity.Module.Name,
             entity.Name,
             name,
-            EntityColumns.ValueColumn(property, convention),
+            column,
             property.DslType,
             // A default of the session is not kept: nothing sets the value for a column that no program names.
             property.Default?.Session
@@ -44,6 +46,7 @@ internal static class KeptColumns
             UniquesOverAlone(
                 entity,
                 name,
+                [column],
                 migration.Database.References.TargetsOf(entity, model),
                 convention
             ),
@@ -101,7 +104,13 @@ internal static class KeptColumns
             Default: null,
             IsConcurrency: false,
             new KeptTarget(target.QualifiedName, target.Name),
-            UniquesOverAlone(entity, reference.Name, targets, convention),
+            UniquesOverAlone(
+                entity,
+                reference.Name,
+                [.. parts.Select(x => x.Column)],
+                targets,
+                convention
+            ),
             migration.Label
         )
         {
@@ -187,18 +196,33 @@ internal static class KeptColumns
         IEnumerable<KeptColumn> references
     ) => ReferenceTargets.OfKept(entities, references.ToDictionary(x => x.Member, x => x.Held));
 
-    // The names of each 'unique' over the member alone, which stay with its column.
+    // The names of each 'unique' over the member alone, which stay with its column. One over some of the columns of the
+    // reference, or over a column that it shares, does not: a kept member has nothing but its own columns (040).
     private static EquatableArray<string> UniquesOverAlone(
         ReplayedEntity entity,
         string member,
+        IReadOnlyList<string> own,
         ReferenceTargets targets,
         NamingConvention convention
-    ) =>
-        new([
-            .. entity
-                .Model.Constrained()
-                .Where(x => MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, member))
-                .Select(x => entity.Model.NameOf(x.Constraint, x.Owner, targets, convention))
+    )
+    {
+        var model = entity.Model;
+
+        bool IsOverItsColumns(ConstraintModel constraint, PropertyModel? owner) =>
+            owner is not null
+            || model
+                .ConstraintColumns(constraint.Targets, targets, convention)
+                .SequenceEqual(own, System.StringComparer.Ordinal);
+
+        return new([
+            .. model
+                .Constrained()
+                .Where(x =>
+                    MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, member)
+                    && IsOverItsColumns(x.Constraint, x.Owner)
+                )
+                .Select(x => model.NameOf(x.Constraint, x.Owner, targets, convention))
                 .Distinct(System.StringComparer.Ordinal),
         ]);
+    }
 }

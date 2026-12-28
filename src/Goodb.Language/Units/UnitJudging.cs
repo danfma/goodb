@@ -115,7 +115,11 @@ internal static class UnitJudging
                 continue;
             }
 
-            diagnostics.AddRange(found.Where(x => !subject.Unfinished.Explains(x)));
+            diagnostics.AddRange(
+                found.Where(x =>
+                    !subject.Unfinished.Explains(x) && !IsOfNoUse(x, entities.Database)
+                )
+            );
 
             if (planned is not null && subject.IsWhole && subject.Unfinished.IsNothing)
             {
@@ -125,4 +129,8 @@ internal static class UnitJudging
 
         return new UnitVerdicts<TPlan>(passed, diagnostics, reachesLackingEntity);
     }
+
+    // A warning about SQLite, which a project that runs on PostgreSQL alone has no use for (077).
+    private static bool IsOfNoUse(DiagnosticInfo problem, TargetDatabase database) =>
+        database.IsPostgreSqlAlone() && problem.Descriptor == DiagnosticDescriptors.AsciiOnlyCase;
 }

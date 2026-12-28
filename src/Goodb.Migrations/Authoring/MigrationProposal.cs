@@ -77,8 +77,8 @@ internal sealed record MigrationProposal(
         NamingConvention convention
     )
     {
-        var project = DeclaredSchema.Read(request.Sources, convention);
-        var replayed = ReplayedDirectory.Read(files, convention);
+        var project = DeclaredSchema.Read(request.Sources, convention, request.Target);
+        var replayed = ReplayedDirectory.Read(files, convention, request.Target);
         var number = replayed.Set.Files.Count + 1;
         var name = request.Name ?? $"migration_{MigrationFileName.Numbered(number)}";
 
@@ -108,7 +108,14 @@ internal sealed record MigrationProposal(
             return new MigrationProposal(problems, null) { Unwritten = unwritten };
         }
 
-        var next = new NextMigration(files, MigrationName.From(name)!.Value, number, convention);
+        var next = new NextMigration(
+            files,
+            MigrationName.From(name)!.Value,
+            number,
+            convention,
+            request.Target
+        );
+
         var proposed = next.With(text);
         var fileName = proposed.FileName;
 
@@ -149,9 +156,10 @@ internal sealed record MigrationProposal(
             : ClosedPlan.Of(
                 [.. replayed.Migrations.Select(x => x.File)],
                 replayed.Replay.Final,
-                SchemaShape.Of(project.Modules, convention),
+                SchemaShape.Of(project.Modules, convention, request.Target),
                 convention,
-                project.Extensions
+                project.Extensions,
+                request.Target
             );
 
     // Null when there is nothing to write.

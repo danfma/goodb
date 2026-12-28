@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Emit;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -16,4 +17,13 @@ internal static class DialectRenderers
         PostgreSqlRenderer.Instance,
         SqliteRenderer.Instance,
     };
+
+    private static readonly IReadOnlyList<ISqlDialectRenderer> PostgreSqlAlone =
+    [
+        PostgreSqlRenderer.Instance,
+    ];
+
+    /// <summary>The renderers of the databases that a project says its schema runs on (077).</summary>
+    public static IReadOnlyList<ISqlDialectRenderer> Of(TargetDatabase database) =>
+        database.IsPostgreSqlAlone() ? PostgreSqlAlone : All;
 }

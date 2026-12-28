@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -17,6 +18,35 @@ public sealed class DataStatementReplayTests
           version: Int @concurrency;
         }
         """;
+
+    // 077: a data statement is judged for the databases that the project runs on, as what it is over is.
+    [Test]
+    [Arguments(
+        "insert Item i { i.id = 1 i.code = \"a\" i.price = 9 } "
+            + "on conflict (i.code) where i.price * 2 > 10 ignore;"
+    )]
+    [Arguments(
+        "insert Item i { i.id = 1 i.code = \"a\" i.price = 9 } "
+            + "on conflict (i.id, i.code) where i.price > 10 ignore;"
+    )]
+    [Arguments("update Item i where i.code.ToLower() == \"a\" set { i.price = 1 }")]
+    public async Task A_statement_is_judged_for_PostgreSQL_alone(string statement)
+    {
+        const string item = """
+            create module shop;
+            create @unique(code, where: price * 2 > 10) @unique(id, code, where: price > 10) entity Item {
+              id: Int @primary;
+              code: String;
+              price: Decimal;
+            }
+            """;
+
+        var said = Replayed.Said(
+            Replayed.Run(TargetDatabase.PostgreSql, item, "module shop;\n" + statement)
+        );
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
 
     // 049: the entity of a statement may be of another module, written with it.
     [Test]
@@ -192,5 +222,35 @@ public sealed class DataStatementReplayTests
         );
 
         await Assert.That(said).StartsWith("ORM239 0001(6,");
+    }
+
+    // A migration has no session, so no value of one is written by its statements.
+    [Test]
+    [Arguments("insert Note n { n.id = 1 n.owner = session::user }", 36)]
+    [Arguments("insert Note n { n.id = 1 n.owner = \"u-\" + session::user }", 43)]
+    [Arguments("update Note n where n.owner == session::user set { n.id = 2 }", 32)]
+    [Arguments("update Note n where n.id == 1 set { n.owner = session::user }", 47)]
+    [Arguments("delete Note n where n.id == 1 && (n.owner == session::user);", 46)]
+    [Arguments(
+        "insert Note n { n.id = 1 n.owner = \"a\" } on conflict (n.id) update { n.owner = session::user }",
+        80
+    )]
+    public async Task A_session_value_that_is_written_is_ORM239_at_its_place(
+        string statement,
+        int column
+    )
+    {
+        var said = Replayed.Said(
+            """
+            create module app;
+            create session user: String;
+            create entity Note { id: Int @primary; owner: String; }
+            """,
+            "module app;\n" + statement
+        );
+
+        await Assert.That(said).StartsWith($"ORM239 0002(2,{column}): ");
+        await Assert.That(said).Contains("'session::user'");
+        await Assert.That(said).Contains("a migration has no session");
     }
 }

@@ -117,6 +117,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool IsDefinition => false;
 
+    /// <summary>Whether a definition is written for PostgreSQL alone, so that SQLite says nothing of it (077).</summary>
+    public virtual bool IsForPostgreSqlAlone => false;
+
     /// <summary>
     /// What says that the row a name stands for is there, or <see langword="null"/> when it names no row that may be
     /// missing.

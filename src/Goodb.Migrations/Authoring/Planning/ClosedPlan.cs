@@ -21,15 +21,17 @@ internal static class ClosedPlan
     /// <param name="project">The schema of the project.</param>
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="extensions">The extensions that the project declares.</param>
+    /// <param name="target">The databases that the project says its schema runs on (077).</param>
     public static MigrationPlan Of(
         IReadOnlyList<MigrationFile> history,
         SchemaState given,
         SchemaShape project,
         NamingConvention convention,
-        IReadOnlyList<DatabaseExtension> extensions
+        IReadOnlyList<DatabaseExtension> extensions,
+        TargetDatabase target = TargetDatabase.Every
     )
     {
-        var plan = MigrationPlanner.Plan(given, project, convention, extensions);
+        var plan = MigrationPlanner.Plan(given, project, convention, extensions, target);
 
         if (plan.MovedFunctions.Count == 0)
         {
@@ -40,9 +42,13 @@ internal static class ClosedPlan
             plan.Text.Length == 0
                 ? given
                 : MigrationReplay
-                    .Run([.. history, MigrationParser.Parse(Planned, plan.Text)], convention)
+                    .Run(
+                        [.. history, MigrationParser.Parse(Planned, plan.Text)],
+                        convention,
+                        target
+                    )
                     .Final;
 
-        return MovedFunctionClosing.Of(plan, after, convention);
+        return MovedFunctionClosing.Of(plan, after, convention, target);
     }
 }

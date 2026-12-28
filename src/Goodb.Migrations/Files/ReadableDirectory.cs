@@ -31,6 +31,7 @@ internal sealed class ReadableDirectory
         Files = replayed.Migrations;
         Convention = replayed.Convention;
         Replayed = replayed.Replay;
+        Target = replayed.Target;
 
         IsUndecided = replayed.Diagnostics.Any(x =>
             x.Descriptor == DiagnosticDescriptors.UndecidedChange
@@ -45,6 +46,9 @@ internal sealed class ReadableDirectory
 
     public NamingConvention Convention { get; }
 
+    /// <summary>PostgreSQL alone when only it can hold what the files declare (077).</summary>
+    public TargetDatabase Target { get; }
+
     /// <summary>The replay of the files in their order.</summary>
     public ReplayResult Replayed { get; }
 
@@ -53,7 +57,7 @@ internal sealed class ReadableDirectory
 
     /// <summary>Replays these migrations of the directory in this order.</summary>
     public ReplayResult Replay(IReadOnlyList<ReadMigration> order) =>
-        MigrationReplay.Run([.. order.Select(x => x.File)], Convention);
+        MigrationReplay.Run([.. order.Select(x => x.File)], Convention, Target);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
     public static DirectoryReading Read(string directory) =>

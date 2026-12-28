@@ -15,6 +15,8 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
 
     public static PostgreSqlTranslation Instance { get; } = new();
 
+    public DatabaseName Database => DatabaseName.PostgreSql;
+
     public SqlDialects Dialect => SqlDialects.PostgreSql;
 
     public string DialectName => "postgres";

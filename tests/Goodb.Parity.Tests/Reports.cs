@@ -169,6 +169,10 @@ internal static class Reports
                     ),
                     [$"build_property.{TypeAccessibilities.PropertyName}"] =
                         settings.Accessibility.ToString(),
+                    [$"build_property.{TargetDatabases.PropertyName}"] =
+                        settings.Database == TargetDatabase.Every
+                            ? ""
+                            : settings.Database.ToString(),
                 }
             );
 

@@ -19,7 +19,7 @@ internal static class EntityDeclarations
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
     ) =>
-        ClashesInTheDatabase(schemas, settings.Naming)
+        ClashesInTheDatabase(schemas, settings.Naming, settings.Database)
             .Concat(SharingAType(schemas, settings))
             .Concat(RecordsOfSeveralNamespaces(schemas, settings))
             .Concat(RecordsNamedAsAnEntity(schemas, settings))
@@ -32,13 +32,14 @@ internal static class EntityDeclarations
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ClashesInTheDatabase(
         IReadOnlyList<SchemaModel> schemas,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     ) =>
         Repeated(schemas)
             .Concat(DisagreeingOnSchema(schemas))
-            .Concat(SharingATable(schemas, convention))
-            .Concat(DifferingInCaseAlone(schemas, convention))
-            .Concat(RelationNameRules.Problems(schemas, convention))
+            .Concat(SharingATable(schemas, convention, database))
+            .Concat(DifferingInCaseAlone(schemas, convention, database))
+            .Concat(RelationNameRules.Problems(schemas, convention, database))
             .Concat(ProjectExtensions.Clashes(schemas));
 
     /// <summary>
@@ -96,12 +97,14 @@ internal static class EntityDeclarations
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(
         IEnumerable<SchemaModel> schemas,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
         var tables = Tables(schemas, convention);
 
         var onSqlite = tables
+            .Where(_ => !database.IsPostgreSqlAlone())
             .GroupBy(x => SqliteRenderer.TableName(x.Table), SqliteNameComparer.Instance)
             .Where(x => x.Count() > 1)
             .ToList();
@@ -131,17 +134,14 @@ internal static class EntityDeclarations
     /// </summary>
     public static IEnumerable<DiagnosticInfo> DifferingInCaseAlone(
         IEnumerable<SchemaModel> schemas,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     ) =>
         Tables(schemas, convention)
             .GroupBy(x => GeneratedFileKey(x.Schema, x.Entity))
             .Where(x => x.Count() > 1)
             // One table for two of them is ORM013.
-            .Where(x =>
-                x.Select(d => SqliteRenderer.TableName(d.Table))
-                    .Distinct(SqliteNameComparer.Instance)
-                    .Count() == x.Count()
-            )
+            .Where(x => AreApart(x.Select(d => d.Table), database))
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.EntitiesDifferingInCase,
                 NameOf(x.Last()),
@@ -150,6 +150,18 @@ internal static class EntityDeclarations
                     x.First().Schema.ModuleName,
                 ])
             ));
+
+    // Whether each has a table of its own on the databases of the project.
+    private static bool AreApart(IEnumerable<TableRef> tables, TargetDatabase database)
+    {
+        var all = tables.ToList();
+
+        var distinct = database.IsPostgreSqlAlone()
+            ? all.Select(TableKeys.OnPostgreSql).Distinct().Count()
+            : all.Select(SqliteRenderer.TableName).Distinct(SqliteNameComparer.Instance).Count();
+
+        return distinct == all.Count;
+    }
 
     /// <summary>
     /// ORM131 for entities of two modules that become one C# type, as those of <c>app_x</c> and <c>appX</c> in one

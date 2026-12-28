@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 
@@ -7,9 +8,12 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>What a table is told apart by on each database: two tables with one of these are one table there.</summary>
 internal static class TableKeys
 {
-    public static IEnumerable<string> Of(TableRef table)
+    public static IEnumerable<string> Of(TableRef table, TargetDatabase database)
     {
-        yield return "sqlite\0" + SqliteNameComparer.Fold(SqliteRenderer.TableName(table));
+        if (!database.IsPostgreSqlAlone())
+        {
+            yield return "sqlite\0" + SqliteNameComparer.Fold(SqliteRenderer.TableName(table));
+        }
 
         var (schema, name) = OnPostgreSql(table);
 

@@ -366,7 +366,7 @@ public sealed class SqlCheckTests
     private static string Clashes(SchemaModel schema) =>
         string.Concat(
             RelationNameRules
-                .Problems([schema], NamingConvention.SnakeCase)
+                .Problems([schema], NamingConvention.SnakeCase, TargetDatabase.Every)
                 .Select(x => x.Descriptor.Id)
         );
 

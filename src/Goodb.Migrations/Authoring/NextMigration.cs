@@ -12,11 +12,13 @@ namespace Goodb.Migrations.Authoring;
 /// <param name="Name">The name of the next one.</param>
 /// <param name="Number">Its number.</param>
 /// <param name="Convention">The naming convention of the project.</param>
+/// <param name="Target">The databases that the project says its schema runs on (077).</param>
 internal sealed record NextMigration(
     IReadOnlyList<MigrationDirectoryFile> Files,
     MigrationName Name,
     int Number,
-    NamingConvention Convention
+    NamingConvention Convention,
+    TargetDatabase Target = TargetDatabase.Every
 )
 {
     /// <summary>The file of that text, and the lock that then lists it.</summary>
@@ -44,6 +46,7 @@ internal sealed record NextMigration(
                 new MigrationDirectoryFile(proposed.FileName.FileName, proposed.Text),
                 new MigrationDirectoryFile(MigrationLock.FileName, proposed.LockText),
             ],
-            Convention
+            Convention,
+            Target
         );
 }

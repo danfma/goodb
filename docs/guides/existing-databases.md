@@ -74,7 +74,9 @@ entity Note {
 - Each file of the module that declares entities has to write the same `@schema("…")` after the name of the module (`ORM100`). A file of
   queries and mutations alone may leave it out.
 - Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
-  in the schema are one table on SQLite.
+  in the schema are one table on SQLite. A project that
+  [runs on PostgreSQL alone](goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) says `<GoodbDatabase>` and keeps
+  both.
 
 ## What Has To Fit
 

@@ -5,6 +5,7 @@ using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Functions;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Status;
@@ -21,6 +22,9 @@ internal sealed class MigrationStatusReader(
 )
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
+
+    /// <summary>The databases that the project says its schema runs on (077).</summary>
+    public TargetDatabase Target { get; init; }
 
     /// <param name="dataSource">The database, or null to look at the files alone.</param>
     /// <param name="project">The schema files of the project, or null when there are none to compare.</param>
@@ -62,7 +66,7 @@ internal sealed class MigrationStatusReader(
         CancellationToken cancellationToken = default
     )
     {
-        var declared = FunctionsOfProject.Of(project);
+        var declared = FunctionsOfProject.Of(project, Target);
 
         if (declared is null or [])
         {
@@ -91,7 +95,7 @@ internal sealed class MigrationStatusReader(
 
         var proposal = MigrationProposal.Of(
             directory.Given,
-            new MigrationRequest(project, FreeName())
+            new MigrationRequest(project, FreeName()) { Target = Target }
         );
 
         var isLookedAt = !proposal.Diagnostics.Any(x => x.IsError);

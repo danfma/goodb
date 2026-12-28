@@ -375,7 +375,8 @@ SELECT * FROM "app.user";
 
 SQLite ignores the case of ASCII letters in a name, quoted or not, so two entities whose names differ in that alone are one
 table there: a build error (`ORM013`). So are two entities of different modules with the same `@table("…")` name, which
-PostgreSQL would keep apart.
+PostgreSQL would keep apart. A [schema that runs on PostgreSQL alone](#a-schema-that-runs-on-postgresql-alone) keeps them
+apart too.
 
 #### Databases Created By Earlier Versions
 
@@ -393,6 +394,38 @@ it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and witho
 
 Adding `@table("…")` with the name an entity already had changes nothing on PostgreSQL. The migration that `create` writes
 for it renames the table on SQLite, from `{module}.{entity}` to that name.
+
+## A Schema That Runs On PostgreSQL Alone
+
+Some rules exist because a schema has to run on SQLite too. A project that never opens SQLite can say so:
+
+```xml
+<PropertyGroup>
+  <GoodbDatabase>PostgreSql</GoodbDatabase>   <!-- the one value, ignoring case -->
+</PropertyGroup>
+```
+
+Another value is `ORM564`. It is read by the build, `goodb-language-server` and `goodb`. It is never taken from the
+packages the project refers to: without the property the schema runs on both.
+
+With it:
+
+- Two entities that are one table on SQLite alone are two tables, so `ORM013` is not told of them: two modules with the
+  same `@table("…")` name, or names that differ only in the schema. Two modules may then give an index one name too.
+- A [`check`](#check-constraints), a policy and the `where:` of an index may compute `+ - * / %` and a sign over
+  `Decimal`, and join texts with `+`, which the database gets as `||`. Arithmetic on a `Float` and `%` of a `Double`
+  stay refused (`ORM132`): C# and PostgreSQL do not compute them alike.
+- `ORM066` of `ToLower()` and `ToUpper()` is not told.
+- The generated code has no SQL of SQLite. A SQLite session refuses each unit and `GetAsync` of such a schema, and
+  `GoodbSqlite.EnsureCreatedAsync` refuses the whole schema before any statement, each naming `GoodbDatabase`.
+- `goodb migration apply`, `status`, `baseline`, `mark` and `script` refuse SQLite, when the project says so or when the
+  migrations declare what only PostgreSQL holds. `create` asks for nothing of SQLite.
+- A project this one refers to keeps its own setting. An application of both kinds opens a SQLite session and runs the
+  units of the libraries that hold there; those of this project throw, and `EnsureCreatedAsync` refuses as above. An
+  application whose migrations hold the tables of a library of PostgreSQL alone says the property too.
+
+The migrations written before the property replay to the same text and `migrations.lock`. Taking the property away brings
+the errors back, in the schema and in the migrations.
 
 ## Column Order
 
@@ -722,7 +755,8 @@ A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * 
 comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
 differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
 number with a fraction, `+` of two texts, a condition that is not one, and calls, `like`, `??` and `? :`. A text that does
-not parse is a syntax error (`ORM001`, `ORM020`).
+not parse is a syntax error (`ORM001`, `ORM020`). A
+[schema that runs on PostgreSQL alone](#a-schema-that-runs-on-postgresql-alone) computes more.
 
 A check computes in the types C# gives, so `b * b` over two `Byte` or `Short` columns is an `Int` and `n + 0.5` over a `Long`
 is a `Double`. Where PostgreSQL would compute in a narrower type, or exactly, the definition states the type
@@ -1340,6 +1374,34 @@ includes the tenant stops a row from pointing at a row of another tenant.
 
 Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
 reference is in [references that share members](queries-and-mutations.md#references-that-share-members).
+
+#### A Key Names Every Column It Has
+
+A key that names a reference has all its columns, the shared ones too. With
+`enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id)`, `@unique(tenant_id, enrollment, sheet_date)` is
+`UNIQUE (tenant_id, enrollment_id, student_id, sheet_date)`. A table made by hand with a unique constraint over
+`(tenant_id, enrollment_id, sheet_date)` does not have that constraint, so write the part alone:
+
+```goql
+@unique(tenant_id, enrollment.id, sheet_date)
+entity Sheet {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  sheet_date: Date;
+  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+}
+```
+
+- `enrollment.id` is the column that the reference holds for the part `id`, and no other. It is written the same in
+  `@unique`, `@primary`, the target of `on conflict` (`on conflict (s.tenant_id, s.enrollment.id, s.sheet_date)`) and
+  `.goml`. One step only: `a.b.c` and a part that the reference does not have are refused. A part that is a composite
+  reference itself has the columns of its own: one that it shares is named by the member that holds it
+  (`@unique(grade.tenant_id, grade.enrollment)`).
+- An index takes a whole reference alone, and so does `@unique` with `where:`, which is one: `ORM508`.
+- `ORM345` is a warning for a key that brings a shared column it does not name. Name the member too
+  (`@unique(tenant_id, enrollment, student_id, sheet_date)`), or the part alone. A project that treats every warning as
+  an error keeps building with `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
 
 ## Session Values And Policies
 

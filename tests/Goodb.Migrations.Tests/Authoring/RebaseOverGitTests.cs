@@ -369,6 +369,9 @@ public class RebaseOverGitTests
                 RedirectStandardError = true,
             };
 
+            // GIT_EDITOR in the caller's environment overrides -c core.editor=true.
+            start.Environment.Remove("GIT_EDITOR");
+
             using var process = Process.Start(start)!;
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEnd();

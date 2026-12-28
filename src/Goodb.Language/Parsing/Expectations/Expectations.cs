@@ -96,6 +96,9 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     /// <summary>Whether only a named argument may follow what is written.</summary>
     public bool IsNamed { get; init; }
 
+    /// <summary>Whether it is a member of a <c>@primary(…)</c> or a <c>@unique(…)</c>, which may be a part of one.</summary>
+    public bool IsOfKey { get; init; }
+
     /// <summary>Whether it is what <c>@default</c> takes, which may be a call.</summary>
     public bool IsDefaultValue { get; init; }
 

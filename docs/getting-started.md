@@ -74,6 +74,10 @@ goodb migration status --connection "Data Source=app.db"
 `create` writes `migrations/0001_init.goml` and `migrations/migrations.lock`; keep both in version control. The
 [migrations guide](guides/migrations.md) has the rest.
 
+A project that only ever runs on PostgreSQL may say `<GoodbDatabase>PostgreSql</GoodbDatabase>`, which lifts the
+[rules that exist for SQLite](guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone). The commands above that
+use `app.db` then refuse.
+
 NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders
 of your packages folder (`dotnet nuget locals global-packages --list` names it).
 

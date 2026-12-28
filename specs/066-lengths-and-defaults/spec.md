@@ -36,7 +36,8 @@ Goodb has no function of its own that makes a value in C#. A value made in C# is
   `true` or `false` (`ORM525` for anything else). Its result is the type of the member, and a result that may be NULL
   goes on an optional member alone. What does not fit is `ORM156`.
 - It may be on the only member of a primary key, unlike a literal. A part of a key of several members takes none.
-- An `insert` that leaves the member out calls the function in the statement; the column has it as its default too.
+- An `insert` that leaves the member out, of a mutation or of a migration (031), calls the function in the statement;
+  the column has it as its default too.
   No `overwrite` is needed to assign the member.
 - A shared part of a key (040) that the function fills is compared in the statement, which calls the function again: a
   function that gives another value at each call fails that comparison, and the member is then assigned.

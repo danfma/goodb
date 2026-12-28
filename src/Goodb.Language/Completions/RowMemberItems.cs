@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
@@ -31,7 +32,8 @@ internal static class RowMemberItems
             RowMemberUse.ConflictKey => MemberItems
                 .Properties(entity, subject)
                 .Concat(MemberItems.References(entity, subject))
-                .Where(x => MayConflict(entity.Model, x.Label, expected)),
+                .Concat(PartItems.OfKeys(entity.Model))
+                .Where(x => MayConflict(entity.Model, x.Label, expected, subject.Catalog.Database)),
             RowMemberUse.Overwrite => MemberItems
                 .Properties(entity, subject)
                 .Where(x => entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers),
@@ -170,7 +172,8 @@ internal static class RowMemberItems
     private static bool MayConflict(
         EntityModel entity,
         string member,
-        ExpectedRowMember expected
+        ExpectedRowMember expected,
+        TargetDatabase database
     ) =>
         UniqueKeys
             .Of(entity)
@@ -178,8 +181,12 @@ internal static class RowMemberItems
                 entity
                     .Indexes.Where(x => x.IsUnique)
                     .Select(x => (IReadOnlyList<string>)[.. x.Members.Select(y => y.Name)])
-                    // No target names the number of the row with others (ORM093).
-                    .Where(x => RowIdKey.Of(entity) is not { } rowId || !x.Contains(rowId.Name))
+                    // No target of SQLite names the number of the row with others (ORM093).
+                    .Where(x =>
+                        database.IsPostgreSqlAlone()
+                        || RowIdKey.Of(entity) is not { } rowId
+                        || !x.Contains(rowId.Name)
+                    )
             )
             .Any(x => x.Contains(member) && expected.Written.All(x.Contains))
         && FilledMemberValidator.ChosenByTheDatabase(entity, [member], expected.Overwritten)

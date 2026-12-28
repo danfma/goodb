@@ -86,7 +86,8 @@ What is kept remembers what its parts are called now, through the parts of a par
   of `@column` alone is no rename here, since the columns of the reference are not named after it.
 - A `declare` takes a restore to any key, and its `run` makes the columns those of the key, with their values. `create`
   writes one, and says above the `restore` which part a column was kept for, when an earlier migration renamed the part or
-  took it out of the key.
+  took it out of the key. An entity comes back with its constraints, and one that names a part which is gone
+  (`@unique(enrollment.id)`) is removed after the `restore`, in the same `declare`; `create` writes that too.
 
 ## A reference that shares members of its owner
 
@@ -148,6 +149,40 @@ another tenant.
   the column is a member of the owner, not one that was kept. While a migration leaves the target without the `@unique`,
   the reference keeps its columns and has no foreign key.
 
+## A key that says every column it has
+
+A reference that shares parts puts all its columns in a key that names it, the shared ones too:
+
+```goql
+@unique(tenant_id, enrollment, sheet_date)          // UNIQUE (tenant_id, enrollment_id, student_id, sheet_date)
+entity Sheet {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  sheet_date: Date;
+  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+}
+```
+
+The rule is as strong, as the foreign key ties `student_id` to the enrollment, but on a database that exists
+`on conflict` looks for a constraint that is not there, and in `@primary` the extra column passes to whoever refers to
+the entity. The meaning is unchanged, and `ORM345` warns: it names the column that came along and both ways to be exact,
+which are to name the shared member too, or to name the part alone.
+
+- `enrollment.id` in `@unique`, `@primary` and the target of `on conflict` is the column that the reference holds for the
+  part `id` of its target, and no other; for a shared part it is the member of the owner that holds it. One step only:
+  `a.b.c` is refused, as is a part that the reference does not have (`ORM031`). A part that is a composite reference
+  itself has the columns of its own; one that it shares is named by the member that holds it, as in
+  `@unique(grade.tenant_id, grade.enrollment)`, and `ORM345` does not look into it.
+- An index takes a whole reference alone (`ORM508`), and so does a `@unique` with `where:` (063), which is one. `ORM345`
+  is not said of it, as it has no other way out than to name the member.
+- The name is kept as written wherever a constraint is compared: `add`, `remove` and `create` of migrations, renames of
+  the reference and of the part included, and the grammar.
+- Nothing is dropped from `@unique(enrollment)` by itself: that would forbid one id in two tenants.
+- A key does not name one column by two names, such as `tenant_id` and `enrollment.tenant_id` where the member holds
+  that part, or `enrollment` and `enrollment.id` (`ORM036`).
+- The key of C# (`…Key`) has the columns of the key and no more.
+
 ## Not done, and left open
 
 Referring to a `@unique` that does not include the primary key is not decided.
@@ -161,6 +196,7 @@ Referring to a `@unique` that does not include the primary key is not decided.
 | `ORM341` | `@column` on a reference of several columns |
 | `ORM342` | a composite reference or key where one value is expected, or compared with a key of another entity |
 | `ORM343` | an entity with the name of the key type of another one, in its namespace |
+| `ORM345` | warning: a `@unique` or `@primary` names a reference and has a shared column of it that it does not name |
 | `ORM350` | a shared part that the target does not have |
 | `ORM351` | a member of the owner that cannot hold the part |
 | `ORM352` | shared parts outside the primary key without a `@unique` over them and it |

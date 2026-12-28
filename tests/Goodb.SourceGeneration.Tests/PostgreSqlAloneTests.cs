@@ -1,0 +1,349 @@
+using System.Globalization;
+using System.IO;
+using Goodb.Providers.ConformanceTests;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+// Feature 077: a project that says it runs on PostgreSQL alone.
+public sealed class PostgreSqlAloneTests
+{
+    private const string Property = "build_property.GoodbDatabase";
+
+    [Test]
+    [Arguments("PostgreSql")]
+    [Arguments("postgresql")]
+    [Arguments(" POSTGRESQL ")]
+    [Arguments("")]
+    public async Task The_value_is_read_ignoring_case(string value)
+    {
+        var diagnostics = Diagnostics(value, "module app;\nentity A { id: Int @primary; }");
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("Sqlite")]
+    [Arguments("postgres")]
+    [Arguments("Both")]
+    public async Task Another_value_is_refused_with_the_one_there_is(string value)
+    {
+        var diagnostics = Diagnostics(value, "module app;\nentity A { id: Int @primary; }");
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM564 ");
+        await Assert.That(diagnostics[0]).Contains("PostgreSql");
+    }
+
+    [Test]
+    public async Task Two_modules_with_one_table_name_are_two_tables()
+    {
+        const string billing =
+            "module billing;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
+        const string sales =
+            "module sales;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
+
+        var without = Diagnostics(null, billing, sales);
+        var with = Diagnostics("PostgreSql", billing, sales);
+
+        await Assert.That(without.Select(x => x[..6])).IsEquivalentTo(["ORM013"]);
+        await Assert.That(with).IsEmpty();
+    }
+
+    [Test]
+    public async Task One_table_on_PostgreSQL_is_still_refused()
+    {
+        const string first =
+            "module a @schema(\"s\");\n@table(\"t\") entity A { id: Int @primary; }";
+        const string second =
+            "module b @schema(\"s\");\n@table(\"t\") entity B { id: Int @primary; }";
+
+        var diagnostics = Diagnostics("PostgreSql", first, second);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM013 ");
+        await Assert.That(diagnostics[0]).DoesNotContain("SQLite");
+    }
+
+    // 048: a table of a collection is told apart as that of an entity.
+    [Test]
+    public async Task Two_modules_with_one_table_of_a_collection_are_two_tables()
+    {
+        const string billing =
+            "module billing;\nentity Invoice { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
+        const string sales =
+            "module sales;\nentity Order { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
+
+        await Assert
+            .That(Diagnostics(null, billing, sales).Select(x => x[..6]))
+            .IsEquivalentTo(["ORM013"]);
+
+        await Assert.That(Diagnostics("PostgreSql", billing, sales)).IsEmpty();
+    }
+
+    // 063: the names of the indexes of SQLite are one set for the whole database.
+    [Test]
+    public async Task Two_modules_with_one_name_of_an_index_are_two_indexes()
+    {
+        const string billing =
+            "module billing;\n@index(n, name: \"by_n\") entity Invoice { id: Int @primary; n: Int; }";
+        const string sales =
+            "module sales;\n@index(n, name: \"by_n\") entity Order { id: Int @primary; n: Int; }";
+
+        await Assert
+            .That(Diagnostics(null, billing, sales).Select(x => x[..6]))
+            .IsEquivalentTo(["ORM032"]);
+
+        await Assert.That(Diagnostics("PostgreSql", billing, sales)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Tables_that_differ_in_case_are_two_and_still_share_the_names_of_their_schema()
+    {
+        const string upper =
+            "module a @schema(\"s\");\n@table(\"Item\") {0} entity A {{ id: Int @primary; n: Int; }}";
+        const string lower =
+            "module b @schema(\"s\");\n@table(\"item\") {0} entity B {{ id: Int @primary; n: Int; }}";
+
+        List<string> Of(string? value, string annotation) =>
+            Diagnostics(
+                value,
+                upper.Replace("{0}", annotation).Replace("{{", "{").Replace("}}", "}"),
+                lower.Replace("{0}", annotation).Replace("{{", "{").Replace("}}", "}")
+            );
+
+        await Assert.That(Of(null, "").Select(x => x[..6])).IsEquivalentTo(["ORM013"]);
+        await Assert.That(Of("PostgreSql", "")).IsEmpty();
+        await Assert.That(Of("PostgreSql", "@unique(n)")).IsEmpty();
+        await Assert.That(Of("PostgreSql", "@check(n > 0, name: \"positive\")")).IsEmpty();
+
+        await Assert
+            .That(Of("PostgreSql", "@unique(n, name: \"one_n\")").Select(x => x[..6]))
+            .IsEquivalentTo(["ORM032"]);
+
+        await Assert
+            .That(Of("PostgreSql", "@index(n, name: \"by_n\")").Select(x => x[..6]))
+            .IsEquivalentTo(["ORM032"]);
+    }
+
+    [Test]
+    [Arguments("@index(id, where: price * 2 > 10)")]
+    [Arguments("@unique(s, where: s + t != \"\")")]
+    public async Task What_PostgreSQL_computes_is_accepted_in_the_condition_of_an_index(
+        string index
+    )
+    {
+        var schema =
+            $"module app;\n{index} entity A {{ id: Int @primary; price: Decimal; s: String; t: String; }}";
+
+        await Assert.That(Diagnostics(null, schema)).Count().IsEqualTo(1);
+        await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
+    }
+
+    // SQLite reads the key as the number of the row, and finds no partial index over it.
+    [Test]
+    public async Task A_conflict_over_a_partial_index_with_the_key_is_accepted()
+    {
+        const string schema = """
+            module app;
+            @unique(id, s, where: price * 2 > 10)
+            entity A { id: Int @primary; s: String; price: Decimal; }
+            mutation put(id: Int, s: String, price: Decimal) {
+              insert A a { a.id = id a.s = s a.price = price }
+              on conflict (a.id, a.s) where a.price * 2 > 10 update { a.price = price }
+            }
+            """;
+
+        await Assert.That(Diagnostics(null, schema)).IsNotEmpty();
+        await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("price * 2 > 0")]
+    [Arguments("price / 3 > 0")]
+    [Arguments("price % 2 == 0")]
+    [Arguments("price + n > -price")]
+    [Arguments("s + t == s")]
+    [Arguments("s + \"x\" + t != \"\"")]
+    public async Task What_PostgreSQL_computes_is_accepted(string check)
+    {
+        await Assert.That(CheckDiagnostics(null, check).Select(x => x[..6])).Contains("ORM132");
+        await Assert.That(CheckDiagnostics("PostgreSql", check)).IsEmpty();
+    }
+
+    // A policy is written with the type that each number of it is computed in, that of a session value too (041).
+    [Test]
+    [Arguments("price * session::most > 0", "PostgreSql")]
+    [Arguments("price > -session::most", "PostgreSql")]
+    [Arguments("n * session::step > 0", null)]
+    [Arguments("n > -session::step", null)]
+    [Arguments("n * session::step > 0", "PostgreSql")]
+    public async Task A_policy_computes_with_a_session_value(string policy, string? database)
+    {
+        var schema = $$"""
+            module app;
+            session most: Decimal;
+            session step: Int;
+            @postgres::policy({{policy}})
+            entity A { id: Int @primary; n: Int; price: Decimal; }
+            query all() { from a in A select a }
+            """;
+
+        await Assert.That(Diagnostics(database, schema)).IsEmpty();
+
+        await Assert
+            .That(Run(database, [new TestAdditionalText("app.goql", schema)]).GeneratedTrees)
+            .IsNotEmpty();
+    }
+
+    [Test]
+    [Arguments("f * 2 > 0", "Float")]
+    [Arguments("d % 2 == 0", "Double")]
+    [Arguments("s - t > 0", "two numbers")]
+    [Arguments("price / 0 > 0", "division by zero")]
+    public async Task What_PostgreSQL_does_not_compute_is_refused(string check, string said)
+    {
+        var diagnostics = CheckDiagnostics("PostgreSql", check);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM132 ");
+        await Assert.That(diagnostics[0]).Contains(said);
+        await Assert.That(diagnostics[0]).DoesNotContain("both databases");
+        await Assert.That(diagnostics[0]).DoesNotContain("two databases");
+        await Assert.That(diagnostics[0]).DoesNotContain("SQLite");
+    }
+
+    [Test]
+    public async Task An_entity_without_a_column_is_refused_without_a_word_of_SQLite()
+    {
+        var diagnostics = Diagnostics("PostgreSql", "module app;\nentity A { }");
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM133 ");
+        await Assert.That(diagnostics[0]).DoesNotContain("SQLite");
+    }
+
+    [Test]
+    public async Task Changing_case_says_nothing_of_SQLite()
+    {
+        const string schema = """
+            module app;
+            entity A { id: Int @primary; s: String; }
+            query lower() { from a in A select { t = a.s.ToLower() } }
+            """;
+
+        await Assert.That(Diagnostics(null, schema).Select(x => x[..6])).IsEquivalentTo(["ORM066"]);
+        await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
+    }
+
+    /// <summary>Whatever a schema of the repository declares, the generated code has no SQL of SQLite.</summary>
+    [Test]
+    public async Task No_project_of_the_repository_has_SQL_of_SQLite_with_the_property()
+    {
+        var found = new List<string>();
+        var guarded = 0;
+
+        foreach (var project in RepositorySchemas.Projects)
+        {
+            var files = RepositorySchemas
+                .FilesOf(project)
+                .Select(x => new TestAdditionalText(
+                    x,
+                    File.ReadAllText(Path.Combine(RepositorySchemas.Root, x))
+                ))
+                .ToArray<AdditionalText>();
+
+            var result = Run("PostgreSql", files);
+
+            foreach (var source in result.GeneratedTrees)
+            {
+                var text = source.ToString();
+
+                if (
+                    text.Contains("DialectId.Sqlite =>", StringComparison.Ordinal)
+                    || text.Contains("\"@p\"", StringComparison.Ordinal)
+                )
+                {
+                    found.Add($"{project}: {source.FilePath}");
+                }
+
+                guarded += text.Contains("GoodbDatabase", StringComparison.Ordinal) ? 1 : 0;
+            }
+        }
+
+        await Assert.That(string.Join('\n', found)).IsEqualTo("");
+        await Assert.That(guarded).IsGreaterThan(100);
+    }
+
+    // An external entity has no SQL to be refused at, and its project would else be created on SQLite.
+    [Test]
+    public async Task The_schema_of_an_external_entity_is_refused_too()
+    {
+        var binding = Run(
+            "PostgreSql",
+            [
+                new TestAdditionalText(
+                    "schema/s.goql",
+                    "module app;\nexternal entity A { id: Int @primary; }"
+                ),
+            ]
+        )
+            .GeneratedTrees.Select(x => x.ToString())
+            .Single(x => x.Contains("CreateSchemaSql", StringComparison.Ordinal));
+
+        await Assert.That(binding).Contains("GoodbDatabase");
+    }
+
+    [Test]
+    public async Task What_is_generated_for_PostgreSQL_alone_compiles()
+    {
+        const string schema = """
+            module app;
+            external entity A { id: Int @primary; }
+            entity B { id: Int @primary; s: String; a: A; }
+            query all_b(s: String) { from b in B where b.s == s select b }
+            mutation add_b(id: Int, s: String, a: Int) { insert B b { b.id = id b.s = s b.a = a } }
+            """;
+
+        await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");
+
+        var errors = GeneratedCodeCompilation.Errors(
+            [new TestAdditionalText("schema/s.goql", schema)],
+            "",
+            new Dictionary<string, string> { [Property] = "PostgreSql" }
+        );
+
+        await Assert.That(string.Join('\n', errors)).IsEqualTo("");
+    }
+
+    private static List<string> CheckDiagnostics(string? value, string check) =>
+        Diagnostics(
+            value,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"module app;\n@check({check}) entity A {{ id: Int @primary; n: Int; d: Double; f: Float; price: Decimal; s: String; t: String; }}"
+            )
+        );
+
+    private static List<string> Diagnostics(string? value, params string[] schemas) =>
+        [
+            .. Run(
+                value,
+                [.. schemas.Select((x, i) => new TestAdditionalText($"schema/s{i}.goql", x))]
+            )
+                .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}"),
+        ];
+
+    private static GeneratorDriverRunResult Run(string? value, AdditionalText[] files) =>
+        GeneratorTestHarness
+            .CreateUntrackedDriver(
+                value is null ? [] : new Dictionary<string, string> { [Property] = value },
+                files
+            )
+            .RunGenerators(CSharpCompilation.Create("PostgreSqlAlone"))
+            .GetRunResult();
+}

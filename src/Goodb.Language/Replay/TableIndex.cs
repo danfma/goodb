@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>Which entities are in a table, on either database.</summary>
-internal sealed class TableIndex
+internal sealed class TableIndex(TargetDatabase database)
 {
     private readonly Dictionary<string, HashSet<ReplayedEntity>> _holders = new(
         System.StringComparer.Ordinal
@@ -19,7 +20,7 @@ internal sealed class TableIndex
     {
         Remove(entity);
 
-        var keys = TableKeys.Of(table).ToList();
+        var keys = TableKeys.Of(table, database).ToList();
         _keys.Add(entity, keys);
 
         foreach (var key in keys)
@@ -51,7 +52,7 @@ internal sealed class TableIndex
 
     /// <summary>Those in <paramref name="table"/> on either database, other than that one.</summary>
     public IEnumerable<ReplayedEntity> Holding(TableRef table, ReplayedEntity? other = null) =>
-        HoldersOf(TableKeys.Of(table), other);
+        HoldersOf(TableKeys.Of(table, database), other);
 
     /// <summary>Those that share the table of an entity that is in the index.</summary>
     public IEnumerable<ReplayedEntity> Sharing(ReplayedEntity entity) =>

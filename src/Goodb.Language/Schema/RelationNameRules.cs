@@ -11,10 +11,11 @@ internal static class RelationNameRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<SchemaModel> schemas,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database
     )
     {
-        var names = new RelationNames();
+        var names = new RelationNames(database);
 
         // Each file holds what its references reach, so it builds its tables alone.
         var tables = EntityDeclarations

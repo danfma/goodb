@@ -28,7 +28,8 @@ internal static class QueryEmitter
         JudgedQueries judged,
         NamingConvention convention,
         IReadOnlyList<PolicedEntity> policed,
-        TypeAccessibility accessibility
+        TypeAccessibility accessibility,
+        TargetDatabase database
     )
     {
         var queries = judged.Queries;
@@ -43,7 +44,7 @@ internal static class QueryEmitter
 
         foreach (var (query, root, plan) in queries)
         {
-            var method = EmitMethod(query, plan, root, policed, out var records, out var helpers);
+            var method = EmitMethod(query, plan, root, policed, database, out var records, out var helpers);
 
             units.Add(new EmittedUnit(query.Group, method, helpers));
 
@@ -57,6 +58,7 @@ internal static class QueryEmitter
                 plan,
                 root: null,
                 policed,
+                database,
                 out var records,
                 out var helpers
             );
@@ -86,6 +88,7 @@ internal static class QueryEmitter
         PlannedQuery plan,
         CatalogEntity? root,
         IReadOnlyList<PolicedEntity> policed,
+        TargetDatabase database,
         out IEnumerable<RecordDeclaration> records,
         out string? helpers
     )
@@ -118,7 +121,7 @@ internal static class QueryEmitter
         );
 
         // Inside the extension block the receiver is implicit — no `this` parameter.
-        var writer = new SourceWriter().Open(UnitSignature.Of(query, plan, root));
+        var writer = new SourceWriter { Database = database }.Open(UnitSignature.Of(query, plan, root));
 
         UnitWriter.WriteGroupSession(
             writer,

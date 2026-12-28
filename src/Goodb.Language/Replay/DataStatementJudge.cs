@@ -30,7 +30,7 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
     }
 
     /// <summary>The one translation of the statement, that of a mutation; null after reporting why there is none.</summary>
-    public PlannedCommand? Judge(
+    public PlannedMutation? Judge(
         ReplayedMigration migration,
         DataStatement statement,
         SchemaState state
@@ -54,17 +54,6 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             return null;
         }
 
-        if (judged.Mutations.Count == 0 && DefaultLeftToAFunction(command, root) is { } member)
-        {
-            Report(
-                migration,
-                command.RootLocation!,
-                $"'{member}' has a default that a function gives, which a data statement does not call; assign '{member}'"
-            );
-
-            return null;
-        }
-
         // A statement left out in silence would be a migration applied in part.
         if (judged.Mutations is not [var mutation])
         {
@@ -73,10 +62,22 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
             );
         }
 
+        if (DefaultLeftToTheSession(mutation.Terminal) is { } member)
+        {
+            Report(
+                migration,
+                command.RootLocation!,
+                $"'{member.Name}' has 'session::{member.Default!.Session}' as its default, "
+                    + $"and a migration has no session; assign '{member.Name}'"
+            );
+
+            return null;
+        }
+
         return
             !WritesCollectionTables(migration, statement, mutation.Terminal)
             && IsWritable(migration, statement, mutation.Terminal)
-            ? mutation.Terminal
+            ? mutation
             : null;
     }
 
@@ -84,7 +85,15 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
         _entities ??= new ProjectEntities(
             state.Modules,
             new ProjectSettings(null, null, database.Convention, new EquatableArray<FileLink>([]))
-        );
+            {
+                Database = database.Target,
+            },
+            // A statement calls no function that is written in it; its defaults find theirs at this line.
+            state.Function
+        )
+        {
+            HasNoSession = true,
+        };
 
     private ReplayedEntity? RootOf(string name, string module, ProjectEntities entities) =>
         entities.Meant(name, module) is { } declared
@@ -208,14 +217,8 @@ internal sealed class DataStatementJudge(ReplayedDatabase database, ReplayedSche
         return others is [var only] ? $"'{only.Key}': {only.Value}" : null;
     }
 
-    // A migration calls no function of the database in a statement (031), so nothing fills such a member.
-    private static string? DefaultLeftToAFunction(CommandModel command, ReplayedEntity? root) =>
-        command.Kind == CommandKind.Insert
-            ? root
-                ?.Model.Properties.Where(x => x.Default?.Call is not null)
-                .Select(x => x.Name)
-                .FirstOrDefault(x => command.Assignments.All(a => a.Column != x))
-            : null;
+    private static PropertyModel? DefaultLeftToTheSession(PlannedCommand planned) =>
+        planned.Omitted.BySchema.FirstOrDefault(x => x.Default?.Session is not null);
 
     private static bool HasMember(EntityModel entity, string name) =>
         entity.Properties.Any(x => x.Name == name) || entity.References.Any(x => x.Name == name);

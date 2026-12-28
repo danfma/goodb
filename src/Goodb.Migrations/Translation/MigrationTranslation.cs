@@ -194,12 +194,7 @@ internal sealed class MigrationTranslation
         switch (unit.Steps[0])
         {
             case DataStep data:
-                migration.Add(
-                    data.Written,
-                    [new WriteRows(data.Plan.Statement, data.Plan.Binds)],
-                    _tables,
-                    _tables
-                );
+                Write(migration, unit, data);
                 break;
             case { Statement: SqlBlock sql }:
                 migration.Add(sql, _tables);
@@ -212,6 +207,28 @@ internal sealed class MigrationTranslation
             default:
                 throw new NotSupportedException(unit.Statement.GetType().Name);
         }
+    }
+
+    // A call that has no name here has no SQL to be written in, so the statement gives no change.
+    private void Write(Translating migration, ReplayUnit unit, DataStep data)
+    {
+        if (data.Unavailable.FirstOrDefault(x => x.Database == _database.Database) is { } call)
+        {
+            migration.RefuseCall(
+                unit,
+                $"'{call.Member}' has a default that calls '{call.Function}', which has no name "
+                    + $"for {_database.DialectName}; assign '{call.Member}'"
+            );
+
+            return;
+        }
+
+        migration.Add(
+            data.Written,
+            [new WriteRows(data.Plan.Statement, data.Plan.Binds)],
+            _tables,
+            _tables
+        );
     }
 
     private void Declared(
@@ -318,6 +335,7 @@ internal sealed class MigrationTranslation
 
         private StatementSource _last;
         private string? _problem;
+        private string? _unnamedCall;
 
         public void Add(
             ChangeStatement statement,
@@ -379,7 +397,14 @@ internal sealed class MigrationTranslation
         public void Refuse(ReplayUnit unit, string problem) =>
             _problem ??= $"line {LineOf(unit.Statement)}: {problem}";
 
-        public TranslatedMigration Result() => new(file, _units, _problem, _skipped);
+        public void RefuseCall(ReplayUnit unit, string problem)
+        {
+            _unnamedCall ??= $"line {LineOf(unit.Statement)}: {problem}";
+            Refuse(unit, problem);
+        }
+
+        public TranslatedMigration Result() =>
+            new(file, _units, _problem, _skipped) { UnnamedCall = _unnamedCall };
 
         private bool RunsHere(SqlBlock block)
         {

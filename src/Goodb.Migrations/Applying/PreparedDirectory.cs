@@ -120,21 +120,22 @@ internal sealed class PreparedDirectory : IMigrationSource
             translated.Changes,
             Database.Changes,
             read.File.WithoutTransaction,
-            Undecided ?? NoSqlFor(read, translated),
+            Undecided ?? NoSqlFor(read, translated.Problem),
             [
                 .. translated.Skipped.Select(x =>
                     Translation.SkippedNote($"{read.FileName.FileName}({x})")
                 ),
-            ]
+            ],
+            unnamedCall: Undecided is null ? NoSqlFor(read, translated.UnnamedCall) : null
         );
 
-    private static MigrationRefusal? NoSqlFor(ReadMigration read, TranslatedMigration translated) =>
-        translated.Problem is null
+    private static MigrationRefusal? NoSqlFor(ReadMigration read, string? problem) =>
+        problem is null
             ? null
             : MigrationRefusal.Of(
                 DiagnosticDescriptors.NoSqlForDatabase,
                 read.FileName.Label,
-                translated.Problem
+                problem
             );
 
     public static PreparedDirectory Of(ReadableDirectory directory, IMigrationDatabase database) =>

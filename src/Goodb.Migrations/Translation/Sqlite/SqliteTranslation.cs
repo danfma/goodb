@@ -13,6 +13,8 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
 
     public static SqliteTranslation Instance { get; } = new();
 
+    public DatabaseName Database => DatabaseName.Sqlite;
+
     public SqlDialects Dialect => SqlDialects.Sqlite;
 
     public string DialectName => "sqlite";

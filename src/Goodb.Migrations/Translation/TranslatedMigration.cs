@@ -32,6 +32,12 @@ internal sealed record TranslatedMigration(
     IReadOnlyList<int> Skipped
 )
 {
+    /// <summary>
+    /// The first call of a function that has no name for the database, with its line, or null. No migration runs
+    /// before one that has it.
+    /// </summary>
+    public string? UnnamedCall { get; init; }
+
     /// <summary>Every change of the migration, in order.</summary>
     public IReadOnlyList<SourcedChange> Changes => [.. Units.SelectMany(x => x.Changes)];
 }

@@ -58,11 +58,12 @@ internal sealed class MigrationPlanner
         SchemaState state,
         SchemaShape project,
         NamingConvention convention,
-        IReadOnlyList<DatabaseExtension> extensions
+        IReadOnlyList<DatabaseExtension> extensions,
+        TargetDatabase target = TargetDatabase.Every
     )
     {
         var planner = new MigrationPlanner(
-            new ReplayedSchema(state, convention),
+            new ReplayedSchema(state, convention, target),
             project,
             convention,
             new ExtensionLines(state.Extensions, extensions)
@@ -453,13 +454,31 @@ internal sealed class MigrationPlanner
 
         var line = new ChangeLine($"restore entity {pair.Name};", comments);
 
+        var ofPartsThatLeft = pair.ConstraintsOfPartsThatLeft.ToList();
+
         // A target whose key this migration changes has the other one until its 'declare'.
-        if (_keys.IsReferredBy(pair.Target) || references.Any(x => !HasKeyFor(pair, x)))
+        if (
+            _keys.IsReferredBy(pair.Target)
+            || ofPartsThatLeft.Count > 0
+            || references.Any(x => !HasKeyFor(pair, x))
+        )
         {
             _declare.Add(
                 pair.QualifiedName,
                 name => line with { Code = $"restore entity {name};" }
             );
+
+            // A 'unique' without a name goes after its twins, when it is the one that is left.
+            var removals = ofPartsThatLeft
+                .OrderBy(x => x.SqlName is null)
+                .Select(ConstraintChanges.RemovalOf)
+                .Select(x => new ChangeLine($"remove {x};"))
+                .ToList();
+
+            if (removals.Count > 0)
+            {
+                _declare.Alter(pair.QualifiedName, removals);
+            }
 
             _declared.Add(pair);
 

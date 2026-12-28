@@ -23,11 +23,12 @@ internal static class DeclarationRules
         EntityModel entity,
         IReadOnlyList<EntityModel> targets,
         NamingConvention convention,
-        IReadOnlyList<SessionValueModel> sessions
+        IReadOnlyList<SessionValueModel> sessions,
+        TargetDatabase database
     ) =>
         SchemaValidator
-            .Validate([entity, .. targets], [], convention, [], sessions)
-            .Except(SchemaValidator.Validate([.. targets], [], convention, [], sessions))
+            .Validate([entity, .. targets], [], convention, [], sessions, database)
+            .Except(SchemaValidator.Validate([.. targets], [], convention, [], sessions, database))
             .Concat(
                 ColumnNameRules.Problems(
                     [entity],
@@ -52,7 +53,13 @@ internal static class DeclarationRules
 
         return
         [
-            .. ProblemsOf(placed[0], targets, database.Convention, entity.Module.SessionValues)
+            .. ProblemsOf(
+                    placed[0],
+                    targets,
+                    database.Convention,
+                    entity.Module.SessionValues,
+                    database.Target
+                )
                 .Where(x => !IsOfSharedParts(x.Descriptor)),
         ];
     }
@@ -93,7 +100,8 @@ internal static class DeclarationRules
             Indexes = new EquatableArray<IndexModel>([]),
         };
 
-        return ProblemsOf(alone, [], convention, sessions);
+        // Neither has a check, so no database says anything of them alone.
+        return ProblemsOf(alone, [], convention, sessions, TargetDatabase.Every);
     }
 
     /// <summary>
@@ -146,7 +154,8 @@ internal static class DeclarationRules
             Constraints = new EquatableArray<ConstraintModel>([
                 .. target.Constraints.Where(x =>
                     x.Kind == ConstraintKind.Primary
-                    || x.Kind == ConstraintKind.Unique && x.Targets.All(key.Contains)
+                    || x.Kind == ConstraintKind.Unique
+                        && x.Targets.Select(PartName.MemberOf).All(key.Contains)
                 ),
             ]),
             Policies = new EquatableArray<PolicyModel>([]),

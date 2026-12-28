@@ -62,12 +62,15 @@ internal sealed class SchemaLinker
     /// <summary>Every file of a project, linked to the others and validated.</summary>
     public static IReadOnlyList<SchemaModel> Link(
         IReadOnlyList<SchemaModel> files,
-        NamingConvention convention
+        NamingConvention convention,
+        TargetDatabase database = TargetDatabase.Every
     )
     {
         var linker = new SchemaLinker(files);
 
-        return WithoutWhatReachesBrokenFiles([.. files.Select(x => linker.Linked(x, convention))]);
+        return WithoutWhatReachesBrokenFiles([
+            .. files.Select(x => linker.Linked(x, convention, database)),
+        ]);
     }
 
     // What is wrong with an entity is reported in its own file. One that reaches it would be lowered against it, so
@@ -92,7 +95,11 @@ internal sealed class SchemaLinker
     }
 
     /// <summary>One file, which may be none of those that the linker was made of.</summary>
-    public SchemaModel Linked(SchemaModel file, NamingConvention convention)
+    public SchemaModel Linked(
+        SchemaModel file,
+        NamingConvention convention,
+        TargetDatabase database = TargetDatabase.Every
+    )
     {
         var ambiguities = new List<DiagnosticInfo>();
 
@@ -112,6 +119,7 @@ internal sealed class SchemaLinker
                 pending,
                 ambiguities,
                 convention,
+                database,
                 x => IsDeclared(x, file.ModuleName),
                 _recordNames.Contains
             )
@@ -123,6 +131,7 @@ internal sealed class SchemaLinker
         PendingValidation pending,
         IReadOnlyList<DiagnosticInfo> ambiguities,
         NamingConvention convention,
+        TargetDatabase database,
         System.Func<string, bool> isEntity,
         System.Func<string, bool> isRecord
     )
@@ -140,6 +149,7 @@ internal sealed class SchemaLinker
                     convention,
                     pending.Traits,
                     [.. file.Sessions],
+                    database,
                     isEntity,
                     isRecord
                 )
