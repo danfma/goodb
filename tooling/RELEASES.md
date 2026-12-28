@@ -9,7 +9,8 @@
   or `@default(f())` key bound by `with`, a binding that may return no row, a table-backed collection, or commands split
   across a block boundary). In a project that references the SQLite provider alone, every mutation with more than one write
   command not all in one `atomic` block warns, because nothing is sent together there. One command never warns, even when
-  Goodb makes several statements of it.
+  Goodb makes several statements of it, nor does a mutation with `atomic(mode: "checkpoint")` (which already refuses
+  running outside a transaction).
 - **Break:** a project with warnings as errors stops at `ORM585`. Wrap the commands in `atomic { … }` (which costs nothing
   inside a transaction of the session), or silence it on purpose with `<NoWarn>$(NoWarn);ORM585</NoWarn>` (or keep it a
   warning with `<WarningsNotAsErrors>ORM585</WarningsNotAsErrors>`).

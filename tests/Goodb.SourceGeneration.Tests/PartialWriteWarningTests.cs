@@ -284,6 +284,31 @@ public sealed class PartialWriteWarningTests
     }
 
     [Test]
+    public async Task Does_not_warn_when_mutation_contains_a_checkpoint_block()
+    {
+        const string Units = """
+            mutation audit_and_checkpoint(id: Uuid, other: Uuid, name: String) {
+              insert CallerParent a { a.id = id, a.name = name }
+              atomic(mode: "checkpoint") {
+                insert CallerParent b { b.id = other, b.name = name }
+              }
+            }
+
+            mutation two_checkpoints(id: Uuid, other: Uuid, name: String) {
+              atomic(mode: "checkpoint") {
+                insert CallerParent a { a.id = id, a.name = name }
+              }
+              atomic(mode: "checkpoint") {
+                insert CallerParent b { b.id = other, b.name = name }
+              }
+            }
+            """;
+
+        await Assert.That(Run(Units).Diagnostics).IsEmpty();
+        await Assert.That(Run(Units, "Goodb.Provider.Sqlite").Diagnostics).IsEmpty();
+    }
+
+    [Test]
     public async Task Does_not_warn_for_a_single_command_even_when_it_makes_several_statements()
     {
         const string Units = """

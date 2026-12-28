@@ -57,7 +57,8 @@ mutation place_order(id: Uuid, item: Uuid, note: String) {
   warns, because nothing is sent together on SQLite.
 - **When not:** a mutation of one command (including one of which Goodb makes several statements, such as a table-backed
   collection or an ordered list insert); commands that only read; a mutation whose write commands are all inside one
-  `atomic` block.
+  `atomic` block; a mutation that contains an `atomic(mode: "checkpoint")` block (since it already refuses running outside
+  a transaction before sending anything).
 - **Message:** names the mutation and the first command that would stay, notes that the build cannot see a transaction
   opened by the caller, and states that `atomic { … }` costs nothing inside a transaction of the session.
 - **Opting out:** no new syntax; silence it in the project file with `<NoWarn>$(NoWarn);ORM585</NoWarn>`.
