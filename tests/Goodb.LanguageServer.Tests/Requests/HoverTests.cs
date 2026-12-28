@@ -173,6 +173,92 @@ public sealed class HoverTests
         await Assert.That(answer["result"]).IsNull();
     }
 
+    [Test]
+    public async Task Hover_works_in_matched_by_except_if_update_else_insert_and_for_contextual_keywords()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "matched.goql",
+            """
+            module matched;
+
+            entity Entry {
+              id: Int @primary;
+              matched: String @unique;
+              same: String;
+              except: String;
+              keep: Int;
+              discard: Int;
+            }
+
+            mutation save_entry(
+              id: Int,
+              matched: String,
+              same: String,
+              except: String,
+              keep: Int,
+              discard: Int
+            ) {
+              insert Entry e matched by e.matched {
+                e.id = id
+                e.matched = matched
+                e.same = same
+                e.except = except
+                e.keep = keep
+                e.discard = discard
+              } else update same except e.except if e.keep <= keep
+                else keep
+              returning e
+            }
+
+            mutation touch_entry(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
+              update Entry e matched by e.matched == matched {
+                e.same = same
+                e.keep = keep
+                e.discard = discard
+              } else insert same {
+                e.id = id
+                e.except = except
+              }
+              returning e
+            }
+
+            """
+        );
+
+        var matchedKey = (await session.At(Hover, "matched.goql", "matched {"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var exceptedMember = (await session.At(Hover, "matched.goql", "except if"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var ifMember = (await session.At(Hover, "matched.goql", "keep <="))["result"]!["contents"]![
+            "value"
+        ]!.GetValue<string>();
+
+        var ifParam = (await session.At(Hover, "matched.goql", "keep\n    else"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var updateKeyMember = (await session.At(Hover, "matched.goql", "matched =="))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var updateKeyParam = (await session.At(Hover, "matched.goql", "matched {\n    e.same"))[
+            "result"
+        ]!["contents"]!["value"]!.GetValue<string>();
+
+        await Assert.That(matchedKey).Contains("Column `matched` of `matched.entry`");
+        await Assert.That(exceptedMember).Contains("Column `except` of `matched.entry`");
+        await Assert.That(ifMember).Contains("Column `keep` of `matched.entry`");
+        await Assert.That(ifParam).Contains("parameter");
+        await Assert.That(updateKeyMember).Contains("Column `matched` of `matched.entry`");
+        await Assert.That(updateKeyParam).Contains("parameter");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

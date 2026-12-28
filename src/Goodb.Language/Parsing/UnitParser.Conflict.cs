@@ -54,6 +54,7 @@ internal sealed partial class UnitParser
         } while (ConsumeToken(TokenKind.Comma));
 
         var condition = default(Expression);
+        ExpectAtCursor("where");
 
         if (ConsumeKeyword("where"))
         {
@@ -156,6 +157,7 @@ internal sealed partial class UnitParser
         } while (ConsumeToken(TokenKind.Comma));
 
         var indexCondition = default(Expression);
+        ExpectAtCursor("where");
 
         if (ConsumeKeyword("where"))
         {
@@ -402,7 +404,9 @@ internal sealed partial class UnitParser
     {
         var elseLocation = LocationOf(Current);
         _pos++; // 'else'
-        CursorHere?.Expects(new ExpectedWords(["update", "discard", "keep"]));
+        CursorHere?.Expects(
+            new ExpectedWords(matched is null ? ["discard"] : ["update", "discard", "keep"])
+        );
 
         var action =
             ConsumeKeyword("discard") ? ConflictAction.Ignore

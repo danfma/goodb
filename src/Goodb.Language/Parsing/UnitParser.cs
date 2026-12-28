@@ -2103,6 +2103,7 @@ internal sealed partial class UnitParser
                 ExpectAtCursor("from");
             }
 
+            ExpectAtCursor("matched");
             CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
         }
 
@@ -2134,6 +2135,7 @@ internal sealed partial class UnitParser
 
         if (rows is not null)
         {
+            ExpectAtCursor("matched");
             CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
         }
 
@@ -2155,13 +2157,22 @@ internal sealed partial class UnitParser
         {
             isRead = ParseInsertBody(name, alias, assignments, out isWhole, out conflict);
         }
-        else if (kind == CommandKind.Update && IsKeyword("matched"))
+        else if (kind == CommandKind.Update)
         {
-            isRead = ParseUpdateMatchedBy(name, alias, assignments, out isWhole, out conflict);
+            ExpectAtCursor("matched");
 
-            if (isRead)
+            if (IsKeyword("matched"))
             {
-                kind = CommandKind.Insert;
+                isRead = ParseUpdateMatchedBy(name, alias, assignments, out isWhole, out conflict);
+
+                if (isRead)
+                {
+                    kind = CommandKind.Insert;
+                }
+            }
+            else
+            {
+                isRead = ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
             }
         }
         else
@@ -2365,6 +2376,8 @@ internal sealed partial class UnitParser
             {
                 return false;
             }
+
+            CursorHere?.Takes(new ExpectedInsertBody(_cursor!.CurrentScope, alias));
         }
 
         // Before the block, '{' opens the block itself.
@@ -2389,6 +2402,8 @@ internal sealed partial class UnitParser
         {
             return false;
         }
+
+        ExpectAtCursor("else");
 
         if (IsKeyword("else"))
         {

@@ -268,6 +268,62 @@ public sealed class SemanticTokensTests
         await Assert.That(drained.Any(x => x["method"]?.GetValue<string>() == Refresh)).IsFalse();
     }
 
+    [Test]
+    public async Task Matched_by_else_and_contextual_keyword_names_receive_semantic_tokens()
+    {
+        await using var session = await Open();
+
+        session.Send(
+            "matched.goql",
+            """
+            module matched;
+
+            entity Entry {
+              id: Int @primary;
+              matched: String @unique;
+              same: String;
+              except: String;
+              keep: Int;
+              discard: Int;
+            }
+
+            mutation save_entry(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
+              insert Entry e matched by e.matched {
+                e.id = id
+                e.matched = matched
+                e.same = same
+                e.except = except
+                e.keep = keep
+                e.discard = discard
+              } else update same except e.except if e.keep <= keep
+                else keep
+              returning e
+            }
+
+            mutation touch_entry(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
+              update Entry e matched by e.matched == matched {
+                e.same = same
+                e.keep = keep
+                e.discard = discard
+              } else insert same {
+                e.id = id
+                e.except = except
+              }
+              returning e
+            }
+
+            """
+        );
+
+        var tokens = await Tokens(session, "matched.goql");
+
+        await Assert.That(tokens).Contains("e=variable matched=property");
+        await Assert.That(tokens).Contains("e=variable except=property");
+        await Assert.That(tokens).Contains("e=variable keep=property keep=parameter");
+        await Assert.That(tokens).Contains("e=variable matched=property matched=parameter");
+        await Assert.That(tokens).Contains("e=variable discard=property discard=parameter");
+    }
+
     private static Task<EditorSession> Open(string? encoding = null, bool refreshes = true) =>
         EditorSession.Open(
             new SampleProject(),
