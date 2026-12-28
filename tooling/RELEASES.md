@@ -17,7 +17,8 @@
   the same SQL. No new diagnostic.
 - `??` is written in `@check`, in the `where:` of an index and in policies (`ORM132` for a `Decimal` or a `Float` in the
   first two, except on PostgreSQL alone). Nothing changes in a schema that builds today.
-- Completion and the tree-sitter and TextMate grammars know `??=`.
+- Completion and the tree-sitter and TextMate grammars know `??=`, and the migration grammar knows `adopt @index`. The Zed
+  extension pins them, as version 0.19.0.
 
 ### Tool — indexes that a database lacks or has as another one (063)
 
