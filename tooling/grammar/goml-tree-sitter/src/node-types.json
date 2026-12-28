@@ -399,25 +399,6 @@
     }
   },
   {
-    "type": "conflict_clause",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "assignment",
-          "named": true
-        },
-        {
-          "type": "expression",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "create_entity",
     "named": true,
     "fields": {},
@@ -713,6 +694,63 @@
     }
   },
   {
+    "type": "else_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "else_update_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "else_insert_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "except_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "else_update_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "except_clause",
+          "named": true
+        },
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "ending_change",
     "named": true,
     "fields": {
@@ -752,6 +790,21 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "except_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "qualified_identifier",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1071,11 +1124,15 @@
           "named": true
         },
         {
-          "type": "conflict_clause",
+          "type": "else_clause",
           "named": true
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "matched_by_clause",
           "named": true
         },
         {
@@ -1121,6 +1178,52 @@
       "types": [
         {
           "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "matched_by_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "qualified_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "matched_key_assignment",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "binary_operator",
+          "named": true
+        },
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "null_literal",
+          "named": true
+        },
+        {
+          "type": "qualified_identifier",
           "named": true
         }
       ]
@@ -1723,6 +1826,25 @@
     }
   },
   {
+    "type": "update_matched_by_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "matched_key_assignment",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "update_statement",
     "named": true,
     "fields": {
@@ -1746,7 +1868,15 @@
           "named": true
         },
         {
+          "type": "else_insert_clause",
+          "named": true
+        },
+        {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "update_matched_by_clause",
           "named": true
         },
         {
@@ -2007,13 +2137,13 @@
     "named": true
   },
   {
+    "type": "by",
+    "named": false
+  },
+  {
     "type": "comment",
     "named": true,
     "extra": true
-  },
-  {
-    "type": "conflict",
-    "named": false
   },
   {
     "type": "constraint",
@@ -2040,11 +2170,23 @@
     "named": true
   },
   {
+    "type": "discard",
+    "named": false
+  },
+  {
     "type": "drop",
     "named": false
   },
   {
+    "type": "else",
+    "named": false
+  },
+  {
     "type": "entity",
+    "named": false
+  },
+  {
+    "type": "except",
     "named": false
   },
   {
@@ -2072,7 +2214,7 @@
     "named": true
   },
   {
-    "type": "ignore",
+    "type": "if",
     "named": false
   },
   {
@@ -2096,6 +2238,10 @@
     "named": false
   },
   {
+    "type": "matched",
+    "named": false
+  },
+  {
     "type": "module",
     "named": false
   },
@@ -2110,10 +2256,6 @@
   {
     "type": "number_literal",
     "named": true
-  },
-  {
-    "type": "on",
-    "named": false
   },
   {
     "type": "record",
@@ -2133,6 +2275,10 @@
   },
   {
     "type": "run",
+    "named": false
+  },
+  {
+    "type": "same",
     "named": false
   },
   {

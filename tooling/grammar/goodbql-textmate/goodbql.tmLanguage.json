@@ -760,7 +760,7 @@
           }
         },
         {
-          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+(?:([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.|\\s*\\{)|([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\{)))?",
+          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+(?:([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.|\\s*(?:\\{|matched\\s+by\\b))|([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|matched\\s+by\\b))))?",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -908,13 +908,39 @@
           }
         },
         {
-          "match": "\\b(on)\\s+(conflict)\\b",
+          "match": "\\b(matched)\\s+(by)\\b",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
             },
             "2": {
               "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(else)\\s+(keep|discard|update|insert)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "(?<!\\.)\\b(except)\\b(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\.)",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(if)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
             }
           }
         },
@@ -1040,7 +1066,11 @@
           "name": "variable.other.goodbql"
         },
         {
-          "match": "\\b(from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|conflict|ignore|keep|let)\\b(?!\\s*(?::|=(?!=)))",
+          "match": "(?<!\\.)\\b(same)\\b(?=\\s*(?:$|#|//|/\\*|except\\b|if\\b|\\{|else\\b|returning\\b|order\\b|\\}|\\)|;))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|else|if|let)\\b(?!\\s*(?::|=(?!=)))",
           "name": "keyword.control.goodbql"
         },
         {
@@ -1213,7 +1243,7 @@
       "comment": "A function of the database (042): 'name(…)'. That of another module is read as a member (049).",
       "patterns": [
         {
-          "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|conflict|ignore|keep|let|like|optional)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "match": "(?<![A-Za-z0-9_.:])(?!(?:from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|else|if|let|like|optional)\\b)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
           "name": "entity.name.function.goodbql"
         }
       ]

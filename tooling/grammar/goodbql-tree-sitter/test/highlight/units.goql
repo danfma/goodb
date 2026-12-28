@@ -260,12 +260,13 @@ mutation fill(id: Uuid, note: String) {
 
 mutation keep_and_order(tags: List<NewTag>) {
   insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name }
+#                               ^ keyword
+#                                       ^ keyword
+#                                          ^ variable
+#                                            ^ property
   else keep
 # ^ keyword
-#    ^ keyword
-#              ^ variable
-#                ^ property
-#                      ^ keyword
+#      ^ keyword
   returning t
 # ^ keyword
 #           ^ variable
@@ -273,4 +274,54 @@ mutation keep_and_order(tags: List<NewTag>) {
 # ^ keyword
 #       ^ keyword
 #          ^ variable
+}
+
+mutation matched_by_and_keywords(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
+#                                         ^ variable.special
+#                                                          ^ variable.special
+#                                                                        ^ variable.special
+#                                                                                        ^ variable.special
+#                                                                                                   ^ variable.special
+  insert Entry e matched by e.matched { e.id = id e.matched = matched e.same = same e.except = except e.keep = keep e.discard = discard }
+#                ^ keyword
+#                        ^ keyword
+#                           ^ variable
+#                             ^ property
+#                                                             ^ variable.special
+#                                                                              ^ variable.special
+#                                                                                              ^ variable.special
+#                                                                                                              ^ variable.special
+#                                                                                                                               ^ variable.special
+  else update same except e.except if e.keep <= keep else keep
+# ^ keyword
+#      ^ keyword
+#             ^ keyword
+#                  ^ keyword
+#                         ^ variable
+#                           ^ property
+#                                  ^ keyword
+#                                     ^ variable
+#                                       ^ property
+#                                               ^ variable.special
+#                                                    ^ keyword
+#                                                         ^ keyword
+  returning e
+}
+
+mutation update_else_insert(id: Int, path: String, at: Int) {
+  update Page p matched by p.path == path { p.last_visit = at p.visits += 1 }
+# ^ keyword
+#        ^ type
+#             ^ variable
+#               ^ keyword
+#                       ^ keyword
+#                          ^ variable
+#                            ^ property
+#                                 ^ operator
+#                                    ^ variable.special
+  else insert same { p.id = id p.first_visit = at p.visits = 1 }
+# ^ keyword
+#      ^ keyword
+#             ^ keyword
+  returning p
 }

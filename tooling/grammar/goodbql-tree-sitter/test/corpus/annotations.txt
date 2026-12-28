@@ -410,8 +410,8 @@ A comma between assignments, or none
 ==================
 
 mutation put(id: Int, n: Int) {
-  insert E e { e.id = id, e.n = n }
-  on conflict (e.id) update { e.n = n, }
+  insert E e matched by e.id { e.id = id, e.n = n }
+  else update { e.n = n, }
 }
 
 mutation bump(id: Int) {
@@ -438,12 +438,9 @@ mutation bump(id: Int) {
       (insert_statement
         (identifier)
         (identifier)
-        (assignment
-          (member_expression
-            (expression
-              (identifier))
-            (identifier))
-          (expression
+        (matched_by_clause
+          (qualified_identifier
+            (identifier)
             (identifier)))
         (assignment
           (member_expression
@@ -452,19 +449,22 @@ mutation bump(id: Int) {
             (identifier))
           (expression
             (identifier)))
-        (conflict_clause
-          (expression
-            (member_expression
-              (expression
-                (identifier))
-              (identifier)))
-          (assignment
-            (member_expression
-              (expression
-                (identifier))
-              (identifier))
+        (assignment
+          (member_expression
             (expression
-              (identifier)))))))
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (else_clause
+          (else_update_clause
+            (assignment
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))
+              (expression
+                (identifier))))))))
   (mutation_definition
     (identifier)
     (parameter_list

@@ -410,40 +410,88 @@ module.exports = grammar({
       $._type_name,
       $.identifier,
       optional($.row_source),
+      optional($.matched_by_clause),
       '{',
       repeat(seq($.assignment, optional(','))),
       '}',
-      optional($.conflict_clause),
+      optional($.else_clause),
     ),
 
     // `from item in list`: a row for each item of a list of records (055).
     row_source: $ => seq('from', field('item', $.identifier), 'in', field('list', $.identifier)),
 
-    // `on conflict (<members>) [where <condition>] update { … } | ignore | keep` (023, 063, 080), and
-    // `on conflict ignore` without a target, which is any unique key.
-    conflict_clause: $ => seq(
-      'on', 'conflict',
+    // `matched by member, … [where condition]` before an insert block (083).
+    matched_by_clause: $ => seq(
+      'matched', 'by',
+      alias($._member_path, $.qualified_identifier),
+      repeat(seq(',', alias($._member_path, $.qualified_identifier))),
+      optional(seq('where', $.expression)),
+    ),
+
+    // `else keep | else discard | else update [same [except …]] [if condition] [{ … }] [else keep | else discard]` (083).
+    else_clause: $ => seq(
+      'else',
       choice(
-        seq(
-          '(',
-          seq($.expression, repeat(seq(',', $.expression))),
-          ')',
-          optional(seq('where', $.expression)),
-          choice('ignore', 'keep', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
-        ),
-        'ignore',
+        'keep',
+        'discard',
+        $.else_update_clause,
       ),
+    ),
+
+    else_update_clause: $ => prec.right(seq(
+      'update',
+      optional(seq('same', optional($.except_clause))),
+      optional(seq('if', $.expression)),
+      optional(seq('{', repeat(seq($.assignment, optional(','))), '}')),
+      optional(seq('else', choice('keep', 'discard'))),
+    )),
+
+    except_clause: $ => seq(
+      'except',
+      alias($._member_path, $.qualified_identifier),
+      repeat(seq(',', alias($._member_path, $.qualified_identifier))),
     ),
 
     update_statement: $ => seq(
       'update',
       $._type_name,
       $.identifier,
-      repeat($.where_clause),
-      'set',
-      '{',
-      repeat(seq($.assignment, optional(','))),
-      '}',
+      choice(
+        seq(
+          repeat($.where_clause),
+          'set',
+          '{',
+          repeat(seq($.assignment, optional(','))),
+          '}',
+        ),
+        seq(
+          $.update_matched_by_clause,
+          '{',
+          repeat(seq($.assignment, optional(','))),
+          '}',
+          $.else_insert_clause,
+        ),
+      ),
+    ),
+
+    // `matched by member == value, … [where condition]` on an update (083).
+    update_matched_by_clause: $ => seq(
+      'matched', 'by',
+      $.matched_key_assignment,
+      repeat(seq(',', $.matched_key_assignment)),
+      optional(seq('where', $.expression)),
+    ),
+
+    matched_key_assignment: $ => seq(
+      alias($._member_path, $.qualified_identifier),
+      alias('==', $.binary_operator),
+      choice($.expression, $.null_literal),
+    ),
+
+    else_insert_clause: $ => seq(
+      'else', 'insert',
+      optional(seq('same', optional($.except_clause))),
+      optional(seq('{', repeat(seq($.assignment, optional(','))), '}')),
     ),
 
     delete_statement: $ => seq(

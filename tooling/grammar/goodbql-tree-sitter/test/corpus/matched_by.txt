@@ -1,0 +1,287 @@
+==================
+Insert matched by with same, except, if, and else keep
+==================
+
+mutation record_reading(id: Int, seen_at: Int, value: String) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.value = value
+  } else update same except r.value if r.seen_at <= seen_at
+    else keep
+  returning r
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (matched_by_clause
+          (qualified_identifier
+            (identifier)
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (else_clause
+          (else_update_clause
+            (except_clause
+              (qualified_identifier
+                (identifier)
+                (identifier)))
+            (expression
+              (binary_expression
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))
+                (binary_operator)
+                (expression
+                  (identifier))))))))
+    (mutation_statement
+      (returning_clause
+        (expression
+          (identifier))))))
+
+==================
+Update matched by with else insert same
+==================
+
+mutation visit(id: Int, path: String, at: Int) {
+  update Page p matched by p.path == path {
+    p.last_visit = at
+    p.visits += 1
+  } else insert same {
+    p.id = id
+    p.first_visit = at
+    p.visits = 1
+  }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (update_matched_by_clause
+          (matched_key_assignment
+            (qualified_identifier
+              (identifier)
+              (identifier))
+            (binary_operator)
+            (expression
+              (identifier))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (number_literal)))
+        (else_insert_clause
+          (assignment
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))
+            (expression
+              (identifier)))
+          (assignment
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))
+            (expression
+              (identifier)))
+          (assignment
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))
+            (expression
+              (number_literal))))))))
+
+==================
+Contextual keywords as member and parameter names
+==================
+
+entity KeywordRow {
+  id: Int @primary;
+  matched: String @unique;
+  same: String;
+  except: String;
+  keep: Int;
+  discard: Int;
+}
+
+mutation m(matched: String, same: String, except: String, keep: Int, discard: Int) {
+  insert KeywordRow k matched by k.matched {
+    k.matched = matched
+    k.same = same
+    k.except = except
+    k.keep = keep
+    k.discard = discard
+  } else discard
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (matched_by_clause
+          (qualified_identifier
+            (identifier)
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (else_clause)))))

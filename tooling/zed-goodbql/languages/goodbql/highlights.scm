@@ -99,10 +99,14 @@
   "function"
   ; 041: what a session holds
   "session"
-  ; 023, 080: upsert
-  "conflict"
-  "ignore"
+  ; 083: matched by … else
+  "matched"
+  "else"
+  "discard"
   "keep"
+  "same"
+  "except"
+  "if"
   ; 070: commands that are all or nothing
   "atomic"
 ] @keyword

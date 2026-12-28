@@ -72,11 +72,11 @@ Conflicts with and without a target
 ==================
 
 mutation m(a: Int) {
-  insert E e { e.a = a } on conflict (e.a) where e.a == 1 ignore
+  insert E e matched by e.a where e.a == 1 { e.a = a } else discard
 }
 
 mutation n(a: Int) {
-  insert E e { e.a = a } on conflict ignore
+  insert E e { e.a = a } else discard
 }
 
 ---
@@ -93,19 +93,10 @@ mutation n(a: Int) {
       (insert_statement
         (identifier)
         (identifier)
-        (assignment
-          (member_expression
-            (expression
-              (identifier))
+        (matched_by_clause
+          (qualified_identifier
+            (identifier)
             (identifier))
-          (expression
-            (identifier)))
-        (conflict_clause
-          (expression
-            (member_expression
-              (expression
-                (identifier))
-              (identifier)))
           (expression
             (binary_expression
               (expression
@@ -115,7 +106,15 @@ mutation n(a: Int) {
                   (identifier)))
               (binary_operator)
               (expression
-                (number_literal))))))))
+                (number_literal)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (else_clause))))
   (mutation_definition
     (identifier)
     (parameter_list
@@ -134,4 +133,4 @@ mutation n(a: Int) {
             (identifier))
           (expression
             (identifier)))
-        (conflict_clause)))))
+        (else_clause)))))

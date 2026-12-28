@@ -1,13 +1,13 @@
 ==================
-Insert from a list with on conflict keep and order by row
+Insert from a list with matched by else keep and order by row
 ==================
 
 mutation keep_tags(tags: List<NewTag>) {
-  insert Tag t from row in tags {
+  insert Tag t from row in tags matched by t.name {
     t.id = row.id
     t.name = row.name
   }
-  on conflict (t.name) keep
+  else keep
   returning t
   order by row
 }
@@ -34,6 +34,10 @@ mutation keep_tags(tags: List<NewTag>) {
         (row_source
           item: (identifier)
           list: (identifier))
+        (matched_by_clause
+          (qualified_identifier
+            (identifier)
+            (identifier)))
         (assignment
           (member_expression
             (expression
@@ -54,12 +58,7 @@ mutation keep_tags(tags: List<NewTag>) {
               (expression
                 (identifier))
               (identifier))))
-        (conflict_clause
-          (expression
-            (member_expression
-              (expression
-                (identifier))
-              (identifier))))))
+        (else_clause)))
     (mutation_statement
       (returning_clause
         (expression

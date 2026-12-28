@@ -3,7 +3,7 @@ Data statements, ended with a ';' or without one
 ==================
 
 delete Coupon c where c.code == "expired";
-insert Coupon c { c.code = "a" }
+insert Coupon c matched by c.code { c.code = "a" } else discard;
 
 ---
 
@@ -27,10 +27,15 @@ insert Coupon c { c.code = "a" }
     (insert_statement
       (identifier)
       (identifier)
+      (matched_by_clause
+        (qualified_identifier
+          (identifier)
+          (identifier)))
       (assignment
         (member_expression
           (expression
             (identifier))
           (identifier))
         (expression
-          (string_literal))))))
+          (string_literal)))
+      (else_clause))))
