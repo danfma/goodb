@@ -9,13 +9,16 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Completions;
 
 // Feature 039 / issue #12: every annotation of AnnotationCatalog offers only what it accepts across member, scalar,
-// entity, and trait declarations, and never offers entity members where only a literal or named option goes.
+// entity, and trait declarations (plus reference, collection, value collection, abstract entity, alias, extension,
+// module, session, and function targets), and never offers entity members where only a literal or named option goes.
 public sealed class CompletionAnnotationArgumentTests
 {
     private const string Preamble = """
         module shop;
 
         session tenant_id: Uuid;
+
+        function next_id(): Uuid = postgres::"gen_random_uuid";
 
         entity Account { id: Uuid @primary; }
 
@@ -40,76 +43,155 @@ public sealed class CompletionAnnotationArgumentTests
         }
         """;
 
-    // Every annotation in AnnotationCatalog must appear in our catalog matrix so new annotations cannot skip tests.
-    private static readonly HashSet<string> CoveredAnnotations =
-    [
-        "primary",
-        "concurrency",
-        "unique",
-        "check",
-        "one_of",
-        "max",
-        "min",
-        "max_exclusive",
-        "min_exclusive",
-        "max_length",
-        "min_length",
-        "length",
-        "range",
-        "regex",
-        "column",
-        "table",
-        "schema",
-        "generated",
-        "default",
-        "policy",
-        "setting",
-        "column_type",
-        "csharp",
-        "index",
-        "when_deleted",
-    ];
+    public static IEnumerable<(string Annotation, string Expected)> ValueMemberCases() =>
+        [
+            ("@primary(|)", "name"),
+            ("@concurrency(|)", "name"),
+            ("@unique(|)", "where,name"),
+            ("@check(|)", "id,code,amount,tenant,account"),
+            ("@one_of(|)", ""),
+            ("@max(|)", ""),
+            ("@min(|)", ""),
+            ("@max_exclusive(|)", ""),
+            ("@min_exclusive(|)", ""),
+            ("@max_length(|)", ""),
+            ("@min_length(|)", ""),
+            ("@length(|)", ""),
+            ("@range(|)", ""),
+            ("@regex(|)", ""),
+            ("@column(|)", ""),
+            ("@table(|)", ""),
+            ("@schema(|)", ""),
+            ("@generated(|)", ""),
+            ("@default(|)", ""),
+            ("@policy(|)", ""),
+            ("@postgres::policy(|)", ""),
+            ("@setting(|)", ""),
+            ("@postgres::column_type(|)", ""),
+            ("@csharp(|)", ""),
+            ("@index(|)", "where,name,language"),
+            ("@postgres::index(|)", "where,name,language,using,include"),
+            ("@when_deleted(|)", ""),
+        ];
 
+    public static IEnumerable<(string Annotation, string Expected)> ScalarCases() =>
+        [
+            ("@primary(|)", "name"),
+            ("@concurrency(|)", "name"),
+            ("@unique(|)", "name"),
+            ("@check(|)", ""),
+            ("@one_of(|)", ""),
+            ("@max(|)", ""),
+            ("@min(|)", ""),
+            ("@max_exclusive(|)", ""),
+            ("@min_exclusive(|)", ""),
+            ("@max_length(|)", ""),
+            ("@min_length(|)", ""),
+            ("@length(|)", ""),
+            ("@range(|)", ""),
+            ("@regex(|)", ""),
+            ("@column(|)", ""),
+            ("@table(|)", ""),
+            ("@schema(|)", ""),
+            ("@generated(|)", ""),
+            ("@default(|)", ""),
+            ("@policy(|)", ""),
+            ("@postgres::policy(|)", ""),
+            ("@setting(|)", ""),
+            ("@postgres::column_type(|)", ""),
+            ("@csharp(|)", ""),
+            ("@index(|)", ""),
+            ("@postgres::index(|)", ""),
+            ("@when_deleted(|)", ""),
+        ];
+
+    public static IEnumerable<(string Annotation, string Expected)> EntityCases() =>
+        [
+            ("@primary(|)", "id,code,amount,tenant,account"),
+            ("@concurrency(|)", ""),
+            ("@unique(|)", "id,code,amount,tenant,account"),
+            ("@check(|)", "id,code,amount,tenant,account"),
+            ("@one_of(|)", ""),
+            ("@max(|)", ""),
+            ("@min(|)", ""),
+            ("@max_exclusive(|)", ""),
+            ("@min_exclusive(|)", ""),
+            ("@max_length(|)", ""),
+            ("@min_length(|)", ""),
+            ("@length(|)", ""),
+            ("@range(|)", ""),
+            ("@regex(|)", ""),
+            ("@column(|)", ""),
+            ("@table(|)", "schema"),
+            ("@schema(|)", ""),
+            ("@generated(|)", ""),
+            ("@default(|)", ""),
+            ("@policy(|)", "id,code,amount,tenant,account,session::tenant_id"),
+            ("@postgres::policy(|)", "id,code,amount,tenant,account,session::tenant_id"),
+            ("@setting(|)", ""),
+            ("@postgres::column_type(|)", ""),
+            ("@csharp(|)", ""),
+            ("@index(|)", "id,code,amount,tenant,account"),
+            ("@postgres::index(|)", "id,code,amount,tenant,account"),
+            ("@when_deleted(|)", ""),
+        ];
+
+    public static IEnumerable<(string Annotation, string Expected)> TraitCases() =>
+        [
+            ("@primary(|)", "code,amount,tenant,account"),
+            ("@concurrency(|)", ""),
+            ("@unique(|)", "code,amount,tenant,account"),
+            ("@check(|)", "code,amount,tenant,account"),
+            ("@one_of(|)", ""),
+            ("@max(|)", ""),
+            ("@min(|)", ""),
+            ("@max_exclusive(|)", ""),
+            ("@min_exclusive(|)", ""),
+            ("@max_length(|)", ""),
+            ("@min_length(|)", ""),
+            ("@length(|)", ""),
+            ("@range(|)", ""),
+            ("@regex(|)", ""),
+            ("@column(|)", ""),
+            ("@table(|)", ""),
+            ("@schema(|)", ""),
+            ("@generated(|)", ""),
+            ("@default(|)", ""),
+            ("@policy(|)", "code,amount,tenant,account,session::tenant_id"),
+            ("@postgres::policy(|)", "code,amount,tenant,account,session::tenant_id"),
+            ("@setting(|)", ""),
+            ("@postgres::column_type(|)", ""),
+            ("@csharp(|)", ""),
+            ("@index(|)", "code,amount,tenant,account"),
+            ("@postgres::index(|)", "code,amount,tenant,account"),
+            ("@when_deleted(|)", ""),
+        ];
+
+    // Derives coverage directly from the four test matrices so every catalog annotation is tested on all four targets.
     [Test]
-    public async Task Every_annotation_in_the_catalog_is_covered_by_these_tests()
+    public async Task Every_annotation_in_the_catalog_is_covered_in_all_four_target_matrices()
     {
         var catalogNames = AnnotationCatalog
             .Definitions.Select(x => x.Name)
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
 
-        var covered = CoveredAnnotations.OrderBy(x => x, StringComparer.Ordinal).ToList();
+        foreach (
+            var matrix in new[] { ValueMemberCases(), ScalarCases(), EntityCases(), TraitCases() }
+        )
+        {
+            var covered = matrix
+                .Select(x => AnnotationNameOf(x.Annotation))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
 
-        await Assert.That(covered).IsEquivalentTo(catalogNames);
+            await Assert.That(covered).IsEquivalentTo(catalogNames);
+        }
     }
 
     [Test]
-    [Arguments("@primary(|)", "name")]
-    [Arguments("@concurrency(|)", "name")]
-    [Arguments("@unique(|)", "where,name")]
-    [Arguments("@check(|)", "id,code,amount,tenant,account")]
-    [Arguments("@one_of(|)", "")]
-    [Arguments("@max(|)", "")]
-    [Arguments("@min(|)", "")]
-    [Arguments("@max_exclusive(|)", "")]
-    [Arguments("@min_exclusive(|)", "")]
-    [Arguments("@max_length(|)", "")]
-    [Arguments("@min_length(|)", "")]
-    [Arguments("@length(|)", "")]
-    [Arguments("@range(|)", "")]
-    [Arguments("@regex(|)", "")]
-    [Arguments("@column(|)", "")]
-    [Arguments("@table(|)", "")]
-    [Arguments("@schema(|)", "")]
-    [Arguments("@generated(|)", "")]
-    [Arguments("@policy(|)", "")]
-    [Arguments("@postgres::policy(|)", "")]
-    [Arguments("@setting(|)", "")]
-    [Arguments("@postgres::column_type(|)", "")]
-    [Arguments("@csharp(|)", "")]
-    [Arguments("@index(|)", "where,name,language")]
-    [Arguments("@postgres::index(|)", "where,name,language,using,include")]
-    [Arguments("@when_deleted(|)", "")]
+    [MethodDataSource(nameof(ValueMemberCases))]
     public async Task Every_annotation_on_a_value_member_offers_only_its_valid_arguments(
         string annotation,
         string expected
@@ -124,59 +206,7 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    public async Task Default_and_when_deleted_offer_their_arguments_on_their_member_kinds_only()
-    {
-        var defaultOnUuid = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(|); }"
-        );
-
-        var defaultAfterValue = Asked.Labels(
-            Preamble
-                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, |); }"
-        );
-
-        var whenDeletedOnRef = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
-        );
-
-        var whenDeletedOnTraitRef = Asked.Labels(
-            Preamble + "trait Owned { account: Account @when_deleted(|); }"
-        );
-
-        await Assert.That(defaultOnUuid).IsEquivalentTo(["session::tenant_id"]);
-        await Assert.That(defaultAfterValue).IsEmpty();
-        await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
-        await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
-    }
-
-    [Test]
-    [Arguments("@primary(|)", "name")]
-    [Arguments("@concurrency(|)", "name")]
-    [Arguments("@unique(|)", "name")]
-    [Arguments("@check(|)", "")]
-    [Arguments("@one_of(|)", "")]
-    [Arguments("@max(|)", "")]
-    [Arguments("@min(|)", "")]
-    [Arguments("@max_exclusive(|)", "")]
-    [Arguments("@min_exclusive(|)", "")]
-    [Arguments("@max_length(|)", "")]
-    [Arguments("@min_length(|)", "")]
-    [Arguments("@length(|)", "")]
-    [Arguments("@range(|)", "")]
-    [Arguments("@regex(|)", "")]
-    [Arguments("@column(|)", "")]
-    [Arguments("@table(|)", "")]
-    [Arguments("@schema(|)", "")]
-    [Arguments("@generated(|)", "")]
-    [Arguments("@default(|)", "")]
-    [Arguments("@policy(|)", "")]
-    [Arguments("@postgres::policy(|)", "")]
-    [Arguments("@setting(|)", "")]
-    [Arguments("@postgres::column_type(|)", "")]
-    [Arguments("@csharp(|)", "")]
-    [Arguments("@index(|)", "")]
-    [Arguments("@postgres::index(|)", "")]
-    [Arguments("@when_deleted(|)", "")]
+    [MethodDataSource(nameof(ScalarCases))]
     public async Task Every_annotation_on_a_scalar_offers_only_its_valid_arguments(
         string annotation,
         string expected
@@ -193,33 +223,7 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    [Arguments("@primary(|)", "id,code,amount,tenant,account")]
-    [Arguments("@concurrency(|)", "")]
-    [Arguments("@unique(|)", "id,code,amount,tenant,account")]
-    [Arguments("@check(|)", "id,code,amount,tenant,account")]
-    [Arguments("@one_of(|)", "")]
-    [Arguments("@max(|)", "")]
-    [Arguments("@min(|)", "")]
-    [Arguments("@max_exclusive(|)", "")]
-    [Arguments("@min_exclusive(|)", "")]
-    [Arguments("@max_length(|)", "")]
-    [Arguments("@min_length(|)", "")]
-    [Arguments("@length(|)", "")]
-    [Arguments("@range(|)", "")]
-    [Arguments("@regex(|)", "")]
-    [Arguments("@column(|)", "")]
-    [Arguments("@table(|)", "schema")]
-    [Arguments("@schema(|)", "")]
-    [Arguments("@generated(|)", "")]
-    [Arguments("@default(|)", "")]
-    [Arguments("@policy(|)", "id,code,amount,tenant,account,session::tenant_id")]
-    [Arguments("@postgres::policy(|)", "id,code,amount,tenant,account,session::tenant_id")]
-    [Arguments("@setting(|)", "")]
-    [Arguments("@postgres::column_type(|)", "")]
-    [Arguments("@csharp(|)", "")]
-    [Arguments("@index(|)", "id,code,amount,tenant,account")]
-    [Arguments("@postgres::index(|)", "id,code,amount,tenant,account")]
-    [Arguments("@when_deleted(|)", "")]
+    [MethodDataSource(nameof(EntityCases))]
     public async Task Every_annotation_on_an_entity_offers_only_its_valid_arguments(
         string annotation,
         string expected
@@ -231,39 +235,91 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    [Arguments("@primary(|)", "code,amount,tenant,account")]
-    [Arguments("@concurrency(|)", "")]
-    [Arguments("@unique(|)", "code,amount,tenant,account")]
-    [Arguments("@check(|)", "code,amount,tenant,account")]
-    [Arguments("@one_of(|)", "")]
-    [Arguments("@max(|)", "")]
-    [Arguments("@min(|)", "")]
-    [Arguments("@max_exclusive(|)", "")]
-    [Arguments("@min_exclusive(|)", "")]
-    [Arguments("@max_length(|)", "")]
-    [Arguments("@min_length(|)", "")]
-    [Arguments("@length(|)", "")]
-    [Arguments("@range(|)", "")]
-    [Arguments("@regex(|)", "")]
-    [Arguments("@column(|)", "")]
-    [Arguments("@table(|)", "")]
-    [Arguments("@schema(|)", "")]
-    [Arguments("@generated(|)", "")]
-    [Arguments("@default(|)", "")]
-    [Arguments("@policy(|)", "code,amount,tenant,account,session::tenant_id")]
-    [Arguments("@postgres::policy(|)", "code,amount,tenant,account,session::tenant_id")]
-    [Arguments("@setting(|)", "")]
-    [Arguments("@postgres::column_type(|)", "")]
-    [Arguments("@csharp(|)", "")]
-    [Arguments("@index(|)", "code,amount,tenant,account")]
-    [Arguments("@postgres::index(|)", "code,amount,tenant,account")]
-    [Arguments("@when_deleted(|)", "")]
+    [MethodDataSource(nameof(TraitCases))]
     public async Task Every_annotation_on_a_trait_offers_only_its_valid_arguments(
         string annotation,
         string expected
     )
     {
         var labels = Asked.Labels(Preamble + $"{annotation}\ntrait Auditable {TraitBody}");
+
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
+    }
+
+    [Test]
+    public async Task Default_and_when_deleted_offer_their_arguments_on_valid_positions_only()
+    {
+        var defaultOnUuid = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(|); }"
+        );
+
+        var defaultAfterValue = Asked.Labels(
+            Preamble
+                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, |); }"
+        );
+
+        var defaultSessionAfterValue = Asked.Labels(
+            Preamble
+                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, session::|); }"
+        );
+
+        var defaultModuleAfterValue = Asked.Labels(
+            Preamble
+                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, shop.|); }"
+        );
+
+        var whenDeletedOnRef = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
+        );
+
+        var whenDeletedOnTraitRef = Asked.Labels(
+            Preamble + "trait Owned { account: Account @when_deleted(|); }"
+        );
+
+        await Assert.That(defaultOnUuid).IsEquivalentTo(["next_id", "session::tenant_id"]);
+        await Assert.That(defaultAfterValue).IsEmpty();
+        await Assert.That(defaultSessionAfterValue).IsEmpty();
+        await Assert.That(defaultModuleAfterValue).IsEmpty();
+        await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
+        await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
+    }
+
+    [Test]
+    [Arguments("account: Account @default(|);", "")]
+    [Arguments("account: Account @default(session::|);", "")]
+    [Arguments("account: Account @default(shop.|);", "")]
+    [Arguments("account: Account @unique(|);", "")]
+    [Arguments("account: Account @column(|);", "")]
+    [Arguments("account: Account @index(|);", "where,name,language")]
+    [Arguments("accounts: Set<Account> @index(|);", "")]
+    [Arguments("accounts: Set<Account> @column(|);", "")]
+    [Arguments("tags: Set<String> @max_length(|);", "")]
+    [Arguments("tags: Set<String> @default(|);", "")]
+    [Arguments("tags: Set<String> @index(|);", "where,name,language")]
+    public async Task Reference_collection_and_value_collection_members_offer_only_valid_arguments(
+        string member,
+        string expected
+    )
+    {
+        var labels = Asked.Labels(
+            Preamble + $"entity Order {{ id: Int @primary; code: String; {member} }}"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
+    }
+
+    [Test]
+    [Arguments("@table(|)\nabstract entity Base { code: String; }", "")]
+    [Arguments("@unique(|)\nabstract entity Base { code: String; }", "code")]
+    [Arguments("alias Label = String @max_length(|);", "")]
+    [Arguments("postgres::extension pg_trgm @schema(|);", "")]
+    [Arguments("postgres::extension pg_trgm @table(|);", "")]
+    public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
+        string declaration,
+        string expected
+    )
+    {
+        var labels = Asked.Labels(Preamble + declaration);
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
@@ -305,7 +361,13 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@postgres::policy(true, to: |)", "")]
     [Arguments("@postgres::policy(true, to: (|))", "")]
     [Arguments("@postgres::policy(true, to: (\"r\", |))", "")]
-    public async Task Literal_named_argument_values_never_offer_entity_members_or_argument_names(
+    [Arguments("@policy(true, for: |)", "")]
+    [Arguments("@postgres::policy(true, for: |)", "")]
+    [Arguments("@postgres::policy(true, force: true, for: |)", "")]
+    [Arguments("@postgres::policy(true, to: \"r\", for: (|))", "")]
+    [Arguments("@postgres::policy(true, to: \"r\", for: (\"select\", |))", "")]
+    [Arguments("@postgres::policy(true, force: (|))", "")]
+    public async Task Literal_and_disallowed_named_argument_values_offer_nothing(
         string annotation,
         string expected
     )
@@ -316,10 +378,18 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    public async Task CSharp_converter_value_and_module_and_session_and_function_literals_offer_nothing()
+    public async Task CSharp_converter_and_module_session_function_literals_and_scalar_partial_unique_offer_nothing()
     {
         var csharpConverter = Asked.Labels(
             Preamble + "scalar Email extending String @csharp(\"App.Email\", converter: |);"
+        );
+
+        var scalarUniqueWhereArgs = Asked.Labels(
+            Preamble + "scalar Code extending String @unique(where: value > 0, |);"
+        );
+
+        var scalarUniqueWhereLanguage = Asked.Labels(
+            Preamble + "scalar Code extending String @unique(where: value > 0, language: |);"
         );
 
         var moduleSchema = Asked.Labels("module shop @schema(|);");
@@ -330,6 +400,8 @@ public sealed class CompletionAnnotationArgumentTests
         );
 
         await Assert.That(csharpConverter).IsEmpty();
+        await Assert.That(scalarUniqueWhereArgs).IsEmpty();
+        await Assert.That(scalarUniqueWhereLanguage).IsEmpty();
         await Assert.That(moduleSchema).IsEmpty();
         await Assert.That(sessionSetting).IsEmpty();
         await Assert.That(functionColumnType).IsEmpty();
@@ -374,6 +446,14 @@ public sealed class CompletionAnnotationArgumentTests
             .ToList();
 
         await Assert.That(texts).IsEquivalentTo(["\"goql\""]);
+    }
+
+    private static string AnnotationNameOf(string written)
+    {
+        var withoutAt = written[1..written.IndexOf('(', StringComparison.Ordinal)];
+        var separator = withoutAt.IndexOf("::", StringComparison.Ordinal);
+
+        return separator < 0 ? withoutAt : withoutAt[(separator + 2)..];
     }
 
     private static string[] Split(string expected) =>

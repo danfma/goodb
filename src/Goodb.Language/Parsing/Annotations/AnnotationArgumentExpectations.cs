@@ -1,0 +1,275 @@
+using System.Linq;
+using Goodb.SourceGeneration.Parsing.Expectations;
+
+namespace Goodb.SourceGeneration.Parsing.Annotations;
+
+/// <summary>
+/// Resolves what the parser expects at a cursor inside an annotation's declaration or parentheses (039).
+/// </summary>
+internal static class AnnotationArgumentExpectations
+{
+    /// <summary>Records what is expected at the cursor among <paramref name="annotations"/> over <paramref name="target"/>.</summary>
+    public static void ExpectAt(
+        TokenStream tokens,
+        IReadOnlyList<Annotation> annotations,
+        AnnotationTarget target
+    )
+    {
+        var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
+
+        if (asked is null)
+        {
+            return;
+        }
+
+        var asksForArgument = asked.AsksForAnArgument || asked.Cursor == AnnotationCursor.Condition;
+
+        if (!asksForArgument)
+        {
+            tokens.Asked?.Takes(
+                new ExpectedAnnotation(
+                    target,
+                    [.. annotations.Where(x => x != asked).Select(x => x.Name)],
+                    asked.DatabaseWritten
+                )
+                {
+                    IsRule = target.IsRuleBlock || asked.IsRule,
+                }
+            );
+
+            return;
+        }
+
+        var definition = AnnotationCatalog.Find(asked.Name);
+
+        if (definition is not null && !AcceptsArgumentsOn(definition, asked, target))
+        {
+            // Discard any expectation recorded before the target was known (such as session values inside a policy).
+            tokens.Asked?.Clear();
+
+            return;
+        }
+
+        tokens.Asked?.Takes(ArgumentOf(asked, target.Entity ?? target.Name, target));
+    }
+
+    /// <summary>What is expected between the parentheses of <paramref name="annotation"/>.</summary>
+    public static Expectation ArgumentOf(
+        Annotation annotation,
+        string entity,
+        AnnotationTarget? target = null
+    )
+    {
+        var definition = AnnotationCatalog.Find(annotation.Name);
+
+        if (
+            target is not null
+            && definition is not null
+            && !AcceptsArgumentsOn(definition, annotation, target)
+        )
+        {
+            return new ExpectedWords([]);
+        }
+
+        if (annotation.Cursor == AnnotationCursor.SessionValue)
+        {
+            return annotation.Arguments.Count == 0
+                ? new ExpectedSessionValue(IsAfterPrefix: true)
+                {
+                    TargetType = target?.ValueType,
+                    DefaultReferenceType = target?.ReferenceType,
+                }
+                : new ExpectedWords([]);
+        }
+
+        if (annotation is { Cursor: AnnotationCursor.ModuleFunction, ModuleWritten: { } module })
+        {
+            return annotation.Arguments.Count == 0
+                ? new ExpectedFunction(module)
+                {
+                    DefaultValueType = target?.ValueType,
+                    IsDefaultNullable = target?.IsNullable == true,
+                    DefaultReferenceType = target?.ReferenceType,
+                }
+                : new ExpectedWords([]);
+        }
+
+        if (annotation.Name == AnnotationCatalog.WhenDeleted)
+        {
+            return annotation.Arguments.Count == 0
+                ? new ExpectedWhenDeleted()
+                : new ExpectedWords([]);
+        }
+
+        if (
+            annotation.Arguments
+            is [.., { Name: { } argumentName, Kind: TokenKind.Cursor } cursorArgument]
+        )
+        {
+            return NamedArgumentValueOf(
+                definition,
+                annotation,
+                entity,
+                target,
+                argumentName,
+                cursorArgument
+            );
+        }
+
+        return MemberOrOptionExpectationOf(definition, annotation, entity, target);
+    }
+
+    private static Expectation MemberOrOptionExpectationOf(
+        AnnotationDefinition? definition,
+        Annotation annotation,
+        string entity,
+        AnnotationTarget? target
+    )
+    {
+        var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
+
+        if (isInCondition && target?.Kind == DeclarationKind.Scalar)
+        {
+            return new ExpectedWords([]);
+        }
+
+        var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
+        var isDefault = definition?.CallsFunctions == true && annotation.Arguments.Count == 0;
+
+        var takesMembers =
+            definition is not null
+            && target is not null
+            && AnnotationPlacement.TakesMembers(definition, target);
+
+        var lacksPositional =
+            definition is not null
+            && target is not null
+            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
+
+        return new ExpectedMemberName(entity)
+        {
+            // The condition stands before them, and so do required positional arguments.
+            ArgumentNames =
+                definition is null || isInCondition || lacksPositional
+                    ? []
+                    :
+                    [
+                        .. AnnotationArguments
+                            .NamedArgumentsOf(definition, annotation)
+                            .Where(x => written.All(a => a.Name != x))
+                            .Where(x => IsStillOffered(x, annotation, written, target)),
+                    ],
+            // Members are offered only in conditions or in member-taking annotations over an entity before named arguments.
+            IsNamed =
+                !isInCondition && (!takesMembers || written.Count > 0 || annotation.IsConditional),
+            IsDefaultValue = isDefault,
+            DefaultValueType = isDefault ? target?.ValueType : null,
+            IsDefaultNullable = isDefault && target?.IsNullable == true,
+            DefaultReferenceType = isDefault ? target?.ReferenceType : null,
+            IsOfKey =
+                !isInCondition
+                && !annotation.IsConditional
+                && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
+            IsInCondition = isInCondition,
+        };
+    }
+
+    // What stands after '<name>:' in an annotation: only closed option sets or member lists offer items; literal
+    // arguments and parenthesized lists where only scalars are valid offer nothing.
+    private static Expectation NamedArgumentValueOf(
+        AnnotationDefinition? definition,
+        Annotation annotation,
+        string entity,
+        AnnotationTarget? target,
+        string argumentName,
+        AnnotationArgument cursorArgument
+    )
+    {
+        if (definition is null || cursorArgument.Listed is not null)
+        {
+            return new ExpectedWords([]);
+        }
+
+        if (definition.Name == AnnotationCatalog.Policy)
+        {
+            var hasRoles = annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles);
+
+            return argumentName switch
+            {
+                AnnotationCatalog.Command when annotation.Database is not null && hasRoles =>
+                    new ExpectedPolicyCommand(),
+                AnnotationCatalog.Force when annotation.Database is not null && !hasRoles =>
+                    new ExpectedPolicyForce(),
+                _ => new ExpectedWords([]),
+            };
+        }
+
+        if (
+            argumentName == CheckLanguage.Argument
+            && (
+                definition.Constraint == ConstraintKind.Check
+                || AnnotationArguments.IsIndex(definition, annotation)
+            )
+        )
+        {
+            return new ExpectedCheckLanguage(AllowsSql: target?.Kind != DeclarationKind.Scalar);
+        }
+
+        if (AnnotationArguments.IsIndex(definition, annotation) && annotation.Database is not null)
+        {
+            return argumentName switch
+            {
+                AnnotationArguments.Include => new ExpectedMemberName(entity),
+                AnnotationArguments.Using => new ExpectedIndexAccessMethod(),
+                _ => new ExpectedWords([]),
+            };
+        }
+
+        return new ExpectedWords([]);
+    }
+
+    // An unresolved member type (e.g. a scalar not yet declared) is parsed as a Reference without a ValueType;
+    // '@default(...)' stays open to resolution in Completions, which suppresses items if the type is a declared entity.
+    private static bool AcceptsArgumentsOn(
+        AnnotationDefinition definition,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        if (
+            target.Kind == DeclarationKind.Scalar
+            && AnnotationArguments.IsIndex(definition, annotation)
+        )
+        {
+            return false;
+        }
+
+        return DeclarationAnnotations.AppliesToTarget(definition, target)
+            || (
+                definition.Name == AnnotationCatalog.Default
+                && target.Kind == DeclarationKind.Reference
+                && target.ValueType is null
+            );
+    }
+
+    // 'where:' is written once and never on a scalar, 'using:' and 'include:' are of an index of PostgreSQL alone,
+    // 'for:' needs 'to:' (069), and 'force:' belongs to a general '@postgres::policy' without 'to:' (082).
+    private static bool IsStillOffered(
+        string argument,
+        Annotation annotation,
+        IReadOnlyList<AnnotationArgument> written,
+        AnnotationTarget? target
+    ) =>
+        argument switch
+        {
+            AnnotationArguments.Where => !annotation.IsConditional
+                && target?.Kind != DeclarationKind.Scalar,
+            AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
+                is not null,
+            AnnotationCatalog.Roles => !written.Any(x => x.Name == AnnotationCatalog.Force),
+            AnnotationCatalog.Command => written.Any(x => x.Name == AnnotationCatalog.Roles),
+            AnnotationCatalog.Force => annotation.Database is not null
+                && !written.Any(x => x.Name == AnnotationCatalog.Roles),
+            _ => true,
+        };
+}

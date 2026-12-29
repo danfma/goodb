@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
@@ -65,11 +66,13 @@ internal static class SchemaItems
     public static IEnumerable<Completion> WhenDeleted() =>
         DeleteRuleWords.All.Select(x => new Completion(x, CompletionKind.Option));
 
-    public static IEnumerable<Completion> QuotedOptions(ExpectedQuotedOptions expected) =>
-        expected.Options.Select(x => new Completion(x, CompletionKind.Option)
-        {
-            Written = $"\"{x}\"",
-        });
+    public static IEnumerable<Completion> CheckLanguages(ExpectedCheckLanguage expected) =>
+        Quoted(expected.AllowsSql ? [CheckLanguage.Goql, CheckLanguage.Sql] : [CheckLanguage.Goql]);
+
+    public static IEnumerable<Completion> IndexAccessMethods() => Quoted(IndexAccessMethod.All);
+
+    private static IEnumerable<Completion> Quoted(IEnumerable<string> options) =>
+        options.Select(x => new Completion(x, CompletionKind.Option) { Written = $"\"{x}\"" });
 
     // How it may be written: after 'database::' only by those that are written for that database, and otherwise both
     // ways by those that take a database without requiring it.
@@ -203,7 +206,11 @@ internal static class SchemaItems
 
         if (expected.IsDefaultValue)
         {
-            return DefaultValues(expected, subject);
+            return
+                expected.DefaultReferenceType is { } reference
+                && subject.Entities.Referred(subject.Module, reference) is not null
+                ? []
+                : DefaultValues(expected, subject);
         }
 
         if (

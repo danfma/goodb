@@ -392,6 +392,7 @@ internal sealed class MemberParser
             target with
             {
                 Kind = DeclarationKind.Reference,
+                ReferenceType = typeName,
             }
         );
 

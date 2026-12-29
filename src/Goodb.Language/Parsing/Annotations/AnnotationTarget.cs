@@ -41,6 +41,9 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// <summary>The value type of a member or a scalar that has one.</summary>
     public string? ValueType { get; init; }
 
+    /// <summary>The written target type of a reference member, used to distinguish entity references from unresolved types.</summary>
+    public string? ReferenceType { get; init; }
+
     /// <summary>Whether the member is optional (<c>?</c>).</summary>
     public bool IsNullable { get; init; }
 

@@ -307,7 +307,10 @@ internal static class AnnotationReader
         {
             if (tokens.IsAtCursor)
             {
-                return new AnnotationArgument(name, string.Empty, TokenKind.Cursor);
+                return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
+                {
+                    Listed = new EquatableArray<AnnotationArgument>([.. values]),
+                };
             }
 
             if (ReadValue(tokens, name: null) is not { } value)

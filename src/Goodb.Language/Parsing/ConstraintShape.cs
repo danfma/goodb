@@ -6,6 +6,18 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <summary>How many arguments each constraint takes, and of what form.</summary>
 internal static class ConstraintShape
 {
+    /// <summary>The fewest positional arguments that must appear before any named argument.</summary>
+    public static int MinimumPositionalArguments(ConstraintKind kind) =>
+        kind switch
+        {
+            ConstraintKind.Primary
+            or ConstraintKind.Concurrency
+            or ConstraintKind.Unique
+            or ConstraintKind.Check => 0,
+            ConstraintKind.Range => 2,
+            _ => 1,
+        };
+
     /// <summary>What the constraint takes, when its arguments are something else; null when they fit.</summary>
     public static string? Expected(ConstraintModel constraint) =>
         constraint.Kind switch

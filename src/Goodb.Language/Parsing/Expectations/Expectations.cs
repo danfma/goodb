@@ -103,8 +103,12 @@ internal sealed record ExpectedPolicyForce : Expectation;
 /// <summary>What <c>@when_deleted(…)</c> takes (084, 086): <c>delete</c>, <c>null</c> or <c>restrict</c>.</summary>
 internal sealed record ExpectedWhenDeleted : Expectation;
 
-/// <summary>Quoted option values accepted by a named annotation argument (such as <c>language:</c> or <c>using:</c>).</summary>
-internal sealed record ExpectedQuotedOptions(IReadOnlyList<string> Options) : Expectation;
+/// <summary>What <c>language:</c> of a check or partial index takes (061, 063).</summary>
+/// <param name="AllowsSql">Whether <c>"sql"</c> is accepted there (false on scalars, where SQL checks are refused).</param>
+internal sealed record ExpectedCheckLanguage(bool AllowsSql) : Expectation;
+
+/// <summary>What <c>using:</c> of a PostgreSQL index takes (063).</summary>
+internal sealed record ExpectedIndexAccessMethod : Expectation;
 
 /// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
 /// <param name="Entity">The entity, as it is written.</param>
@@ -130,6 +134,12 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
 
     /// <summary>Whether the member whose default is being written is optional (<c>?</c>).</summary>
     public bool IsDefaultNullable { get; init; }
+
+    /// <summary>
+    /// The written type name of a reference-shaped member whose default is being written, so completion can suppress
+    /// default values when the type resolves to a declared entity.
+    /// </summary>
+    public string? DefaultReferenceType { get; init; }
 }
 
 /// <summary>What position inside <c>by (…)</c> completion is asked at (086).</summary>
@@ -203,6 +213,9 @@ internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
 {
     /// <summary>The value type that the session value has to fit, or null when every session value is offered.</summary>
     public string? TargetType { get; init; }
+
+    /// <summary>The written type name when a member was parsed as a reference, to suppress defaults on entity references.</summary>
+    public string? DefaultReferenceType { get; init; }
 }
 
 /// <summary>What a query or a command reads or writes.</summary>
@@ -312,6 +325,9 @@ internal sealed record ExpectedFunction(string Module) : Expectation
 
     /// <summary>Whether that member is optional (<c>?</c>).</summary>
     public bool IsDefaultNullable { get; init; }
+
+    /// <summary>The written type name when a member was parsed as a reference, to suppress defaults on entity references.</summary>
+    public string? DefaultReferenceType { get; init; }
 }
 
 /// <summary>A member of the shape of a selection.</summary>

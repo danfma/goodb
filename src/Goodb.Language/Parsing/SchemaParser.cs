@@ -1622,7 +1622,7 @@ internal sealed class SchemaParser
         // With nothing to annotate, there is no member to name; the name of an argument there is all the same.
         if (asked is { AsksForAnArgument: true })
         {
-            _tokens.Asked?.Takes(DeclarationAnnotations.ArgumentOf(asked, string.Empty));
+            _tokens.Asked?.Takes(AnnotationArgumentExpectations.ArgumentOf(asked, string.Empty));
         }
         else if (asked is not null)
         {

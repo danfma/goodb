@@ -237,24 +237,12 @@ internal static class AnnotationPlacement
     {
         var positional = annotation.Arguments.Count(x => x.Name is null);
 
-        if (definition.Constraint == ConstraintKind.Range)
-        {
-            return positional < 2;
-        }
+        var required =
+            TakesMembers(definition, target) || definition.IsArgumentRequired ? 1
+            : definition.Constraint is { } kind ? ConstraintShape.MinimumPositionalArguments(kind)
+            : 0;
 
-        return positional == 0
-            && (
-                TakesMembers(definition, target)
-                || definition.IsArgumentRequired
-                || definition.Constraint
-                    is not null
-                        and not (
-                            ConstraintKind.Primary
-                            or ConstraintKind.Unique
-                            or ConstraintKind.Concurrency
-                            or ConstraintKind.Check
-                        )
-            );
+        return positional < required;
     }
 
     private static bool IsAboutMembers(AnnotationDefinition definition) =>
