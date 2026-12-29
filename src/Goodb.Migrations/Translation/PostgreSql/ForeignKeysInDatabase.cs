@@ -53,8 +53,12 @@ internal sealed class ForeignKeysInDatabase
                 || (wanted is not null && !HasTheColumnsOf(wanted, inDatabase, key.Entity, columns))
                 || (wanted is not null && !HasTheRuleOf(wanted, inDatabase, key.Entity, columns))
                 || (!inDatabase.IsDeclared && Retypes(columns, key.Entity, member))
-                || inDatabase.SharedMembers.Any(x => Retypes(columns, key.Entity, x))
-                || inDatabase.TargetMembers.Any(x => Retypes(columns, inDatabase.TargetId, x))
+                || (wanted?.SharedMembers ?? inDatabase.SharedMembers).Any(x =>
+                    Retypes(columns, key.Entity, x)
+                )
+                || (wanted?.TargetMembers ?? inDatabase.TargetMembers).Any(x =>
+                    Retypes(columns, inDatabase.TargetId, x)
+                )
             )
             {
                 changes.Add(

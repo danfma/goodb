@@ -466,7 +466,7 @@ internal sealed class ReplayedSchemaRules
                     _names.ReserveKeyOverKeptColumn(
                         entity.Id,
                         table,
-                        key.SqlName ?? ForeignKeys.NameOf(table.Name, columns),
+                        ForeignKeys.NameOf(table.Name, key.SqlName, held),
                         columns,
                         $"the foreign key of '{entity.Name}' that stays over the kept '{held.Member}'"
                     )

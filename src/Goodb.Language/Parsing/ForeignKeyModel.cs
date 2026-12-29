@@ -38,8 +38,15 @@ internal readonly record struct DeleteClause
 
     public ForeignKeyDeleteRule? Action { get; }
 
-    public static DeleteClause From(string written) =>
-        new(written, ForeignKeyActionWords.ActionOf(written));
+    public static DeleteClause From(string written)
+    {
+        if (written is null)
+        {
+            throw new System.ArgumentNullException(nameof(written));
+        }
+
+        return new(written, ForeignKeyActionWords.ActionOf(written));
+    }
 }
 
 /// <summary>

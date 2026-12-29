@@ -221,7 +221,7 @@ internal sealed class ConstraintRemoval
         bool IsOfTheName(ForeignKeyModel key)
         {
             var keyName = key.Held is { } held
-                ? key.SqlName ?? ForeignKeys.NameOf(table, held.Columns.Select(x => x.Column))
+                ? ForeignKeys.NameOf(table, key.SqlName, held)
                 : ForeignKeySides
                     .Definition(
                         Model,

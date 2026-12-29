@@ -540,7 +540,8 @@ internal sealed class EntityChanges
                     BlockPosition.Removal,
                     new ChangeLine(
                         $"remove {DeclarationText.OfForeignKey(key.Declaration, Source.Module)};"
-                    )
+                    ),
+                    key.Declaration.Members.Any(x => _declared.Has(PartName.MemberOf(x.Name)))
                 );
             }
         }
@@ -557,7 +558,8 @@ internal sealed class EntityChanges
                     BlockPosition.Constraint,
                     new ChangeLine(
                         $"remove constraint {GoodbqlText.Quoted(NameOf(key.Declaration))};"
-                    )
+                    ),
+                    _declared.Has(key.HeldBy!)
                 );
             }
         }
@@ -569,14 +571,15 @@ internal sealed class EntityChanges
                 new ChangeLine(
                     $"add {DeclarationText.OfForeignKey(key.Declaration, Target.Module)};",
                     [MayReferToNothing]
-                )
+                ),
+                key.Declaration.Members.Any(x => _declared.Has(PartName.MemberOf(x.Name)))
             );
         }
     }
 
+    // A derived name follows the table, which is renamed before the block.
     private string NameOf(ForeignKeyModel held) =>
-        held.SqlName
-        ?? ForeignKeys.NameOf(Source.Table.Name, held.Held!.Columns.Select(x => x.Column));
+        ForeignKeys.NameOf(Target.Table.Name, held.SqlName, held.Held!);
 
     private void Keep(MemberShape member)
     {

@@ -381,6 +381,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
     {
         const string Keyed =
             "entity Seat { id: Int @primary; } @foreign_key(seat_id) -> Seat entity Ticket { id: Int @primary; seat_id: Int?; }";
+
         const string Held =
             "SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = 'school.ticket'::regclass";
 
@@ -453,6 +454,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         );
 
         await Assert.That(restoredWithoutKey).Contains("restore seat_id: Int?;");
+
         await Assert
             .That(restoredWithoutKey)
             .Contains("remove constraint \"ticket_seat_id_fkey\";");
@@ -474,6 +476,115 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         await Assert
             .That(await sq.TableSqlAsync("school.ticket"))
             .DoesNotContain("ticket_seat_id_fkey");
+    }
+
+    [Test]
+    public async Task Create_removes_a_held_key_under_the_new_table_name_when_retabled_and_restored()
+    {
+        const string Keyed =
+            "entity Seat { id: Int @primary; } @foreign_key(seat_id) -> Seat entity Ticket { id: Int @primary; seat_id: Int?; }";
+
+        const string Retabled =
+            "entity Seat { id: Int @primary; } @table(\"tickets\") entity Ticket { id: Int @primary; seat_id: Int?; }";
+
+        var first = Authored(SchemaState.Empty, Keyed);
+
+        var keptColumn = Authored(
+            Replayed(first),
+            "entity Seat { id: Int @primary; } entity Ticket { id: Int @primary; }"
+        );
+
+        var retabledAndRestored = Authored(Replayed(first, keptColumn), Retabled);
+
+        await Assert
+            .That(retabledAndRestored)
+            .Contains("remove constraint \"tickets_seat_id_fkey\";");
+
+        await Assert
+            .That(Authored(Replayed(first, keptColumn, retabledAndRestored), Retabled))
+            .IsEmpty();
+
+        await using var pg = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pg, first, keptColumn, retabledAndRestored);
+
+        await Assert
+            .That(
+                await pg.RowsAsync(
+                    "SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = 'school.tickets'::regclass"
+                )
+            )
+            .IsEmpty();
+
+        await using var sq = SqliteAppliedDatabase.Create();
+        await sq.AppliesAsync(first, keptColumn, retabledAndRestored);
+
+        await Assert.That(await sq.TableSqlAsync("tickets")).DoesNotContain("tickets_seat_id_fkey");
+    }
+
+    [Test]
+    public async Task Renaming_and_retyping_a_declared_key_column_in_one_migration_succeeds_on_PostgreSql()
+    {
+        const string Initial =
+            "entity Seat { id: Int @primary; } "
+            + "@foreign_key(seat_id) -> Seat entity Ticket { id: Int @primary; seat_id: Int; }";
+
+        var first = Authored(SchemaState.Empty, Initial);
+
+        const string RenameAndRetype =
+            "module school; "
+            + "alter entity Seat { alter id: Long @primary; } "
+            + "alter entity Ticket { rename seat_id to chair_id; alter chair_id: Long; }";
+
+        await using var pg = await AppliesAsync(first, RenameAndRetype);
+
+        await Assert
+            .That(
+                await pg.RowsAsync(
+                    "SELECT conname || ': ' || pg_get_constraintdef(oid) FROM pg_constraint "
+                        + "WHERE contype = 'f' AND conrelid = 'school.ticket'::regclass"
+                )
+            )
+            .IsEquivalentTo([
+                "ticket_chair_id_fkey: FOREIGN KEY (chair_id) REFERENCES school.seat(id)",
+            ]);
+    }
+
+    [Test]
+    public async Task Create_removes_a_composite_key_in_declare_when_a_primary_key_member_is_kept()
+    {
+        const string Before =
+            "@primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; } "
+            + "@primary(tenant_id, code) @foreign_key(tenant_id, student_id) -> Student(tenant_id, id) "
+            + "entity Booking { tenant_id: Int; code: Int; student_id: Int; }";
+
+        const string After =
+            "@primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; } "
+            + "entity Booking { id: Int @primary; student_id: Int; }";
+
+        var first = Authored(SchemaState.Empty, Before);
+        var changed = Authored(Replayed(first), After);
+
+        await Assert.That(changed).Contains("declare {");
+
+        await Assert
+            .That(
+                changed.IndexOf(
+                    "remove @foreign_key(tenant_id, student_id) -> Student(tenant_id, id);",
+                    StringComparison.Ordinal
+                )
+            )
+            .IsLessThan(changed.IndexOf("keep tenant_id;", StringComparison.Ordinal));
+
+        var replayed = MigrationReplay.Run(
+            [
+                MigrationParser.Parse("migrations/0001_a.goml", first),
+                MigrationParser.Parse("migrations/0002_b.goml", changed),
+            ],
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(replayed.Diagnostics.Where(x => x.Descriptor.Id != "ORM237")).IsEmpty();
+        await Assert.That(Authored(replayed.Final, After)).IsEmpty();
     }
 
     [Test]

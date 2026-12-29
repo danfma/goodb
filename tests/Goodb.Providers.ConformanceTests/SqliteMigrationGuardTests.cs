@@ -268,6 +268,7 @@ public sealed class SqliteMigrationGuardTests
             Shop,
             "alter entity Order { alter total: Int @default(0); }"
         );
+
         await Assert
             .That(await database.TableSqlAsync("shop.order"))
             .Contains("ON DELETE RESTRICT");

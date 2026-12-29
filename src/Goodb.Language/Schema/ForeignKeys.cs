@@ -124,6 +124,10 @@ internal static class ForeignKeys
     public static string NameOf(string table, IReadOnlyList<ReferenceColumn> columns) =>
         NameOf(table, columns.Select(x => x.Column));
 
+    /// <summary>The name that a foreign key held by a kept column has on <paramref name="table"/>.</summary>
+    public static string NameOf(string table, string? sqlName, HeldSide held) =>
+        sqlName ?? NameOf(table, held.Columns.Select(x => x.Column));
+
     /// <summary>The name that a foreign key over these columns has when none is written.</summary>
     public static string NameOf(string table, IEnumerable<string> columns) =>
         ConstraintNames.Of($"{table}_{string.Join("_", columns)}", "fkey");
