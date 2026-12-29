@@ -52,6 +52,10 @@ front end reaches the generator, the tool and the language server is in [the arc
 ## The model
 
 - `trait` and `abstract entity` are one declaration. Ask `EntityKinds` where they differ; do not compare the kind.
+- What an entity says of itself (`primary`, `unique`, `check`, …) stands in `rules { … }`. `EntityRulePlacement` says for
+  schemas and for migrations what goes there and what goes on a member. The place is part of the name: a check without
+  `name:` is `{table}_check` in `rules` and `{table}_{column}_check` on a member. So a migration leaves one without a
+  name in `rules`, and the converter writes the name that it had ([085](../specs/085-entity-rules/spec.md)).
 - A collection with a table of its own is an `EntityModel` that no file declares. What goes over the tables of a schema
   has to add `CollectionTables.Of(entity)` ([collections](collections.md)).
 - A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or
@@ -59,7 +63,7 @@ front end reaches the generator, the tool and the language server is in [the arc
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
 - Ask `GoodbType` what a type can do (`CanIdentify`, `IsComparable`, `IsSortable`, `IsSmall`), and never compare its
   name. `Json`, `JsonText`, `Bytes` and the collections of values each lack some of it.
-- `@unique` with `where:` is an index (`EntityModel.Indexes`) and never a constraint. No foreign key, `Map` key or
+- `unique` with `where:` is an index (`EntityModel.Indexes`) and never a constraint. No foreign key, `Map` key or
   `GetAsync` may rely on it ([063](../specs/063-indexes/spec.md)).
 - `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
   The function is that of the module where the default is written, also for a `trait` that another module extends
