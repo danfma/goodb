@@ -21,6 +21,6 @@ Goodb is alpha software: every version may break the one before it, and the rele
 Every `.goql` file of a project is read by the generator. Set `EnableDefaultGoodbItems` to `false` to list them
 yourself in `AdditionalFiles`, or add a file to `DefaultItemExcludes` to leave only that one out.
 
-Documentation: <https://github.com/danfma/goodb/blob/main/docs/getting-started.md>
+Documentation: <https://danfma.github.io/goodb/>
 
 For a coding agent: <https://raw.githubusercontent.com/danfma/goodb/main/llms.txt>

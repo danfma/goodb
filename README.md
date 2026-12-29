@@ -4,6 +4,8 @@ Goodb is an AOT-first ORM for .NET 10 and later. You author schema and data-acce
 
 The project is early, but the direction is deliberately sharp: predictable data access for Native AOT applications, with no runtime query compilation on the core path and no reflection-based hot path mapping.
 
+Documentation: [danfma.github.io/goodb](https://danfma.github.io/goodb/).
+
 ## Why Goodb Exists
 
 Most ORM trouble shows up as uncertainty: data that looks loaded but is not, queries that are assembled at runtime, and reflection-heavy behavior that fights trimming and Native AOT. Goodb pushes the shape of data access into the build.
@@ -142,9 +144,9 @@ All grammars and extensions are maintained under `tooling/`. See the [Editor Int
 
 ## Documentation Site
 
-`docs/` also builds as a static site with [VitePress](https://vitepress.dev), with search, in English and in Brazilian
-Portuguese (`docs/pt/`). It needs Node.js 22 or later and is published nowhere yet: CI builds it and keeps the files as an
-artifact of the run.
+`docs/` builds as a static site with [VitePress](https://vitepress.dev), with search, in English and in Brazilian
+Portuguese (`docs/pt/`). It is published at [https://danfma.github.io/goodb/](https://danfma.github.io/goodb/) by
+`.github/workflows/pages.yml` on pushes to `main`. Running it locally needs Node.js 22 or later:
 
 ```sh
 cd docs
@@ -171,6 +173,7 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
 
 ## Where To Go Next
 
+- [Documentation site](https://danfma.github.io/goodb/)
 - [Documentation index](docs/index.md)
 - [Getting started](docs/getting-started.md)
 - [Capability status](docs/status.md)

@@ -1,12 +1,19 @@
 // Run by `npm run build`, after VitePress.
 import { fileURLToPath } from 'node:url';
-import { brokenLinks } from './built-links.mjs';
+import { checkBuiltSite } from './built-links.mjs';
+import { BASE } from './config.mjs';
 
-const { broken, count, pages } = brokenLinks(fileURLToPath(new URL('dist', import.meta.url)));
+const { broken, count, assets, pages, searchDocs } = checkBuiltSite(
+  fileURLToPath(new URL('dist', import.meta.url)),
+  { base: BASE },
+);
 
 for (const { page, href, reason } of broken) {
-  console.error(`error: ${page} links to ${href}: ${reason}`);
+  console.error(`error: ${page} -> ${href}: ${reason}`);
 }
 
-console.log(`${pages} pages, ${count} internal links, ${broken.length} broken`);
+console.log(
+  `${pages} pages, ${count} internal links, ${assets} asset refs, ${searchDocs} search entries, ${broken.length} broken`,
+);
+
 process.exitCode = broken.length === 0 && pages > 0 ? 0 : 1;
