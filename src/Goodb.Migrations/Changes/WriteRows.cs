@@ -38,5 +38,7 @@ internal sealed class WriteRows : DatabaseChange
     /// <summary>The forced tables that the statement reads or writes, whose <c>FORCE</c> is lifted around it (082).</summary>
     public IReadOnlyList<TableRef> ForcedTables { get; init; } = [];
 
+    public override bool TouchesRows => true;
+
     public override IEnumerable<string> Schemas => _table.Schema is { } schema ? [schema] : [];
 }

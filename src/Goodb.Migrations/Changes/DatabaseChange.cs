@@ -10,6 +10,12 @@ internal abstract class DatabaseChange
     public virtual string? Deletes => null;
 
     /// <summary>
+    /// Whether this change reads or writes table rows directly (data statement or column fill), so PostgreSQL must
+    /// disable <c>row_security</c> while it runs (082).
+    /// </summary>
+    public virtual bool TouchesRows => false;
+
+    /// <summary>
     /// The database schemas that it names, or whose tables it changes. Each change says it, for the schema of the
     /// history is one that none may name.
     /// </summary>

@@ -17,14 +17,14 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
 
     public string Name => "postgres";
 
+    public IDatabaseTranslation Translation => PostgreSqlTranslation.Instance;
+
+    public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;
+
     public IStatementExecution ExecutionOfAMigration() => new PostgreSqlStatementExecution();
 
     public IStatementExecution ExecutionOfAMigration(PreparedMigration migration) =>
         new PostgreSqlStatementExecution(disableRowSecurity: migration.TouchesRows);
-
-    public IDatabaseTranslation Translation => PostgreSqlTranslation.Instance;
-
-    public IChangeWriter Changes => PostgreSqlChangeWriter.Instance;
 
     public async ValueTask<IRunLock> LockAsync(
         IDataSource dataSource,

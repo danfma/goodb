@@ -103,10 +103,7 @@ internal sealed class PreparedMigration
         var statements = writer.Write(changes);
 
         var touchesRows =
-            statements.Any(x => x.IsAsWritten)
-            || changes.Any(x =>
-                x.Change is WriteRows or FillColumn or RequireColumn { ExistingRows: not null }
-            );
+            statements.Any(x => x.IsAsWritten) || changes.Any(x => x.Change.TouchesRows);
 
         var adopted = changes
             .Where(x => x.Change is StatedIndex)

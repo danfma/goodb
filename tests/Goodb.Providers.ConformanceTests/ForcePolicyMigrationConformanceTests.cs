@@ -48,6 +48,48 @@ public sealed class ForcePolicyMigrationConformanceTests
         }
         """;
 
+    private const string TwoForcedWithRegion = """
+        create module app;
+        create session tenant_id: Uuid;
+        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        entity Region {
+          id: Int @primary;
+          tenant_id: Uuid @default(session::tenant_id);
+          code: String;
+        }
+        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        entity Venue {
+          id: Int @primary;
+          tenant_id: Uuid @default(session::tenant_id);
+          region: Region;
+          score: Int;
+          note: String?;
+        }
+        """;
+
+    private const string TwoForcedChange = """
+        module app;
+        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        entity Audit {
+          id: Int @primary;
+          tenant_id: Uuid @default(session::tenant_id);
+          venue: Venue;
+          region: Region;
+        }
+        alter entity Venue { alter note: String? = "filled"; }
+        update Venue v where v.score == 0 && v.region.code != "" set { v.score = 10 }
+        """;
+
+    private const string BypassRlsChange = """
+        module app;
+        create entity Audit {
+          id: Int @primary;
+          venue: Venue;
+        }
+        alter entity Venue { alter note: String? = "filled"; }
+        update Venue v where v.score == 0 set { v.score = 10 }
+        """;
+
     private const string UnforcedWithNote = """
         create module app;
         create session tenant_id: Uuid;
@@ -537,7 +579,7 @@ public sealed class ForcePolicyMigrationConformanceTests
     }
 
     [Test]
-    public async Task Undeclared_FORCE_in_database_fails_loudly_on_data_statement_fill_and_sql_block_in_apply_and_script()
+    public async Task Undeclared_FORCE_in_database_fails_loudly_on_data_statement_fill_and_sql_block_in_apply()
     {
         await using var owner = await CreateOwnerAsync();
         var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
@@ -545,121 +587,59 @@ public sealed class ForcePolicyMigrationConformanceTests
         var init = await applier.ApplyAsync(LanguageMigrations.Directory(UnforcedWithNote));
 
         await Assert.That(init.Refusal).IsNull();
-
-        await owner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.venue (id, tenant_id, score, label, note) VALUES
-              (1, '{North}', 0, NULL, NULL),
-              (2, '{South}', 0, NULL, NULL);
-            """
-        );
+        await SeedSimpleVenuesAsync(owner);
 
         // Manually enable FORCE on a table whose schema declares no force: true anywhere in the project.
         await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue FORCE ROW LEVEL SECURITY;");
 
-        var updateReport = await applier.ApplyAsync(
-            LanguageMigrations.Directory(
-                UnforcedWithNote,
-                "module app; update Venue v where v.score == 0 set { v.score = 10 }"
-            )
-        );
+        var statements = new[]
+        {
+            "module app; update Venue v where v.score == 0 set { v.score = 10 }",
+            "module app; delete Venue v where v.id == 1;",
+            "module app; alter entity Venue { alter note: String? = \"filled\"; }",
+            "module app; postgres::sql { UPDATE app.venue SET score = 99; }",
+        };
 
-        await Assert.That(updateReport.Refusal).IsNotNull();
-        await Assert.That(updateReport.Refusal!.Message).Contains("row-level security policy");
+        foreach (var statement in statements)
+        {
+            var report = await applier.ApplyAsync(
+                LanguageMigrations.Directory(UnforcedWithNote, statement)
+            );
 
-        var deleteReport = await applier.ApplyAsync(
-            LanguageMigrations.Directory(
-                UnforcedWithNote,
-                "module app; delete Venue v where v.id == 1;"
-            )
-        );
+            await Assert.That(report.Refusal).IsNotNull();
+            await Assert.That(report.Refusal!.Message).Contains("row-level security policy");
+        }
+    }
 
-        await Assert.That(deleteReport.Refusal).IsNotNull();
-        await Assert.That(deleteReport.Refusal!.Message).Contains("row-level security policy");
+    [Test]
+    public async Task Undeclared_FORCE_in_database_fails_loudly_on_data_statement_fill_and_sql_block_in_script()
+    {
+        await using var owner = await CreateOwnerAsync();
+        var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
-        var fillReport = await applier.ApplyAsync(
-            LanguageMigrations.Directory(
-                UnforcedWithNote,
-                "module app; alter entity Venue { alter note: String? = \"filled\"; }"
-            )
-        );
+        await applier.ApplyAsync(LanguageMigrations.Directory(UnforcedWithNote));
+        await SeedSimpleVenuesAsync(owner);
+        await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue FORCE ROW LEVEL SECURITY;");
 
-        await Assert.That(fillReport.Refusal).IsNotNull();
-        await Assert.That(fillReport.Refusal!.Message).Contains("row-level security policy");
+        var statements = new[]
+        {
+            "module app; update Venue v where v.score == 0 set { v.score = 10 }",
+            "module app; alter entity Venue { alter note: String? = \"filled\"; }",
+            "module app; postgres::sql { UPDATE app.venue SET score = 99; }",
+        };
 
-        var sqlReport = await applier.ApplyAsync(
-            LanguageMigrations.Directory(
-                UnforcedWithNote,
-                "module app; postgres::sql { UPDATE app.venue SET score = 99; }"
-            )
-        );
+        foreach (var statement in statements)
+        {
+            var script = ScriptFromSecond(UnforcedWithNote, statement);
 
-        await Assert.That(sqlReport.Refusal).IsNotNull();
-        await Assert.That(sqlReport.Refusal!.Message).Contains("row-level security policy");
+            var errors = await owner.Superuser.RunWithPsqlAsync(
+                script,
+                role: owner.Role,
+                stopsAtAnError: true
+            );
 
-        // Script run via psql must fail loudly with the same error.
-        var updateScript = MigrationScript
-            .Write(
-                LanguageMigrations
-                    .Directory(
-                        UnforcedWithNote,
-                        "module app; update Venue v where v.score == 0 set { v.score = 10 }"
-                    )
-                    .Sequence,
-                AppliedDatabase.ToolVersion,
-                from: 2
-            )
-            .Script!;
-
-        var updateErrors = await owner.Superuser.RunWithPsqlAsync(
-            updateScript,
-            role: owner.Role,
-            stopsAtAnError: true
-        );
-
-        await Assert.That(updateErrors).Contains("row-level security policy");
-
-        var sqlScript = MigrationScript
-            .Write(
-                LanguageMigrations
-                    .Directory(
-                        UnforcedWithNote,
-                        "module app; postgres::sql { UPDATE app.venue SET score = 99; }"
-                    )
-                    .Sequence,
-                AppliedDatabase.ToolVersion,
-                from: 2
-            )
-            .Script!;
-
-        var sqlErrors = await owner.Superuser.RunWithPsqlAsync(
-            sqlScript,
-            role: owner.Role,
-            stopsAtAnError: true
-        );
-
-        await Assert.That(sqlErrors).Contains("row-level security policy");
-
-        var fillScript = MigrationScript
-            .Write(
-                LanguageMigrations
-                    .Directory(
-                        UnforcedWithNote,
-                        "module app; alter entity Venue { alter note: String? = \"filled\"; }"
-                    )
-                    .Sequence,
-                AppliedDatabase.ToolVersion,
-                from: 2
-            )
-            .Script!;
-
-        var fillErrors = await owner.Superuser.RunWithPsqlAsync(
-            fillScript,
-            role: owner.Role,
-            stopsAtAnError: true
-        );
-
-        await Assert.That(fillErrors).Contains("row-level security policy");
+            await Assert.That(errors).Contains("row-level security policy");
+        }
     }
 
     [Test]
@@ -702,13 +682,10 @@ public sealed class ForcePolicyMigrationConformanceTests
         await Assert.That(setup.Refusal).IsNull();
         await Assert.That(await owner.IsForcedAsync("app", "venue")).IsTrue();
 
+        await SeedSimpleVenuesAsync(owner);
+
         await owner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.venue (id, tenant_id, score, label, note) VALUES
-              (1, '{North}', 0, NULL, NULL),
-              (2, '{South}', 0, NULL, NULL);
-            INSERT INTO app.audit (id, venue_id, synced) VALUES (1, 1, false), (2, 2, false);
-            """
+            "INSERT INTO app.audit (id, venue_id, synced) VALUES (1, 1, false), (2, 2, false);"
         );
 
         var sqlReport = await applier.ApplyAsync(
@@ -754,14 +731,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var init = await applier.ApplyAsync(LanguageMigrations.Directory(UnforcedWithNote));
 
         await Assert.That(init.Refusal).IsNull();
-
-        await appliedOwner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.venue (id, tenant_id, score, label, note) VALUES
-              (1, '{North}', 0, NULL, NULL),
-              (2, '{South}', 0, NULL, NULL);
-            """
-        );
+        await SeedSimpleVenuesAsync(appliedOwner);
 
         var applied = await applier.ApplyAsync(
             LanguageMigrations.Directory(UnforcedWithNote, work)
@@ -776,34 +746,17 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         await Assert.That(appliedRows).IsEquivalentTo(["1:15:backfilled:filled"]);
 
-        // Same via migration script in psql as the non-superuser owner.
         await using var scriptedOwner = await CreateOwnerAsync();
 
-        var scriptApplier = new MigrationApplier(
+        await new MigrationApplier(
             scriptedOwner.DataSource,
             AppliedDatabase.ToolVersion
-        );
+        ).ApplyAsync(LanguageMigrations.Directory(UnforcedWithNote));
 
-        await scriptApplier.ApplyAsync(LanguageMigrations.Directory(UnforcedWithNote));
-
-        await scriptedOwner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.venue (id, tenant_id, score, label, note) VALUES
-              (1, '{North}', 0, NULL, NULL),
-              (2, '{South}', 0, NULL, NULL);
-            """
-        );
-
-        var script = MigrationScript
-            .Write(
-                LanguageMigrations.Directory(UnforcedWithNote, work).Sequence,
-                AppliedDatabase.ToolVersion,
-                from: 2
-            )
-            .Script!;
+        await SeedSimpleVenuesAsync(scriptedOwner);
 
         var errors = await scriptedOwner.Superuser.RunWithPsqlAsync(
-            script,
+            ScriptFromSecond(UnforcedWithNote, work),
             role: scriptedOwner.Role,
             stopsAtAnError: true
         );
@@ -818,130 +771,68 @@ public sealed class ForcePolicyMigrationConformanceTests
     }
 
     [Test]
-    public async Task Fill_data_statement_and_foreign_key_preserve_FORCE_state_when_off_or_mixed_in_apply_and_script()
+    public async Task Fill_data_statement_and_foreign_key_preserve_mixed_FORCE_states_in_apply()
     {
-        const string twoForced = """
-            create module app;
-            create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            entity Region {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              code: String;
-            }
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              region: Region;
-              score: Int;
-              note: String?;
-            }
-            """;
+        await using var owner = await CreateOwnerAsync();
+        var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
-        const string change = """
-            module app;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            entity Audit {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              venue: Venue;
-              region: Region;
-            }
-            alter entity Venue { alter note: String? = "filled"; }
-            update Venue v where v.score == 0 && v.region.code != "" set { v.score = 10 }
-            """;
+        await applier.ApplyAsync(LanguageMigrations.Directory(TwoForcedWithRegion));
+        await SeedRegionAndVenuesAsync(owner);
+        await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;");
 
-        // 1. Apply: Venue has FORCE off by hand, Region keeps FORCE on. Both the Audit->Venue FK and the update
-        //    touch two forced tables in one ForceRowSecuritySql.Wrap block with mixed relforcerowsecurity states.
-        await using var appliedOwner = await CreateOwnerAsync();
-        var applier = new MigrationApplier(appliedOwner.DataSource, AppliedDatabase.ToolVersion);
-
-        await applier.ApplyAsync(LanguageMigrations.Directory(twoForced));
-
-        await appliedOwner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.region (id, tenant_id, code) VALUES
-              (1, '{North}', 'N'),
-              (2, '{South}', 'S');
-            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
-              (1, '{North}', 1, 0, NULL),
-              (2, '{South}', 2, 0, NULL);
-            """
+        var applied = await applier.ApplyAsync(
+            LanguageMigrations.Directory(TwoForcedWithRegion, TwoForcedChange)
         );
-
-        await appliedOwner.ExecuteAsOwnerAsync(
-            "ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;"
-        );
-
-        var applied = await applier.ApplyAsync(LanguageMigrations.Directory(twoForced, change));
 
         await Assert.That(applied.Refusal).IsNull();
         await Assert.That(applied.Rows.Select(x => x.Count)).IsEquivalentTo([2]);
-        await Assert.That(await appliedOwner.IsForcedAsync("app", "venue")).IsFalse();
-        await Assert.That(await appliedOwner.IsForcedAsync("app", "region")).IsTrue();
-        await Assert.That(await appliedOwner.IsForcedAsync("app", "audit")).IsTrue();
+        await Assert.That(await owner.IsForcedAsync("app", "venue")).IsFalse();
+        await Assert.That(await owner.IsForcedAsync("app", "region")).IsTrue();
+        await Assert.That(await owner.IsForcedAsync("app", "audit")).IsTrue();
 
-        var appliedRows = await appliedOwner.Superuser.RowsAsync(
+        var rows = await owner.Superuser.RowsAsync(
             "SELECT id || ':' || score || ':' || note FROM app.venue ORDER BY id"
         );
 
-        await Assert.That(appliedRows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
+        await Assert.That(rows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
+    }
 
-        // 2. Script via psql: same mixed state must remain preserved.
-        await using var scriptedOwner = await CreateOwnerAsync();
+    [Test]
+    public async Task Fill_data_statement_and_foreign_key_preserve_mixed_FORCE_states_in_script()
+    {
+        await using var owner = await CreateOwnerAsync();
 
-        var scriptApplier = new MigrationApplier(
-            scriptedOwner.DataSource,
-            AppliedDatabase.ToolVersion
+        await new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(TwoForcedWithRegion)
         );
 
-        await scriptApplier.ApplyAsync(LanguageMigrations.Directory(twoForced));
+        await SeedRegionAndVenuesAsync(owner);
+        await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;");
 
-        await scriptedOwner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.region (id, tenant_id, code) VALUES
-              (1, '{North}', 'N'),
-              (2, '{South}', 'S');
-            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
-              (1, '{North}', 1, 0, NULL),
-              (2, '{South}', 2, 0, NULL);
-            """
-        );
-
-        await scriptedOwner.ExecuteAsOwnerAsync(
-            "ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;"
-        );
-
-        var script = MigrationScript
-            .Write(
-                LanguageMigrations.Directory(twoForced, change).Sequence,
-                AppliedDatabase.ToolVersion,
-                from: 2
-            )
-            .Script!;
-
-        var errors = await scriptedOwner.Superuser.RunWithPsqlAsync(
-            script,
-            role: scriptedOwner.Role,
+        var errors = await owner.Superuser.RunWithPsqlAsync(
+            ScriptFromSecond(TwoForcedWithRegion, TwoForcedChange),
+            role: owner.Role,
             stopsAtAnError: true
         );
 
         await Assert.That(errors).IsEqualTo(string.Empty);
-        await Assert.That(await scriptedOwner.IsForcedAsync("app", "venue")).IsFalse();
-        await Assert.That(await scriptedOwner.IsForcedAsync("app", "region")).IsTrue();
-        await Assert.That(await scriptedOwner.IsForcedAsync("app", "audit")).IsTrue();
+        await Assert.That(await owner.IsForcedAsync("app", "venue")).IsFalse();
+        await Assert.That(await owner.IsForcedAsync("app", "region")).IsTrue();
+        await Assert.That(await owner.IsForcedAsync("app", "audit")).IsTrue();
 
-        var scriptedRows = await scriptedOwner.Superuser.RowsAsync(
+        var rows = await owner.Superuser.RowsAsync(
             "SELECT id || ':' || score || ':' || note FROM app.venue ORDER BY id"
         );
 
-        await Assert.That(scriptedRows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
+        await Assert.That(rows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
+    }
 
-        // 3. Baseline over an existing database without FORCE: status reports ORM554, and fill + FK keep FORCE off.
-        await using var baselinedOwner = await CreateOwnerAsync();
+    [Test]
+    public async Task Baseline_without_FORCE_reports_ORM554_and_keeps_FORCE_off_through_fill_and_fk()
+    {
+        await using var owner = await CreateOwnerAsync();
 
-        await baselinedOwner.ExecuteAsOwnerAsync(
+        await owner.ExecuteAsOwnerAsync(
             """
             CREATE SCHEMA app;
             CREATE TABLE app.region (id integer PRIMARY KEY, tenant_id uuid NOT NULL, code text NOT NULL);
@@ -951,22 +842,13 @@ public sealed class ForcePolicyMigrationConformanceTests
             """
         );
 
-        await baselinedOwner.Superuser.ExecuteAsync(
-            $"""
-            INSERT INTO app.region (id, tenant_id, code) VALUES
-              (1, '{North}', 'N'),
-              (2, '{South}', 'S');
-            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
-              (1, '{North}', 1, 0, NULL),
-              (2, '{South}', 2, 0, NULL);
-            """
-        );
+        await SeedRegionAndVenuesAsync(owner);
 
-        var baselineDir = LanguageMigrations.Directory(twoForced);
+        var baselineDir = LanguageMigrations.Directory(TwoForcedWithRegion);
 
         var recorder = new MigrationRecorder(
             baselineDir,
-            baselinedOwner.DataSource,
+            owner.DataSource,
             AppliedDatabase.ToolVersion
         );
 
@@ -974,57 +856,43 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         await Assert.That(baselined.Refusal).IsNull();
 
-        var baselineStatus = await new MigrationStatusReader(
+        var status = await new MigrationStatusReader(
             baselineDir.Directory,
             PostgreSqlMigrationDatabase.Instance
-        ).ReadAsync(baselinedOwner.DataSource, project: null);
+        ).ReadAsync(owner.DataSource, project: null);
 
-        await Assert.That(baselineStatus.Standing).IsEqualTo(Standing.Diverged);
-
-        await Assert.That(baselineStatus.Divergences.Select(x => x.Code)).Contains("ORM554");
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Select(x => x.Code)).Contains("ORM554");
 
         var afterBaseline = await new MigrationApplier(
-            baselinedOwner.DataSource,
+            owner.DataSource,
             AppliedDatabase.ToolVersion
-        ).ApplyAsync(LanguageMigrations.Directory(twoForced, change));
+        ).ApplyAsync(LanguageMigrations.Directory(TwoForcedWithRegion, TwoForcedChange));
 
         await Assert.That(afterBaseline.Refusal).IsNull();
-        await Assert.That(await baselinedOwner.IsForcedAsync("app", "venue")).IsFalse();
-        await Assert.That(await baselinedOwner.IsForcedAsync("app", "region")).IsFalse();
+        await Assert.That(await owner.IsForcedAsync("app", "venue")).IsFalse();
+        await Assert.That(await owner.IsForcedAsync("app", "region")).IsFalse();
     }
 
     [Test]
-    public async Task Role_with_BYPASSRLS_and_grants_without_ownership_runs_fill_data_and_fk_in_apply_and_script()
+    public async Task Role_with_BYPASSRLS_and_grants_without_ownership_runs_fill_data_and_fk_in_apply()
     {
-        const string change = """
-            module app;
-            create entity Audit {
-              id: Int @primary;
-              venue: Venue;
-            }
-            alter entity Venue { alter note: String? = "filled"; }
-            update Venue v where v.score == 0 set { v.score = 10 }
-            """;
-
-        // 1. Apply as a non-owner role with BYPASSRLS + grants while app.venue has FORCE = true.
         await using var owner = await CreateOwnerAsync();
-        var ownerApplier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
-        await ownerApplier.ApplyAsync(LanguageMigrations.Directory(ForcedWithCollection));
+        await new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(ForcedWithCollection)
+        );
+
         await SeedVenuesAsSuperuserAsync(owner);
 
-        var (migratorRole, migratorDataSource) = await CreateBypassRlsMigratorAsync(owner);
+        var (_, migratorDataSource) = await CreateBypassRlsMigratorAsync(owner);
 
         await using (migratorDataSource)
         {
-            var migratorApplier = new MigrationApplier(
+            var applied = await new MigrationApplier(
                 migratorDataSource,
                 AppliedDatabase.ToolVersion
-            );
-
-            var applied = await migratorApplier.ApplyAsync(
-                LanguageMigrations.Directory(ForcedWithCollection, change)
-            );
+            ).ApplyAsync(LanguageMigrations.Directory(ForcedWithCollection, BypassRlsChange));
 
             await Assert.That(applied.Refusal).IsNull();
             await Assert.That(applied.Rows.Select(x => x.Count)).IsEquivalentTo([2]);
@@ -1036,78 +904,63 @@ public sealed class ForcePolicyMigrationConformanceTests
 
             await Assert.That(rows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
         }
+    }
 
-        // 2. Script via psql as the same kind of BYPASSRLS non-owner role.
-        await using var scriptOwner = await CreateOwnerAsync();
+    [Test]
+    public async Task Role_with_BYPASSRLS_and_grants_without_ownership_runs_fill_data_and_fk_in_script()
+    {
+        await using var owner = await CreateOwnerAsync();
 
-        var scriptOwnerApplier = new MigrationApplier(
-            scriptOwner.DataSource,
-            AppliedDatabase.ToolVersion
+        await new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(ForcedWithCollection)
         );
 
-        await scriptOwnerApplier.ApplyAsync(LanguageMigrations.Directory(ForcedWithCollection));
-        await SeedVenuesAsSuperuserAsync(scriptOwner);
+        await SeedVenuesAsSuperuserAsync(owner);
 
-        var (scriptMigratorRole, scriptMigratorDs) = await CreateBypassRlsMigratorAsync(
-            scriptOwner
-        );
+        var (migratorRole, migratorDataSource) = await CreateBypassRlsMigratorAsync(owner);
 
-        await using (scriptMigratorDs)
+        await using (migratorDataSource)
         {
-            var script = MigrationScript
-                .Write(
-                    LanguageMigrations.Directory(ForcedWithCollection, change).Sequence,
-                    AppliedDatabase.ToolVersion,
-                    from: 2
-                )
-                .Script!;
-
-            var errors = await scriptOwner.Superuser.RunWithPsqlAsync(
-                script,
-                role: scriptMigratorRole,
+            var errors = await owner.Superuser.RunWithPsqlAsync(
+                ScriptFromSecond(ForcedWithCollection, BypassRlsChange),
+                role: migratorRole,
                 stopsAtAnError: true
             );
 
             await Assert.That(errors).IsEqualTo(string.Empty);
-            await Assert.That(await scriptOwner.IsForcedAsync("app", "venue")).IsTrue();
+            await Assert.That(await owner.IsForcedAsync("app", "venue")).IsTrue();
 
-            var rows = await scriptOwner.Superuser.RowsAsync(
+            var rows = await owner.Superuser.RowsAsync(
                 "SELECT id || ':' || score || ':' || note FROM app.venue ORDER BY id"
             );
 
             await Assert.That(rows).IsEquivalentTo(["1:10:filled", "2:10:filled"]);
         }
+    }
 
-        // 3. Apply as a BYPASSRLS non-owner role when FORCE is off in the database: succeeds and keeps FORCE off.
-        await using var unforcedOwner = await CreateOwnerAsync();
+    [Test]
+    public async Task Role_with_BYPASSRLS_and_grants_keeps_FORCE_off_when_table_is_unforced()
+    {
+        await using var owner = await CreateOwnerAsync();
 
-        var unforcedOwnerApplier = new MigrationApplier(
-            unforcedOwner.DataSource,
-            AppliedDatabase.ToolVersion
+        await new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(ForcedWithCollection)
         );
 
-        await unforcedOwnerApplier.ApplyAsync(LanguageMigrations.Directory(ForcedWithCollection));
-        await SeedVenuesAsSuperuserAsync(unforcedOwner);
+        await SeedVenuesAsSuperuserAsync(owner);
+        await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;");
 
-        await unforcedOwner.ExecuteAsOwnerAsync(
-            "ALTER TABLE app.venue NO FORCE ROW LEVEL SECURITY;"
-        );
+        var (_, migratorDataSource) = await CreateBypassRlsMigratorAsync(owner);
 
-        var (_, unforcedMigratorDs) = await CreateBypassRlsMigratorAsync(unforcedOwner);
-
-        await using (unforcedMigratorDs)
+        await using (migratorDataSource)
         {
-            var migratorApplier = new MigrationApplier(
-                unforcedMigratorDs,
+            var applied = await new MigrationApplier(
+                migratorDataSource,
                 AppliedDatabase.ToolVersion
-            );
-
-            var applied = await migratorApplier.ApplyAsync(
-                LanguageMigrations.Directory(ForcedWithCollection, change)
-            );
+            ).ApplyAsync(LanguageMigrations.Directory(ForcedWithCollection, BypassRlsChange));
 
             await Assert.That(applied.Refusal).IsNull();
-            await Assert.That(await unforcedOwner.IsForcedAsync("app", "venue")).IsFalse();
+            await Assert.That(await owner.IsForcedAsync("app", "venue")).IsFalse();
         }
     }
 
@@ -1197,6 +1050,36 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         return (role, GoodbPostgres.CreateDataSource(connection));
     }
+
+    private static string ScriptFromSecond(params string[] migrations) =>
+        MigrationScript
+            .Write(
+                LanguageMigrations.Directory(migrations).Sequence,
+                AppliedDatabase.ToolVersion,
+                from: 2
+            )
+            .Script!;
+
+    private static async Task SeedSimpleVenuesAsync(NonSuperuserOwner owner) =>
+        await owner.Superuser.ExecuteAsync(
+            $"""
+            INSERT INTO app.venue (id, tenant_id, score, label, note) VALUES
+              (1, '{North}', 0, NULL, NULL),
+              (2, '{South}', 0, NULL, NULL);
+            """
+        );
+
+    private static async Task SeedRegionAndVenuesAsync(NonSuperuserOwner owner) =>
+        await owner.Superuser.ExecuteAsync(
+            $"""
+            INSERT INTO app.region (id, tenant_id, code) VALUES
+              (1, '{North}', 'N'),
+              (2, '{South}', 'S');
+            INSERT INTO app.venue (id, tenant_id, region_id, score, note) VALUES
+              (1, '{North}', 1, 0, NULL),
+              (2, '{South}', 2, 0, NULL);
+            """
+        );
 
     private static async Task SeedVenuesAsSuperuserAsync(NonSuperuserOwner owner) =>
         await owner.Superuser.ExecuteAsync(

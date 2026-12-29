@@ -86,6 +86,7 @@ public sealed class ForcePolicyTranslationTests
 
         await Assert.That(migration.Drops).IsNotEmpty();
         await Assert.That(migration.TouchesRows).IsFalse();
+
         await Assert
             .That(sql)
             .IsEqualTo("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
@@ -110,6 +111,7 @@ public sealed class ForcePolicyTranslationTests
         var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
 
         await Assert.That(migration.Drops).IsNotEmpty();
+
         await Assert
             .That(sql)
             .Contains("ALTER TABLE \"app\".\"venue\" NO FORCE ROW LEVEL SECURITY");
@@ -312,10 +314,11 @@ public sealed class ForcePolicyTranslationTests
         var owner = new TableRef("app", "owner");
         var intType = GoodbType.From("Int");
         var stored = new StoredType(intType, null);
+        var column = new ColumnExpr("v", "id", stored);
 
-        SqlExpr[] leaves =
-        [
-            new ColumnExpr("v", "id", stored),
+        var leaves = new SqlExpr[]
+        {
+            column,
             new RowValueExpr(0, stored),
             new ParamExpr(1, intType),
             new LiteralExpr(LiteralKind.Number, "1"),
@@ -332,19 +335,31 @@ public sealed class ForcePolicyTranslationTests
             new CheckConditionExpr(
                 new ExpressionCondition(new OwnerRowExpr(owner, table, new([])))
             ),
-        ];
+            new CheckConditionExpr(new BoundCondition(column, new([]))),
+            new CheckConditionExpr(new OneOfCondition(column, new([]))),
+            new CheckConditionExpr(new LengthCondition(column, new([]))),
+            new CheckConditionExpr(new AllOrNoneCondition(new([]))),
+            new CheckConditionExpr(new PatternCondition("^[a-z]+$")),
+        };
 
         var statement = new DeleteStatement(table, leaves);
         var tables = StatementTables.Of(statement);
 
         await Assert.That(tables).IsEquivalentTo([table, owner]);
 
-        var unknown = new DeleteStatement(table, [new UnknownTestExpr()]);
+        var unknownExpr = new DeleteStatement(table, [new UnknownTestExpr()]);
 
-        await Assert.That(() => StatementTables.Of(unknown)).Throws<NotSupportedException>();
+        await Assert.That(() => StatementTables.Of(unknownExpr)).Throws<NotSupportedException>();
+
+        var unknownCondition = new DeleteStatement(
+            table,
+            [new CheckConditionExpr(new UnknownTestCondition())]
+        );
+
+        await Assert
+            .That(() => StatementTables.Of(unknownCondition))
+            .Throws<NotSupportedException>();
     }
-
-    private sealed record UnknownTestExpr : SqlExpr;
 
     [Test]
     public async Task Sqlite_emits_nothing_for_force_true()
@@ -412,4 +427,8 @@ public sealed class ForcePolicyTranslationTests
         return report.Script
             ?? throw new InvalidOperationException(report.Refusal?.Message ?? "No script written.");
     }
+
+    private sealed record UnknownTestExpr : SqlExpr;
+
+    private sealed record UnknownTestCondition : CheckCondition;
 }

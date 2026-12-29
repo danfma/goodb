@@ -382,11 +382,7 @@ internal static class StatementTables
                 break;
 
             case CheckConditionExpr c:
-                if (c.Condition is ExpressionCondition checkCondition)
-                {
-                    VisitExpr(checkCondition.Expression, tables);
-                }
-
+                VisitCondition(c.Condition, tables);
                 break;
 
             case NotTrueExpr n:
@@ -428,6 +424,29 @@ internal static class StatementTables
             default:
                 throw new NotSupportedException(
                     $"Unsupported expression for table collection: {expr.GetType().Name}"
+                );
+        }
+    }
+
+    private static void VisitCondition(CheckCondition condition, HashSet<TableRef> tables)
+    {
+        switch (condition)
+        {
+            case ExpressionCondition expression:
+                VisitExpr(expression.Expression, tables);
+                break;
+
+            case SqlCondition
+            or BoundCondition
+            or OneOfCondition
+            or LengthCondition
+            or AllOrNoneCondition
+            or PatternCondition:
+                break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported check condition for table collection: {condition.GetType().Name}"
                 );
         }
     }
