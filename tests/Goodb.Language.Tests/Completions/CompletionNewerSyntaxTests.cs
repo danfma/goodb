@@ -46,6 +46,18 @@ public sealed class CompletionNewerSyntaxTests
         "for key share",
     ];
 
+    private const string Times = """
+        module app;
+        scalar Moment extending DateTime;
+        scalar WallTime extending LocalDateTime;
+        entity Slot { at: LocalDateTime @primary; }
+        entity A {
+            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot;
+        }
+        mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: WallTime, text: String) {
+
+        """;
+
     [Test]
     public async Task A_row_lock_is_offered_where_a_query_takes_one()
     {
@@ -625,17 +637,6 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(labels).DoesNotContain(leftOut).And.DoesNotContain("named_" + leftOut);
         await Assert.That(labels).Contains("named_" + offered);
     }
-
-    private const string Times = """
-        module app;
-        scalar Moment extending DateTime;
-        entity Slot { at: LocalDateTime @primary; }
-        entity A {
-            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot;
-        }
-        mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: LocalDateTime, text: String) {
-
-        """;
 
     // Only a member is tested for 'null', in a policy as in a check.
     [Test]
