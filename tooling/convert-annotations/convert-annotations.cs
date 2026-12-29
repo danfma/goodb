@@ -59,11 +59,11 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
 
     var converted = extension switch
     {
-        ".cs" => mode.ConvertCSharp(text, notes),
+        ".cs" => mode.ConvertCSharp(text, notes, naming),
         ".md" => MarkdownFile.Convert(text, notes, mode),
         // A recorded migration keeps what it says, which still replays (079).
         ".goml" => mode.ConvertGoml(text, notes, naming),
-        _ => mode.ConvertGoqlWithNaming(text, notes, naming),
+        _ => mode.ConvertGoql(text, notes, naming),
     };
 
     if (converted != text)
@@ -117,18 +117,16 @@ static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
 
 internal sealed record ConversionMode(
     bool IncludesMigrations,
-    Func<string, List<Note>, string> ConvertGoql,
-    Func<string, List<Note>, NamingMode, string> ConvertGoqlWithNaming,
+    Func<string, List<Note>, NamingMode, string> ConvertGoql,
     Func<string, List<Note>, NamingMode, string> ConvertGoml,
     Func<string, List<Note>, string> ConvertUncertainGoql,
     Func<string, List<Note>, string> ConvertFragment,
-    Func<string, List<Note>, string> ConvertCSharp
+    Func<string, List<Note>, NamingMode, string> ConvertCSharp
 )
 {
     public static ConversionMode Annotations { get; } =
         new(
             IncludesMigrations: true,
-            (text, notes) => GoqlFile.Convert(text, notes),
             (text, notes, naming) => GoqlFile.Convert(text, notes, naming: naming),
             (text, notes, naming) =>
                 GoqlFile.Convert(
@@ -146,12 +144,11 @@ internal sealed record ConversionMode(
     public static ConversionMode ExplicitStreams { get; } =
         new(
             IncludesMigrations: false,
-            GoqlFile.ConvertExplicitStreams,
             (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
             (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
             GoqlFile.ConvertExplicitStreamsBlock,
             GoqlFile.ConvertExplicitStreamsFragment,
-            CSharpFile.ConvertExplicitStreams
+            (text, notes, _) => CSharpFile.ConvertExplicitStreams(text, notes)
         );
 
     public bool AcceptsExtension(string extension) =>
@@ -177,7 +174,7 @@ internal static class ProjectNaming
 
     public static NamingMode Of(string path, string extension)
     {
-        if (extension is ".cs" or ".md")
+        if (extension == ".md")
         {
             return NamingMode.SnakeCase;
         }
@@ -5160,7 +5157,7 @@ internal sealed class EntityRulesRewriter
             {
                 var written = _text[rule.RawStart.._code[rule.Last].End];
                 NoteUncertainCheck(rule.RawStart, written, header.Name, outcome.Reason!);
-                keptRules.Add(rule.RuleText);
+                keptRules.Add(written);
 
                 continue;
             }
@@ -5777,6 +5774,7 @@ internal sealed class EntityRulesRewriter
         var (openParen, last) = ReadArgumentRange(nameIdx, limit);
         var startPos = _code[i].Start;
         var text = _text[startPos.._code[last].End];
+
         rule = new RuleEntry(
             database,
             name,
@@ -6113,7 +6111,7 @@ internal sealed class EntityRulesRewriter
             );
         }
 
-        var explicitName = _code[pStart].Value;
+        var explicitName = _code[pStart].Value.Replace("\\\"", "\"", StringComparison.Ordinal);
 
         return string.IsNullOrEmpty(explicitName)
             ? ResolveDerivedTable(entityName)
@@ -6266,19 +6264,36 @@ internal sealed class EntityRulesRewriter
         List<AnnSpan> PrefixAnnotations
     );
 
-    private readonly record struct TableResolution(string? Name, string? Reason)
+    private readonly record struct TableResolution
     {
+        private TableResolution(string? name, string? reason)
+        {
+            Name = name;
+            Reason = reason;
+        }
+
+        public string? Name { get; }
+
+        public string? Reason { get; }
+
         public static TableResolution Certain(string name) => new(name, null);
 
         public static TableResolution Uncertain(string reason) => new(null, reason);
     }
 
-    private readonly record struct RuleOutcome(
-        (string Member, string Annotation)? Moved,
-        string? Reason
-    )
+    private readonly record struct RuleOutcome
     {
+        private RuleOutcome((string Member, string Annotation)? moved, string? reason)
+        {
+            Moved = moved;
+            Reason = reason;
+        }
+
         public static RuleOutcome KeepInRules => new(null, null);
+
+        public (string Member, string Annotation)? Moved { get; }
+
+        public string? Reason { get; }
 
         public bool IsUncertain => Reason is not null;
 
@@ -6313,11 +6328,7 @@ internal sealed class EntityRulesRewriter
     }
 
     private static string Quote(string value) =>
-        "\""
-        + value
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-        + "\"";
+        "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
     // Matches NamingConventions.ToSnakeCase in Goodb.Language.
     private static string ToSnakeCase(string identifier)
@@ -6886,7 +6897,11 @@ internal sealed class Decoded
 
 internal static class CSharpFile
 {
-    public static string Convert(string text, List<Note> notes)
+    public static string Convert(
+        string text,
+        List<Note> notes,
+        NamingMode naming = NamingMode.SnakeCase
+    )
     {
         var headed = Apply(text, notes, SqlBlocks.Edits, saysUnread: true);
 
@@ -6903,7 +6918,12 @@ internal static class CSharpFile
 
         var sized = Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
 
-        return Apply(sized, notes, OverBlanked(EntityRulesRewriter.Edits), saysUnread: false);
+        return Apply(
+            sized,
+            notes,
+            OverBlanked((s, inline, found) => EntityRulesRewriter.Edits(s, inline, found, naming)),
+            saysUnread: false
+        );
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -7457,10 +7477,18 @@ internal static class MarkdownFile
 
         var converted = language switch
         {
-            "goodbql" or "goql" or "dql" or "dqls" => mode.ConvertGoql(content, found),
-            "goml" when mode.IncludesMigrations => mode.ConvertGoql(content, found),
+            "goodbql" or "goql" or "dql" or "dqls" => mode.ConvertGoql(
+                content,
+                found,
+                NamingMode.SnakeCase
+            ),
+            "goml" when mode.IncludesMigrations => mode.ConvertGoml(
+                content,
+                found,
+                NamingMode.SnakeCase
+            ),
             "text" or "" => mode.ConvertUncertainGoql(content, found),
-            "csharp" or "cs" or "c#" => mode.ConvertCSharp(content, found),
+            "csharp" or "cs" or "c#" => mode.ConvertCSharp(content, found, NamingMode.SnakeCase),
             _ => content,
         };
 

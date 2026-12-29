@@ -292,9 +292,9 @@ internal static class EntityRulePlacement
     }
 
     /// <summary>
-    /// Whether a migration writes an entity-level constraint on a single member of <paramref name="entity"/> rather
-    /// than in <c>rules</c> (Point 7). This is the rule of migrations alone: a check without a name stays in
-    /// <c>rules</c>.
+    /// Whether an entity-level constraint is written on a single member of <paramref name="entity"/> when authoring a
+    /// migration body (<c>create</c>/<c>adopt</c>/<c>external entity</c>): unnamed checks stay in <c>rules</c> to
+    /// preserve their derived <c>{table}_check</c> name.
     /// </summary>
     public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint) =>
         MemberOfConstraint(entity, constraint) is not null;

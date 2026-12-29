@@ -1643,6 +1643,129 @@ public sealed class AnnotationConverterTests
         }
     }
 
+    [Test]
+    public async Task Preserves_schema_escaping_in_explicit_table_name_and_uncertain_at_rule()
+    {
+        // GoodbQL schema strings decode only \" and keep literal backslashes untouched.
+        const string escapedTable = """
+            @table("a\\b\"c")
+            @check(price > 0)
+            entity Item {
+              id: Int @primary;
+              price: Int;
+            }
+            """;
+
+        var (exitCode, converted, _) = Run("schema.goql", escapedTable);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        await Assert
+            .That(converted)
+            .Contains("price: Int @check(price > 0, name: \"a\\\\b\\\"c_check\");");
+
+        // An uncertain @-prefixed rule inside rules { ... } keeps its '@' even when another rule in the same block is rewritten.
+        const string mixedRules = """
+            abstract entity Priced {
+              price: Int;
+              code: String;
+
+              rules {
+                @check(price > 0);
+                @unique(code);
+              }
+            }
+            """;
+
+        var (mixedExit, mixedConverted, mixedOutput) = Run("schema.goql", mixedRules);
+
+        await Assert.That(mixedExit).IsEqualTo(1);
+        await Assert.That(mixedOutput).Contains("@check(price > 0)");
+        await Assert.That(mixedConverted).Contains("@check(price > 0);");
+        await Assert.That(mixedConverted).Contains("code: String @unique;");
+    }
+
+    [Test]
+    [Arguments("OrderItem")]
+    [Arguments("HTTPServer")]
+    [Arguments("UserID")]
+    [Arguments("OAuth2Token")]
+    public async Task Matches_NamingConventions_ToSnakeCase_when_moving_unnamed_check(
+        string entityName
+    )
+    {
+        var expected = Goodb.SourceGeneration.Schema.ConstraintNames.OfEntity(
+            Goodb.SourceGeneration.Parsing.ConstraintKind.Check,
+            Goodb.SourceGeneration.Emit.NamingConventions.Resolve(
+                entityName,
+                nameOverride: null,
+                Goodb.SourceGeneration.Emit.NamingConvention.SnakeCase
+            ),
+            []
+        );
+
+        var old =
+            $"@check(price > 0)\nentity {entityName} {{\n  id: Int @primary;\n  price: Int;\n}}\n";
+
+        var (exitCode, converted, _) = Run("schema.goql", old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        await Assert
+            .That(converted)
+            .Contains($"price: Int @check(price > 0, name: \"{expected}\");");
+    }
+
+    [Test]
+    [Arguments("verbatim", "OrderItem_check")]
+    // A value that only MSBuild could work out leaves the check, with a note.
+    [Arguments("$(Convention)", null)]
+    public async Task Names_a_check_in_a_CSharp_file_by_the_convention_of_its_project(
+        string convention,
+        string? expectedName
+    )
+    {
+        const string text =
+            "const string S = \"@check(price > 0) entity OrderItem { id: Int @primary; price: Int; }\";\n";
+
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-csharp-");
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, ".git"));
+
+            File.WriteAllText(
+                Path.Combine(directory.FullName, "Directory.Build.props"),
+                $"<Project><PropertyGroup><GoodbNamingConvention>{convention}</GoodbNamingConvention></PropertyGroup></Project>"
+            );
+
+            var csharp = Path.Combine(directory.FullName, "Schema.cs");
+
+            File.WriteAllText(csharp, text);
+
+            var (exitCode, output) = RunPath(csharp);
+            var converted = File.ReadAllText(csharp);
+
+            await Assert.That(exitCode).IsEqualTo(expectedName is null ? 1 : 0);
+
+            if (expectedName is null)
+            {
+                await Assert.That(converted).IsEqualTo(text);
+                await Assert.That(output).Contains("@check(price > 0)");
+            }
+            else
+            {
+                await Assert
+                    .That(converted)
+                    .Contains($"price: Int @check(price > 0, name: \\\"{expectedName}\\\");");
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static (int ExitCode, string Output) RunPath(string file)
     {
         var start = new ProcessStartInfo("dotnet", [Converter.Value, file])

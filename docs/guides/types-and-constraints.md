@@ -200,7 +200,7 @@ entity Invoice {
   the build. `@check` without a prefix gives the same text to both databases, so both have to understand it.
 - **A prefix keeps a check to one database**, whatever its language: `@postgres::check`, `@sqlite::check`. A name may be
   written once for each database, for a rule that each spells its own way; otherwise a repeated name is `ORM032`.
-- It stands in the `rules` block of an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
+- It stands in `rules` of an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
   It does not stand on a `scalar` (`ORM504`), whose members have columns of different names.
 - A rename of a column leaves the SQL as it was written: see [migrations](migrations.md#checks-written-in-sql).
 
