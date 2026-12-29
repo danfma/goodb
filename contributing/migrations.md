@@ -38,8 +38,8 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
 
 - `apply`, `status` and `baseline` say the same of a database that is not what the files say: `SchemaReview`, made of
   `PolicyReview`, `IndexReview` and `ForeignKeyReview`. A new thing to compare is a part of it, and not of one command.
-- Never compare the text of a condition to refuse something: PostgreSQL writes it back in words of its own. `status`
-  compares that of a partial index, and only warns.
+- Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
+  `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
   [049](../specs/049-module-references/spec.md)).
 - `adopt` runs nothing and records what is there. An index is looked for before its migration (`AdoptedIndexCheck`), and

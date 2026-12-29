@@ -44,11 +44,11 @@ public sealed class AdoptedIndexConformanceTests
 
     private const string AdoptedOpen =
         "module app; alter entity Notice { add note: String?; "
-        + "adopt @unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); }";
+        + "adopt unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); }";
 
     private const string NoticesWithIndex =
-        "create module app; create @unique(tenant_id, where: state == \"Open\", name: \"ux_open\") "
-        + "entity Notice { id: Int @primary; tenant_id: Int; state: String; }";
+        "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String; "
+        + "rules { unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); } }";
 
     [Test]
     public async Task PostgreSql_records_the_indexes_that_it_has()
@@ -312,7 +312,7 @@ public sealed class AdoptedIndexConformanceTests
             $"create module app; create entity Notice {{ id: Int @primary; tenant_id: Int; state: {type}; }}";
 
         var adopted =
-            $"module app; alter entity Notice {{ adopt @unique(tenant_id, where: {declared}, name: \"ux_open\"); }}";
+            $"module app; alter entity Notice {{ adopt unique(tenant_id, where: {declared}, name: \"ux_open\"); }}";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await ApplyAsync(database, created);
@@ -443,7 +443,7 @@ public sealed class AdoptedIndexConformanceTests
         var report = await ApplyAsync(
             database,
             Notices,
-            "module app; alter entity Notice { adopt @postgres::index(state, using: \"gin\", "
+            "module app; alter entity Notice { adopt postgres::index(state, using: \"gin\", "
                 + "where: state == \"Open\", name: \"by_state\"); }"
         );
 
@@ -466,8 +466,8 @@ public sealed class AdoptedIndexConformanceTests
         var report = await ApplyAsync(
             database,
             Notices,
-            "module app; alter entity Notice { adopt @unique(tenant_id, where: state == \"Open\", "
-                + "name: \"ux_open\"); adopt @index(state, name: \"by_state\"); }"
+            "module app; alter entity Notice { adopt unique(tenant_id, where: state == \"Open\", "
+                + "name: \"ux_open\"); adopt index(state, name: \"by_state\"); }"
         );
 
         await Assert

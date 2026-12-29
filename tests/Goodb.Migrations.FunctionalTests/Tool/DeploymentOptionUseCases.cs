@@ -57,7 +57,7 @@ public sealed class DeploymentOptionUseCases
 
         run.Write(
             "0002_adopted.goml",
-            "module shop;\nalter entity Customer { adopt @unique(id, where: id > 0, name: \"live\"); }\n"
+            "module shop;\nalter entity Customer { adopt unique(id, where: id > 0, name: \"live\"); }\n"
         );
 
         await run.RunAsync("lock");
