@@ -18,7 +18,7 @@ internal static class UnitItems
         CompletionSubject subject
     )
     {
-        Expression root = expected.Item;
+        var root = (Expression)expected.Item;
 
         while (root is ItemExpression item)
         {

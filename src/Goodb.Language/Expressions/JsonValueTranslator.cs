@@ -208,7 +208,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
     private static (Expression Root, List<Expression> Keys) UnwrapChain(ItemExpression item)
     {
         var keys = new List<Expression>();
-        Expression current = item;
+        var current = (Expression)item;
 
         while (current is ItemExpression next)
         {
