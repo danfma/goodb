@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -399,6 +400,53 @@ public sealed class SizedTypeTests
         );
 
         await Assert.That(Ids(schema)).IsEqualTo(ids);
+    }
+
+    // A rule on a scalar that conflicts with its own size or column type is reported once on the scalar, even if unused.
+    [Test]
+    [Arguments("module d; scalar Code extending String(8) @max_length(8);", "ORM570", 1)]
+    [Arguments(
+        "module d; scalar Code extending String(8) @max_length(8); entity E { id: Int @primary; a: Code; b: Code; }",
+        "ORM570",
+        1
+    )]
+    [Arguments(
+        "module d; scalar Code extending String @postgres::column_type(\"varchar(8)\") @max_length(20);",
+        "ORM393",
+        1
+    )]
+    [Arguments(
+        "module d; scalar Code extending String @max_length(20); entity E { id: Int @primary; a: Code @postgres::column_type(\"varchar(8)\"); }",
+        "ORM393",
+        1
+    )]
+    public async Task A_rule_against_a_scalar_size_or_column_is_refused_once(
+        string text,
+        string id,
+        int count
+    )
+    {
+        var schema = Read(text);
+
+        await Assert.That(schema.Diagnostics.Count(x => x.Descriptor.Id == id)).IsEqualTo(count);
+    }
+
+    [Test]
+    [Arguments("x: Map<String(8), Int>")]
+    [Arguments("x: String()")]
+    public async Task A_parameter_with_a_size_or_sized_map_key_is_refused_with_ORM569(
+        string parameter
+    )
+    {
+        var parsed = UnitParser.Parse(
+            "schema/app.goql",
+            $"module d; entity E {{ id: Int @primary; }} mutation m({parameter}) {{ delete E e where e.id == 1 }}",
+            ModuleNames.None
+        );
+
+        await Assert
+            .That(parsed.Diagnostics.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM569"]);
     }
 
     private static string Member(string type) =>

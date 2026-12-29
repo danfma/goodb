@@ -45,9 +45,9 @@ internal static class ColumnTypeChange
 
         return dslType is "String" or "Char"
             && target.Name == "varchar"
-            && from is { } source
-            && source.IsCharacters
-            && source.Length <= target.Length;
+            && from is { Characters: { } fromLength }
+            && target.Length is { } toLength
+            && fromLength <= toLength;
     }
 
     /// <summary>

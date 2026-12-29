@@ -11,17 +11,65 @@ namespace Goodb.SourceGeneration.Parsing;
 /// </summary>
 internal static class TypeSizeRules
 {
-    /// <summary>Reports what is wrong with the rules and the default of a member, against its size and its column.</summary>
-    public static void Report(TokenStream tokens, PropertyModel member)
+    /// <summary>Reports what is wrong with the rules of a scalar, against its size and its column.</summary>
+    public static void Report(TokenStream tokens, ScalarTypeModel scalar)
     {
-        foreach (var constraint in member.Constraints)
+        foreach (var constraint in scalar.Constraints)
+        {
+            if (scalar.Size is { } size)
+            {
+                ReportAgainstSize(tokens, scalar.Name, constraint, size);
+            }
+
+            ReportAgainstColumn(
+                tokens,
+                $"Scalar '{scalar.Name}'",
+                scalar.BaseDslType,
+                scalar.Size,
+                scalar.ColumnType,
+                constraint
+            );
+        }
+    }
+
+    /// <summary>Reports what is wrong with the rules and the default of a member, against its size and its column.</summary>
+    public static void Report(
+        TokenStream tokens,
+        PropertyModel member,
+        IReadOnlyList<ConstraintModel> own,
+        IEnumerable<ConstraintModel>? inheritedForOwnColumnType = null
+    )
+    {
+        foreach (var constraint in own)
         {
             if (member.Size is { } size)
             {
-                ReportAgainstSize(tokens, member, constraint, size);
+                ReportAgainstSize(tokens, member.Name, constraint, size);
             }
 
-            ReportAgainstColumn(tokens, member, constraint);
+            ReportAgainstColumn(
+                tokens,
+                $"Member '{member.Name}'",
+                member.DslType,
+                member.Size,
+                member.ColumnType,
+                constraint
+            );
+        }
+
+        if (inheritedForOwnColumnType is not null)
+        {
+            foreach (var constraint in inheritedForOwnColumnType)
+            {
+                ReportAgainstColumn(
+                    tokens,
+                    $"Member '{member.Name}'",
+                    member.DslType,
+                    member.Size,
+                    member.ColumnType,
+                    constraint
+                );
+            }
         }
 
         ReportDefault(tokens, member);
@@ -82,7 +130,7 @@ internal static class TypeSizeRules
 
     private static void ReportAgainstSize(
         TokenStream tokens,
-        PropertyModel member,
+        string name,
         ConstraintModel constraint,
         TypeSize size
     )
@@ -95,7 +143,7 @@ internal static class TypeSizeRules
                 DiagnosticDescriptors.RuleAgainstTypeSize,
                 constraint.Location,
                 "@" + SchemaValidator.KindName(constraint.Kind),
-                member.Name,
+                name,
                 fault
             );
         }
@@ -188,14 +236,17 @@ internal static class TypeSizeRules
     // A rule that asks for more than the column holds, where '@column_type' gave it a column.
     private static void ReportAgainstColumn(
         TokenStream tokens,
-        PropertyModel member,
+        string holder,
+        string dslType,
+        TypeSize? size,
+        DatabaseColumnType? columnType,
         ConstraintModel constraint
     )
     {
         if (
-            member.DslType != "String"
-            || member.ColumnType is not { IsForced: false, Characters: { } held } column
-            || member.Size?.ColumnType == column
+            dslType != "String"
+            || columnType is not { IsForced: false, Characters: { } held } column
+            || size?.ColumnType == column
         )
         {
             return;
@@ -213,7 +264,7 @@ internal static class TypeSizeRules
             tokens.Report(
                 DiagnosticDescriptors.UnusableColumnType,
                 constraint.Location,
-                $"Member '{member.Name}'",
+                holder,
                 column.Sql,
                 $"@{SchemaValidator.KindName(constraint.Kind)} asks for {asked} characters and {column.Sql} holds "
                     + $"{held}; write a smaller rule, or a larger column. 'force: true' takes it anyway"

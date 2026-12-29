@@ -2975,7 +2975,10 @@ internal sealed partial class UnitParser
     // The size is of a column, and a parameter is a value (079).
     private void RefuseSizeOfParameter(string name)
     {
-        if (Current.Kind != TokenKind.LeftParen || Peek().Kind != TokenKind.Number)
+        if (
+            Current.Kind != TokenKind.LeftParen
+            || (Peek().Kind == TokenKind.Identifier && PeekAt(2).Kind == TokenKind.Colon)
+        )
         {
             return;
         }
@@ -3023,7 +3026,7 @@ internal sealed partial class UnitParser
             TakeTypeAtCursor(TypePlace.ParameterKey);
         }
 
-        var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
+        var key = kind == ReferenceKind.Map ? ParseKeyType(name) : null;
         TakeTypeAtCursor(TypePlace.ParameterElement);
         var element = TypeNameHere();
 
@@ -3060,19 +3063,29 @@ internal sealed partial class UnitParser
     }
 
     // The 'K,' of 'Map<K, V>', or null without it.
-    private Token? ParseKeyType()
+    private Token? ParseKeyType(string name)
     {
         var start = _pos;
         var key = TypeNameHere();
 
-        if (Current.Kind != TokenKind.Identifier || Peek().Kind != TokenKind.Comma)
+        if (Current.Kind != TokenKind.Identifier)
         {
             _pos = start;
 
             return null;
         }
 
-        _pos += 2;
+        _pos++;
+        RefuseSizeOfParameter(name);
+
+        if (Current.Kind != TokenKind.Comma)
+        {
+            _pos = start;
+
+            return null;
+        }
+
+        _pos++;
 
         return key;
     }

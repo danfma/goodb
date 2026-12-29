@@ -1088,7 +1088,7 @@ internal sealed class SchemaParser
             _brokenTypes.DeclareBrokenScalar(name);
         }
 
-        _scalars[name] = new ScalarTypeModel(
+        var scalar = new ScalarTypeModel(
             name,
             baseType,
             new EquatableArray<ConstraintModel>([.. constraints]),
@@ -1108,8 +1108,11 @@ internal sealed class SchemaParser
                 : null,
         };
 
+        _scalars[name] = scalar;
+
+        TypeSizeRules.Report(_tokens, scalar);
         TypeSizeRules.ReportOneLength(_tokens, baseType, constraints);
-        _declaredScalars.Add(_scalars[name]);
+        _declaredScalars.Add(scalar);
 
         return next;
     }

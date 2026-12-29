@@ -1455,13 +1455,9 @@ internal sealed class AfterType
             }
 
             var end = _code.EndOfType(target + 2) - 1;
+            var closing = _code.Is(end + 1, "(") ? _code.ClosingOf(end + 1) : end;
 
-            if (_code.Is(end + 1, "("))
-            {
-                end = _code.ClosingOf(end + 1);
-            }
-
-            return _code.Is(end + 1, "?") ? end + 1 : end;
+            return _code.Is(closing + 1, "?") ? closing + 1 : closing;
         }
 
         if (_code.Is(target, "module") && _code.Word(target + 1))

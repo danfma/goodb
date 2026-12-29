@@ -577,15 +577,6 @@ internal sealed class AssignmentTranslator(
             Cast = ColumnCast.Of(target.Stored),
         };
 
-    // A parameter of the caller is refused what the column would round; what is computed is the database's to round.
-    private static SqlInput Limited(SqlInput input, DecimalLimit? limit) =>
-        input is ParameterInput parameter && limit is not null
-            ? parameter with
-            {
-                Limit = limit,
-            }
-            : input;
-
     private SqlInput Input(CommandValue value, GoodbType type) =>
         value.Kind switch
         {
@@ -774,6 +765,15 @@ internal sealed class AssignmentTranslator(
 
         return value;
     }
+
+    // A parameter of the caller is refused what the column would round; what is computed is the database's to round.
+    private static SqlInput Limited(SqlInput input, DecimalLimit? limit) =>
+        input is ParameterInput parameter && limit is not null
+            ? parameter with
+            {
+                Limit = limit,
+            }
+            : input;
 
     // Only '+=' and '-=' give a Byte member a number of a wider type, which the column of a database may then hold.
     private static SqlExpr Stored(Operand operand, Target target)

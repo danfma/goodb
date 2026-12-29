@@ -1560,24 +1560,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
     }
 
-    // The values that an expression is, alone or as a branch of a choice, and whether a '-' stands before each.
-    private static IEnumerable<(LiteralExpression Literal, bool IsNegated)> WrittenIn(
-        Expression value
-    ) =>
-        value switch
-        {
-            GroupedExpression group => WrittenIn(group.Inner),
-            ChoiceExpression choice => WrittenIn(choice.Then).Concat(WrittenIn(choice.Otherwise)),
-            CoalesceExpression coalesce => WrittenIn(coalesce.Left)
-                .Concat(WrittenIn(coalesce.Right)),
-            NegationExpression { Operand: LiteralExpression literal } => [(literal, true)],
-            LiteralExpression literal => [(literal, false)],
-            _ => [],
-        };
-
-    private static string Quoted(LiteralExpression literal) =>
-        literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
-
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(ConstantInput.Written(literal.Text, type), type) with
         {
@@ -1727,6 +1709,24 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             "Time" => DiagnosticDescriptors.TimeLiteralForm,
             _ => null,
         };
+
+    // The values that an expression is, alone or as a branch of a choice, and whether a '-' stands before each.
+    private static IEnumerable<(LiteralExpression Literal, bool IsNegated)> WrittenIn(
+        Expression value
+    ) =>
+        value switch
+        {
+            GroupedExpression group => WrittenIn(group.Inner),
+            ChoiceExpression choice => WrittenIn(choice.Then).Concat(WrittenIn(choice.Otherwise)),
+            CoalesceExpression coalesce => WrittenIn(coalesce.Left)
+                .Concat(WrittenIn(coalesce.Right)),
+            NegationExpression { Operand: LiteralExpression literal } => [(literal, true)],
+            LiteralExpression literal => [(literal, false)],
+            _ => [],
+        };
+
+    private static string Quoted(LiteralExpression literal) =>
+        literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
 }
 
 /// <summary>A name for a row: the root, a joined row, or the row of a query in parentheses.</summary>

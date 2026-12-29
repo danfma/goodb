@@ -38,6 +38,26 @@ public class CreateColumnTypeTests
         "a: Char @postgres::column_type(\"varchar\");",
         "alter a: Char @postgres::column_type(\"varchar\");"
     )]
+    [Arguments(
+        "a: String @postgres::column_type(\"bpchar(8)\");",
+        "a: String @postgres::column_type(\"varchar(10)\");",
+        "alter a: String @postgres::column_type(\"varchar(10)\");"
+    )]
+    [Arguments(
+        "a: String @postgres::column_type(\"char\");",
+        "a: String @postgres::column_type(\"varchar(10)\");",
+        "alter a: String @postgres::column_type(\"varchar(10)\");"
+    )]
+    [Arguments(
+        "a: String(8) @postgres::column_type(\"bpchar(8)\");",
+        "a: String(10);",
+        "alter a: String(10);"
+    )]
+    [Arguments(
+        "a: String(1) @postgres::column_type(\"char\");",
+        "a: String(10);",
+        "alter a: String(10);"
+    )]
     public async Task A_change_that_loses_nothing_is_altered(string from, string to, string written)
     {
         await Assert
@@ -48,6 +68,11 @@ public class CreateColumnTypeTests
     [Test]
     [Arguments("a: String;", "a: String @postgres::column_type(\"public.citext\");")]
     [Arguments("a: String;", "a: String @postgres::column_type(\"varchar(8)\");")]
+    [Arguments("a: String @postgres::column_type(\"bpchar(8)\");", "a: String(10);")]
+    [Arguments(
+        "a: String @postgres::column_type(\"bpchar(10)\");",
+        "a: String @postgres::column_type(\"varchar(8)\");"
+    )]
     [Arguments(
         "a: String @postgres::column_type(\"varchar(20)\");",
         "a: String @postgres::column_type(\"varchar(8)\");"

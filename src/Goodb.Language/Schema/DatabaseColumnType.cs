@@ -109,9 +109,6 @@ internal readonly record struct DatabaseColumnType
         }
     }
 
-    /// <summary>Whether it is a string of characters, whose length counts them.</summary>
-    public bool IsCharacters => Name is "varchar" or "char" or "character";
-
     /// <summary>The <c>n</c> of <c>(n)</c>; null for none or for <c>(n,m)</c>.</summary>
     public int? Length =>
         Modifiers.Length > 2
@@ -123,6 +120,13 @@ internal readonly record struct DatabaseColumnType
         )
             ? length
             : null;
+
+    public bool Equals(DatabaseColumnType other) =>
+        Name == other.Name && Modifiers == other.Modifiers;
+
+    public override int GetHashCode() => System.StringComparer.Ordinal.GetHashCode(Sql);
+
+    public override string ToString() => Sql;
 
     /// <summary>The type written as <paramref name="text"/>, or null when it names none.</summary>
     public static DatabaseColumnType? From(string text)
@@ -144,11 +148,4 @@ internal readonly record struct DatabaseColumnType
 
         return new DatabaseColumnType(match.Groups["name"].Value.ToLowerInvariant(), modifiers);
     }
-
-    public bool Equals(DatabaseColumnType other) =>
-        Name == other.Name && Modifiers == other.Modifiers;
-
-    public override int GetHashCode() => System.StringComparer.Ordinal.GetHashCode(Sql);
-
-    public override string ToString() => Sql;
 }
