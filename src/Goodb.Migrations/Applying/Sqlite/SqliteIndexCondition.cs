@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Parsing;
+
 namespace Goodb.Migrations.Applying.Sqlite;
 
 /// <summary>
@@ -6,19 +8,14 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// </summary>
 internal static class SqliteIndexCondition
 {
-    public static string? Warning(
-        string catalogSql,
-        string declaredConditionSql,
-        string quotedTable,
-        string quotedIndex
-    )
+    public static IndexConditionComparison? Compare(string catalogSql, string declaredConditionSql)
     {
         var catalogTokens = SqliteToken.Of(catalogSql);
         var declaredTokens = SqliteToken.Of(declaredConditionSql);
 
         if (catalogTokens is null || declaredTokens is null)
         {
-            return $"The condition of index {quotedIndex} on {quotedTable} was not compared.";
+            return new IndexConditionComparison.NotCompared();
         }
 
         var actual = Normalize([.. catalogTokens.SkipWhile(x => !x.Is("WHERE")).Skip(1)]);
@@ -26,13 +23,43 @@ internal static class SqliteIndexCondition
 
         if (actual.Length == 0)
         {
-            return $"The condition of index {quotedIndex} on {quotedTable} was not compared.";
+            return new IndexConditionComparison.NotCompared();
         }
 
-        return string.Equals(actual, declared, StringComparison.Ordinal)
-            ? null
-            : $"The condition of index {quotedIndex} on {quotedTable} differs from the migrations: "
-                + $"database has {actual}, migrations declare {declared}.";
+        if (string.Equals(actual, declared, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var actualText = RawPredicateOf(catalogSql) ?? actual;
+
+        return new IndexConditionComparison.Differs(actualText, declaredConditionSql);
+    }
+
+    private static string? RawPredicateOf(string catalogSql)
+    {
+        var at = 0;
+
+        while (at < catalogSql.Length)
+        {
+            var piece = SqlPieces.At(catalogSql, at, DatabaseName.Sqlite);
+
+            if (
+                piece.Kind == SqlPieceKind.Word
+                && catalogSql
+                    .AsSpan(at, piece.End - at)
+                    .Equals("WHERE", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                var raw = catalogSql[piece.End..].Trim().TrimEnd(';').Trim();
+
+                return raw.Length == 0 ? null : raw;
+            }
+
+            at = piece.End;
+        }
+
+        return null;
     }
 
     private static string Normalize(List<SqliteToken> raw)

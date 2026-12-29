@@ -69,17 +69,17 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 StringComparer.Ordinal
             );
 
-        var conditionWarning =
+        var condition =
             differences.Count == 0 && compareCondition && index.Condition is not null
                 ? await _condition
-                    .WarningAsync(index, first.Condition, quotedTable, quoted, cancellationToken)
+                    .CompareAsync(index, first.Condition, quotedTable, cancellationToken)
                     .ConfigureAwait(false)
                 : null;
 
         return new IndexFindings(quotedTable, quoted)
         {
             Differences = differences,
-            ConditionWarning = conditionWarning,
+            Condition = condition,
         };
     }
 

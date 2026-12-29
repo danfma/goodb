@@ -445,6 +445,7 @@ public sealed class ForcePolicyTranslationTests
     {
         var table = new TableRef("app", "venue");
         var other = new TableRef("app", "other");
+
         var condition = new ExistsBlockExpr(
             new SelectBlock(new TableSource(other, "o"), new([])),
             Negated: false

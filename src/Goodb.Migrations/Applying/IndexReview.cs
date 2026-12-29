@@ -39,9 +39,9 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
                 {
                     differing.Add(Said(found, translation.Written(table.Table, index)!));
                 }
-                else if (found.ConditionWarning is { } warning)
+                else if (found.Condition is { } condition)
                 {
-                    warnings.Add(warning);
+                    warnings.Add(ConditionWarning(found, condition));
                 }
             }
         }
@@ -54,4 +54,22 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
         + $"{string.Join("; ", found.Differences)}. "
         + (found.IsNameTaken ? "Take away what holds the name, and run: " : "Run: ")
         + $"{statement.TrimEnd(';')};";
+
+    private static string ConditionWarning(
+        IndexFindings found,
+        IndexConditionComparison comparison
+    ) =>
+        comparison switch
+        {
+            IndexConditionComparison.Differs(var actual, var declared) =>
+                $"The condition of index {found.Index} on {found.Table} differs from the migrations: "
+                    + $"database has {actual}, migrations declare {declared}.",
+            IndexConditionComparison.NotCompared(null) =>
+                $"The condition of index {found.Index} on {found.Table} was not compared.",
+            IndexConditionComparison.NotCompared(var reason) =>
+                $"The condition of index {found.Index} on {found.Table} was not compared: {reason}",
+            _ => throw new NotSupportedException(
+                $"Unknown index condition comparison: {comparison.GetType().Name}"
+            ),
+        };
 }

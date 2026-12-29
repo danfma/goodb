@@ -1,5 +1,15 @@
 namespace Goodb.Migrations.Applying;
 
+/// <summary>Result of comparing the predicate of a structurally matching partial index.</summary>
+internal abstract record IndexConditionComparison
+{
+    /// <summary>The predicate in the database catalog differs from the declared one.</summary>
+    public sealed record Differs(string Actual, string Declared) : IndexConditionComparison;
+
+    /// <summary>The predicate could not be compared.</summary>
+    public sealed record NotCompared(string? Reason = null) : IndexConditionComparison;
+}
+
 /// <summary>What a database has of one index of the schema (063).</summary>
 /// <param name="Table">The table, as the database quotes it.</param>
 /// <param name="Index">The index, as the database quotes it.</param>
@@ -12,9 +22,10 @@ internal sealed record IndexFindings(string Table, string Index)
     public IReadOnlyList<string> Differences { get; init; } = [];
 
     /// <summary>
-    /// A warning about the predicate of a partial index whose structure matches, or <see langword="null"/>.
+    /// Outcome of comparing the predicate of a partial index whose structure matches, or <see langword="null"/> when
+    /// it matches or was not compared.
     /// </summary>
-    public string? ConditionWarning { get; init; }
+    public IndexConditionComparison? Condition { get; init; }
 
     public static IndexFindings Missing(string table, string index) =>
         new(table, index) { IsNameTaken = false, Differences = ["there is no such index"] };

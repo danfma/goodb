@@ -43,20 +43,15 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
                 SqliteNameComparer.Instance
             );
 
-        var conditionWarning =
-            differences.Count == 0 && compareCondition && index.Condition is { } condition
-                ? SqliteIndexCondition.Warning(
-                    holder.Sql,
-                    Renderer.IndexCondition(condition),
-                    quotedTable,
-                    quoted
-                )
+        var condition =
+            differences.Count == 0 && compareCondition && index.Condition is { } declared
+                ? SqliteIndexCondition.Compare(holder.Sql, Renderer.IndexCondition(declared))
                 : null;
 
         return new IndexFindings(quotedTable, quoted)
         {
             Differences = differences,
-            ConditionWarning = conditionWarning,
+            Condition = condition,
         };
     }
 

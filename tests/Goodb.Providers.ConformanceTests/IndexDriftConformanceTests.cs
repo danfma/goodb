@@ -386,8 +386,8 @@ public sealed class IndexDriftConformanceTests
         await Assert
             .That(different.Warnings.Single())
             .Contains("\"live_code\"")
-            .And.Contains("deleted = 1")
-            .And.Contains("deleted = 0");
+            .And.Contains("deleted = 1 AND code <> ''")
+            .And.Contains("\"deleted\" = 0 AND \"code\" <> ''");
     }
 
     private static async Task<ApplyReport> ApplyAsync(
