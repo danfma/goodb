@@ -16,8 +16,8 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     : IDbSession
 {
     private readonly GuardedConnection _connection = new(connection, callers);
+    private readonly SessionWriteTurn _writeTurn = new();
 
-    private WriteTurn? _writeTurn;
     private bool _inTransaction;
     private int _exclusiveCallRunning;
 
@@ -48,8 +48,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             }
 
             var wait = new LockWait(_connection);
-            var turn = await wait.AcquireTurnAsync(cancellationToken).ConfigureAwait(false);
-            _writeTurn = turn;
+            await wait.AcquireTurnAsync(_writeTurn, cancellationToken).ConfigureAwait(false);
 
             try
             {
@@ -62,7 +61,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             }
             catch
             {
-                ReleaseWriteTurn();
+                _writeTurn.Release();
                 throw;
             }
         }
@@ -112,10 +111,22 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     // Nothing to do without what the savepoint was set in: that was rolled back with it.
-    internal ValueTask RollbackToAsync(UnitSql checkpoint) =>
-        _inTransaction && _connection.RollBackTo(checkpoint) is { } lost
-            ? ValueTask.FromException(lost)
-            : ValueTask.CompletedTask;
+    internal ValueTask RollbackToAsync(UnitSql checkpoint)
+    {
+        if (!_inTransaction)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (_connection.RollBackTo(checkpoint) is { } lost)
+        {
+            ReleaseWriteTurnIfRolledBack();
+
+            return ValueTask.FromException(lost);
+        }
+
+        return ValueTask.CompletedTask;
+    }
 
     // BEGIN IMMEDIATE already lets one transaction write at a time.
     public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;
@@ -238,7 +249,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
         finally
         {
-            ReleaseWriteTurn();
+            _writeTurn.Close();
         }
     }
 
@@ -252,17 +263,15 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
         finally
         {
-            ReleaseWriteTurn();
+            _writeTurn.Release();
         }
     }
-
-    private void ReleaseWriteTurn() => Interlocked.Exchange(ref _writeTurn, null)?.Dispose();
 
     private void ReleaseWriteTurnIfRolledBack()
     {
         if (_inTransaction && _connection.IsOpenWithoutTransaction)
         {
-            ReleaseWriteTurn();
+            _writeTurn.Release();
         }
     }
 
@@ -274,6 +283,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         if (_inTransaction && _connection.IsOpenWithoutTransaction && _inTransaction)
         {
             _connection.ForgetRolledBackUnit();
+            _writeTurn.Release();
 
             throw new InvalidOperationException(
                 "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "
@@ -354,8 +364,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             ThrowIfUnusable();
 
             var wait = new LockWait(_connection);
-            var turn = await wait.AcquireTurnAsync(cancellationToken).ConfigureAwait(false);
-            _writeTurn = turn;
+            await wait.AcquireTurnAsync(_writeTurn, cancellationToken).ConfigureAwait(false);
 
             try
             {
@@ -378,7 +387,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             }
             finally
             {
-                ReleaseWriteTurn();
+                _writeTurn.Release();
             }
         }
         finally

@@ -23,12 +23,14 @@ internal readonly struct GuardedConnection
 {
     private readonly SqliteConnection _connection;
     private readonly CallersConnection? _callers;
+    private readonly WriteQueueKey? _queueKey;
     private readonly Lock _use;
 
     public GuardedConnection(SqliteConnection connection, CallersConnection? callers = null)
     {
         _connection = connection;
         _callers = callers;
+        _queueKey = WriteQueueKey.From(connection);
         _use = new Lock();
     }
 
@@ -49,6 +51,12 @@ internal readonly struct GuardedConnection
     /// <summary>The <c>Default Timeout</c> of the connection string, in seconds.</summary>
     public int DefaultTimeout => _connection.DefaultTimeout;
 
+    /// <summary>
+    /// Identifies the database shared with other connections in this process for fair write queuing, or
+    /// <see langword="null"/> for private in-memory and temporary databases.
+    /// </summary>
+    public WriteQueueKey? QueueKey => _queueKey;
+
     /// <summary>Whether it is closed, asked without waiting for what is using it.</summary>
     public bool IsClosed => !IsOpen;
 
@@ -68,35 +76,6 @@ internal readonly struct GuardedConnection
     public bool IsReleased => _callers is { IsReleased: true };
 
     private bool IsOpen => !IsReleased && _connection.State == ConnectionState.Open;
-
-    /// <summary>
-    /// Identifies the database shared with other connections in this process for fair write queuing, or
-    /// <see langword="null"/> for private in-memory and temporary databases.
-    /// </summary>
-    public string? WriteQueueKey()
-    {
-        using var held = Hold();
-
-        var file = raw.sqlite3_db_filename(_connection.Handle, "main").utf8_to_string();
-
-        if (!string.IsNullOrEmpty(file))
-        {
-            return "file:" + file;
-        }
-
-        var dataSource = _connection.DataSource;
-
-        if (
-            !string.IsNullOrEmpty(dataSource)
-            && !dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase)
-            && HasSharedCache(_connection.ConnectionString)
-        )
-        {
-            return "memory:" + dataSource;
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Keeps the other uses out until the scope is disposed, for a caller that has to check something and run a
@@ -344,18 +323,6 @@ internal readonly struct GuardedConnection
 
             return lost;
         }
-    }
-
-    private static bool HasSharedCache(string connectionString)
-    {
-        if (connectionString.Contains("cache=shared", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var builder = new SqliteConnectionStringBuilder(connectionString);
-
-        return builder.Cache == SqliteCacheMode.Shared;
     }
 
     private void Execute(string sql)

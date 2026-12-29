@@ -9,14 +9,23 @@ namespace Goodb.Provider.Sqlite;
 /// </summary>
 internal sealed class WriteTurn : IDisposable
 {
+    private readonly WriteQueueRegistry _registry;
+
     private WriteQueue? _queue;
 
-    internal WriteTurn(WriteQueue queue) => _queue = queue;
+    internal WriteTurn(WriteQueueRegistry registry, WriteQueue queue)
+    {
+        _registry = registry;
+        _queue = queue;
+    }
 
     public void Dispose()
     {
         var queue = Interlocked.Exchange(ref _queue, null);
 
-        queue?.Release();
+        if (queue is not null)
+        {
+            _registry.Release(queue);
+        }
     }
 }

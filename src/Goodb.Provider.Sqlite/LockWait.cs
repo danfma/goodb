@@ -18,10 +18,11 @@ namespace Goodb.Provider.Sqlite;
 /// behind others that write in a tight loop; external locks (readers or other processes) are polled with a short
 /// bounded pause so no waiter falls behind.
 /// </remarks>
-internal sealed class LockWait(GuardedConnection connection)
+internal sealed class LockWait(GuardedConnection connection, WriteQueueRegistry? registry = null)
 {
     private const int LongestPauseInMilliseconds = 10;
 
+    private readonly WriteQueueRegistry _registry = registry ?? WriteQueueRegistry.Default;
     private readonly TimeSpan _limit = TimeSpan.FromSeconds(connection.DefaultTimeout);
 
     private TimeSpan _waited;
@@ -29,45 +30,27 @@ internal sealed class LockWait(GuardedConnection connection)
     private bool Expired => _limit != TimeSpan.Zero && _waited >= _limit;
 
     /// <summary>
-    /// Acquires this session's FIFO write turn within the shared timeout budget, or <see langword="null"/> when no
-    /// shared queue applies or the timeout elapsed (in which case the subsequent SQLite attempt throws the real busy
-    /// error).
+    /// Acquires this session's FIFO write turn within the shared timeout budget when a shared queue applies. Throws
+    /// <see cref="SqliteException"/> (<c>SQLITE_BUSY</c>) if the timeout elapses before a turn becomes available.
     /// </summary>
-    public async ValueTask<WriteTurn?> AcquireTurnAsync(CancellationToken cancellationToken)
+    public async ValueTask AcquireTurnAsync(
+        SessionWriteTurn writeTurn,
+        CancellationToken cancellationToken
+    )
     {
-        if (!connection.WaitsForLocks)
+        if (!connection.WaitsForLocks || connection.QueueKey is not { } key)
         {
-            return null;
-        }
-
-        if (connection.WriteQueueKey() is not { } key)
-        {
-            return null;
+            return;
         }
 
         var remaining = Remaining();
-
-        if (remaining < TimeSpan.Zero)
-        {
-            return null;
-        }
-
         var started = Stopwatch.GetTimestamp();
 
-        var turn = await WriteQueue
-            .AcquireAsync(key, remaining, cancellationToken)
+        await writeTurn
+            .AcquireAsync(_registry, key, remaining, cancellationToken)
             .ConfigureAwait(false);
 
-        if (turn is null)
-        {
-            _waited = _limit;
-        }
-        else
-        {
-            _waited += Stopwatch.GetElapsedTime(started);
-        }
-
-        return turn;
+        _waited += Stopwatch.GetElapsedTime(started);
     }
 
     /// <summary>Begins or commits as soon as the lock that it needs is free.</summary>
@@ -102,12 +85,12 @@ internal sealed class LockWait(GuardedConnection connection)
     {
         if (_limit == TimeSpan.Zero)
         {
-            return TimeSpan.Zero;
+            return Timeout.InfiniteTimeSpan;
         }
 
         var left = _limit - _waited;
 
-        return left > TimeSpan.Zero ? left : TimeSpan.FromTicks(-1);
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
     private TimeSpan NextDelay(int ceilingInMilliseconds)

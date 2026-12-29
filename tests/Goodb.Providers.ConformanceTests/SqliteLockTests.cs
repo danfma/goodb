@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
@@ -79,6 +80,12 @@ public sealed class SqliteLockTests
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         using var stop = new CancellationTokenSource();
+        var allStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+
+        var startedWriters = 0;
+        var continuousCommits = 0;
 
         var continuousWriters = Enumerable
             .Range(0, 4)
@@ -86,6 +93,7 @@ public sealed class SqliteLockTests
                 Task.Run(async () =>
                 {
                     await using var session = await database.Factory.OpenSessionAsync();
+                    var announced = false;
 
                     while (!stop.IsCancellationRequested)
                     {
@@ -98,6 +106,17 @@ public sealed class SqliteLockTests
                             await RunAsync(session, write, id, stop.Token);
                             await Task.Delay(5, stop.Token);
                             await transaction.CommitAsync(stop.Token);
+                            Interlocked.Increment(ref continuousCommits);
+
+                            if (!announced)
+                            {
+                                announced = true;
+
+                                if (Interlocked.Increment(ref startedWriters) == 4)
+                                {
+                                    allStarted.TrySetResult();
+                                }
+                            }
                         }
                         catch (OperationCanceledException)
                         {
@@ -110,13 +129,16 @@ public sealed class SqliteLockTests
 
         try
         {
-            await Task.Delay(100);
+            await allStarted.Task;
+            var commitsBefore = Volatile.Read(ref continuousCommits);
             await using var waiting = await database.Factory.OpenSessionAsync();
 
             for (var turn = 0; turn < 10; turn++)
             {
                 await RunAsync(waiting, write, id);
             }
+
+            await Assert.That(Volatile.Read(ref continuousCommits)).IsGreaterThan(commitsBefore);
         }
         finally
         {
@@ -144,9 +166,181 @@ public sealed class SqliteLockTests
 
         // Without disposing the first session, its write turn is already free because SQLite ended the transaction.
         await using var second = await database.Factory.OpenSessionAsync();
+        var started = Stopwatch.StartNew();
         await second.CreateWidget(Guid.NewGuid(), "after-auto-rollback", 1);
 
+        await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(1));
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Waiting_writers_acquire_the_lock_in_arrival_order()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=5");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var holder = await database.Factory.OpenSessionAsync();
+        await using var holding = await holder.BeginTransactionAsync();
+
+        var acquiredOrder = new List<int>();
+        var orderLock = new Lock();
+        var waiting = new List<Task>();
+
+        for (var index = 1; index <= 4; index++)
+        {
+            var writerNumber = index;
+
+            waiting.Add(
+                Task.Run(async () =>
+                {
+                    await using var session = await database.Factory.OpenSessionAsync();
+                    await using var transaction = await session.BeginTransactionAsync();
+
+                    lock (orderLock)
+                    {
+                        acquiredOrder.Add(writerNumber);
+                    }
+
+                    await session.SetWidgetQuantity(id, writerNumber);
+                    await transaction.CommitAsync();
+                })
+            );
+
+            await Task.Delay(30);
+        }
+
+        await holding.CommitAsync();
+        await Task.WhenAll(waiting);
+
+        await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_a_session_waiting_for_another_writer_ends_its_wait_at_once(
+        bool inTransaction
+    )
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=0");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var holder = await database.Factory.OpenSessionAsync();
+        await using var holding = await holder.BeginTransactionAsync();
+
+        var waiter = await database.Factory.OpenSessionAsync();
+
+        var waiting = inTransaction
+            ? Task.Run(async () =>
+            {
+                await using var tx = await waiter.BeginTransactionAsync();
+            })
+            : Task.Run(() => waiter.CreateWidget(Guid.NewGuid(), "abandoned", 1).AsTask());
+
+        await Task.Delay(100);
+        var started = Stopwatch.StartNew();
+        await waiter.DisposeAsync();
+
+        await Assert.That(async () => await waiting).Throws<ObjectDisposedException>();
+        await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(1));
+
+        await holding.CommitAsync();
+        await using var after = await database.Factory.OpenSessionAsync();
+        await after.SetWidgetQuantity(id, 9);
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(9);
+    }
+
+    [Test]
+    public async Task Shared_in_memory_URI_and_connection_string_share_a_write_queue()
+    {
+        var name = $"goodb_lock_{Guid.NewGuid():N}";
+
+        await using var uriDataSource = GoodbSqlite.CreateDataSource(
+            $"Data Source=file:{name}?mode=memory&cache=shared;Default Timeout=2"
+        );
+
+        var uriFactory = GoodbSqlite.CreateSessionFactory(
+            $"Data Source=file:{name}?mode=memory&cache=shared;Default Timeout=2"
+        );
+
+        var namedFactory = GoodbSqlite.CreateSessionFactory(
+            $"Data Source={name};Mode=Memory;Cache=Shared;Default Timeout=2"
+        );
+
+        await GoodbSqlite.EnsureCreatedAsync(uriDataSource);
+        var id = Guid.NewGuid();
+
+        await using (var seed = await namedFactory.OpenSessionAsync())
+        {
+            await seed.CreateWidget(id, "seeded", 1);
+        }
+
+        using var stop = new CancellationTokenSource();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var commits = 0;
+
+        var background = Task.Run(async () =>
+        {
+            await using var session = await namedFactory.OpenSessionAsync();
+
+            while (!stop.IsCancellationRequested)
+            {
+                try
+                {
+                    await using var tx = await session.BeginTransactionAsync(stop.Token);
+                    await session.SetWidgetQuantity(id, 2, stop.Token);
+                    await Task.Delay(5, stop.Token);
+                    await tx.CommitAsync(stop.Token);
+
+                    if (Interlocked.Increment(ref commits) == 1)
+                    {
+                        ready.TrySetResult();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            await ready.Task;
+            var commitsBefore = Volatile.Read(ref commits);
+            await using var uriSession = await uriFactory.OpenSessionAsync();
+
+            for (var turn = 0; turn < 10; turn++)
+            {
+                await uriSession.SetWidgetQuantity(id, 7);
+            }
+
+            await Assert.That(Volatile.Read(ref commits)).IsGreaterThan(commitsBefore);
+        }
+        finally
+        {
+            stop.Cancel();
+            await background;
+        }
+    }
+
+    [Test]
+    public async Task Large_default_timeout_does_not_fail_or_deadlock_waiting_writers()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=10000000");
+
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var first = await database.Factory.OpenSessionAsync();
+        await using var second = await database.Factory.OpenSessionAsync();
+
+        await using var holding = await first.BeginTransactionAsync();
+        var waiting = Task.Run(() => second.SetWidgetQuantity(id, 7).AsTask());
+        await Task.Delay(100);
+        await holding.CommitAsync();
+        await waiting;
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
     }
 
     [Test]
