@@ -204,31 +204,26 @@ public sealed class SqliteLockTests
 
             for (var index = 0; index < sessions.Length; index++)
             {
-                var writerNumber = index + 1;
-                var session = sessions[index];
-
-                waiting.Add(
-                    Task.Run(async () =>
-                    {
-                        await using var transaction = await session.BeginTransactionAsync();
-
-                        lock (orderLock)
-                        {
-                            acquiredOrder.Add(writerNumber);
-                        }
-
-                        await session.SetWidgetQuantity(id, writerNumber);
-                        await transaction.CommitAsync();
-                    })
-                );
-
-                await Task.Delay(50);
+                waiting.Add(AcquireAndWriteAsync(sessions[index], index + 1));
             }
 
             await holding.CommitAsync();
             await Task.WhenAll(waiting);
 
             await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
+
+            async Task AcquireAndWriteAsync(ISession session, int writerNumber)
+            {
+                await using var transaction = await session.BeginTransactionAsync();
+
+                lock (orderLock)
+                {
+                    acquiredOrder.Add(writerNumber);
+                }
+
+                await session.SetWidgetQuantity(id, writerNumber);
+                await transaction.CommitAsync();
+            }
         }
         finally
         {
@@ -310,31 +305,26 @@ public sealed class SqliteLockTests
 
             for (var index = 0; index < sessions.Length; index++)
             {
-                var writerNumber = index + 1;
-                var session = sessions[index];
-
-                waiting.Add(
-                    Task.Run(async () =>
-                    {
-                        await session.BeginAsync();
-
-                        lock (orderLock)
-                        {
-                            acquiredOrder.Add(writerNumber);
-                        }
-
-                        await Task.Delay(25);
-                        await session.CommitAsync();
-                    })
-                );
-
-                await Task.Delay(50);
+                waiting.Add(AcquireAndCommitAsync(sessions[index], index + 1));
             }
 
             await holder.CommitAsync();
             await Task.WhenAll(waiting);
 
             await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
+
+            async Task AcquireAndCommitAsync(IDbSession session, int writerNumber)
+            {
+                await session.BeginAsync();
+
+                lock (orderLock)
+                {
+                    acquiredOrder.Add(writerNumber);
+                }
+
+                await Task.Delay(25);
+                await session.CommitAsync();
+            }
         }
         finally
         {

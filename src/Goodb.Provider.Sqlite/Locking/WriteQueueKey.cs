@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -10,17 +11,22 @@ namespace Goodb.Provider.Sqlite.Locking;
 /// </summary>
 internal readonly record struct WriteQueueKey
 {
-    private static readonly StringComparer Comparer = OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase
-        : StringComparer.Ordinal;
-
     private readonly string _value;
+    private readonly bool _ignoreCase;
 
-    private WriteQueueKey(string value) => _value = value;
+    private WriteQueueKey(string value, bool ignoreCase)
+    {
+        _value = value;
+        _ignoreCase = ignoreCase;
+    }
 
     public bool IsEmpty => string.IsNullOrEmpty(_value);
 
-    public bool Equals(WriteQueueKey other) => Comparer.Equals(_value, other._value);
+    private StringComparer Comparer =>
+        _ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    public bool Equals(WriteQueueKey other) =>
+        _ignoreCase == other._ignoreCase && Comparer.Equals(_value, other._value);
 
     public override int GetHashCode() => _value is null ? 0 : Comparer.GetHashCode(_value);
 
@@ -30,28 +36,33 @@ internal readonly record struct WriteQueueKey
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        return new WriteQueueKey("file:" + path);
+        return new WriteQueueKey("file:" + path, OperatingSystem.IsWindows());
     }
 
     public static WriteQueueKey ForSharedMemory(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        return new WriteQueueKey("memory:" + name);
+        return new WriteQueueKey("memory:" + name, ignoreCase: false);
     }
 
     public static WriteQueueKey? From(SqliteConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        if (connection.Handle is { IsInvalid: false } handle)
+        if (
+            connection.State != ConnectionState.Open
+            || connection.Handle is not { IsInvalid: false } handle
+        )
         {
-            var file = raw.sqlite3_db_filename(handle, "main").utf8_to_string();
+            return null;
+        }
 
-            if (!string.IsNullOrEmpty(file))
-            {
-                return ForFile(file);
-            }
+        var file = raw.sqlite3_db_filename(handle, "main").utf8_to_string();
+
+        if (!string.IsNullOrEmpty(file))
+        {
+            return ForFile(file);
         }
 
         var builder = new SqliteConnectionStringBuilder(connection.ConnectionString);
@@ -102,24 +113,14 @@ internal readonly record struct WriteQueueKey
 
     private static bool HasQueryParameter(string query, string expected)
     {
-        var remaining = query.AsSpan();
+        var span = query.AsSpan();
 
-        while (!remaining.IsEmpty)
+        foreach (var range in span.Split('&'))
         {
-            var separator = remaining.IndexOf('&');
-            var segment = separator < 0 ? remaining : remaining[..separator];
-
-            if (segment.Equals(expected.AsSpan(), StringComparison.OrdinalIgnoreCase))
+            if (span[range].Equals(expected.AsSpan(), StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
-
-            if (separator < 0)
-            {
-                break;
-            }
-
-            remaining = remaining[(separator + 1)..];
         }
 
         return false;

@@ -121,7 +121,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
         if (_connection.RollBackTo(checkpoint) is { } lost)
         {
-            _writeTurn.Release();
+            ReleaseWriteTurnIfRolledBack();
 
             return ValueTask.FromException(lost);
         }

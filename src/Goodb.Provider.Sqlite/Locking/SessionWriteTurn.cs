@@ -35,7 +35,7 @@ internal sealed class SessionWriteTurn(Type ownerType)
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfClosed();
+        EnsureCanAcquire();
 
         if (registry.TryAcquire(key) is { } immediate)
         {
@@ -80,8 +80,12 @@ internal sealed class SessionWriteTurn(Type ownerType)
 
             return true;
         }
-        catch (OperationCanceledException)
-            when (IsClosed && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
+        }
+        catch (OperationCanceledException) when (IsClosed)
         {
             throw new ObjectDisposedException(ownerType.FullName);
         }
@@ -180,7 +184,20 @@ internal sealed class SessionWriteTurn(Type ownerType)
         }
     }
 
-    private void ThrowIfClosed() => ObjectDisposedException.ThrowIf(IsClosed, ownerType);
+    private void EnsureCanAcquire()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closed, ownerType);
+
+            if (_turn is not null || _waitCancellation is not null)
+            {
+                throw new InvalidOperationException(
+                    "The session already holds or is waiting for a write turn."
+                );
+            }
+        }
+    }
 
     private enum StoreStatus
     {
