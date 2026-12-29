@@ -19,6 +19,8 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from canonical_names import canonical_name, readable_name
+
 TRX_NS = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 
 
@@ -79,9 +81,13 @@ def index_trx_files(results_dir: Path, valid_versions: set[str]) -> tuple[dict[t
     return grouped, errors
 
 
-def format_sample(counter: Counter[str], limit: int = 15) -> str:
+def format_sample(counter: Counter[str], names: dict[str, str], limit: int = 15) -> str:
+    """Show canonical names as they were first written."""
     items = sorted(counter.items())
-    shown = [f"{name} (x{cnt})" if cnt > 1 else name for name, cnt in items[:limit]]
+    shown = [
+        f"{readable_name(names[key])} (x{cnt})" if cnt > 1 else readable_name(names[key])
+        for key, cnt in items[:limit]
+    ]
     if len(items) > limit:
         shown.append(f"... (+{len(items) - limit} more distinct test names)")
     return "; ".join(shown)
@@ -131,7 +137,13 @@ def main() -> int:
                 counts[(project, ver)] = 0
                 continue
 
-            expected_names = Counter(meta["tests"])  # type: ignore[arg-type]
+            # Canonical name -> the name as written, the one of the manifest first.
+            names: dict[str, str] = {}
+            expected_names: Counter[str] = Counter()
+            for name in meta["tests"]:  # type: ignore[attr-defined]
+                key = canonical_name(name)
+                names.setdefault(key, name)
+                expected_names[key] += 1
             seen_ids: dict[str, str] = {}
             duplicate_ids: list[str] = []
             non_passed: list[str] = []
@@ -146,14 +158,17 @@ def main() -> int:
                     )
                 for test_id, test_name, outcome in entries:
                     if outcome != "Passed":
-                        non_passed.append(f"{test_name} ({outcome})")
+                        non_passed.append(f"{readable_name(test_name)} ({outcome})")
                     if test_id in seen_ids:
                         duplicate_ids.append(
-                            f"{test_name} (in {seen_ids[test_id]} and {trx_path.name})"
+                            f"{readable_name(test_name)} "
+                            f"(in {seen_ids[test_id]} and {trx_path.name})"
                         )
                     else:
                         seen_ids[test_id] = trx_path.name
-                        ran_names[test_name] += 1
+                        key = canonical_name(test_name)
+                        names.setdefault(key, test_name)
+                        ran_names[key] += 1
 
             counts[(project, ver)] = sum(ran_names.values())
 
@@ -175,14 +190,14 @@ def main() -> int:
                 errors.append(
                     f"MISSING TESTS in '{project}' (Npgsql {ver}): "
                     f"expected {sum(expected_names.values())}, ran {sum(ran_names.values())}, "
-                    f"missing {sum(missing.values())} -> {format_sample(missing)}"
+                    f"missing {sum(missing.values())} -> {format_sample(missing, names)}"
                 )
 
             unexpected = ran_names - expected_names
             if unexpected:
                 errors.append(
                     f"UNEXPECTED TESTS in '{project}' (Npgsql {ver}): "
-                    f"{sum(unexpected.values())} -> {format_sample(unexpected)}"
+                    f"{sum(unexpected.values())} -> {format_sample(unexpected, names)}"
                 )
 
     # Render summary table

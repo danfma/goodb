@@ -103,14 +103,22 @@ def discover_project_tests(csproj: Path, csproj_text: str, configuration: str) -
     env["LANGUAGE"] = "en"
     env["DOTNET_CLI_UI_LANGUAGE"] = "en"
 
-    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
+    # Bytes, not text mode: universal newlines would cut a name at a carriage return.
+    proc = subprocess.run(cmd, env=env, capture_output=True, check=False)
+    stdout = proc.stdout.decode("utf-8")
     if proc.returncode != 0:
         raise RuntimeError(
             f"--list-tests failed for {name} (exit {proc.returncode}):\n"
-            f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+            f"stdout:\n{stdout}\nstderr:\n{proc.stderr.decode('utf-8', errors='replace')}"
         )
 
-    lines = proc.stdout.splitlines()
+    return parse_list_tests(name, stdout)
+
+
+def parse_list_tests(name: str, stdout: str) -> list[str]:
+    """The names, sorted, of the output of `--list-tests`."""
+    # Only "\n" ends a line: str.splitlines also cuts at U+2028, U+0085 and others inside a name.
+    lines = [line.removesuffix("\r") for line in stdout.split("\n")]
     summary_idx = None
     expected_count = None
     for idx, line in enumerate(lines):

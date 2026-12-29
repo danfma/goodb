@@ -89,6 +89,30 @@ def run_executed_full_ci(jobs: list[dict[str, Any]]) -> bool:
     return True
 
 
+def find_verified_run(args: argparse.Namespace, token: str) -> dict[str, Any] | None:
+    """The earlier run that did the full CI for this commit, if there is one."""
+    query = urllib.parse.urlencode(
+        {"head_sha": args.sha, "status": "completed", "per_page": 30}
+    )
+    runs_data = api_get(
+        f"/repos/{args.repo}/actions/workflows/{args.workflow}/runs?{query}",
+        token,
+    )
+
+    for run in runs_data.get("workflow_runs", []):
+        if not is_eligible_run(run, args.repo, args.sha, args.current_run_id):
+            continue
+
+        jobs_data = api_get(
+            f"/repos/{args.repo}/actions/runs/{run['id']}/jobs?per_page=100",
+            token,
+        )
+        if run_executed_full_ci(jobs_data.get("jobs", [])):
+            return run
+
+    return None
+
+
 def write_outputs(output_path: str, skip: bool, run_id: str, run_url: str) -> None:
     lines = [
         f"skip={'true' if skip else 'false'}",
@@ -112,39 +136,30 @@ def main() -> int:
         print("ERROR: --repo and --sha are required.", file=sys.stderr)
         return 1
 
-    query = urllib.parse.urlencode(
-        {"head_sha": args.sha, "status": "completed", "per_page": 30}
+    try:
+        run = find_verified_run(args, token)
+    except Exception as error:  # Whatever goes wrong while asking, the answer is to run the CI.
+        reason = " ".join(f"{type(error).__name__}: {error}".split())
+        print(f"::warning::Could not look for an earlier CI run ({reason}); running full CI.")
+        write_outputs(args.github_output, False, "", "")
+        return 0
+
+    if run is None:
+        print(f"No prior full green CI run found for commit {args.sha}; running full CI.")
+        write_outputs(args.github_output, False, "", "")
+        return 0
+
+    run_id = str(run["id"])
+    url = run.get("html_url", "")
+    msg = (
+        f"Commit `{args.sha}` already passed a full CI run "
+        f"(#{run_id}, event `{run.get('event')}`): {url}. Skipping duplicate jobs."
     )
-    runs_data = api_get(
-        f"/repos/{args.repo}/actions/workflows/{args.workflow}/runs?{query}",
-        token,
-    )
-
-    for run in runs_data.get("workflow_runs", []):
-        if not is_eligible_run(run, args.repo, args.sha, args.current_run_id):
-            continue
-
-        run_id = run["id"]
-        jobs_data = api_get(
-            f"/repos/{args.repo}/actions/runs/{run_id}/jobs?per_page=100",
-            token,
-        )
-        jobs = jobs_data.get("jobs", [])
-        if run_executed_full_ci(jobs):
-            url = run.get("html_url", "")
-            msg = (
-                f"Commit `{args.sha}` already passed a full CI run "
-                f"(#{run_id}, event `{run.get('event')}`): {url}. Skipping duplicate jobs."
-            )
-            print(msg)
-            if args.summary_file:
-                with open(args.summary_file, "a", encoding="utf-8") as fh:
-                    fh.write(f"### Skipped redundant main run\n\n{msg}\n")
-            write_outputs(args.github_output, True, str(run_id), url)
-            return 0
-
-    print(f"No prior full green CI run found for commit {args.sha}; running full CI.")
-    write_outputs(args.github_output, False, "", "")
+    print(msg)
+    if args.summary_file:
+        with open(args.summary_file, "a", encoding="utf-8") as fh:
+            fh.write(f"### Skipped redundant main run\n\n{msg}\n")
+    write_outputs(args.github_output, True, run_id, url)
     return 0
 
 
