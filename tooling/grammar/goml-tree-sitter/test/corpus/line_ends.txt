@@ -1,0 +1,120 @@
+==================
+Line-ended migration statements and changes without semicolons (090)
+==================
+
+module app
+create module billing @schema("bill")
+create @table("tb_customer") entity Customer {
+  id: Long @primary @generated
+  email: String
+    @unique
+  a: Int
+  b: Int
+
+  rules {
+    unique(a, b)
+    check(a < b)
+  }
+}
+alter entity Customer {
+  add phone: String?
+  rename email to mail
+  keep mail
+  drop phone
+}
+drop entity Customer
+todo
+
+---
+
+(source_file
+  (module_declaration
+    name: (identifier))
+  (create_module
+    name: (identifier)
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal))))))
+  (create_entity
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (entity_name
+      name: (identifier))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (rules_block
+      (rule_declaration
+        name: (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        name: (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (identifier)))))))))
+  (alter_entity
+    (entity_name
+      name: (identifier))
+    (add_change
+      (member_declaration
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (rename_change
+      name: (identifier)
+      new_name: (identifier))
+    (ending_change
+      name: (identifier))
+    (ending_change
+      name: (identifier)))
+  (disposal_statement
+    (entity_name
+      name: (identifier)))
+  (todo_statement))
+
+==================
+Two changes on one line without semicolon is an error (090)
+:error
+==================
+
+alter entity A { add x: Int drop y }
+
+---

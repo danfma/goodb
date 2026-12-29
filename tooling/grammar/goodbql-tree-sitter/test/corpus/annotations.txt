@@ -530,7 +530,7 @@ entity E {
               (string_literal))))))))
 
 ==================
-A member whose ';' is still to be written does not take the next one (038)
+A member whose ';' is still to be written does not take the next one (038, 090)
 ==================
 
 entity Draft {
@@ -550,8 +550,7 @@ entity Draft {
       (type_expression
         (primitive_type))
       (annotation
-        (identifier))
-      (MISSING ";"))
+        (identifier)))
     (member_declaration
       (identifier)
       (type_expression
@@ -561,14 +560,12 @@ entity Draft {
         (argument_list
           (argument
             (expression
-              (string_literal)))))
-      (MISSING ";"))
+              (string_literal))))))
     (member_declaration
       (identifier)
       (type_expression
         (primitive_type))
-      (annotation)
-      (MISSING ";"))
+      (annotation))
     (member_declaration
       (identifier)
       (type_expression

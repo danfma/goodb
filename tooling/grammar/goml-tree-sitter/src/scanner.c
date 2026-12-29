@@ -10,6 +10,9 @@
 #include "tree_sitter/parser.h"
 
 enum TokenType {
+  LINE_END,
+  MEMBER_LINE_END,
+  SAME_LINE,
   SQL_BODY,
   SQL_BODY_POSTGRES,
   SQL_BODY_SQLITE,
@@ -350,12 +353,58 @@ static bool read_body(Source *source, bool is_postgres, uint32_t *end) {
 // Where C# ends a line, which is where a line comment of a migration ends.
 static bool ends_line(int32_t c) { return c == '\r' || c == '\n' || c == 0x85 || c == 0x2028 || c == 0x2029; }
 
-// Past what follows the '/*' of a block comment, which does not nest; false when it is not closed.
-static bool skip_migration_block_comment(TSLexer *lexer) {
+static bool is_horizontal_space(int32_t c) { return c == ' ' || c == '\t' || c == '\f' || c == '\v'; }
+
+static bool is_ident_char(int32_t c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+// Whether the identifier at `lexer->lookahead` is a Rule-5 clause continuation word.
+static bool starts_continuation_word(TSLexer *lexer) {
+  char word[12];
+  unsigned length = 0;
+
+  while (is_ident_char(lexer->lookahead)) {
+    if (length + 1 < sizeof word && lexer->lookahead < 0x80) {
+      word[length++] = (char)lexer->lookahead;
+    } else {
+      return false;
+    }
+
+    lexer->advance(lexer, false);
+  }
+
+  word[length] = '\0';
+
+  if (length == 0) {
+    return false;
+  }
+
+  static const char *const words[] = {
+      "else", "where", "set", "returning", "matched", "order", "take", "skip", "when", "into", "if", "except", "run",
+  };
+
+  for (unsigned i = 0; i < sizeof words / sizeof words[0]; i++) {
+    if (strcmp(word, words[i]) == 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// Past what follows the '/*' of a block comment, which does not nest; sets `*saw_newline` if a line break stood
+// inside the comment (Rule 8). False when it is not closed.
+static bool skip_migration_block_comment(TSLexer *lexer, bool *saw_newline) {
   bool after_star = false;
 
   while (!lexer->eof(lexer)) {
     int32_t current = lexer->lookahead;
+
+    if (ends_line(current)) {
+      *saw_newline = true;
+    }
+
     lexer->advance(lexer, false);
 
     if (after_star && current == '/') {
@@ -368,13 +417,20 @@ static bool skip_migration_block_comment(TSLexer *lexer) {
   return false;
 }
 
-// Past blanks and the comments of a migration; false at a '/' that starts no comment, which is already consumed, and at
-// a comment that is not closed.
-static bool skip_trivia(TSLexer *lexer) {
+// Past blanks and the comments of a migration, setting `*saw_newline` if any line break occurred; false at a '/' that
+// starts no comment or at a comment that is not closed.
+static bool skip_trivia_tracking(TSLexer *lexer, bool *saw_newline) {
   for (;;) {
     int32_t current = lexer->lookahead;
 
-    if (current == ' ' || current == '\t' || ends_line(current)) {
+    if (is_horizontal_space(current)) {
+      lexer->advance(lexer, false);
+
+      continue;
+    }
+
+    if (ends_line(current)) {
+      *saw_newline = true;
       lexer->advance(lexer, false);
 
       continue;
@@ -386,7 +442,7 @@ static bool skip_trivia(TSLexer *lexer) {
       if (lexer->lookahead == '*') {
         lexer->advance(lexer, false);
 
-        if (!skip_migration_block_comment(lexer)) {
+        if (!skip_migration_block_comment(lexer, saw_newline)) {
           return false;
         }
 
@@ -404,6 +460,90 @@ static bool skip_trivia(TSLexer *lexer) {
       lexer->advance(lexer, false);
     }
   }
+}
+
+static bool skip_trivia(TSLexer *lexer) {
+  bool dummy = false;
+
+  return skip_trivia_tracking(lexer, &dummy);
+}
+
+static bool starts_by_paren(TSLexer *lexer) {
+  if (lexer->lookahead != 'b') {
+    return false;
+  }
+
+  lexer->advance(lexer, false);
+
+  if (lexer->lookahead != 'y') {
+    return false;
+  }
+
+  lexer->advance(lexer, false);
+
+  if (is_ident_char(lexer->lookahead)) {
+    return false;
+  }
+
+  return skip_trivia(lexer) && lexer->lookahead == '(';
+}
+
+// Temporary Stage-1 compatibility: whether annotations on a later line end in ';' or '='.
+static bool annotations_end_in_semicolon_or_equals(TSLexer *lexer) {
+  while (lexer->lookahead == '@') {
+    lexer->advance(lexer, false);
+
+    while (is_ident_char(lexer->lookahead) || lexer->lookahead == ':') {
+      lexer->advance(lexer, false);
+    }
+
+    if (!skip_trivia(lexer)) {
+      return false;
+    }
+
+    if (lexer->lookahead == '(') {
+      int depth = 1;
+      lexer->advance(lexer, false);
+
+      while (depth > 0 && !lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+
+        if (c == '"') {
+          lexer->advance(lexer, false);
+
+          while (!lexer->eof(lexer) && lexer->lookahead != '"') {
+            if (lexer->lookahead == '\\') {
+              lexer->advance(lexer, false);
+            }
+
+            if (!lexer->eof(lexer)) {
+              lexer->advance(lexer, false);
+            }
+          }
+
+          if (!lexer->eof(lexer)) {
+            lexer->advance(lexer, false);
+          }
+
+          continue;
+        }
+
+        if (c == '(') {
+          depth++;
+        } else if (c == ')') {
+          depth--;
+        }
+
+        lexer->advance(lexer, false);
+      }
+
+      if (!skip_trivia(lexer)) {
+        return false;
+      }
+    }
+  }
+
+  return lexer->lookahead == ';' || lexer->lookahead == '=';
 }
 
 // Reads the name ahead into `word`, which holds nothing when the name is longer than any word looked for or has a
@@ -438,15 +578,9 @@ static bool skip_scope(TSLexer *lexer) {
   return true;
 }
 
-// Whether 'sql {', 'postgres::sql {' or 'sqlite::sql {' come next. The token is empty: what is read here is read again.
-static bool is_before_sql_block(TSLexer *lexer) {
+// Whether 'sql {', 'postgres::sql {' or 'sqlite::sql {' stand right at `lexer->lookahead` (trivia already skipped).
+static bool is_before_sql_block_after_trivia(TSLexer *lexer) {
   char word[sizeof "postgres"];
-
-  lexer->mark_end(lexer);
-
-  if (!skip_trivia(lexer)) {
-    return false;
-  }
 
   read_name(lexer, word, sizeof word);
 
@@ -485,52 +619,134 @@ bool tree_sitter_goml_external_scanner_scan(void *payload, TSLexer *lexer, const
     return false;
   }
 
-  enum TokenType token;
+  if (valid_symbols[SQL_BODY] || valid_symbols[SQL_BODY_POSTGRES] || valid_symbols[SQL_BODY_SQLITE]) {
+    enum TokenType token = valid_symbols[SQL_BODY]
+                               ? SQL_BODY
+                               : (valid_symbols[SQL_BODY_POSTGRES] ? SQL_BODY_POSTGRES : SQL_BODY_SQLITE);
 
-  if (valid_symbols[SQL_BODY]) {
-    token = SQL_BODY;
-  } else if (valid_symbols[SQL_BODY_POSTGRES]) {
-    token = SQL_BODY_POSTGRES;
-  } else if (valid_symbols[SQL_BODY_SQLITE]) {
-    token = SQL_BODY_SQLITE;
-  } else if (valid_symbols[MISSING_SEMICOLON] && is_before_sql_block(lexer)) {
+    // An empty body is no token.
+    if (lexer->eof(lexer) || lexer->lookahead == '}') {
+      return false;
+    }
+
+    Source source = {.lexer = lexer};
+    array_init(&source.text);
+
+    uint32_t end = 0;
+    bool ends = true;
+
+    if (token != SQL_BODY_SQLITE) {
+      ends = read_body(&source, true, &end);
+    }
+
+    if (token != SQL_BODY_POSTGRES) {
+      ends = read_body(&source, false, &end) && ends;
+    }
+
+    if (!ends) {
+      // Without an end the body runs to the end of the file, as the compiler reads it.
+      while (!lexer->eof(lexer)) {
+        lexer->advance(lexer, false);
+      }
+
+      lexer->mark_end(lexer);
+    }
+
+    array_delete(&source.text);
+    lexer->result_symbol = token;
+
+    return true;
+  }
+
+  if (!valid_symbols[SAME_LINE] && !valid_symbols[MEMBER_LINE_END] && !valid_symbols[LINE_END] &&
+      !valid_symbols[MISSING_SEMICOLON]) {
+    return false;
+  }
+
+  lexer->mark_end(lexer);
+
+  bool saw_newline = false;
+
+  if (!skip_trivia_tracking(lexer, &saw_newline)) {
+    return false;
+  }
+
+  bool at_eof = lexer->eof(lexer);
+  int32_t next = at_eof ? 0 : lexer->lookahead;
+
+  if (valid_symbols[SAME_LINE] && next == '@') {
+    if (!saw_newline || annotations_end_in_semicolon_or_equals(lexer)) {
+      lexer->result_symbol = SAME_LINE;
+
+      return true;
+    }
+  }
+
+  if (valid_symbols[MEMBER_LINE_END]) {
+    if (next == ';') {
+      return false;
+    }
+
+    if (at_eof || next == '}') {
+      lexer->result_symbol = MEMBER_LINE_END;
+
+      return true;
+    }
+
+    if (saw_newline) {
+      if (next == '@' || next == '?' || next == '(' || next == '=') {
+        return false;
+      }
+
+      if (next == 'b' && starts_by_paren(lexer)) {
+        return false;
+      }
+
+      lexer->result_symbol = MEMBER_LINE_END;
+
+      return true;
+    }
+
+    if (valid_symbols[MISSING_SEMICOLON] && is_before_sql_block_after_trivia(lexer)) {
+      lexer->result_symbol = MISSING_SEMICOLON;
+
+      return true;
+    }
+
+    return false;
+  }
+
+  if (valid_symbols[LINE_END]) {
+    if (next == ';') {
+      return false;
+    }
+
+    if (at_eof || next == '}') {
+      lexer->result_symbol = LINE_END;
+
+      return true;
+    }
+
+    if (saw_newline) {
+      if (next == ',' || next == '{' || next == '?' || next == '(') {
+        return false;
+      }
+
+      if (starts_continuation_word(lexer)) {
+        return false;
+      }
+
+      lexer->result_symbol = LINE_END;
+
+      return true;
+    }
+  }
+
+  if (valid_symbols[MISSING_SEMICOLON] && !saw_newline && is_before_sql_block_after_trivia(lexer)) {
     lexer->result_symbol = MISSING_SEMICOLON;
 
     return true;
-  } else {
-    return false;
   }
 
-  // An empty body is no token.
-  if (lexer->eof(lexer) || lexer->lookahead == '}') {
-    return false;
-  }
-
-  Source source = {.lexer = lexer};
-  array_init(&source.text);
-
-  uint32_t end = 0;
-  bool ends = true;
-
-  if (token != SQL_BODY_SQLITE) {
-    ends = read_body(&source, true, &end);
-  }
-
-  if (token != SQL_BODY_POSTGRES) {
-    ends = read_body(&source, false, &end) && ends;
-  }
-
-  if (!ends) {
-    // Without an end the body runs to the end of the file, as the compiler reads it.
-    while (!lexer->eof(lexer)) {
-      lexer->advance(lexer, false);
-    }
-
-    lexer->mark_end(lexer);
-  }
-
-  array_delete(&source.text);
-  lexer->result_symbol = token;
-
-  return true;
+  return false;
 }

@@ -1,0 +1,33 @@
+module app
+# <- keyword.control
+#      ^ variable.other
+
+create entity Item {
+# <- keyword.control
+#      ^ keyword.control
+#             ^ entity.name.type
+  id: Int @primary
+# ^ variable.other.property
+#     ^ storage.type
+#          ^ entity.name.function.decorator
+  name: String
+# ^ variable.other.property
+#       ^ storage.type
+}
+
+alter entity Item {
+# <- keyword.control
+#     ^ keyword.control
+#            ^ entity.name.type
+  keep name
+# ^ keyword.control
+#      ^ variable.other.property
+  drop old
+# ^ keyword.control
+#      ^ variable.other.property
+  add note: String = todo
+# ^ keyword.control
+#     ^ variable.other.property
+#           ^ storage.type
+#                    ^ keyword.control
+}

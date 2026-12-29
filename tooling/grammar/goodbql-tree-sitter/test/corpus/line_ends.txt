@@ -1,0 +1,182 @@
+==================
+Line-ended declarations, members, and rules without semicolons (090)
+==================
+
+module school
+
+session tenant_id: Uuid
+scalar Email extending String @max_length(200)
+alias Mail = Email
+postgres::extension citext @schema("public")
+function lower_text(value: String): String = "lower"
+
+@table("tb_booking")
+entity Booking {
+  id: Uuid @primary
+  tenant_id: Uuid
+  email: Mail
+    @unique
+
+  rules {
+    unique(tenant_id, email)
+    check(tenant_id != id)
+  }
+}
+
+entity Badge { id: Long @primary; label: String }
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (session_definition
+    name: (identifier)
+    (type_expression
+      (primitive_type)))
+  (scalar_definition
+    name: (identifier)
+    (primitive_type)
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (number_literal))))))
+  (alias_definition
+    name: (identifier)
+    (type_expression
+      (type_identifier
+        (identifier))))
+  (extension_definition
+    (extension_name
+      database: (dialect)
+      name: (identifier))
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal))))))
+  (function_definition
+    name: (identifier)
+    (function_parameter
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (type_expression
+      (primitive_type))
+    (function_target
+      name: (string_literal)))
+  (entity_definition
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        name: (identifier)))
+    (rules_block
+      (rule_declaration
+        name: (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        name: (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (identifier)))))))))
+  (entity_definition
+    (identifier)
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))))
+
+==================
+Rule 7: annotation on next line belongs to the declaration below (090)
+==================
+
+module app @schema("s")
+@table("tb_e")
+entity E {
+  id: Int @primary
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier)
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal))))))
+  (entity_definition
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        name: (identifier)))))
+
+==================
+Two entity members on one line without semicolon is an error (090)
+:error
+==================
+
+entity E { id: Int @primary name: String }
+
+---
+
+==================
+Comma between entity members is an error (090)
+:error
+==================
+
+entity E { id: Int @primary, name: String }
+
+---

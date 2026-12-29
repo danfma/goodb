@@ -19,9 +19,13 @@ const blockOf = ($, database, body) => seq(alias(database, $.dialect), '::', 'sq
 module.exports = grammar(goodbql, {
   name: 'goml',
 
-  // The body of a 'sql' block, up to the '}' that closes it (src/scanner.c). The last one is used by no rule: it is
-  // valid only while tree-sitter recovers from an error, which is how the scanner knows to stay out of it.
+  // Line-end tokens (090) and the body of a 'sql' block up to the '}' that closes it (src/scanner.c). The last one is
+  // used by no rule: it is valid only while tree-sitter recovers from an error, which is how the scanner knows to stay
+  // out of it.
   externals: $ => [
+    $._line_end,
+    $._member_line_end,
+    $._same_line,
     $._sql_body,
     $._sql_body_postgres,
     $._sql_body_sqlite,
@@ -47,10 +51,10 @@ module.exports = grammar(goodbql, {
       ')',
     )),
 
-    // The ';' that ends a statement or a change. The compiler goes on without it where a 'sql' block follows, and so
-    // does the highlighting: the body would otherwise be read as GoodbQL. Only there: a block written where no
-    // statement can stand, as inside the braces of an entity, is an error whose body is not read as SQL.
-    _end: $ => choice(';', $._missing_semicolon),
+    // A statement or change ends with ';', a new line, before '}', or at EOF (090). The compiler also goes on where a
+    // 'sql' block follows on the same line without ';', and so does highlighting via `_missing_semicolon`.
+    _end: $ => choice(';', $._line_end, $._missing_semicolon),
+    _member_end: $ => choice(';', $._member_line_end, $._missing_semicolon),
 
     source_file: $ => seq(
       optional($.without_transaction),
@@ -95,15 +99,15 @@ module.exports = grammar(goodbql, {
     module_declaration: $ => seq('module', field('name', $.identifier), $._end),
 
     create_module: $ => seq(
-      'create', 'module', field('name', $.identifier), optional($._annotations), $._end,
+      'create', 'module', field('name', $.identifier), optional($._inline_annotations), $._end,
     ),
 
     // Extensions of PostgreSQL (043).
-    create_extension: $ => seq('create', $.extension_name, optional($._annotations), $._end),
+    create_extension: $ => seq('create', $.extension_name, optional($._inline_annotations), $._end),
 
-    alter_extension: $ => seq('alter', $.extension_name, optional($._annotations), $._end),
+    alter_extension: $ => seq('alter', $.extension_name, optional($._inline_annotations), $._end),
 
-    // `create session name: Type;` and `alter session`, which restates the value whole (041).
+    // `create session name: Type` and `alter session`, which restates the value whole (041).
     declare_session: $ => seq(
       choice('create', 'alter'),
       'session',
@@ -111,7 +115,7 @@ module.exports = grammar(goodbql, {
       ':',
       $.type_expression,
       optional('?'),
-      optional($._annotations),
+      optional($._inline_annotations),
       $._end,
     ),
 
@@ -139,7 +143,7 @@ module.exports = grammar(goodbql, {
       'alter',
       'module',
       field('name', $.identifier),
-      optional($._annotations),
+      optional($._inline_annotations),
       choice(
         $._end,
         seq('{', 'remove', $.annotation, $._end, '}', optional(';')),
@@ -238,7 +242,7 @@ module.exports = grammar(goodbql, {
       $._end,
     ),
 
-    // `name: Type[?] [by (…)] {@annotation} [= value];`. A collection of values is a column (037); one of entities has
+    // `name: Type[?] [by (…)] {@annotation} [= value]`. A collection of values is a column (037); one of entities has
     // none, and is not written. `by (…)` states the key a reference refers to and any shared parts (086).
     member_declaration: $ => seq(
       field('name', $._member_name),
@@ -249,7 +253,7 @@ module.exports = grammar(goodbql, {
       optional($.reference_by_clause),
       optional($._annotations),
       optional(seq('=', field('value', $.value))),
-      $._end,
+      $._member_end,
     ),
 
     type_expression: $ => choice(

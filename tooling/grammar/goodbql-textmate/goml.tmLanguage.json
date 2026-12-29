@@ -614,7 +614,7 @@
         {
           "comment": "An entity with its name, and the members or changes between its braces.",
           "begin": "\\b(entity)\\s+(?:([A-Za-z_][A-Za-z0-9_]*)\\s*\\.\\s*)?([A-Za-z_][A-Za-z0-9_]*)",
-          "end": "(?<=\\})|(?=;)|(?=\\b(?:create|alter|rename|keep|restore|drop|declare)\\s)",
+          "end": "(?<=\\})|(?=;)|^\\s*(?=@)|(?=\\b(?:create|external|adopt|alter|rename|keep|restore|drop|declare|module|todo|insert|update|delete)\\b)|(?=(?:\\b(?:postgres|sqlite)\\s*::\\s*)?\\bsql\\s*\\{)",
           "patterns": [
             {
               "include": "#comment"
@@ -768,7 +768,7 @@
           }
         },
         {
-          "match": "\\b(keep|drop)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*;)",
+          "match": "\\b(keep|drop)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:[;}]|//|#|/\\*|$))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -799,7 +799,7 @@
           }
         },
         {
-          "match": "^\\s*(to)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*;)",
+          "match": "^\\s*(to)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:[;}]|//|#|/\\*|$))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -921,7 +921,7 @@
     },
     "member-type": {
       "begin": ":(?!:)",
-      "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
+      "end": ";|(?=[}@])|(?=\\brules\\s*\\{)|(?=\\b(?:add|adopt|alter|restore|rename|keep|drop|remove)\\s)|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
       "patterns": [
         {
           "include": "#record"
@@ -945,7 +945,7 @@
           "include": "#number"
         },
         {
-          "match": "\\btodo\\b(?=\\s*(?:;|$))",
+          "match": "\\btodo\\b(?=\\s*(?:[;}]|//|#|/\\*|$))",
           "name": "keyword.control.goodbql"
         },
         {
@@ -1478,7 +1478,7 @@
           "name": "variable.other.goodbql"
         }
       },
-      "end": ";|(?=\\b(?:create|alter|rename|keep|restore|drop|declare|todo|without|module|insert|update|delete)\\s+[A-Za-z_])|(?=(?:\\b(?:postgres|sqlite)\\s*::\\s*)?\\bsql\\s*\\{)",
+      "end": ";|^\\s*(?=@)|(?=\\b(?:create|external|adopt|alter|rename|keep|restore|drop|declare|todo|without|module|insert|update|delete)\\s+[A-Za-z_])|(?=(?:\\b(?:postgres|sqlite)\\s*::\\s*)?\\bsql\\s*\\{)",
       "patterns": [
         {
           "include": "#clauses"
@@ -1499,7 +1499,7 @@
           "name": "entity.name.function.goodbql"
         }
       },
-      "end": ";|(?=\\b(?:create|alter|drop|module)\\s+[A-Za-z_@])",
+      "end": ";|^\\s*(?=@)|(?=\\b(?:create|external|adopt|alter|rename|keep|restore|drop|declare|todo|module|insert|update|delete)\\s+[A-Za-z_@])|(?=(?:\\b(?:postgres|sqlite)\\s*::\\s*)?\\bsql\\s*\\{)",
       "patterns": [
         {
           "include": "#comment"
@@ -1557,7 +1557,7 @@
     "session": {
       "comment": "A word only where it declares (041).",
       "begin": "\\b(?:(create|alter)\\s+)?(session)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=:)",
-      "end": ";|(?=\\b(?:session|entity|query|mutation|group|scalar)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": ";|^\\s*(?=@)|(?=\\b(?:create|external|adopt|alter|rename|keep|restore|drop|declare|todo|module|insert|update|delete|session|entity|query|mutation|group|scalar)\\s+[A-Za-z_@])|(?=(?:\\b(?:postgres|sqlite)\\s*::\\s*)?\\bsql\\s*\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.control.goodbql"

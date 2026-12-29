@@ -8,6 +8,14 @@ module.exports = grammar({
 
   word: $ => $.identifier,
 
+  // External scanner (src/scanner.c): zero-width line-end tokens and top-level same-line annotations (090).
+  externals: $ => [
+    $._line_end,
+    $._member_line_end,
+    $._same_line,
+    $._error_sentinel,
+  ],
+
   // A name at the start of an assignment is its target or the word in front of it: what follows says which.
   conflicts: $ => [
     [$.assignment, $.expression],
@@ -37,8 +45,12 @@ module.exports = grammar({
       $.extension_definition,
     )),
 
-    // An extension of PostgreSQL (043): `postgres::extension unaccent @schema("public");`. The word is not reserved.
-    extension_definition: $ => seq($.extension_name, optional($._annotations), ';'),
+    // An item ends with ';', a new line, before '}', or at EOF (090).
+    _item_end: $ => choice(';', $._line_end),
+    _member_end: $ => choice(';', $._member_line_end),
+
+    // An extension of PostgreSQL (043): `postgres::extension unaccent @schema("public")`. The word is not reserved.
+    extension_definition: $ => seq($.extension_name, optional($._inline_annotations), $._item_end),
 
     extension_name: $ => seq(
       field('database', alias($.identifier, $.dialect)),
@@ -47,10 +59,10 @@ module.exports = grammar({
       field('name', choice($.identifier, $.string_literal)),
     ),
 
-    // `module sales @schema("public");`
-    module_declaration: $ => seq('module', $.identifier, optional($._annotations), ';'),
+    // `module sales @schema("public")`
+    module_declaration: $ => seq('module', $.identifier, optional($._inline_annotations), $._item_end),
 
-    // A value that a session holds: `session tenant_id: Uuid @setting("app.tenant");` (041). A '?' is read, and
+    // A value that a session holds: `session tenant_id: Uuid @setting("app.tenant")` (041). A '?' is read, and
     // refused by the compiler.
     session_definition: $ => seq(
       'session',
@@ -58,8 +70,8 @@ module.exports = grammar({
       ':',
       $.type_expression,
       optional('?'),
-      optional($._annotations),
-      ';',
+      optional($._inline_annotations),
+      $._item_end,
     ),
 
     // `session::name` (041), the value of the session.
@@ -68,8 +80,9 @@ module.exports = grammar({
     // --- Annotations (028) ------------------------------------------------
 
     // `@name` or `@name(arguments)`. What declares one thing in a line takes its annotations after its type or name; an
-    // entity and a trait take them in front (038).
+    // entity and a trait take them in front (038). Outside an entity, annotations stay on the declaration's line (090).
     _annotations: $ => repeat1($.annotation),
+    _inline_annotations: $ => repeat1(seq($._same_line, $.annotation)),
 
     // The name, or the database before it, is glued to its '@', as the compiler reads it. An '@' alone is read too, so
     // that one that is still being written does not take the next member with it: an annotation follows a type, and that
@@ -123,8 +136,8 @@ module.exports = grammar({
       field('name', $.identifier),
       '=',
       $.type_expression,
-      optional($._annotations),
-      ';',
+      optional($._inline_annotations),
+      $._item_end,
     ),
 
     // Members that entities reuse (035).
@@ -150,14 +163,14 @@ module.exports = grammar({
       '}',
     ),
 
-    // Custom scalar type (012 US4): `scalar Name extending Base @annotation;`.
+    // Custom scalar type (012 US4): `scalar Name extending Base @annotation`.
     scalar_definition: $ => seq(
       'scalar',
       field('name', $.identifier),
       'extending',
       choice(seq($.primitive_type, optional($.type_size)), $.type_identifier),
-      optional($._annotations),
-      ';',
+      optional($._inline_annotations),
+      $._item_end,
     ),
 
     // `[abstract | external] entity Name [extending A, B] { … }` (012 US5, 049, 085).
@@ -173,7 +186,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // Entity-level rules at the end of an entity or trait body (085): `rules { unique(a, b); … }`.
+    // Entity-level rules at the end of an entity or trait body (085): `rules { unique(a, b) … }`.
     rules_block: $ => seq(
       'rules',
       '{',
@@ -181,7 +194,7 @@ module.exports = grammar({
       '}',
     ),
 
-    // Unprefixed rule declaration: `unique(a, b);`, `postgres::policy(…);`.
+    // Unprefixed rule declaration: `unique(a, b)`, `postgres::policy(…)`.
     rule_declaration: $ => seq(
       choice(
         field('name', $.identifier),
@@ -192,7 +205,7 @@ module.exports = grammar({
         ),
       ),
       optional($.argument_list),
-      ';',
+      $._item_end,
     ),
 
     extends_clause: $ => seq('extending', $._type_name, repeat(seq(',', $._type_name))),
@@ -200,7 +213,7 @@ module.exports = grammar({
     // A name of a type or of an entity, with the module where the name alone does not say which (049).
     _type_name: $ => seq(optional(seq(field('module', $.identifier), '.')), $.identifier),
 
-    // `name: TypeExpr[?] [by (…)] @annotation;`. `rules`, `by`, `with` stay free as member names (085, 086).
+    // `name: TypeExpr[?] [by (…)] @annotation`. `rules`, `by`, `with` stay free as member names (085, 086).
     member_declaration: $ => seq(
       field('name', $._member_name),
       ':',
@@ -209,7 +222,7 @@ module.exports = grammar({
       optional('?'),
       optional($.reference_by_clause),
       optional($._annotations),
-      ';',
+      $._member_end,
     ),
 
     // A key that a reference refers to (086): `by (tenant_id shared, code)`, `by (tenant_id shared with org_id, id)`.
@@ -298,7 +311,7 @@ module.exports = grammar({
       '>',
     ),
 
-    // A function of the database (042): `function name(value: String?): String? = "schema.name";`, or one name for each
+    // A function of the database (042): `function name(value: String?): String? = "schema.name"`, or one name for each
     // database, `postgres::"…", sqlite::"…"`. A parameter and the result take `@postgres::column_type("…")` (062).
     function_definition: $ => seq(
       'function',
@@ -309,11 +322,11 @@ module.exports = grammar({
       ':',
       $.type_expression,
       optional('?'),
-      optional($._annotations),
+      optional($._inline_annotations),
       '=',
       $.function_target,
       repeat(seq(',', $.function_target)),
-      ';',
+      $._item_end,
     ),
 
     function_parameter: $ => seq(
@@ -388,19 +401,22 @@ module.exports = grammar({
     ),
 
     // `let name = value` and `[left] join alias in Entity on condition` (026).
-    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression),
+    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression, optional(';')),
     join_clause: $ => seq(
       optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
     ),
 
-    mutation_statement: $ => choice(
-      $.insert_statement,
-      $.update_statement,
-      $.delete_statement,
-      alias($.binding_of_commands, $.with_clause),
-      $.returning_clause,
-      $.order_by_clause,
-      $.atomic_block,
+    mutation_statement: $ => seq(
+      choice(
+        $.insert_statement,
+        $.update_statement,
+        $.delete_statement,
+        alias($.binding_of_commands, $.with_clause),
+        $.returning_clause,
+        $.order_by_clause,
+        $.atomic_block,
+      ),
+      optional(';'),
     ),
 
     // `atomic { … }` and `atomic(mode: "…") { … }`: commands that are all or nothing (070). A word of its own only here.
@@ -475,7 +491,7 @@ module.exports = grammar({
       optional($.row_source),
       optional($.matched_by_clause),
       '{',
-      repeat(seq($.assignment, optional(','))),
+      repeat(seq($.assignment, optional(choice(',', ';')))),
       '}',
       optional($.else_clause),
     ),
@@ -505,7 +521,7 @@ module.exports = grammar({
       'update',
       optional(seq('same', optional($.except_clause))),
       optional(seq('if', $.expression)),
-      optional(seq('{', repeat(seq($.assignment, optional(','))), '}')),
+      optional(seq('{', repeat(seq($.assignment, optional(choice(',', ';')))), '}')),
       optional(seq('else', choice('keep', 'discard'))),
     )),
 
@@ -527,13 +543,13 @@ module.exports = grammar({
           optional($.skip_locked_clause),
           'set',
           '{',
-          repeat(seq($.assignment, optional(','))),
+          repeat(seq($.assignment, optional(choice(',', ';')))),
           '}',
         ),
         seq(
           $.update_matched_by_clause,
           '{',
-          repeat(seq($.assignment, optional(','))),
+          repeat(seq($.assignment, optional(choice(',', ';')))),
           '}',
           $.else_insert_clause,
         ),
@@ -559,7 +575,7 @@ module.exports = grammar({
     else_insert_clause: $ => seq(
       'else', 'insert',
       optional(seq('same', optional($.except_clause))),
-      optional(seq('{', repeat(seq($.assignment, optional(','))), '}')),
+      optional(seq('{', repeat(seq($.assignment, optional(choice(',', ';')))), '}')),
     ),
 
     delete_statement: $ => seq(
@@ -586,9 +602,8 @@ module.exports = grammar({
 
     returning_clause: $ => seq('returning', choice($.shape_expression, $.expression)),
 
-    // Fields may be separated by commas (009 shapes) or just whitespace (terse projections);
-    // a trailing comma is tolerated.
-    shape_expression: $ => seq('{', repeat(seq($.shape_field, optional(','))), '}'),
+    // Fields are separated by new lines or ';' (090); commas stay temporarily tolerated in Stage 1.
+    shape_expression: $ => seq('{', repeat(seq($.shape_field, optional(choice(',', ';')))), '}'),
     shape_field: $ => choice(
       // free composition: x = path. One item of a map may take a shape, and the type it builds (047).
       seq(

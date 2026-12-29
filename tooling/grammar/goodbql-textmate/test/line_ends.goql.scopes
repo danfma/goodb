@@ -1,0 +1,35 @@
+module shop
+# <- keyword.control
+#      ^ variable.other
+
+session tenant_id: Uuid
+# <- keyword.control
+#       ^ variable.other
+#                  ^ storage.type
+
+alias Label = String
+# <- keyword.control
+#     ^ entity.name.type
+#             ^ storage.type
+
+@table("tb_item")
+# <- punctuation.definition.annotation
+# ^ entity.name.function.decorator
+entity Item {
+# <- keyword.control
+#      ^ entity.name.type
+  id: Uuid @primary
+# ^ variable.other.property
+#     ^ storage.type
+#           ^ entity.name.function.decorator
+  label: Label
+# ^ variable.other.property
+#        ^ entity.name.type
+
+  rules {
+# ^ keyword.control
+    unique(id, label)
+#   ^ keyword.control
+#          ^ variable.other.property
+  }
+}

@@ -296,7 +296,7 @@
     "alias": {
       "comment": "A word only where it declares (035).",
       "begin": "\\b(alias)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=)(?!=)",
-      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar|function)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": ";|(?<!=)\\s*(?=$|//|#|/\\*)|(?=\\b(?:abstract|external|entity|query|mutation|group|scalar|alias|trait|record|function|session|stream|module)\\s+[A-Za-z_][A-Za-z0-9_]*)|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*::\\s*extension\\b)|^\\s*(?=@)",
       "patterns": [
         {
           "include": "#comment"
@@ -507,7 +507,7 @@
     },
     "member-type": {
       "begin": ":(?!:)",
-      "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
+      "end": ";|(?=[}@])|(?=\\brules\\s*\\{)|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
       "patterns": [
         {
           "include": "#comment"
@@ -1323,7 +1323,7 @@
     "session": {
       "comment": "A word only where it declares (041).",
       "begin": "\\b(session)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=:)",
-      "end": ";|(?=\\b(?:session|entity|query|mutation|group|scalar|alias|trait|function)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": ";|^\\s*(?=@)|(?=\\b(?:session|abstract|external|entity|query|mutation|group|scalar|alias|trait|record|function|stream|module)\\s+[A-Za-z_][A-Za-z0-9_]*)|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*::\\s*extension\\b)",
       "beginCaptures": {
         "1": {
           "name": "keyword.control.goodbql"
@@ -1374,7 +1374,7 @@
           "name": "entity.name.function.goodbql"
         }
       },
-      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar|alias|trait|function|session)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "end": ";|^\\s*(?=@)|(?=\\b(?:abstract|external|entity|query|mutation|group|scalar|alias|trait|record|function|session|stream|module)\\s+[A-Za-z_][A-Za-z0-9_]*)|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*::\\s*extension\\b)",
       "patterns": [
         {
           "include": "#comment"
