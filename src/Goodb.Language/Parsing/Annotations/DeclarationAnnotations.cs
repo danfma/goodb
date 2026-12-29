@@ -293,21 +293,21 @@ internal static class DeclarationAnnotations
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
         var isDefault = definition?.CallsFunctions == true;
 
-        var lacksMembers =
+        var takesMembers =
             definition is not null
             && target is not null
-            && AnnotationPlacement.LacksMembers(definition, annotation, target);
+            && AnnotationPlacement.TakesMembers(definition, target);
 
-        var isAboutItsOwnMember =
+        var lacksPositional =
             definition is not null
             && target is not null
-            && AnnotationPlacement.IsAboutItsOwnMember(definition, target);
+            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
 
         return new ExpectedMemberName(entity)
         {
-            // The condition stands before them, and so do the members over an entity.
+            // The condition stands before them, and so do required positional arguments.
             ArgumentNames =
-                definition is null || isInCondition || lacksMembers
+                definition is null || isInCondition || lacksPositional
                     ? []
                     :
                     [
@@ -316,15 +316,9 @@ internal static class DeclarationAnnotations
                             .Where(x => written.All(a => a.Name != x))
                             .Where(x => IsStillOffered(x, annotation, written)),
                     ],
-            // None without a name comes after one that has it, or after a condition, or on a member.
+            // Members are offered only in conditions or in member-taking annotations over an entity before named arguments.
             IsNamed =
-                !isInCondition
-                && (
-                    isAboutItsOwnMember
-                    || written.Count > 0
-                    || definition?.HasCondition == true
-                    || annotation.IsConditional
-                ),
+                !isInCondition && (!takesMembers || written.Count > 0 || annotation.IsConditional),
             IsDefaultValue = isDefault,
             DefaultValueType = isDefault ? target?.ValueType : null,
             IsDefaultNullable = isDefault && target?.IsNullable == true,

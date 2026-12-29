@@ -159,8 +159,7 @@ public sealed class DiagnosingTests
 
         session.Close("shop.goql");
 
-        var told = await session.Told();
-        await Assert.That(told["shop.goql"]).IsEqualTo(string.Empty);
+        await session.Says("shop.goql", string.Empty);
 
         await session.OpenDocument("saved.goql", Samples.Schema.Replace("Customer", "Buyer"));
         session.Close("saved.goql");

@@ -52,6 +52,10 @@ public sealed class CompletionIndexTests
     [Arguments("@index(|)", "where,name,language")]
     [Arguments("@unique(|)", "where,name")]
     [Arguments("@primary(|)", "name")]
+    [Arguments("@concurrency(|)", "name")]
+    [Arguments("@max_length(10, |)", "name")]
+    [Arguments("@min(0, |)", "name")]
+    [Arguments("@regex(\"^a$\", |)", "name")]
     public async Task A_member_is_offered_the_names_alone(string annotation, string expected)
     {
         var labels = Asked.Labels(
@@ -59,6 +63,51 @@ public sealed class CompletionIndexTests
         );
 
         await Assert.That(labels).IsEquivalentTo(expected.Split(','));
+    }
+
+    [Test]
+    [Arguments("@max_length(|)")]
+    [Arguments("@min_length(|)")]
+    [Arguments("@length(|)")]
+    [Arguments("@min(|)")]
+    [Arguments("@max(|)")]
+    [Arguments("@min_exclusive(|)")]
+    [Arguments("@max_exclusive(|)")]
+    [Arguments("@range(|)")]
+    [Arguments("@one_of(|)")]
+    [Arguments("@regex(|)")]
+    [Arguments("@column(|)")]
+    [Arguments("@postgres::column_type(|)")]
+    [Arguments("@generated(|)")]
+    public async Task A_member_annotation_that_takes_no_members_offers_nothing_before_its_value(
+        string annotation
+    )
+    {
+        var labels = Asked.Labels(
+            $"module shop;\nentity P {{ id: Int @primary; n: String {annotation}; }}"
+        );
+
+        await Assert.That(labels).IsEmpty();
+    }
+
+    [Test]
+    public async Task Table_and_csharp_annotations_do_not_offer_entity_members()
+    {
+        await Assert
+            .That(Asked.Labels($"module shop;\n@table(|)\n{Members}"))
+            .IsEquivalentTo(["schema"]);
+
+        await Assert
+            .That(Asked.Labels("module shop;\nscalar Email extending String @csharp(|);"))
+            .IsEmpty();
+
+        await Assert
+            .That(
+                Asked.Labels(
+                    "module shop;\nscalar Email extending String @csharp(\"Domain.Email\", |);"
+                )
+            )
+            .IsEquivalentTo(["converter"]);
     }
 
     // It is wrong already: a member comes before the names, and none of these makes it right.

@@ -271,15 +271,15 @@ internal sealed class EditorSession : IAsyncDisposable
         return told;
     }
 
-    // A question about a document is answered after the diagnosis of what came before it, and by the same thread. With no
-    // document to ask about, there is only silence to wait for.
+    // A question about a document is answered after the diagnosis of what came before it, and by the same thread.
+    // Waiting on a fixed delay when no document is open would race against diagnosis under load.
     private async Task Diagnosed()
     {
         if (_open.FirstOrDefault() is not { } name)
         {
-            await Client.Drain(TimeSpan.FromMilliseconds(400));
-
-            return;
+            throw new InvalidOperationException(
+                "Told() needs an open document to synchronize with diagnosis; use Says() when no document is open."
+            );
         }
 
         await Client.Request(

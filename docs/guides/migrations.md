@@ -169,7 +169,9 @@ goodb migration create --no-build
 
 - Without `--project`, the tool reads the one `.csproj` of the current folder.
 - It builds the project first. With `--no-build` it reads what an earlier build left: give the same `--configuration` and
-  `--framework` as that build, and remember that a schema changed after it is not seen.
+  `--framework` as that build, and remember that a schema changed after it is not seen. To run several `goodb` commands
+  at once over one project, build the project once first and pass `--no-build` to each command so concurrent builds do
+  not contend over the same output files.
 - A project with several target frameworks needs `--framework`.
 - When the build fails, the tool shows its errors and ends with the exit code of the build.
 
