@@ -16,7 +16,7 @@
 - **Breaking**: `create`, and an `alter` in a file, leave a change of the column type of a member of a `record` that may
   refuse values to a `declare`, as for a member of an entity. The file was written, and `apply` refused it.
 - `DecimalPlaces.Within` of `Goodb.Abstractions.Mapping` is new.
-- Grammars: a size after `String` and `Decimal`, and `force:`.
+- Grammars: a size after `String` and `Decimal`, and `force:`. The Zed extension pins them, as version 0.25.0.
 
 ### Break — explicit `stream query`, and an `insert` that counts (081)
 
