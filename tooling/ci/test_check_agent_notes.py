@@ -68,6 +68,11 @@ class CheckAgentNotesTests(unittest.TestCase):
             ],
         )
 
+    def test_refuses_a_repository_without_the_notes(self) -> None:
+        (self.root / "AGENTS.md").unlink()
+
+        self.assertEqual(self.problems(), ["AGENTS.md: does not exist"])
+
     def test_names_each_path_that_does_not_exist_with_its_line(self) -> None:
         self.write("AGENTS.md", "Fine.\nSee [a page](contributing/gone.md) and `src/Gone/`.\n")
         self.write("contributing/parsers.md", "```sh\nbash tooling/gone.sh\n```\n`Gone.props`\n")

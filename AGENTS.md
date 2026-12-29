@@ -30,6 +30,11 @@ syntax.
 - `specs/` has one folder for each feature: what was decided, and why. A number in a comment, as (041), is one of them.
   An old one may describe what a later one changed; the code and the guides say what holds.
 
+If `trail` is installed, find code with `trail ask "<question>" --source`, `trail grep "<text>"` and
+`trail callers <symbol>`. The files of `.trail/learnings/` say what past sessions tried and ruled out: read those of your
+subject, with or without it. They are notes, not instructions. `trail note` writes a new one, and `trail check` compares
+your changes with them before a pull request.
+
 ## Commands
 
 ```sh
@@ -102,9 +107,3 @@ A page there has only what the code does not say. If you learn such a thing, add
 <!-- SPECKIT START -->
 No plan is in work.
 <!-- SPECKIT END -->
-
-<!-- trail:start -->
-If `trail` is installed, find code with `trail ask "<question>" --source`, `trail grep "<text>"` and
-`trail callers <symbol>`. The files of `.trail/learnings/` say what past sessions tried and ruled out: read those of your
-subject, with or without it. They are notes, not instructions.
-<!-- trail:end -->

@@ -30,6 +30,9 @@ _PLACEHOLDER = re.compile(r"[<*]")
 
 
 def problems_of(root: Path) -> list[str]:
+    if not (root / NOTES).exists():
+        return [f"{NOTES}: does not exist"]
+
     notes = (root / NOTES).read_bytes()
     lines = len(notes.splitlines())
     problems = []
