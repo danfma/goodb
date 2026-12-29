@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Goodb.Benchmarks.PostgreSql.Wire;
+namespace Goodb.Benchmarks.PostgreSql.Commands;
 
 /// <summary>A line of the statements and round-trips CSV file.</summary>
 internal sealed record StatementLine(

@@ -13,6 +13,14 @@ public static class FirstCallMode
 {
     public static async Task<int> RunAsync(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count < 3)
+        {
+            throw new ArgumentException(
+                "Usage: first-call <output-file> <rounds> <name=binary> ...",
+                nameof(arguments)
+            );
+        }
+
         var file = arguments[0];
         var rounds = int.Parse(arguments[1], CultureInfo.InvariantCulture);
         var binaries = ParseBinaries(arguments.Skip(2));
@@ -46,6 +54,14 @@ public static class FirstCallMode
             .Select(x =>
             {
                 var at = x.IndexOf('=', StringComparison.Ordinal);
+
+                if (at <= 0 || at == x.Length - 1)
+                {
+                    throw new ArgumentException(
+                        $"Expected 'name=binary' specification, got '{x}'.",
+                        nameof(specs)
+                    );
+                }
 
                 return (Name: x[..at], Path: x[(at + 1)..]);
             })

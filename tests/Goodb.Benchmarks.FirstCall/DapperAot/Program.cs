@@ -1,4 +1,5 @@
 using Dapper;
+using Goodb.Benchmarks.FirstCall;
 using Npgsql;
 
 [module: DapperAot]

@@ -1,15 +1,22 @@
 using System.Globalization;
-using Goodb.Benchmarks.Reporting;
 
-namespace Goodb.Benchmarks.Verification;
+namespace Goodb.Benchmarks.Reporting;
 
 /// <summary>
-/// Propagates a smaller delete-pool size to child benchmark processes during <c>--job dry</c> smoke runs.
+/// Propagates dry-run mode and an optional smaller delete-pool size to child benchmark processes.
 /// </summary>
 public static class BenchmarkPool
 {
     public const string PoolVariable = "GOODB_BENCH_DELETE_POOL";
+    public const string DryModeVariable = "GOODB_BENCH_DRY";
     public const int DryPoolSize = 64;
+
+    public static bool IsDryMode() =>
+        string.Equals(
+            Environment.GetEnvironmentVariable(DryModeVariable),
+            "1",
+            StringComparison.Ordinal
+        );
 
     public static int? ConfiguredSize() =>
         int.TryParse(
@@ -22,10 +29,14 @@ public static class BenchmarkPool
 
     public static void ApplyDryLimitIfUnset(IReadOnlyList<string> arguments)
     {
-        if (
-            BenchmarkArguments.IsDryJob(arguments)
-            && Environment.GetEnvironmentVariable(PoolVariable) is null
-        )
+        if (!BenchmarkArguments.IsDryJob(arguments))
+        {
+            return;
+        }
+
+        Environment.SetEnvironmentVariable(DryModeVariable, "1");
+
+        if (Environment.GetEnvironmentVariable(PoolVariable) is null)
         {
             Environment.SetEnvironmentVariable(
                 PoolVariable,

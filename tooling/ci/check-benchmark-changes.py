@@ -24,7 +24,10 @@ BENCHMARK_PREFIXES = (
     "tooling/benchmarks/",
 )
 
-BENCHMARK_FILES = ("Directory.Packages.props",)
+BENCHMARK_FILES = ("Directory.Packages.props", "tests/Directory.Build.props")
+
+# GitHub's compare API caps the returned `files` list at 300 entries without pagination.
+COMPARE_FILES_LIMIT = 300
 
 ZERO_SHA = "0" * 40
 
@@ -83,7 +86,7 @@ def fetch_push_files(repo: str, before: str, sha: str, token: str) -> list[str] 
         return None
     data = api_get(f"/repos/{repo}/compare/{before}...{sha}", token)
     raw = data.get("files") if isinstance(data, dict) else None
-    if not isinstance(raw, list):
+    if not isinstance(raw, list) or len(raw) >= COMPARE_FILES_LIMIT:
         return None
     return [str(item.get("filename", "")) for item in raw if isinstance(item, dict)]
 

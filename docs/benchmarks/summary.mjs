@@ -4,6 +4,16 @@
 
 export const PEERS = ['Dapper.AOT', 'EF Core', 'NHibernate'];
 
+const SUITE_TITLES = new Map([
+  ['postgresql', 'PostgreSQL, client and server on one machine'],
+  ['postgresql-delay', 'PostgreSQL, 1 ms per round trip'],
+  ['sqlite', 'SQLite, in memory'],
+]);
+
+function suiteTitle(key) {
+  return SUITE_TITLES.get(key) ?? key;
+}
+
 const METHOD_TO_LIBRARY = new Map([
   ['DapperAot', 'Dapper.AOT'],
   ['DapperAotPerLevel', 'Dapper.AOT'],
@@ -353,7 +363,7 @@ function buildSuiteReport(rawSuite, summarized, unmappedMethods) {
 
   return {
     key: rawSuite.key,
-    title: rawSuite.title,
+    title: suiteTitle(rawSuite.key),
     runCount: summarized.runCount,
     summaryRows,
     detailGroups,
@@ -377,16 +387,44 @@ function summarizeFirstCall(entries) {
 
   const goodb = grouped.get('Goodb');
   const goodbMedian = goodb ? median(goodb.times) : null;
+  const goodbMin = goodb ? Math.min(...goodb.times) : null;
+  const goodbMax = goodb ? Math.max(...goodb.times) : null;
 
   return [...grouped.entries()].map(([library, data]) => {
     const medMs = median(data.times);
     let comparison = { verdict: 'self', ratio: 1, winner: null, baselineName: 'Goodb', peerName: library };
 
-    if (goodbMedian && library !== 'Goodb') {
-      comparison =
-        medMs < goodbMedian
-          ? { verdict: 'peer', ratio: goodbMedian / medMs, winner: library, baselineName: 'Goodb', peerName: library }
-          : { verdict: 'baseline', ratio: medMs / goodbMedian, winner: 'Goodb', baselineName: 'Goodb', peerName: library };
+    if (goodb && goodbMedian !== null && library !== 'Goodb') {
+      const peerMin = Math.min(...data.times);
+      const peerMax = Math.max(...data.times);
+      const rangesOverlap =
+        data.times.length > 1 && goodb.times.length > 1 && goodbMax >= peerMin && peerMax >= goodbMin;
+
+      if (medMs === goodbMedian || rangesOverlap) {
+        comparison = {
+          verdict: 'level',
+          ratio: goodbMedian === 0 ? 1 : medMs / goodbMedian,
+          winner: null,
+          baselineName: 'Goodb',
+          peerName: library,
+        };
+      } else if (medMs < goodbMedian) {
+        comparison = {
+          verdict: 'peer',
+          ratio: goodbMedian / medMs,
+          winner: library,
+          baselineName: 'Goodb',
+          peerName: library,
+        };
+      } else {
+        comparison = {
+          verdict: 'baseline',
+          ratio: medMs / goodbMedian,
+          winner: 'Goodb',
+          baselineName: 'Goodb',
+          peerName: library,
+        };
+      }
     }
 
     return {
@@ -410,7 +448,7 @@ function collectNoisyRows(suitesWithRaw) {
     for (const row of summarized.rows.values()) {
       if (row.spread > 0.1 || row.again) {
         noisy.push({
-          suite: rawSuite.title,
+          suite: suiteTitle(rawSuite.key),
           operation: operationLabel(row.operation, row.parameters),
           method: row.method,
           wholeSpread: formatPercent(row.wholeSpread),

@@ -16,9 +16,15 @@ public static class StatementsMode
 {
     public static async Task RunAsync(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count < 1)
+        {
+            throw new ArgumentException("Usage: statements <output-file>", nameof(arguments));
+        }
+
         var previousConnection = Environment.GetEnvironmentVariable(
             BenchDatabase.ConnectionVariable
         );
+
         var server = new NpgsqlConnectionStringBuilder(BenchDatabase.ConnectionString);
         using var relay = new Relay(0, new DnsEndPoint(server.Host!, server.Port), TimeSpan.Zero);
 

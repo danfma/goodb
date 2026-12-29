@@ -6,11 +6,7 @@ import { join } from 'node:path';
 
 export const RESULTS_DIR = 'benchmarks/results';
 
-export const SUITE_DEFINITIONS = [
-  { key: 'postgresql', title: 'PostgreSQL, client and server on one machine' },
-  { key: 'postgresql-delay', title: 'PostgreSQL, 1 ms per round trip' },
-  { key: 'sqlite', title: 'SQLite, in memory' },
-];
+export const SUITE_KEYS = ['postgresql', 'postgresql-delay', 'sqlite'];
 
 // All built-in target, job-characteristic, statistics, and diagnoser columns that BenchmarkDotNet
 // CsvExporter can emit without unit suffixes. Any remaining column without a ` [unit]` suffix is
@@ -497,15 +493,15 @@ export function readRawVersion(docsDir, version) {
 
   const runDirs = listRunDirs(versionDir);
 
-  const suites = SUITE_DEFINITIONS.map((meta) => ({
-    ...meta,
+  const suites = SUITE_KEYS.map((key) => ({
+    key,
     runs: runDirs
-      .map((dir) => join(versionDir, dir, meta.key))
+      .map((dir) => join(versionDir, dir, key))
       .filter((dir) => existsSync(dir))
       .map((dir) => readSuiteRun(dir, errors))
       .filter((rows) => rows.size > 0),
     repeated: runDirs
-      .map((dir) => join(versionDir, dir, `${meta.key}-again`))
+      .map((dir) => join(versionDir, dir, `${key}-again`))
       .filter((dir) => existsSync(dir))
       .map((dir) => readSuiteRun(dir, errors))
       .filter((rows) => rows.size > 0),

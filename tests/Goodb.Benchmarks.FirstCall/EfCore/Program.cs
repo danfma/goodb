@@ -1,3 +1,4 @@
+using Goodb.Benchmarks.FirstCall;
 using Microsoft.EntityFrameworkCore;
 
 var options = new DbContextOptionsBuilder<BenchDbContext>()

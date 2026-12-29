@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
-using Goodb.Benchmarks.FirstCall;
+
+namespace Goodb.Benchmarks.FirstCall;
 
 /// <summary>
 /// What the four programs share: which row they read and what they print once they hold it. The line with the row is

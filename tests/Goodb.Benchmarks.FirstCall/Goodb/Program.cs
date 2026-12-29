@@ -1,3 +1,4 @@
+using Goodb.Benchmarks.FirstCall;
 using Goodb.Benchmarks.FirstCall.Schema.Bench;
 using Goodb.Provider.PostgreSql;
 

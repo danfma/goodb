@@ -1,6 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.PostgreSql.Schema.Bench;
+using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Verification;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,7 @@ public class DeleteByKey : WriteOperation, IBoundedPoolOperation
     protected override string Written => "SELECT * FROM bench.product";
 
     private int Pool =>
-        _poolOverride ?? BenchmarkPool.ConfiguredSize() ?? (IsVerifying ? 3 : PoolSize);
+        _poolOverride ?? (IsVerifying ? 3 : BenchmarkPool.ConfiguredSize() ?? PoolSize);
 
     /// <summary>Uses a smaller pool when running non-benchmark wire diagnostics.</summary>
     public void LimitPool(int count) => _poolOverride = count;

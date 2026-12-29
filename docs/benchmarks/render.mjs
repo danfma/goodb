@@ -167,7 +167,9 @@ export function renderVersionMarkdown(
   if (report.firstCall.length > 0) {
     lines.push('## First call (process cold start)');
     lines.push('');
-    lines.push('Time from process start until the first row is read from PostgreSQL, plus process memory.');
+    lines.push(
+      'Median time from process start until the first row is read from PostgreSQL, plus process memory. Overlapping ranges across rounds (or equal medians) are reported as *level*.',
+    );
     lines.push('');
     lines.push('| Library | Median | Working set | Peak working set | Result |');
     lines.push('| --- | ---: | ---: | ---: | --- |');
@@ -210,12 +212,12 @@ export function renderVersionMarkdown(
   if (report.statements.length > 0) {
     lines.push('## Statements and round trips on the wire');
     lines.push('');
-    lines.push('| Operation | Method | Statements | Round trips | Resets | Prepared |');
-    lines.push('| --- | --- | ---: | ---: | ---: | ---: |');
+    lines.push('| Operation | Method | Statements | Round trips | Resets | Prepared (warm-up) | Prepared (call) |');
+    lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: |');
 
     for (const row of report.statements) {
       lines.push(
-        `| ${row.label} | ${row.method} | ${row.statements} | ${row.roundTrips} | ${row.resets} | ${row.prepared} |`,
+        `| ${row.label} | ${row.method} | ${row.statements} | ${row.roundTrips} | ${row.resets} | ${row.preparedInWarmUp} | ${row.prepared} |`,
       );
     }
 

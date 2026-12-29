@@ -12,6 +12,11 @@ public static class PingMode
 {
     public static async Task RunAsync(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count < 1)
+        {
+            throw new ArgumentException("Usage: ping <count>", nameof(arguments));
+        }
+
         var count = int.Parse(arguments[0], CultureInfo.InvariantCulture);
         await using var connection = new NpgsqlConnection(BenchDatabase.ConnectionString);
         await connection.OpenAsync();

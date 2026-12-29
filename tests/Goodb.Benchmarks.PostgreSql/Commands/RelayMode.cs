@@ -9,8 +9,25 @@ public static class RelayMode
 {
     public static async Task RunAsync(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count < 3)
+        {
+            throw new ArgumentException(
+                "Usage: relay <port> <host:port> <milliseconds>",
+                nameof(arguments)
+            );
+        }
+
         var port = int.Parse(arguments[0], CultureInfo.InvariantCulture);
         var target = arguments[1].Split(':');
+
+        if (target.Length != 2)
+        {
+            throw new ArgumentException(
+                $"Expected 'host:port' target, got '{arguments[1]}'.",
+                nameof(arguments)
+            );
+        }
+
         var delay = double.Parse(arguments[2], CultureInfo.InvariantCulture);
 
         using var relay = new Relay(

@@ -2,6 +2,7 @@ using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Jobs;
 using Dapper;
+using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Schema.Bench;
 using Goodb.Benchmarks.Verification;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,7 @@ public class DeleteBenchmarks : WriteBenchmarkBase, IBoundedPoolOperation
     protected override string Written => "SELECT * FROM \"bench.product\"";
 
     private int Pool =>
-        _poolOverride ?? BenchmarkPool.ConfiguredSize() ?? (IsVerifying ? 3 : PoolSize);
+        _poolOverride ?? (IsVerifying ? 3 : BenchmarkPool.ConfiguredSize() ?? PoolSize);
 
     public void LimitPool(int count) => _poolOverride = count;
 
@@ -103,7 +104,7 @@ public class DeleteBenchmarks : WriteBenchmarkBase, IBoundedPoolOperation
     {
         public DeleteInvocationConfig()
         {
-            if (BenchmarkPool.ConfiguredSize() is null)
+            if (!BenchmarkPool.IsDryMode())
             {
                 AddJob(Job.Default.WithInvocationCount(InvocationCount).AsMutator());
             }

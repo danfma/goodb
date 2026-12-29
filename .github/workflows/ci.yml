@@ -448,6 +448,9 @@ jobs:
     name: conformance (shard ${{ matrix.shard }})
     needs: [ quick-checks ]
     if: ${{ !cancelled() && needs.quick-checks.result == 'success' }}
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

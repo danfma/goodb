@@ -211,6 +211,7 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
       'Goodb,1,45.2,30000000,32000000',
       'Goodb (Native AOT),1,12.4,10000000,11000000',
       'Dapper.AOT,1,50.1,32000000,34000000',
+      'EF Core,1,45.2,40000000,42000000',
     ].join('\n'),
   );
 
@@ -218,8 +219,8 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
     join(dir, 'statements.csv'),
     [
       'Operation,Method,Parameter,Statements,RoundTrips,Resets,PreparedInWarmUp,Prepared',
-      'ReadByKey,Goodb,,1,1,0,0,0',
-      'ReadNested,Goodb,Parents=20,2,2,0,0,0',
+      'ReadByKey,Goodb,,1,1,0,1,0',
+      'ReadNested,Goodb,Parents=20,2,2,0,2,0',
     ].join('\n'),
   );
 }
@@ -328,11 +329,15 @@ test('reads multiple versions with full BenchmarkDotNet headers, renders wins, l
     const latest = summarizeVersion(readRawVersion(root, versions[0]));
     assert.equal(latest.suites[0].summaryRows[0].label, 'One row by key');
     assert.equal(latest.statements[1].label, 'Posts with 10 comments (20 parents)');
+    assert.equal(latest.firstCall.find((r) => r.library === 'EF Core').comparison.verdict, 'level');
 
     const markdown = renderVersionMarkdown(latest, versions, { isLatest: true, latestVersion: versions[0] });
 
     assert.doesNotMatch(markdown, /AnalyzeLaunchVariance/);
     assert.match(markdown, /\| One row by key \|/);
+    assert.match(markdown, /\| Prepared \(warm-up\) \| Prepared \(call\) \|/);
+    assert.match(markdown, /\| One row by key \| Goodb \| 1 \| 1 \| 0 \| 1 \| 0 \|/);
+    assert.match(markdown, /\| EF Core \| 45\.2 ms \| .* \| \*level\* \|/);
     assert.match(markdown, /Dapper\.AOT 1\.25× faster/);
     assert.match(markdown, /\*\*Goodb 1\.80× faster\*\*/);
     assert.match(markdown, /\*\*Goodb 2\.50× faster\*\*/);

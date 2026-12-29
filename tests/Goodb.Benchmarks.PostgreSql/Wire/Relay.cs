@@ -26,6 +26,13 @@ public sealed class Relay : IDisposable
 
     public Relay(int port, DnsEndPoint target, TimeSpan roundTripDelay, bool readsProtocol = true)
     {
+        if (roundTripDelay > TimeSpan.Zero && !OperatingSystem.IsLinux())
+        {
+            throw new PlatformNotSupportedException(
+                "Sub-millisecond relay delay requires Linux (libc prctl/nanosleep)."
+            );
+        }
+
         _readsProtocol = readsProtocol;
         _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
@@ -317,27 +324,34 @@ public sealed class Relay : IDisposable
 
         public static void TightenSlack()
         {
-            _ = prctl(SetTimerSlack, 1, 0, 0, 0);
+            if (OperatingSystem.IsLinux())
+            {
+                _ = prctl(SetTimerSlack, 1, 0, 0, 0);
+            }
         }
 
         public static void SleepUntil(long timestamp)
         {
-            var left = timestamp - Stopwatch.GetTimestamp();
-
-            if (left <= 0)
+            while (true)
             {
-                return;
+                var left = timestamp - Stopwatch.GetTimestamp();
+
+                if (left <= 0)
+                {
+                    return;
+                }
+
+                var nanoseconds = (long)(left * (1_000_000_000.0 / Stopwatch.Frequency));
+
+                var time = new TimeSpec
+                {
+                    Seconds = nanoseconds / 1_000_000_000,
+                    Nanoseconds = nanoseconds % 1_000_000_000,
+                };
+
+                // Retry when POSIX signals (such as .NET GC suspension) interrupt nanosleep with EINTR.
+                _ = nanosleep(ref time, IntPtr.Zero);
             }
-
-            var nanoseconds = (long)(left * (1_000_000_000.0 / Stopwatch.Frequency));
-
-            var time = new TimeSpec
-            {
-                Seconds = nanoseconds / 1_000_000_000,
-                Nanoseconds = nanoseconds % 1_000_000_000,
-            };
-
-            _ = nanosleep(ref time, IntPtr.Zero);
         }
 
         [DllImport("libc", SetLastError = true)]

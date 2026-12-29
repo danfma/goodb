@@ -31,6 +31,7 @@ class TouchesBenchmarksTests(unittest.TestCase):
         self.assertTrue(MOD.touches_benchmarks(["tests/Goodb.Benchmarks.Shared/Verification/Canonical.cs"]))
         self.assertTrue(MOD.touches_benchmarks(["tooling/benchmarks/run-all.sh"]))
         self.assertTrue(MOD.touches_benchmarks(["Directory.Packages.props"]))
+        self.assertTrue(MOD.touches_benchmarks(["tests/Directory.Build.props"]))
 
     def test_ignores_unrelated_changes(self) -> None:
         self.assertFalse(
@@ -77,6 +78,12 @@ class ShouldRunTests(unittest.TestCase):
         with mock.patch.object(MOD, "fetch_push_files", return_value=["docs/index.md"]):
             run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
         self.assertFalse(run)
+
+    def test_push_falls_back_when_compare_is_truncated_at_300_files(self) -> None:
+        truncated = {"files": [{"filename": f"src/File{i}.cs"} for i in range(300)]}
+        with mock.patch.object(MOD, "api_get", return_value=truncated):
+            run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
+        self.assertTrue(run)
 
     def test_fails_safe_to_run_on_api_error(self) -> None:
         with mock.patch.object(MOD, "fetch_pr_files", side_effect=TimeoutError("boom")):
