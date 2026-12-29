@@ -24,6 +24,24 @@ dotnet run --project tests/Goodb.Language.Tests -- --treenode-filter "/*/*/Foldi
 | A feature as an application uses it | `tests/Goodb.FunctionalTests` |
 | Trimming and AOT | `tests/Goodb.Aot.SmokeTests`, `tests/Goodb.Language.AotSmokeTests` |
 
+## Versions of .NET and of Npgsql
+
+The packages are for `net10.0` and are built against the lowest Npgsql that they take (`Directory.Packages.props`). The
+tests run them on the newest of both, .NET 11 and Npgsql 11.0.0 (`tests/Directory.Build.props`), as CI does for every
+change, so the programs of the tests are in the folder `net11.0` of their `bin`.
+
+- What the driver or the runtime decides also has to hold on .NET 10 with Npgsql 9.0.3 and 10.0.4: how a batch, an
+  error, a parameter or a type is read. `.github/workflows/older-versions.yml` runs that every night and before a
+  release, and not on a pull request, so run it here when you change it:
+
+  ```sh
+  dotnet run --project tests/Goodb.Provider.PostgreSql.Tests -p:TestFramework=net10.0 -p:TestNpgsqlVersion=9.0.3
+  ```
+
+- Of the conformance tests it runs only the classes that `tooling/ci/driver-tests.txt` names. Add a new class there when
+  the driver has a say in it. Nothing fails when it is forgotten.
+- `-p:NpgsqlVersion=` builds the provider itself against another version, which no application has.
+
 ## Rules
 
 - A change of SQL is proven where it runs. The text of a statement in a generator test says nothing of what a database
@@ -36,10 +54,10 @@ dotnet run --project tests/Goodb.Language.Tests -- --treenode-filter "/*/*/Foldi
   to make a test pass removes what the test was for.
 - A new test project goes in `Goodb.slnx` and in a job of `.github/workflows/ci.yml`.
   `tooling/ci/verify-test-coverage.py` fails when a test was skipped, ran twice or did not run at all.
+- CI divides the conformance tests in three, and those of `tests/Goodb.Migrations.FunctionalTests` in two, by the first
+  letter of the class. A group that is added or changed has to leave every letter in exactly one.
 - Test projects are not AOT (Testcontainers, Npgsql). What has to be AOT has a use in one of the two smoke tests, which
   CI publishes.
-- Npgsql has several supported versions, and CI runs them. `-p:NpgsqlVersion=<version>` chooses one here; what reads
-  batches or errors is worth running on each.
 - The GoodbQL of the guides and of `llms.txt` is compiled by tests (`DocumentationExamplesTests`,
   `ExampleCompilationTests`). The C# of `llms.txt` and its table of mistakes are checked by hand.
 - A test that something is fast compares growth with itself, and never a time with a limit.

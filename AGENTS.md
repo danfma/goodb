@@ -49,6 +49,7 @@ bash tooling/grammar/validate-grammar.sh      # after a change of syntax
 
 - `dotnet format` needs the Debug build of the same sources. Without it, it says that generated types do not exist.
 - In a worktree inside an ignored folder CSharpier formats nothing and says nothing. Add `--ignore-path /dev/null`.
+- The SDK is that of .NET 11 (`global.json`). The packages are for .NET 10, and the tests run them on .NET 11.
 - CI is `.github/workflows/ci.yml`.
 
 ## Conventions that always hold
@@ -83,7 +84,8 @@ bash tooling/grammar/validate-grammar.sh      # after a change of syntax
 3. A change of the language or of the tools has its entry in `tooling/RELEASES.md`, and changes the guides and
    `llms.txt` with it.
 4. A pull request to `main`. History is linear: rebase, and make no merge commit. Only a commit that CI passed enters.
-5. Releases are made by the owner alone.
+5. Start no release, and approve none, whether you write a change or integrate it. Only the coordinator of the work
+   starts its workflow, when a milestone is empty, and only the owner approves the publication.
 
 The principles behind all this are in `.specify/memory/constitution.md`.
 
