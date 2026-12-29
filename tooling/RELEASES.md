@@ -17,7 +17,8 @@
 - Refused on `JsonText` (`ORM673`), in checks, policies, indexes, `@default`, and migrations (`ORM674`), on non-keyed
   or non-`Json` receivers (`ORM675`), and on keyed writes (`e.payload["k"] = v`, `ORM676`).
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion (offering `as` after `["k"]`
-  and the 9 types after `as`), hover, and semantic tokens support `as Type`.
+  and the 9 types after `as`), hover, and semantic tokens support `as Type`. The Zed extension pins them, as version
+  0.29.0.
 
 ### Editors — completion offers no record and no time that the build refuses
 
