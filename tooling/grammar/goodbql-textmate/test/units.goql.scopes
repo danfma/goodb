@@ -128,11 +128,15 @@ query search(statuses: List<String>, text: optional String, offset: optional Int
 #                   ^ variable.parameter
 #                            ^ keyword.operator
 #                                       ^ keyword.operator.word
-  where (from r in b.reviews where r.stars > offset).Any(r => r.words > offset)
-#                                            ^ variable.parameter
-#                                                        ^ variable.other
-#                                                             ^ variable.other
-#                                                                       ^ variable.parameter
+  where any(from r in b.reviews where r.stars > offset && r.words > offset)
+#       ^ support.function.builtin
+#           ^ keyword.control
+#                ^ variable.other
+#                     ^ variable.other
+#                       ^ variable.other.property
+#                                               ^ variable.parameter
+#                                                         ^ variable.other
+#                                                                   ^ variable.parameter
   skip offset when offset
 #      ^ variable.parameter
 #                  ^ variable.parameter
@@ -149,18 +153,22 @@ mutation publish(id: Long, title: String) {
 #                                     ^ variable.parameter
 }
 
-query found_books(text: String) {
+query found_books(text: String, count: Int) {
+#                               ^ variable.parameter
   from a in Author
   let found = (from b in a.books where b.title == text select b)
 #     ^ variable.other.constant
-  where found.Any()
-#       ^ variable.parameter
-#             ^ entity.name.function
-  select { total = found.Count(), size = text.Length }
-#                  ^ variable.parameter
-#                        ^ entity.name.function
-#                                        ^ variable.parameter
-#                                             ^ variable.other.property
+  where any(found) && sum(from b in found select b.pages) > count
+#       ^ support.function.builtin
+#           ^ variable.parameter
+#                     ^ support.function.builtin
+#                                   ^ variable.parameter
+#                                                           ^ variable.parameter
+  select { total = count(found), size = text.Length }
+#                  ^ support.function.builtin
+#                        ^ variable.parameter
+#                                       ^ variable.parameter
+#                                            ^ variable.other.property
 }
 
 function fold(value: String): String = sqlite::"fold";

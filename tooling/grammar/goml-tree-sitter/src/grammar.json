@@ -3785,10 +3785,6 @@
         {
           "type": "SYMBOL",
           "name": "membership_expression"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "lambda_expression"
         }
       ]
     },
@@ -3824,31 +3820,6 @@
     "_first_statement": {
       "type": "SYMBOL",
       "name": "from_clause"
-    },
-    "lambda_expression": {
-      "type": "PREC_RIGHT",
-      "value": 1,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "FIELD",
-            "name": "parameter",
-            "content": {
-              "type": "SYMBOL",
-              "name": "identifier"
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "=>"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "expression"
-          }
-        ]
-      }
     },
     "parenthesized_expression": {
       "type": "SEQ",

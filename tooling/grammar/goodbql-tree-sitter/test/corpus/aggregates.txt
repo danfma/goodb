@@ -1,0 +1,189 @@
+==================
+Aggregate functions over collections, lets, and queries (087)
+==================
+
+query summary(minimum: Decimal) {
+  from c in Customer
+  let paid = (from o in c.orders where o.paid select o)
+  where any(paid) && all(from o in c.orders select o.total >= minimum)
+  select {
+    orders = count(c.orders),
+    paid_count = count(from o in c.orders where o.paid),
+    spent = sum(from o in c.orders select o.total),
+    mean = average(from o in c.orders select o.total),
+    least = min(from o in c.orders select o.total),
+    most = max(from o in c.orders select o.total)
+  }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (subquery_expression
+            (query_statement
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier)
+                  (identifier))))
+            (query_statement
+              (where_clause
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))
+            (query_statement
+              (select_clause
+                (expression
+                  (identifier))))))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (function_call
+                function: (identifier)
+                (expression
+                  (identifier))))
+            (binary_operator)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (binary_expression
+                        (expression
+                          (member_expression
+                            (expression
+                              (identifier))
+                            (identifier)))
+                        (binary_operator)
+                        (expression
+                          (identifier))))))))))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (where_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier)
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))))))))))))

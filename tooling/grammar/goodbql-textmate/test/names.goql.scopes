@@ -80,15 +80,18 @@ query words(from: Int, order: optional Int, skip: Int, take: Int, ids: List<Int>
 //    ^ variable.other.constant
 //                  ^ variable.other.property
 //                          ^ constant.numeric
-  where group.pages >= from && group.id in ids && group.tags.Any(tag => tag == from)
+  where group.pages >= from && group.id in ids && any(from tag in group.tags where tag == from)
 //^ keyword.control
 //                     ^ variable.parameter
 //                                      ^ keyword.control
 //                                         ^ variable.parameter
-//                                                           ^ entity.name.function
-//                                                               ^ variable.other
-//                                                                      ^ variable.other
-//                                                                             ^ variable.parameter
+//                                                ^ support.function.builtin
+//                                                    ^ keyword.control
+//                                                         ^ variable.other
+//                                                                ^ variable.other
+//                                                                      ^ variable.other.property
+//                                                                                 ^ variable.parameter
+//                                                                                        ^ variable.parameter
   where group.id != order when order
 //                  ^ variable.parameter
 //                        ^ keyword.control

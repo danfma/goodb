@@ -18,7 +18,7 @@
 (returning_clause (expression (identifier) @variable))
 (mutation_statement (order_by_clause (order_term (expression (identifier) @variable))))
 
-; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`published.Any()`,
+; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`tags.Contains(x)`,
 ; `title.Trim()`). A row with a member called `Length` is read wrong.
 (call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
 ((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
@@ -150,7 +150,6 @@
 "=" @operator
 "+=" @operator
 "??=" @operator
-"=>" @operator
 "?." @operator
 "-=" @operator
 "?" @operator
@@ -165,6 +164,10 @@
 (function_parameter name: (identifier) @variable.parameter @variable.special)
 (function_target database: (identifier) @property)
 (function_call function: (identifier) @function)
+
+; Aggregate functions (087): built-in only when called
+((function_call function: (identifier) @function.builtin)
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max)$"))
 
 ; The standard library
 (builtin_call "std::now" @function.builtin)
@@ -188,8 +191,11 @@
 (entity_definition (identifier) @type)
 (extends_clause (identifier) @type)
 (extends_clause module: (identifier) @property)
-; A source of one name is an entity; a path is a collection of a row (026).
-(from_clause "in" . (qualified_identifier . (identifier) @type .))
+; A source of one name starting with a capital letter is an entity; a lowercase name is a let collection (087); a path
+; is a collection of a row (026).
+(from_clause "in" . (qualified_identifier . (identifier) @variable.parameter @variable.special .))
+((from_clause "in" . (qualified_identifier . (identifier) @type .))
+  (#match? @type "^[A-Z]"))
 ; 'in module.Entity' and 'in row.collection' are written alike: an entity starts with a capital letter.
 ((from_clause "in" . (qualified_identifier . (identifier) @property . (identifier) @type .))
   (#match? @type "^[A-Z]"))

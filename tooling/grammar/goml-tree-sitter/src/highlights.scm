@@ -96,16 +96,17 @@
 "+=" @operator
 "??=" @operator
 "-=" @operator
-"=>" @operator
 "?." @operator
 "?" @operator
 "-" @operator
 (negation_expression "-" @operator)
 (prefix_expression ["+" "~"] @operator)
 
-; Text methods
+; Text methods and built-in aggregate functions
 (call_expression function: (member_expression (identifier) @function .))
 (function_call function: (identifier) @function)
+((function_call function: (identifier) @function.builtin)
+  (#match? @function.builtin "^(count|any|all|sum|average|min|max)$"))
 (membership_expression (identifier) @variable.parameter @variable.special)
 
 (insert_statement "insert" . (identifier) @type)

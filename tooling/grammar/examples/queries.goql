@@ -41,15 +41,15 @@ query ordered_books(country: String) {
 query author_report(minimum: Decimal) {
   from a in Author
   let published = (from b in a.books where b.status == "published" select b)
-  where published.Any() && a.books.All(x => x.price >= minimum)
+  where any(published) && all(from x in a.books select x.price >= minimum)
   order by a.name
   select {
     name = a.name,
-    books = published.Count(),
-    pages = a.books.Sum(x => x.pages),
-    cheapest = a.books.Min(x => x.price),
-    dearest = a.books.Max(x => x.price),
-    average = (from b in a.books select b.price).Average(),
+    books = count(published),
+    pages = sum(from x in a.books select x.pages),
+    cheapest = min(from x in a.books select x.price),
+    dearest = max(from x in a.books select x.price),
+    average = average(from b in a.books select b.price),
     latest = (from b in a.books order by b.created_at descending take 3 select b { id, title })
   }
 }
@@ -81,10 +81,10 @@ group customers {
 
   stream query spending(minimum: Decimal) {
     from c in Customer
-    let spent = c.orders.Sum(x => x.total)
+    let spent = sum(from x in c.orders select x.total)
     where spent >= minimum
     order by spent descending
-    select { email = c.email, spent = spent, orders = c.orders.Count() }
+    select { email = c.email, spent = spent, orders = count(c.orders) }
   }
 }
 

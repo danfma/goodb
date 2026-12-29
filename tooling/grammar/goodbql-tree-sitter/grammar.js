@@ -611,10 +611,9 @@ module.exports = grammar({
       $.null_test,
       $.membership_expression,
       $.subquery_expression,
-      $.lambda_expression,
     ),
 
-    // A query in parentheses, and the argument of a method of a collection (026).
+    // A query in parentheses (026).
     // It begins with `from`: any other word of a query may be the name of a parameter, as in `(order)`.
     subquery_expression: $ => seq(
       '(',
@@ -623,9 +622,6 @@ module.exports = grammar({
       ')',
     ),
     _first_statement: $ => $.from_clause,
-    lambda_expression: $ => prec.right(1, seq(
-      field('parameter', $.identifier), '=>', $.expression,
-    )),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 
@@ -668,12 +664,16 @@ module.exports = grammar({
     // The one function of the standard library.
     builtin_call: $ => seq('std::now', '(', ')'),
 
-    // A function of the database (042). That of another module is written `module.name(…)` (049), which reads as a
-    // method call: only the compiler tells them apart.
+    // A function of the database (042) or an aggregate function (087). An aggregate may take a query directly inside
+    // its parentheses without inner parentheses. That of another module is written `module.name(…)` (049), which reads
+    // as a method call: only the compiler tells them apart.
     function_call: $ => prec(11, seq(
       field('function', $.identifier),
       '(',
-      optional(seq($.expression, repeat(seq(',', $.expression)))),
+      optional(choice(
+        seq(alias($._first_statement, $.query_statement), repeat($.query_statement)),
+        seq($.expression, repeat(seq(',', $.expression))),
+      )),
       ')',
     )),
 
