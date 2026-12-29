@@ -51,7 +51,7 @@ internal static class AnnotationArgumentExpectations
             || (
                 target is null
                 && definition is { HasCondition: false }
-                && asked.Cursor == AnnotationCursor.Condition
+                && (asked.Cursor == AnnotationCursor.Condition || asked.IsConditional)
                 && asked.Arguments.All(x => x.Name is not null)
             )
             || (
@@ -266,7 +266,7 @@ internal static class AnnotationArgumentExpectations
     )
     {
         if (
-            target.IsRecordMember
+            target.IsInRecord
             && (
                 target.IsRuleBlock
                 || definition.Name

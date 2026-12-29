@@ -158,7 +158,7 @@ internal static class EntityRulePlacement
     )
     {
         if (
-            target.IsRecordMember
+            target.IsInRecord
             || target.Kind
                 is not (
                     DeclarationKind.Member

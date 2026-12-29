@@ -876,7 +876,7 @@ internal sealed class SchemaParser
 
         var danglingTarget = new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
         {
-            IsRecordMember = members.IsRecord,
+            IsInRecord = members.IsRecord,
         };
 
         while (true)
@@ -970,7 +970,7 @@ internal sealed class SchemaParser
         var ruleTarget = (entityTarget ?? new AnnotationTarget(DeclarationKind.Entity, entity)) with
         {
             IsRuleBlock = true,
-            IsRecordMember = members.IsRecord,
+            IsInRecord = members.IsRecord,
         };
 
         var declared = DeclarationAnnotations.Read(_tokens, rules, ruleTarget);
@@ -1271,7 +1271,7 @@ internal sealed class SchemaParser
         {
             ValueType = signature.IsReference ? null : signature.ValueType,
             IsNullable = signature.IsNullable,
-            IsRecordMember = members.IsRecord,
+            IsInRecord = members.IsRecord,
         };
 
         switch (_members.Declare(signature, declared.All, block, target))

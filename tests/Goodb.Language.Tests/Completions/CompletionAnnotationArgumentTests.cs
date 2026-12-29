@@ -334,13 +334,36 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
+    public async Task Invalid_bracket_list_elsewhere_in_file_does_not_suppress_unrelated_completions()
+    {
+        var secondQuery = Asked.Labels(
+            Preamble
+                + $"entity Order {EntityBody}\n"
+                + "query bad() { from o in Order where o.amount in [(1)] select o }\n"
+                + "query good() { from o in Order where o.| select o }"
+        );
+
+        var qualifiedTypeBeforeBadQuery = Asked.Labels(
+            Preamble
+                + "entity Order { id: Int @primary; account: shop.| }\n"
+                + "query bad() { from o in Order where o.id in [(1)] select o }"
+        );
+
+        await Assert.That(secondQuery).Contains("amount");
+        await Assert.That(qualifiedTypeBeforeBadQuery).Contains("Account");
+    }
+
+    [Test]
     [Arguments("@max_length(|)", "")]
     [Arguments("@range(|)", "")]
     [Arguments("@range(1, |)", "")]
     [Arguments("@csharp(|)", "")]
     [Arguments("@check(|)", "")]
     [Arguments("@index(where: amount is |)", "")]
+    [Arguments("@index(where: amount > 0, |)", "")]
+    [Arguments("@index(where: amount > 0, language: |)", "")]
     [Arguments("@unique(where: amount is |)", "")]
+    [Arguments("@unique(where: amount > 0, |)", "")]
     [Arguments("@policy(|)", "session::tenant_id")]
     public async Task Dangling_annotations_without_a_declaration_respect_positional_and_condition_expectations(
         string annotation,

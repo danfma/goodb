@@ -306,7 +306,7 @@ internal sealed class ValueCollectionDeclaration(
             annotations.All,
             new AnnotationTarget(DeclarationKind.ValueCollection, name, entity)
             {
-                IsRecordMember = isRecord,
+                IsInRecord = isRecord,
             }
         );
 

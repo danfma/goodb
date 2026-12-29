@@ -447,6 +447,46 @@ internal sealed class ExpressionParser(
         return new EquatableArray<LiteralExpression>([.. items]);
     }
 
+    private bool CursorInBracketList()
+    {
+        if (cursor is null)
+        {
+            return false;
+        }
+
+        var depth = 0;
+
+        for (var i = Position; i < tokens.Count; i++)
+        {
+            var kind = tokens[i].Kind;
+
+            if (kind == TokenKind.Cursor)
+            {
+                return true;
+            }
+
+            if (kind == TokenKind.LeftBracket)
+            {
+                depth++;
+            }
+            else if (kind == TokenKind.RightBracket)
+            {
+                if (depth == 0)
+                {
+                    return false;
+                }
+
+                depth--;
+            }
+            else if (kind is TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     private Expression? ReportAfterMembership(Expression expression) =>
         StartsTest()
             ? Fail(Current, "comparisons do not chain; add parentheses")
@@ -1433,7 +1473,10 @@ internal sealed class ExpressionParser(
                 )
             )
             {
-                cursor?.Takes(new ExpectedWords([]));
+                if (Current.Kind == TokenKind.Cursor || CursorInBracketList())
+                {
+                    cursor?.Takes(new ExpectedWords([]));
+                }
 
                 Fail(
                     Current,
