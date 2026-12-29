@@ -305,13 +305,16 @@ public sealed class JsonValueTests
 
     [Test]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { check(payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { postgres::check(payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { postgres::check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { sqlite::check(payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { sqlite::check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
+    )]
+    [Arguments(
+        "entity Bad { id: Uuid @primary; payload: Json @check(payload[\"total\"] as Decimal > 0); }"
     )]
     [Arguments(
         "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant); } }"

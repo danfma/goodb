@@ -65,7 +65,7 @@ internal static class AnnotationPlacement
                 : "'@schema' goes after the name of a module; an entity takes '@table(schema: \"…\")'";
         }
 
-        if (LacksMembers(definition, annotation, target))
+        if (!annotation.IsMalformed && LacksMembers(definition, annotation, target))
         {
             var prefix = annotation.IsRule ? string.Empty : "@";
 
