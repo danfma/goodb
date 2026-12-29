@@ -1496,6 +1496,11 @@ internal sealed class ExpressionParser(
                     items.Add(literal);
                     break;
                 default:
+                    if (CursorInBracketList())
+                    {
+                        cursor?.Takes(new ExpectedWords([]));
+                    }
+
                     Fail(
                         start,
                         "a list in brackets holds literals; pass other values as a list parameter"
@@ -1510,7 +1515,7 @@ internal sealed class ExpressionParser(
             }
             else if (Current.Kind != TokenKind.RightBracket)
             {
-                if (Current.Kind == TokenKind.Cursor)
+                if (CursorInBracketList())
                 {
                     cursor?.Takes(new ExpectedWords([]));
                 }

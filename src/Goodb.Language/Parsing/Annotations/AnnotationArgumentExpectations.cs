@@ -51,8 +51,14 @@ internal static class AnnotationArgumentExpectations
             || (
                 target is null
                 && definition is { HasCondition: false }
-                && (asked.Cursor == AnnotationCursor.Condition || asked.IsConditional)
-                && asked.Arguments.All(x => x.Name is not null)
+                && !AllowsEntityIndexOptions(asked, target)
+                && (
+                    asked.Cursor == AnnotationCursor.Condition
+                    || asked.IsConditional
+                    || asked.Arguments.Any(x =>
+                        x.Name is AnnotationArguments.Include or CheckLanguage.Argument
+                    )
+                )
             )
             || (
                 target is not null
@@ -235,7 +241,7 @@ internal static class AnnotationArgumentExpectations
                 definition.Constraint == ConstraintKind.Check
                 || (
                     AnnotationArguments.IsIndex(definition, annotation)
-                    && target is null or { IsEntity: true }
+                    && AllowsEntityIndexOptions(annotation, target)
                 )
             )
         )
@@ -247,7 +253,7 @@ internal static class AnnotationArgumentExpectations
         {
             return argumentName switch
             {
-                AnnotationArguments.Include when target is null or { IsEntity: true } =>
+                AnnotationArguments.Include when AllowsEntityIndexOptions(annotation, target) =>
                     new ExpectedMemberName(entity),
                 AnnotationArguments.Using => new ExpectedIndexAccessMethod(),
                 _ => new ExpectedWords([]),
@@ -298,7 +304,9 @@ internal static class AnnotationArgumentExpectations
             && (
                 annotation.Cursor == AnnotationCursor.Condition
                 || annotation.IsConditional
-                || annotation.Arguments.Any(x => x.Name == AnnotationArguments.Include)
+                || annotation.Arguments.Any(x =>
+                    x.Name is AnnotationArguments.Include or CheckLanguage.Argument
+                )
             )
         )
         {
@@ -344,9 +352,12 @@ internal static class AnnotationArgumentExpectations
         argument switch
         {
             AnnotationArguments.Where => !annotation.IsConditional
-                && target?.Kind != DeclarationKind.Scalar,
-            AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
-                is not null,
+                && AllowsEntityIndexOptions(annotation, target),
+            CheckLanguage.Argument => definition.Constraint == ConstraintKind.Check
+                || AllowsEntityIndexOptions(annotation, target),
+            AnnotationArguments.Using => annotation.Database is not null,
+            AnnotationArguments.Include => annotation.Database is not null
+                && AllowsEntityIndexOptions(annotation, target),
             AnnotationCatalog.Roles => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Force),
             AnnotationCatalog.Command => AcceptsPolicyCommand(annotation),
@@ -355,6 +366,12 @@ internal static class AnnotationArgumentExpectations
                 : AcceptsPolicyForce(annotation),
             _ => true,
         };
+
+    // Entity-only index options ('where:', 'include:', 'language:' on '@index') are valid only on an entity rule or
+    // in a dangling annotation once at least one positional member column has been written (085).
+    private static bool AllowsEntityIndexOptions(Annotation annotation, AnnotationTarget? target) =>
+        target is { IsEntity: true }
+        || (target is null && annotation.Arguments.Any(x => x.Name is null));
 
     private static bool AcceptsPolicyCommand(Annotation annotation) =>
         annotation.Database is not null
