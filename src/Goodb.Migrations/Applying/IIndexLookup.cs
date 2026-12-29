@@ -9,9 +9,13 @@ internal interface IIndexLookup
     /// <param name="table">The table of the index.</param>
     /// <param name="index">One that this kind of database holds.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="compareCondition">
+    /// Whether to compare the predicate of a partial index when its structure matches.
+    /// </param>
     ValueTask<IndexFindings> LookForAsync(
         TableRef table,
         IndexDef index,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool compareCondition = false
     );
 }

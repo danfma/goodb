@@ -11,6 +11,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 {
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
+    private readonly PostgreSqlIndexCondition _condition = new(session);
+
     // One row for each column, or one for what has the name and is no index. 'indnullsnotdistinct' is new in
     // PostgreSQL 15, so the row is read as JSON.
     private const string Named =
@@ -18,7 +20,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         + "coalesce(i.indisunique, false), coalesce(am.amname::text, ''), coalesce(i.indisvalid, false), "
         + "i.indpred IS NOT NULL, coalesce((pg_catalog.to_jsonb(i) ->> 'indnullsnotdistinct')::boolean, false), "
         + "coalesce(k.ord <= i.indnkeyatts, false), coalesce(a.attname::text, ''), "
-        + "coalesce(i.indoption[k.ord - 1]::integer, 0) "
+        + "coalesce(i.indoption[k.ord - 1]::integer, 0), "
+        + "coalesce(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') "
         + "FROM pg_catalog.pg_class c "
         + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         + "LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid "
@@ -38,7 +41,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
     public async ValueTask<IndexFindings> LookForAsync(
         TableRef table,
         IndexDef index,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool compareCondition = false
     )
     {
         var schema = table.Schema ?? string.Empty;
@@ -65,7 +69,18 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 StringComparer.Ordinal
             );
 
-        return new IndexFindings(quotedTable, quoted) { Differences = differences };
+        var conditionWarning =
+            differences.Count == 0 && compareCondition && index.Condition is not null
+                ? await _condition
+                    .WarningAsync(index, first.Condition, quotedTable, quoted, cancellationToken)
+                    .ConfigureAwait(false)
+                : null;
+
+        return new IndexFindings(quotedTable, quoted)
+        {
+            Differences = differences,
+            ConditionWarning = conditionWarning,
+        };
     }
 
     private async ValueTask<IReadOnlyList<IndexRow>> RowsAsync(
@@ -98,7 +113,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
                 x.GetValue<bool>(6),
                 x.GetValue<bool>(7),
                 x.GetValue<string>(8),
-                x.GetValue<int>(9)
+                x.GetValue<int>(9),
+                x.GetValue<string>(10)
             ),
             cancellationToken
         );
@@ -151,6 +167,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         bool IsNullsNotDistinct,
         bool IsOfKey,
         string Column,
-        int Option
+        int Option,
+        string Condition
     );
 }

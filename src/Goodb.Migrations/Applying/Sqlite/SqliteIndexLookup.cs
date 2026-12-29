@@ -14,7 +14,8 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
     public async ValueTask<IndexFindings> LookForAsync(
         TableRef table,
         IndexDef index,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool compareCondition = false
     )
     {
         var (tableName, name) = (SqliteRenderer.TableName(table), Renderer.IndexName(table, index));
@@ -42,7 +43,21 @@ internal sealed class SqliteIndexLookup(IDbSession session) : IIndexLookup
                 SqliteNameComparer.Instance
             );
 
-        return new IndexFindings(quotedTable, quoted) { Differences = differences };
+        var conditionWarning =
+            differences.Count == 0 && compareCondition && index.Condition is { } condition
+                ? SqliteIndexCondition.Warning(
+                    holder.Sql,
+                    Renderer.IndexCondition(condition),
+                    quotedTable,
+                    quoted
+                )
+                : null;
+
+        return new IndexFindings(quotedTable, quoted)
+        {
+            Differences = differences,
+            ConditionWarning = conditionWarning,
+        };
     }
 
     private async ValueTask<FoundIndex> FoundAsync(

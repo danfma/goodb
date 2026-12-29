@@ -6,39 +6,47 @@ namespace Goodb.Migrations.Applying;
 /// Compares the indexes of the schema with those that a database has, and says what differs and what makes it right:
 /// the same words for <c>baseline</c>, <c>apply</c> and <c>status</c> (063).
 /// </summary>
-internal static class IndexReview
+internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyList<string> Warnings)
 {
+    public IReadOnlyList<string> Notes => [.. Differing, .. Warnings];
+
     /// <param name="catalog">The indexes of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
+    /// <param name="compareConditions">Whether to compare predicates of matching partial indexes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>One line for each index that is missing or is another one.</returns>
-    public static async ValueTask<IReadOnlyList<string>> OfAsync(
+    public static async ValueTask<IndexReview> OfAsync(
         IIndexLookup catalog,
         IMigrationSource source,
         IReadOnlyList<MigrationName> applied,
+        bool compareConditions,
         CancellationToken cancellationToken
     )
     {
         var translation = source.Sequence.Database.Translation;
-        var lines = new List<string>();
+        var differing = new List<string>();
+        var warnings = new List<string>();
 
         foreach (var table in source.TablesAfter(applied))
         {
             foreach (var index in translation.IndexesKept(table))
             {
                 var found = await catalog
-                    .LookForAsync(table.Table, index, cancellationToken)
+                    .LookForAsync(table.Table, index, cancellationToken, compareConditions)
                     .ConfigureAwait(false);
 
                 if (found.Differences.Count > 0)
                 {
-                    lines.Add(Said(found, translation.Written(table.Table, index)!));
+                    differing.Add(Said(found, translation.Written(table.Table, index)!));
+                }
+                else if (found.ConditionWarning is { } warning)
+                {
+                    warnings.Add(warning);
                 }
             }
         }
 
-        return lines;
+        return new IndexReview(differing, warnings);
     }
 
     private static string Said(IndexFindings found, string statement) =>

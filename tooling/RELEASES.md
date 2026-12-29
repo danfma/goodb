@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Migrations — `status` compares the `where` condition of a partial index (063)
+
+- `goodb migration status` now warns (leaving `State: UpToDate` and exit code `0` without `--strict`) when a
+  structurally matching partial index in the catalog has a different `where` condition than the migrations declare.
+  PostgreSQL compares `pg_get_expr` of the existing index against that of the declared one built over a temporary copy
+  of the table inside a rolled-back transaction (leaving nothing in the database, and warning that it was not compared
+  when the role cannot create a temporary table); SQLite compares the `WHERE` tokens from `sqlite_schema`.
+
 ### Foreign keys — `@when_deleted(delete | null)` on references (084)
 
 - **`@when_deleted(delete)`** emits `ON DELETE CASCADE` and **`@when_deleted(null)`** emits `ON DELETE SET NULL` on to-one

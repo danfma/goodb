@@ -15,7 +15,8 @@ internal sealed record SqliteDeclaredColumn(string Name, string Type, bool IsFil
 /// <summary>What holds a name of the schema of a database.</summary>
 /// <param name="Type">An index, a table, a view or a trigger.</param>
 /// <param name="Table">The table that it is of.</param>
-internal sealed record SqliteHolder(string Type, string Table);
+/// <param name="Sql">The SQL statement stored in <c>sqlite_schema</c>, or empty when none.</param>
+internal sealed record SqliteHolder(string Type, string Table, string Sql);
 
 /// <summary>What a SQLite database says of an index beside its columns.</summary>
 internal sealed record SqliteIndexFacts(bool IsUnique, bool IsPartial);
@@ -97,8 +98,12 @@ internal sealed class SqliteCatalog(IDbSession session)
         CancellationToken cancellationToken
     ) =>
         RowsAsync(
-            "SELECT type, tbl_name FROM main.sqlite_schema WHERE name = @p1 COLLATE NOCASE",
-            static x => new SqliteHolder(x.GetValue<string>(0), x.GetValue<string>(1)),
+            "SELECT type, tbl_name, coalesce(sql, '') FROM main.sqlite_schema WHERE name = @p1 COLLATE NOCASE",
+            static x => new SqliteHolder(
+                x.GetValue<string>(0),
+                x.GetValue<string>(1),
+                x.GetValue<string>(2)
+            ),
             cancellationToken,
             name
         );

@@ -476,8 +476,13 @@ The index is looked for by its name, and what the catalog of the database says o
 order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
 `NULLS NOT DISTINCT` (which no index of Goodb says), whether it is valid, and whether it has a condition.
 
-**What a condition says is not compared**, since the database rewrites it: two indexes that differ only in the text of
-their conditions pass for one. Operator classes and collations are not compared either.
+In `status`, when a partial index matches structurally, its `where` condition is also compared and a difference is
+reported as a **warning** (leaving `State: UpToDate` and exit code `0` without `--strict`). On PostgreSQL, Goodb
+compares `pg_get_expr` of the existing index against that of the declared one built over a temporary copy of the table
+inside a rolled-back transaction, leaving nothing in the database; if the role cannot create a temporary table, `status`
+says that the condition was not compared. On SQLite, it compares the tokens of `WHERE` from `sqlite_schema`, ignoring
+whitespace, comments, quoting and keyword/identifier case. `apply`, `baseline` and `adopt` do not compare the text of a
+condition. Operator classes and collations are not compared either.
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 

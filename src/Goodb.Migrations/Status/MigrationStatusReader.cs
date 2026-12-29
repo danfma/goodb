@@ -187,7 +187,8 @@ internal sealed class MigrationStatusReader(
                     prepared,
                     [.. reading.Records.Select(x => x.Name)],
                     new ScriptCommand(database.Name, _historySchema, migrationsDirectory),
-                    cancellationToken
+                    cancellationToken,
+                    compareIndexConditions: true
                 )
                 .ConfigureAwait(false)
             : SchemaReview.None;
@@ -201,10 +202,10 @@ internal sealed class MigrationStatusReader(
                 : null;
 
         var unindexed =
-            review.Indexes.Count > 0
+            review.Indexes.Differing.Count > 0
                 ? MigrationRefusal.Of(
                     DiagnosticDescriptors.IndexDiffers,
-                    string.Join('\n', review.Indexes)
+                    string.Join('\n', review.Indexes.Differing)
                 )
                 : null;
 
@@ -234,6 +235,7 @@ internal sealed class MigrationStatusReader(
                 .. plan.Warnings,
                 .. said,
                 .. review.Policies.Warnings,
+                .. review.Indexes.Warnings,
                 .. review.ForeignKeys.Warnings,
             ],
         };

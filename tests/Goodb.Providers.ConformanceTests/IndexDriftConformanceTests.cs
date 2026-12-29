@@ -4,6 +4,8 @@ using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
+using Goodb.Provider.PostgreSql;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -256,6 +258,136 @@ public sealed class IndexDriftConformanceTests
         await Assert.That(sqStatus.Divergences.Single().Code).IsEqualTo("ORM574");
         await Assert.That(pgStatus.Divergences.Single().Message).Contains("COALESCE");
         await Assert.That(sqStatus.Divergences.Single().Message).Contains("COALESCE");
+    }
+
+    [Test]
+    public async Task PostgreSql_compares_partial_index_condition_and_warns_only_when_it_differs()
+    {
+        const string created = """
+            create module shop;
+            create @unique(code, where: deleted == 0 && code != "", name: "live_code")
+            entity Sale { id: Int @primary; code: String; deleted: Int; }
+            """;
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, created);
+
+        // Same condition written in another way: PostgreSQL normalizes both to the same pg_get_expr -> no warning.
+        await database.ExecuteAsync(
+            "DROP INDEX shop.live_code; "
+                + "CREATE UNIQUE INDEX live_code ON shop.sale (code) "
+                + "WHERE (deleted = (0)::integer AND code != ''::text)"
+        );
+
+        var equivalent = await IndexDrift.StatusAsync(database, created);
+
+        await Assert.That(equivalent.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(equivalent.Divergences).IsEmpty();
+        await Assert.That(equivalent.Warnings).IsEmpty();
+
+        // Different condition: warns without failing or setting Standing.Diverged.
+        await database.ExecuteAsync(
+            "DROP INDEX shop.live_code; "
+                + "CREATE UNIQUE INDEX live_code ON shop.sale (code) WHERE deleted = 1 AND code <> ''"
+        );
+
+        var different = await IndexDrift.StatusAsync(database, created);
+
+        await Assert.That(different.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(different.Divergences).IsEmpty();
+
+        await Assert
+            .That(different.Warnings.Single())
+            .Contains("\"live_code\"")
+            .And.Contains("deleted = 1")
+            .And.Contains("deleted = 0");
+
+        // Nothing temporary was left in the database.
+        var leftovers = await database.RowsAsync(
+            "SELECT relname::text FROM pg_catalog.pg_class WHERE relname LIKE 'goodb_p_%' OR relname LIKE 'goodb_i_%'"
+        );
+
+        await Assert.That(leftovers).IsEmpty();
+    }
+
+    [Test]
+    public async Task PostgreSql_says_partial_index_condition_was_not_compared_without_temp_privilege()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Created);
+
+        var builder = new NpgsqlConnectionStringBuilder(database.ConnectionString);
+        var role = $"goodb_notemp_{Guid.NewGuid():N}"[..28];
+
+        await database.ExecuteAsync(
+            $"CREATE ROLE \"{role}\" LOGIN PASSWORD 'secret' NOSUPERUSER NOBYPASSRLS; "
+                + $"REVOKE TEMP ON DATABASE \"{builder.Database}\" FROM PUBLIC; "
+                + $"REVOKE TEMP ON DATABASE \"{builder.Database}\" FROM \"{role}\"; "
+                + $"GRANT USAGE ON SCHEMA goodb, shop TO \"{role}\"; "
+                + $"GRANT SELECT ON goodb.migration_history TO \"{role}\";"
+        );
+
+        builder.Username = role;
+        builder.Password = "secret";
+
+        await using var roleDataSource = GoodbPostgres.CreateDataSource(builder.ConnectionString);
+
+        var status = await new MigrationStatusReader(
+            Directory(Created).Directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(roleDataSource, project: null);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(status.Divergences).IsEmpty();
+
+        await Assert
+            .That(status.Warnings.Single())
+            .Contains("\"live_code\"")
+            .And.Contains("was not compared")
+            .And.Contains("temporary table");
+    }
+
+    [Test]
+    public async Task Sqlite_compares_partial_index_condition_by_tokens_and_warns_only_when_it_differs()
+    {
+        const string created = """
+            create module shop;
+            create @unique(code, where: deleted == 0 && code != "", name: "live_code")
+            entity Sale { id: Int @primary; code: String; deleted: Int; }
+            """;
+
+        await using var sqlite = SqliteAppliedDatabase.Create();
+        await sqlite.AppliesAsync(created);
+
+        // Same condition written differently (outer parens, unquoted columns, case, !=, comments, trailing ';'): no warning.
+        await sqlite.ExecuteAsync(
+            "DROP INDEX live_code; "
+                + "CREATE UNIQUE INDEX live_code ON \"shop.sale\" (code) "
+                + "WHERE (DELETED = 0 and code != '' /* live */);"
+        );
+
+        var equivalent = await IndexDrift.StatusAsync(sqlite, created);
+
+        await Assert.That(equivalent.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(equivalent.Divergences).IsEmpty();
+        await Assert.That(equivalent.Warnings).IsEmpty();
+
+        // Different condition: warns without failing or setting Standing.Diverged.
+        await sqlite.ExecuteAsync(
+            "DROP INDEX live_code; "
+                + "CREATE UNIQUE INDEX live_code ON \"shop.sale\" (code) WHERE deleted = 1 AND code <> ''"
+        );
+
+        var different = await IndexDrift.StatusAsync(sqlite, created);
+
+        await Assert.That(different.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(different.Divergences).IsEmpty();
+
+        await Assert
+            .That(different.Warnings.Single())
+            .Contains("\"live_code\"")
+            .And.Contains("deleted = 1")
+            .And.Contains("deleted = 0");
     }
 
     private static async Task<ApplyReport> ApplyAsync(

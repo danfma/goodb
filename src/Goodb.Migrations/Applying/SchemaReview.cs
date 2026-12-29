@@ -8,31 +8,34 @@ namespace Goodb.Migrations.Applying;
 /// policies (041), the indexes (063), and the foreign key delete rules (084).
 /// </summary>
 /// <param name="Policies">What is missing of the policies, and what widens them.</param>
-/// <param name="Indexes">One line for each index that is missing or is another one.</param>
+/// <param name="Indexes">Indexes that are missing or differ, and warnings about partial index conditions.</param>
 /// <param name="ForeignKeys">Foreign key delete rule mismatches and remarks.</param>
 internal sealed record SchemaReview(
     PolicyReview Policies,
-    IReadOnlyList<string> Indexes,
+    IndexReview Indexes,
     ForeignKeyReview ForeignKeys
 )
 {
     /// <summary>The review of a database that is not looked at.</summary>
     public static SchemaReview None { get; } =
-        new(new PolicyReview([], []), [], ForeignKeyReview.Empty);
+        new(new PolicyReview([], []), new IndexReview([], []), ForeignKeyReview.Empty);
 
-    public IReadOnlyList<string> Notes => [.. Policies.Notes, .. Indexes, .. ForeignKeys.Notes];
+    public IReadOnlyList<string> Notes =>
+        [.. Policies.Notes, .. Indexes.Notes, .. ForeignKeys.Notes];
 
     /// <param name="session">A session of the database.</param>
     /// <param name="source">The migrations of the directory.</param>
     /// <param name="applied">Those that the database has, in the order it got them.</param>
     /// <param name="script">The command that writes their SQL.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="compareIndexConditions">Whether to compare predicates of matching partial indexes.</param>
     public static async ValueTask<SchemaReview> OfAsync(
         IDbSession session,
         IMigrationSource source,
         IReadOnlyList<MigrationName> applied,
         ScriptCommand script,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool compareIndexConditions = false
     )
     {
         var database = source.Sequence.Database;
@@ -43,7 +46,13 @@ internal sealed record SchemaReview(
             .ConfigureAwait(false);
 
         var indexes = await IndexReview
-            .OfAsync(database.IndexesOf(session), source, applied, cancellationToken)
+            .OfAsync(
+                database.IndexesOf(session),
+                source,
+                applied,
+                compareIndexConditions,
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         var foreignKeys = await ForeignKeyReview

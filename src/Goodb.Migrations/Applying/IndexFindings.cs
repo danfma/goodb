@@ -11,6 +11,11 @@ internal sealed record IndexFindings(string Table, string Index)
     /// <summary>What differs between what is there and the declared index; empty when it is that index.</summary>
     public IReadOnlyList<string> Differences { get; init; } = [];
 
+    /// <summary>
+    /// A warning about the predicate of a partial index whose structure matches, or <see langword="null"/>.
+    /// </summary>
+    public string? ConditionWarning { get; init; }
+
     public static IndexFindings Missing(string table, string index) =>
         new(table, index) { IsNameTaken = false, Differences = ["there is no such index"] };
 }
