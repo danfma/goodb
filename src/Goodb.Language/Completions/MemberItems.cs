@@ -25,24 +25,58 @@ internal static class MemberItems
     public static IEnumerable<Completion> Properties(
         CatalogEntity entity,
         CompletionSubject subject
-    ) =>
-        entity.Model.Properties.Select(x => new Completion(x.Name, CompletionKind.Member)
-        {
-            Detail = x.IsNullable ? x.TypeName + "?" : x.TypeName,
-            Documentation = subject.CommentOf(x.NameLocation),
-            Rank = CompletionRank.Likely,
-        });
+    ) => OfProperties(entity.Model.Properties, subject);
+
+    /// <summary>The value properties of an entity that hold a single value, excluding column value collections.</summary>
+    public static IEnumerable<Completion> SingleValueProperties(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) => OfProperties(entity.Model.Properties.Where(x => !x.IsValueCollection), subject);
 
     public static IEnumerable<Completion> References(
         CatalogEntity entity,
         CompletionSubject subject
     ) => Of(entity.Model.References, subject);
 
+    /// <summary>The to-one references of an entity, which alone back columns on its table.</summary>
+    public static IEnumerable<Completion> ToOneReferences(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) => Of(EntityColumns.ToOne(entity.Model), subject);
+
+    /// <summary>The to-one references whose target key is a single column, valid inside conditions.</summary>
+    public static IEnumerable<Completion> SingleColumnReferences(
+        CatalogEntity entity,
+        CompletionSubject subject
+    ) =>
+        Of(
+            EntityColumns
+                .ToOne(entity.Model)
+                .Where(x =>
+                    !(
+                        subject.Catalog.Target(entity, x) is { } target
+                        && EntityColumns.HasCompositeKey(target.Model)
+                    )
+                ),
+            subject
+        );
+
     /// <summary>The references that lead to rows, which alone are on the way to what a query reads.</summary>
     public static IEnumerable<Completion> ReferencesToRows(
         CatalogEntity entity,
         CompletionSubject subject
     ) => Of(entity.Model.References.Where(x => x.LeadsToRows), subject);
+
+    private static IEnumerable<Completion> OfProperties(
+        IEnumerable<PropertyModel> properties,
+        CompletionSubject subject
+    ) =>
+        properties.Select(x => new Completion(x.Name, CompletionKind.Member)
+        {
+            Detail = x.IsNullable ? x.TypeName + "?" : x.TypeName,
+            Documentation = subject.CommentOf(x.NameLocation),
+            Rank = CompletionRank.Likely,
+        });
 
     private static IEnumerable<Completion> Of(
         IEnumerable<ReferenceModel> references,

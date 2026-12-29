@@ -175,4 +175,72 @@ public sealed class CompletionIndexTests
 
         await Assert.That(labels).Contains("index");
     }
+
+    [Test]
+    [Arguments("@postgres::policy(|)", "id,tenant,name,account,session::tenant")]
+    [Arguments("@check(|)", "id,tenant,name,account")]
+    [Arguments("@index(name, where: |)", "id,tenant,name,account")]
+    [Arguments("@unique(name, where: |)", "id,tenant,name,account")]
+    public async Task A_condition_offers_only_single_value_members_and_single_column_references(
+        string annotation,
+        string expected
+    )
+    {
+        var schema = $$"""
+            module shop;
+            session tenant: Uuid;
+            entity Account { id: Uuid @primary; }
+            @primary(code, number)
+            entity Ticket { code: String; number: Int; }
+            entity Document { id: Int @primary; title: String; folder: Folder; }
+            {{annotation}}
+            entity Folder {
+              id: Int @primary;
+              tenant: Uuid;
+              name: String;
+              tags: List<String>;
+              account: Account?;
+              ticket: Ticket?;
+              documents: Map<String, Document>(key: title);
+              titles: Set<String>(from: Document, value: title);
+            }
+            """;
+
+        var labels = Asked.Labels(schema);
+
+        await Assert.That(labels).IsEquivalentTo(expected.Split(','));
+    }
+
+    [Test]
+    [Arguments("@index(|)", "id,tenant,name,tags,account,ticket")]
+    [Arguments("@unique(|)", "id,tenant,name,account,ticket")]
+    [Arguments("@primary(|)", "id,tenant,name,account,ticket")]
+    public async Task Index_and_key_annotations_never_offer_relationship_or_read_collections(
+        string annotation,
+        string expected
+    )
+    {
+        var schema = $$"""
+            module shop;
+            entity Account { id: Uuid @primary; }
+            @primary(code, number)
+            entity Ticket { code: String; number: Int; }
+            entity Document { id: Int @primary; title: String; folder: Folder; }
+            {{annotation}}
+            entity Folder {
+              id: Int @primary;
+              tenant: Uuid;
+              name: String;
+              tags: List<String>;
+              account: Account?;
+              ticket: Ticket?;
+              documents: Map<String, Document>(key: title);
+              titles: Set<String>(from: Document, value: title);
+            }
+            """;
+
+        var labels = Asked.Labels(schema);
+
+        await Assert.That(labels).IsEquivalentTo(expected.Split(','));
+    }
 }

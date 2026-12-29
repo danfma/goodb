@@ -207,9 +207,17 @@ internal static class SchemaItems
 
         var entity = declared.SeenFrom(string.Empty);
 
-        return MemberItems
-            .Properties(entity, subject)
-            .Concat(MemberItems.References(entity, subject))
+        var properties =
+            expected.IsInCondition || expected.IsOfKey
+                ? MemberItems.SingleValueProperties(entity, subject)
+                : MemberItems.Properties(entity, subject);
+
+        var references = expected.IsInCondition
+            ? MemberItems.SingleColumnReferences(entity, subject)
+            : MemberItems.ToOneReferences(entity, subject);
+
+        return properties
+            .Concat(references)
             .Concat(expected.IsOfKey ? PartItems.OfSharedReferences(entity, subject) : [])
             .Concat(argumentNames);
     }

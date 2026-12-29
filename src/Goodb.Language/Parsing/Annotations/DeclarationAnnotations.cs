@@ -326,6 +326,7 @@ internal static class DeclarationAnnotations
                 !isInCondition
                 && !annotation.IsConditional
                 && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
+            IsInCondition = isInCondition,
         };
     }
 
