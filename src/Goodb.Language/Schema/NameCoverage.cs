@@ -27,6 +27,19 @@ internal readonly record struct NameCoverage
             : throw new ArgumentException("A 'unique' is over a column at least.", nameof(columns));
     }
 
+    /// <summary>A foreign key over these columns (076).</summary>
+    public static NameCoverage ForeignKeyOver(IEnumerable<string> columns)
+    {
+        var over = columns.ToList();
+
+        return over.Count > 0
+            ? new NameCoverage("foreign key " + string.Join(",", over))
+            : throw new ArgumentException(
+                "A foreign key is over a column at least.",
+                nameof(columns)
+            );
+    }
+
     /// <summary>An index, which is one with the one of its name alone.</summary>
     public static NameCoverage Index(string name) => new("index " + name);
 

@@ -216,17 +216,24 @@ internal sealed class ConstraintRemoval
     private void RemoveForeignKeysNamed(string name, LocationInfo location)
     {
         var targets = Targets;
+        var table = EntityTables.NameOf(Model, Database.Convention);
 
-        bool IsOfTheName(ForeignKeyModel key) =>
-            ForeignKeySides.Definition(
-                Model,
-                key,
-                targets,
-                Database.SchemaOf(_entity.Module),
-                Database.Convention
-            )
-                is { } definition
-            && MemberDeclarations.IsSameName(definition.Name, name);
+        bool IsOfTheName(ForeignKeyModel key)
+        {
+            var keyName = key.Held is { } held
+                ? key.SqlName ?? ForeignKeys.NameOf(table, held.Columns.Select(x => x.Column))
+                : ForeignKeySides
+                    .Definition(
+                        Model,
+                        key,
+                        targets,
+                        Database.SchemaOf(_entity.Module),
+                        Database.Convention
+                    )
+                    ?.Name;
+
+            return keyName is not null && MemberDeclarations.IsSameName(keyName, name);
+        }
 
         if (Model.ForeignKeys.Any(IsOfTheName))
         {

@@ -63,7 +63,7 @@ internal sealed class RelationNames(TargetDatabase database)
             table,
             name,
             RelationScope.Table,
-            NameCoverage.UniqueOver(columns),
+            NameCoverage.ForeignKeyOver(columns),
             description,
             database: null
         );

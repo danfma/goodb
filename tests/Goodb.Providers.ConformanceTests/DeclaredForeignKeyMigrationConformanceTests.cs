@@ -42,9 +42,6 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
     private const string StudentKey =
         "FOREIGN KEY (tenant_id, student_id) REFERENCES school.student(tenant_id, id)";
 
-    private static string Booking(string keys) =>
-        Targets + keys + " entity Booking { " + Members + "}";
-
     [Test]
     public async Task Create_writes_the_keys_of_a_new_entity_and_finds_nothing_more()
     {
@@ -97,6 +94,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await ApplyAsync(pg, first, added);
         await Assert.That(await pg.RowsAsync(Keys)).IsEquivalentTo([StudentKey]);
+
         await Assert
             .That(async () =>
                 await pg.ExecuteAsync(
@@ -106,6 +104,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
             .Throws<DbException>();
 
         await ApplyAsync(pg, first, added, changed);
+
         await Assert
             .That(await pg.RowsAsync(Keys))
             .IsEquivalentTo([StudentKey + " ON DELETE RESTRICT"]);
@@ -118,6 +117,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
             "INSERT INTO school.booking (id, tenant_id, student_id) VALUES (2, 1, 99); "
                 + "DELETE FROM school.student WHERE tenant_id = 1 AND id = 7"
         );
+
         await Assert
             .That(await pg.RowsAsync("SELECT count(*) FROM school.booking"))
             .IsEquivalentTo(["2"]);
@@ -145,6 +145,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
                 + "INSERT INTO \"school.booking\" (id, tenant_id, student_id) VALUES (2, 1, 99); "
                 + "DELETE FROM \"school.student\" WHERE tenant_id = 1 AND id = 7"
         );
+
         await Assert
             .That(await sq.RowsAsync("SELECT count(*) FROM \"school.booking\""))
             .IsEquivalentTo(["2"]);
@@ -242,6 +243,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await sq.AppliesAsync(first, switchEntity, switchColumn);
         await Assert.That(await sq.DifferenceAsync(first, switchEntity, switchColumn)).IsEmpty();
+
         await Assert
             .That(await sq.RowsAsync("SELECT ref_id FROM \"school.link\""))
             .IsEquivalentTo(["10"]);
@@ -359,9 +361,11 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await using var sq = SqliteAppliedDatabase.Create();
         await sq.AppliesAsync(initial);
+
         await sq.ExecuteAsync(
             "INSERT INTO \"school.room\" (id, code) VALUES (1, 1); INSERT INTO \"school.stay\" (id) VALUES (10)"
         );
+
         await sq.AppliesAsync(initial, addTwo);
         await Assert.That(await sq.DifferenceAsync(initial, addTwo)).IsEmpty();
 
@@ -404,21 +408,72 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         await Assert.That(Authored(Replayed(first, kept, back), Keyed)).IsEmpty();
 
         await using var dropped = await AppliedDatabase.CreateAsync();
+
         await ApplyAsync(
             dropped,
             first,
             kept,
             "module school; alter entity Ticket { drop seat_id; }"
         );
+
         await Assert.That(await dropped.RowsAsync(Held)).IsEmpty();
 
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(first, kept);
+
         await Assert
             .That(await sqlite.TableSqlAsync("school.ticket"))
             .Contains("ticket_seat_id_fkey");
+
         await sqlite.AppliesAsync(first, kept, back);
         await Assert.That(await sqlite.DifferenceAsync(first, kept, back)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Create_removes_a_held_key_when_the_column_returns_after_its_target_was_kept()
+    {
+        const string Keyed =
+            "entity Seat { id: Int @primary; } @foreign_key(seat_id) -> Seat entity Ticket { id: Int @primary; seat_id: Int?; }";
+
+        var first = Authored(SchemaState.Empty, Keyed);
+
+        var keptColumn = Authored(
+            Replayed(first),
+            "entity Seat { id: Int @primary; } entity Ticket { id: Int @primary; }"
+        );
+
+        var keptTarget = Authored(
+            Replayed(first, keptColumn),
+            "entity Ticket { id: Int @primary; }"
+        );
+
+        var restoredWithoutKey = Authored(
+            Replayed(first, keptColumn, keptTarget),
+            "entity Ticket { id: Int @primary; seat_id: Int?; }"
+        );
+
+        await Assert.That(restoredWithoutKey).Contains("restore seat_id: Int?;");
+        await Assert
+            .That(restoredWithoutKey)
+            .Contains("remove constraint \"ticket_seat_id_fkey\";");
+
+        await using var pg = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(pg, first, keptColumn, keptTarget, restoredWithoutKey);
+
+        await Assert
+            .That(
+                await pg.RowsAsync(
+                    "SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = 'school.ticket'::regclass"
+                )
+            )
+            .IsEmpty();
+
+        await using var sq = SqliteAppliedDatabase.Create();
+        await sq.AppliesAsync(first, keptColumn, keptTarget, restoredWithoutKey);
+
+        await Assert
+            .That(await sq.TableSqlAsync("school.ticket"))
+            .DoesNotContain("ticket_seat_id_fkey");
     }
 
     [Test]
@@ -435,6 +490,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         await sqlite.AppliesAsync(first);
 
         await Assert.That(await sqlite.DifferenceAsync(first)).IsEmpty();
+
         await Assert
             .That(
                 await database.RowsAsync(
@@ -467,6 +523,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(first);
+
         await sqlite.ExecuteAsync(
             "INSERT INTO \"school.student\" (tenant_id, id) VALUES (1, 7); "
                 + "INSERT INTO \"school.booking\" (id, tenant_id, student_id) VALUES (1, 2, 7)"
@@ -499,6 +556,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(first);
+
         await sqlite.ExecuteAsync(
             "INSERT INTO \"school.student\" (tenant_id, id) VALUES (1, 7), (2, 7); "
                 + "INSERT INTO \"school.booking\" (id, tenant_id, student_id) VALUES (1, 1, 7), (2, 2, 7)"
@@ -509,6 +567,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await sqlite.AppliesAsync(first, added, widened);
         await Assert.That(await sqlite.DifferenceAsync(first, added, widened)).IsEmpty();
+
         await Assert
             .That(await sqlite.RowsAsync("SELECT count(*) FROM \"school.booking\""))
             .IsEquivalentTo(["2"]);
@@ -516,6 +575,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         await sqlite.ExecuteAsync(
             "PRAGMA foreign_keys = ON; DELETE FROM \"school.student\" WHERE tenant_id = 1"
         );
+
         await Assert
             .That(await sqlite.RowsAsync("SELECT tenant_id FROM \"school.booking\""))
             .IsEquivalentTo(["2"]);
@@ -536,6 +596,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
         var first = Authored(SchemaState.Empty, Schema);
 
         await Assert.That(first).Contains("external entity Legacy");
+
         await Assert
             .That(first)
             .Contains("@foreign_key(legacy_code, on_delete: \"restrict\") -> Legacy(code)");
@@ -558,6 +619,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
                 await pg.ExecuteAsync("INSERT INTO school.link (id, legacy_code) VALUES (2, 999)")
             )
             .Throws<DbException>();
+
         await Assert
             .That(async () => await pg.ExecuteAsync("DELETE FROM school.legacy WHERE id = 1"))
             .Throws<DbException>();
@@ -593,6 +655,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
                 )
             )
             .Throws<DbException>();
+
         await Assert
             .That(async () =>
                 await sq.ExecuteAsync(
@@ -656,9 +719,11 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await Assert.That(pgDrifted.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(pgDrifted.Divergences.Select(x => x.Code)).Contains("ORM598");
+
         await Assert
             .That(string.Join('\n', pgDrifted.Divergences.Select(x => x.Message)))
             .Contains("ON DELETE RESTRICT");
+
         await Assert
             .That(string.Join('\n', pgDrifted.Warnings))
             .Contains("which the schema does not declare");
@@ -686,6 +751,7 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
 
         await Assert.That(sqDrifted.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(sqDrifted.Divergences.Select(x => x.Code)).Contains("ORM598");
+
         await Assert
             .That(string.Join('\n', sqDrifted.Divergences.Select(x => x.Message)))
             .Contains("ON DELETE RESTRICT");
@@ -735,6 +801,9 @@ public sealed class DeclaredForeignKeyMigrationConformanceTests
             .That(string.Join('\n', report.Notes) + report.Refusal?.Message)
             .Contains("booking_tenant_id_student_id_fkey");
     }
+
+    private static string Booking(string keys) =>
+        Targets + keys + " entity Booking { " + Members + "}";
 
     private static async Task<MigrationStatus> ReadStatusAsync(
         IMigrationDatabase database,

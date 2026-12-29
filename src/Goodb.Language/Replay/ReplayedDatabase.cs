@@ -463,25 +463,6 @@ internal sealed class ReplayedDatabase
         }
     }
 
-    private static bool Means(ForeignKeyModel key, string module, string name) =>
-        key.TargetModule == module && key.TargetEntity == name;
-
-    // A name without a module is of the module of its owner, which is written so that both may move.
-    private static EntityModel WithTargetModules(ReplayedModule module, EntityModel model) =>
-        model.ForeignKeys.All(x => x.TargetModule is not null)
-            ? model
-            : model with
-            {
-                ForeignKeys = new EquatableArray<ForeignKeyModel>([
-                    .. model.ForeignKeys.Select(x =>
-                        x with
-                        {
-                            TargetModule = x.TargetModule ?? module.Name,
-                        }
-                    ),
-                ]),
-            };
-
     public void Keep(ReplayedEntity entity, List<KeptColumn> references, string since, Touch touch)
     {
         entity.Module.Take(entity.Id);
@@ -755,4 +736,23 @@ internal sealed class ReplayedDatabase
 
     private static bool Calls(MemberDefault? value, string module) =>
         value?.Call?.Library == module;
+
+    private static bool Means(ForeignKeyModel key, string module, string name) =>
+        key.TargetModule == module && key.TargetEntity == name;
+
+    // A name without a module is of the module of its owner, which is written so that both may move.
+    private static EntityModel WithTargetModules(ReplayedModule module, EntityModel model) =>
+        model.ForeignKeys.All(x => x.TargetModule is not null)
+            ? model
+            : model with
+            {
+                ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                    .. model.ForeignKeys.Select(x =>
+                        x with
+                        {
+                            TargetModule = x.TargetModule ?? module.Name,
+                        }
+                    ),
+                ]),
+            };
 }

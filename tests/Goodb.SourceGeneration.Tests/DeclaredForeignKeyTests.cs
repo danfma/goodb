@@ -34,6 +34,7 @@ public sealed class DeclaredForeignKeyTests
                 "ADD CONSTRAINT \"booking_tenant_id_student_id_fkey\" FOREIGN KEY (\"tenant_id\", \"student_id\") "
                     + "REFERENCES \"school\".\"student\" (\"tenant_id\", \"id\")"
             );
+
         await Assert
             .That(sources)
             .Contains(
@@ -177,6 +178,7 @@ public sealed class DeclaredForeignKeyTests
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
+
         await Assert
             .That(GeneratedOutput.Sources(result))
             .Contains("REFERENCES \"catalog\".\"category\" (\"id\")");
@@ -287,6 +289,7 @@ public sealed class DeclaredForeignKeyTests
         var refused = Run(
             "@foreign_key(room_id) -> Room\nexternal entity Old { id: Int @primary; room_id: Int; }"
         );
+
         var target = Run(
             External
                 + "@foreign_key(legacy_id) -> Legacy entity Booking { id: Int @primary; legacy_id: Int; }"
@@ -337,11 +340,39 @@ public sealed class DeclaredForeignKeyTests
             .Contains(
                 "CONSTRAINT \"booking_room_id_fkey\" FOREIGN KEY (\"room_id\") REFERENCES \"school\".\"room\" (\"id\")"
             );
+
         await Assert
             .That(sources)
             .Contains(
                 "CONSTRAINT \"booking_other_fk\" FOREIGN KEY (\"room_id\") REFERENCES \"school\".\"other\" (\"id\") ON DELETE RESTRICT"
             );
+    }
+
+    [Test]
+    [Arguments(
+        "trait Auditable { id: Int @primary; }",
+        "Auditable",
+        "'@foreign_key' of 'Booking' names 'school.Auditable', which is a trait and has no table"
+    )]
+    [Arguments(
+        "abstract entity Base { id: Int @primary; }",
+        "Base",
+        "'@foreign_key' of 'Booking' names 'school.Base', which is an abstract entity and has no table"
+    )]
+    public async Task Targeting_a_trait_or_abstract_entity_names_the_owner_and_target(
+        string targetDeclaration,
+        string targetName,
+        string expectedMessage
+    )
+    {
+        var result = Run(
+            $"{targetDeclaration}\n"
+                + $"@foreign_key(ref_id) -> {targetName}\n"
+                + "entity Booking { id: Int @primary; ref_id: Int; }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM558"]);
+        await Assert.That(Messages(result, "ORM558")).IsEqualTo(expectedMessage);
     }
 
     [Test]

@@ -338,9 +338,9 @@ internal static class PhysicalLowering
             return null;
         }
 
-        definition = definition with { References = TableRefOf(target, convention) };
+        var resolved = definition with { References = TableRefOf(target, convention) };
 
-        var pairs = string.Join(",", definition.Columns.Select(x => $"{x.Column}>{x.Referenced}"));
+        var pairs = string.Join(",", resolved.Columns.Select(x => $"{x.Column}>{x.Referenced}"));
 
         var targetMembers =
             key.TargetMembers.Count == 0
@@ -349,7 +349,7 @@ internal static class PhysicalLowering
 
         return new PhysicalForeignKey(
             $"@{target.Id}({pairs})",
-            definition,
+            resolved,
             target.Id,
             [.. targetMembers]
         )

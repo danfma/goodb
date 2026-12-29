@@ -15,14 +15,16 @@ internal enum SqliteRuleKind
 /// <param name="Kind">What kind.</param>
 /// <param name="Name">Its name, or null.</param>
 /// <param name="Columns">The columns it is over, folded; none for a check.</param>
-/// <param name="Target">The table and column a foreign key refers to, folded.</param>
+/// <param name="TargetTable">The table a foreign key refers to, folded.</param>
+/// <param name="TargetColumns">The columns of <paramref name="TargetTable"/> a foreign key refers to, folded.</param>
 /// <param name="Expression">The condition of a check.</param>
-/// <param name="DeleteRule">The <c>ON DELETE</c> action of a foreign key (048, 084).</param>
+/// <param name="DeleteRule">The <c>ON DELETE</c> action of a foreign key (048, 076, 084).</param>
 internal sealed record SqliteRule(
     SqliteRuleKind Kind,
     string? Name,
     IReadOnlyList<string> Columns,
-    string? Target = null,
+    string? TargetTable = null,
+    IReadOnlyList<string>? TargetColumns = null,
     string? Expression = null,
     ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None
 )
@@ -31,7 +33,8 @@ internal sealed record SqliteRule(
     public string Written { get; init; } = string.Empty;
 
     /// <summary>The foreign key without its delete rule, to match an adopted key whose rule is now declared (084).</summary>
-    public string ForeignKeyIdentity => $"foreign key ({string.Join(",", Columns)}) to {Target}";
+    public string ForeignKeyIdentity =>
+        $"foreign key ({string.Join(",", Columns)}) to {TargetTable} ({string.Join(",", TargetColumns ?? [])})";
 
     /// <summary>What it holds a row to; the name counts for a check alone (031, "SQLite").</summary>
     public string Says =>
@@ -235,7 +238,8 @@ internal sealed class SqliteTableDefinition
             SqliteRuleKind.ForeignKey,
             name,
             columns,
-            Target: $"{table} ({string.Join(",", referred)})",
+            TargetTable: table.ToString(),
+            TargetColumns: referred,
             DeleteRule: deleteRule
         );
     }

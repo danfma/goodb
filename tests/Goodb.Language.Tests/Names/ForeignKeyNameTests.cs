@@ -43,6 +43,7 @@ public sealed class ForeignKeyNameTests
             "/sample/bookings.goql",
             Bookings.IndexOf(use, System.StringComparison.Ordinal)
         );
+
         var target = name!.Declaration!;
         var text = files.First(x => x.Path == target.FilePath).Text;
 

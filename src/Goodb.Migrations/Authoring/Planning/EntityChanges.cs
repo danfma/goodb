@@ -575,9 +575,8 @@ internal sealed class EntityChanges
     }
 
     private string NameOf(ForeignKeyModel held) =>
-        ForeignKeySides
-            .Definition(Source.Model, held, Source.Targets, Source.Table.Schema!, _convention)!
-            .Name;
+        held.SqlName
+        ?? ForeignKeys.NameOf(Source.Table.Name, held.Held!.Columns.Select(x => x.Column));
 
     private void Keep(MemberShape member)
     {

@@ -23,7 +23,11 @@ internal static class ForeignKeyRules
         entities
             .Where(x => x.IsExternal)
             .SelectMany(OfExternal)
-            .Concat(entities.SelectMany(x => x.ForeignKeys).SelectMany(x => OfTarget(x, reachable)))
+            .Concat(
+                entities.SelectMany(entity =>
+                    entity.ForeignKeys.SelectMany(key => OfTarget(entity, key, reachable))
+                )
+            )
             .Concat(
                 InheritedProblems.ToldOnce(
                     entities.Where(x => !x.IsTemplate && !x.IsExternal),
@@ -39,6 +43,7 @@ internal static class ForeignKeyRules
 
     // A target that several modules declare is told as ambiguous (ORM043).
     private static IEnumerable<DiagnosticInfo> OfTarget(
+        EntityModel entity,
         ForeignKeyModel key,
         IReadOnlyList<EntityModel> reachable
     )
@@ -61,12 +66,17 @@ internal static class ForeignKeyRules
         }
         else if (meant.All(x => x.IsTemplate))
         {
+            var reason =
+                meant[0].Kind == EntityKind.Trait
+                    ? "which is a trait and has no table"
+                    : "which is an abstract entity and has no table";
+
             yield return Told(
                 DiagnosticDescriptors.ForeignKeyUnknownName,
                 key.TargetLocation,
-                "@foreign_key",
+                entity.Name,
                 key.TargetAsWritten,
-                $"an {meant[0].Kind.Noun()}, which has no table"
+                reason
             );
         }
     }

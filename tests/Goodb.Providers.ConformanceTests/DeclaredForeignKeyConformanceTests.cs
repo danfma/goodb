@@ -33,6 +33,7 @@ public sealed class DeclaredForeignKeyConformanceTests
         await Assert
             .That(async () => await session.AddShelfBooking(2, 2, 7, null, null))
             .Throws<DbException>();
+
         await Assert.That(async () => await session.RemoveStudent(1, 7)).Throws<DbException>();
         await Assert.That(await session.RemoveStudent(2, 8)).IsEqualTo(1);
     }
@@ -53,9 +54,11 @@ public sealed class DeclaredForeignKeyConformanceTests
         await Assert
             .That(async () => await session.AddShelfBooking(2, 1, 7, 41, null))
             .Throws<DbException>();
+
         await Assert
             .That(async () => await session.AddShelfBooking(3, 1, 7, null, 4))
             .Throws<DbException>();
+
         // 'restrict'.
         await Assert.That(async () => await session.RemoveRoom(1)).Throws<DbException>();
         await Assert.That(async () => await session.RemoveShelf(3)).Throws<DbException>();
@@ -160,6 +163,7 @@ public sealed class DeclaredForeignKeyConformanceTests
 
         await Assert.That(removed).IsEqualTo(1);
         await Assert.That(left).IsEmpty();
+
         await Assert
             .That(await owner.RowsAsync("SELECT count(*) FROM bonds.ticket"))
             .IsEquivalentTo(["0"]);
@@ -207,6 +211,7 @@ public sealed class DeclaredForeignKeyConformanceTests
 
         await Assert.That(removed).IsEqualTo(1);
         await Assert.That(await second.VaultNotes().ToListAsync()).IsEmpty();
+
         await Assert
             .That(await owner.RowsAsync("SELECT count(*) FROM bonds.vault_note"))
             .IsEquivalentTo(["0"]);

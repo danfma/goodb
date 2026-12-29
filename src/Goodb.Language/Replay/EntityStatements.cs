@@ -216,6 +216,7 @@ internal static class EntityStatements
             entity.Model.WithoutForeignKeys(_ => true),
             database.Touch(statement.Location)
         );
+
         database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location);

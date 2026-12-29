@@ -343,8 +343,7 @@ internal sealed record CreateIndexStatement(TableRef Table, IndexDef Index, bool
 /// <summary>A column of a foreign key and the column of the key that it holds.</summary>
 internal sealed record ForeignKeyColumn(string Column, string Referenced);
 
-/// <summary>A foreign key, with its delete rule (024, 040, 048, 084).</summary>
-/// <summary>A foreign key, of a reference (024, 040, 084) or of a <c>@foreign_key</c> (076).</summary>
+/// <summary>A foreign key, of a reference (024, 040, 048, 084) or of a <c>@foreign_key</c> (076).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
     EquatableArray<ForeignKeyColumn> Columns,

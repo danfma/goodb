@@ -271,29 +271,20 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
         if (
             rule.Kind != SqliteRuleKind.ForeignKey
             || rule.Columns.Count != step.KeyColumns!.Count
+            || rule.TargetColumns is null
+            || rule.TargetColumns.Count != step.TargetColumns!.Count
             || rule.DeleteRule != step.DeleteRule
+            || !string.Equals(
+                rule.TargetTable,
+                SqliteNameComparer.Fold(step.Target!),
+                StringComparison.Ordinal
+            )
         )
         {
             return false;
         }
 
-        var prefix = SqliteNameComparer.Fold(step.Target!) + " (";
-
-        if (
-            !rule.Target!.StartsWith(prefix, StringComparison.Ordinal) || !rule.Target.EndsWith(')')
-        )
-        {
-            return false;
-        }
-
-        var actualTargets = rule.Target[prefix.Length..^1].Split(',');
-
-        if (actualTargets.Length != step.TargetColumns!.Count)
-        {
-            return false;
-        }
-
-        var actualPairs = rule.Columns.Zip(actualTargets, static (c, r) => (c, r)).ToHashSet();
+        var actualPairs = rule.Columns.Zip(rule.TargetColumns, static (c, r) => (c, r)).ToHashSet();
 
         var expectedPairs = step
             .KeyColumns.Zip(

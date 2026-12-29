@@ -152,11 +152,13 @@ public sealed class ForeignKeyReplayTests
 
         var kept = HeldBy(database, Alter("keep room_id;"));
         var restored = HeldBy(database, Alter("keep room_id;"), Alter("restore room_id: Int?;"));
+
         var removed = HeldBy(
             database,
             Alter("keep room_id;"),
             Alter("remove constraint \"booking_room_id_fkey\";")
         );
+
         var dropped = HeldBy(database, Alter("keep room_id;"), Alter("drop room_id;"));
 
         await Assert.That(kept).IsEqualTo("room_id");
@@ -165,16 +167,22 @@ public sealed class ForeignKeyReplayTests
         await Assert.That(dropped).IsEmpty();
     }
 
-    // For each key, the kept member whose column holds it.
-    private static string HeldBy(params string[] migrations) =>
-        string.Join(
-            ",",
-            Replayed
-                .State(migrations)
-                .Modules.SelectMany(x => x.Entities)
-                .SelectMany(x => x.ForeignKeys)
-                .Select(x => x.Held?.Member ?? "declared")
+    [Test]
+    public async Task A_held_key_can_be_removed_by_name_after_its_target_entity_was_kept()
+    {
+        var database =
+            "create module school; create entity Room { id: Int @primary; }\n"
+            + "create @foreign_key(room_id) -> Room entity Booking { id: Int @primary; room_id: Int; }";
+
+        var remaining = HeldBy(
+            database,
+            Alter("keep room_id;"),
+            "module school; keep entity Room;",
+            Alter("remove constraint \"booking_room_id_fkey\";")
         );
+
+        await Assert.That(remaining).IsEmpty();
+    }
 
     [Test]
     public async Task A_key_over_a_kept_member_and_another_goes_with_it()
@@ -195,6 +203,17 @@ public sealed class ForeignKeyReplayTests
 
         await Assert.That(said).IsEmpty();
     }
+
+    // For each key, the kept member whose column holds it.
+    private static string HeldBy(params string[] migrations) =>
+        string.Join(
+            ",",
+            Replayed
+                .State(migrations)
+                .Modules.SelectMany(x => x.Entities)
+                .SelectMany(x => x.ForeignKeys)
+                .Select(x => x.Held?.Member ?? "declared")
+        );
 
     private static string Alter(string changes) =>
         $"module school; alter entity Booking {{ {changes} }}";
