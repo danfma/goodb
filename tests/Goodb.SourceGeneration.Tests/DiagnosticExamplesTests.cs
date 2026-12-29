@@ -134,6 +134,13 @@ public sealed partial class DiagnosticExamplesTests
         var id = Path.GetFileNameWithoutExtension(filePath);
         var parsed = ParseExampleFile(File.ReadAllText(filePath));
 
+        if (parsed.VerifyMode is not null)
+        {
+            VerifyRuntimeExample(id, parsed, failures);
+
+            return;
+        }
+
         var exampleRun = RunSection(parsed.ExampleBlocks, parsed.ExampleSettings);
 
         if (!exampleRun.HasSources)
@@ -195,6 +202,30 @@ public sealed partial class DiagnosticExamplesTests
                     $"{id} Fix C#: {string.Join("; ", csharpErrors.Select(x => x.ToString()))}"
                 );
             }
+        }
+    }
+
+    // Runtime migration diagnostics are proved against real SQLite/PostgreSQL in
+    // Goodb.Migrations.FunctionalTests (RuntimeDiagnosticExamplesUseCases).
+    private static void VerifyRuntimeExample(string id, ParsedExample parsed, List<string> failures)
+    {
+        if (parsed.VerifyMode != "runtime")
+        {
+            failures.Add($"{id}: unknown verify mode '{parsed.VerifyMode}'; expected 'runtime'.");
+            return;
+        }
+
+        var hasOutputBlock = parsed.ExampleBlocks.Any(x =>
+            x.Language == "text"
+            && x.Filename is null
+            && x.Content.Contains(id, StringComparison.Ordinal)
+        );
+
+        if (!hasOutputBlock)
+        {
+            failures.Add(
+                $"{id} Example: runtime diagnostic must include a 'text' output block containing '{id}'."
+            );
         }
     }
 
@@ -482,8 +513,10 @@ public sealed partial class DiagnosticExamplesTests
         var exampleSection = body[(exampleMatch.Index + exampleMatch.Length)..fixMatch.Index];
         var fixSection = body[(fixMatch.Index + fixMatch.Length)..];
         var (exampleSettings, fixSettings) = SplitSectionSettings(settings);
+        settings.TryGetValue("verify", out var verifyMode);
 
         return new ParsedExample(
+            verifyMode,
             exampleSettings,
             fixSettings,
             ExtractFences(exampleSection),
@@ -588,6 +621,7 @@ public sealed partial class DiagnosticExamplesTests
     private sealed record SectionRun(bool HasSources, IReadOnlyList<Diagnostic> Diagnostics);
 
     private sealed record ParsedExample(
+        string? VerifyMode,
         Dictionary<string, string> ExampleSettings,
         Dictionary<string, string> FixSettings,
         IReadOnlyList<CodeFence> ExampleBlocks,
