@@ -446,6 +446,13 @@ internal sealed class SchemaParser
             || _tokens.IsKeyword("mutation")
             || _tokens.IsKeyword("command")
             || _tokens.IsKeyword("group")
+            || (
+                _tokens.IsKeyword("stream")
+                && (
+                    _tokens.Peek.Text is "query" or "mutation"
+                    || _tokens.Peek.Kind == TokenKind.Cursor
+                )
+            )
         )
         {
             // Nothing is declared by the removed 'command', which the UnitParser refuses.

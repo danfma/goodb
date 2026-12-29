@@ -54,6 +54,16 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
         );
     }
 
+    public ValueTask<IReadOnlyList<TResult>> QueryListAsync<TResult>(
+        CompiledQuery<TResult> query,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var rows = db.QueryListAsync(Admit(query.Statement), query.Materialize, cancellationToken);
+
+        return _transaction is null ? rows : _transaction.ObserveAsync(rows);
+    }
+
     public ValueTask<TResult?> QuerySingleOrDefaultAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default

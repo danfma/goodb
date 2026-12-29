@@ -80,7 +80,7 @@ internal sealed partial class UnitParser
     ];
 
     // The words that begin a unit or a group of them; a group holds only units.
-    private static readonly string[] Units = ["query", "mutation"];
+    private static readonly string[] Units = ["query", "stream query", "mutation"];
 
     private const string Group = "group";
 
@@ -386,8 +386,9 @@ internal sealed partial class UnitParser
     private void RefuseAnnotations(IReadOnlyList<Annotation> annotations)
     {
         var kind =
-            IsKeyword("query") ? "query"
-            : IsKeyword("mutation") ? "mutation"
+            IsKeyword("query") || (IsKeyword("stream") && Peek().Text == "query") ? "query"
+            : IsKeyword("mutation") || (IsKeyword("stream") && Peek().Text == "mutation")
+                ? "mutation"
             : IsKeyword("group") ? "group"
             : null;
 
@@ -764,6 +765,7 @@ internal sealed partial class UnitParser
         || IsKeyword("function")
         || IsKeyword("query")
         || IsKeyword("mutation")
+        || (IsKeyword("stream") && Peek().Text is "query" or "mutation")
         || IsKeyword("group");
 
     private void DropSyntaxErrorsAfter(int first)
@@ -786,7 +788,11 @@ internal sealed partial class UnitParser
             _tokens[start].Text == "group"
             && (IsNamedBlock(start) || _tokens[start + 1].Kind == TokenKind.LeftBrace);
         var depth = 0;
-        var i = start + 1;
+
+        var i =
+            _tokens[start].Text == "stream" && _tokens[start + 1].Text is "query" or "mutation"
+                ? start + 2
+                : start + 1;
 
         for (; _tokens[i].Kind != TokenKind.EndOfFile; i++)
         {
@@ -849,6 +855,18 @@ internal sealed partial class UnitParser
             return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
         }
 
+        if (token.Kind == TokenKind.Identifier && token.Text == "stream")
+        {
+            if (depth == 0)
+            {
+                return _tokens[index + 1].Text is "query" or "mutation";
+            }
+
+            return _tokens[index + 1].Text is "query" or "mutation"
+                && _tokens[index + 2].Kind == TokenKind.Identifier
+                && _tokens[index + 3].Kind == TokenKind.LeftParen;
+        }
+
         if (
             token.Kind != TokenKind.Identifier
             || token.Text
@@ -883,16 +901,13 @@ internal sealed partial class UnitParser
         bool inGroup
     )
     {
-        if (IsKeyword("query"))
+        if (IsKeyword("stream"))
         {
-            var start = _pos;
-            var query = ParseQuery();
-
-            if (query is not null)
-            {
-                _said?.Encloses(_tokens[start + 1], _tokens[start], _tokens[_pos - 1]);
-                queries.Add(query);
-            }
+            ParseStreamUnit(queries);
+        }
+        else if (IsKeyword("query"))
+        {
+            ParseDeclaredQuery(queries, streamToken: null);
         }
         else if (IsKeyword("mutation"))
         {
@@ -915,18 +930,59 @@ internal sealed partial class UnitParser
         else
         {
             var expected = inGroup
-                ? "'query' or 'mutation'"
-                : "'entity', 'abstract entity', 'external entity', 'scalar', 'query', 'mutation' or 'group'";
+                ? "'query', 'stream query' or 'mutation'"
+                : "'entity', 'abstract entity', 'external entity', 'scalar', 'query', 'stream query', 'mutation' or 'group'";
 
             Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }
     }
 
-    // query := 'query' snake_name '(' params? ')' '{' from where? (order by)* select '}'
-    private QueryModel? ParseQuery()
+    private void ParseStreamUnit(List<QueryModel> queries)
     {
-        var start = _pos;
+        var streamToken = Current;
+        _pos++; // 'stream'
+        ExpectAtCursor("query");
+
+        if (IsKeyword("query"))
+        {
+            ParseDeclaredQuery(queries, streamToken);
+        }
+        else if (IsKeyword("mutation"))
+        {
+            _diagnostics.Add(
+                Located(
+                    DiagnosticDescriptors.InvalidStreamModifier,
+                    streamToken,
+                    "a mutation cannot be a stream"
+                )
+            );
+        }
+        else
+        {
+            Error($"expected 'query' after 'stream', found '{Describe(Current)}'");
+        }
+    }
+
+    private void ParseDeclaredQuery(List<QueryModel> queries, Token? streamToken)
+    {
+        var start = streamToken is null ? _pos : _pos - 1;
+        var nameIndex = _pos + 1;
+        var query = ParseQuery(streamToken);
+
+        if (query is not null)
+        {
+            _said?.Encloses(_tokens[nameIndex], _tokens[start], _tokens[_pos - 1]);
+            queries.Add(query);
+        }
+    }
+
+    // query := 'stream'? 'query' snake_name '(' params? ')' '{' from where? (order by)* select '}'
+    private QueryModel? ParseQuery(Token? streamToken)
+    {
+        var start = streamToken is null ? _pos : _pos - 1;
+        var nameIndex = _pos + 1;
         _pos++; // 'query'
+
         if (Current.Kind != TokenKind.Identifier)
         {
             Error("expected a query name after 'query'");
@@ -944,7 +1000,7 @@ internal sealed partial class UnitParser
         }
 
         var parameters = ParseParameters();
-        Cover(_tokens[start + 1], start);
+        Cover(_tokens[nameIndex], start);
         DeclareScope();
 
         // Removed 002 form: `query Name(...) = select …;`.
@@ -970,6 +1026,19 @@ internal sealed partial class UnitParser
 
         if (IsKeyword("let") || IsKeyword("select"))
         {
+            if (streamToken is { } stream)
+            {
+                _diagnostics.Add(
+                    Located(
+                        DiagnosticDescriptors.InvalidStreamModifier,
+                        stream,
+                        $"query '{name}' has no 'from' and gives one result"
+                    )
+                );
+
+                return null;
+            }
+
             return ParseRowlessQuery(name, nameLocation, parameters);
         }
 
@@ -1010,6 +1079,7 @@ internal sealed partial class UnitParser
             NameLocation: nameLocation
         )
         {
+            IsStream = streamToken is not null,
             Unfinished = Unfinished(),
         };
     }
@@ -1430,18 +1500,10 @@ internal sealed partial class UnitParser
         return null;
     }
 
-    private bool IsUnit()
-    {
-        foreach (var unit in Units)
-        {
-            if (IsKeyword(unit))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool IsUnit() =>
+        IsKeyword("query")
+        || IsKeyword("mutation")
+        || (IsKeyword("stream") && Peek().Text is "query" or "mutation");
 
     // The clause whose words stand here.
     private ClauseKind? ClauseHere()

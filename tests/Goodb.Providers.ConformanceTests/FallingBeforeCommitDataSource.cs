@@ -91,6 +91,12 @@ internal sealed class FallingBeforeCommitDataSource(
             CancellationToken cancellationToken = default
         ) => session.QueryAsync(statement, materialize, cancellationToken);
 
+        public ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+            AdmittedStatement statement,
+            RowMaterializer<TRow> materialize,
+            CancellationToken cancellationToken = default
+        ) => session.QueryListAsync(statement, materialize, cancellationToken);
+
         public ValueTask DisposeAsync() => session.DisposeAsync();
     }
 }

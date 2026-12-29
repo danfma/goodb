@@ -59,6 +59,16 @@ public interface ISession : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
+    /// <summary>Executes a build-time-compiled query and reads all of its rows into a list.</summary>
+    /// <typeparam name="TResult">The result type (full entity or projection).</typeparam>
+    /// <param name="query">The compiled query.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>All immutable results, or an empty list when none match.</returns>
+    ValueTask<IReadOnlyList<TResult>> QueryListAsync<TResult>(
+        CompiledQuery<TResult> query,
+        CancellationToken cancellationToken = default
+    );
+
     /// <summary>
     /// Executes a statement that may give no result: a query expecting at most one, or a write with <c>RETURNING</c>,
     /// which may change several rows and gives the first.

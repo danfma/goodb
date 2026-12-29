@@ -231,7 +231,7 @@ internal readonly struct GuardedConnection
         }
     }
 
-    public List<TRow> ReadAll<TRow>(
+    public IReadOnlyList<TRow> ReadAll<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
@@ -245,15 +245,15 @@ internal readonly struct GuardedConnection
         {
             using var reader = command.ExecuteReader();
             var fieldReader = new SqliteFieldReader(reader);
-            var all = new List<TRow>();
+            List<TRow>? all = null;
 
             while (reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                all.Add(materialize(fieldReader));
+                (all ??= []).Add(materialize(fieldReader));
             }
 
-            return all;
+            return all is null ? [] : all;
         }
         finally
         {

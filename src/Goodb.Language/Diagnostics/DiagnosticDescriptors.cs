@@ -2809,6 +2809,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM584 — <c>stream</c> before a query without <c>from</c> or before a <c>mutation</c> (081).</summary>
+    public static readonly DiagnosticDescriptor InvalidStreamModifier = new(
+        id: "ORM584",
+        title: "Invalid 'stream' modifier",
+        messageFormat: "'stream' is only valid before a query with 'from'; {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM585 — a mutation of more than one write command that may stay half written without one <c>atomic</c> block (070).</summary>
     public static readonly DiagnosticDescriptor MutationMayStayHalfWritten = new(
         id: "ORM585",

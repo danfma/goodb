@@ -96,6 +96,15 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             ? new LoggedRows<TRow>(session, log, statement, materialize, cancellationToken)
             : session.QueryAsync(statement, materialize, cancellationToken);
 
+    public ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken = default
+    ) =>
+        log.IsListening
+            ? QueryListLoggedAsync(statement, materialize, cancellationToken)
+            : session.QueryListAsync(statement, materialize, cancellationToken);
+
     public ValueTask<int> ExecuteAsync(
         AdmittedStatement statement,
         CancellationToken cancellationToken = default
@@ -145,6 +154,59 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
         }
 
         entries.Executed();
+    }
+
+    private async ValueTask<IReadOnlyList<TRow>> QueryListLoggedAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken
+    )
+    {
+        var entry = log.Entry(statement, Stopwatch.GetTimestamp());
+        var read = 0;
+
+        var rows = await QueryListNotingFailureAsync(
+                entry,
+                reader =>
+                {
+                    var row = materialize(reader);
+                    read++;
+
+                    return row;
+                },
+                () => read,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        entry.Executed(rows.Count);
+
+        return rows;
+    }
+
+    private async ValueTask<IReadOnlyList<TRow>> QueryListNotingFailureAsync<TRow>(
+        StatementEntry entry,
+        RowMaterializer<TRow> materialize,
+        Func<int> rowsRead,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await session
+                .QueryListAsync(entry.Statement, materialize, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            var cancelled =
+                exception is OperationCanceledException
+                && cancellationToken.IsCancellationRequested;
+
+            entry.Failed(exception, rowsRead(), cancelled);
+
+            throw;
+        }
     }
 
     private async ValueTask<int> ExecuteLoggedAsync(

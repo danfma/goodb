@@ -114,6 +114,18 @@ public interface IDbSession : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
+    /// <summary>Executes a query and reads every materialized row into a list without boxing or copying.</summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <param name="statement">The statement, as admitted.</param>
+    /// <param name="materialize">The generated row materializer.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>All materialized rows, or an empty list when none match.</returns>
+    ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken = default
+    );
+
     /// <summary>Executes a non-query statement (insert/update/delete) and returns affected rows.</summary>
     /// <param name="statement">The statement, as admitted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

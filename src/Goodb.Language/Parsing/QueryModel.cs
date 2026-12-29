@@ -62,6 +62,9 @@ internal sealed record QueryModel(
     /// <summary>Whether the query has no <c>from</c> clause, and so answers one row (042, 056).</summary>
     public bool WithoutFrom => Body.Alias.Length == 0;
 
+    /// <summary>Whether the query was declared with <c>stream</c>, returning an async stream instead of a list (081).</summary>
+    public bool IsStream { get; init; }
+
     /// <summary>What the parser could not take of the unit (036).</summary>
     public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
 

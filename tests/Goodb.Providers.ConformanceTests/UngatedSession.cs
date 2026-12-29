@@ -40,6 +40,12 @@ internal sealed class UngatedSession(IDbSession session) : IDbSession
         CancellationToken cancellationToken = default
     ) => session.QueryAsync(Bare(statement), materialize, cancellationToken);
 
+    public ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken = default
+    ) => session.QueryListAsync(Bare(statement), materialize, cancellationToken);
+
     public ValueTask<int> ExecuteAsync(
         AdmittedStatement statement,
         CancellationToken cancellationToken = default

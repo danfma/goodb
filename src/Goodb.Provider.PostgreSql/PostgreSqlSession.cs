@@ -384,6 +384,72 @@ internal sealed class PostgreSqlSession(
         }
     }
 
+    // Reads every row in one call without per-row re-entry, boxing or copying the collected list (081).
+    public async ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var owns = _running.Enter();
+
+        try
+        {
+            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
+            var gate = await CheckSessionAsync([statement], cancellationToken)
+                .ConfigureAwait(false);
+
+            var isAlone = settings.Count == 0 && gate is null;
+
+            // One of the two: a batch when settings or the question of the role have to go with the statement.
+            await using var command = isAlone ? CreateCommand(statement.Prepared) : null;
+            await using var envelope = isAlone ? null : Envelope([statement], gate);
+
+            var reader = await OpenReaderAsync(command, envelope, cancellationToken)
+                .ConfigureAwait(false);
+
+            var reading = _reading.Start(reader);
+
+            try
+            {
+                var fieldReader = new PostgreSqlFieldReader(reader);
+                List<TRow>? rows = null;
+
+                while (
+                    await NamingMismatchAsync(
+                            reader,
+                            static (x, token) => x.ReadAsync(token),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false)
+                )
+                {
+                    (rows ??= []).Add(materialize(fieldReader));
+                }
+
+                return rows is null ? [] : rows;
+            }
+            finally
+            {
+                if (_reading.Is(reading))
+                {
+                    var isOurs = IsStillAt(reading);
+                    _reading.Take();
+
+                    if (isOurs)
+                    {
+                        await reader.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
+
     // While a call runs, neither throws nor waits: that call closes the connection when it ends. Nothing is
     // cancelled, so a statement outside a transaction is committed as it would have been.
     public async ValueTask DisposeAsync()

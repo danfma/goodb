@@ -25,9 +25,10 @@ internal static class UnitSignature
 
         var result = ResultType(query, plan, root);
 
-        var returned = query.WithoutFrom
-            ? $"async global::System.Threading.Tasks.ValueTask<{result}>"
-            : $"global::System.Collections.Generic.IAsyncEnumerable<{result}>";
+        var returned =
+            query.WithoutFrom ? $"async global::System.Threading.Tasks.ValueTask<{result}>"
+            : query.IsStream ? $"global::System.Collections.Generic.IAsyncEnumerable<{result}>"
+            : $"global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<{result}>>";
 
         return Declaration(
             returned,

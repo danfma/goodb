@@ -192,9 +192,11 @@ internal static class QueryEmitter
     {
         if (!query.WithoutFrom)
         {
+            var call = query.IsStream ? "QueryAsync" : "QueryListAsync";
+
             writer
                 .Line(
-                    $"return {UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken});"
+                    $"return {UnitWriter.SessionName}.{call}({MethodScope.Query}, {cancellationToken});"
                 )
                 .Close();
 

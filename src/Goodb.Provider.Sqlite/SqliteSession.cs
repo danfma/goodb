@@ -222,6 +222,41 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             ? WriteAsync(statement.Prepared, materialize, cancellationToken)
             : StreamAsync(statement.Prepared, materialize, cancellationToken);
 
+    // Reads every row synchronously inside the connection lock without boxing or copying (081).
+    public async ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+        AdmittedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var prepared = statement.Prepared;
+        var joinsTransaction = _inTransaction;
+
+        if (CommitsOnItsOwn(prepared))
+        {
+            return await CommitWhenFreeAsync(
+                    () => ReadAll(prepared, materialize, cancellationToken),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
+        if (_connection.IsCallers)
+        {
+            ThrowIfExclusiveCallRunning();
+        }
+
+        ThrowIfUnusable();
+
+        using (_connection.Hold())
+        {
+            ThrowIfNotItsTurn(joinsTransaction);
+
+            return ReadAll(prepared, materialize, cancellationToken);
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         // The transaction of a write that is still waiting counts too: closing the connection would hand it to the
@@ -336,7 +371,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
     }
 
-    private List<TRow> ReadAll<TRow>(
+    private IReadOnlyList<TRow> ReadAll<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
