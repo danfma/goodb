@@ -217,11 +217,14 @@ entity Venue {
 - Foreign keys and unique constraints are still checked by PostgreSQL across every row, bypassing RLS.
 - On SQLite, `force: true` does nothing, as with every `@postgres::policy`.
 - Any PostgreSQL migration with a data statement, column fill, or `sql` block runs with `SET LOCAL row_security = off`
-  (or `SET row_security = off` in a `without transaction` migration), so a `sql` block touching a forced table — or a
-  statement reaching a table whose `FORCE` is not declared in the schema — fails loudly (`42501`) instead of silently
-  seeing zero rows; Goodb's own fills, foreign-key additions, and `.goml` data statements over declared forced tables
-  conditionally lift and restore `FORCE` inside the migration's transaction only where `relforcerowsecurity` is true
-  and the role does not bypass RLS, keeping the prior state on commit and on rollback.
+  (or `SET row_security = off` in a `without transaction` migration), so PostgreSQL fails loudly (`42501`) instead of
+  silently seeing zero rows: for a `sql` block touching a forced table, for a statement reaching a table whose `FORCE`
+  is not declared in the schema, for a migrator that is neither the table owner nor `BYPASSRLS` over any policed table
+  (with or without `force: true`), and for an old `sql` block that does `SET ROLE` to such a role and writes. Migrate
+  as the table owner or as a role with `BYPASSRLS`; a `SET [LOCAL] row_security = on` in its own `sql` block is undone
+  right after before the next statement. Goodb's own fills, foreign-key additions, and `.goml` data statements over
+  declared forced tables conditionally lift and restore `FORCE` inside the migration's transaction only where
+  `relforcerowsecurity` is true and the role does not bypass RLS, keeping the prior state on commit and on rollback.
 
 ## A Role That Serves Every Tenant
 

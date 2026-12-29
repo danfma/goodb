@@ -510,9 +510,14 @@ Any PostgreSQL migration that contains a `.goml` data statement, a column fill (
 `alter c: T? = value;`), or an `sql` block runs with `SET LOCAL row_security = off` (or `SET row_security = off` for
 `without transaction` migrations, reset afterwards) in both `apply` and `script`, whether or not `force: true` is
 declared in the schema. A migration of DDL alone keeps its text, and a table owner without `FORCE` sees no difference.
-With `row_security = off`, a raw `sql` block touching a forced table — or a data statement or fill hitting a table whose
-`FORCE` was set outside the schema (or that became `external`) — fails loudly (`42501`) instead of silently touching
-zero rows, while DDL such as `CREATE INDEX CONCURRENTLY` still succeeds. Goodb's own column fills, foreign key
+With `row_security = off`, PostgreSQL fails loudly (`42501`) instead of silently touching zero rows: for a raw `sql`
+block touching a forced table, for a data statement or fill hitting a table whose `FORCE` was set outside the schema
+(or that became `external`), for a migrating role that is neither the table owner nor `BYPASSRLS` (nor superuser) over
+**any** policed table — with or without `force: true` — and for an existing `sql` block that switches to such a role
+with `SET ROLE` and reads or writes a policed table. DDL such as `CREATE INDEX CONCURRENTLY` still succeeds. The way
+out when `42501` stops a migration is to run migrations as the table owner or as a role with `BYPASSRLS`. Putting
+`SET [LOCAL] row_security = on` in its own `sql` block does not turn the guard off for what follows: Goodb restores
+`row_security = off` right after each `sql` block in both `apply` and `script`. Goodb's own column fills, foreign key
 additions, and `.goml` data statements (`update`, `insert`, `delete`) over a declared forced table conditionally lift
 and restore `FORCE ROW LEVEL SECURITY` inside the migration's transaction (in both `apply` and `script`) only when
 `pg_class.relforcerowsecurity` is true and the current role does not have `SUPERUSER` or `BYPASSRLS`, so every row is

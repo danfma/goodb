@@ -93,10 +93,13 @@
   (`ORM554` when lacking; undeclared `FORCE` is left untouched with a remark). Any PostgreSQL migration with a data
   statement, column fill, or `sql` block runs with `SET LOCAL row_security = off` (or `SET row_security = off` without
   a transaction) in both `apply` and `script` — whether or not `force: true` is declared, while DDL-only migrations
-  keep their text — so `sql` blocks and undeclared `FORCE` tables fail loudly instead of silently filtering. Goodb's
-  own fills, foreign-key additions and data statements over declared forced tables conditionally lift and restore
-  `FORCE` inside the transaction only where `pg_class.relforcerowsecurity` is true and the role does not bypass RLS,
-  preserving the prior state and letting non-owner `BYPASSRLS` roles migrate with grants.
+  keep their text — so `sql` blocks, undeclared `FORCE` tables, migrators that are neither the table owner nor
+  `BYPASSRLS` (over any policed table, with or without `force: true`), and old `sql` blocks that do `SET ROLE` and write
+  fail loudly (`42501`) instead of silently filtering. The way out is to migrate as the table owner or as a role with
+  `BYPASSRLS`; a `SET [LOCAL] row_security = on` in its own `sql` block is undone right after. Goodb's own fills,
+  foreign-key additions and data statements over declared forced tables conditionally lift and restore `FORCE` inside
+  the transaction only where `pg_class.relforcerowsecurity` is true and the role does not bypass RLS, preserving the
+  prior state and letting non-owner `BYPASSRLS` roles migrate with grants.
 - Completion offers `force:` and `true`, and the tree-sitter grammars accept boolean literals as named annotation
   arguments. The Zed extension pins them, as version 0.21.0.
 
