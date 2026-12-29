@@ -117,7 +117,7 @@
   in-scope name, leaving unreadable files untouched, idempotent on re-run, and never touching C# files).
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, completion (aggregate names and what
   goes inside their parentheses), hover, and semantic tokens (`function` + `defaultLibrary`) support the new aggregate
-  functions and drop the removed lambda highlight rules.
+  functions and drop the removed lambda highlight rules. The Zed extension pins them, as version 0.28.0.
 
 ### Language — sizes of types, and `column_type` over every type (079)
 
