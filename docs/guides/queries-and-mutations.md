@@ -4,6 +4,7 @@ editLink: false
 
 <script setup>
 import { onMounted } from 'vue';
+import { redirectFromHash } from '../.vitepress/redirect.mjs';
 
 const anchors = {
   "a-forgotten-alias": "queries",
@@ -52,7 +53,8 @@ const anchors = {
   "shape-query": "shapes-joins-and-subqueries",
   "sql-of-your-own": "advanced-units",
   "stdnow": "queries",
-  "text": "queries",
+  "text": "queries#text-1",
+  "text-1": "queries#text",
   "the-key-of-a-reference": "shapes-joins-and-subqueries",
   "unit-names": "advanced-units",
   "upsert-matched-by--else": "mutations",
@@ -67,14 +69,7 @@ const anchors = {
   "writing-over-a-filled-value": "mutations"
 };
 
-onMounted(() => {
-  const hash = decodeURIComponent(window.location.hash.slice(1));
-  const target = anchors[hash];
-  if (target) {
-    const [page, fragment] = target.split('#');
-    window.location.replace(`./${page}.html#${encodeURIComponent(fragment ?? hash)}`);
-  }
-});
+onMounted(() => redirectFromHash(anchors));
 </script>
 
 # Queries And Mutations

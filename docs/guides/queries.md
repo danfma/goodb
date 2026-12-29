@@ -1,6 +1,8 @@
 # Queries
 
-Reading data with `query` and `stream query`: aliases, parameters, projections, predicates, arithmetic, text operations, sorting, optional filters, and paging.
+GoodbQL unit files use the `.goql` extension and hold read `query` units and write `mutation` units. The grammar uses explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators. A parameter is written by its name alone, where it is declared and where it is used; `@` belongs to schema annotations and is not used in a unit (`ORM060`).
+
+This guide covers reading data with `query` and `stream query`: aliases, parameters, projections, predicates, arithmetic, text operations, sorting, optional filters, and paging.
 
 ## Query
 
@@ -315,7 +317,7 @@ Concatenation follows SQL: if **either side is missing, the result is missing**.
 `c ? a : b` takes a `Bool` condition and two values of one type, or numbers of which one converts implicitly to the other. A missing
 condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`. It is also
 written in a [check and a policy](types-and-constraints.md#check-constraints), and `a.x ??= b` assigns it
-([below](mutations.md#assigning-only-what-is-missing)).
+([Assigning Only What Is Missing](mutations.md#assigning-only-what-is-missing)).
 
 ## Order
 

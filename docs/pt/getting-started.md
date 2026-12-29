@@ -165,7 +165,7 @@ Regras importantes para começar:
 - `author: User` é uma referência única. A entidade em C# tem a chave dela, `AuthorId`.
 - `posts: Set<Post>` é uma coleção de relacionamento. Uma query a lê ao nomeá-la no shape que seleciona.
 
-Mais detalhes: [fundamentos do schema](../guides/schema-basics.md) (em inglês).
+Mais detalhes: [fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês).
 
 ## Escreva uma mutation
 

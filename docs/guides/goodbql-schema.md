@@ -4,6 +4,7 @@ editLink: false
 
 <script setup>
 import { onMounted } from 'vue';
+import { redirectFromHash } from '../.vitepress/redirect.mjs';
 
 const anchors = {
   "a-default-that-a-function-gives": "schema-basics",
@@ -74,13 +75,7 @@ const anchors = {
   "where-the-type-is-used": "custom-types-and-database-features"
 };
 
-onMounted(() => {
-  const hash = decodeURIComponent(window.location.hash.slice(1));
-  const target = anchors[hash];
-  if (target) {
-    window.location.replace(`./${target}.html#${encodeURIComponent(hash)}`);
-  }
-});
+onMounted(() => redirectFromHash(anchors));
 </script>
 
 # GoodbQL Schema Guide

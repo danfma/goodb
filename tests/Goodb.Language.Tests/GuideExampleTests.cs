@@ -15,18 +15,6 @@ namespace Goodb.Language.Tests;
 /// </summary>
 public sealed class GuideExampleTests
 {
-    public static IEnumerable<string> Guides() =>
-        [
-            "README.md",
-            "docs/getting-started.md",
-            "docs/guides/schema-basics.md",
-            "docs/guides/types-and-constraints.md",
-            "docs/guides/references-and-collections.md",
-            "docs/guides/custom-types-and-database-features.md",
-            "docs/architecture.md",
-            "docs/design-decisions.md",
-        ];
-
     [Test]
     [MethodDataSource(nameof(Guides))]
     public async Task Every_example_of_GoodbQL_is_read(string guide)
@@ -59,6 +47,18 @@ public sealed class GuideExampleTests
 
         await Assert.That(lines).IsEmpty();
     }
+
+    public static IEnumerable<string> Guides() =>
+        [
+            "README.md",
+            "docs/getting-started.md",
+            "docs/guides/schema-basics.md",
+            "docs/guides/types-and-constraints.md",
+            "docs/guides/references-and-collections.md",
+            "docs/guides/custom-types-and-database-features.md",
+            "docs/architecture.md",
+            "docs/design-decisions.md",
+        ];
 
     private static IEnumerable<string> ProblemsOf(string guide, int line, string example)
     {
