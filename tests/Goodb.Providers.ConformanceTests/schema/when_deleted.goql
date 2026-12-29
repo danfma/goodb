@@ -89,68 +89,68 @@ entity LedgerEntry extending AccountOwned, OptionalLead {
   id: Int @primary;
 }
 
-mutation add_account(id: Int, name: String) { insert Account a { a.id = id a.name = name } }
+mutation add_account(id: Int, name: String) { insert Account a { a.id = id a.name = name } returning a }
 mutation remove_account(id: Int) { delete Account a where a.id == id }
 
-mutation add_lead(id: Int, name: String) { insert Lead l { l.id = id l.name = name } }
+mutation add_lead(id: Int, name: String) { insert Lead l { l.id = id l.name = name } returning l }
 mutation remove_lead(id: Int) { delete Lead l where l.id == id }
 
 mutation add_contract(id: Int, account: Int, lead: Int?) {
-  insert Contract c { c.id = id c.account = account c.lead = lead }
+  insert Contract c { c.id = id c.account = account c.lead = lead } returning c
 }
 
 mutation add_invoice(id: Int, contract: Int, amount: Int) {
-  insert Invoice i { i.id = id i.contract = contract i.amount = amount }
+  insert Invoice i { i.id = id i.contract = contract i.amount = amount } returning i
 }
 
 mutation add_note(id: Int, contract: Int?, body: String) {
-  insert Note n { n.id = id n.contract = contract n.body = body }
+  insert Note n { n.id = id n.contract = contract n.body = body } returning n
 }
 
 mutation add_branch(id: Int, parent: Int?) {
-  insert Branch b { b.id = id b.parent = parent }
+  insert Branch b { b.id = id b.parent = parent } returning b
 }
 mutation remove_branch(id: Int) { delete Branch b where b.id == id }
 
 mutation add_folder(id: Int, parent: Int?) {
-  insert Folder f { f.id = id f.parent = parent }
+  insert Folder f { f.id = id f.parent = parent } returning f
 }
 mutation remove_folder(id: Int) { delete Folder f where f.id == id }
 
-mutation add_slot(zone: Int, code: Int) { insert Slot s { s.zone = zone s.code = code } }
+mutation add_slot(zone: Int, code: Int) { insert Slot s { s.zone = zone s.code = code } returning s }
 mutation remove_slot(zone: Int, code: Int) { delete Slot s where s.zone == zone && s.code == code }
 
 mutation add_booking(id: Int, slot: Slot, backup: Slot?) {
-  insert Booking b { b.id = id b.slot = slot b.backup = backup }
+  insert Booking b { b.id = id b.slot = slot b.backup = backup } returning b
 }
 
 mutation add_tenant_owner(id: Int, tenant: Int) {
-  insert TenantOwner o { o.id = id o.tenant_id = tenant }
+  insert TenantOwner o { o.id = id o.tenant_id = tenant } returning o
 }
 mutation remove_tenant_owner(id: Int) { delete TenantOwner o where o.id == id }
 
 mutation add_tenant_item(id: Int, tenant: Int, owner: Int) {
-  insert TenantItem i { i.id = id i.tenant_id = tenant i.owner = owner }
+  insert TenantItem i { i.id = id i.tenant_id = tenant i.owner = owner } returning i
 }
 
 mutation add_tagged_deal(id: Int, account: Int, lead: Int?, tag: String) {
-  insert TaggedDeal d { d.id = id d.account = account d.lead = lead d.tag = tag }
+  insert TaggedDeal d { d.id = id d.account = account d.lead = lead d.tag = tag } returning d
 }
 
 mutation add_indexed_contract(id: Int, account: Int) {
-  insert IndexedContract c { c.id = id c.account = account }
+  insert IndexedContract c { c.id = id c.account = account } returning c
 }
 
 mutation add_ledger_entry(id: Int, account: Int, lead: Int?) {
-  insert LedgerEntry e { e.id = id e.account = account e.lead = lead }
+  insert LedgerEntry e { e.id = id e.account = account e.lead = lead } returning e
 }
 
-query all_contracts() { from c in Contract order by c.id select c }
-query all_invoices() { from i in Invoice order by i.id select i }
-query all_notes() { from n in Note order by n.id select n }
-query all_branches() { from b in Branch order by b.id select b }
-query all_folders() { from f in Folder order by f.id select f }
-query all_bookings() { from b in Booking order by b.id select b }
-query all_tenant_items() { from i in TenantItem order by i.id select i }
-query all_tagged_deals() { from d in TaggedDeal order by d.id select d }
-query all_ledger_entries() { from e in LedgerEntry order by e.id select e }
+stream query all_contracts() { from c in Contract order by c.id select c }
+stream query all_invoices() { from i in Invoice order by i.id select i }
+stream query all_notes() { from n in Note order by n.id select n }
+stream query all_branches() { from b in Branch order by b.id select b }
+stream query all_folders() { from f in Folder order by f.id select f }
+stream query all_bookings() { from b in Booking order by b.id select b }
+stream query all_tenant_items() { from i in TenantItem order by i.id select i }
+stream query all_tagged_deals() { from d in TaggedDeal order by d.id select d }
+stream query all_ledger_entries() { from e in LedgerEntry order by e.id select e }
