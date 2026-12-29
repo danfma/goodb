@@ -376,11 +376,6 @@ internal sealed class MemberParser
 
         if (QualifiedTypeName.LooksLikeValueType(typeName))
         {
-            if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
-            {
-                _tokens.Asked?.Clear();
-            }
-
             _tokens.Report(
                 DiagnosticDescriptors.UnknownPropertyType,
                 _tokens.LocationOf(signature.Type),

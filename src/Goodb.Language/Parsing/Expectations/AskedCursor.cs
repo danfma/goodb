@@ -2,6 +2,9 @@ using System.Collections.Generic;
 
 namespace Goodb.SourceGeneration.Parsing.Expectations;
 
+/// <summary>Expectations captured while reading an annotation before its target declaration is known.</summary>
+internal sealed record CapturedExpectations(IReadOnlyList<Expectation> Expected, bool IsClosed);
+
 /// <summary>
 /// The place where something is asked of a parser: the word being written there, or the empty place, becomes one token of
 /// its own, and the parser that reaches it says what it expects. A build never has one.
@@ -11,6 +14,8 @@ internal sealed class AskedCursor(int offset)
 {
     private readonly List<Expectation> _expected = [];
     private bool _isClosed;
+    private List<Expectation>? _captured;
+    private bool _capturedClosed;
 
     /// <summary>What the parsers that reached the cursor said, in the order said.</summary>
     public IReadOnlyList<Expectation> Expected => _expected;
@@ -29,6 +34,16 @@ internal sealed class AskedCursor(int offset)
     /// <summary>Something that may stand at the cursor, while more may.</summary>
     public void Expects(Expectation expectation)
     {
+        if (_captured is not null)
+        {
+            if (!_capturedClosed)
+            {
+                _captured.Add(expectation);
+            }
+
+            return;
+        }
+
         if (!_isClosed)
         {
             _expected.Add(expectation);
@@ -39,14 +54,57 @@ internal sealed class AskedCursor(int offset)
     public void Takes(Expectation expectation)
     {
         Expects(expectation);
-        _isClosed = true;
+
+        if (_captured is not null)
+        {
+            _capturedClosed = true;
+        }
+        else
+        {
+            _isClosed = true;
+        }
     }
 
-    /// <summary>Discards any expectations recorded so far and closes the cursor, when nothing is valid there.</summary>
-    public void Clear()
+    /// <summary>Begins buffering expectations into a separate list until <see cref="EndCapture"/> is called.</summary>
+    public void StartCapture()
     {
-        _expected.Clear();
-        _isClosed = true;
+        _captured = [];
+        _capturedClosed = false;
+    }
+
+    /// <summary>Stops buffering expectations and returns what was recorded, or <see langword="null"/> if nothing was.</summary>
+    public CapturedExpectations? EndCapture()
+    {
+        if (_captured is not { } captured)
+        {
+            return null;
+        }
+
+        var result =
+            captured.Count == 0 && !_capturedClosed
+                ? null
+                : new CapturedExpectations(captured, _capturedClosed);
+
+        _captured = null;
+        _capturedClosed = false;
+
+        return result;
+    }
+
+    /// <summary>Publishes previously captured expectations once the enclosing declaration target is known.</summary>
+    public void Replay(CapturedExpectations? captured)
+    {
+        if (captured is null || _isClosed)
+        {
+            return;
+        }
+
+        _expected.AddRange(captured.Expected);
+
+        if (captured.IsClosed)
+        {
+            _isClosed = true;
+        }
     }
 
     /// <summary>A parser that starts over the same text as another one asks again.</summary>

@@ -467,10 +467,6 @@ internal sealed class SchemaParser
             {
                 RefuseDangling(annotations);
             }
-            else
-            {
-                ClearCursorIn(annotations);
-            }
 
             // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which
             // refuses their annotations. Skip their balanced { … } body here.
@@ -517,7 +513,6 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            ClearCursorIn(annotations);
             _tokens.Error("expected a record name after 'record'");
 
             return;
@@ -599,7 +594,7 @@ internal sealed class SchemaParser
 
     private void ParseFunction(IReadOnlyList<Annotation> annotations)
     {
-        RefuseDangling(annotations, allowsCompletion: false);
+        RefuseDangling(annotations, allowsArguments: false);
 
         if (FunctionSyntax.Read(_tokens, _names) is { } function)
         {
@@ -610,7 +605,7 @@ internal sealed class SchemaParser
     // extension := 'postgres' '::' 'extension' name annotation* ';'
     private void ParseExtension(IReadOnlyList<Annotation> annotations)
     {
-        RefuseDangling(annotations, allowsCompletion: false);
+        RefuseDangling(annotations, allowsArguments: false);
         var (named, after) = ExtensionWord.ReadDeclaration(_tokens);
         var label = named is { } read ? read.Name.Value : "…";
         var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
@@ -661,7 +656,6 @@ internal sealed class SchemaParser
         }
 
         var target = new AnnotationTarget(DeclarationKind.SessionValue, session?.Name.Text ?? "…");
-        ClearCursorIn(annotations);
 
         foreach (var annotation in annotations)
         {
@@ -916,7 +910,10 @@ internal sealed class SchemaParser
 
             if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
             {
-                RefuseDangling(annotations);
+                RefuseDangling(
+                    annotations,
+                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
+                );
 
                 break;
             }
@@ -929,7 +926,11 @@ internal sealed class SchemaParser
             }
             else if (RemovedStatement.StartsAt(_tokens))
             {
-                RefuseDangling(annotations);
+                RefuseDangling(
+                    annotations,
+                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
+                );
+
                 ParseRemovedEntityStatement(members);
             }
             else if (_tokens.Current.Kind == TokenKind.Identifier)
@@ -1063,8 +1064,6 @@ internal sealed class SchemaParser
 
         if (read is null)
         {
-            ClearCursorIn(annotations);
-
             return;
         }
 
@@ -1179,7 +1178,6 @@ internal sealed class SchemaParser
     {
         if (_members.ReadName() is not { } nameToken)
         {
-            ClearCursorIn(annotations);
             _tokens.SkipStatement();
 
             return;
@@ -1200,10 +1198,6 @@ internal sealed class SchemaParser
             {
                 EndCollection(entity, collection, annotations, members);
             }
-            else
-            {
-                ClearCursorIn(annotations);
-            }
 
             return;
         }
@@ -1221,7 +1215,6 @@ internal sealed class SchemaParser
 
             if (meaning is AliasMeaning.Broken)
             {
-                ClearCursorIn(annotations);
                 _tokens.AdvanceTypeName();
                 _tokens.SkipRestOfLine();
 
@@ -1239,7 +1232,6 @@ internal sealed class SchemaParser
 
         if (_members.ReadType(nameToken, entity) is not { } signature)
         {
-            ClearCursorIn(annotations);
             _tokens.SkipStatement();
 
             return;
@@ -1630,18 +1622,15 @@ internal sealed class SchemaParser
             newText
         );
 
-    private void RefuseDangling(IReadOnlyList<Annotation> annotations, bool allowsCompletion = true)
+    private void RefuseDangling(
+        IReadOnlyList<Annotation> annotations,
+        AnnotationTarget? target = null,
+        bool allowsArguments = true
+    )
     {
         if (_tokens.Asked is not null)
         {
-            if (allowsCompletion)
-            {
-                AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target: null);
-            }
-            else
-            {
-                ClearCursorIn(annotations);
-            }
+            AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target, allowsArguments);
         }
 
         if (_isLost)
@@ -1656,14 +1645,6 @@ internal sealed class SchemaParser
                 annotation.Location,
                 annotation.Name
             );
-        }
-    }
-
-    private void ClearCursorIn(IReadOnlyList<Annotation> annotations)
-    {
-        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
-        {
-            _tokens.Asked?.Clear();
         }
     }
 

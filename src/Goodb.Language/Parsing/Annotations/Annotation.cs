@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -83,6 +84,12 @@ internal sealed record Annotation(
 
     /// <summary>Whether this was read as an unprefixed rule inside a <c>rules</c> block or <c>alter entity</c> (085).</summary>
     public bool IsRule { get; init; }
+
+    /// <summary>
+    /// Expectations buffered while reading this annotation's parentheses, published only once its target is known.
+    /// Always <see langword="null"/> during a build.
+    /// </summary>
+    public CapturedExpectations? Captured { get; init; }
 }
 
 /// <summary>Where in an annotation a completion is asked for.</summary>

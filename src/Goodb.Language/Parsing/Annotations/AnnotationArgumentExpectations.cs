@@ -15,7 +15,8 @@ internal static class AnnotationArgumentExpectations
     public static void ExpectAt(
         TokenStream tokens,
         IReadOnlyList<Annotation> annotations,
-        AnnotationTarget? target
+        AnnotationTarget? target,
+        bool allowsArguments = true
     )
     {
         var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
@@ -46,16 +47,20 @@ internal static class AnnotationArgumentExpectations
         var definition = AnnotationCatalog.Find(asked.Name);
 
         if (
-            target is not null
-            && definition is not null
-            && !AcceptsArgumentsOn(definition, asked, target)
+            !allowsArguments
+            || (
+                target is not null
+                && definition is not null
+                && !AcceptsArgumentsOn(definition, asked, target)
+            )
         )
         {
-            // Discard any expectation recorded before the target was known (such as session values inside a policy).
-            tokens.Asked?.Clear();
+            tokens.Asked?.Takes(new ExpectedWords([]));
 
             return;
         }
+
+        tokens.Asked?.Replay(asked.Captured);
 
         var entity = target is null ? string.Empty : target.Entity ?? target.Name;
         tokens.Asked?.Takes(ArgumentOf(definition, asked, entity, target));

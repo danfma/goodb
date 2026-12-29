@@ -237,6 +237,10 @@ public sealed class CompletionAnnotationArgumentTests
             "module second;\nentity Shared { id: Int @primary; }"
         );
 
+        var defaultStdDotPrefix = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std.|); }"
+        );
+
         var defaultOnDoubleDotModule = Asked.Labels(
             Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop.shop.|); }"
         );
@@ -250,6 +254,7 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(crossModuleTrait).IsEmpty();
         await Assert.That(crossModuleAbstract).IsEmpty();
         await Assert.That(ambiguousEntity).IsEmpty();
+        await Assert.That(defaultStdDotPrefix).IsEmpty();
         await Assert.That(defaultOnDoubleDotModule).IsEmpty();
         await Assert.That(scalarShadowingOtherModuleEntity).Contains("next_id");
         await Assert.That(scalarShadowingOtherModuleEntity).Contains("session::tenant_id");
@@ -305,6 +310,11 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@policy(session::|)\nscalar Code", "")]
     [Arguments("@policy(session::|)\nscalar", "")]
     [Arguments("entity Order { @policy(session::|)\n code: }", "")]
+    [Arguments("entity Order { @policy(session::|); }", "")]
+    [Arguments("entity Order { @policy(session::|) }", "")]
+    [Arguments("entity Order { @policy(|) }", "")]
+    [Arguments("entity Order { @policy(session::|)\n titles: Set<String>(from: ); }", "")]
+    [Arguments("@policy(session::|)\nentity", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
         string expected
@@ -313,6 +323,19 @@ public sealed class CompletionAnnotationArgumentTests
         var labels = Asked.Labels(Preamble + declaration);
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
+    }
+
+    [Test]
+    [Arguments("@|\nfunction f(): Int = \"f\";")]
+    [Arguments("@|\npostgres::extension pg_trgm;")]
+    public async Task Annotation_name_completion_still_works_above_function_and_extension(
+        string declaration
+    )
+    {
+        var labels = Asked.Labels(Preamble + declaration);
+
+        await Assert.That(labels).Contains("table");
+        await Assert.That(labels).Contains("policy");
     }
 
     [Test]

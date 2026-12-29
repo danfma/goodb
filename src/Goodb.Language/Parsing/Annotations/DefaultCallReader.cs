@@ -22,7 +22,7 @@ internal static class DefaultCallReader
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            if (usesColons && tokens.IsAtCursor)
+            if (tokens.IsAtCursor && (usesColons || module?.Text == NativeFunction.Now.Library))
             {
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
