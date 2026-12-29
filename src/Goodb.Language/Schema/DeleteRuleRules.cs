@@ -23,87 +23,116 @@ internal static class DeleteRuleRules
         var keyMembers = EntityColumns.KeyNames(entity);
         var keyColumns = PrimaryKeyColumns(entity, referred, convention);
 
-        foreach (var reference in EntityColumns.ToOne(entity))
+        return EntityColumns
+            .ToOne(entity)
+            .Where(x => x.DeleteRule != ForeignKeyDeleteRule.None)
+            .SelectMany(x =>
+                ProblemsOf(entity, x, keyMembers, keyColumns, referred, convention, database)
+            );
+    }
+
+    private static IEnumerable<DiagnosticInfo> ProblemsOf(
+        EntityModel entity,
+        ReferenceModel reference,
+        IReadOnlyList<string> keyMembers,
+        HashSet<string> keyColumns,
+        ReferenceTargets referred,
+        NamingConvention convention,
+        TargetDatabase database
+    )
+    {
+        var location =
+            reference.DeleteRuleLocation ?? reference.NameLocation ?? reference.TargetLocation;
+
+        if (entity.IsExternal)
         {
-            if (reference.DeleteRule == ForeignKeyDeleteRule.None)
-            {
-                continue;
-            }
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidWhenDeleted,
+                location,
+                new EquatableArray<string>([
+                    reference.Name,
+                    $"external entity '{entity.Name}' has no foreign key managed by Goodb",
+                ])
+            );
 
-            var location =
-                reference.DeleteRuleLocation ?? reference.NameLocation ?? reference.TargetLocation;
+            yield break;
+        }
 
-            if (entity.IsExternal)
-            {
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidWhenDeleted,
-                    location,
-                    new EquatableArray<string>([
-                        reference.Name,
-                        $"external entity '{entity.Name}' has no foreign key managed by Goodb",
-                    ])
-                );
+        if (reference.DeleteRule != ForeignKeyDeleteRule.Null)
+        {
+            yield break;
+        }
 
-                continue;
-            }
-
-            if (reference.DeleteRule != ForeignKeyDeleteRule.Null)
-            {
-                continue;
-            }
-
-            if (reference.IsRequired)
-            {
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidWhenDeletedNull,
-                    location,
-                    new EquatableArray<string>([
-                        entity.Name,
-                        reference.Name,
-                        $"the reference must be optional ('{reference.TargetEntity}?')",
-                    ])
-                );
-            }
-
-            if (
-                OwnColumnInPrimaryKey(
-                    entity,
-                    reference,
-                    keyMembers,
-                    keyColumns,
-                    referred,
-                    convention
-                )
+        foreach (
+            var problem in NullProblems(
+                entity,
+                reference,
+                location,
+                keyMembers,
+                keyColumns,
+                referred,
+                convention,
+                database
             )
-            {
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidWhenDeletedNull,
-                    location,
-                    new EquatableArray<string>([
-                        entity.Name,
-                        reference.Name,
-                        "none of its own columns may be in the primary key",
-                    ])
-                );
-            }
+        )
+        {
+            yield return problem;
+        }
+    }
 
-            if (
-                reference.Shared.Count > 0
-                && !database.IsPostgreSqlAlone()
-                && (
-                    !entity.IsTemplate
-                    || referred.SharedProblemOf(entity, reference, convention) is null
-                )
+    private static IEnumerable<DiagnosticInfo> NullProblems(
+        EntityModel entity,
+        ReferenceModel reference,
+        LocationInfo location,
+        IReadOnlyList<string> keyMembers,
+        HashSet<string> keyColumns,
+        ReferenceTargets referred,
+        NamingConvention convention,
+        TargetDatabase database
+    )
+    {
+        if (reference.IsRequired)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidWhenDeletedNull,
+                location,
+                new EquatableArray<string>([
+                    entity.Name,
+                    reference.Name,
+                    $"the reference must be optional ('{reference.TargetEntity}?')",
+                ])
+            );
+        }
+
+        if (OwnColumnInPrimaryKey(entity, reference, keyMembers, keyColumns, referred, convention))
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidWhenDeletedNull,
+                location,
+                new EquatableArray<string>([
+                    entity.Name,
+                    reference.Name,
+                    "none of its own columns may be in the primary key",
+                ])
+            );
+        }
+
+        if (
+            reference.Shared.Count > 0
+            && !database.IsPostgreSqlAlone()
+            && (
+                !entity.IsTemplate
+                || referred.SharedProblemOf(entity, reference, convention) is null
             )
-            {
-                var own = OwnColumnList(entity, reference, referred, convention);
+        )
+        {
+            var own = OwnColumnList(entity, reference, referred, convention);
 
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
-                    location,
-                    new EquatableArray<string>([entity.Name, reference.Name, own])
-                );
-            }
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
+                location,
+                new EquatableArray<string>([entity.Name, reference.Name, own])
+            );
         }
     }
 

@@ -40,39 +40,59 @@ internal static class ForeignKeys
 
             var columns = targets.ColumnsOf(entity, reference, convention);
 
-            var deleteRule = entity.CollectionOwner is not null
-                ? ForeignKeyDeleteRule.Delete
-                : reference.DeleteRule;
-
-            var setNullColumns =
-                deleteRule == ForeignKeyDeleteRule.Null && reference.Shared.Count > 0
-                    ? new EquatableArray<string>([.. columns.Own().Select(x => x.Column)])
-                    : default;
-
-            result.Add(
-                new ForeignKeyDef(
-                    NameOf(table, columns),
-                    new EquatableArray<ForeignKeyColumn>([
-                        .. columns.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
-                    ]),
-                    EntityTables.Of(
-                        target,
-                        // One of another module is in the schema of that module (049).
-                        target.Module == entity.Module
-                            ? schema
-                            : EntityTables.SchemaOf(target, schema, convention),
-                        convention
-                    )
-                )
-                {
-                    DeleteRule = deleteRule,
-                    SetNullColumns = setNullColumns,
-                }
+            var targetTable = EntityTables.Of(
+                target,
+                // One of another module is in the schema of that module (049).
+                target.Module == entity.Module
+                    ? schema
+                    : EntityTables.SchemaOf(target, schema, convention),
+                convention
             );
+
+            result.Add(DefinitionOf(entity, table, reference, columns, targetTable));
         }
 
         return result;
     }
+
+    /// <summary>Builds the physical foreign key definition for a to-one reference (024, 084).</summary>
+    public static ForeignKeyDef DefinitionOf(
+        EntityModel entity,
+        string table,
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns,
+        TableRef targetTable
+    )
+    {
+        var deleteRule = entity.CollectionOwner is not null
+            ? ForeignKeyDeleteRule.Delete
+            : reference.DeleteRule;
+
+        return new ForeignKeyDef(
+            NameOf(table, columns),
+            new EquatableArray<ForeignKeyColumn>([
+                .. columns.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
+            ]),
+            targetTable
+        )
+        {
+            DeleteRule = deleteRule,
+            SetNullColumns = SetNullColumnsOf(deleteRule, reference, columns),
+        };
+    }
+
+    /// <summary>
+    /// The reference's own columns for <c>ON DELETE SET NULL (cols)</c> when sharing columns of the owner (084),
+    /// or empty when the whole foreign key is nulled or the rule is not <c>null</c>.
+    /// </summary>
+    public static EquatableArray<string> SetNullColumnsOf(
+        ForeignKeyDeleteRule deleteRule,
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        deleteRule == ForeignKeyDeleteRule.Null && reference.Shared.Count > 0
+            ? new EquatableArray<string>([.. columns.Own().Select(x => x.Column)])
+            : default;
 
     /// <summary>The name of the foreign key of each to-one reference of an entity, with the member.</summary>
     public static IEnumerable<(string Name, string Member)> Named(

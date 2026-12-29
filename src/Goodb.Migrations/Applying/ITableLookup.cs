@@ -29,10 +29,10 @@ internal interface ITableLookup
         CancellationToken cancellationToken
     );
 
-    /// <summary>What the database has of the foreign key delete rules of a table (084).</summary>
+    /// <summary>The foreign keys read from the database catalog for a table (084).</summary>
     /// <param name="table">A table of the replayed state, which has foreign keys.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
+    ValueTask<TableForeignKeys> ForeignKeysOfAsync(
         PhysicalTable table,
         CancellationToken cancellationToken
     );

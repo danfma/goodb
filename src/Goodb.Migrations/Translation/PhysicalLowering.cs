@@ -500,26 +500,13 @@ internal static class PhysicalLowering
     {
         var table = EntityTables.NameOf(model, convention);
 
-        var deleteRule = model.CollectionOwner is not null
-            ? ForeignKeyDeleteRule.Delete
-            : member.DeleteRule;
-
-        var setNullColumns =
-            deleteRule == ForeignKeyDeleteRule.Null && member.Shared.Count > 0
-                ? new EquatableArray<string>([.. parts.Own().Select(x => x.Column)])
-                : default;
-
-        var definition = new ForeignKeyDef(
-            ForeignKeys.NameOf(table, parts),
-            new EquatableArray<ForeignKeyColumn>([
-                .. parts.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
-            ]),
+        var definition = ForeignKeys.DefinitionOf(
+            model,
+            table,
+            member,
+            parts,
             TableRefOf(target, convention)
-        )
-        {
-            DeleteRule = deleteRule,
-            SetNullColumns = setNullColumns,
-        };
+        );
 
         return new PhysicalForeignKey(
             member.Name,

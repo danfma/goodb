@@ -507,7 +507,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         )
         + DeleteRuleClause(foreignKey);
 
-    public string DeleteRuleClause(ForeignKeyDef foreignKey) =>
+    protected virtual string DeleteRuleClause(ForeignKeyDef foreignKey) =>
         foreignKey.DeleteRule switch
         {
             ForeignKeyDeleteRule.Delete => " ON DELETE CASCADE",

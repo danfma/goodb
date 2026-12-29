@@ -5,7 +5,6 @@ using Goodb.SourceGeneration.Documentation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
@@ -210,37 +209,35 @@ internal static class Hovering
 
         var written = text.Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
-        if (written != AnnotationCatalog.WhenDeleted)
-        {
-            return null;
-        }
-
-        return new Hover(
-            name.Kind,
-            written,
-            Declaration: "@when_deleted(delete | null)",
-            Comment: "Sets the foreign key ON DELETE action: delete emits ON DELETE CASCADE; "
-                + "null emits ON DELETE SET NULL (or ON DELETE SET NULL (own_columns) on PostgreSQL 15+ "
-                + "when sharing columns of the owner). Database-level actions bypass row-level security "
-                + "policies and do not increment @concurrency.",
-            Type: null,
-            Signature: null,
-            Places: []
-        );
+        return AnnotationTelling.Of(written) is { } told
+            ? new Hover(
+                name.Kind,
+                written,
+                Declaration: told.Declaration,
+                Comment: told.Comment,
+                Type: null,
+                Signature: null,
+                Places: []
+            )
+            : null;
     }
 
     private static string? DeleteActionOf(
         ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns
-    ) =>
-        reference.DeleteRule switch
+    )
+    {
+        var setNullColumns = ForeignKeys.SetNullColumnsOf(reference.DeleteRule, reference, columns);
+
+        return reference.DeleteRule switch
         {
             ForeignKeyDeleteRule.Delete => "ON DELETE CASCADE",
-            ForeignKeyDeleteRule.Null when reference.Shared.Count > 0 =>
-                $"ON DELETE SET NULL ({string.Join(", ", columns.Own().Select(x => x.Column))})",
+            ForeignKeyDeleteRule.Null when setNullColumns.Count > 0 =>
+                $"ON DELETE SET NULL ({string.Join(", ", setNullColumns)})",
             ForeignKeyDeleteRule.Null => "ON DELETE SET NULL",
             _ => null,
         };
+    }
 
     // The columns that the DDL gives a reference, those that it shares with its owner among them.
     private static IReadOnlyList<string> ColumnsOf(

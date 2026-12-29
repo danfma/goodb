@@ -22,6 +22,20 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public const string DecimalCollation = "goodb_decimal";
 
+    /// <summary>
+    /// Inline column-level <c>CONSTRAINT ... REFERENCES ... [ON DELETE ...]</c> for <c>ALTER TABLE ... ADD COLUMN</c>.
+    /// </summary>
+    public string ColumnReferenceClause(ForeignKeyDef key) =>
+        $" CONSTRAINT {Quote(key.Name)} REFERENCES {QualifyTable(key.References)} "
+        + $"({Quote(key.Columns[0].Referenced)}){DeleteRuleClause(key)}";
+
+    protected override string DeleteRuleClause(ForeignKeyDef foreignKey) =>
+        foreignKey.SetNullColumns.Count > 0
+            ? throw new System.NotSupportedException(
+                "SQLite does not support column-scoped ON DELETE SET NULL (...)."
+            )
+            : base.DeleteRuleClause(foreignKey);
+
     // JSON holds no bytes, which travel as their hexadecimal text (054).
     protected override string ItemValue(string value, StoredType type) =>
         type.Value.IsBinary ? "unhex(" + value + ")" : base.ItemValue(value, type);

@@ -23,6 +23,15 @@ internal sealed record SqliteIndexFacts(bool IsUnique, bool IsPartial);
 /// <summary>A column of the key of an index; its name is null for an expression.</summary>
 internal sealed record SqliteIndexColumn(string? Name, bool IsDescending);
 
+/// <summary>One column pair of a foreign key returned by <c>pragma_foreign_key_list</c> (084).</summary>
+internal sealed record SqliteForeignKeyRow(
+    long Id,
+    string Target,
+    string From,
+    string To,
+    string OnDelete
+);
+
 /// <summary>What a SQLite database says it holds, asked through a session.</summary>
 internal sealed class SqliteCatalog(IDbSession session)
 {
@@ -135,6 +144,27 @@ internal sealed class SqliteCatalog(IDbSession session)
             },
             cancellationToken,
             index
+        );
+
+    /// <summary>The foreign keys of a table, ordered by key id and column sequence (084).</summary>
+    public ValueTask<List<SqliteForeignKeyRow>> ForeignKeysAsync(
+        string table,
+        CancellationToken cancellationToken
+    ) =>
+        RowsAsync(
+            "SELECT f.id, f.\"table\", f.\"from\", "
+                + "coalesce(f.\"to\", (SELECT name FROM pragma_table_info(f.\"table\", 'main') "
+                + "WHERE pk = f.seq + 1), 'rowid'), f.on_delete "
+                + "FROM pragma_foreign_key_list(@p1, 'main') f ORDER BY f.id, f.seq",
+            static x => new SqliteForeignKeyRow(
+                x.GetValue<long>(0),
+                x.GetValue<string>(1),
+                x.GetValue<string>(2),
+                x.GetValue<string>(3),
+                x.GetValue<string>(4)
+            ),
+            cancellationToken,
+            table
         );
 
     /// <summary>The views, and the triggers of other tables, whose statements hold a name.</summary>

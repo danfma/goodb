@@ -34,6 +34,13 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         IReadOnlyList<PhysicalTable> after
     )
     {
+        if (UnheldSetNullColumnsOf(before, after) is { } unheldSetNull)
+        {
+            TakeAsMade(unit, after);
+
+            return new UnitChanges([], unheldSetNull);
+        }
+
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
@@ -81,10 +88,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         changes.AddRange(created.SelectMany(x => SqliteIndexes.All(x.Table)));
         changes.AddRange(indexes.SelectMany(x => x.Created));
 
-        return new UnitChanges(
-            changes,
-            UnheldPolicyOf(before, after) ?? UnheldSetNullColumnsOf(before, after)
-        );
+        return new UnitChanges(changes, UnheldPolicyOf(before, after));
     }
 
     // SQLite has no extensions.

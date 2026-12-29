@@ -225,32 +225,9 @@ internal sealed class SqliteTableDefinition
             return null;
         }
 
-        // Any other action (RESTRICT, SET DEFAULT, ON UPDATE) leaves words over or returns null -> unknown.
-        var deleteRule = ForeignKeyDeleteRule.None;
-
-        if (element.Take("on"))
+        if (DeleteRuleOf(element) is not { } deleteRule)
         {
-            if (!element.Take("delete"))
-            {
-                return null;
-            }
-
-            if (element.Take("cascade"))
-            {
-                deleteRule = ForeignKeyDeleteRule.Delete;
-            }
-            else if (element.Take("set") && element.Take("null"))
-            {
-                deleteRule = ForeignKeyDeleteRule.Null;
-            }
-            else if (element.Take("no") && element.Take("action"))
-            {
-                deleteRule = ForeignKeyDeleteRule.None;
-            }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
         return new SqliteRule(
@@ -260,6 +237,32 @@ internal sealed class SqliteTableDefinition
             Target: $"{table} ({string.Join(",", referred)})",
             DeleteRule: deleteRule
         );
+    }
+
+    // Any other action (RESTRICT, SET DEFAULT, ON UPDATE) returns null -> unknown.
+    private static ForeignKeyDeleteRule? DeleteRuleOf(Cursor element)
+    {
+        if (!element.Take("on"))
+        {
+            return ForeignKeyDeleteRule.None;
+        }
+
+        if (!element.Take("delete"))
+        {
+            return null;
+        }
+
+        if (element.Take("cascade"))
+        {
+            return ForeignKeyDeleteRule.Delete;
+        }
+
+        if (element.Take("set") && element.Take("null"))
+        {
+            return ForeignKeyDeleteRule.Null;
+        }
+
+        return element.Take("no") && element.Take("action") ? ForeignKeyDeleteRule.None : null;
     }
 
     private void ReadColumn(Cursor element)

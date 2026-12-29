@@ -253,6 +253,7 @@ public sealed class WhenDeletedMigrationConformanceTests
         ).ApplyAsync(PgDirectory(withoutRule, declareRule));
 
         await Assert.That(pgApply.Refusal).IsNull();
+
         await Assert
             .That(await pg.RowsAsync("SELECT id::text FROM app.contract"))
             .IsEquivalentTo(["10"]);
@@ -447,6 +448,7 @@ public sealed class WhenDeletedMigrationConformanceTests
 
         await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(status.Divergences.Select(x => x.Code)).Contains("ORM598");
+
         await Assert
             .That(string.Join('\n', status.Divergences.Select(x => x.Message)))
             .Contains("ON DELETE SET NULL (lead_id)");

@@ -52,6 +52,7 @@ public sealed class WhenDeletedConformanceTests
             var deletedLeads = await session.RemoveLead(10);
 
             var contractsAfterLead = await session.AllContracts().ToListAsync();
+
             var contractSummaryAfterLead = string.Join(
                 ",",
                 contractsAfterLead.Select(x =>
@@ -392,6 +393,7 @@ public sealed class WhenDeletedConformanceTests
             reading.Directory!,
             PostgreSqlMigrationDatabase.Instance
         );
+
         var applied = await new MigrationApplier(
             database.DataSource,
             AppliedDatabase.ToolVersion

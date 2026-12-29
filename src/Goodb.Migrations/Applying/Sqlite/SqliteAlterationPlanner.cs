@@ -225,11 +225,7 @@ internal sealed class SqliteAlterationPlanner
                 x.Columns is [var only] && only.Column == definition.Name
             );
 
-            var references = key is null
-                ? string.Empty
-                : $" CONSTRAINT {Renderer.Quote(key.Name)} REFERENCES "
-                    + $"{Renderer.QualifyTable(key.References)} ({Renderer.Quote(key.Columns[0].Referenced)})"
-                    + Renderer.DeleteRuleClause(key);
+            var references = key is null ? string.Empty : Renderer.ColumnReferenceClause(key);
 
             var written = isWhole ? definition : definition with { NotNull = false };
 

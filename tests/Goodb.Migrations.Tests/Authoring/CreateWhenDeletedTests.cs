@@ -53,6 +53,7 @@ public sealed class CreateWhenDeletedTests
         await Assert
             .That(Running(addRules))
             .Contains("alter account: Account @when_deleted(delete);");
+
         await Assert.That(Running(addRules)).Contains("alter lead: Lead? @when_deleted(null);");
         await Assert.That(addRules).DoesNotContain("todo").And.DoesNotContain("drop ");
 
