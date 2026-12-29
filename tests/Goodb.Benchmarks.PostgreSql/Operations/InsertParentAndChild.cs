@@ -26,7 +26,12 @@ public class InsertParentAndChild : OperationBenchmark
     private static readonly DateTime CreatedAt = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
 
     public override string Written =>
-        "SELECT id, title, category, author_id FROM bench.post WHERE category = 'written'";
+        """
+            SELECT p.id, p.title, p.category, p.author_id, c.id, c.body, c.score, c.created_at, c.post_id, c.author_id
+            FROM bench.post p
+            JOIN bench.comment c ON c.post_id = p.id
+            WHERE p.category = 'written'
+            """;
 
     public override async Task RewindAsync()
     {

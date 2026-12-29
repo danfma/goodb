@@ -17,6 +17,7 @@ public sealed class Relay : IDisposable
     private readonly DnsEndPoint _target;
     private readonly TimeSpan _oneWayDelay;
     private readonly bool _readsProtocol;
+    private readonly ConcurrentDictionary<Socket, byte> _activeSockets = new();
     private int _roundTrips;
     private int _statements;
     private int _resets;
@@ -50,20 +51,56 @@ public sealed class Relay : IDisposable
         Volatile.Write(ref _prepared, 0);
     }
 
-    public void Dispose() => _listener.Stop();
+    public void Dispose()
+    {
+        _listener.Stop();
+
+        foreach (var socket in _activeSockets.Keys)
+        {
+            DisposeSocket(socket);
+        }
+    }
 
     private void Accept()
     {
         while (NextClient() is { } client)
         {
             var server = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            server.Connect(_target.Host, _target.Port);
-            client.NoDelay = true;
 
+            try
+            {
+                server.Connect(_target.Host, _target.Port);
+            }
+            catch (SocketException)
+            {
+                DisposeSocket(server);
+                DisposeSocket(client);
+
+                continue;
+            }
+            catch (ObjectDisposedException)
+            {
+                DisposeSocket(server);
+                DisposeSocket(client);
+
+                continue;
+            }
+
+            client.NoDelay = true;
+            _activeSockets.TryAdd(client, 0);
+            _activeSockets.TryAdd(server, 0);
+
+            var pair = new SocketPair(client, server, Unregister);
             var conversation = new Conversation();
-            Forward(client, server, bytes => Sent(conversation, bytes));
-            Forward(server, client, _ => conversation.HasAnswered = true);
+            Forward(client, server, bytes => Sent(conversation, bytes), pair);
+            Forward(server, client, _ => conversation.HasAnswered = true, pair);
         }
+    }
+
+    private void Unregister(Socket socket)
+    {
+        _activeSockets.TryRemove(socket, out _);
+        DisposeSocket(socket);
     }
 
     // Null once the listener has stopped.
@@ -74,6 +111,10 @@ public sealed class Relay : IDisposable
             return _listener.AcceptSocket();
         }
         catch (SocketException)
+        {
+            return null;
+        }
+        catch (ObjectDisposedException)
         {
             return null;
         }
@@ -99,13 +140,13 @@ public sealed class Relay : IDisposable
         Interlocked.Add(ref _prepared, seen.Prepared);
     }
 
-    private void Forward(Socket from, Socket to, ReadAction observe)
+    private void Forward(Socket from, Socket to, ReadAction observe, SocketPair pair)
     {
         var held = _oneWayDelay > TimeSpan.Zero ? new BlockingCollection<(long, byte[])>() : null;
 
         if (held is not null)
         {
-            new Thread(() => Release(held, to)) { IsBackground = true }.Start();
+            new Thread(() => Release(held, to, pair)) { IsBackground = true }.Start();
         }
 
         new Thread(() =>
@@ -138,7 +179,8 @@ public sealed class Relay : IDisposable
             {
                 if (held is null)
                 {
-                    Close(to);
+                    CloseSend(to);
+                    pair.ReleaseDirection();
                 }
                 else
                 {
@@ -151,7 +193,11 @@ public sealed class Relay : IDisposable
         }.Start();
     }
 
-    private static void Release(BlockingCollection<(long Due, byte[] Bytes)> held, Socket to)
+    private static void Release(
+        BlockingCollection<(long Due, byte[] Bytes)> held,
+        Socket to,
+        SocketPair pair
+    )
     {
         Timer.TightenSlack();
 
@@ -167,7 +213,9 @@ public sealed class Relay : IDisposable
         catch (ObjectDisposedException) { }
         finally
         {
-            Close(to);
+            CloseSend(to);
+            held.Dispose();
+            pair.ReleaseDirection();
         }
     }
 
@@ -179,7 +227,7 @@ public sealed class Relay : IDisposable
         }
     }
 
-    private static void Close(Socket socket)
+    private static void CloseSend(Socket socket)
     {
         try
         {
@@ -189,7 +237,31 @@ public sealed class Relay : IDisposable
         catch (ObjectDisposedException) { }
     }
 
+    private static void DisposeSocket(Socket socket)
+    {
+        try
+        {
+            socket.Dispose();
+        }
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+    }
+
     private delegate void ReadAction(ReadOnlySpan<byte> bytes);
+
+    private sealed class SocketPair(Socket client, Socket server, Action<Socket> dispose)
+    {
+        private int _remaining = 2;
+
+        public void ReleaseDirection()
+        {
+            if (Interlocked.Decrement(ref _remaining) == 0)
+            {
+                dispose(client);
+                dispose(server);
+            }
+        }
+    }
 
     private sealed class Conversation
     {

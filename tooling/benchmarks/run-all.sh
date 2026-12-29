@@ -183,7 +183,7 @@ prepare() {
     echo "architecture: $(uname -m)"
     echo "cores: $(nproc)"
     echo "memory: $(awk '/MemTotal/ { printf "%.1f GiB", $2 / 1048576 }' /proc/meminfo)"
-    echo "operating system: $(. /etc/os-release && echo "$NAME $VERSION_ID" | sed 's/Docker Hardened Images (\(.*\))/\1/'), Linux $(uname -r)"
+    echo "operating system: $(. /etc/os-release && echo "${NAME:-Linux}${VERSION_ID:+ $VERSION_ID}" | sed 's/Docker Hardened Images (\(.*\))/\1/'), Linux $(uname -r)"
     echo "dotnet sdk: $(dotnet --version)"
     echo "native aot binary bytes: $(stat -c %s "$work/aot/FirstCall.Goodb")"
     for pkg in Dapper.AOT Dapper Microsoft.EntityFrameworkCore.Sqlite Npgsql.EntityFrameworkCore.PostgreSQL NHibernate Npgsql BenchmarkDotNet; do
@@ -195,7 +195,23 @@ prepare() {
 
   trap cleanup EXIT
   docker run -d --rm --name "$server" --network host -e POSTGRES_PASSWORD=bench "$image" -p "$port" >/dev/null
-  until docker exec "$server" pg_isready -q -h 127.0.0.1 -p "$port" -U postgres; do sleep 0.5; done
+
+  local attempts=0
+  until docker exec "$server" pg_isready -q -h 127.0.0.1 -p "$port" -U postgres 2>/dev/null; do
+    if ! docker inspect -f '{{.State.Running}}' "$server" 2>/dev/null | grep -qx true; then
+      echo "PostgreSQL container '$server' stopped before becoming ready." >&2
+      docker logs "$server" >&2 || true
+      exit 1
+    fi
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 120 ]; then
+      echo "Timed out waiting for PostgreSQL container '$server' on port $port." >&2
+      docker logs "$server" >&2 || true
+      exit 1
+    fi
+    sleep 0.5
+  done
+
   docker exec "$server" psql -p "$port" -U postgres -Atc 'SELECT version()' >"$results/postgresql-version.txt"
   cat "$results/postgresql-version.txt"
 
@@ -207,9 +223,23 @@ prepare() {
 }
 
 start_relay() {
-  dotnet "$suite" relay "$relay_port" "127.0.0.1:$port" "$delay_ms" >"$work/relay.log" &
+  dotnet "$suite" relay "$relay_port" "127.0.0.1:$port" "$delay_ms" >"$work/relay.log" 2>&1 &
   relay_pid=$!
-  until grep -q Relay "$work/relay.log" 2>/dev/null; do sleep 0.2; done
+  local attempts=0
+  until grep -q Relay "$work/relay.log" 2>/dev/null; do
+    if ! kill -0 "$relay_pid" 2>/dev/null; then
+      echo "Relay process exited before listening on port $relay_port:" >&2
+      cat "$work/relay.log" >&2 || true
+      exit 1
+    fi
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 100 ]; then
+      echo "Timed out waiting for relay on port $relay_port:" >&2
+      cat "$work/relay.log" >&2 || true
+      exit 1
+    fi
+    sleep 0.2
+  done
 }
 
 stop_relay() {
@@ -273,7 +303,9 @@ run_round() {
     "EF Core=$first_call/EfCore/bin/Release/net10.0/FirstCall.EfCore" \
     "NHibernate=$first_call/NHibernate/bin/Release/net10.0/FirstCall.NHibernate" \
     "Goodb (Native AOT)=$work/aot/FirstCall.Goodb" >/dev/null
+}
 
+collect_statements() {
   GOODB_BENCH_POSTGRES="$direct" dotnet "$suite" statements "$results/statements.csv" >/dev/null
 }
 
@@ -283,10 +315,14 @@ case "$mode" in
     for i in $(seq 1 "$rounds"); do
       run_round "$i"
     done
+    collect_statements
     ;;
   round)
     prepare
     run_round "$round_num"
+    if [ ! -f "$results/statements.csv" ]; then
+      collect_statements
+    fi
     ;;
   again)
     prepare

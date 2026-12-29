@@ -149,7 +149,7 @@ where it is faster.
       </thead>
       <tbody>
         <tr v-for="(row, i) in data.latest.statements" :key="i">
-          <td>{{ row.operation }}{{ row.parameter ? ` (${row.parameter})` : '' }}</td>
+          <td>{{ row.label }}</td>
           <td>{{ row.method }}</td>
           <td style="text-align: right">{{ row.statements }}</td>
           <td style="text-align: right">{{ row.roundTrips }}</td>
@@ -223,6 +223,20 @@ where it is faster.
         </tr>
       </tbody>
     </table>
+  </template>
+
+  <template v-if="data.latest.ping.length > 0">
+    <h3 id="relay-latency-check">Relay latency check</h3>
+    <ul>
+      <li v-for="entry in data.latest.ping" :key="entry.run">
+        <strong>{{ entry.run }}</strong>: {{ entry.lines.join('; ') }}
+      </li>
+    </ul>
+  </template>
+
+  <template v-if="data.latest.uptime.length > 0">
+    <h3 id="machine-load">Machine load during runs</h3>
+    <pre><code>{{ data.latest.uptime.join('\n') }}</code></pre>
   </template>
 
   <template v-if="data.olderVersions.length > 0">

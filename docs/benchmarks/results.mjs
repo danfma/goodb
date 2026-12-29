@@ -466,6 +466,7 @@ function readStatements(versionDir) {
 
   return parseCsv(readFileSync(file, 'utf8')).map((row) => ({
     operation: row.Operation,
+    label: operationLabel(row.Operation, row.Parameter ?? ''),
     method: row.Method,
     parameter: row.Parameter ?? '',
     statements: Number(row.Statements ?? 0),
@@ -827,9 +828,8 @@ export function renderVersionMarkdown(data, allVersions, { isLatest = false } = 
     lines.push('| --- | --- | ---: | ---: | ---: | ---: |');
 
     for (const row of data.statements) {
-      const label = operationLabel(row.operation, row.parameter);
       lines.push(
-        `| ${label} | ${row.method} | ${row.statements} | ${row.roundTrips} | ${row.resets} | ${row.prepared} |`,
+        `| ${row.label} | ${row.method} | ${row.statements} | ${row.roundTrips} | ${row.resets} | ${row.prepared} |`,
       );
     }
 

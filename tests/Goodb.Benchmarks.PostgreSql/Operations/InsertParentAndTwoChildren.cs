@@ -29,7 +29,7 @@ public class InsertParentAndTwoChildren : OperationBenchmark
 
     public override string Written =>
         """
-            SELECT p.id, p.title, c.id, c.body, c.score
+            SELECT p.id, p.title, p.category, p.author_id, c.id, c.body, c.score, c.created_at, c.post_id, c.author_id
             FROM bench.post p
             JOIN bench.comment c ON c.post_id = p.id
             WHERE p.category = 'written'

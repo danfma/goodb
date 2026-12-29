@@ -23,6 +23,8 @@ BENCHMARK_PREFIXES = (
     "tooling/benchmarks/",
 )
 
+BENCHMARK_FILES = ("Directory.Packages.props",)
+
 ZERO_SHA = "0" * 40
 
 
@@ -38,10 +40,10 @@ def parse_args() -> argparse.Namespace:
 
 
 def touches_benchmarks(paths: list[str]) -> bool:
-    """Return True if any changed path belongs to the benchmarks, their schemas, or tooling/benchmarks."""
+    """Return True if any changed path belongs to the benchmarks, their schemas, packages, or tooling/benchmarks."""
     for path in paths:
         normalized = path.replace("\\", "/").lstrip("/")
-        if any(normalized.startswith(prefix) for prefix in BENCHMARK_PREFIXES):
+        if normalized in BENCHMARK_FILES or any(normalized.startswith(prefix) for prefix in BENCHMARK_PREFIXES):
             return True
     return False
 

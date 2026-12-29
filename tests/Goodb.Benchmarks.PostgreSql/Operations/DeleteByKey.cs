@@ -16,10 +16,14 @@ public class DeleteByKey : OperationBenchmark
 
     private Guid[] _keys = [];
     private int _next;
+    private int? _poolOverride;
 
     public override string Written => "SELECT * FROM bench.product";
 
-    private int Pool => IsVerifying ? 3 : PoolSize;
+    private int Pool => _poolOverride ?? (IsVerifying ? 3 : PoolSize);
+
+    /// <summary>Uses a smaller pool when running non-benchmark wire diagnostics.</summary>
+    internal void LimitPool(int count) => _poolOverride = count;
 
     public override async Task SetUpAsync()
     {

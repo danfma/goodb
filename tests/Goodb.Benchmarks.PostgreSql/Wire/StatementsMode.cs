@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Goodb.Benchmarks.PostgreSql.Operations;
 using Goodb.Benchmarks.Verification;
 using Npgsql;
 
@@ -34,6 +35,13 @@ public static class StatementsMode
             foreach (var parameter in BenchmarkCatalog.Parameters(type))
             {
                 var operation = BenchmarkCatalog.Create<IVerifiedOperation>(type, parameter);
+
+                if (operation is DeleteByKey deleteByKey)
+                {
+                    var methodsCount = BenchmarkCatalog.Methods(type).Count();
+                    deleteByKey.LimitPool(methodsCount * (StatementLine.WarmUpCalls + 2));
+                }
+
                 await operation.SetUpAsync();
 
                 foreach (var method in BenchmarkCatalog.Methods(type))
