@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
@@ -32,7 +33,7 @@ internal sealed record ProjectDeclarations(
     EquatableArray<ModuleDeclaration> Declared
 )
 {
-    // Told by what is declared alone, so it is made once for all the files that ask.
+    // Indexed from Declared, Scalars, and Entities once per instance; the copy constructor clears it so 'with' copies rebuild.
     private NameResolution? _resolution;
 
     private ProjectDeclarations(ProjectDeclarations original)
@@ -50,40 +51,42 @@ internal sealed record ProjectDeclarations(
     {
         get
         {
-            if (_resolution is null)
+            if (Volatile.Read(ref _resolution) is { } existing)
             {
-                var index = Index();
-                var byName = Declared.ToLookup(x => (x.Module, x.Name));
-                var firstScalars = new Dictionary<(string Module, string Name), ScalarTypeModel>();
-
-                foreach (var scalar in Scalars)
-                {
-                    if (!firstScalars.ContainsKey((scalar.Module, scalar.Scalar.Name)))
-                    {
-                        firstScalars[(scalar.Module, scalar.Scalar.Name)] = scalar.Scalar;
-                    }
-                }
-
-                var firstEntities = new Dictionary<(string Module, string Name), EntityModel>();
-
-                foreach (var entity in Entities)
-                {
-                    if (!firstEntities.ContainsKey((entity.Module, entity.Entity.Name)))
-                    {
-                        firstEntities[(entity.Module, entity.Entity.Name)] = entity.Entity;
-                    }
-                }
-
-                _resolution = new NameResolution(
-                    index,
-                    Circular(index),
-                    byName,
-                    firstScalars,
-                    firstEntities
-                );
+                return existing;
             }
 
-            return _resolution;
+            var index = Index();
+            var byName = Declared.ToLookup(x => (x.Module, x.Name));
+            var firstScalars = new Dictionary<(string Module, string Name), ScalarTypeModel>();
+
+            foreach (var scalar in Scalars)
+            {
+                if (!firstScalars.ContainsKey((scalar.Module, scalar.Scalar.Name)))
+                {
+                    firstScalars[(scalar.Module, scalar.Scalar.Name)] = scalar.Scalar;
+                }
+            }
+
+            var firstEntities = new Dictionary<(string Module, string Name), EntityModel>();
+
+            foreach (var entity in Entities)
+            {
+                if (!firstEntities.ContainsKey((entity.Module, entity.Entity.Name)))
+                {
+                    firstEntities[(entity.Module, entity.Entity.Name)] = entity.Entity;
+                }
+            }
+
+            var built = new NameResolution(
+                index,
+                Circular(index),
+                byName,
+                firstScalars,
+                firstEntities
+            );
+
+            return Interlocked.CompareExchange(ref _resolution, built, null) ?? built;
         }
     }
 

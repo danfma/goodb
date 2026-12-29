@@ -299,6 +299,110 @@ internal sealed class NamesAcrossModules
         }
     }
 
+    private static IEnumerable<string> NamesOf(TypeReference type) =>
+        type.KeyType is { } key ? [key, type.Name] : [type.Name];
+
+    private static bool Same(
+        IReadOnlyDictionary<string, TypeReference?> before,
+        IReadOnlyDictionary<string, TypeReference?> after
+    ) =>
+        before.Count == after.Count
+        && before.All(x => after.TryGetValue(x.Key, out var type) && Equals(type, x.Value));
+
+    private ForeignType? Foreign(string written, string from)
+    {
+        var meant = _types.Meant(written, from);
+
+        if (meant.IsAmbiguous)
+        {
+            return new ForeignType(written, null, null) { Candidates = meant.Candidates };
+        }
+
+        if (meant.Module is null || meant.Module == from)
+        {
+            return null;
+        }
+
+        if (_kinds.TryGetValue((meant.Module, meant.Name), out var kind))
+        {
+            return new ForeignType(meant.Qualified, kind, null);
+        }
+
+        // An alias that is not resolved yet, or that is broken.
+        if (
+            !_aliases.TryGetValue(meant.Module, out var declared)
+            || !declared.TryGetValue(meant.Name, out var type)
+            || type is null
+        )
+        {
+            return new ForeignType(meant.Qualified, null, null)
+            {
+                IsBroken = true,
+                Cycle = _cycles.TryGetValue(meant.Qualified, out var cycle) ? cycle : null,
+            };
+        }
+
+        return new ForeignType(meant.Qualified, null, SeenFrom(type, meant.Module, from));
+    }
+
+    // The declaration that the module means by the name, when a file of it would not find it among its own names.
+    private MeantName? TypeWrittenAs(string written, string from)
+    {
+        var meant = _types.Meant(written, from);
+        var isOwn = meant.Module == from && meant.Name == written;
+
+        return meant.Module is null || isOwn ? null : meant;
+    }
+
+    // 'module.name' of a function, of this module or of another (049).
+    private string? FunctionWrittenAs(string written, string from)
+    {
+        var (module, name) = QualifiedTypeName.Parse(written);
+
+        return module is not null && _functions.Declares(module, name) ? written : null;
+    }
+
+    // What an alias of 'source' names, as 'consumer' says it.
+    private TypeReference? SeenFrom(TypeReference? type, string source, string consumer)
+    {
+        if (type is null || source == consumer)
+        {
+            return type;
+        }
+
+        return type with
+        {
+            Name = Said(type.Name, source, consumer),
+            KeyType = type.KeyType is { } key ? Said(key, source, consumer) : null,
+        };
+    }
+
+    private string Said(string written, string source, string consumer)
+    {
+        var (module, name) = QualifiedTypeName.Parse(written);
+
+        if (module is null && (TypeMap.TryMap(name, out _) || !_types.Declares(source, name)))
+        {
+            return written;
+        }
+
+        return QualifiedTypeName.Of(module ?? source, name).SeenFrom(consumer);
+    }
+
+    private bool IsEntity(TypeReference? type, string from)
+    {
+        if (type is not { IsCollection: false })
+        {
+            return false;
+        }
+
+        var meant = _types.Meant(type.Name, from);
+
+        return meant.Module is not null
+            && _kinds.TryGetValue((meant.Module, meant.Name), out var kind)
+            && kind == DeclaredName.Entity;
+    }
+
     // Iterative Tarjan's SCC: O(V + E) and safe on deep alias chains without recursion.
     private static List<List<string>> StrongComponents(ILookup<string, string> edges)
     {
@@ -419,109 +523,5 @@ internal sealed class NamesAcrossModules
         }
 
         return reached;
-    }
-
-    private static IEnumerable<string> NamesOf(TypeReference type) =>
-        type.KeyType is { } key ? [key, type.Name] : [type.Name];
-
-    private static bool Same(
-        IReadOnlyDictionary<string, TypeReference?> before,
-        IReadOnlyDictionary<string, TypeReference?> after
-    ) =>
-        before.Count == after.Count
-        && before.All(x => after.TryGetValue(x.Key, out var type) && Equals(type, x.Value));
-
-    private ForeignType? Foreign(string written, string from)
-    {
-        var meant = _types.Meant(written, from);
-
-        if (meant.IsAmbiguous)
-        {
-            return new ForeignType(written, null, null) { Candidates = meant.Candidates };
-        }
-
-        if (meant.Module is null || meant.Module == from)
-        {
-            return null;
-        }
-
-        if (_kinds.TryGetValue((meant.Module, meant.Name), out var kind))
-        {
-            return new ForeignType(meant.Qualified, kind, null);
-        }
-
-        // An alias that is not resolved yet, or that is broken.
-        if (
-            !_aliases.TryGetValue(meant.Module, out var declared)
-            || !declared.TryGetValue(meant.Name, out var type)
-            || type is null
-        )
-        {
-            return new ForeignType(meant.Qualified, null, null)
-            {
-                IsBroken = true,
-                Cycle = _cycles.TryGetValue(meant.Qualified, out var cycle) ? cycle : null,
-            };
-        }
-
-        return new ForeignType(meant.Qualified, null, SeenFrom(type, meant.Module, from));
-    }
-
-    // The declaration that the module means by the name, when a file of it would not find it among its own names.
-    private MeantName? TypeWrittenAs(string written, string from)
-    {
-        var meant = _types.Meant(written, from);
-        var isOwn = meant.Module == from && meant.Name == written;
-
-        return meant.Module is null || isOwn ? null : meant;
-    }
-
-    // 'module.name' of a function, of this module or of another (049).
-    private string? FunctionWrittenAs(string written, string from)
-    {
-        var (module, name) = QualifiedTypeName.Parse(written);
-
-        return module is not null && _functions.Declares(module, name) ? written : null;
-    }
-
-    // What an alias of 'source' names, as 'consumer' says it.
-    private TypeReference? SeenFrom(TypeReference? type, string source, string consumer)
-    {
-        if (type is null || source == consumer)
-        {
-            return type;
-        }
-
-        return type with
-        {
-            Name = Said(type.Name, source, consumer),
-            KeyType = type.KeyType is { } key ? Said(key, source, consumer) : null,
-        };
-    }
-
-    private string Said(string written, string source, string consumer)
-    {
-        var (module, name) = QualifiedTypeName.Parse(written);
-
-        if (module is null && (TypeMap.TryMap(name, out _) || !_types.Declares(source, name)))
-        {
-            return written;
-        }
-
-        return QualifiedTypeName.Of(module ?? source, name).SeenFrom(consumer);
-    }
-
-    private bool IsEntity(TypeReference? type, string from)
-    {
-        if (type is not { IsCollection: false })
-        {
-            return false;
-        }
-
-        var meant = _types.Meant(type.Name, from);
-
-        return meant.Module is not null
-            && _kinds.TryGetValue((meant.Module, meant.Name), out var kind)
-            && kind == DeclaredName.Entity;
     }
 }
