@@ -651,11 +651,14 @@ public sealed class MatchedByConformanceTests
                 )
                 .Throws<Exception>();
 
-            await Assert
-                .That(
-                    refusal is PostgresException { SqlState: "42501" } or InvalidOperationException
-                )
-                .IsTrue();
+            var isRefused = refusal switch
+            {
+                PostgresException failure => failure.SqlState == "42501",
+                InvalidOperationException => refusal.Message.Contains("neither inserted nor found"),
+                _ => false,
+            };
+
+            await Assert.That(isRefused).IsTrue();
 
             await Assert.That(async () => await tx.CommitAsync()).Throws<Exception>();
         }

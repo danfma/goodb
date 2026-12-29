@@ -155,7 +155,7 @@ PostgreSQL 17 and SQLite 3.51.
 
 - **FR-025**: `on conflict` is removed (`ORM105`, which shows the new form). `tooling/convert-annotations` rewrites
   `ignore` to `else discard`, `keep` to `else keep`, and `update` to `else update`, with `same` where it is shorter and
-  means the same, also for a member that the insert gets later: never `same except`. The converted files give the SQL they gave.
+  means the same. It never writes `same except`, which would update a member that the update did not list. The converted files give the SQL they gave.
 
 | Number | Says |
 | --- | --- |

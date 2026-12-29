@@ -2757,14 +2757,24 @@ internal sealed class OnConflictRewriter
         }
     }
 
+    // In a string of C# the words may be prose, such as the name of a test. A piece of a clause has a target, or is
+    // 'ignore' with nothing after it but the end of the insert or its result.
+    private bool IsPieceOfClause(int onIndex) =>
+        _code.Is(onIndex + 2, "(")
+        || _code.Is(onIndex + 2, "ignore")
+            && (
+                onIndex + 3 == _code.Count
+                || _code.Is(onIndex + 3, "}")
+                || _code.Is(onIndex + 3, "returning")
+            );
+
     private int? ConvertAt(int onIndex)
     {
         var openBrace = InsertBlockBefore(onIndex);
 
         if (openBrace < 0)
         {
-            // Words of a string of C#, such as the name of a test: a piece of a clause has its target.
-            if (_isInline && !_code.Is(onIndex + 2, "("))
+            if (_isInline && !IsPieceOfClause(onIndex))
             {
                 return null;
             }

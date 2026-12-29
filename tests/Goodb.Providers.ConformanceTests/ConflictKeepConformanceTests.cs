@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.ConflictKeep;
@@ -400,11 +400,12 @@ public sealed class ConflictKeepConformanceTests
     // The statistics know other tenants and not this one: the database expects one row of it, and joins the list with all
     // of them for each item where the tenant is no part of the join.
     [Test]
-    public async Task PostgreSql_list_keep_of_a_tenant_the_statistics_do_not_know_grows_with_the_list()
+    [NotInParallel("explaining-postgres")]
+    public async Task PostgreSql_list_keep_joins_on_the_tenant_that_the_statistics_do_not_know()
     {
-        const int Many = 20_000;
+        const int Many = 2_000;
 
-        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();
         var role = "goodb_kstat_" + Guid.NewGuid().ToString("N")[..8];
 
         await harness.ExecuteAsync(
@@ -436,12 +437,16 @@ public sealed class ConflictKeepConformanceTests
             .Select(x => new NewSecretTag(x, $"name-{x}", 1))
             .ToList();
 
-        var watch = Stopwatch.StartNew();
         var kept = await session.KeepSecretTagsOrdered(tags);
-        watch.Stop();
+        var join = await JoinOfTheKeptRowsAsync(harness);
 
         await Assert.That(kept.Select(x => x.Id).SequenceEqual(tags.Select(x => x.Id))).IsTrue();
-        await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+        await Assert
+            .That(join)
+            .StartsWith("Hash Cond")
+            .Or.StartsWith("Merge Cond")
+            .Or.StartsWith("Index Cond");
+        await Assert.That(join).Contains("tenant_id");
     }
 
     [Test]
@@ -524,5 +529,26 @@ public sealed class ConflictKeepConformanceTests
 
         await Assert.That(returned.Select(x => x.Id).SequenceEqual([1, 100, 1])).IsTrue();
         await Assert.That(returned[1].Label).IsEqualTo("existing");
+    }
+
+    // The line of the plan that says how the kept rows meet the items: a condition of the join, or the filter of a loop.
+    private static async Task<string> JoinOfTheKeptRowsAsync(ProviderHarness harness)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var join = Regex.Match(
+                await harness.ServerLogAsync(),
+                @"(Hash Cond|Merge Cond|Index Cond|Join Filter): [^\n]*__items\.[^\n]*"
+            );
+
+            if (join.Success)
+            {
+                return join.Value;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return "no plan logged";
     }
 }

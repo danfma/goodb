@@ -299,7 +299,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sql.ToString();
     }
 
-    /// <summary>Renders one conflict-key value in the join predicate of <see cref="SelectKeptRowsStatement"/>.</summary>
+    /// <summary>Renders the value of one part of the key of <see cref="SelectKeptRowsStatement"/>, as its column holds it.</summary>
     protected virtual string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
         RenderValue(value);
 

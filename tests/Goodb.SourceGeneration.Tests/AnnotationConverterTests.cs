@@ -1203,6 +1203,8 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments("var a = \"on conflict ignore: writes nothing\";", 0)]
     [Arguments("var a = \"on conflict (t.name) ignore\";", 1)]
+    [Arguments("var a = \"on conflict ignore\";", 1)]
+    [Arguments("var a = \"on conflict ignore }\";", 1)]
     public async Task Words_of_a_string_are_no_clause_and_a_piece_of_one_is_said(
         string code,
         int expected
