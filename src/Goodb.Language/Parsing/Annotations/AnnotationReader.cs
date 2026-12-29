@@ -971,10 +971,16 @@ internal static class AnnotationReader
         }
 
         // After 'session::' nothing else may be written, and nothing at all where the session is not read.
-        if (tokens.IsAtCursor && library.Text == SessionExpression.Library)
+        // After any other '<ident>::' inside an annotation that calls no functions, nothing may be written either.
+        if (tokens.IsAtCursor)
         {
-            // What the annotated member may take of the session is said once its type is known (CursorIn).
-            if (annotation is null || !TakesSession(annotation))
+            var completesHere =
+                library.Text == SessionExpression.Library
+                    ? annotation is not null && TakesSession(annotation)
+                    : annotation is not null
+                        && AnnotationCatalog.Find(annotation)?.CallsFunctions == true;
+
+            if (!completesHere)
             {
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }

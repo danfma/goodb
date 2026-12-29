@@ -1044,6 +1044,11 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind != TokenKind.RightParen)
         {
+            if (inCheck && Current.Kind == TokenKind.Cursor)
+            {
+                cursor?.Takes(new ExpectedWords([]));
+            }
+
             return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
         }
 
@@ -1321,6 +1326,11 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind != TokenKind.RightParen)
         {
+            if (Current.Kind == TokenKind.Cursor)
+            {
+                cursor?.Takes(new ExpectedWords([]));
+            }
+
             return Fail(Current, "expected ')' to close the native function call");
         }
 

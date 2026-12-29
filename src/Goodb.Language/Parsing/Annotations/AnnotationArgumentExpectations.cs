@@ -130,7 +130,17 @@ internal static class AnnotationArgumentExpectations
     {
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
 
-        if (isInCondition && target?.Kind == DeclarationKind.Scalar)
+        var lacksPositional =
+            definition is not null
+            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
+
+        if (
+            isInCondition
+            && (
+                target?.Kind == DeclarationKind.Scalar
+                || (definition is { HasCondition: false } && lacksPositional)
+            )
+        )
         {
             return new ExpectedWords([]);
         }
@@ -142,10 +152,6 @@ internal static class AnnotationArgumentExpectations
             definition is not null
             && target is not null
             && AnnotationPlacement.TakesMembers(definition, target);
-
-        var lacksPositional =
-            definition is not null
-            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
 
         return new ExpectedMemberName(entity)
         {
@@ -199,15 +205,11 @@ internal static class AnnotationArgumentExpectations
 
         if (definition.Name == AnnotationCatalog.Policy)
         {
-            var hasRoles = annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles);
-            var hasForce = annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Force);
-
             return argumentName switch
             {
-                AnnotationCatalog.Command
-                    when annotation.Database is not null && hasRoles && !hasForce =>
+                AnnotationCatalog.Command when AcceptsPolicyCommand(annotation) =>
                     new ExpectedPolicyCommand(),
-                AnnotationCatalog.Force when annotation.Database is not null && !hasRoles =>
+                AnnotationCatalog.Force when AcceptsPolicyForce(annotation) =>
                     new ExpectedPolicyForce(),
                 _ => new ExpectedWords([]),
             };
@@ -297,10 +299,18 @@ internal static class AnnotationArgumentExpectations
                 is not null,
             AnnotationCatalog.Roles => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Force),
-            AnnotationCatalog.Command => annotation.Database is not null
-                && written.Any(x => x.Name == AnnotationCatalog.Roles),
-            AnnotationCatalog.Force => annotation.Database is not null
-                && !written.Any(x => x.Name == AnnotationCatalog.Roles),
+            AnnotationCatalog.Command => AcceptsPolicyCommand(annotation),
+            AnnotationCatalog.Force => AcceptsPolicyForce(annotation),
             _ => true,
         };
+
+    private static bool AcceptsPolicyCommand(Annotation annotation) =>
+        annotation.Database is not null
+        && annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles)
+        && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Force);
+
+    private static bool AcceptsPolicyForce(Annotation annotation) =>
+        annotation.Database is not null
+        && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles)
+        && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Command);
 }
