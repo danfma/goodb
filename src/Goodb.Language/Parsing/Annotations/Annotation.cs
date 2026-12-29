@@ -26,6 +26,12 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
 
     /// <summary>The names in parentheses, of <c>include:</c> (063).</summary>
     public EquatableArray<AnnotationArgument> Items { get; init; } = new([]);
+
+    /// <summary>
+    /// Whether a cursor inside a parenthesized list stands after an item without a comma (where only <c>,</c> or
+    /// <c>)</c> may follow, and no value completion applies).
+    /// </summary>
+    public bool ExpectsClosing { get; init; }
 }
 
 /// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>

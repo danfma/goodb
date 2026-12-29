@@ -803,9 +803,9 @@ internal static class AnnotationReader
         {
             return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
             {
-                Listed = new EquatableArray<AnnotationArgument>([]),
                 Items = new EquatableArray<AnnotationArgument>([.. items]),
                 Location = location,
+                ExpectsClosing = true,
             };
         }
 

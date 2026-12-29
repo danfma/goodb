@@ -181,7 +181,11 @@ internal static class AnnotationArgumentExpectations
         AnnotationArgument cursorArgument
     )
     {
-        if (definition is null || cursorArgument.Listed is not null)
+        if (
+            definition is null
+            || cursorArgument.Listed is not null
+            || cursorArgument.ExpectsClosing
+        )
         {
             return new ExpectedWords([]);
         }
