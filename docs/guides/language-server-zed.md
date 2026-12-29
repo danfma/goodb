@@ -143,6 +143,6 @@ highlighting alone takes it for the alias of a row:
 ```
 query longest_name() {
   from u in User
-  select { longest = (from b in Book let owner = b.owner.name select owner).Max() }
+  select { longest = max(from b in Book let owner = b.owner.name select owner) }
 }
 ```

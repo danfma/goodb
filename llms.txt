@@ -120,13 +120,13 @@ entity Order {
 
 ### Queries
 
-Grammar: `from alias in Entity` -> `(where | let | join | left join | order by | skip | take)*` -> `select [distinct]`. Members are always alias-qualified (`b.title`); bare names are parameters, `let`, or `with` bindings. Operators: `== != < <= > >=`, `&& || !`, `is null` / `is not null`, `in` / `not in`, `like "literal"`, `+ - * / %`, `??`, `c ? a : b`, `std::now()`, `.Contains()`, `.StartsWith()`, `.EndsWith()`, `.ToLower()`, `.ToUpper()`, `.Trim()`, `.Length`. For value collections: `b.tags.Contains(x)` (or `x in b.tags`), `m.ContainsKey(k)`, `.Count()`. One item of a `Map` is `p.labels[key]`, always optional: `p.titles[locale]?.text` for a map of entities, or `let title = p.titles[locale]` and `title = title { text }`. `list[n]` does not exist (`ORM405`).
+Grammar: `from alias in Entity` -> `(where | let | join | left join | order by | skip | take)*` -> `select [distinct]`. Members are always alias-qualified (`b.title`); bare names are parameters, `let`, or `with` bindings. Operators: `== != < <= > >=`, `&& || !`, `is null` / `is not null`, `in` / `not in`, `like "literal"`, `+ - * / %`, `??`, `c ? a : b`, `std::now()`, `.Contains()`, `.StartsWith()`, `.EndsWith()`, `.ToLower()`, `.ToUpper()`, `.Trim()`, `.Length`. For value collections: `b.tags.Contains(x)` (or `x in b.tags`), `m.ContainsKey(k)`, `count(b.tags)`. One item of a `Map` is `p.labels[key]`, always optional: `p.titles[locale]?.text` for a map of entities, or `let title = p.titles[locale]` and `title = title { text }`. `list[n]` does not exist (`ORM405`).
 
 - **Shapes & `into`**: `select b` returns full entities; `select { ... }` returns a projection record; `select b { ... }` loads nested references/collections in one query (`editions: language` projects one member per element). Append `into Namespace.Type` after a composition or shape node to construct your own type (constructor parameters matched by PascalCase name).
 - **The key of a reference**: `b.writer.id` (and `writer: { id }` in a shape) reads the column of the row and joins nothing; another member of the target joins it.
 - **Row locks** (PostgreSQL only, inside an explicit transaction, or one given with your own connection): `for update|no key update|share|key share [of a, b] [skip locked|nowait]` after `take`, before `select`. Locks the `from` rows only unless `of` names joined ones. Not with `skip`, `distinct`, aggregates, subqueries or mutations (`ORM490`–`ORM494`). SQLite throws `NotSupportedException`.
 - **Optional filters & paging**: declare `optional Type` parameters after required ones; gate clauses with `when param` (or `when a && b`). `skip` comes before `take`; `order by` uses `ascending` (default) or `descending`.
-- **`let`, `join`, subqueries, aggregates**: `let` names a computed value or subquery; `left join` aliases require `?.` for member access; subqueries in `(...)` can appear in `let`, `where`, or `select`; aggregates are `Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`.
+- **`let`, `join`, subqueries, aggregates**: `let` names a computed value or subquery; `left join` aliases require `?.` for member access; subqueries in `(...)` can appear in `let`, `where`, or `select`; aggregates are functions: `count`, `any`, `all`, `sum`, `average`, `min`, `max` taking a collection, a `let` collection, or a query directly without inner parentheses (`count(c.orders)`, `any(from o in c.orders where o.paid)`, `sum(from o in c.orders select o.total)`, `count(from o in c.orders select distinct o.code)`). `count` and `any` need no `select`; `all` selects `Bool`; the others select one value. Aggregate names stay free as names except schema `function` declarations (`ORM614`); invalid forms are `ORM610`–`ORM613`.
 - **Lists & explicit streams (`stream query`)**: a `query` with `from` returns `ValueTask<IReadOnlyList<T>>` (sent immediately, all rows read without boxing or copying, empty list when none, reader closed before returning so the next command of a transaction can run). Prefix with `stream query` (at module level or in a `group`) to get `IAsyncEnumerable<T>` (deferred until enumerated, sent again on each enumeration, holds the connection while open). `stream` before a query without `from` or before a `mutation` is `ORM584`; `stream` stays free as a name elsewhere. `session.QueryAsync(...)` stays a stream.
 - **Queries without `from`**: omit `from` to return several results or a single aggregate/value in one statement, one round trip, and one snapshot (`ValueTask<{Unit}Result>` or `ValueTask<T>`). Supports `let` before `select`, `into` (root and nested), optional filters (`when` inside its parenthesized queries), `group`, `session::`, and `@postgres::policy`. Queries that select only calls of declared functions are the same; a function that returns several rows (`SETOF`), or none, throws `InvalidOperationException`.
 - **`group`**: wraps units into a `readonly struct` property on `ISession` (`session.Customers.ByEmail(...)`).
@@ -167,14 +167,14 @@ query ordered_books() {
 query author_report(minimum: Decimal) {
   from a in Author
   let published = (from b in a.books where b.status == "published" select b)
-  where published.Any() && a.books.All(x => x.price >= minimum)
+  where any(published) && all(from x in a.books select x.price >= minimum)
   order by a.name
   select {
     name = a.name,
-    books = published.Count(),
-    pages = a.books.Sum(x => x.pages),
-    cheapest = a.books.Min(x => x.price),
-    average = (from b in a.books select b.price).Average(),
+    books = count(published),
+    pages = sum(from x in a.books select x.pages),
+    cheapest = min(from x in a.books select x.price),
+    average = average(from b in a.books select b.price),
     latest = (from b in a.books order by b.created_at descending take 3 select b { id, title })
   }
 }
@@ -188,13 +188,13 @@ query book_page_with_total(offset: Int, status: optional String) {
   let matching = (from b in Book where b.status == status when status select b)
   select {
     items = (from b in Book where b.status == status when status order by b.title skip offset take 20 select b { id, title }),
-    total = matching.Count(),
-    has_draft = matching.Any(b => b.status == "draft")
+    total = count(matching),
+    has_draft = any(from b in matching where b.status == "draft")
   }
 }
 
 query book_count() {
-  select (from b in Book select b).Count()
+  select count(from b in Book)
 }
 
 group customers {
@@ -412,6 +412,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
 | `@primary id: Uuid;` / `@schema("s") module m;` / `@unique(a, b) entity E` | `id: Uuid @primary;` / `module m @schema("s");` / `entity E { ... rules { unique(a, b); } }` | `ORM105` |
 | `rules { unique(code); }` / `code: String @index(where: ...);` | `code: String @unique;` / `rules { index(code, where: ...); }` | `ORM623`, `ORM624` |
+| `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` | `ORM105` |
 | `@check("length(code) = 11")` | `@check("length(code) = 11", language: "sql", name: "code_length")` | `ORM374` |
 | `entity Book @table("books") { ... }` | `@table("books") entity Book { ... }` | `ORM036` |
 | `@length(8)` | `String(8)` for the size, `@max_length(8)` for up to 8, `@length(8, 8)` for exactly 8 | `ORM118` |

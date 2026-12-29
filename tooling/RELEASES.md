@@ -87,6 +87,38 @@
   the extra digits. A refused binding
   forbids the commit of the session's transaction.
 
+### Break — aggregates as functions (087)
+
+- **Break (collection aggregate methods removed):** `.Count(…)`, `.Any(…)`, `.All(…)`, `.Sum(…)`, `.Average(…)`,
+  `.Min(…)`, and `.Max(…)` over collections and queries, along with lambda expressions (`x => …`), are replaced by
+  built-in aggregate functions (`count`, `any`, `all`, `sum`, `average`, `min`, `max`) that take a collection, a `let`
+  collection, or a query directly without inner parentheses. Methods that ask one value (`StartsWith`, `Contains`,
+  `ContainsKey`, `Length`, etc.) stay methods. Result types, empty-collection semantics, null handling, exact
+  `Decimal`, overflow, nesting limits, `List` ordering, and generated SQL are unchanged.
+
+  | Before | After |
+  | --- | --- |
+  | `c.orders.Count()`, `c.orders.Any()` | `count(c.orders)`, `any(c.orders)` |
+  | `c.orders.Count(o => o.paid)`, `c.orders.Any(o => o.paid)` | `count(from o in c.orders where o.paid)`, `any(from o in c.orders where o.paid)` |
+  | `c.orders.All(o => o.total >= minimum)` | `all(from o in c.orders select o.total >= minimum)` |
+  | `c.orders.Sum(o => o.total)` (and `Average`, `Min`, `Max`) | `sum(from o in c.orders select o.total)` (and `average`, `min`, `max`) |
+  | `(from o in Order where … select o).Count()` | `count(from o in Order where …)` |
+  | `p.tags.Count()` | `count(p.tags)` |
+
+- **Names & diagnostics:** the seven aggregate names remain free for members, aliases, parameters, `let` bindings,
+  entities, and units; declaring a schema `function` with one of these names is `ORM614`. Removed PascalCase methods
+  and lambdas report `ORM105` with the equivalent new expression using the query's own names. Invalid arguments
+  (including `count(distinct …)` and redundant inner parentheses) are `ORM610`, incompatible value types `ORM611`,
+  aggregates in disallowed places (`@check`, policies, `@index(where:)`, `@default`, mutations) `ORM612`, and
+  unsupported aggregates over column-stored value collections `ORM613`.
+- **Migration tool:** run
+  `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …` to rewrite removed
+  aggregate method calls across `.goql`, `.goml`, Markdown, and `llms.txt` (renaming lambda parameters that would shadow an
+  in-scope name, leaving unreadable files untouched, idempotent on re-run, and never touching C# files).
+- **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, completion (aggregate names and what
+  goes inside their parentheses), hover, and semantic tokens (`function` + `defaultLibrary`) support the new aggregate
+  functions and drop the removed lambda highlight rules.
+
 ### Language — sizes of types, and `column_type` over every type (079)
 
 - `String(n)` is `varchar(n)` and `Decimal(p, s)` is `numeric(p, s)`, in a member, a `scalar` and an `alias`. New

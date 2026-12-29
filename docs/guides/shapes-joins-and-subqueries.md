@@ -446,7 +446,7 @@ entity Order {
 ```goql
 query spent_within_limit() {
   from c in Customer
-  let spent = c.orders.Sum(o => o.total)
+  let spent = sum(from o in c.orders select o.total)
   where spent <= c.limit
   order by spent descending, c.id
   select { name = c.name, left = c.limit - spent }
@@ -483,20 +483,26 @@ at most 32 times.
 
 ## Aggregates
 
-`Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` take a collection of a row, a query in parentheses or a `let` of one, in
-any clause. A lambda names the row (`c.orders.Sum(o => o.total)`). `Count` and `Any` need none; `All` needs one; the others need one
-unless the query selects a single value. A filter through them never repeats the rows of the outer query.
+`any`, `all`, `count`, `sum`, `average`, `min`, and `max` are built-in functions that take a collection (`count(c.orders)`), a `let`
+of one (`count(matching)`), or a query directly without inner parentheses (`sum(from o in c.orders select o.total)`), in any
+clause. `count` and `any` do not need `select` when counting or testing rows (write `select distinct` to count distinct values:
+`count(from o in c.orders select distinct o.code)`). `all` takes a query that selects a `Bool`; `sum`, `average`, `min`, and
+`max` take a query that selects one value (or a `let` / entity-backed value collection of one). A filter through them never
+repeats the rows of the outer query.
 
-| Method | Type | Of no rows |
+| Function | Type | Of no rows |
 |---|---|---|
-| `Any`, `All` | `Bool` | false, true |
-| `Count` | `Int` | 0 |
-| `Sum` | `Int` for `Byte`, `Short` and `Int`; otherwise the type of the values | 0 |
-| `Average` | `Double` for whole numbers; otherwise the type of the values | null |
-| `Min`, `Max` | the type of the values: numbers, texts, dates and times | null |
+| `any`, `all` | `Bool` | false, true |
+| `count` | `Int` | 0 |
+| `sum` | `Int` for `Byte`, `Short` and `Int`; otherwise the type of the values | 0 |
+| `average` | `Double` for whole numbers; otherwise the type of the values | null |
+| `min`, `max` | the type of the values: numbers, texts, dates and times | null |
 
 A `Decimal` sum, minimum and maximum are exact on both databases, and an average is rounded to 12 places, half away from zero. A sum
-that does not fit its type fails.
+that does not fit its type fails. On a column-stored collection of values, only `count(p.tags)` is supported (`ORM613`).
+The seven aggregate names are not reserved (members, aliases, parameters, and `let` bindings may still use them), but a
+schema `function` cannot have one of these names (`ORM614`). Invalid arguments, incompatible value types, and aggregates in
+disallowed places (`@check`, policies, `@index(where:)`, `@default`, mutations) are `ORM610`–`ORM612`.
 
 ## Several Results Without `from`
 
@@ -529,20 +535,20 @@ query orders_page(customer: Uuid, offset: Int, status: optional String) {
       take 20
       select o { id, total }
     ),
-    total = matching.Count(),
-    has_open = matching.Any(o => o.open)
+    total = count(matching),
+    has_open = any(from o in matching where o.open)
   }
 }
 
 query order_count(customer: Uuid) {
-  select (from o in Order where o.customer.id == customer select o).Count()
+  select count(from o in Order where o.customer.id == customer)
 }
 ```
 
 - Each selected value may be a query in parentheses (a collection or an aggregate), a call of a declared function, a parameter,
   a `let` defined before `select`, `session::name`, `std::now()`, or an expression over them.
-- Aggregates over no rows follow the rules above: `Count` is `0`, `Any` is `false`, `All` is `true`, `Sum` is `0`, and
-  `Average`, `Min`, and `Max` are `null`.
+- Aggregates over no rows follow the rules above: `count` is `0`, `any` is `false`, `all` is `true`, `sum` is `0`, and
+  `average`, `min`, and `max` are `null`.
 - `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
   `select` is `ORM059`.
 - Optional filters (`where … when`, `skip … when`, `take … when`) work inside the parenthesized queries of a query without
@@ -669,6 +675,6 @@ await transaction.CommitAsync();
 not the PostgreSQL one does not build (`ORM494`). The build reads only the references, so a project with both providers, or
 with neither, builds.
 
-**Not with** `select distinct`, an aggregate (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`), `skip` (PostgreSQL would
+**Not with** `select distinct`, an aggregate (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (PostgreSQL would
 also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
-(`ORM492`). How many values a [column holds](references-and-collections.md#collections-of-values) (`j.tags.Count()`) is no aggregate, and may be asked.
+(`ORM492`). How many values a [column holds](references-and-collections.md#collections-of-values) (`count(j.tags)`) is no aggregate, and may be asked.

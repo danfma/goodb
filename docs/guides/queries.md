@@ -477,7 +477,7 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
       take size
       select o { id, total }
     ),
-    total = (from o in Order where o.customer.id == customer select o).Count()
+    total = count(from o in Order where o.customer.id == customer)
   }
 }
 ```
@@ -527,12 +527,12 @@ var count = await session.OrderCount(customerId);
 
 ### Is there one?
 
-To ask only whether a matching row exists without reading any row back, write a query without `from` using `.Any()`:
+To ask only whether a matching row exists without reading any row back, write a query without `from` using `any(…)`:
 
 <!-- example:uses order -->
 ```goql
 query has_open_order(customer: Uuid) {
-  select (from o in Order where o.customer.id == customer && o.open select o).Any()
+  select any(from o in Order where o.customer.id == customer && o.open)
 }
 ```
 

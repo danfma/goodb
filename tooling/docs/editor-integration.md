@@ -34,9 +34,9 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | Field: declared member, member after a dot, field of a shape, target of an assignment, name of an option or of an annotation's argument, name in a `@check` | `variable.other.property` |
 | Parameter: its declaration, and a name alone in an expression, or one that a method or `Length` is read of (a parameter, or a `let` or `with` used there) | `variable.parameter` |
 | Local variable of `let` and `with`, where declared | `variable.other.constant` |
-| Alias of a row, the name before `=>`, module name | `variable.other` |
-| Unit (`query`, `mutation`) and method (`.Contains(…)`, `.Sum(…)`) | `entity.name.function` |
-| `std::now` | `support.function.builtin` |
+| Alias of a row, module name | `variable.other` |
+| Unit (`query`, `mutation`) and method (`.Contains(…)`) | `entity.name.function` |
+| `std::now` and aggregate functions (`count(…)`, `any(…)`, `all(…)`, `sum(…)`, `average(…)`, `min(…)`, `max(…)`) | `support.function.builtin` |
 | Group | `entity.name.namespace` |
 | Annotation: `@` and its name | `punctuation.definition.annotation`, `entity.name.function.decorator` |
 | `true`, `false` | `constant.language.boolean` |

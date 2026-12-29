@@ -45,6 +45,10 @@ front end reaches the generator, the tool and the language server is in [the arc
   in Markdown.
 - `a.x ??= v` is read as `a.x = a.x ?? v`. Only `Assignment.IsCoalescing` still knows, for the messages
   ([078](../specs/078-coalesce-assignment/spec.md)).
+- `count`, `any`, `all`, `sum`, `average`, `min` and `max` are functions only where `(` follows, and free names elsewhere;
+  a `function` of a schema may not take one (`ORM614`). `AggregateFunctions` is the one table of what each takes and
+  gives, for the parser, the planner (`AggregatePlanner`), completion and hover. A query is their argument without
+  parentheses of its own ([087](../specs/087-aggregates/spec.md)).
 - `null` is a value only where one is assigned (`PredicateTranslator.Assigned`, `NullExpression`). `Type?` on a
   parameter is a value that may be missing, and `optional` is a filter that is left out: they are not the same thing
   ([052](../specs/052-missing-values/spec.md)).

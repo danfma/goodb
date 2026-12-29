@@ -110,7 +110,7 @@ mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title
 query tagged(tag: String) {
   from p in Product
   where p.tags.Contains(tag) && p.titles.ContainsKey("en")
-  select p { id, tags, images = p.images.Count() }
+  select p { id, tags, images = count(p.images) }
 }
 ```
 
@@ -127,7 +127,7 @@ query tagged(tag: String) {
 An `insert` that leaves the member out writes an empty collection. One statement assigns a member once.
 
 **Searching.** `p.tags.Contains(x)` and `x in p.tags` are the same, on a `Set`, a `List` and a `Bag`; `p.titles.ContainsKey(k)`
-asks a `Map`; `Count()` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
+asks a `Map`; `count(p.tags)` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
 
 On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes](types-and-constraints.md#indexes)):
 
@@ -188,7 +188,7 @@ mutation move_in(id: Long, address: Address) {
 
 query living_at(zip: String) {
   from c in Customer
-  where c.addresses.Any(a => a.zip == zip)
+  where any(from a in c.addresses where a.zip == zip)
   select c { id, addresses: { street, zip } }
 }
 ```
@@ -207,7 +207,7 @@ query living_at(zip: String) {
 - The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
 - An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `else update`
   with such an assignment fail the build.
-- `Any`, `All`, `Count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. In the lambda, `a` is the value, or the
+- `any`, `all`, `count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. Inside `from a in c.addresses`, `a` is the value, or the
   item of a `record` with its members.
 
 ## Functions Of The Database
@@ -375,6 +375,7 @@ stays as it is ([migrations](migrations.md#the-files)).
 | `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
 | `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
 | `on conflict (…) update \| ignore \| keep` | `matched by … { … } else update \| discard \| keep` |
+| `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` |
 
 Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
 (`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `matchedby` (`matched by`), `notin` (`not in`), `isnull`,

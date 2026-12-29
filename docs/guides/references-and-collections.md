@@ -680,7 +680,7 @@ never compared, so an item that has one is not removed with `-=` nor sought with
 [Writing and searching](advanced-units.md#collections-with-a-table-of-their-own) are as for a column.
 
 **The columns that the table has for itself.** An item of a `record` is read with its members and with two or three names
-that the table adds, which a query uses wherever it can name a member of the item (`Any`, `All`, and a shape of the items):
+that the table adds, which a query uses wherever it can name a member of the item (`any`, `all`, `count`, and a shape of the items):
 
 | Name | What it is | In |
 | --- | --- | --- |
@@ -692,7 +692,7 @@ that the table adds, which a query uses wherever it can name a member of the ite
 ```goql
 query customers_first_street(street: String) {
   from c in Customer
-  where c.addresses.Any(x => x.position == 0 && x.street == street)
+  where any(from x in c.addresses where x.position == 0 && x.street == street)
   select c { id, addresses: { street, position, customer: { id } } }
 }
 ```
