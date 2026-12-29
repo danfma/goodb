@@ -1425,7 +1425,13 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightBracket)
         {
-            if (Current.Kind == TokenKind.Cursor)
+            if (
+                Current.Kind is TokenKind.Cursor or TokenKind.LeftParen
+                || (
+                    Current.Kind == TokenKind.Identifier
+                    && Next.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+                )
+            )
             {
                 cursor?.Takes(new ExpectedWords([]));
 

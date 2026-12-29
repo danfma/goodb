@@ -49,6 +49,12 @@ internal static class AnnotationArgumentExpectations
         if (
             !allowsArguments
             || (
+                target is null
+                && definition is { HasCondition: false }
+                && asked.Cursor == AnnotationCursor.Condition
+                && asked.Arguments.All(x => x.Name is not null)
+            )
+            || (
                 target is not null
                 && definition is not null
                 && !AcceptsArgumentsOn(definition, asked, target)

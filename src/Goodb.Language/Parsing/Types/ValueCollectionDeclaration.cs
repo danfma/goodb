@@ -279,10 +279,12 @@ internal sealed class ValueCollectionDeclaration(
     /// <param name="member">The member, whose type is the last that was read.</param>
     /// <param name="inFront">The annotations in front of its name, where they stood before (038).</param>
     /// <param name="entity">The entity that declares it.</param>
+    /// <param name="isRecord">Whether the enclosing declaration is a <c>record</c>.</param>
     public ValueMember? Declare(
         CollectionMember member,
         IReadOnlyList<Annotation> inFront,
-        string entity
+        string entity,
+        bool isRecord = false
     )
     {
         var collection = member.Reference;
@@ -303,6 +305,9 @@ internal sealed class ValueCollectionDeclaration(
             tokens,
             annotations.All,
             new AnnotationTarget(DeclarationKind.ValueCollection, name, entity)
+            {
+                IsRecordMember = isRecord,
+            }
         );
 
         var isMap = collection.Kind == ReferenceKind.Map;

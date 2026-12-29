@@ -46,7 +46,10 @@ internal static class DefaultCallReader
 
         if (module is null && AggregateFunctions.IsName(called.Text))
         {
-            SkipCallArguments(tokens);
+            if (SkipCallArguments(tokens))
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
 
             tokens.Report(
                 DiagnosticDescriptors.AggregateNotAllowedHere,
@@ -82,15 +85,20 @@ internal static class DefaultCallReader
         return new AnnotationArgument(name, text, TokenKind.DoubleColon) { Call = call };
     }
 
-    private static void SkipCallArguments(TokenStream tokens)
+    private static bool SkipCallArguments(TokenStream tokens)
     {
         var depth = 1;
+        var sawCursor = false;
 
         while (depth > 0 && tokens.Current.Kind != TokenKind.EndOfFile)
         {
             var token = tokens.Advance();
 
-            if (token.Kind == TokenKind.LeftParen)
+            if (token.Kind == TokenKind.Cursor)
+            {
+                sawCursor = true;
+            }
+            else if (token.Kind == TokenKind.LeftParen)
             {
                 depth++;
             }
@@ -99,6 +107,8 @@ internal static class DefaultCallReader
                 depth--;
             }
         }
+
+        return sawCursor;
     }
 
     // The word of 'module.' or 'module::', if one is written.

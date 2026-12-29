@@ -1491,7 +1491,7 @@ internal sealed class SchemaParser
         EntityMembers members
     )
     {
-        var declared = _values.Declare(member, annotations, entity);
+        var declared = _values.Declare(member, annotations, entity, members.IsRecord);
         EndEntityMember();
 
         if (declared is null)

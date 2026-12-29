@@ -129,6 +129,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("tenant: Uuid @default(session::tenant_id, session::|);", "")]
     [Arguments("tenant: Uuid @default(session::tenant_id, shop.|);", "")]
     [Arguments("tenant: Uuid @default(next_id(1 |));", "")]
+    [Arguments("tenant: Uuid @default(count(|));", "")]
     [Arguments("created: DateTime @default(std::now(|));", "")]
     [Arguments("created: DateTime @default(std::now |);", "")]
     [Arguments("created: DateTime @default(std.|);", "")]
@@ -319,6 +320,9 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@primary(|)", "")]
     [Arguments("code: String; rules { unique(|); }", "")]
     [Arguments("code: String; rules { postgres::policy(true, force: |); }", "")]
+    [Arguments("tags: Set<String> @index(|);", "")]
+    [Arguments("tags: Set<String> @postgres::index(|);", "")]
+    [Arguments("tags: Set<String> @postgres::index(using: |);", "")]
     public async Task Record_members_and_body_offer_only_valid_record_arguments(
         string body,
         string expected
@@ -335,6 +339,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@range(1, |)", "")]
     [Arguments("@csharp(|)", "")]
     [Arguments("@check(|)", "")]
+    [Arguments("@index(where: amount is |)", "")]
+    [Arguments("@unique(where: amount is |)", "")]
     [Arguments("@policy(|)", "session::tenant_id")]
     public async Task Dangling_annotations_without_a_declaration_respect_positional_and_condition_expectations(
         string annotation,
@@ -439,6 +445,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@check(shop.|)", "")]
     [Arguments("@check(amount in |)", "")]
     [Arguments("@check(amount in [|])", "")]
+    [Arguments("@check(amount in [(|)])", "")]
     [Arguments("@check(amount in [1 |])", "")]
     [Arguments("@check(amount > 0, language: (|))", "")]
     [Arguments("@check(|, language: \"sql\")", "")]
@@ -448,6 +455,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@policy(shop.|)", "")]
     [Arguments("@policy(amount in |)", "")]
     [Arguments("@policy(amount in [|])", "")]
+    [Arguments("@policy(amount in [(|)])", "")]
+    [Arguments("@policy(amount in [session::|])", "")]
     [Arguments("@table(schema: |)", "")]
     [Arguments("@table(schema: (|))", "")]
     [Arguments("@table(shop.|)", "")]
