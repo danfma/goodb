@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Updates one product's quantity by primary key.</summary>
-public class UpdateByKey : OperationBenchmark
+public class UpdateByKey : WriteOperation
 {
     private const string Sql = "UPDATE bench.product SET quantity = @quantity WHERE id = @id";
 
@@ -14,7 +14,7 @@ public class UpdateByKey : OperationBenchmark
 
     private int _quantity = 100;
 
-    public override string Written => "SELECT * FROM bench.product";
+    protected override string Written => "SELECT * FROM bench.product";
 
     public override async Task RewindAsync()
     {

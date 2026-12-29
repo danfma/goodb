@@ -13,8 +13,8 @@
 
   <ItemGroup>
     <Compile
-      Include="$(MSBuildThisFileDirectory)../Goodb.Benchmarks.Shared/FirstCallContract.cs"
-      Link="FirstCallContract.cs"
+      Include="$(MSBuildThisFileDirectory)../Goodb.Benchmarks.Shared/FirstCall/*.cs"
+      LinkBase="FirstCall"
     />
     <Compile Include="$(MSBuildThisFileDirectory)FirstRow.cs" Link="FirstRow.cs" />
   </ItemGroup>

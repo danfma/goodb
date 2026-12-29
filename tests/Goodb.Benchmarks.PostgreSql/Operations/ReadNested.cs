@@ -9,7 +9,7 @@ using NHibernate.Transform;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Reads posts and their ten comments each, at 1, 20 and 200 parents.</summary>
-public class ReadNested : OperationBenchmark
+public class ReadNested : ReadOperation
 {
     private const string JoinSql = """
         SELECT p.id AS PostId, p.title AS Title, c.body AS Body, c.score AS Score

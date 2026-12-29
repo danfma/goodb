@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>Update one row's quantity by key, for each library (Goodb = baseline).</summary>
-public class UpdateBenchmarks : BenchmarkBase
+public class UpdateBenchmarks : WriteBenchmarkBase
 {
     private const string Sql = "UPDATE \"bench.product\" SET quantity = @quantity WHERE id = @id";
     private const string Hql = "update Product set Quantity = :quantity where Id = :id";
     private const int NewQuantity = 42;
 
-    public override string Written => "SELECT * FROM \"bench.product\"";
+    protected override string Written => "SELECT * FROM \"bench.product\"";
 
     public override async Task RewindAsync()
     {

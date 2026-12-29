@@ -1,17 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { listVersions, readRawVersion, selectLatestVersion } from './reader.mjs';
+import { discoverVersions, readRawVersion } from './reader.mjs';
 import { renderVersionMarkdown } from './render.mjs';
 import { summarizeVersion } from './summary.mjs';
 
 export default {
   paths() {
     const docsDir = fileURLToPath(new URL('..', import.meta.url));
-    const versions = listVersions(docsDir);
-    const rawByVersion = new Map(versions.map((version) => [version, readRawVersion(docsDir, version)]));
-    const latestVersion = selectLatestVersion(versions, (version) => rawByVersion.get(version).isTrial);
+    const { versions, latestVersion } = discoverVersions(docsDir);
 
     return versions.map((version) => {
-      const raw = rawByVersion.get(version);
+      const raw = readRawVersion(docsDir, version);
 
       if (raw.errors.length > 0) {
         throw new Error(raw.errors.map((e) => e.message).join('\n'));

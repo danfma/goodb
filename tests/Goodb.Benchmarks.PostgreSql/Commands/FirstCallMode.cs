@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using Goodb.Benchmarks.Contracts;
+using Goodb.Benchmarks.FirstCall;
 
 namespace Goodb.Benchmarks.PostgreSql.Commands;
 
@@ -15,16 +15,7 @@ public static class FirstCallMode
     {
         var file = arguments[0];
         var rounds = int.Parse(arguments[1], CultureInfo.InvariantCulture);
-
-        var binaries = arguments
-            .Skip(2)
-            .Select(x =>
-            {
-                var at = x.IndexOf('=', StringComparison.Ordinal);
-
-                return (Name: x[..at], Path: x[(at + 1)..]);
-            })
-            .ToList();
+        var binaries = ParseBinaries(arguments.Skip(2));
 
         await using var database = await BenchDatabase.CreateAsync();
 
@@ -39,9 +30,32 @@ public static class FirstCallMode
             }
         }
 
-        if (results.Count == 0)
+        if (FormatCsv(results) is not { } csv)
         {
             return 1;
+        }
+
+        await File.WriteAllTextAsync(file, csv);
+        Console.Write(csv);
+
+        return 0;
+    }
+
+    private static List<(string Name, string Path)> ParseBinaries(IEnumerable<string> specs) =>
+        specs
+            .Select(x =>
+            {
+                var at = x.IndexOf('=', StringComparison.Ordinal);
+
+                return (Name: x[..at], Path: x[(at + 1)..]);
+            })
+            .ToList();
+
+    private static string? FormatCsv(List<(string Name, int Round, FirstCall Run)> results)
+    {
+        if (results.Count == 0)
+        {
+            return null;
         }
 
         var expectedRow = results[0].Run.Row;
@@ -55,7 +69,7 @@ public static class FirstCallMode
                     $"First-call check failed: {name} returned '{run.Row}', expected '{expectedRow}'."
                 );
 
-                return 1;
+                return null;
             }
 
             csv.AppendLine(
@@ -66,10 +80,7 @@ public static class FirstCallMode
             );
         }
 
-        await File.WriteAllTextAsync(file, csv.ToString());
-        Console.Write(csv);
-
-        return 0;
+        return csv.ToString();
     }
 
     private static async Task<FirstCall> StartAsync(string program)

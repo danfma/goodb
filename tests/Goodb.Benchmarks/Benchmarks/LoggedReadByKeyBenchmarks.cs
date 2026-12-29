@@ -8,7 +8,7 @@ using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>What a read by key pays for SQL logging, against the same read without it.</summary>
-public class LoggedReadByKeyBenchmarks : BenchmarkBase
+public class LoggedReadByKeyBenchmarks : ReadBenchmarkBase
 {
     private ISessionFactory _withoutDebug = null!;
     private ISessionFactory _off = null!;

@@ -12,26 +12,89 @@ export const SUITE_DEFINITIONS = [
   { key: 'sqlite', title: 'SQLite, in memory' },
 ];
 
+// All built-in target, job-characteristic, statistics, and diagnoser columns that BenchmarkDotNet
+// CsvExporter can emit without unit suffixes. Any remaining column without a ` [unit]` suffix is
+// treated as a `[Params]` parameter column.
 const STANDARD_BDN_COLUMNS = new Set([
+  // Target & grouping
   'Method',
+  'Type',
+  'Namespace',
+  'MethodTitle',
+  'Target',
+  'Categories',
+  'Parameters',
   'Job',
+  'Baseline',
+  'Rank',
+  // Environment & runtime
   'Runtime',
   'Toolchain',
+  'Platform',
+  'Jit',
+  'Affinity',
+  'EnvironmentVariables',
+  'LargeAddressAware',
+  'PowerPlanMode',
+  // GC
+  'AllowVeryLargeObjects',
+  'Concurrent',
+  'CpuGroups',
+  'Force',
+  'HeapAffinitizeMask',
+  'HeapCount',
+  'NoAffinitize',
+  'RetainVm',
+  'Server',
+  // Run & accuracy characteristics
+  'AnalyzeLaunchVariance',
+  'EvaluateOverhead',
+  'MaxAbsoluteError',
+  'MaxRelativeError',
+  'MinInvokeCount',
+  'MinIterationTime',
+  'OutlierMode',
+  'InvocationCount',
   'IterationCount',
   'IterationTime',
   'LaunchCount',
+  'MaxIterationCount',
+  'MaxWarmupIterationCount',
+  'MemoryRandomization',
+  'MinIterationCount',
+  'MinWarmupIterationCount',
   'RunStrategy',
   'UnrollFactor',
   'WarmupCount',
-  'InvocationCount',
+  // Infrastructure
+  'Arguments',
+  'BuildConfiguration',
+  'Clock',
+  'EngineFactory',
+  'NuGetReferences',
+  'IsMutator',
+  // Statistics & diagnosers
   'Mean',
   'Error',
   'StdDev',
+  'StdErr',
   'Median',
   'Min',
   'Max',
   'Q1',
   'Q3',
+  'IQR',
+  'P0',
+  'P25',
+  'P50',
+  'P67',
+  'P80',
+  'P85',
+  'P90',
+  'P95',
+  'P100',
+  'Skewness',
+  'Kurtosis',
   'Ratio',
   'RatioSD',
   'Gen0',
@@ -39,6 +102,13 @@ const STANDARD_BDN_COLUMNS = new Set([
   'Gen2',
   'Allocated',
   'Alloc Ratio',
+  'AllocatedNativeMemory',
+  'NativeMemoryLeak',
+  'CodeSize',
+  'TotalOperations',
+  'Exceptions',
+  'CompletedWorkItems',
+  'LockContentions',
 ]);
 
 /** Lists version directory names under `docs/benchmarks/results/`, sorted newest-first. */
@@ -107,6 +177,29 @@ export function selectLatestVersion(versions, isTrialLookup) {
   const official = versions.find((version) => !isTrialLookup(version));
 
   return official ?? versions[0];
+}
+
+/** Checks whether a version folder is a trial run without parsing its BenchmarkDotNet CSVs. */
+export function isTrialVersion(docsDir, version) {
+  if (/-trial$/i.test(version)) {
+    return true;
+  }
+
+  const envFile = join(docsDir, RESULTS_DIR, version, 'environment.txt');
+
+  if (!existsSync(envFile)) {
+    return false;
+  }
+
+  return parseEnvironment(envFile).fields.trial === 'true';
+}
+
+/** Discovers all stored versions and picks the latest official version without parsing CSVs. */
+export function discoverVersions(docsDir) {
+  const versions = listVersions(docsDir);
+  const latestVersion = selectLatestVersion(versions, (version) => isTrialVersion(docsDir, version));
+
+  return { versions, latestVersion };
 }
 
 function parseVersion(text) {
@@ -219,22 +312,14 @@ function parameterColumnsOf(headers) {
   );
 }
 
-function formatParameterKey(line, parameterColumns) {
-  if (parameterColumns.length === 0) {
-    return { name: '', value: '' };
-  }
+function extractParameters(line, parameterColumns) {
+  return parameterColumns
+    .map((name) => ({ name, value: line[name] ?? '' }))
+    .filter((entry) => entry.value !== '');
+}
 
-  if (parameterColumns.length === 1) {
-    const name = parameterColumns[0];
-
-    return { name, value: line[name] ?? '' };
-  }
-
-  const parts = parameterColumns
-    .map((name) => `${name}=${line[name] ?? ''}`)
-    .filter((entry) => !entry.endsWith('='));
-
-  return { name: '', value: parts.join(', ') };
+function parametersKey(parameters) {
+  return parameters.map((entry) => `${entry.name}=${entry.value}`).join('\0');
 }
 
 function parseEnvironment(filePath) {
@@ -295,13 +380,12 @@ function readSuiteRun(folder, errors) {
 
       const error = parseNumber(line['Error [ns]']) ?? 0;
       const allocated = parseNumber(line['Allocated [B]']) ?? 0;
-      const param = formatParameterKey(line, parameterColumns);
-      const key = `${operation}\0${param.name}\0${param.value}\0${method}`;
+      const parameters = extractParameters(line, parameterColumns);
+      const key = `${operation}\0${parametersKey(parameters)}\0${method}`;
 
       rows.set(key, {
         operation,
-        parameterName: param.name,
-        parameterValue: param.value,
+        parameters,
         method,
         mean,
         error,
@@ -418,11 +502,13 @@ export function readRawVersion(docsDir, version) {
     runs: runDirs
       .map((dir) => join(versionDir, dir, meta.key))
       .filter((dir) => existsSync(dir))
-      .map((dir) => readSuiteRun(dir, errors)),
+      .map((dir) => readSuiteRun(dir, errors))
+      .filter((rows) => rows.size > 0),
     repeated: runDirs
       .map((dir) => join(versionDir, dir, `${meta.key}-again`))
       .filter((dir) => existsSync(dir))
-      .map((dir) => readSuiteRun(dir, errors)),
+      .map((dir) => readSuiteRun(dir, errors))
+      .filter((rows) => rows.size > 0),
   }));
 
   if (!suites.some((suite) => suite.runs.length > 0)) {
@@ -437,6 +523,7 @@ export function readRawVersion(docsDir, version) {
 
   return {
     version,
+    relativeDir,
     environment,
     postgresqlVersion,
     uptime,

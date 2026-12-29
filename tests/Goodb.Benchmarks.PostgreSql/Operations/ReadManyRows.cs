@@ -9,7 +9,7 @@ using NHibernateQuery = NHibernate.Linq.LinqExtensionMethods;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Reads the one hundred products of a category.</summary>
-public class ReadManyRows : OperationBenchmark
+public class ReadManyRows : ReadOperation
 {
     private const string Sql =
         "SELECT id, name, category, price, quantity FROM bench.product WHERE category = @category";

@@ -6,7 +6,7 @@ namespace Goodb.Benchmarks.PostgreSql.Wire;
 internal sealed record StatementLine(
     string Operation,
     string Method,
-    object? Parameter,
+    string Parameter,
     int Statements,
     int RoundTrips,
     int Resets,

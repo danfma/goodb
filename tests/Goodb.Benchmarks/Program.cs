@@ -8,7 +8,7 @@ using BenchmarkDotNet.Running;
 using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Verification;
 
-var isListing = args.Contains("--list") || args.Contains("--help") || args.Contains("-h");
+var isListing = BenchmarkArguments.IsListing(args);
 
 if (!isListing && !await EqualityCheck.PassesAsync(typeof(Program).Assembly))
 {
@@ -19,6 +19,8 @@ if (args is ["check"])
 {
     return 0;
 }
+
+BenchmarkPool.ApplyDryLimitIfUnset(args);
 
 var summaries = BenchmarkSwitcher
     .FromAssembly(typeof(Program).Assembly)

@@ -1,4 +1,6 @@
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Jobs;
 using Dapper;
 using Goodb.Benchmarks.Schema.Bench;
 using Goodb.Benchmarks.Verification;
@@ -8,22 +10,24 @@ namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>
 /// Delete one row by key, for each library (Goodb = baseline). Each call takes the next row of a pool seeded before
-/// the measurement, and a call that deletes nothing fails the benchmark. The count of calls per iteration is fixed,
-/// so that the pool is large enough.
+/// the measurement, and a call that deletes nothing fails the benchmark. For full runs the count of calls per
+/// iteration is fixed so that the pool is large enough; dry runs keep a small pool and single invocation.
 /// </summary>
-[InvocationCount(2048)]
-public class DeleteBenchmarks : BenchmarkBase, IBoundedPoolOperation
+[Config(typeof(DeleteInvocationConfig))]
+public class DeleteBenchmarks : WriteBenchmarkBase, IBoundedPoolOperation
 {
     private const string DeleteSql = "DELETE FROM \"bench.product\" WHERE id = @id";
     private const string Hql = "delete from Product where Id = :id";
-    private const int PoolSize = 2048 * 80;
+    private const int InvocationCount = 2048;
+    private const int PoolSize = InvocationCount * 80;
 
     private int _next;
     private int? _poolOverride;
 
-    public override string Written => "SELECT * FROM \"bench.product\"";
+    protected override string Written => "SELECT * FROM \"bench.product\"";
 
-    private int Pool => _poolOverride ?? (IsVerifying ? 3 : PoolSize);
+    private int Pool =>
+        _poolOverride ?? BenchmarkPool.ConfiguredSize() ?? (IsVerifying ? 3 : PoolSize);
 
     public void LimitPool(int count) => _poolOverride = count;
 
@@ -77,13 +81,32 @@ public class DeleteBenchmarks : BenchmarkBase, IBoundedPoolOperation
         Deleted(await session.CreateQuery(Hql).SetGuid("id", NextKey()).ExecuteUpdateAsync());
     }
 
-    private Guid NextKey() => SqliteBenchHarness.PoolKey(_next++);
+    private Guid NextKey()
+    {
+        if (_next >= Pool)
+        {
+            throw new InvalidOperationException("The pool of rows to delete ran out.");
+        }
+
+        return SqliteBenchHarness.PoolKey(_next++);
+    }
 
     private static void Deleted(int rows)
     {
         if (rows != 1)
         {
             throw new InvalidOperationException("The pool of rows to delete ran out.");
+        }
+    }
+
+    private sealed class DeleteInvocationConfig : ManualConfig
+    {
+        public DeleteInvocationConfig()
+        {
+            if (BenchmarkPool.ConfiguredSize() is null)
+            {
+                AddJob(Job.Default.WithInvocationCount(InvocationCount).AsMutator());
+            }
         }
     }
 }

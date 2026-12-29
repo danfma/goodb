@@ -3,10 +3,7 @@ using Goodb.Benchmarks.Verification;
 
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
-/// <summary>
-/// Gives each operation a freshly seeded <see cref="BenchDatabase"/>, and says what the equality check compares: the
-/// members of what a read returns (<see cref="Shape"/>), or the rows a write leaves (<see cref="Written"/>).
-/// </summary>
+/// <summary>Gives each PostgreSQL operation a freshly seeded <see cref="BenchDatabase"/>.</summary>
 public abstract class OperationBenchmark : IVerifiedOperation
 {
     private int _sequence;
@@ -15,10 +12,6 @@ public abstract class OperationBenchmark : IVerifiedOperation
 
     /// <summary>Whether the keys a write makes follow a sequence, so that two libraries can be compared.</summary>
     public bool IsVerifying { get; set; }
-
-    public virtual string? Shape => null;
-
-    public virtual string? Written => null;
 
     public virtual int Variants => 1;
 
@@ -37,8 +30,6 @@ public abstract class OperationBenchmark : IVerifiedOperation
 
         return Task.CompletedTask;
     }
-
-    public Task<string> DumpWrittenAsync() => Database.DumpAsync(Written!);
 
     /// <summary>The key of a row that a benchmark writes.</summary>
     protected Guid NewId() =>

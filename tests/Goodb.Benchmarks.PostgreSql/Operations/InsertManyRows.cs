@@ -6,7 +6,7 @@ using Goodb.Benchmarks.PostgreSql.Schema.Bench;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Inserts one hundred products, all or none.</summary>
-public class InsertManyRows : OperationBenchmark
+public class InsertManyRows : WriteOperation
 {
     private const int Count = 100;
 
@@ -16,7 +16,7 @@ public class InsertManyRows : OperationBenchmark
         SELECT * FROM unnest(@ids, @names, @categories, @prices, @quantities)
         """;
 
-    public override string Written => "SELECT * FROM bench.product";
+    protected override string Written => "SELECT * FROM bench.product";
 
     public override async Task RewindAsync()
     {

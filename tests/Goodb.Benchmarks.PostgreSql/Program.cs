@@ -10,7 +10,6 @@
 using BenchmarkDotNet.Running;
 using Goodb.Benchmarks.PostgreSql;
 using Goodb.Benchmarks.PostgreSql.Commands;
-using Goodb.Benchmarks.PostgreSql.Operations;
 using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Verification;
 using Testcontainers.PostgreSql;
@@ -22,7 +21,7 @@ if (args is ["relay", .. var relayArguments])
     return 0;
 }
 
-var isListing = args.Contains("--list") || args.Contains("--help") || args.Contains("-h");
+var isListing = BenchmarkArguments.IsListing(args);
 var hasServer = Environment.GetEnvironmentVariable(BenchDatabase.ConnectionVariable) is not null;
 await using var container = isListing || hasServer ? null : await StartServerAsync();
 
@@ -55,10 +54,7 @@ if (args is ["check"])
     return 0;
 }
 
-if (IsDryJob(args) && Environment.GetEnvironmentVariable(DeleteByKey.PoolVariable) is null)
-{
-    Environment.SetEnvironmentVariable(DeleteByKey.PoolVariable, "64");
-}
+BenchmarkPool.ApplyDryLimitIfUnset(args);
 
 var config = ReportConfig.For(args);
 
@@ -70,22 +66,6 @@ var summaries = BenchmarkSwitcher
 var reports = summaries.SelectMany(x => x.Reports).ToList();
 
 return isListing || (reports.Count > 0 && reports.All(x => x.Success)) ? 0 : 1;
-
-static bool IsDryJob(string[] arguments)
-{
-    for (var i = 0; i < arguments.Length - 1; i++)
-    {
-        if (
-            arguments[i] is "--job" or "-j"
-            && string.Equals(arguments[i + 1], "dry", StringComparison.OrdinalIgnoreCase)
-        )
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
 
 static async Task<PostgreSqlContainer> StartServerAsync()
 {

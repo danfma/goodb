@@ -1,7 +1,7 @@
 // Single Markdown + HTML renderer shared by `docs/benchmarks/index.md` and `docs/benchmarks/[version].md`
 // so both pages stay structurally identical without duplicating layout or formatting logic.
 import MarkdownIt from 'markdown-it';
-import { githubAnchor } from '../.vitepress/markdown-links.mjs';
+import { githubAnchor } from '../markdown/pages.mjs';
 import { PEERS } from './summary.mjs';
 
 const markdown = createMarkdownRenderer();
@@ -27,6 +27,27 @@ function createMarkdownRenderer() {
   };
 
   return md;
+}
+
+function formatComparison(comparison) {
+  switch (comparison.verdict) {
+    case 'none':
+      return '—';
+    case 'self':
+      return '';
+    case 'level':
+      return '*level*';
+    case 'baseline':
+      return `**${comparison.winner} ${comparison.ratio.toFixed(2)}× faster**`;
+    case 'peer':
+      return `${comparison.winner} ${comparison.ratio.toFixed(2)}× faster`;
+    default:
+      return '';
+  }
+}
+
+function markReMeasured(text, reMeasured) {
+  return reMeasured ? `${text} †` : text;
 }
 
 /** Renders Markdown to HTML with GitHub-compatible heading anchors matching VitePress. */
@@ -135,9 +156,9 @@ export function renderVersionMarkdown(
     lines.push(`| --- | ---: | ${PEERS.map(() => '---').join(' | ')} |`);
 
     for (const row of suite.summaryRows) {
-      lines.push(
-        `| ${row.label} | ${row.goodbTime} | ${PEERS.map((p) => row.peers[p].text).join(' | ')} |`,
-      );
+      const label = markReMeasured(row.label, row.reMeasured);
+      const cells = PEERS.map((p) => formatComparison(row.peers[p])).join(' | ');
+      lines.push(`| ${label} | ${row.goodbTime} | ${cells} |`);
     }
 
     lines.push('');
@@ -153,7 +174,7 @@ export function renderVersionMarkdown(
 
     for (const row of report.firstCall) {
       lines.push(
-        `| ${row.library} | ${row.medianMs} ms | ${row.workingSet} | ${row.peakWorkingSet} | ${row.vsGoodb} |`,
+        `| ${row.library} | ${row.medianMs} ms | ${row.workingSet} | ${row.peakWorkingSet} | ${formatComparison(row.comparison)} |`,
       );
     }
 
@@ -176,8 +197,9 @@ export function renderVersionMarkdown(
       lines.push('| --- | ---: | ---: | ---: | ---: | ---: | --- |');
 
       for (const row of group.rows) {
+        const method = markReMeasured(row.method, row.reMeasured);
         lines.push(
-          `| ${row.method} | ${row.time} | ${row.spread} | ${row.ratioTime} | ${row.allocated} | ${row.ratioAllocated} | ${row.comparison.text} |`,
+          `| ${method} | ${row.time} | ${row.spread} | ${row.ratioTime} | ${row.allocated} | ${row.ratioAllocated} | ${formatComparison(row.comparison)} |`,
         );
       }
 

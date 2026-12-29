@@ -60,10 +60,4 @@ export function linksOutsideDocs(markdown, repository) {
   });
 }
 
-/** The anchor that GitHub gives a heading, so `#fragment` links mean the same in both places. */
-export function githubAnchor(heading) {
-  return heading
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
-    .replaceAll(' ', '-');
-}
+export { githubAnchor } from '../markdown/pages.mjs';

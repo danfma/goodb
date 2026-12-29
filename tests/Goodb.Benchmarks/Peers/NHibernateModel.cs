@@ -1,7 +1,6 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using Goodb.Benchmarks.Peers;
 using Microsoft.Data.Sqlite;
 using NHibernate;
 using NHibernate.Cfg;

@@ -6,13 +6,145 @@ import { test } from 'node:test';
 import {
   checkBenchmarks,
   compareVersionsDesc,
+  discoverVersions,
   listVersions,
   parseCsv,
   readRawVersion,
   selectLatestVersion,
 } from './reader.mjs';
 import { renderMarkdownToHtml, renderVersionMarkdown } from './render.mjs';
-import { compareRows, summarizeVersion } from './summary.mjs';
+import { compareRows, summarizeVersion, validateVersionReport } from './summary.mjs';
+
+// Full header matching BenchmarkDotNet 0.14.0 CsvExporter output with MemoryDiagnoser and Median column.
+const REAL_BDN_HEADER = [
+  'Method',
+  'Job',
+  'AnalyzeLaunchVariance',
+  'EvaluateOverhead',
+  'MaxAbsoluteError',
+  'MaxRelativeError',
+  'MinInvokeCount',
+  'MinIterationTime',
+  'OutlierMode',
+  'Affinity',
+  'EnvironmentVariables',
+  'Jit',
+  'LargeAddressAware',
+  'Platform',
+  'PowerPlanMode',
+  'Runtime',
+  'AllowVeryLargeObjects',
+  'Concurrent',
+  'CpuGroups',
+  'Force',
+  'HeapAffinitizeMask',
+  'HeapCount',
+  'NoAffinitize',
+  'RetainVm',
+  'Server',
+  'Arguments',
+  'BuildConfiguration',
+  'Clock',
+  'EngineFactory',
+  'NuGetReferences',
+  'Toolchain',
+  'IsMutator',
+  'InvocationCount',
+  'IterationCount',
+  'IterationTime',
+  'LaunchCount',
+  'MaxIterationCount',
+  'MaxWarmupIterationCount',
+  'MemoryRandomization',
+  'MinIterationCount',
+  'MinWarmupIterationCount',
+  'RunStrategy',
+  'UnrollFactor',
+  'WarmupCount',
+];
+
+const REAL_BDN_JOB_DEFAULTS = [
+  'Dry',
+  'False',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  '1',
+  '1',
+  'Default',
+  '1',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'Default',
+  'ColdStart',
+  '1',
+  '0',
+];
+
+function makeRealBdnCsv(extraParamColumns, rows) {
+  const header = [
+    ...REAL_BDN_HEADER,
+    ...extraParamColumns,
+    'Mean [ns]',
+    'Error [ns]',
+    'StdDev [ns]',
+    'Median [ns]',
+    'Ratio',
+    'Gen0',
+    'Allocated [B]',
+    'Alloc Ratio',
+  ];
+
+  const lines = [header.join(',')];
+
+  for (const row of rows) {
+    lines.push(
+      [
+        row.method,
+        ...REAL_BDN_JOB_DEFAULTS,
+        ...(row.params ?? []),
+        row.mean,
+        row.error ?? 100,
+        row.stdDev ?? 50,
+        row.mean,
+        row.ratio ?? '1.00',
+        '0.0100',
+        row.allocated ?? 1024,
+        '1.00',
+      ].join(','),
+    );
+  }
+
+  return lines.join('\n');
+}
 
 function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, trial = false } = {}) {
   const dir = join(root, 'benchmarks/results', version);
@@ -44,35 +176,32 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
   writeFileSync(join(dir, 'postgresql-version.txt'), 'PostgreSQL 17.2\n');
 
   const pgCsv = (scale) =>
-    [
-      'Method,Mean [ns],Error [ns],Allocated [B]',
-      `Goodb,${meanGoodb * scale},500,2048`,
-      `DapperAot,${meanDapper * scale},500,1024`,
-      `EfCore,${(meanEf + 50000) * scale},1000,8192`,
-      `EfCoreCompiled,${meanEf * scale},1000,4096`,
-      `NHibernate,${(meanNh + 20000) * scale},1000,16384`,
-      `NHibernateStateless,${meanNh * scale},1000,12288`,
-    ].join('\n');
+    makeRealBdnCsv([], [
+      { method: 'Goodb', mean: meanGoodb * scale, error: 500, allocated: 2048 },
+      { method: 'DapperAot', mean: meanDapper * scale, error: 500, allocated: 1024 },
+      { method: 'EfCore', mean: (meanEf + 50000) * scale, error: 1000, allocated: 8192 },
+      { method: 'EfCoreCompiled', mean: meanEf * scale, error: 1000, allocated: 4096 },
+      { method: 'NHibernate', mean: (meanNh + 20000) * scale, error: 1000, allocated: 16384 },
+      { method: 'NHibernateStateless', mean: meanNh * scale, error: 1000, allocated: 12288 },
+    ]);
 
   writeFileSync(join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.ReadByKey-report.csv'), pgCsv(1.0));
   writeFileSync(join(pg2, 'Goodb.Benchmarks.PostgreSql.Operations.ReadByKey-report.csv'), pgCsv(1.02));
 
   writeFileSync(
     join(sq1, 'Goodb.Benchmarks.Benchmarks.ReadByKeyBenchmarks-report.csv'),
-    [
-      'Method,Mean [ns],Error [ns],Allocated [B]',
-      'Goodb,10000,100,1024',
-      'DapperAot,10050,100,1024',
-    ].join('\n'),
+    makeRealBdnCsv([], [
+      { method: 'Goodb', mean: 10000, error: 100, allocated: 1024 },
+      { method: 'DapperAot', mean: 10050, error: 100, allocated: 1024 },
+    ]),
   );
 
   writeFileSync(
     join(sq1, 'Goodb.Benchmarks.Benchmarks.LoggedReadByKeyBenchmarks-report.csv'),
-    [
-      'Method,Mean [ns],Error [ns],Allocated [B]',
-      'WithoutOptions,10000,100,1024',
-      'DebugOff,15000,100,1024',
-    ].join('\n'),
+    makeRealBdnCsv([], [
+      { method: 'WithoutOptions', mean: 10000, error: 100, allocated: 1024 },
+      { method: 'DebugOff', mean: 15000, error: 100, allocated: 1024 },
+    ]),
   );
 
   writeFileSync(
@@ -90,7 +219,7 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
     [
       'Operation,Method,Parameter,Statements,RoundTrips,Resets,PreparedInWarmUp,Prepared',
       'ReadByKey,Goodb,,1,1,0,0,0',
-      'ReadByKey,DapperAot,,1,1,0,0,0',
+      'ReadNested,Goodb,Parents=20,2,2,0,0,0',
     ].join('\n'),
   );
 }
@@ -126,25 +255,54 @@ test('selectLatestVersion prefers newest non-trial version when both exist', () 
   assert.equal(latest, '0.1.0-alpha.2');
 });
 
+test('discoverVersions picks newest non-trial version from environment.txt without parsing historical CSVs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-discover-'));
+
+  try {
+    makeFixture(root, '0.1.0-alpha.2', { meanGoodb: 100000, meanDapper: 90000, meanEf: 180000, meanNh: 250000 });
+    const trialDir = join(root, 'benchmarks/results/0.1.0-alpha.3');
+    mkdirSync(trialDir, { recursive: true });
+    writeFileSync(join(trialDir, 'environment.txt'), 'version: 0.1.0-alpha.3\ntrial: true\n');
+
+    const { versions, latestVersion } = discoverVersions(root);
+
+    assert.deepEqual(versions, ['0.1.0-alpha.3', '0.1.0-alpha.2']);
+    assert.equal(latestVersion, '0.1.0-alpha.2');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('parseCsv handles quoted fields and BOM', () => {
   const rows = parseCsv('\uFEFFMethod,Mean [ns]\r\nGoodb,"1,234.5"\r\n');
 
   assert.deepEqual(rows, [{ Method: 'Goodb', 'Mean [ns]': '1,234.5' }]);
 });
 
-test('compareRows reports baseline win, peer win, and level inside error interval', () => {
+test('compareRows returns structured verdict, ratio, and winner without Markdown', () => {
   const baseline = { value: 100, low: 95, high: 105 };
 
-  assert.equal(compareRows(baseline, { value: 200, low: 190, high: 210 }, 'EF Core').text, '**Goodb 2.00× faster**');
-  assert.equal(compareRows(baseline, { value: 50, low: 45, high: 55 }, 'Dapper.AOT').text, 'Dapper.AOT 2.00× faster');
-  assert.equal(compareRows(baseline, { value: 108, low: 100, high: 116 }, 'NHibernate').text, '*level*');
-  assert.equal(
-    compareRows(baseline, { value: 150, low: 145, high: 155 }, 'DebugOff', 'WithoutOptions').text,
-    '**WithoutOptions 1.50× faster**',
-  );
+  const baselineWin = compareRows(baseline, { value: 200, low: 190, high: 210 }, 'EF Core');
+  assert.equal(baselineWin.verdict, 'baseline');
+  assert.equal(baselineWin.winner, 'Goodb');
+  assert.equal(baselineWin.ratio, 2);
+
+  const peerWin = compareRows(baseline, { value: 50, low: 45, high: 55 }, 'Dapper.AOT');
+  assert.equal(peerWin.verdict, 'peer');
+  assert.equal(peerWin.winner, 'Dapper.AOT');
+  assert.equal(peerWin.ratio, 2);
+
+  const level = compareRows(baseline, { value: 108, low: 100, high: 116 }, 'NHibernate');
+  assert.equal(level.verdict, 'level');
+  assert.equal(level.winner, null);
+
+  const customBaseline = compareRows(baseline, { value: 150, low: 145, high: 155 }, 'DebugOff', 'WithoutOptions');
+  assert.equal(customBaseline.verdict, 'baseline');
+  assert.equal(customBaseline.winner, 'WithoutOptions');
+  assert.equal(customBaseline.ratio, 1.5);
 });
 
-test('reads multiple versions, renders wins, losses, level, trial notice, dynamic baseline, and links', () => {
+test('reads multiple versions with full BenchmarkDotNet headers, renders wins, losses, level, trial notice, and links', () => {
   const root = mkdtempSync(join(tmpdir(), 'goodb-bench-docs-'));
 
   try {
@@ -163,9 +321,18 @@ test('reads multiple versions, renders wins, losses, level, trial notice, dynami
     const check = checkBenchmarks(root);
     assert.equal(check.errors.length, 0);
 
+    for (const raw of check.loaded) {
+      assert.equal(validateVersionReport(raw).length, 0);
+    }
+
     const latest = summarizeVersion(readRawVersion(root, versions[0]));
+    assert.equal(latest.suites[0].summaryRows[0].label, 'One row by key');
+    assert.equal(latest.statements[1].label, 'Posts with 10 comments (20 parents)');
+
     const markdown = renderVersionMarkdown(latest, versions, { isLatest: true, latestVersion: versions[0] });
 
+    assert.doesNotMatch(markdown, /AnalyzeLaunchVariance/);
+    assert.match(markdown, /\| One row by key \|/);
     assert.match(markdown, /Dapper\.AOT 1\.25× faster/);
     assert.match(markdown, /\*\*Goodb 1\.80× faster\*\*/);
     assert.match(markdown, /\*\*Goodb 2\.50× faster\*\*/);
@@ -183,7 +350,7 @@ test('reads multiple versions, renders wins, losses, level, trial notice, dynami
   }
 });
 
-test('supports arbitrary non-Parents BenchmarkDotNet parameter columns without collisions', () => {
+test('parses single Parents, non-Parents, and multi-parameter BenchmarkDotNet CSVs without leaking metadata or parents suffix', () => {
   const root = mkdtempSync(join(tmpdir(), 'goodb-bench-params-'));
 
   try {
@@ -191,21 +358,95 @@ test('supports arbitrary non-Parents BenchmarkDotNet parameter columns without c
     const pg1 = join(dir, 'run-1/postgresql');
     mkdirSync(pg1, { recursive: true });
     writeFileSync(join(dir, 'environment.txt'), 'version: 0.1.0-alpha.2\ncommit: abc\ndate: 2026-12-29\n');
+
+    writeFileSync(
+      join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.ReadNested-report.csv'),
+      makeRealBdnCsv(
+        ['Parents'],
+        [
+          { method: 'Goodb', params: ['1'], mean: 50000 },
+          { method: 'DapperAot', params: ['1'], mean: 60000 },
+          { method: 'Goodb', params: ['20'], mean: 150000 },
+          { method: 'DapperAot', params: ['20'], mean: 180000 },
+        ],
+      ),
+    );
+
     writeFileSync(
       join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.InsertManyRows-report.csv'),
-      [
-        'Method,Rows,Mean [ns],Error [ns],Allocated [B]',
-        'Goodb,10,50000,500,2048',
-        'DapperAot,10,60000,500,2048',
-        'Goodb,100,150000,1000,8192',
-        'DapperAot,100,180000,1000,8192',
-      ].join('\n'),
+      makeRealBdnCsv(
+        ['Rows'],
+        [
+          { method: 'Goodb', params: ['10'], mean: 50000 },
+          { method: 'DapperAot', params: ['10'], mean: 60000 },
+        ],
+      ),
+    );
+
+    writeFileSync(
+      join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.CustomMatrix-report.csv'),
+      makeRealBdnCsv(
+        ['Batch', 'Threads'],
+        [
+          { method: 'Goodb', params: ['10', '4'], mean: 50000 },
+          { method: 'DapperAot', params: ['10', '4'], mean: 60000 },
+        ],
+      ),
     );
 
     const report = summarizeVersion(readRawVersion(root, '0.1.0-alpha.2'));
     const labels = report.suites[0].summaryRows.map((row) => row.label);
 
-    assert.deepEqual(labels, ['Insert 100 rows (Rows=10)', 'Insert 100 rows (Rows=100)']);
+    assert.deepEqual(labels, [
+      'Posts with 10 comments (1 parent)',
+      'Posts with 10 comments (20 parents)',
+      'Insert 100 rows (Rows=10)',
+      'CustomMatrix (Batch=10, Threads=4)',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('empty run directories fail checkBenchmarks and do not emit empty suite sections', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-empty-run-'));
+
+  try {
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    mkdirSync(join(dir, 'run-1/sqlite'), { recursive: true });
+    writeFileSync(join(dir, 'environment.txt'), 'version: 0.1.0-alpha.2\ncommit: abc\ndate: 2026-12-29\n');
+
+    const check = checkBenchmarks(root);
+    assert.equal(check.errors.length, 1);
+
+    const report = summarizeVersion(check.loaded[0]);
+    assert.equal(report.suites.length, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('validateVersionReport fails when a comparative peer method is not mapped in METHOD_TO_LIBRARY', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-unmapped-'));
+
+  try {
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    const pg1 = join(dir, 'run-1/postgresql');
+    mkdirSync(pg1, { recursive: true });
+    writeFileSync(join(dir, 'environment.txt'), 'version: 0.1.0-alpha.2\ncommit: abc\ndate: 2026-12-29\n');
+    writeFileSync(
+      join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.ReadByKey-report.csv'),
+      makeRealBdnCsv([], [
+        { method: 'Goodb', mean: 10000 },
+        { method: 'UnknownPeer', mean: 12000 },
+      ]),
+    );
+
+    const raw = readRawVersion(root, '0.1.0-alpha.2');
+    const validationErrors = validateVersionReport(raw);
+
+    assert.equal(validationErrors.length, 1);
+    assert.match(validationErrors[0].message, /UnknownPeer/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

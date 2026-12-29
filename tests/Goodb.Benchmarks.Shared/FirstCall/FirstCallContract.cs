@@ -1,4 +1,4 @@
-namespace Goodb.Benchmarks.Contracts;
+namespace Goodb.Benchmarks.FirstCall;
 
 /// <summary>
 /// Shared constants between the PostgreSQL benchmark suite and the standalone <c>FirstCall</c> programs.

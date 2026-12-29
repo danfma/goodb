@@ -96,22 +96,44 @@ public static class EqualityCheck
     {
         await operation.RewindAsync();
 
-        if (operation.Written is null)
+        return operation switch
         {
-            var read = Canonical.Of(
-                await BenchmarkCatalog.InvokeAsync(operation, method),
-                operation.Shape!
-            );
+            IReadOperation read => await VerifyReadAsync(read, method, name, failures),
+            IWriteOperation write => await VerifyWriteAsync(write, method, name, failures),
+            _ => throw new InvalidOperationException(
+                $"{operation.GetType().Name} must implement {nameof(IReadOperation)} or {nameof(IWriteOperation)}."
+            ),
+        };
+    }
 
-            // Two libraries that find nothing would agree.
-            if (read is "[]" or "null")
-            {
-                failures.Add($"{name} returned nothing.");
-            }
+    private static async Task<string> VerifyReadAsync(
+        IReadOperation operation,
+        MethodInfo method,
+        string name,
+        List<string> failures
+    )
+    {
+        var read = Canonical.Of(
+            await BenchmarkCatalog.InvokeAsync(operation, method),
+            operation.Shape
+        );
 
-            return read;
+        // Two libraries that find nothing would agree.
+        if (read is "[]" or "null")
+        {
+            failures.Add($"{name} returned nothing.");
         }
 
+        return read;
+    }
+
+    private static async Task<string> VerifyWriteAsync(
+        IWriteOperation operation,
+        MethodInfo method,
+        string name,
+        List<string> failures
+    )
+    {
         var before = await operation.DumpWrittenAsync();
         await BenchmarkCatalog.InvokeAsync(operation, method);
         var after = await operation.DumpWrittenAsync();

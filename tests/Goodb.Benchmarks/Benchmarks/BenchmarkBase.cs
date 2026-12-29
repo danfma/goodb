@@ -5,7 +5,7 @@ namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>
 /// Shared lifecycle for every SQLite operation benchmark: build one seeded <see cref="SqliteBenchHarness"/> in
-/// <c>[GlobalSetup]</c> and dispose it in <c>[GlobalCleanup]</c>. It also declares what the equality check compares.
+/// <c>[GlobalSetup]</c> and dispose it in <c>[GlobalCleanup]</c>.
 /// </summary>
 public abstract class BenchmarkBase : IVerifiedOperation
 {
@@ -14,10 +14,6 @@ public abstract class BenchmarkBase : IVerifiedOperation
     protected SqliteBenchHarness Harness { get; private set; } = null!;
 
     public bool IsVerifying { get; set; }
-
-    public virtual string? Shape => null;
-
-    public virtual string? Written => null;
 
     public virtual int Variants => 1;
 
@@ -35,8 +31,6 @@ public abstract class BenchmarkBase : IVerifiedOperation
 
         return Task.CompletedTask;
     }
-
-    public Task<string> DumpWrittenAsync() => Harness.DumpAsync(Written!);
 
     /// <summary>The key of a row that a benchmark writes.</summary>
     protected Guid NewId() =>

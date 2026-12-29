@@ -8,7 +8,7 @@ using NHibernate;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Twenty posts with their three latest comments, and the count and average score of all their comments.</summary>
-public class ReadTopPerParent : OperationBenchmark
+public class ReadTopPerParent : ReadOperation
 {
     private const string Category = "p20";
 

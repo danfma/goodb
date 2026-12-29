@@ -44,7 +44,7 @@ public static class ReportConfig
 
         // A job from the command line is added to the configured ones, so `--job dry` would still measure in full.
         // Round trips dominate, so many short iterations describe the distribution better than a few long ones.
-        return arguments.Contains("--job")
+        return BenchmarkArguments.HasJob(arguments)
             ? config
             : config.AddJob(
                 Job.Default.WithWarmupCount(4)

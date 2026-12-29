@@ -60,6 +60,14 @@ export function readPage(docs, page) {
   return readFileSync(join(docs, page), 'utf8').replaceAll('\r\n', '\n');
 }
 
+/** The anchor that GitHub gives a heading, so `#fragment` links mean the same in both places. */
+export function githubAnchor(heading) {
+  return heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replaceAll(' ', '-');
+}
+
 function markdownFiles(root, entersFolder, folder = '') {
   return readdirSync(join(root, folder), { withFileTypes: true })
     .flatMap((entry) => {

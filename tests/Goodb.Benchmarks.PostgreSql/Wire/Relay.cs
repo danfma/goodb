@@ -158,51 +158,60 @@ public sealed class Relay : IDisposable
             }.Start();
         }
 
-        new Thread(() =>
-        {
-            var buffer = new byte[64 * 1024];
-
-            try
-            {
-                for (var read = from.Receive(buffer); read > 0; read = from.Receive(buffer))
-                {
-                    observe(buffer.AsSpan(0, read));
-
-                    if (channel is null)
-                    {
-                        Send(to, buffer.AsSpan(0, read));
-                    }
-                    else
-                    {
-                        var due =
-                            Stopwatch.GetTimestamp()
-                            + (long)(_oneWayDelay.TotalSeconds * Stopwatch.Frequency);
-
-                        if (!channel.Writer.TryWrite((due, buffer.AsSpan(0, read).ToArray())))
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-            catch (SocketException) { }
-            catch (ObjectDisposedException) { }
-            finally
-            {
-                if (channel is null)
-                {
-                    CloseSend(to);
-                    pair.ReleaseDirection();
-                }
-                else
-                {
-                    channel.Writer.TryComplete();
-                }
-            }
-        })
+        new Thread(() => Pump(from, to, observe, channel?.Writer, pair))
         {
             IsBackground = true,
         }.Start();
+    }
+
+    private void Pump(
+        Socket from,
+        Socket to,
+        ReadAction observe,
+        ChannelWriter<(long Due, byte[] Bytes)>? writer,
+        SocketPair pair
+    )
+    {
+        var buffer = new byte[64 * 1024];
+
+        try
+        {
+            for (var read = from.Receive(buffer); read > 0; read = from.Receive(buffer))
+            {
+                var slice = buffer.AsSpan(0, read);
+                observe(slice);
+
+                if (writer is null)
+                {
+                    Send(to, slice);
+                }
+                else
+                {
+                    var due =
+                        Stopwatch.GetTimestamp()
+                        + (long)(_oneWayDelay.TotalSeconds * Stopwatch.Frequency);
+
+                    if (!writer.TryWrite((due, slice.ToArray())))
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+        finally
+        {
+            if (writer is null)
+            {
+                CloseSend(to);
+                pair.ReleaseDirection();
+            }
+            else
+            {
+                writer.TryComplete();
+            }
+        }
     }
 
     private static void Release(

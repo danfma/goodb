@@ -1,5 +1,6 @@
 // Statistical aggregation, confidence-interval comparison, and view-model construction for stored
-// benchmark results read by `reader.mjs`.
+// benchmark results read by `reader.mjs`. Emits pure structured data; Markdown formatting lives in
+// `render.mjs`.
 
 export const PEERS = ['Dapper.AOT', 'EF Core', 'NHibernate'];
 
@@ -96,47 +97,78 @@ export function formatPercent(ratio) {
   return `${(ratio * 100).toFixed(0)}%`;
 }
 
-export function operationLabel(operation, parameterName, parameterValue) {
+/** Parses a `statements.csv` Parameter cell (such as `Parents=20` or `A=1, B=2`) into parameter pairs. */
+export function parseStatementParameters(raw) {
+  if (!raw) {
+    return [];
+  }
+
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const eq = part.indexOf('=');
+
+      return eq === -1
+        ? { name: '', value: part }
+        : { name: part.slice(0, eq).trim(), value: part.slice(eq + 1).trim() };
+    });
+}
+
+/** Formats an operation name with its `[Params]` list without assuming a parameter is `Parents`. */
+export function operationLabel(operation, parameters = []) {
   const base = OPERATION_LABELS.get(operation) ?? operation;
 
-  if (!parameterValue) {
+  if (parameters.length === 0) {
     return base;
   }
 
-  if (!parameterName || parameterName === 'Parents') {
-    const suffix = parameterValue === '1' ? '1 parent' : `${parameterValue} parents`;
+  if (parameters.length === 1 && parameters[0].name === 'Parents') {
+    const value = parameters[0].value;
+    const suffix = value === '1' ? '1 parent' : `${value} parents`;
 
     return `${base} (${suffix})`;
   }
 
-  return `${base} (${parameterName}=${parameterValue})`;
+  const formatted = parameters
+    .map((entry) => (entry.name ? `${entry.name}=${entry.value}` : entry.value))
+    .join(', ');
+
+  return `${base} (${formatted})`;
 }
 
 /**
  * Compares a baseline row against a peer row using non-overlapping confidence intervals.
- * Two rows whose intervals overlap are reported as `level`; otherwise the faster side and ratio are named.
+ * Returns structured data: `verdict` (`'level'`, `'baseline'`, or `'peer'`), `ratio`, and `winner`.
  */
 export function compareRows(baseline, peer, peerName, baselineName = 'Goodb') {
   if (baseline.high >= peer.low && peer.high >= baseline.low) {
-    return { verdict: 'level', ratio: peer.value / baseline.value, text: '*level*' };
-  }
-
-  if (baseline.value < peer.value) {
-    const ratio = peer.value / baseline.value;
-
     return {
-      verdict: 'baseline',
-      ratio,
-      text: `**${baselineName} ${ratio.toFixed(2)}× faster**`,
+      verdict: 'level',
+      ratio: peer.value / baseline.value,
+      winner: null,
+      baselineName,
+      peerName,
     };
   }
 
-  const ratio = baseline.value / peer.value;
+  if (baseline.value < peer.value) {
+    return {
+      verdict: 'baseline',
+      ratio: peer.value / baseline.value,
+      winner: baselineName,
+      baselineName,
+      peerName,
+    };
+  }
 
   return {
     verdict: 'peer',
-    ratio,
-    text: `${peerName} ${ratio.toFixed(2)}× faster`,
+    ratio: baseline.value / peer.value,
+    winner: peerName,
+    baselineName,
+    peerName,
   };
 }
 
@@ -164,8 +196,7 @@ function aggregateSuite(rawSuite) {
 
     aggregated.set(key, {
       operation: sample.operation,
-      parameterName: sample.parameterName,
-      parameterValue: sample.parameterValue,
+      parameters: sample.parameters,
       method: sample.method,
       value: median(chosen.map((item) => item.mean)),
       spread: spread(chosen.map((item) => item.mean)),
@@ -180,18 +211,44 @@ function aggregateSuite(rawSuite) {
   return { rows: aggregated, runCount: rawSuite.runs.length };
 }
 
+function compareParameters(left, right) {
+  const length = Math.max(left.length, right.length);
+
+  for (let i = 0; i < length; i++) {
+    if (i >= left.length) return -1;
+    if (i >= right.length) return 1;
+
+    if (left[i].name !== right[i].name) {
+      return left[i].name.localeCompare(right[i].name);
+    }
+
+    const numA = Number(left[i].value);
+    const numB = Number(right[i].value);
+
+    if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
+      return numA - numB;
+    }
+
+    if (left[i].value !== right[i].value) {
+      return left[i].value.localeCompare(right[i].value);
+    }
+  }
+
+  return 0;
+}
+
 function groupOperations(rowsMap) {
   const groups = new Map();
 
   for (const row of rowsMap.values()) {
-    const groupKey = `${row.operation}\0${row.parameterName}\0${row.parameterValue}`;
+    const paramKey = row.parameters.map((entry) => `${entry.name}=${entry.value}`).join('\0');
+    const groupKey = `${row.operation}\0${paramKey}`;
 
     if (!groups.has(groupKey)) {
       groups.set(groupKey, {
         operation: row.operation,
-        parameterName: row.parameterName,
-        parameterValue: row.parameterValue,
-        label: operationLabel(row.operation, row.parameterName, row.parameterValue),
+        parameters: row.parameters,
+        label: operationLabel(row.operation, row.parameters),
         methods: [],
       });
     }
@@ -208,18 +265,11 @@ function groupOperations(rowsMap) {
     if (rankA !== rankB) return rankA - rankB;
     if (a.operation !== b.operation) return a.operation.localeCompare(b.operation);
 
-    const numA = Number(a.parameterValue);
-    const numB = Number(b.parameterValue);
-
-    if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
-      return numA - numB;
-    }
-
-    return a.parameterValue.localeCompare(b.parameterValue);
+    return compareParameters(a.parameters, b.parameters);
   });
 }
 
-function buildSuiteReport(rawSuite, summarized) {
+function buildSuiteReport(rawSuite, summarized, unmappedMethods) {
   const groups = groupOperations(summarized.rows);
   const summaryRows = [];
   const detailGroups = [];
@@ -229,13 +279,23 @@ function buildSuiteReport(rawSuite, summarized) {
     const baseline = goodb ?? group.methods[0];
 
     if (goodb) {
+      for (const row of group.methods) {
+        if (!row.method.startsWith('Goodb') && !METHOD_TO_LIBRARY.has(row.method)) {
+          unmappedMethods.push({
+            suite: rawSuite.key,
+            operation: group.operation,
+            method: row.method,
+          });
+        }
+      }
+
       const cells = {};
 
       for (const peer of PEERS) {
         const candidates = group.methods.filter((m) => METHOD_TO_LIBRARY.get(m.method) === peer);
 
         if (candidates.length === 0) {
-          cells[peer] = { verdict: 'none', text: '—' };
+          cells[peer] = { verdict: 'none', ratio: null, winner: null, baselineName: 'Goodb', peerName: peer };
           continue;
         }
 
@@ -243,10 +303,9 @@ function buildSuiteReport(rawSuite, summarized) {
         cells[peer] = compareRows(goodb, fastest, peer, 'Goodb');
       }
 
-      const anyAgain = group.methods.some((m) => m.again);
-
       summaryRows.push({
-        label: `${group.label}${anyAgain ? ' †' : ''}`,
+        label: group.label,
+        reMeasured: group.methods.some((m) => m.again),
         goodbTime: formatDuration(goodb.value),
         peers: cells,
       });
@@ -272,11 +331,12 @@ function buildSuiteReport(rawSuite, summarized) {
         const peerName = METHOD_TO_LIBRARY.get(row.method) ?? row.method;
         const comparison =
           row.method === baseline.method
-            ? { verdict: 'baseline', text: '' }
+            ? { verdict: 'self', ratio: 1, winner: null, baselineName: baseline.method, peerName }
             : compareRows(baseline, row, peerName, baseline.method);
 
         return {
-          method: `${row.method}${row.again ? ' †' : ''}`,
+          method: row.method,
+          reMeasured: row.again,
           time: formatDuration(row.value),
           spread: summarized.runCount > 1 ? formatPercent(row.spread) : '—',
           ratioTime: (row.value / baseline.value).toFixed(2),
@@ -320,18 +380,21 @@ function summarizeFirstCall(entries) {
 
   return [...grouped.entries()].map(([library, data]) => {
     const medMs = median(data.times);
+    let comparison = { verdict: 'self', ratio: 1, winner: null, baselineName: 'Goodb', peerName: library };
+
+    if (goodbMedian && library !== 'Goodb') {
+      comparison =
+        medMs < goodbMedian
+          ? { verdict: 'peer', ratio: goodbMedian / medMs, winner: library, baselineName: 'Goodb', peerName: library }
+          : { verdict: 'baseline', ratio: medMs / goodbMedian, winner: 'Goodb', baselineName: 'Goodb', peerName: library };
+    }
 
     return {
       library,
       medianMs: medMs.toFixed(1),
       workingSet: formatBytes(data.workingSets.length > 0 ? median(data.workingSets) : 0),
       peakWorkingSet: formatBytes(data.peaks.length > 0 ? median(data.peaks) : 0),
-      vsGoodb:
-        goodbMedian && library !== 'Goodb'
-          ? medMs < goodbMedian
-            ? `${library} ${(goodbMedian / medMs).toFixed(2)}× faster`
-            : `**Goodb ${(medMs / goodbMedian).toFixed(2)}× faster**`
-          : '',
+      comparison,
     };
   });
 }
@@ -348,7 +411,7 @@ function collectNoisyRows(suitesWithRaw) {
       if (row.spread > 0.1 || row.again) {
         noisy.push({
           suite: rawSuite.title,
-          operation: operationLabel(row.operation, row.parameterName, row.parameterValue),
+          operation: operationLabel(row.operation, row.parameters),
           method: row.method,
           wholeSpread: formatPercent(row.wholeSpread),
           finalSpread: formatPercent(row.spread),
@@ -361,20 +424,21 @@ function collectNoisyRows(suitesWithRaw) {
   return noisy;
 }
 
-/** Transforms raw version files into a complete formatted benchmark report. */
+/** Transforms raw version files into a complete structured benchmark report. */
 export function summarizeVersion(raw) {
   const suitesWithRaw = raw.suites.map((rawSuite) => ({
     rawSuite,
     summarized: aggregateSuite(rawSuite),
   }));
 
+  const unmappedMethods = [];
   const suites = suitesWithRaw
     .filter((entry) => entry.summarized.runCount > 0)
-    .map((entry) => buildSuiteReport(entry.rawSuite, entry.summarized));
+    .map((entry) => buildSuiteReport(entry.rawSuite, entry.summarized, unmappedMethods));
 
   const statements = raw.statements.map((row) => ({
     ...row,
-    label: operationLabel(row.operation, '', row.parameter),
+    label: operationLabel(row.operation, parseStatementParameters(row.parameter)),
   }));
 
   return {
@@ -387,8 +451,32 @@ export function summarizeVersion(raw) {
     statements,
     ping: raw.ping,
     noisy: collectNoisyRows(suitesWithRaw),
+    unmappedMethods,
     isTrial: raw.isTrial,
     isGitHubRunner: raw.isGitHubRunner,
     errors: raw.errors,
   };
+}
+
+/** Validates summarized data for unmapped peer methods that would be silently dropped from summary tables. */
+export function validateVersionReport(raw) {
+  const report = summarizeVersion(raw);
+  const seen = new Set();
+  const errors = [];
+
+  for (const entry of report.unmappedMethods) {
+    const key = `${entry.suite}\0${entry.operation}\0${entry.method}`;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    errors.push({
+      file: raw.relativeDir,
+      message: `${raw.relativeDir}: unmapped peer method '${entry.method}' in ${entry.suite}/${entry.operation}; map it in METHOD_TO_LIBRARY`,
+    });
+  }
+
+  return errors;
 }

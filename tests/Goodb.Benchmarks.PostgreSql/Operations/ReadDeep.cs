@@ -11,7 +11,7 @@ namespace Goodb.Benchmarks.PostgreSql.Operations;
 /// Twenty posts, each with its author, its three tags, and its ten comments with their authors: three levels, with
 /// two collections beside each other, so one join would answer thirty rows per post.
 /// </summary>
-public class ReadDeep : OperationBenchmark
+public class ReadDeep : ReadOperation
 {
     private const string Category = "p20";
 

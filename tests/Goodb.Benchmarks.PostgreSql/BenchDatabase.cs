@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Goodb.Abstractions.Sessions;
-using Goodb.Benchmarks.Contracts;
+using Goodb.Benchmarks.FirstCall;
 using Goodb.Benchmarks.PostgreSql.Peers;
 using Goodb.Provider.PostgreSql;
 using Microsoft.EntityFrameworkCore;

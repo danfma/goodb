@@ -1,4 +1,3 @@
-using System.Globalization;
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.PostgreSql.Schema.Bench;
@@ -11,21 +10,19 @@ namespace Goodb.Benchmarks.PostgreSql.Operations;
 /// Deletes one product by primary key. Each call takes the next row of a pool seeded before the measurement, and a
 /// call that deletes nothing fails the benchmark.
 /// </summary>
-public class DeleteByKey : OperationBenchmark, IBoundedPoolOperation
+public class DeleteByKey : WriteOperation, IBoundedPoolOperation
 {
     private const string Sql = "DELETE FROM bench.product WHERE id = @id";
     private const int PoolSize = 300_000;
-
-    /// <summary>Optional pool override propagated to child benchmark processes (for example, dry smokes).</summary>
-    public const string PoolVariable = "GOODB_BENCH_DELETE_POOL";
 
     private Guid[] _keys = [];
     private int _next;
     private int? _poolOverride;
 
-    public override string Written => "SELECT * FROM bench.product";
+    protected override string Written => "SELECT * FROM bench.product";
 
-    private int Pool => _poolOverride ?? ConfiguredPool() ?? (IsVerifying ? 3 : PoolSize);
+    private int Pool =>
+        _poolOverride ?? BenchmarkPool.ConfiguredSize() ?? (IsVerifying ? 3 : PoolSize);
 
     /// <summary>Uses a smaller pool when running non-benchmark wire diagnostics.</summary>
     public void LimitPool(int count) => _poolOverride = count;
@@ -107,15 +104,6 @@ public class DeleteByKey : OperationBenchmark, IBoundedPoolOperation
 
         return _keys[_next++];
     }
-
-    private static int? ConfiguredPool() =>
-        int.TryParse(
-            Environment.GetEnvironmentVariable(PoolVariable),
-            CultureInfo.InvariantCulture,
-            out var configured
-        )
-            ? configured
-            : null;
 
     private static int Deleted(int rows) =>
         rows == 1

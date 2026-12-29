@@ -11,7 +11,7 @@ using PocoProduct = Goodb.Benchmarks.Peers.Product;
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>Fetch and materialize all products in a category, for each library (Goodb = baseline).</summary>
-public class FilteredReadBenchmarks : BenchmarkBase
+public class FilteredReadBenchmarks : ReadBenchmarkBase
 {
     private const string Sql =
         "SELECT id, name, category, price, quantity FROM \"bench.product\" WHERE category = @category";

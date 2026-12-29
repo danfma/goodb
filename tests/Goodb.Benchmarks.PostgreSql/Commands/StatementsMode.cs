@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using Goodb.Benchmarks.PostgreSql.Wire;
 using Goodb.Benchmarks.Verification;
@@ -14,6 +16,9 @@ public static class StatementsMode
 {
     public static async Task RunAsync(IReadOnlyList<string> arguments)
     {
+        var previousConnection = Environment.GetEnvironmentVariable(
+            BenchDatabase.ConnectionVariable
+        );
         var server = new NpgsqlConnectionStringBuilder(BenchDatabase.ConnectionString);
         using var relay = new Relay(0, new DnsEndPoint(server.Host!, server.Port), TimeSpan.Zero);
 
@@ -28,60 +33,84 @@ public static class StatementsMode
             through.ConnectionString
         );
 
-        var csv = new StringBuilder(StatementLine.Header);
-
-        foreach (var type in BenchmarkCatalog.Operations(typeof(StatementsMode).Assembly))
+        try
         {
-            foreach (var parameter in BenchmarkCatalog.Parameters(type))
+            var csv = new StringBuilder(StatementLine.Header);
+
+            foreach (var type in BenchmarkCatalog.Operations(typeof(StatementsMode).Assembly))
             {
-                var methods = BenchmarkCatalog.Methods(type).ToList();
-                var operation = BenchmarkCatalog.Create<IVerifiedOperation>(type, parameter);
-
-                if (operation is IBoundedPoolOperation pooled)
+                foreach (var parameter in BenchmarkCatalog.Parameters(type))
                 {
-                    pooled.LimitPool(methods.Count * (StatementLine.WarmUpCalls + 2));
-                }
-
-                await operation.SetUpAsync();
-
-                try
-                {
-                    foreach (var method in methods)
-                    {
-                        relay.ResetCounts();
-
-                        for (var i = 0; i < StatementLine.WarmUpCalls; i++)
-                        {
-                            await BenchmarkCatalog.InvokeAsync(operation, method);
-                        }
-
-                        var preparedInWarmUp = relay.Prepared;
-                        relay.ResetCounts();
-                        await BenchmarkCatalog.InvokeAsync(operation, method);
-                        await Task.Delay(TimeSpan.FromMilliseconds(100));
-
-                        var line = new StatementLine(
-                            type.Name,
-                            method.Name,
-                            parameter?.Value,
-                            relay.Statements,
-                            relay.RoundTrips,
-                            relay.Resets,
-                            preparedInWarmUp,
-                            relay.Prepared
-                        );
-
-                        csv.AppendLine(line.ToCsv());
-                    }
-                }
-                finally
-                {
-                    await operation.CleanUpAsync();
+                    await MeasureOperationAsync(type, parameter, relay, csv);
                 }
             }
+
+            await File.WriteAllTextAsync(arguments[0], csv.ToString());
+            Console.Write(csv);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                BenchDatabase.ConnectionVariable,
+                previousConnection
+            );
+        }
+    }
+
+    private static async Task MeasureOperationAsync(
+        Type type,
+        (PropertyInfo Property, object Value)? parameter,
+        Relay relay,
+        StringBuilder csv
+    )
+    {
+        var methods = BenchmarkCatalog.Methods(type).ToList();
+        var operation = BenchmarkCatalog.Create<IVerifiedOperation>(type, parameter);
+
+        if (operation is IBoundedPoolOperation pooled)
+        {
+            pooled.LimitPool(methods.Count * (StatementLine.WarmUpCalls + 2));
         }
 
-        await File.WriteAllTextAsync(arguments[0], csv.ToString());
-        Console.Write(csv);
+        await operation.SetUpAsync();
+
+        try
+        {
+            var parameterText = parameter is { } p
+                ? string.Create(CultureInfo.InvariantCulture, $"{p.Property.Name}={p.Value}")
+                : string.Empty;
+
+            foreach (var method in methods)
+            {
+                relay.ResetCounts();
+
+                for (var i = 0; i < StatementLine.WarmUpCalls; i++)
+                {
+                    await BenchmarkCatalog.InvokeAsync(operation, method);
+                }
+
+                var preparedInWarmUp = relay.Prepared;
+                relay.ResetCounts();
+                await BenchmarkCatalog.InvokeAsync(operation, method);
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+                var line = new StatementLine(
+                    type.Name,
+                    method.Name,
+                    parameterText,
+                    relay.Statements,
+                    relay.RoundTrips,
+                    relay.Resets,
+                    preparedInWarmUp,
+                    relay.Prepared
+                );
+
+                csv.AppendLine(line.ToCsv());
+            }
+        }
+        finally
+        {
+            await operation.CleanUpAsync();
+        }
     }
 }

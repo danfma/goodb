@@ -6,14 +6,14 @@ using PocoProduct = Goodb.Benchmarks.Peers.Product;
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>Inserts one hundred products in a transaction, for each library (Goodb = baseline).</summary>
-public class InsertManyRowsBenchmarks : BenchmarkBase
+public class InsertManyRowsBenchmarks : WriteBenchmarkBase
 {
     private const int Count = 100;
 
     private const string Sql =
         "INSERT INTO \"bench.product\" (id, name, category, price, quantity) VALUES (@Id, @Name, @Category, @Price, @Quantity)";
 
-    public override string Written => "SELECT * FROM \"bench.product\"";
+    protected override string Written => "SELECT * FROM \"bench.product\"";
 
     public override async Task RewindAsync()
     {

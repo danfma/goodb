@@ -8,7 +8,7 @@ using NHibernate;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Reads one product by primary key.</summary>
-public class ReadByKey : OperationBenchmark
+public class ReadByKey : ReadOperation
 {
     private const string Sql =
         "SELECT id, name, category, price, quantity FROM bench.product WHERE id = @id";

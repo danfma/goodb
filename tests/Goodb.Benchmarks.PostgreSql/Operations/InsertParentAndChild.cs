@@ -6,7 +6,7 @@ using Goodb.Benchmarks.PostgreSql.Schema.Bench;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Inserts a post and one comment, all or none.</summary>
-public class InsertParentAndChild : OperationBenchmark
+public class InsertParentAndChild : WriteOperation
 {
     private const string InsertPostSql =
         "INSERT INTO bench.post (id, title, category, author_id) VALUES (@id, @title, 'written', @author)";
@@ -25,7 +25,7 @@ public class InsertParentAndChild : OperationBenchmark
     private static readonly Guid AuthorId = BenchDatabase.Key("author-0");
     private static readonly DateTime CreatedAt = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    public override string Written =>
+    protected override string Written =>
         """
             SELECT p.id, p.title, p.category, p.author_id, c.id, c.body, c.score, c.created_at, c.post_id, c.author_id
             FROM bench.post p

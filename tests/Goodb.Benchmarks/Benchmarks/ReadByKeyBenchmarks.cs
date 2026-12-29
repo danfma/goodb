@@ -9,7 +9,7 @@ using PocoProduct = Goodb.Benchmarks.Peers.Product;
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>Fetch one product by primary key, materialized, for each library (Goodb = baseline).</summary>
-public class ReadByKeyBenchmarks : BenchmarkBase
+public class ReadByKeyBenchmarks : ReadBenchmarkBase
 {
     private const string Sql =
         "SELECT id, name, category, price, quantity FROM \"bench.product\" WHERE id = @id";

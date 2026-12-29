@@ -7,7 +7,7 @@ using NHibernate;
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>Inserts one product, or updates it when its key is already there (returning the affected row count).</summary>
-public class Upsert : OperationBenchmark
+public class Upsert : WriteOperation
 {
     private const string Sql = """
         INSERT INTO bench.product (id, name, category, price, quantity)
@@ -19,7 +19,7 @@ public class Upsert : OperationBenchmark
 
     private static readonly Guid Id = BenchDatabase.Key("product-0-42");
 
-    public override string Written => "SELECT * FROM bench.product";
+    protected override string Written => "SELECT * FROM bench.product";
 
     public override async Task RewindAsync()
     {

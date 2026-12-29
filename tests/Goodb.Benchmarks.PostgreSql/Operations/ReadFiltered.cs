@@ -12,7 +12,7 @@ namespace Goodb.Benchmarks.PostgreSql.Operations;
 /// A list with three optional filters (category, lowest price, part of the name), of which only the category is
 /// given, ordered by price, first page of twenty.
 /// </summary>
-public class ReadFiltered : OperationBenchmark
+public class ReadFiltered : ReadOperation
 {
     private const int PageSize = 20;
 
