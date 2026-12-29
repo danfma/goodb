@@ -642,8 +642,8 @@ be reached, a refused command, a `Diverged` history, or a warning or an error un
 | `was built against Goodb.Abstractions …` | Install the tool from the same sources as the project |
 | `which the tool cannot load` | The project targets a newer .NET than the tool runs on, or not .NET at all |
 
-The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-preview.1` is not
-`0.1.0-preview.2`. The commit a build comes from is not compared: builds of the sources that give the same version are not
+The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-alpha.1` is not
+`0.1.0-alpha.2`. The commit a build comes from is not compared: builds of the sources that give the same version are not
 told apart, so install the tool again when you update the sources. An assembly built before the schema carried its `.goql`
 text is refused: build it again.
 

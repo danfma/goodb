@@ -249,7 +249,7 @@ public sealed class WrongUseUseCases
         await Assert.That(run.Error).Contains("cannot load");
     }
 
-    // Another preview of the tool's own version has the same numbers in its assembly.
+    // Another prerelease of the tool's own version has the same numbers in its assembly.
     [Test]
     [Arguments("9.0.0")]
     [Arguments("0.1.0-preview.999")]
