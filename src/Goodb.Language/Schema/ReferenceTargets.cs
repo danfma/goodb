@@ -24,6 +24,10 @@ internal sealed class ReferenceTargets
     public EntityModel? Target(ReferenceModel reference) =>
         Entities.FirstOrDefault(x => !x.IsTemplate && reference.Means(x));
 
+    /// <summary>The entity with a table that a <c>@foreign_key</c> reaches, or null (076).</summary>
+    public EntityModel? Target(ForeignKeyModel key) =>
+        Entities.FirstOrDefault(x => !x.IsTemplate && key.Means(x));
+
     /// <summary>
     /// The columns of a to-one reference of <paramref name="owner"/>, each with what it holds, those that it shares with
     /// the owner included.

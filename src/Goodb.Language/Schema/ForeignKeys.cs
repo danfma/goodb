@@ -10,8 +10,10 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ForeignKeys
 {
     /// <summary>
-    /// One for each to-one reference, named <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only
-    /// reaches the entities of <paramref name="targets"/>; one that reaches none, or one without a key, throws: without its key the column would have a type that nobody chose.
+    /// One for each to-one reference and one for each <c>@foreign_key</c> (076) that no kept column holds, named
+    /// <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only reaches the entities of
+    /// <paramref name="targets"/>; one that reaches none, or one without a key, throws: without its key the column would
+    /// have a type that nobody chose.
     /// </summary>
     public static IReadOnlyList<ForeignKeyDef> Of(
         EntityModel entity,
@@ -51,6 +53,17 @@ internal static class ForeignKeys
 
             result.Add(DefinitionOf(entity, table, reference, columns, targetTable));
         }
+
+        result.AddRange(
+            entity
+                .ForeignKeys.Where(x => x.Held is null)
+                .Select(x =>
+                    ForeignKeySides.Definition(entity, x, targets, schema, convention)
+                    ?? throw new System.InvalidOperationException(
+                        $"A '@foreign_key' of '{entity.Name}' names what gives no column."
+                    )
+                )
+        );
 
         return result;
     }
@@ -109,5 +122,9 @@ internal static class ForeignKeys
     }
 
     public static string NameOf(string table, IReadOnlyList<ReferenceColumn> columns) =>
-        ConstraintNames.Of($"{table}_{string.Join("_", columns.Select(x => x.Column))}", "fkey");
+        NameOf(table, columns.Select(x => x.Column));
+
+    /// <summary>The name that a foreign key over these columns has when none is written.</summary>
+    public static string NameOf(string table, IEnumerable<string> columns) =>
+        ConstraintNames.Of($"{table}_{string.Join("_", columns)}", "fkey");
 }

@@ -19,11 +19,13 @@ internal static class DeclarationAnnotations
         var constraints = new List<ConstraintModel>();
         var policies = new List<PolicyModel>();
         var indexes = new List<IndexModel>();
+        var foreignKeys = new List<ForeignKeyModel>();
 
         var declared = new DeclaredAnnotations(constraints)
         {
             Policies = policies,
             Indexes = indexes,
+            ForeignKeys = foreignKeys,
         };
 
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
@@ -81,6 +83,10 @@ internal static class DeclarationAnnotations
                     }
                 );
             }
+            else if (definition.Name == AnnotationCatalog.ForeignKey)
+            {
+                foreignKeys.Add(ForeignKeyOf(annotation));
+            }
             else if (definition.Name == AnnotationCatalog.Setting)
             {
                 // Read with the other names of the module, before any file is (FileDeclarations).
@@ -130,6 +136,31 @@ internal static class DeclarationAnnotations
         }
 
         return declared;
+    }
+
+    // Its target is read, or it would be malformed (076).
+    private static ForeignKeyModel ForeignKeyOf(Annotation annotation)
+    {
+        var referred = annotation.Referred!;
+
+        return new ForeignKeyModel(
+            new EquatableArray<ForeignKeyName>([
+                .. annotation
+                    .Arguments.Where(x => x.Name is null)
+                    .Select(x => new ForeignKeyName(x.Value, x.Location!)),
+            ]),
+            referred.Entity,
+            referred.Module,
+            referred.Members,
+            Named(annotation, AnnotationCatalog.OnDelete) is { } onDelete
+                ? DeleteClause.From(onDelete)
+                : null,
+            Named(annotation, "name"),
+            annotation.Location
+        )
+        {
+            TargetLocation = referred.Location,
+        };
     }
 
     // Null once what is wrong with '@when_deleted' is said (ORM595).
@@ -285,7 +316,9 @@ internal static class DeclarationAnnotations
 
         if (annotation.Arguments is [.., { Kind: TokenKind.Cursor }])
         {
-            return new ExpectedPolicyCommand();
+            return annotation.Name == AnnotationCatalog.ForeignKey
+                ? new ExpectedOnDelete()
+                : new ExpectedPolicyCommand();
         }
 
         var definition = AnnotationCatalog.Find(annotation.Name);
@@ -325,7 +358,10 @@ internal static class DeclarationAnnotations
             IsOfKey =
                 !isInCondition
                 && !annotation.IsConditional
-                && definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique,
+                && (
+                    definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique
+                    || definition?.Name == AnnotationCatalog.ForeignKey
+                ),
             IsInCondition = isInCondition,
         };
     }
@@ -657,7 +693,8 @@ internal static class DeclarationAnnotations
         || definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default;
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
-        definition.Constraint == ConstraintKind.Check
+        definition.Name == AnnotationCatalog.ForeignKey
+        || definition.Constraint == ConstraintKind.Check
         || definition.Name == AnnotationCatalog.Index
         || (target.RepeatsConstraints && definition.Constraint is not null)
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity)

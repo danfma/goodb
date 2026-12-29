@@ -33,9 +33,16 @@ internal sealed class ForeignKeysInDatabase
         {
             var table = after.GetValueOrDefault(key.Entity);
 
-            var member = table?.References.FirstOrDefault(x =>
-                origins.Before(new(key.Entity, x)) == key.Member
-            );
+            // A declared key has no member: it is the one that says the same under the names of now.
+            var member = inDatabase.IsDeclared
+                ? table
+                    ?.ForeignKeys.FirstOrDefault(x =>
+                        IsTheSameDeclared(x, inDatabase, key.Entity, columns)
+                    )
+                    ?.Member
+                : table?.References.FirstOrDefault(x =>
+                    origins.Before(new(key.Entity, x)) == key.Member
+                );
 
             var wanted = table?.ForeignKeys.FirstOrDefault(x => x.Member == member);
 
@@ -134,6 +141,17 @@ internal sealed class ForeignKeysInDatabase
             _keys.Remove(key);
         }
     }
+
+    private static bool IsTheSameDeclared(
+        PhysicalForeignKey wanted,
+        PhysicalForeignKey inDatabase,
+        int owner,
+        IReadOnlyDictionary<int, ColumnComparison> columns
+    ) =>
+        wanted.IsDeclared
+        && wanted.TargetId == inDatabase.TargetId
+        && wanted.Definition.DeleteRule == inDatabase.Definition.DeleteRule
+        && HasTheColumnsOf(wanted, inDatabase, owner, columns);
 
     // Whether the key that is wanted is over the columns of the one that is there, under the names they have by now.
     private static bool HasTheColumnsOf(

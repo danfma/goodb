@@ -190,6 +190,12 @@ internal sealed record EntityModel(
     /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
 
+    /// <summary>
+    /// The foreign keys that no reference declares (076), its own and the inherited, and in a replayed schema those that
+    /// a kept column holds.
+    /// </summary>
+    public EquatableArray<ForeignKeyModel> ForeignKeys { get; init; } = new([]);
+
     /// <summary>The module that declares it (049); null where the entities of one module stand alone.</summary>
     public string? Module { get; init; }
 

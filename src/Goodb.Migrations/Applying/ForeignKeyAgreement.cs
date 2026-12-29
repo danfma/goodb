@@ -129,6 +129,7 @@ internal static class ForeignKeyAgreement
         {
             ForeignKeyDeleteRule.Delete => DatabaseDeleteAction.Cascade,
             ForeignKeyDeleteRule.Null => DatabaseDeleteAction.SetNull,
+            ForeignKeyDeleteRule.Restrict => DatabaseDeleteAction.Restrict,
             _ => DatabaseDeleteAction.NoAction,
         };
 

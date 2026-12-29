@@ -49,6 +49,25 @@ internal sealed class RelationNames(TargetDatabase database)
             database: null
         );
 
+    /// <summary>Takes the name of a foreign key that a kept column holds (076).</summary>
+    /// <returns>What another thing has of it, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> ReserveKeyOverKeptColumn(
+        int owner,
+        TableRef table,
+        string name,
+        IEnumerable<string> columns,
+        string description
+    ) =>
+        Reserve(
+            owner,
+            table,
+            name,
+            RelationScope.Table,
+            NameCoverage.UniqueOver(columns),
+            description,
+            database: null
+        );
+
     /// <summary>
     /// Takes the names that the table of a kept entity has, which no statement would create, each as a thing of its
     /// own. Its references are columns by then, so the constraints come from the declaration and not from a lowered
@@ -309,12 +328,19 @@ internal sealed class RelationNames(TargetDatabase database)
         {
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
+            var referred =
+                $"{key.References.Schema}.{key.References.Name} "
+                + string.Join(",", key.Columns.Select(x => x.Referenced));
+
             yield return Of(
                 key.Name,
-                $"foreign key {ownTable} {columns}",
+                $"foreign key {ownTable} {columns} {referred}",
                 $"the foreign key of '{entity.Name}' over '{columns}'",
                 RelationScope.Table
-            );
+            ) with
+            {
+                IsWritten = key.IsNameWritten,
+            };
         }
     }
 

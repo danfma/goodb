@@ -49,6 +49,21 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
     public IReadOnlyList<ComparedIndex> GoneIndexes =>
         [.. Before.Indexes.Where(x => !After.Indexes.Any(x.IsSameAs))];
 
+    /// <summary>
+    /// Keys that the project declares and the migrations do not: one that a kept column holds is there already once the
+    /// column comes back.
+    /// </summary>
+    public IReadOnlyList<ComparedForeignKey> NewForeignKeys =>
+        [.. After.ForeignKeys.Where(x => !Before.ForeignKeys.Any(x.SaysTheSameAs))];
+
+    /// <summary>Keys that the migrations declare and the project does not.</summary>
+    public IReadOnlyList<ComparedForeignKey> GoneForeignKeys =>
+        [
+            .. Before.ForeignKeys.Where(x =>
+                x.HeldBy is null && !After.ForeignKeys.Any(x.SaysTheSameAs)
+            ),
+        ];
+
     public bool IsEmpty =>
         !IsTableChanged
         && NewMembers.Count == 0
@@ -57,7 +72,9 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
         && NewConstraints.Count == 0
         && GoneConstraints.Count == 0
         && NewIndexes.Count == 0
-        && GoneIndexes.Count == 0;
+        && GoneIndexes.Count == 0
+        && NewForeignKeys.Count == 0
+        && GoneForeignKeys.Count == 0;
 
     private static bool HaveTheSame(
         IReadOnlyList<ComparedConstraint> before,

@@ -349,6 +349,18 @@ internal static class AnnotationReader
             }
         }
 
+        // Read after a list that could not be, so that the declaration which follows is not lost with it.
+        var referred =
+            name.Text == AnnotationCatalog.ForeignKey
+            && hasParentheses
+            && (!isMalformed || tokens.Current.Kind == TokenKind.Arrow)
+                ? ReferredSideReader.Read(tokens)
+                : null;
+
+        // What has no target says nothing, which is told where it is missing.
+        isMalformed |=
+            name.Text == AnnotationCatalog.ForeignKey && hasParentheses && referred is null;
+
         var annotation = new Annotation(
             name.Text,
             new EquatableArray<AnnotationArgument>([.. arguments]),
@@ -365,6 +377,7 @@ internal static class AnnotationReader
                     ? cursor
                     : AnnotationCursor.None,
             ModuleWritten = moduleWritten,
+            Referred = referred,
         };
 
         return condition.Text is { } text && !isMalformed
@@ -416,11 +429,19 @@ internal static class AnnotationReader
         {
             var name = ReadArgumentName(tokens);
 
-            // Kept, so that what stands after 'for:' or 'force:' can be asked for (069, 082). A build never has it.
+            // Kept, so that what stands after 'for:', 'force:' or 'on_delete:' can be asked for (069, 076, 082). A build never has it.
             if (
-                forms.Annotation == AnnotationCatalog.Policy
-                && name is AnnotationCatalog.Command or AnnotationCatalog.Force
-                && tokens.IsAtCursor
+                tokens.IsAtCursor
+                && (
+                    (
+                        forms.Annotation == AnnotationCatalog.Policy
+                        && name is AnnotationCatalog.Command or AnnotationCatalog.Force
+                    )
+                    || (
+                        forms.Annotation == AnnotationCatalog.ForeignKey
+                        && name == AnnotationCatalog.OnDelete
+                    )
+                )
             )
             {
                 arguments.Add(new AnnotationArgument(name, string.Empty, TokenKind.Cursor));
@@ -493,7 +514,8 @@ internal static class AnnotationReader
         // An index has no part of a reference, and says so of the whole name.
         var takesMembers =
             forms.IsOfAnIndex
-            || definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique;
+            || definition?.Constraint is ConstraintKind.Primary or ConstraintKind.Unique
+            || forms.Annotation == AnnotationCatalog.ForeignKey;
 
         var read =
             StartsList(tokens, name) ? ReadList(tokens, name)

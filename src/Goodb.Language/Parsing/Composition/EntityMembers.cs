@@ -17,6 +17,8 @@ internal sealed class EntityMembers
 
     public List<PolicyModel> Policies { get; } = [];
 
+    public List<ForeignKeyModel> ForeignKeys { get; } = [];
+
     /// <summary>The collections with a table of their own (048).</summary>
     public List<TableCollectionModel> Collections { get; } = [];
 
@@ -36,6 +38,7 @@ internal sealed class EntityMembers
         Mark(Collections, x => x with { Trait = trait });
         Mark(Constraints, x => x with { Trait = trait });
         Mark(Policies, x => x with { Trait = trait });
+        Mark(ForeignKeys, x => x with { Trait = trait });
         Mark(Indexes, x => x with { Trait = trait });
     }
 
@@ -55,6 +58,7 @@ internal sealed class EntityMembers
         members.Collections.AddRange(entity.Collections);
         members.Constraints.AddRange(entity.Constraints);
         members.Policies.AddRange(entity.Policies);
+        members.ForeignKeys.AddRange(entity.ForeignKeys);
         members.Indexes.AddRange(entity.Indexes);
 
         return members;

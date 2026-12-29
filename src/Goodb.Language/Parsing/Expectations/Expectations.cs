@@ -92,6 +92,22 @@ internal sealed record ExpectedPolicyForce : Expectation;
 /// <summary>What <c>@when_deleted(…)</c> takes (084): <c>delete</c> or <c>null</c>.</summary>
 internal sealed record ExpectedWhenDeleted : Expectation;
 
+/// <summary>What <c>on_delete:</c> of a foreign key takes (076).</summary>
+internal sealed record ExpectedOnDelete : Expectation;
+
+/// <summary>The entity after the <c>-></c> of a foreign key (076).</summary>
+internal sealed record ExpectedForeignKeyTarget : Expectation
+{
+    /// <summary>The module that is written before the cursor with its <c>.</c>, if one is.</summary>
+    public string? Module { get; init; }
+}
+
+/// <summary>A member of the target of a foreign key (076).</summary>
+/// <param name="Target">The entity, as it is written.</param>
+/// <param name="Written">Those already named.</param>
+internal sealed record ExpectedForeignKeyColumn(string Target, IReadOnlyList<string> Written)
+    : Expectation;
+
 /// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
 /// <param name="Entity">The entity, as it is written.</param>
 internal sealed record ExpectedMemberName(string Entity) : Expectation

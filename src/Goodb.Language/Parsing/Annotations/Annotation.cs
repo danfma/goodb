@@ -73,7 +73,22 @@ internal sealed record Annotation(
 
     /// <summary>The module whose function is asked for, as it is written.</summary>
     public string? ModuleWritten { get; init; }
+
+    /// <summary>What <c>-> Entity(…)</c> says after the parentheses of <c>@foreign_key</c> (076).</summary>
+    public ReferredSide? Referred { get; init; }
 }
+
+/// <summary>The side of a <c>@foreign_key</c> that is referred to, as written.</summary>
+/// <param name="Entity">The name of the entity.</param>
+/// <param name="Module">The module written in front of it, or null.</param>
+/// <param name="Location">Where it is named.</param>
+/// <param name="Members">Its names; none for the primary key.</param>
+internal sealed record ReferredSide(
+    string Entity,
+    string? Module,
+    LocationInfo Location,
+    EquatableArray<ForeignKeyName> Members
+);
 
 /// <summary>Where in an annotation a completion is asked for.</summary>
 internal enum AnnotationCursor

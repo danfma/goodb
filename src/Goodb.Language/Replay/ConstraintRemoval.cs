@@ -32,6 +32,7 @@ internal sealed class ConstraintRemoval
             RemoveUnique removal => Remove(removal),
             RemoveCheck removal => Remove(removal),
             RemoveTable removal => Remove(removal),
+            RemoveDeclaredForeignKey removal => Remove(removal),
             RemoveConstraintByName removal => Remove(removal),
             _ => throw new System.NotSupportedException(change.GetType().Name),
         };
@@ -142,6 +143,28 @@ internal sealed class ConstraintRemoval
         return !EntityStatements.RefuseKeptTable(_migration, _entity, change.Location);
     }
 
+    // By what it says, as a policy.
+    private bool Remove(RemoveDeclaredForeignKey change)
+    {
+        var removed = change.Key with
+        {
+            TargetModule = change.Key.TargetModule ?? _entity.Module.Name,
+        };
+
+        var found = Model.ForeignKeys.FirstOrDefault(x =>
+            x.Held is null && x.SaysTheSameAs(removed)
+        );
+
+        if (found is null)
+        {
+            return Refuse(change.Location, $"{_entity.Name} has no such '@foreign_key' to remove.");
+        }
+
+        Replace(Model.WithoutForeignKeys(x => ReferenceEquals(x, found)), change.Location);
+
+        return true;
+    }
+
     // "If it is there": a name that the model does not hold changes nothing here.
     private bool Remove(RemoveConstraintByName change)
     {
@@ -185,7 +208,30 @@ internal sealed class ConstraintRemoval
             Replace(Model.WithoutConstraints(Matches), change.Location);
         }
 
+        RemoveForeignKeysNamed(name, change.Location);
+
         return true;
+    }
+
+    private void RemoveForeignKeysNamed(string name, LocationInfo location)
+    {
+        var targets = Targets;
+
+        bool IsOfTheName(ForeignKeyModel key) =>
+            ForeignKeySides.Definition(
+                Model,
+                key,
+                targets,
+                Database.SchemaOf(_entity.Module),
+                Database.Convention
+            )
+                is { } definition
+            && MemberDeclarations.IsSameName(definition.Name, name);
+
+        if (Model.ForeignKeys.Any(IsOfTheName))
+        {
+            Replace(Model.WithoutForeignKeys(IsOfTheName), location);
+        }
     }
 
     private bool RemoveMatching(

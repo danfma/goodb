@@ -21,6 +21,9 @@ internal sealed class EntityChanges
     public const string MayFail =
         "Rows that exist may not satisfy this; apply fails then (ORM244).";
 
+    private const string MayReferToNothing =
+        "Rows that exist may refer to nothing; apply fails then (ORM244).";
+
     private readonly EntityPair _pair;
     private readonly DeclaredMembers _declared;
     private readonly SchemaShape _project;
@@ -95,6 +98,7 @@ internal sealed class EntityChanges
         }
 
         Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+        Refer(restored, gone);
         Index([.. gone.Select(x => x.Name)]);
         CollectionTableChanges.Write(_pair, _convention, _changes);
 
@@ -521,6 +525,59 @@ internal sealed class EntityChanges
 
         return $"the {kind} {names}";
     }
+
+    // The '@foreign_key's (076): one that says something else is removed and added.
+    private void Refer(IReadOnlyList<MemberShape> restored, IReadOnlyList<MemberShape> gone)
+    {
+        foreach (var key in _pair.Difference.GoneForeignKeys)
+        {
+            // One over a member that is kept, and over nothing else, stays with its column.
+            var isHeld = gone.Any(x => key.Declaration.IsOverOnly(x.Name));
+
+            if (!isHeld)
+            {
+                _changes.Add(
+                    BlockPosition.Removal,
+                    new ChangeLine(
+                        $"remove {DeclarationText.OfForeignKey(key.Declaration, Source.Module)};"
+                    )
+                );
+            }
+        }
+
+        // What a column that comes back held, and the project no longer declares.
+        foreach (var key in Source.ForeignKeys)
+        {
+            if (
+                restored.Any(x => x.Name == key.HeldBy)
+                && !Target.ForeignKeys.Any(key.SaysTheSameAs)
+            )
+            {
+                _changes.Add(
+                    BlockPosition.Constraint,
+                    new ChangeLine(
+                        $"remove constraint {GoodbqlText.Quoted(NameOf(key.Declaration))};"
+                    )
+                );
+            }
+        }
+
+        foreach (var key in _pair.Difference.NewForeignKeys)
+        {
+            _changes.Add(
+                BlockPosition.Constraint,
+                new ChangeLine(
+                    $"add {DeclarationText.OfForeignKey(key.Declaration, Target.Module)};",
+                    [MayReferToNothing]
+                )
+            );
+        }
+    }
+
+    private string NameOf(ForeignKeyModel held) =>
+        ForeignKeySides
+            .Definition(Source.Model, held, Source.Targets, Source.Table.Schema!, _convention)!
+            .Name;
 
     private void Keep(MemberShape member)
     {

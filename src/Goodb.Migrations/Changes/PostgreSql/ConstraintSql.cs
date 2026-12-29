@@ -150,7 +150,14 @@ internal static class ConstraintSql
     private static string IsForeignKey(ForeignKeyDef key) =>
         $"(k.conname = {Literal(key.Name)}::name OR ({IsOver([.. key.Columns.Select(x => x.Column)])} "
         // The table referred to may be gone, and with it the key: then only the name is left to look for.
-        + $"AND k.confrelid = to_regclass({Literal(Renderer.QualifyTable(key.References))})))";
+        + $"AND k.confrelid = to_regclass({Literal(Renderer.QualifyTable(key.References))})"
+        // Two declared keys may be over the same columns of one table and refer to others of another.
+        + (
+            key.IsDeclared
+                ? $" AND {ConstraintCatalog.RefersTo([.. key.Columns.Select(x => x.Referenced)])}"
+                : string.Empty
+        )
+        + "))";
 
     private static RowsThatRefuse RowsOutside(string table, ConstraintDef constraint) =>
         new(

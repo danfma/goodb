@@ -129,6 +129,8 @@ internal static class SchemaValidator
             )
         );
 
+        diagnostics.AddRange(ForeignKeyRules.Problems(entities, referred, reachable, convention));
+
         return diagnostics;
     }
 

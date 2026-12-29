@@ -92,9 +92,13 @@ internal sealed class SqliteAlterationPlanner
     // SQLite adds a foreign key with its column alone, so none of several, and changes none.
     private bool KeysAskForARebuild() =>
         KeysAfter.Any(x =>
-            !(x.Columns is [var only] && IsNew(only.Column))
+            !(x.Columns is [var only] && IsNew(only.Column) && IsTheOnlyKeyOver(only.Column))
             && !KeysBefore.Any(y => IsSame(y, x) && !LosesAColumn(y))
         );
+
+    // A column is added with one key alone.
+    private bool IsTheOnlyKeyOver(string column) =>
+        KeysAfter.Count(x => x.Columns.Any(y => y.Column == column)) == 1;
 
     private bool ColumnsAskForARebuild() =>
         _change.Columns.Any(x =>
@@ -124,7 +128,9 @@ internal sealed class SqliteAlterationPlanner
                     SqliteStepKind.DropForeignKey,
                     KeyColumns: [.. key.Columns.Select(x => x.Column)],
                     Target: SqliteRenderer.TableName(key.References),
-                    Name: key.Name
+                    Name: key.Name,
+                    TargetColumns: [.. key.Columns.Select(x => x.Referenced)],
+                    DeleteRule: key.DeleteRule
                 )
             );
         }

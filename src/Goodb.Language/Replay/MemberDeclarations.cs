@@ -253,6 +253,13 @@ internal static class MemberDeclarations
                 ),
             ]),
             Constraints = Renaming(entity.Constraints, from, to),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                .. entity.ForeignKeys.Select(x =>
+                    x.Held is null
+                        ? x.WithOwnNames(y => PartName.WithMemberRenamed(y, from, to))
+                        : x
+                ),
+            ]),
             Indexes = new EquatableArray<IndexModel>([
                 .. entity.Indexes.Select(x => Renaming(x, from, to)),
             ]),
@@ -304,7 +311,57 @@ internal static class MemberDeclarations
                     }
                 ),
             ]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                .. entity.ForeignKeys.Select(x =>
+                    x.Held is null
+                        ? x.WithOwnNames(y => PartName.WithPartRenamed(y, reference, from, to))
+                        : x
+                ),
+            ]),
         };
+
+    /// <summary>The entity with these foreign keys beside those that it has.</summary>
+    public static EntityModel WithForeignKeys(
+        this EntityModel entity,
+        IEnumerable<ForeignKeyModel> keys
+    ) =>
+        entity with
+        {
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([.. entity.ForeignKeys, .. keys]),
+        };
+
+    public static EntityModel WithoutForeignKeys(
+        this EntityModel entity,
+        System.Func<ForeignKeyModel, bool> removed
+    ) => entity with { ForeignKeys = Without(entity.ForeignKeys, removed) };
+
+    /// <summary>The keys that the column of a kept member held are declared again.</summary>
+    public static EntityModel WithForeignKeysRestored(this EntityModel entity, string member) =>
+        entity with
+        {
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                .. entity.ForeignKeys.Select(x =>
+                    x.Held?.Member == member ? x with { Held = null } : x
+                ),
+            ]),
+        };
+
+    /// <summary>The key with the names of its own side written anew.</summary>
+    public static ForeignKeyModel WithOwnNames(
+        this ForeignKeyModel key,
+        System.Func<string, string> written
+    ) => key with { Members = Written(key.Members, written) };
+
+    /// <summary>The key with the names of the side of the target written anew.</summary>
+    public static ForeignKeyModel WithTargetNames(
+        this ForeignKeyModel key,
+        System.Func<string, string> written
+    ) => key with { TargetMembers = Written(key.TargetMembers, written) };
+
+    private static EquatableArray<ForeignKeyName> Written(
+        EquatableArray<ForeignKeyName> names,
+        System.Func<string, string> written
+    ) => new([.. names.Select(x => x with { Name = written(x.Name) })]);
 
     private static EquatableArray<ConstraintModel> Renaming(
         EquatableArray<ConstraintModel> constraints,

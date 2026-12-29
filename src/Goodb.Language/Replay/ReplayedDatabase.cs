@@ -33,6 +33,7 @@ internal sealed class ReplayedDatabase
     // that moves changes the table of each of its entities, and most migrations never ask.
     private readonly HashSet<ReplayedEntity> _unindexed = [];
     private readonly KeptRecords _kept = new();
+    private readonly HashSet<ReplayedEntity> _withForeignKeys = [];
     private readonly HashSet<ReplayedEntity> _changed = [];
 
     // What may have come to another database schema since it was last asked for.
@@ -154,6 +155,11 @@ internal sealed class ReplayedDatabase
         );
 
         WriteAnew(module);
+
+        foreach (var entity in module.Entities.Values.ToList())
+        {
+            RetargetForeignKeys(old, entity.Name, name, entity.Name, touch);
+        }
 
         // Without anything kept there is nothing more that follows.
         if (!HasKept)
@@ -281,7 +287,7 @@ internal sealed class ReplayedDatabase
 
     public ReplayedEntity Add(ReplayedModule module, EntityModel model, Touch touch)
     {
-        model = Numbered(model);
+        model = WithTargetModules(module, Numbered(model));
         var entity = new ReplayedEntity(++_order, module, model) { Touched = touch };
         module.Entities.Add(model.Name, entity);
         Place(entity);
@@ -294,7 +300,7 @@ internal sealed class ReplayedDatabase
 
     public void Replace(ReplayedEntity entity, EntityModel model, Touch touch)
     {
-        entity.Model = Numbered(model);
+        entity.Model = WithTargetModules(entity.Module, Numbered(model));
         entity.Touched = touch;
         _references.Follow(entity);
         Place(entity);
@@ -305,6 +311,7 @@ internal sealed class ReplayedDatabase
     public void Move(ReplayedEntity entity, ReplayedModule module, string name, Touch touch)
     {
         var old = entity.QualifiedName;
+        var oldName = entity.Name;
         var oldModule = entity.Module;
         var referrers = _references.Of(entity);
 
@@ -346,6 +353,7 @@ internal sealed class ReplayedDatabase
         _changed.Add(entity);
         _kept.Relocate(entity);
         Retarget(old, new KeptTarget(entity.QualifiedName, name));
+        RetargetForeignKeys(oldModule.Name, oldName, module.Name, name, touch);
     }
 
     /// <summary>Makes a reference mean that entity, whatever it is written with.</summary>
@@ -388,7 +396,91 @@ internal sealed class ReplayedDatabase
 
     /// <summary>The entities that have a reference that means that one.</summary>
     public IEnumerable<ReplayedEntity> Referrers(ReplayedEntity target) =>
-        _references.Of(target).Select(x => x.Owner).Distinct();
+        _references.Of(target).Select(x => x.Owner).Concat(KeyOwners(target)).Distinct();
+
+    /// <summary>The entities with a <c>@foreign_key</c> to <paramref name="target"/> (076).</summary>
+    public IEnumerable<ReplayedEntity> KeyOwners(ReplayedEntity target) =>
+        _withForeignKeys
+            .Where(x => x.Model.ForeignKeys.Any(y => Means(y, target.Module.Name, target.Name)))
+            .OrderBy(x => x.Id);
+
+    /// <summary>Writes anew each <c>@foreign_key</c> of an entity that refers to <paramref name="target"/>.</summary>
+    public void RewriteForeignKeys(
+        ReplayedEntity target,
+        Func<ForeignKeyModel, ForeignKeyModel> written,
+        LocationInfo location
+    )
+    {
+        var module = target.Module.Name;
+
+        foreach (var owner in KeyOwners(target).ToList())
+        {
+            Rewrite(owner, x => Means(x, module, target.Name), written, Touch(location));
+        }
+    }
+
+    private void RetargetForeignKeys(
+        string oldModule,
+        string oldName,
+        string module,
+        string name,
+        Touch touch
+    )
+    {
+        foreach (
+            var owner in _withForeignKeys
+                .Where(x => x.Model.ForeignKeys.Any(y => Means(y, oldModule, oldName)))
+                .OrderBy(x => x.Id)
+                .ToList()
+        )
+        {
+            Rewrite(
+                owner,
+                x => Means(x, oldModule, oldName),
+                x => x with { TargetModule = module, TargetEntity = name },
+                touch
+            );
+        }
+    }
+
+    private void Rewrite(
+        ReplayedEntity owner,
+        Func<ForeignKeyModel, bool> meant,
+        Func<ForeignKeyModel, ForeignKeyModel> written,
+        Touch touch
+    )
+    {
+        var model = owner.Model with
+        {
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                .. owner.Model.ForeignKeys.Select(x => meant(x) ? written(x) : x),
+            ]),
+        };
+
+        if (model != owner.Model)
+        {
+            Replace(owner, model, touch);
+        }
+    }
+
+    private static bool Means(ForeignKeyModel key, string module, string name) =>
+        key.TargetModule == module && key.TargetEntity == name;
+
+    // A name without a module is of the module of its owner, which is written so that both may move.
+    private static EntityModel WithTargetModules(ReplayedModule module, EntityModel model) =>
+        model.ForeignKeys.All(x => x.TargetModule is not null)
+            ? model
+            : model with
+            {
+                ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                    .. model.ForeignKeys.Select(x =>
+                        x with
+                        {
+                            TargetModule = x.TargetModule ?? module.Name,
+                        }
+                    ),
+                ]),
+            };
 
     public void Keep(ReplayedEntity entity, List<KeptColumn> references, string since, Touch touch)
     {
@@ -414,6 +506,7 @@ internal sealed class ReplayedDatabase
         var referrers = Referrers(entity).ToList();
 
         _references.ReleaseAll(entity);
+        _withForeignKeys.Remove(entity);
         _unindexed.Remove(entity);
         _tables.Remove(entity);
         _kept.Drop(entity);
@@ -595,6 +688,16 @@ internal sealed class ReplayedDatabase
     {
         _unindexed.Add(entity);
         _placedEntities.Add(entity);
+
+        if (entity.Model.ForeignKeys.Count > 0)
+        {
+            _withForeignKeys.Add(entity);
+        }
+        else
+        {
+            _withForeignKeys.Remove(entity);
+        }
+
         _hasCallsAcross |= entity.Model.Properties.Any(x => x.Default?.Call?.Library is not null);
 
         if (entity.IsKept)

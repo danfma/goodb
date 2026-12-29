@@ -41,6 +41,37 @@ internal static class DeclarationText
     public static string? Schema(string? schema) =>
         schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
 
+    /// <summary>
+    /// A foreign key of an entity of <paramref name="module"/> (076), as it stands before <c>entity</c> or after
+    /// <c>add</c> and <c>remove</c>.
+    /// </summary>
+    public static string OfForeignKey(ForeignKeyModel key, string module)
+    {
+        var arguments = key.Members.Select(x => x.Name).ToList();
+
+        if (key.OnDelete is { } action)
+        {
+            arguments.Add($"on_delete: {GoodbqlText.Quoted(action.Written)}");
+        }
+
+        if (key.SqlName is { } name)
+        {
+            arguments.Add($"name: {GoodbqlText.Quoted(name)}");
+        }
+
+        var target =
+            key.TargetModule is null || key.TargetModule == module
+                ? key.TargetEntity
+                : $"{key.TargetModule}.{key.TargetEntity}";
+
+        var referred =
+            key.TargetMembers.Count == 0
+                ? string.Empty
+                : $"({string.Join(", ", key.TargetMembers.Select(x => x.Name))})";
+
+        return $"@{AnnotationCatalog.ForeignKey}({string.Join(", ", arguments)}) -> {target}{referred}";
+    }
+
     /// <summary>A policy of an entity (041), as it stands before <c>entity</c> or after <c>add</c>.</summary>
     public static string OfPolicy(PolicyModel policy)
     {

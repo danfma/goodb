@@ -40,6 +40,9 @@ internal sealed record EntityShape(
     /// <summary>Every index that the table is created with (063).</summary>
     public IReadOnlyList<ComparedIndex> Indexes { get; init; } = [];
 
+    /// <summary>The keys that no reference declares, those that a kept column holds among them (076).</summary>
+    public IReadOnlyList<ComparedForeignKey> ForeignKeys { get; init; } = [];
+
     public string Name => Model.Name;
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
@@ -79,7 +82,8 @@ internal sealed record EntityShape(
         QualifiedEntityName.Meant(Module, reference.Type);
 
     public bool RefersTo(QualifiedEntityName entity) =>
-        Members.Any(x => x.IsReference && TargetOf(x) == entity);
+        Members.Any(x => x.IsReference && TargetOf(x) == entity)
+        || ForeignKeys.Any(x => x.HeldBy is null && x.Target == entity);
 
     /// <summary>The constraints over the columns of that member and no other.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>

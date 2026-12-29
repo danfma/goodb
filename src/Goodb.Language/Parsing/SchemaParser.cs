@@ -737,6 +737,7 @@ internal sealed class SchemaParser
         var members = new EntityMembers { Declaration = $"{word} {name}" };
         members.Constraints.AddRange(declared.Constraints);
         members.Policies.AddRange(declared.Policies);
+        members.ForeignKeys.AddRange(declared.ForeignKeys);
         members.Indexes.AddRange(declared.Indexes);
         ParseEntityBody(name, members);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
@@ -769,6 +770,7 @@ internal sealed class SchemaParser
         {
             LacksMembers = _brokenTypes.Count > brokenBefore || composed.LacksInheritedMembers,
             Policies = new EquatableArray<PolicyModel>([.. composed.Policies]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([.. composed.ForeignKeys]),
             Module = _moduleName,
             IsExternal = isExternal,
             Collections = new EquatableArray<TableCollectionModel>([.. composed.Collections]),

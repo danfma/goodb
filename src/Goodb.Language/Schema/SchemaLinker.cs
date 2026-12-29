@@ -267,6 +267,9 @@ internal sealed class SchemaLinker
             References = new EquatableArray<ReferenceModel>([
                 .. entity.References.Select(x => Resolved(x, from, ambiguities)),
             ]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                .. entity.ForeignKeys.Select(x => Resolved(x, from, ambiguities)),
+            ]),
         };
     }
 
@@ -304,8 +307,42 @@ internal sealed class SchemaLinker
         };
     }
 
-    // The entities of other files that the references lead to, and then those that the to-one references of these lead
-    // to, which is as far as a key or a shared part is read.
+    // The target of a '@foreign_key' is looked for as that of a reference.
+    private ForeignKeyModel Resolved(
+        ForeignKeyModel key,
+        string module,
+        List<DiagnosticInfo> ambiguities
+    )
+    {
+        if (key.IsAmbiguous || key.TargetModule is not null)
+        {
+            return key;
+        }
+
+        var meant = _index.Meant(key.TargetEntity, module);
+
+        if (meant.Module is { } found)
+        {
+            return key with { TargetEntity = meant.Name, TargetModule = found };
+        }
+
+        if (meant.Candidates is not { } candidates)
+        {
+            return key;
+        }
+
+        ambiguities.Add(
+            AmbiguousName.Told(key.TargetLocation, "@foreign_key", meant.Name, candidates)
+        );
+
+        return key with
+        {
+            IsAmbiguous = true,
+        };
+    }
+
+    // The entities of other files that the references and the '@foreign_key's lead to, and then those that the to-one
+    // references of these lead to, which is as far as a key or a shared part is read.
     private IReadOnlyCollection<EntityModel> ReachedBy(
         IReadOnlyList<EntityModel> own,
         IReadOnlyList<RecordModel> records
@@ -314,20 +351,25 @@ internal sealed class SchemaLinker
         var declaredHere = new HashSet<(string?, string)>(own.Select(x => (x.Module, x.Name)));
         var reached = new SortedDictionary<(string Module, string Name), EntityModel>();
 
-        var pending = new Queue<ReferenceModel>(
-            own.SelectMany(x => x.References).Concat(records.SelectMany(x => x.References))
+        var pending = new Queue<(string? Module, string Entity)>(
+            own.SelectMany(x => x.References)
+                .Concat(records.SelectMany(x => x.References))
+                .Select(x => (x.TargetModule, x.TargetEntity))
+                .Concat(
+                    own.SelectMany(x => x.ForeignKeys).Select(x => (x.TargetModule, x.TargetEntity))
+                )
         );
 
         while (pending.Count > 0)
         {
-            var reference = pending.Dequeue();
+            var (module, name) = pending.Dequeue();
 
-            if (reference.TargetModule is not { } module)
+            if (module is null)
             {
                 continue;
             }
 
-            var key = (module, reference.TargetEntity);
+            var key = (module, name);
 
             if (declaredHere.Contains(key) || reached.ContainsKey(key) || !_declared.Contains(key))
             {
@@ -345,7 +387,7 @@ internal sealed class SchemaLinker
 
             foreach (var further in entity.References.Where(x => x.Kind == ReferenceKind.Ref))
             {
-                pending.Enqueue(further);
+                pending.Enqueue((further.TargetModule, further.TargetEntity));
             }
         }
 
@@ -390,6 +432,8 @@ internal sealed class SchemaLinker
                 ),
             ]),
             Constraints = Placeless(entity.Constraints, nowhere),
+            // What is reached makes no table here.
+            ForeignKeys = new([]),
             // What refers to a policed entity is warned of by what its policies compare, and reads nothing else of them.
             Policies = new EquatableArray<PolicyModel>([
                 .. entity.Policies.Select(x =>

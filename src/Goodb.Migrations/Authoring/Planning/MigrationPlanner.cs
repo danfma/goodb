@@ -406,6 +406,7 @@ internal sealed class MigrationPlanner
                     ? []
                     : model.Policies.Select(DeclarationText.OfPolicy)
             )
+            .Concat(model.ForeignKeys.Select(x => DeclarationText.OfForeignKey(x, entity.Module)))
             .Prepend(DeclarationText.Table(model))
             .Where(x => x is not null)
             .Distinct();

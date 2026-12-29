@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -24,6 +25,8 @@ internal enum SqliteStepKind
 /// <param name="KeyColumns">The columns that a foreign key is over.</param>
 /// <param name="Target">The table that a foreign key refers to.</param>
 /// <param name="Name">The name of the constraint that is dropped.</param>
+/// <param name="TargetColumns">The referenced columns of a foreign key, paired with <paramref name="KeyColumns"/>.</param>
+/// <param name="DeleteRule">The <c>ON DELETE</c> rule of a foreign key that is dropped.</param>
 internal sealed record SqliteStep(
     string Sql,
     SqliteStepKind Kind = SqliteStepKind.Other,
@@ -31,7 +34,9 @@ internal sealed record SqliteStep(
     string? Column = null,
     IReadOnlyList<string>? KeyColumns = null,
     string? Target = null,
-    string? Name = null
+    string? Name = null,
+    IReadOnlyList<string>? TargetColumns = null,
+    ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None
 );
 
 /// <summary>

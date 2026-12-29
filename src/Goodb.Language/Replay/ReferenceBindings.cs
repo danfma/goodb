@@ -70,6 +70,7 @@ internal sealed class ReferenceBindings(System.Func<string, ReplayedModule?> mod
             EntityColumns
                 .ToOne(owner.Model)
                 .Select(x => TargetOf(owner, x.Name))
+                .Concat(KeyTargets(owner, owner.Model))
                 .OfType<ReplayedEntity>()
         );
 
@@ -82,6 +83,7 @@ internal sealed class ReferenceBindings(System.Func<string, ReplayedModule?> mod
                     ? bound
                     : Named(owner, x.TargetEntity)
             )
+            .Concat(KeyTargets(owner, model))
             .OfType<ReplayedEntity>();
 
         // The owner stands as it is written, which a reference to itself reads. Of two entities of one name, that of
@@ -111,6 +113,9 @@ internal sealed class ReferenceBindings(System.Func<string, ReplayedModule?> mod
 
         return name.Name == target.Name && (name.Module ?? owner.Module.Name) == target.Module.Name;
     }
+
+    private IEnumerable<ReplayedEntity?> KeyTargets(ReplayedEntity owner, EntityModel model) =>
+        model.ForeignKeys.Select(x => Named(owner, x.TargetAsWritten));
 
     // The model of an entity with where it is, and where each target that is bound is.
     private EntityModel Placed(ReplayedEntity entity, EntityModel model) =>

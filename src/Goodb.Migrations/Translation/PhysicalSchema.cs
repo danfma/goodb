@@ -28,7 +28,15 @@ internal sealed record PhysicalForeignKey(
     IReadOnlyList<string> TargetMembers
 )
 {
-    /// <summary>The members of the owner that hold shared parts of the key (040).</summary>
+    /// <summary>
+    /// Whether a <c>@foreign_key</c> declares it (076). No member is that key: <see cref="Member"/> is what it says, the
+    /// target and the pairs of columns, and it is found again by them.
+    /// </summary>
+    public bool IsDeclared => Definition.IsDeclared;
+
+    /// <summary>
+    /// The members of the owner that hold shared parts of the key (040), or every member of a declared key.
+    /// </summary>
     public IReadOnlyList<string> SharedMembers { get; init; } = [];
 }
 

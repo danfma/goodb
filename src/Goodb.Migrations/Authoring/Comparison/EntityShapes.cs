@@ -81,6 +81,10 @@ internal static class EntityShapes
                     x.Says == y.Says
                     && SqliteNameComparer.Instance.Equals(x.DatabaseName, y.DatabaseName)
             ),
+            ForeignKeys =
+            [
+                .. entity.ForeignKeys.Select(x => ComparedForeignKey.Of(x, module, targets)),
+            ],
             Database = target,
         };
     }

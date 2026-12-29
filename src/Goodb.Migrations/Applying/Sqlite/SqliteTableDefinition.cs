@@ -43,6 +43,7 @@ internal sealed record SqliteRule(
                 {
                     ForeignKeyDeleteRule.Delete => " on delete cascade",
                     ForeignKeyDeleteRule.Null => " on delete set null",
+                    ForeignKeyDeleteRule.Restrict => " on delete restrict",
                     _ => string.Empty,
                 },
             _ => $"{Kind} ({string.Join(",", Columns)})",
@@ -239,7 +240,7 @@ internal sealed class SqliteTableDefinition
         );
     }
 
-    // Any other action (RESTRICT, SET DEFAULT, ON UPDATE) returns null -> unknown.
+    // Any other action (SET DEFAULT, ON UPDATE) returns null -> unknown.
     private static ForeignKeyDeleteRule? DeleteRuleOf(Cursor element)
     {
         if (!element.Take("on"))
@@ -255,6 +256,11 @@ internal sealed class SqliteTableDefinition
         if (element.Take("cascade"))
         {
             return ForeignKeyDeleteRule.Delete;
+        }
+
+        if (element.Take("restrict"))
+        {
+            return ForeignKeyDeleteRule.Restrict;
         }
 
         if (element.Take("set") && element.Take("null"))

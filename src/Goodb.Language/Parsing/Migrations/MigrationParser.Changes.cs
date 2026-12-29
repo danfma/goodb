@@ -11,7 +11,8 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 internal sealed partial class MigrationParser
 {
     private const string Removals =
-        "@unique(members), @primary(members), @check(name: \"…\"), @index(name: \"…\"), @policy(…), @table or 'constraint \"…\"' after 'remove'";
+        "@unique(members), @primary(members), @check(name: \"…\"), @index(name: \"…\"), @policy(…), "
+        + "@foreign_key(…) -> Target, @table or 'constraint \"…\"' after 'remove'";
 
     private List<MemberChange> ReadChanges(string entity)
     {
@@ -145,7 +146,7 @@ internal sealed partial class MigrationParser
         if (annotations.Count != 1)
         {
             Expected(
-                "a member, or one of '@primary(…)', '@unique(…)', '@check(…)' and '@policy(…)', after 'add'"
+                "a member, or one of '@primary(…)', '@unique(…)', '@check(…)', '@policy(…)' and '@foreign_key(…)', after 'add'"
             );
             SkipRestOfBlock();
 
@@ -172,6 +173,11 @@ internal sealed partial class MigrationParser
         if (declared.Policies.Count == 1)
         {
             return new AddPolicy(declared.Policies[0], location);
+        }
+
+        if (declared.ForeignKeys.Count == 1)
+        {
+            return new AddDeclaredForeignKey(declared.ForeignKeys[0], location);
         }
 
         if (declared.Indexes.Count == 1)
@@ -499,6 +505,11 @@ internal sealed partial class MigrationParser
             return ReadRemovedPolicy(entity, annotations, location);
         }
 
+        if (annotations[0] is { Name: AnnotationCatalog.ForeignKey, IsMalformed: false })
+        {
+            return ReadRemovedForeignKey(entity, annotations, location);
+        }
+
         var removal = annotations[0].IsMalformed ? null : RemovalOf(annotations[0], location);
 
         if (removal is null && !annotations[0].IsMalformed)
@@ -532,6 +543,26 @@ internal sealed partial class MigrationParser
 
         return declared.Policies.Count == 1
             ? new RemovePolicy(declared.Policies[0], location)
+            : null;
+    }
+
+    // As it was declared: a key may have no written name, and two may have the same columns.
+    private RemoveDeclaredForeignKey? ReadRemovedForeignKey(
+        string entity,
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Entity, entity)
+        );
+
+        ExpectEnd();
+
+        return declared.ForeignKeys.Count == 1
+            ? new RemoveDeclaredForeignKey(declared.ForeignKeys[0], location)
             : null;
     }
 

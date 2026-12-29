@@ -516,6 +516,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     $"{Database} does not support column-scoped ON DELETE SET NULL (...)."
                 ),
             ForeignKeyDeleteRule.Null => " ON DELETE SET NULL",
+            ForeignKeyDeleteRule.Restrict => " ON DELETE RESTRICT",
             _ => string.Empty,
         };
 

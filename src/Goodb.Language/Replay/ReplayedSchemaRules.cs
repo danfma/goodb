@@ -166,9 +166,9 @@ internal sealed class ReplayedSchemaRules
     private string SharedParts(ReplayedEntity entity) =>
         string.Join(
             ";",
-            entity
-                .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                .Select(x => x.Targets.AsEnumerable())
+            UniqueKeys
+                .Of(entity.Model)
+                .Select(x => x.AsEnumerable())
                 .Prepend(EntityColumns.KeyNames(entity.Model))
                 .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
         );
@@ -180,7 +180,7 @@ internal sealed class ReplayedSchemaRules
 
         if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
         {
-            return $"{name}:{property.DslType}:{property.IsNullable}";
+            return $"{name}:{property.DslType}:{property.IsNullable}:{property.ColumnType}";
         }
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == member);
@@ -193,6 +193,8 @@ internal sealed class ReplayedSchemaRules
     {
         foreach (var entity in live)
         {
+            CheckForeignKeys(migration, entity);
+
             foreach (var reference in EntityColumns.ToOne(entity.Model))
             {
                 var target = migration.Reached(entity, reference, out var problem);
@@ -221,6 +223,25 @@ internal sealed class ReplayedSchemaRules
                             + $"{target.KeptSince}: keep or drop the member too."
                     );
                 }
+            }
+        }
+    }
+
+    // A target that is not there is told by the rules of the declaration; a kept one is in no schema to refer to.
+    private static void CheckForeignKeys(ReplayedMigration migration, ReplayedEntity entity)
+    {
+        foreach (var key in entity.Model.ForeignKeys.Where(x => x.Held is null))
+        {
+            if (
+                migration.Database.References.Named(entity, key.TargetAsWritten) is
+                { IsKept: true } target
+            )
+            {
+                migration.Refuse(
+                    entity.Touched.Location!,
+                    $"A '@foreign_key' of {entity.Name} refers to {target.Name}, which is kept since "
+                        + $"{target.KeptSince}; remove it, or restore the entity."
+                );
             }
         }
     }
@@ -430,6 +451,24 @@ internal sealed class ReplayedSchemaRules
                         unique,
                         column.Parts.Select(x => x.Column),
                         $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
+                    )
+                );
+            }
+        }
+
+        foreach (var key in entity.Model.ForeignKeys)
+        {
+            if (key.Held is { } held)
+            {
+                var columns = held.Columns.Select(x => x.Column).ToList();
+
+                problems.AddRange(
+                    _names.ReserveKeyOverKeptColumn(
+                        entity.Id,
+                        table,
+                        key.SqlName ?? ForeignKeys.NameOf(table.Name, columns),
+                        columns,
+                        $"the foreign key of '{entity.Name}' that stays over the kept '{held.Member}'"
                     )
                 );
             }

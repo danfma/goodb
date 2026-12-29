@@ -41,7 +41,7 @@ internal static class SchemaItems
                 {
                     Detail = "@" + name,
                     Rank = needs ? CompletionRank.Possible : CompletionRank.Likely,
-                    Snippet = needs ? name + "($0)" : null,
+                    Snippet = needs ? SnippetOf(definition, name) : null,
                 };
             }
         }
@@ -61,6 +61,10 @@ internal static class SchemaItems
 
     public static IEnumerable<Completion> WhenDeleted() =>
         DeleteRuleWords.All.Select(x => new Completion(x, CompletionKind.Option));
+
+    // A foreign key says its columns and then its target (076).
+    private static string SnippetOf(AnnotationDefinition definition, string name) =>
+        definition.Name == AnnotationCatalog.ForeignKey ? name + "($1) -> $0" : name + "($0)";
 
     // How it may be written: after 'database::' only by those that are written for that database, and otherwise both
     // ways by those that take a database without requiring it.

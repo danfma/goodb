@@ -46,6 +46,13 @@ internal static class AnnotationPlacement
                 : "'@policy' goes before an 'entity', an 'abstract entity' or a 'trait'";
         }
 
+        if (definition.Name == AnnotationCatalog.ForeignKey)
+        {
+            return target.IsEntity
+                ? null
+                : "'@foreign_key' goes before an 'entity', an 'abstract entity' or a 'trait'";
+        }
+
         if (target.Kind == DeclarationKind.SessionValue)
         {
             return $"'@{definition.Name}' does not go on a session value, which takes '@setting(\"…\")'";
@@ -198,7 +205,8 @@ internal static class AnnotationPlacement
 
     /// <summary>Whether it takes members of the entity as positional arguments there.</summary>
     public static bool TakesMembers(AnnotationDefinition definition, AnnotationTarget target) =>
-        target.IsEntity && IsAboutMembers(definition);
+        target.IsEntity
+        && (IsAboutMembers(definition) || definition.Name == AnnotationCatalog.ForeignKey);
 
     /// <summary>Whether a positional argument must stand before any named argument, and none is written yet.</summary>
     public static bool LacksPositionalArgument(

@@ -340,6 +340,7 @@ internal sealed partial class MigrationParser
         {
             Indexes = new EquatableArray<IndexModel>([.. declared.Indexes]),
             Policies = new EquatableArray<PolicyModel>([.. declared.Policies]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([.. declared.ForeignKeys]),
         };
     }
 
@@ -546,6 +547,15 @@ internal sealed partial class MigrationParser
                 DiagnosticDescriptors.MigrationSyntaxError,
                 policy.Location,
                 "only '@table' goes before 'alter entity'; a policy is changed by 'add' and 'remove'"
+            );
+        }
+
+        foreach (var key in declared.ForeignKeys)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                key.Location,
+                "only '@table' goes before 'alter entity'; a foreign key is changed by 'add' and 'remove'"
             );
         }
 

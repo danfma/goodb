@@ -54,7 +54,7 @@ internal static class DeclarationRules
         return
         [
             .. ProblemsOf(
-                    placed[0],
+                    placed[0].WithoutForeignKeys(_ => true),
                     targets,
                     database.Convention,
                     entity.Module.SessionValues,
@@ -97,6 +97,7 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
             Policies = new EquatableArray<PolicyModel>([]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([]),
             Indexes = new EquatableArray<IndexModel>([]),
         };
 
@@ -141,6 +142,16 @@ internal static class DeclarationRules
             .Select(x => x.Part);
 
         key.UnionWith(named);
+
+        // What a '@foreign_key' names, so that it finds its columns and their 'unique' (076).
+        key.UnionWith(
+            referrers
+                .SelectMany(x => x.ForeignKeys)
+                .Where(x => x.Means(target))
+                .SelectMany(x => x.TargetMembers)
+                .Select(x => PartName.MemberOf(x.Name))
+        );
+
         KeepWhatHoldsShared(target, key);
 
         return target with
@@ -159,6 +170,7 @@ internal static class DeclarationRules
                 ),
             ]),
             Policies = new EquatableArray<PolicyModel>([]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([]),
             Indexes = new EquatableArray<IndexModel>([]),
         };
     }
@@ -190,6 +202,7 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
             Policies = new EquatableArray<PolicyModel>([]),
+            ForeignKeys = new EquatableArray<ForeignKeyModel>([]),
             Indexes = new EquatableArray<IndexModel>([]),
         };
 

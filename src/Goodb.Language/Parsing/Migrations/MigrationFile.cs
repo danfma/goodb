@@ -88,6 +88,9 @@ internal sealed record CreateEntity(
 
     /// <summary>The policies that stand over it (041).</summary>
     public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
+
+    /// <summary>The foreign keys that stand over it (076).</summary>
+    public EquatableArray<ForeignKeyModel> ForeignKeys { get; init; } = new([]);
 }
 
 /// <summary><c>create session</c> (041), in the module of the scope.</summary>
@@ -241,6 +244,14 @@ internal sealed record AddPolicy(PolicyModel Policy, LocationInfo Location)
 
 /// <summary><c>remove @policy(…);</c>, which names the policy by what it says.</summary>
 internal sealed record RemovePolicy(PolicyModel Policy, LocationInfo Location)
+    : MemberChange(Location);
+
+/// <summary><c>add @foreign_key(…) -> Target(…);</c> (076).</summary>
+internal sealed record AddDeclaredForeignKey(ForeignKeyModel Key, LocationInfo Location)
+    : MemberChange(Location);
+
+/// <summary><c>remove @foreign_key(…) -> Target(…);</c>, which names the key by what it says.</summary>
+internal sealed record RemoveDeclaredForeignKey(ForeignKeyModel Key, LocationInfo Location)
     : MemberChange(Location);
 
 /// <summary><c>remove @primary(…);</c></summary>

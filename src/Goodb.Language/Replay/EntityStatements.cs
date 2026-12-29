@@ -210,6 +210,12 @@ internal static class EntityStatements
             return false;
         }
 
+        // A kept table has no foreign key.
+        database.Replace(
+            entity,
+            entity.Model.WithoutForeignKeys(_ => true),
+            database.Touch(statement.Location)
+        );
         database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location);
@@ -435,6 +441,7 @@ internal static class EntityStatements
                 .. statement.Members.SelectMany(x => x.Parsed.Indexes),
             ]),
             Policies = statement.Policies,
+            ForeignKeys = statement.ForeignKeys,
             IsExternal = statement.Origin == EntityOrigin.External,
         };
 
@@ -490,6 +497,12 @@ internal static class EntityStatements
             .Database.References.Of(entity)
             .Where(x => x.Owner != entity && !x.Owner.IsKept)
             .Select(x => $"{x.Owner.Name}.{x.Member}")
+            .Concat(
+                migration
+                    .Database.KeyOwners(entity)
+                    .Where(x => x != entity && !x.IsKept)
+                    .Select(x => $"A '@foreign_key' of {x.Name}")
+            )
             .FirstOrDefault();
 
     private static bool RefuseOtherParts(

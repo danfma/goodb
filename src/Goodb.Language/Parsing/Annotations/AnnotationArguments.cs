@@ -26,6 +26,7 @@ internal static class AnnotationArguments
     ];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
+    private static readonly string[] OfForeignKey = [AnnotationCatalog.OnDelete, Name];
     private static readonly string[] OfUnique = [Where, Name];
 
     private static readonly string[] OfIndex =
@@ -60,6 +61,7 @@ internal static class AnnotationArguments
         : definition.Constraint is not null ? NameOnly
         : definition.Name == AnnotationCatalog.Table ? OfTable
         : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
+        : definition.Name == AnnotationCatalog.ForeignKey ? OfForeignKey
         : [];
 
     /// <summary>Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>.</summary>
@@ -200,6 +202,13 @@ internal static class AnnotationArguments
             return positional.All(x => x.Kind == TokenKind.Identifier)
                 ? null
                 : "members are named by their identifiers, not by texts";
+        }
+
+        if (definition.Name == AnnotationCatalog.ForeignKey)
+        {
+            return positional.Count > 0 && positional.All(x => x.Kind == TokenKind.Identifier)
+                ? null
+                : "it names the members that refer, as in '@foreign_key(a, b) -> Entity(c, d)'";
         }
 
         if (definition.Name == AnnotationCatalog.Policy)

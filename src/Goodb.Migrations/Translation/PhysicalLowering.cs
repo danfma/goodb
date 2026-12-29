@@ -221,6 +221,14 @@ internal static class PhysicalLowering
             convention
         );
 
+        var (declaredKeys, awaitedKeys) = DeclaredKeys(
+            entity,
+            model,
+            declaredHere,
+            targets,
+            convention
+        );
+
         var held = PartsOf(model, references, targets, referred, convention);
 
         var declared = lowered with
@@ -252,13 +260,13 @@ internal static class PhysicalLowering
                     .Where(x => HasWhatItRefersTo(model, x, referred, convention))
                     .Select(x => x.Name)
                     .ToHashSet(),
-            foreignKeys
+            [.. foreignKeys, .. declaredKeys]
         )
         {
             EntityId = entity.OwnerId ?? entity.Id,
             IndexName = x =>
                 IndexDefinitions.NameOf(model, x, declared.Table.Name, referred, convention),
-            AwaitedForeignKeys = entity.IsKept ? [] : awaited,
+            AwaitedForeignKeys = entity.IsKept ? [] : [.. awaited, .. awaitedKeys],
         };
 
         // The reference of an item to its owner is named after the owner, which a rename of the owner is not to
@@ -266,6 +274,90 @@ internal static class PhysicalLowering
         return model.CollectionOwner is { } owner
             ? table.WithMember(CollectionTables.BackReferenceName(owner), "$owner")
             : table;
+    }
+
+    // The keys that no reference declares, those whose target comes later apart. One that names what is not there yet,
+    // or whose columns have no 'unique' yet, is not there at this point.
+    private static (List<PhysicalForeignKey>, List<PhysicalForeignKey>) DeclaredKeys(
+        StateEntity entity,
+        EntityModel model,
+        IReadOnlyList<EntityModel> declaredHere,
+        Targets targets,
+        NamingConvention convention
+    )
+    {
+        var there = new List<PhysicalForeignKey>();
+        var awaited = new List<PhysicalForeignKey>();
+
+        foreach (var key in model.ForeignKeys)
+        {
+            var name = QualifiedEntityName.From(
+                key.TargetModule ?? entity.Module,
+                key.TargetEntity
+            );
+
+            if (
+                targets.Named(name) is { } found
+                && DeclaredKey(entity, model, key, found.Entity, declaredHere, targets, convention)
+                    is { } foreignKey
+            )
+            {
+                (found.IsThere ? there : awaited).Add(foreignKey);
+            }
+        }
+
+        return (there, awaited);
+    }
+
+    private static PhysicalForeignKey? DeclaredKey(
+        StateEntity entity,
+        EntityModel model,
+        ForeignKeyModel key,
+        StateEntity target,
+        IReadOnlyList<EntityModel> declaredHere,
+        Targets targets,
+        NamingConvention convention
+    )
+    {
+        var referred = Complete(target.Model);
+
+        // The whole target first: a stand-in for it may lack a member that the key names.
+        var read = ReferenceTargets.Of([
+            referred,
+            .. DeclaredWith(referred, ReferencesOf(target, referred, targets), targets, convention),
+            .. declaredHere,
+        ]);
+
+        if (
+            ForeignKeySides.Of(model, key, read, convention) is not var (_, _, other)
+            || !ForeignKeySides.IsKey(referred, other, read, convention)
+            || ForeignKeySides.Definition(model, key, read, entity.Schema, convention)
+                is not { } definition
+        )
+        {
+            return null;
+        }
+
+        definition = definition with { References = TableRefOf(target, convention) };
+
+        var pairs = string.Join(",", definition.Columns.Select(x => $"{x.Column}>{x.Referenced}"));
+
+        var targetMembers =
+            key.TargetMembers.Count == 0
+                ? EntityColumns.KeyMemberNames(target.Model)
+                : key.TargetMembers.Select(x => PartName.MemberOf(x.Name));
+
+        return new PhysicalForeignKey(
+            $"@{target.Id}({pairs})",
+            definition,
+            target.Id,
+            [.. targetMembers]
+        )
+        {
+            SharedMembers = key.Held is { } held
+                ? [held.Member]
+                : [.. key.Members.Select(x => PartName.MemberOf(x.Name)).Distinct()],
+        };
     }
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
@@ -559,7 +651,13 @@ internal static class PhysicalLowering
             convention
         );
 
-        var typed = model.WithoutIndexes(x =>
+        var typed = (
+            model with
+            {
+                // The keys that no reference declares are made apart, each once it can be read.
+                ForeignKeys = new EquatableArray<ForeignKeyModel>([]),
+            }
+        ).WithoutIndexes(x =>
             (x.Method is { } method && !IndexAccessMethod.Exists(method))
             || (
                 x.Where is not null
@@ -703,11 +801,17 @@ internal static class PhysicalLowering
                 return Among(now, target) is { } here ? (here, true) : null;
             }
 
-            var awaited = QualifiedEntityName.From(
-                reference.TargetModule ?? owner.Module,
-                reference.TargetEntity
+            return Named(
+                QualifiedEntityName.From(
+                    reference.TargetModule ?? owner.Module,
+                    reference.TargetEntity
+                )
             );
+        }
 
+        /// <summary>The entity of that name, as it is now or as it comes later.</summary>
+        public (StateEntity Entity, bool IsThere)? Named(QualifiedEntityName awaited)
+        {
             if (Among(now, awaited) is { } declared)
             {
                 return (declared, true);

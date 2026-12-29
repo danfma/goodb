@@ -23,6 +23,13 @@ internal static class ConstraintCatalog
         + "]) WITH ORDINALITY AS c(name, n) JOIN pg_attribute a ON a.attrelid = k.conrelid "
         + "AND a.attname = c.name::name AND NOT a.attisdropped ORDER BY c.n)";
 
+    /// <summary>Whether the foreign key refers to these columns, in this order.</summary>
+    public static string RefersTo(IReadOnlyCollection<string> columns) =>
+        "k.confkey = ARRAY(SELECT a.attnum FROM unnest(ARRAY["
+        + string.Join(", ", columns.Select(PostgreSqlText.Literal))
+        + "]) WITH ORDINALITY AS c(name, n) JOIN pg_attribute a ON a.attrelid = k.confrelid "
+        + "AND a.attname = c.name::name AND NOT a.attisdropped ORDER BY c.n)";
+
     /// <summary><c>EXECUTE</c> of an <c>ALTER TABLE</c> with a constraint whose name is in a variable.</summary>
     public static string Drop(string table, string variable) =>
         $"EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', {PostgreSqlText.Literal(table)}, {variable});";

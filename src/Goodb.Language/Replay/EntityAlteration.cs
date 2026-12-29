@@ -120,6 +120,7 @@ internal sealed class EntityAlteration
             RemoveIndex removed => Unindex(removed),
             AddPolicy added => Guard(added),
             RemovePolicy removed => Unguard(removed),
+            AddDeclaredForeignKey added => AddKey(added),
             _ => Removal.Apply(change),
         };
 
@@ -303,7 +304,7 @@ internal sealed class EntityAlteration
         }
 
         Database.RemoveColumn(_entity, name, Database.Touch(location));
-        Replace(model, location);
+        Replace(model.WithForeignKeysRestored(name), location);
 
         if (!_migration.IsDeclared && kept.Target is null && IsReference(model, name))
         {
@@ -627,6 +628,7 @@ internal sealed class EntityAlteration
         Replace(model, location);
         RenameShared(from, to, location);
         Database.RenameKeyMember(_entity, from, to);
+        RenameReferred(from, to, location);
         _keyNames.Renamed(from, to);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
         _entity.Traces[to] = _migration.Trace(location, "named");
@@ -645,6 +647,25 @@ internal sealed class EntityAlteration
             {
                 Database.Replace(owner, renamed, Database.Touch(location));
             }
+        }
+    }
+
+    // The keys of any entity that name the member on the side of this one.
+    private void RenameReferred(string from, string to, LocationInfo location)
+    {
+        Database.RewriteForeignKeys(
+            _entity,
+            key => key.WithTargetNames(x => PartName.WithMemberRenamed(x, from, to)),
+            location
+        );
+
+        foreach (var (owner, member) in Database.References.Of(_entity))
+        {
+            Database.RewriteForeignKeys(
+                owner,
+                key => key.WithTargetNames(x => PartName.WithPartRenamed(x, member, from, to)),
+                location
+            );
         }
     }
 
@@ -689,13 +710,45 @@ internal sealed class EntityAlteration
             return false;
         }
 
+        var kept = Model.ForeignKeys.Any(x => x.Held is null)
+            ? Without(name).WithForeignKeys(HeldKeys(name))
+            : Without(name);
+
         _migration.Forget(_entity, name);
         Database.AddColumn(_entity, column, Database.Touch(location));
-        Replace(Without(name), location);
+        Replace(kept, location);
         _keyNames.Left(name);
         _entity.Traces[name] = _migration.Trace(location, "kept");
 
         return true;
+    }
+
+    // Those over the member alone stay with its column, as a 'unique' does.
+    private IEnumerable<ForeignKeyModel> HeldKeys(string member)
+    {
+        var targets = Database.References.TargetsOf(_entity, Model);
+
+        foreach (var key in Model.ForeignKeys)
+        {
+            if (
+                key.Held is null
+                && key.IsOverOnly(member)
+                && ForeignKeySides.Columns(
+                    Model,
+                    key.Members.Select(x => x.Name),
+                    targets,
+                    Database.Convention,
+                    out _
+                )
+                    is { } columns
+            )
+            {
+                yield return key with
+                {
+                    Held = new HeldSide(member, new EquatableArray<KeySideColumn>([.. columns])),
+                };
+            }
+        }
     }
 
     private List<DiagnosticInfo> ProblemsOfKeeping(string name) =>
@@ -719,6 +772,7 @@ internal sealed class EntityAlteration
         if (Database.Column(_entity, name) is not null)
         {
             Database.RemoveColumn(_entity, name, Database.Touch(location));
+            Replace(Model.WithoutForeignKeys(x => x.Held?.Member == name), location);
         }
         else if (!Model.Has(name))
         {
@@ -763,6 +817,22 @@ internal sealed class EntityAlteration
         }
 
         Replace(Model.WithConstraint(change.Constraint), change.Location);
+
+        return true;
+    }
+
+    private bool AddKey(AddDeclaredForeignKey change)
+    {
+        Replace(
+            Model with
+            {
+                ForeignKeys = new EquatableArray<ForeignKeyModel>([
+                    .. Model.ForeignKeys,
+                    change.Key,
+                ]),
+            },
+            change.Location
+        );
 
         return true;
     }
@@ -875,7 +945,10 @@ internal sealed class EntityAlteration
         Model
             .WithoutMember(member)
             .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member))
-            .WithoutIndexes(x => x.NamedMembers.Contains(member));
+            .WithoutIndexes(x => x.NamedMembers.Contains(member))
+            .WithoutForeignKeys(x =>
+                x.Held is null && x.Members.Any(y => PartName.MemberOf(y.Name) == member)
+            );
 
     private IReadOnlyList<string> ColumnsOf(EntityModel model, string member) =>
         model.ColumnsOf(member, Database.References.TargetsOf(_entity, model), Database.Convention);

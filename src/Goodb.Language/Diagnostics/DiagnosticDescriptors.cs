@@ -2918,6 +2918,66 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A side of a @foreign_key names what has no column (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyUnknownName = new(
+        id: "ORM558",
+        title: "Name of a foreign key that gives no column",
+        messageFormat: "'@foreign_key' of '{0}' names '{1}', {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The two sides of a @foreign_key do not pair (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyUnpaired = new(
+        id: "ORM559",
+        title: "Sides of a foreign key that do not pair",
+        messageFormat: "'@foreign_key' of '{0}' to '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The referred columns of a @foreign_key are no key of the target (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyWithoutUnique = new(
+        id: "ORM560",
+        title: "Foreign key to columns that are no key",
+        messageFormat: "'@foreign_key' of '{0}' refers to '{1}' by ({2}), which is neither its primary key nor a '@unique' of it; add '{3}' to '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>What on_delete: says cannot be done (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyDeleteRule = new(
+        id: "ORM561",
+        title: "Delete rule that a foreign key cannot have",
+        messageFormat: "'on_delete:' of the '@foreign_key' of '{0}' {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The same columns to the same target (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyRepeated = new(
+        id: "ORM562",
+        title: "Foreign key that is there already",
+        messageFormat: "'@foreign_key' of '{0}' over ({1}) to '{2}' is {3} already, and the database would check it twice",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An external entity takes no @foreign_key (076).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyOfExternal = new(
+        id: "ORM563",
+        title: "Foreign key of an external entity",
+        messageFormat: "'{0}' is an external entity, whose table Goodb does not make, so it takes no '@foreign_key'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

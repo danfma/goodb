@@ -25,6 +25,9 @@ internal sealed record DeclaredAnnotations(
     /// <summary>The indexes (063), in the order written.</summary>
     public IReadOnlyList<IndexModel> Indexes { get; init; } = [];
 
+    /// <summary>The foreign keys of an entity that no reference declares (076), in the order written.</summary>
+    public IReadOnlyList<ForeignKeyModel> ForeignKeys { get; init; } = [];
+
     /// <summary>The type that <c>@postgres::column_type</c> gives the column (044), and where it stands.</summary>
     public DeclaredColumnType? ColumnType { get; init; }
 

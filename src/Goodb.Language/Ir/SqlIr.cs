@@ -344,13 +344,14 @@ internal sealed record CreateIndexStatement(TableRef Table, IndexDef Index, bool
 internal sealed record ForeignKeyColumn(string Column, string Referenced);
 
 /// <summary>A foreign key, with its delete rule (024, 040, 048, 084).</summary>
+/// <summary>A foreign key, of a reference (024, 040, 084) or of a <c>@foreign_key</c> (076).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
     EquatableArray<ForeignKeyColumn> Columns,
     TableRef References
 )
 {
-    /// <summary>What the database does when the row referred to is deleted (048, 084).</summary>
+    /// <summary>What the database does when the row referred to is deleted (048, 076, 084).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
     /// <summary>
@@ -358,6 +359,12 @@ internal sealed record ForeignKeyDef(
     /// columns of its owner (084); empty for plain <c>ON DELETE SET NULL</c> or any other rule.
     /// </summary>
     public EquatableArray<string> SetNullColumns { get; init; }
+
+    /// <summary>Whether no reference declares it, so that two may be over the same columns (076).</summary>
+    public bool IsDeclared { get; init; }
+
+    /// <summary>Whether <c>name:</c> gave the name (076).</summary>
+    public bool IsNameWritten { get; init; }
 }
 
 /// <summary>

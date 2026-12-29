@@ -257,6 +257,12 @@ ORM552  | GoodbQL | Error    | Collection with a table under a policy of one com
 ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
+ORM558  | GoodbQL | Error    | Name of a foreign key that gives no column
+ORM559  | GoodbQL | Error    | Sides of a foreign key that do not pair
+ORM560  | GoodbQL | Error    | Foreign key to columns that are no key
+ORM561  | GoodbQL | Error    | Delete rule that a foreign key cannot have
+ORM562  | GoodbQL | Error    | Foreign key that is there already
+ORM563  | GoodbQL | Error    | Foreign key of an external entity
 ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
 ORM574  | GoodbQL | Error    | Index of the database differs
 ORM575  | GoodbQL | Error    | Adopted index differs
