@@ -15,6 +15,15 @@ public sealed class AnnotationConverterTests
 {
     private static readonly Lazy<string> Converter = new(Build);
 
+    private const string UnnamedCheckEntity =
+        "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n";
+
+    private const string Verbatim =
+        "<Project><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>";
+
+    private const string SnakeCase =
+        "<Project><PropertyGroup><GoodbNamingConvention>snake_case</GoodbNamingConvention></PropertyGroup></Project>";
+
     [Test]
     [Arguments("a: String @length(8);", "a: String @length(8, 8);")]
     [Arguments("a: String @length( 8 );", "a: String @length( 8, 8 );")]
@@ -1530,97 +1539,103 @@ public sealed class AnnotationConverterTests
         }
     }
 
+    // A null expected name says that the check is left, with a note.
     [Test]
-    public async Task Reads_verbatim_convention_from_Directory_Build_props_of_a_parent_folder()
-    {
-        var (exitCode, converted, _) = RunUnderDirectoryBuildProps(
-            "<GoodbNamingConvention>verbatim</GoodbNamingConvention>",
-            "<Project />"
-        );
-
-        await Assert.That(exitCode).IsEqualTo(0);
-        await Assert
-            .That(converted)
-            .Contains("price: Int @check(price > 0, name: \"Item_check\");");
-    }
-
-    [Test]
-    public async Task Leaves_check_when_Directory_Build_props_and_csproj_disagree()
-    {
-        var (exitCode, converted, output) = RunUnderDirectoryBuildProps(
-            "<GoodbNamingConvention>verbatim</GoodbNamingConvention>",
-            "<Project><PropertyGroup><GoodbNamingConvention>snake_case</GoodbNamingConvention></PropertyGroup></Project>"
-        );
-
-        await Assert.That(exitCode).IsEqualTo(1);
-        await Assert.That(converted).IsEqualTo(UnnamedCheckEntity);
-        await Assert.That(output).Contains("@check(price > 0)");
-    }
-
-    [Test]
-    public async Task Keeps_snake_case_when_Directory_Build_props_has_no_naming_convention()
-    {
-        var (exitCode, converted, _) = RunUnderDirectoryBuildProps(
-            "<Nullable>enable</Nullable>",
-            "<Project />"
-        );
-
-        await Assert.That(exitCode).IsEqualTo(0);
-        await Assert
-            .That(converted)
-            .Contains("price: Int @check(price > 0, name: \"item_check\");");
-    }
-
-    [Test]
+    // Directory.Build.props of a parent folder, and Directory.Build.targets.
+    [Arguments("<Project />", Verbatim, null, "Item_check")]
+    [Arguments("<Project />", null, Verbatim, "Item_check")]
+    // The files disagree.
+    [Arguments(SnakeCase, Verbatim, null, null)]
+    // Nothing says a value.
+    [Arguments("<Project />", "<Project />", null, "item_check")]
+    [Arguments("<Project Sdk=\"Microsoft.NET.Sdk\" />", null, null, "item_check")]
+    // An import may say it, unless a value is said beside it.
+    [Arguments("<Project><Import Project=\"../Shared.props\" /></Project>", null, null, null)]
+    [Arguments("<Project />", "<Project><Import Project=\"Shared.props\" /></Project>", null, null)]
     [Arguments(
-        "<Project><PropertyGroup Condition=\"'$(Configuration)' != ''\"><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>"
+        "<Project><Import Project=\"../Shared.props\" /></Project>",
+        Verbatim,
+        null,
+        "Item_check"
+    )]
+    // A condition on the property or around it.
+    [Arguments(
+        "<Project><PropertyGroup Condition=\"'$(Major)' > '1'\"><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>",
+        null,
+        null,
+        null
     )]
     [Arguments(
-        "<Project><Choose><When Condition=\"'$(Configuration)' != ''\"><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></When></Choose></Project>"
+        "<Project><PropertyGroup><GoodbNamingConvention Condition=\"'$(Major)' > '1'\">verbatim</GoodbNamingConvention></PropertyGroup></Project>",
+        null,
+        null,
+        null
     )]
-    public async Task Leaves_check_when_the_naming_convention_is_under_a_condition(string project)
-    {
-        var (exitCode, converted, output) = RunUnderDirectoryBuildProps(
-            "<Nullable>enable</Nullable>",
-            project
-        );
-
-        await Assert.That(exitCode).IsEqualTo(1);
-        await Assert.That(converted).IsEqualTo(UnnamedCheckEntity);
-        await Assert.That(output).Contains("@check(price > 0)");
-    }
-
-    private const string UnnamedCheckEntity =
-        "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n";
-
-    private static (int ExitCode, string Converted, string Output) RunUnderDirectoryBuildProps(
-        string property,
-        string project
+    [Arguments(
+        "<Project><Choose><When Condition=\"'$(Major)' > '1'\"><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></When></Choose></Project>",
+        null,
+        null,
+        null
+    )]
+    // The old namespace of MSBuild, and a file that is not XML.
+    [Arguments(
+        "<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\"><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>",
+        null,
+        null,
+        "Item_check"
+    )]
+    [Arguments("<Project>", null, null, null)]
+    // No project: the Directory.Build files alone are asked.
+    [Arguments(null, Verbatim, null, "Item_check")]
+    public async Task Reads_the_naming_convention_from_the_project_files(
+        string? project,
+        string? props,
+        string? targets,
+        string? expectedName
     )
     {
         var directory = Directory.CreateTempSubdirectory("goodb-convert-props-");
 
         try
         {
-            // The search for the file stops here, whatever stands above the temporary folder.
+            // The search for the files stops here, whatever stands above the temporary folder.
             Directory.CreateDirectory(Path.Combine(directory.FullName, ".git"));
 
-            File.WriteAllText(
-                Path.Combine(directory.FullName, "Directory.Build.props"),
-                $"<Project><PropertyGroup>{property}</PropertyGroup></Project>"
-            );
-
             var projectDir = Directory.CreateDirectory(Path.Combine(directory.FullName, "src/App"));
-
-            File.WriteAllText(Path.Combine(projectDir.FullName, "App.csproj"), project);
-
             var goql = Path.Combine(projectDir.FullName, "app.goql");
 
-            File.WriteAllText(goql, UnnamedCheckEntity);
+            (string Path, string? Text)[] files =
+            [
+                (Path.Combine(projectDir.FullName, "App.csproj"), project),
+                (Path.Combine(directory.FullName, "Directory.Build.props"), props),
+                (Path.Combine(directory.FullName, "Directory.Build.targets"), targets),
+                (goql, UnnamedCheckEntity),
+            ];
+
+            foreach (var (path, text) in files)
+            {
+                if (text is not null)
+                {
+                    File.WriteAllText(path, text);
+                }
+            }
 
             var (exitCode, output) = RunPath(goql);
+            var converted = File.ReadAllText(goql);
 
-            return (exitCode, File.ReadAllText(goql), output);
+            await Assert.That(exitCode).IsEqualTo(expectedName is null ? 1 : 0);
+
+            if (expectedName is null)
+            {
+                await Assert.That(converted).IsEqualTo(UnnamedCheckEntity);
+                await Assert.That(output).Contains("@check(price > 0)");
+            }
+            else
+            {
+                await Assert
+                    .That(converted)
+                    .Contains($"price: Int @check(price > 0, name: \"{expectedName}\");");
+            }
         }
         finally
         {

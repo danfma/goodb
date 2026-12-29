@@ -16,6 +16,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 var mode =
     args.Length > 0 && args[0] == "--explicit-streams"
@@ -164,31 +166,9 @@ internal enum NamingMode
     Uncertain,
 }
 
-/// <summary>Reads the project's database naming convention from <c>migrations.lock</c> or a nearby <c>.csproj</c>.</summary>
+/// <summary>Reads the database naming convention from <c>migrations.lock</c> or from the MSBuild files of the project.</summary>
 internal static class ProjectNaming
 {
-    private static readonly Regex CommentPattern = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled);
-
-    private static readonly Regex PropertyPattern = new(
-        @"<GoodbNamingConvention\b([^>]*)>([^<]*)</GoodbNamingConvention>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase
-    );
-
-    private static readonly Regex ImportPattern = new(
-        @"<Import[\s/>]",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase
-    );
-
-    // An attribute of an opening tag, or a part of its name: what is in quotes may hold '>'.
-    private const string TagPart = """(?:[^>"'/]|"[^"]*"|'[^']*'|/(?!>))""";
-
-    // The property under a conditional <PropertyGroup>, or in a <Choose>.
-    private static readonly Regex ConditionalGroupPattern = new(
-        $@"<PropertyGroup\b{TagPart}*?\sCondition\s*={TagPart}*>(?:(?!</PropertyGroup>)[\s\S])*?<GoodbNamingConvention\b"
-            + @"|<Choose[\s>](?:(?!</Choose>)[\s\S])*?<GoodbNamingConvention\b",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase
-    );
-
     private static readonly string[] DirectoryBuildNames =
     [
         "Directory.Build.props",
@@ -249,48 +229,38 @@ internal static class ProjectNaming
 
     private static NamingMode FromProject(string startDirectory)
     {
-        var current = new DirectoryInfo(startDirectory);
+        var start = new DirectoryInfo(startDirectory);
 
-        while (current is not null)
-        {
-            var projects = current.GetFiles("*.csproj");
+        var projects =
+            UpToRepositoryRoot(start)
+                .Select(x => x.GetFiles("*.csproj"))
+                .FirstOrDefault(x => x.Length > 0)
+            ?? [];
 
-            if (projects.Length > 0)
-            {
-                return FromProjects(projects);
-            }
+        var projectDirectory = projects.Length > 0 ? projects[0].Directory! : start;
 
-            if (IsRepositoryRoot(current))
-            {
-                break;
-            }
+        ProjectFile[] shared =
+        [
+            .. DirectoryBuildNames
+                .Select(name => NearestUpward(projectDirectory, name))
+                .OfType<string>()
+                .Select(Read),
+        ];
 
-            current = current.Parent;
-        }
+        // Without a project, the shared files are all there is to ask.
+        ProjectFile[][] evaluations =
+            projects.Length > 0
+                ? [.. projects.Select(x => (ProjectFile[])[Read(x.FullName), .. shared])]
+                : [shared];
 
-        return NamingMode.SnakeCase;
+        return Agreement(evaluations.Select(Evaluate)) ?? NamingMode.SnakeCase;
     }
 
-    private static NamingMode FromProjects(FileInfo[] projects)
-    {
-        var directoryBuildFiles = DirectoryBuildFiles(projects[0].Directory!);
-        var modes = projects.Select(x => FromEvaluation(x.FullName, directoryBuildFiles));
-
-        return Agreement(modes) ?? NamingMode.SnakeCase;
-    }
-
-    /// <summary>What the project and the files MSBuild imports around it say together.</summary>
-    private static NamingMode FromEvaluation(string projectPath, string[] directoryBuildFiles)
-    {
-        var declared = directoryBuildFiles
-            .Prepend(projectPath)
-            .Select(FromProjectFile)
-            .OfType<NamingMode>();
-
-        // An imported file is not followed, so it may be the one that sets the property.
-        return Agreement(declared)
-            ?? (directoryBuildFiles.Any(HasImport) ? NamingMode.Uncertain : NamingMode.SnakeCase);
-    }
+    // Imports are not followed: when the files here all say one value, it holds, also with an <Import>; when none says
+    // a value, an <Import> may bring one, so it is Uncertain. An Sdk="…" attribute is no import.
+    private static NamingMode Evaluate(ProjectFile[] files) =>
+        Agreement(files.SelectMany(x => x.Declared))
+        ?? (files.Any(x => x.HasImport) ? NamingMode.Uncertain : NamingMode.SnakeCase);
 
     // The one mode they all say, Uncertain when they differ, and null when there is none.
     private static NamingMode? Agreement(IEnumerable<NamingMode> modes) =>
@@ -301,81 +271,60 @@ internal static class ProjectNaming
             _ => NamingMode.Uncertain,
         };
 
-    // The nearest file of each name, from the folder of the project up to the root of the repository.
-    private static string[] DirectoryBuildFiles(DirectoryInfo projectDirectory) =>
-        [
-            .. DirectoryBuildNames
-                .Select(name => NearestUpward(projectDirectory, name))
-                .OfType<string>(),
-        ];
+    private static string? NearestUpward(DirectoryInfo start, string fileName) =>
+        UpToRepositoryRoot(start)
+            .Select(x => Path.Combine(x.FullName, fileName))
+            .FirstOrDefault(File.Exists);
 
-    private static string? NearestUpward(DirectoryInfo start, string fileName)
+    // The folder and those above it, up to the root of the repository.
+    private static IEnumerable<DirectoryInfo> UpToRepositoryRoot(DirectoryInfo start)
     {
-        var current = start;
-
-        while (current is not null)
+        for (var current = start; current is not null; current = current.Parent)
         {
-            var path = Path.Combine(current.FullName, fileName);
+            yield return current;
 
-            if (File.Exists(path))
+            var git = Path.Combine(current.FullName, ".git");
+
+            if (Directory.Exists(git) || File.Exists(git))
             {
-                return path;
+                yield break;
             }
-
-            if (IsRepositoryRoot(current))
-            {
-                break;
-            }
-
-            current = current.Parent;
         }
-
-        return null;
     }
 
-    private static bool IsRepositoryRoot(DirectoryInfo directory) =>
-        Directory.Exists(Path.Combine(directory.FullName, ".git"))
-        || File.Exists(Path.Combine(directory.FullName, ".git"));
-
-    private static bool HasImport(string path) =>
-        ReadUncommented(path) is { } content && ImportPattern.IsMatch(content);
-
-    // Null when the file cannot be read.
-    private static string? ReadUncommented(string path)
+    private static ProjectFile Read(string path)
     {
         try
         {
-            return CommentPattern.Replace(File.ReadAllText(path), string.Empty);
+            using var stream = File.OpenRead(path);
+            var elements = XDocument.Load(stream).Descendants().ToArray();
+
+            var declared = elements
+                .Where(x =>
+                    x.Name.LocalName.Equals(
+                        "GoodbNamingConvention",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                .Select(ModeOf)
+                .ToArray();
+
+            return new ProjectFile(declared, elements.Any(x => x.Name.LocalName == "Import"));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or XmlException)
         {
-            return null;
+            return new ProjectFile([NamingMode.Uncertain], HasImport: false);
         }
     }
 
-    // Null when the file does not set the property.
-    private static NamingMode? FromProjectFile(string projectPath)
+    private static NamingMode ModeOf(XElement property)
     {
-        var content = ReadUncommented(projectPath);
+        var isConditional = property
+            .AncestorsAndSelf()
+            .Any(x => x.Name.LocalName == "Choose" || x.Attribute("Condition") is not null);
 
-        if (content is null || ConditionalGroupPattern.IsMatch(content))
-        {
-            return NamingMode.Uncertain;
-        }
-
-        return Agreement(PropertyPattern.Matches(content).Select(ModeOf));
-    }
-
-    private static NamingMode ModeOf(Match property)
-    {
-        var attributes = property.Groups[1].Value;
-        var raw = property.Groups[2].Value.Trim();
-
-        var isConditional =
-            attributes.Contains("Condition", StringComparison.OrdinalIgnoreCase)
-            || raw.Contains("$(", StringComparison.Ordinal);
-
-        return isConditional ? NamingMode.Uncertain : Parse(raw);
+        return isConditional ? NamingMode.Uncertain : Parse(property.Value);
     }
 
     private static NamingMode Parse(string raw) =>
@@ -386,6 +335,9 @@ internal static class ProjectNaming
             _ => NamingMode.Uncertain,
         };
 }
+
+/// <summary>What one MSBuild file says of the naming convention, and whether it imports others.</summary>
+internal sealed record ProjectFile(NamingMode[] Declared, bool HasImport);
 
 /// <summary>Something left as it was, or converted in a way worth a look.</summary>
 internal sealed record Note(int Line, string Message);
