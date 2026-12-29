@@ -668,6 +668,71 @@ public sealed class AnnotationConverterTests
             .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  id: Int @primary\n  ```\n");
     }
 
+    // A goml block of Markdown is converted as a migration (ConvertGoml), not as a schema (ConvertGoql):
+    // single-argument @length and unnamed single-member checks in rules stay as recorded.
+    [Test]
+    public async Task Converts_a_goml_block_of_Markdown_as_a_migration()
+    {
+        const string old = """
+            ```goml
+            create entity Item {
+              @primary id: Int;
+              code: String @length(8);
+              price: Int;
+
+              rules {
+                check(price > 0);
+              }
+            }
+            ```
+
+            ```goql
+            entity Item {
+              @primary id: Int;
+              code: String @length(8);
+              price: Int;
+
+              rules {
+                check(price > 0);
+              }
+            }
+            ```
+            """;
+
+        const string expected = """
+            ```goml
+            create entity Item {
+              id: Int @primary;
+              code: String @length(8);
+              price: Int;
+
+              rules {
+                check(price > 0);
+              }
+            }
+            ```
+
+            ```goql
+            entity Item {
+              id: Int @primary;
+              code: String @length(8, 8);
+              price: Int @check(price > 0, name: "item_check");
+            }
+            ```
+            """;
+
+        var (exitCode, converted, output) = Run("guide.md", old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(output).DoesNotContain("left");
+        await Assert.That(converted).IsEqualTo(expected);
+
+        var (secondExit, again, _) = Run("guide.md", converted);
+
+        await Assert.That(secondExit).IsEqualTo(0);
+        await Assert.That(again).IsEqualTo(expected);
+    }
+
     // The span of a table is a fragment: a glob in one opens no comment that would have to be closed.
     [Test]
     public async Task Says_nothing_of_a_glob_in_the_code_of_a_table()
