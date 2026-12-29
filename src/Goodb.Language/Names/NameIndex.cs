@@ -35,6 +35,16 @@ internal sealed class NameIndex(
     private readonly Dictionary<LocationInfo, string> _facts = new();
     private readonly HashSet<(string File, int Name)> _assigned = new();
 
+    // The second thing that a name names, where one word names two.
+    private readonly Dictionary<(string File, int Name), Name> _second = new();
+
+    private readonly List<(
+        LocationInfo Location,
+        string Written,
+        string Module,
+        string Entity
+    )> _secondMembers = [];
+
     private readonly List<(LocationInfo Location, string Written, string Module)> _types = [];
     private readonly List<(LocationInfo Location, string Module)> _qualifiers = [];
     private readonly Dictionary<(string Module, string Name), LocationInfo> _sessionValues = new();
@@ -71,6 +81,13 @@ internal sealed class NameIndex(
     /// <summary>The names of a file, in the order they are written.</summary>
     public IReadOnlyCollection<Name> Of(string filePath) =>
         _files.TryGetValue(filePath, out var names) ? names.Values : [];
+
+    /// <summary>
+    /// The names of a file that name a second thing beside what <see cref="Of"/> says of them, which only finding the
+    /// references of it asks for.
+    /// </summary>
+    public IEnumerable<Name> SecondOf(string filePath) =>
+        _second.Where(x => x.Key.File == filePath).Select(x => x.Value);
 
     /// <summary>The text of a name of the index.</summary>
     public string Written(Name name) =>
@@ -239,6 +256,17 @@ internal sealed class NameIndex(
     public void MemberOf(LocationInfo location, string written, string module, string entity) =>
         _members.Add((location, written, module, entity));
 
+    /// <summary>
+    /// A name of a member of <paramref name="entity"/> at a place that names something else first, as the part in
+    /// <c>part shared</c>, which is a member of the target and one of the owner (086).
+    /// </summary>
+    public void SecondMemberOf(
+        LocationInfo location,
+        string written,
+        string module,
+        string entity
+    ) => _secondMembers.Add((location, written, module, entity));
+
     /// <summary>A part of a reference's target key, as <c>reference.part</c> (040).</summary>
     public void ReferencePart(
         LocationInfo location,
@@ -311,6 +339,26 @@ internal sealed class NameIndex(
             }
         }
 
+        foreach (var (location, written, module, entity) in _secondMembers)
+        {
+            if (
+                entityOf(module, entity) is { } owner
+                && (
+                    owner.Properties.FirstOrDefault(x => x.Name == written)?.DeclaredAt
+                    ?? owner.References.FirstOrDefault(x => x.Name == written)?.DeclaredAt
+                )
+                    is { } declaration
+                && IsWritten(location, written)
+            )
+            {
+                _second[(location.FilePath, location.TextSpan.Start)] = new Name(
+                    location,
+                    NameKind.Member,
+                    declaration
+                );
+            }
+        }
+
         foreach (var (location, written, module, moduleLocation) in _functions)
         {
             if (functionOf(module, written) is { } place)
@@ -332,6 +380,7 @@ internal sealed class NameIndex(
         _types.Clear();
         _qualifiers.Clear();
         _members.Clear();
+        _secondMembers.Clear();
         _referenceParts.Clear();
         _functions.Clear();
     }

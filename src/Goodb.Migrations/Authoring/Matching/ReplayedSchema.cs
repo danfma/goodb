@@ -260,7 +260,7 @@ internal sealed class ReplayedSchema(
     private static EntityModel Placed(KeptEntity kept)
     {
         var entity = WithoutGone(kept);
-        var targets = kept.References.ToDictionary(x => x.Member, x => x.Target!.Entity);
+        var targets = TargetsOf(kept).ToDictionary(x => x.Member, x => x.Target.Entity);
 
         return entity with
         {
@@ -275,6 +275,12 @@ internal sealed class ReplayedSchema(
         };
     }
 
+    // What each reference of a kept entity referred to, with a column of its own or without one.
+    private static IEnumerable<(string Member, KeptTarget Target)> TargetsOf(KeptEntity kept) =>
+        kept
+            .References.Select(x => (x.Member, x.Target!))
+            .Concat(kept.Shared.Select(x => (x.Key, x.Value.Target)));
+
     private static ReferenceModel To(QualifiedEntityName target, ReferenceModel reference) =>
         reference with
         {
@@ -286,8 +292,8 @@ internal sealed class ReplayedSchema(
     // and a key that has one of them can be held no more.
     private static EntityModel WithoutGone(KeptEntity kept)
     {
-        var gone = kept
-            .References.Where(x => x.Target!.Entity is null)
+        var gone = TargetsOf(kept)
+            .Where(x => x.Target.Entity is null)
             .Select(x => x.Member)
             .ToHashSet();
 

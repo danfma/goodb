@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
@@ -184,7 +185,8 @@ internal static class EntityStatements
 
         var columns = new List<KeptColumn>();
 
-        foreach (var reference in EntityColumns.ToOne(entity.Model))
+        // One that shares every part has no column of its own: its foreign key goes, and 'restore' brings it back.
+        foreach (var reference in EntityColumns.ToOne(entity.Model).Where(x => !x.IsAllShared))
         {
             if (
                 KeptColumns.OfReference(migration, entity, reference, statement.Name.Location)
@@ -210,9 +212,42 @@ internal static class EntityStatements
             return false;
         }
 
-        database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
+        database.Keep(
+            entity,
+            columns,
+            SharedReferencesOf(migration, entity),
+            migration.Label,
+            database.Touch(statement.Location)
+        );
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location);
+    }
+
+    // The references that share every part, which leave no column behind.
+    private static Dictionary<string, SharedReferenceKept> SharedReferencesOf(
+        ReplayedMigration migration,
+        ReplayedEntity entity
+    )
+    {
+        var convention = migration.Database.Convention;
+        var targets = migration.Database.References.TargetsOf(entity, entity.Model);
+        var shared = new Dictionary<string, SharedReferenceKept>();
+
+        foreach (var reference in EntityColumns.ToOne(entity.Model).Where(x => x.IsAllShared))
+        {
+            var target = migration.Reached(entity, reference, out _);
+
+            // A column that is not shared is one of a member that is gone, which the reference never had.
+            shared[reference.Name] = new SharedReferenceKept(
+                new KeptTarget(
+                    target is { IsDropped: false } ? target.QualifiedName.ToString() : null,
+                    target?.Name ?? QualifiedTypeName.Parse(reference.TargetEntity).Name
+                ),
+                [.. targets.ColumnsOf(entity.Model, reference, convention).Where(x => x.IsShared)]
+            );
+        }
+
+        return shared;
     }
 
     public static bool Restore(ReplayedMigration migration, RestoreDeclaration statement)
@@ -526,15 +561,19 @@ internal static class EntityStatements
         RestoreDeclaration statement
     )
     {
-        if (references.FirstOrDefault(x => x.Target!.Entity is null) is not { } gone)
+        var gone =
+            references.FirstOrDefault(x => x.Target!.Entity is null)?.Member
+            ?? entity.Kept!.Shared.FirstOrDefault(x => x.Value.Target.Entity is null).Key;
+
+        if (gone is null)
         {
             return false;
         }
 
         migration.Refuse(
             statement.Name.Location,
-            $"{entity.Name}.{gone.Member} referred to an entity that was dropped; write "
-                + $"'alter entity {entity.Name} {{ drop {gone.Member}; }}' above this line."
+            $"{entity.Name}.{gone} referred to an entity that was dropped; write "
+                + $"'alter entity {entity.Name} {{ drop {gone}; }}' above this line."
         );
 
         return true;

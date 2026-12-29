@@ -201,7 +201,7 @@ public sealed class ModuleReferenceFeatureTests
                 + "external entity Room { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; }",
             "module app;\nsession tenant_id: Uuid;\n"
                 + ""
-                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil(tenant_id: tenant_id); rules { primary(tenant_id, id); } }\n"
+                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil by (tenant_id shared, id); rules { primary(tenant_id, id); } }\n"
                 + "mutation add(id: Int) { insert platform.Room r { r.id = id } }",
         };
 

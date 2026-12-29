@@ -64,7 +64,11 @@ internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeMod
 }
 
 /// <summary>A member of an entity, by the names that are written.</summary>
-internal sealed record WrittenMember(string Entity, string Name);
+internal sealed record WrittenMember(string Entity, string Name)
+{
+    /// <summary>Whether <c>by (…)</c> follows, which may name the key of an entity without a primary one (086).</summary>
+    public bool NamesItsKey { get; init; }
+}
 
 /// <summary>What <c>extending</c> takes.</summary>
 /// <param name="Bases">The traits and abstract entities declared before.</param>

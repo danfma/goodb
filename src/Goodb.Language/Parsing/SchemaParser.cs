@@ -353,6 +353,14 @@ internal sealed class SchemaParser
         }
     }
 
+    // Whether 'by', with or without '?' in front, follows the word at the cursor.
+    private bool IsFollowedByBy()
+    {
+        var next = _tokens.Peek.Kind == TokenKind.Question ? _tokens.PeekAt(2) : _tokens.Peek;
+
+        return next is { Kind: TokenKind.Identifier, Text: "by" };
+    }
+
     // What is expected is made only at the cursor, which a build never reaches.
     private void TakeTypeAtCursor(TypePlace place, WrittenMember? member = null)
     {
@@ -1192,7 +1200,9 @@ internal sealed class SchemaParser
 
         TakeTypeAtCursor(
             TypePlace.Member,
-            _tokens.IsAtCursor ? new WrittenMember(entity, nameToken.Text) : null
+            _tokens.IsAtCursor
+                ? new WrittenMember(entity, nameToken.Text) { NamesItsKey = IsFollowedByBy() }
+                : null
         );
 
         if (_members.StartsCollection(out _))

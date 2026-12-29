@@ -355,6 +355,50 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return Read(held, row);
     }
 
+    public override bool ReportsPrimaryKeyForOtherKey(Expression left, Expression right) =>
+        ReportsPrimaryKeyComparedWith(left, right) || ReportsPrimaryKeyComparedWith(right, left);
+
+    // A binding that holds a primary key is not what a reference by another key is compared with (086).
+    private bool ReportsPrimaryKeyComparedWith(Expression side, Expression other)
+    {
+        if (
+            side.Unwrapped is not NameExpression { Segments.Count: > 1 } name
+            || Row(name.Segments[0].Text) is not { } row
+            || ColumnsAlong(row, name.Segments, takesKeyOfOne: true)
+                is not { IsReference: true } held
+        )
+        {
+            return false;
+        }
+
+        var (owner, reference) = LastReferenceOf(held);
+
+        foreach (var given in ReferredKey.NamesGiven(other))
+        {
+            if (
+                unit.Bindings.TryGetValue(given.Path, out var binding)
+                && binding is not null
+                && ReferredKey.PrimaryKeyRefusal(
+                    owner,
+                    reference,
+                    given.Path,
+                    binding.KeyOf,
+                    binding.Alias,
+                    unit.Entities,
+                    unit.Convention
+                )
+                    is { } refusal
+            )
+            {
+                Invalid(given.Location, refusal);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool IsGivenValueOf(Expression expression, string dslType) =>
         expression switch
         {
@@ -651,6 +695,20 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         return referred;
+    }
+
+    // The reference that a name ends at, and the entity that declares it: the path goes on into the key it holds.
+    private (CatalogEntity Owner, ReferenceModel Reference) LastReferenceOf(HeldColumns held)
+    {
+        var (owner, reference) = (held.Owner, held.Reference);
+
+        foreach (var name in held.Path)
+        {
+            owner = unit.Entities.Target(owner, reference)!;
+            reference = owner.Model.References.First(x => x.Name == name);
+        }
+
+        return (owner, reference);
     }
 
     private EquatableArray<SqlExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>
@@ -1866,6 +1924,12 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 {
     /// <summary>The entity whose composite key the binding holds, or null for a binding of one value.</summary>
     public CatalogEntity? Entity { get; init; }
+
+    /// <summary>The entity whose primary key the binding holds, of one value or of several, or null (086).</summary>
+    public CatalogEntity? KeyOf { get; init; }
+
+    /// <summary>The alias of the row of the command that is bound.</summary>
+    public string Alias { get; init; } = string.Empty;
 
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }

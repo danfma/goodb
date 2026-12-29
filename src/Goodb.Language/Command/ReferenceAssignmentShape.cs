@@ -22,25 +22,9 @@ internal static class ReferenceAssignmentShape
         IReadOnlyList<ReferenceColumn> all,
         EntityCatalog entities,
         NamingConvention convention
-    )
-    {
-        if (!target.HasCompositeKey)
-        {
-            return false;
-        }
-
-        if (!reference.HasExplicitKey)
-        {
-            return true;
-        }
-
-        var pk = entities.KeyOf(target, convention).Columns;
-        var own = all.Own();
-
-        return pk.Count > 0
-            && pk.All(k => all.Any(c => c.Referenced == k.Column))
-            && own.All(c => pk.Any(k => k.Column == c.Referenced));
-    }
+    ) =>
+        target.HasCompositeKey
+        && ReferredKey.IsPrimary(reference, target, all, entities, convention);
 
     /// <summary>
     /// Whether <paramref name="reference"/> owns no column of its own on <paramref name="root"/> (either all parts

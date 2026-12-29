@@ -189,7 +189,7 @@ public sealed class DiagnosingTests
             + "entity Slot {\n"
             + "  id: Int @primary;\n"
             + "  tenant: Int;\n"
-            + "  ref: Target(tenant: tenant);\n"
+            + "  ref: Target by (tenant shared, id);\n"
             + "  note: String; rules { unique(tenant, ref); }\n"
             + "}\n"
             + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"

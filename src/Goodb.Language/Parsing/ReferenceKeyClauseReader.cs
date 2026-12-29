@@ -388,7 +388,8 @@ internal sealed class ReferenceKeyClauseReader(TokenStream tokens)
             return SharedModifierResult.Failed;
         }
 
-        tokens.Said?.MemberOf(context.Owner, partLocation, partText);
+        // The word is the part of the target, said where it was read, and the member of the owner of that name.
+        tokens.Said?.SecondMemberOf(context.Owner, partLocation, partText);
 
         return SharedModifierResult.Shared(partText, sharedLocation);
     }

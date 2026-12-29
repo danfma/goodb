@@ -39,7 +39,7 @@ internal sealed class WithBindingValidator(
 
             if (BoundValue.Of(preceding.Command, boundRoot) is { } value)
             {
-                _values[name] = value;
+                _values[name] = value with { Alias = preceding.Command.Alias };
             }
             else
             {
@@ -79,7 +79,11 @@ internal sealed class WithBindingValidator(
 
         foreach (var assignment in command.WrittenValues)
         {
-            if (
+            if (ReportsPrimaryKeyForOtherKey(assignment, root))
+            {
+                isValid = false;
+            }
+            else if (
                 assignment.Value.Kind == CommandValueKind.WithRef
                 && _values.TryGetValue(assignment.Value.Text, out var value)
             )
@@ -89,6 +93,56 @@ internal sealed class WithBindingValidator(
         }
 
         return isValid;
+    }
+
+    // A binding that holds a primary key is not what a reference by another key holds, however it is written (086).
+    private bool ReportsPrimaryKeyForOtherKey(Assignment assignment, CatalogEntity root)
+    {
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column
+        );
+
+        if (reference is null || assignment.Key is not null)
+        {
+            return false;
+        }
+
+        var value = assignment.Value;
+
+        var given =
+            value.Kind == CommandValueKind.WithRef
+                ? [(Name: value.Text, value.Location)]
+                : ReferredKey.NamesGiven(value.Tree).Select(x => (Name: x.Path, x.Location));
+
+        foreach (var (name, location) in given)
+        {
+            if (
+                _values.TryGetValue(name, out var bound)
+                && ReferredKey.PrimaryKeyRefusal(
+                    root,
+                    reference,
+                    name,
+                    bound.KeyOf,
+                    bound.Alias,
+                    entities,
+                    entities.Naming
+                )
+                    is { } refusal
+            )
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.InvalidOperand,
+                        location,
+                        new EquatableArray<string>([refusal])
+                    )
+                );
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The binding that a value is, in parentheses or not.
@@ -131,11 +185,14 @@ internal sealed class WithBindingValidator(
 
         var optional = reference.IsRequired ? string.Empty : "?";
 
-        return value.Fits(reference, target)
+        var type =
+            AssignedValueValidator.TypeOf(assignment.Column, root, entities) ?? target.KeyType;
+
+        return value.Fits(reference, target, type)
             || Mismatch(
                 assignment,
                 value,
-                $"a reference to '{reference.TypeName}{optional}' ({target.KeyType})"
+                $"a reference to '{reference.TypeName}{optional}' ({type})"
             );
     }
 

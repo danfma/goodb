@@ -225,6 +225,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     }
 
     /// <summary>
+    /// Whether one side is a reference by another key and the other a binding that holds a primary key, which has
+    /// then been reported (086).
+    /// </summary>
+    public virtual bool ReportsPrimaryKeyForOtherKey(Expression left, Expression right) => false;
+
+    /// <summary>
     /// Whether <paramref name="side"/> names a reference to an entity with a key of one column that
     /// <paramref name="other"/>, a value of that key, is compared with (045).
     /// </summary>

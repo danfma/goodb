@@ -101,7 +101,7 @@ entity Student {
 entity Enrollment {
   id: Uuid @primary;
   tenant_id: Uuid;
-  student: Student(tenant_id: tenant_id);   // FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+  student: Student by (tenant_id shared, id);   // FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
 }
 ```
 
@@ -160,7 +160,7 @@ entity Sheet {
   tenant_id: Uuid;
   student_id: Uuid;
   sheet_date: Date;
-  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+  enrollment: Enrollment by (tenant_id shared, student_id shared, id);
 }
 ```
 

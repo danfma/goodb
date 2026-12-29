@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -53,7 +54,14 @@ internal sealed class ReplayedEntity
 /// <param name="Order">Its place among the kept ones.</param>
 /// <param name="Since">The migration that kept it.</param>
 /// <param name="References">The columns of its references, which only <see cref="KeptRecords"/> changes.</param>
-internal sealed record KeptState(int Order, string Since, List<KeptColumn> References);
+internal sealed record KeptState(int Order, string Since, List<KeptColumn> References)
+{
+    /// <summary>
+    /// The references that share every part, by their members, as they were when the entity was kept: they keep no
+    /// column of their own, and their targets may be gone later (086).
+    /// </summary>
+    public required Dictionary<string, SharedReferenceKept> Shared { get; init; }
+}
 
 /// <summary>A statement that changed something, and its place in the order of them.</summary>
 internal sealed record Touch(LocationInfo? Location, int Sequence)

@@ -330,7 +330,7 @@ public sealed class SizedTypeTests
     {
         var schema = Read(
             $"module d; entity Student {{ code: {ofKey}; id: Int; rules {{ primary(code, id); }} }} "
-                + $"entity Enrollment {{ id: Int @primary; code: {ofMember}; student: Student(code: code); }}"
+                + $"entity Enrollment {{ id: Int @primary; code: {ofMember}; student: Student by (code shared, id); }}"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo(ids);

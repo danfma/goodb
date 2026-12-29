@@ -484,7 +484,9 @@ internal sealed class ReplayedSchemaRules
     {
         var now = _database.References.TargetsOf(entity, entity.Model);
 
-        return entity.Kept is { } left ? KeptColumns.TargetsOf(now.Entities, left.References) : now;
+        return entity.Kept is { } left
+            ? KeptColumns.TargetsOf(now.Entities, left.References, left.Shared)
+            : now;
     }
 
     // The constraints of a kept entity whose names its table has.

@@ -9587,7 +9587,19 @@ internal sealed class SharedReferencesRewriter
         if (TryBuildReplacement(typeText, openParen, pairs, hasQuestion) is { } replacement)
         {
             var replaceEnd = hasQuestion ? _code[closeParen + 1].End : _code[closeParen].End;
-            _edits.Add(new Edit(_code[openParen].Start, replaceEnd, replacement));
+
+            // The parts are written anew, which would take the comments between them away.
+            if (_code.Comments(_code[openParen].Start, replaceEnd, []).Any())
+            {
+                AddNote(
+                    openParen,
+                    $"shared-part reference '{typeText}(…)' left as it is: it holds a comment; write 'by (…)' by hand"
+                );
+            }
+            else
+            {
+                _edits.Add(new Edit(_code[openParen].Start, replaceEnd, replacement));
+            }
         }
 
         return SkipToSemicolon(nextIndex, limit);
@@ -10309,12 +10321,31 @@ internal static class CSharpFile
             saysUnread: false
         );
 
-        return Apply(
+        var shared = Apply(
             ruled,
             notes,
             OverBlanked((t, _, n) => SharedReferencesRewriter.Edits(t, n)),
             saysUnread: false
         );
+
+        NoteSharedFragments(shared, notes);
+
+        return shared;
+    }
+
+    // A member alone, say, is not read as a declaration, and so stays as it was: it is listed.
+    private static void NoteSharedFragments(string source, List<Note> notes)
+    {
+        foreach (var group in Joined(source, Literals(source)).Where(x => x.All(y => y.IsClosed)))
+        {
+            var text = new Decoded(source, group).Text;
+            var line = Lines.NumberOf(source, group[0].Start) - 1;
+
+            foreach (var at in SharedFragments.In(text))
+            {
+                SharedFragments.Note(notes, line + Lines.NumberOf(text, at));
+            }
+        }
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -10773,8 +10804,36 @@ internal static class CSharpFile
     }
 }
 
+/// <summary>
+/// The removed form of a shared-part reference, <c>name: Target(part: member</c>, where it is not converted (086).
+/// </summary>
+internal static class SharedFragments
+{
+    private const string Message =
+        "shared-part reference 'Target(part: member)' left as it is in a fragment: write 'Target by (…)' by hand";
+
+    // The options of a collection are written so too, after a name that an alias may give it.
+    private static readonly Regex Removed = new(
+        @"\b\w+\s*:\s*(?:\w+\.)?[A-Z]\w*\??\s*\(\s*(?!(?:order|key|owner|index|start|from|value|table|schema)\s*:)[a-z_][\w.]*\s*:\s*(?!true\b|false\b|null\b)[a-z_]\w*\s*[,)]",
+        RegexOptions.CultureInvariant
+    );
+
+    public static IEnumerable<int> In(string text) => Removed.Matches(text).Select(x => x.Index);
+
+    public static void Note(List<Note> notes, int line)
+    {
+        // What the declaration was told of stands for its line.
+        if (notes.All(x => x.Line != line))
+        {
+            notes.Add(new Note(line, Message));
+        }
+    }
+}
+
 internal static class MarkdownFile
 {
+    private const string CodeSpan = "(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\\k<ticks>(?!`)";
+
     public static string Convert(string text, List<Note> notes, ConversionMode mode)
     {
         var result = new StringBuilder();
@@ -10819,11 +10878,29 @@ internal static class MarkdownFile
             }
             else
             {
-                result.Append(trimmed.StartsWith('|') ? TableRow(line, number, notes, mode) : line);
+                var written = trimmed.StartsWith('|') ? TableRow(line, number, notes, mode) : line;
+
+                if (mode.IncludesMigrations)
+                {
+                    NoteSharedFragments(written, number, notes);
+                }
+
+                result.Append(written);
             }
         }
 
         return result.Append(block).ToString();
+    }
+
+    // Inline code is converted in a table alone, and there only what is read as a declaration.
+    private static void NoteSharedFragments(string line, int number, List<Note> notes)
+    {
+        var spans = Regex.Matches(line, CodeSpan);
+
+        if (spans.Any(x => SharedFragments.In(x.Groups["code"].Value).Any()))
+        {
+            SharedFragments.Note(notes, number);
+        }
     }
 
     // A span of code is between two runs of backticks of the same length.
@@ -10835,7 +10912,7 @@ internal static class MarkdownFile
     ) =>
         Regex.Replace(
             line,
-            "(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\\k<ticks>(?!`)",
+            CodeSpan,
             span =>
             {
                 var found = new List<Note>();

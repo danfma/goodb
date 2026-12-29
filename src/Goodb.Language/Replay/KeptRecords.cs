@@ -76,6 +76,7 @@ internal sealed class KeptRecords
         if (entity.Kept is not null)
         {
             entity.Kept.References.RemoveAll(x => x.Member == member);
+            entity.Kept.Shared.Remove(member);
             Record(entity);
         }
     }
@@ -142,8 +143,45 @@ internal sealed class KeptRecords
 
     // What kept columns referred to follows its target; once it is dropped they remember only its name. All that
     // move at once are given together, by their old qualified names, for one walk over what is kept.
-    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved) =>
+    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved)
+    {
         ChangeColumns(x => Followed(x, moved) is { } target ? x with { Target = target } : null);
+
+        foreach (var entity in _keepers.OrderBy(x => x.Id))
+        {
+            RetargetShared(entity, moved);
+        }
+    }
+
+    private void RetargetShared(
+        ReplayedEntity entity,
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
+    )
+    {
+        if (entity.Kept is not { } kept)
+        {
+            return;
+        }
+
+        var isChanged = false;
+
+        foreach (var pair in kept.Shared.ToList())
+        {
+            if (
+                pair.Value.Target.Entity is { } name
+                && moved.TryGetValue(QualifiedEntityName.Parse(name), out var target)
+            )
+            {
+                kept.Shared[pair.Key] = pair.Value with { Target = target };
+                isChanged = true;
+            }
+        }
+
+        if (isChanged)
+        {
+            Record(entity);
+        }
+    }
 
     /// <summary>The entities, by their qualified names, whose key of several parts something kept holds.</summary>
     public IReadOnlyList<QualifiedEntityName> CompositeTargets() =>
@@ -234,6 +272,10 @@ internal sealed class KeptRecords
                 entity.Kept.Since,
                 entity.Id
             )
+            {
+                // A copy, as the state that is recorded stays as it is.
+                Shared = new Dictionary<string, SharedReferenceKept>(entity.Kept.Shared),
+            }
         );
 
     // What is given for the target of a kept column, when it is among those that changed.

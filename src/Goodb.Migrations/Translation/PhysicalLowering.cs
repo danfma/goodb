@@ -132,6 +132,7 @@ internal static class PhysicalLowering
 
             yield return new StateEntity(kept.Id, kept.Module, schema, placed, kept.References)
             {
+                KeptShared = kept.Shared,
                 Sessions =
                     state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.Sessions
                     ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Sessions
@@ -201,7 +202,7 @@ internal static class PhysicalLowering
         var declaredHere = DeclaredWith(model, references, targets, convention);
 
         var referred = entity.KeptReferences is { } left
-            ? KeptColumns.TargetsOf(declaredHere, left)
+            ? KeptColumns.TargetsOf(declaredHere, left, entity.KeptShared)
             : ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
@@ -673,6 +674,10 @@ internal static class PhysicalLowering
         public int? OwnerId { get; init; }
 
         public bool IsKept => KeptReferences is not null;
+
+        /// <summary>The references of a kept entity that share every part (086).</summary>
+        public IReadOnlyDictionary<string, SharedReferenceKept> KeptShared { get; init; } =
+            new Dictionary<string, SharedReferenceKept>();
 
         public QualifiedEntityName Name => QualifiedEntityName.From(Module, Model.Name);
 

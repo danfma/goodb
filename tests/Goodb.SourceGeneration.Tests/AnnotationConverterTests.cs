@@ -1103,6 +1103,64 @@ public sealed class AnnotationConverterTests
         await Assert.That(converted).Contains("a: Int @min(0);");
     }
 
+    private const string SharedTarget =
+        "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\n";
+
+    [Test]
+    [Arguments("schema.goql", "student: Student(/* why */ tenant_id: tenant_id);")]
+    [Arguments("schema.goql", "student: Student(\n  // the tenant\n  tenant_id: tenant_id\n);")]
+    [Arguments("schema.goql", "student: Student(tenant_id: tenant_id /* why */)?;")]
+    public async Task Leaves_a_shared_part_reference_that_holds_a_comment_and_lists_it(
+        string name,
+        string member
+    )
+    {
+        var input =
+            SharedTarget + $"entity Enrollment {{ id: Int @primary; tenant_id: Int; {member} }}\n";
+
+        var (exitCode, converted, output) = Run(name, input);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(input);
+        await Assert
+            .That(output)
+            .Contains(
+                $"{name}:2: shared-part reference 'Student(…)' left as it is: it holds a comment"
+            );
+    }
+
+    [Test]
+    [Arguments("Code.cs", "var a = 1;\nvar text = \"  s: S(t: t);\";\n")]
+    [Arguments("guide.md", "Text\nWrite `s: S(t: t)` here.\n")]
+    [Arguments("guide.md", "| a |\n| `s: S(t: t)` |\n")]
+    [Arguments("llms.txt", "Text\nWrite `s: S?(t: t, u: u)` here.\n")]
+    public async Task Lists_a_fragment_of_a_shared_part_reference_that_it_does_not_convert(
+        string name,
+        string input
+    )
+    {
+        var (exitCode, converted, output) = Run(name, input);
+        var (again, same, _) = Run(name, converted);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(input);
+        await Assert.That(output).Contains($"{name}:2: shared-part reference");
+        await Assert.That(again).IsEqualTo(1);
+        await Assert.That(same).IsEqualTo(input);
+    }
+
+    [Test]
+    [Arguments("Code.cs", "var text = \"  titles: Titles(key: locale);\";\n")]
+    [Arguments("Code.cs", "var text = \"  items: Set<Item>(owner: item);\";\n")]
+    [Arguments("guide.md", "Write `s: S by (t shared, id)`, `name: String(8)` or `call(a: b)`.\n")]
+    public async Task Says_nothing_of_what_only_looks_like_one(string name, string input)
+    {
+        var (exitCode, converted) = Convert(name, input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(input);
+    }
+
     private static (int ExitCode, string Converted) Convert(string name, string text)
     {
         var (exitCode, converted, _) = Run(name, text);

@@ -341,9 +341,12 @@ internal sealed class EntityChanges
         }
         else if (isFilled)
         {
-            comments.Add(
-                $"Existing rows need a value, or make it optional: `{member.Name}: {member.Type}{member.Size}?`."
-            );
+            // A reference is offered with its 'by (…)', so that the declaration can be pasted (086).
+            var offered = member.IsReference
+                ? Optional(member, hasDefault: false).Signature
+                : $"{member.Name}: {member.Type}{member.Size}?";
+
+            comments.Add($"Existing rows need a value, or make it optional: `{offered}`.");
         }
 
         _changes.Add(

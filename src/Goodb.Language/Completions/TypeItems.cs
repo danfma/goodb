@@ -209,9 +209,11 @@ internal static class TypeItems
             // A record holds the composite key of an entity (049, 055).
             TypePlace.Member when member is not null && subject.IsRecordOfFile(member.Entity) =>
                 EntityColumns.HasCompositeKey(entity.Model),
-            // What is held by one member refers to a key.
-            TypePlace.Member => EntityColumns.KeyMemberNames(entity.Model).Count > 0
-                && !ClosesACircle(member, entity, subject),
+            // What is held by one member refers to a key: the primary one, or one that 'by (…)' names (086).
+            TypePlace.Member => (
+                EntityColumns.KeyMemberNames(entity.Model).Count > 0
+                || member is { NamesItsKey: true } && UniqueKeys.UniquesOf(entity.Model).Any()
+            ) && !ClosesACircle(member, entity, subject),
             TypePlace.Parameter => EntityColumns.HasCompositeKey(entity.Model),
             _ => true,
         };

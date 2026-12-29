@@ -18,6 +18,9 @@ internal sealed record BoundValue(
     bool IsRowCount
 )
 {
+    /// <summary>The alias of the row of the command that is bound.</summary>
+    public string Alias { get; init; } = string.Empty;
+
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 
@@ -57,10 +60,13 @@ internal sealed record BoundValue(
     /// <summary>
     /// Whether a reference to <paramref name="target"/> can take it: the reference holds a key of that entity.
     /// </summary>
-    public bool Fits(ReferenceModel reference, CatalogEntity target) =>
+    /// <param name="reference">The reference that is assigned.</param>
+    /// <param name="target">The entity that it refers to.</param>
+    /// <param name="type">What the reference is assigned: its key, or the one part of another key (086).</param>
+    public bool Fits(ReferenceModel reference, CatalogEntity target, string type) =>
         !IsRowCount
         && (KeyOf is null || KeyOf == target)
-        && DslType == target.KeyType
+        && DslType == type
         && (!IsNullable || !reference.IsRequired);
 
     /// <summary>The value as a diagnostic names it.</summary>

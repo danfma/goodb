@@ -23,8 +23,22 @@
 - **Converter & tooling:** `tooling/convert-annotations` rewrites `Target(a: b)` / `Target(a: b)?` to `by (…)` across
   `.goql`, `.goml`, C# strings, and Markdown idempotently. Both Tree-sitter grammars (`goodbql`, `goml`), Zed queries,
   TextMate grammars, completion, hover, and Go-to-Definition/Find-All-References support `by (…)` and `restrict`.
+  Rewriting applied `.goml` files changes their hashes (`ORM240`): as for the entity rules (085, below), run
+  `goodb migration lock` and, on a kept database, `goodb migration mark <name> --forget` and then `--applied` for each
+  rewritten migration that it had applied.
 - **Diagnostics:** added `ORM628` (malformed `by (…)`), `ORM629` (unusable target key part), `ORM630` (all-shared
   optionality mismatch), `ORM631` (`@column` on all-shared reference); removed `ORM353` and `ORM354`.
+- **Limits of part 1.** Reading, joining, shapes, backlinks, naming a part (`b.room.code`) and writing a reference with
+  one column of its own (`b.room = code`) work. These do not yet, each a build error:
+  - assigning a reference with two or more columns of its own, `null` included (`ORM065`): nothing writes it in a
+    mutation, so only an optional one can be left out of an `insert`; writing it by parts is `ORM001`;
+  - a parameter that is that key (`ORM553`, or `ORM065`/`ORM342` with a composite primary key): take the value of the
+    part, `code: String`;
+  - comparing it with a reference that holds a different key (`ORM065` or `ORM342`): compare the parts;
+  - a `with` binding that holds the primary key, assigned to or compared with it (`ORM065`): `returning x.part`;
+  - `by (…)` on a member of a `record` (`ORM413`): leave it out, or write the parts as value members.
+- **C# changes again in 0.1.0-alpha.3:** `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`, `RoomCode: string`) become one
+  member of a typed key (`Student: StudentKey`), so C# that uses them has to change. Columns and SQL do not change.
 
 ### Language — read a typed optional value inside a `Json` (089)
 

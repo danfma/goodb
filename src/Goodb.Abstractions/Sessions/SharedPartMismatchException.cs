@@ -4,7 +4,7 @@ namespace Goodb.Abstractions.Sessions;
 
 /// <summary>
 /// Thrown when a key is written to a reference that shares members of its owner, as
-/// <c>student: Student(tenant_id: tenant_id)</c>, and a shared part of the key is not the value of the row. No row is
+/// <c>student: Student by (tenant_id shared, id)</c>, and a shared part of the key is not the value of the row. No row is
 /// written. The message names the entity, the reference and the member — and, for an item of a list, its position and
 /// list parameter — and no value.
 /// </summary>

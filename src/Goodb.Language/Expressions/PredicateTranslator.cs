@@ -879,6 +879,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var isEquality =
             comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
 
+        if (isEquality && scope.ReportsPrimaryKeyForOtherKey(comparison.Left, comparison.Right))
+        {
+            return null;
+        }
+
         var leftIsReference =
             isEquality && scope.IsComparedReference(comparison.Left, comparison.Right);
 

@@ -74,6 +74,19 @@ internal static class RecordReferenceRules
             );
         }
 
+        // Another key than the primary one is not held yet (086), and 'by (…)' is not to be left unread.
+        if (reference.Kind == ReferenceKind.Ref && reference.HasExplicitKey)
+        {
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidRecord,
+                reference.ByLocation ?? reference.TargetLocation,
+                new EquatableArray<string>([
+                    $"'{reference.Name}' of '{record.Name}' takes no 'by (…)': a record member holds the primary key "
+                        + $"of '{reference.TargetEntity}'; leave 'by (…)' out, or write the parts as value members",
+                ])
+            );
+        }
+
         if (reference.Kind == ReferenceKind.Ref && EntityColumns.HasCompositeKey(target))
         {
             return null;

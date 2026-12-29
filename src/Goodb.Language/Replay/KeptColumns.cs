@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -200,10 +201,29 @@ internal static class KeptColumns
     }
 
     /// <summary>The targets of the references of a kept entity, which have the columns that they had when it was kept.</summary>
+    /// <param name="entities">The entities that the other references reach.</param>
+    /// <param name="references">The references as they were kept.</param>
+    /// <param name="shared">Those that share every part.</param>
     public static ReferenceTargets TargetsOf(
         IReadOnlyList<EntityModel> entities,
-        IEnumerable<KeptColumn> references
-    ) => ReferenceTargets.OfKept(entities, references.ToDictionary(x => x.Member, x => x.Held));
+        IEnumerable<KeptColumn> references,
+        IReadOnlyDictionary<string, SharedReferenceKept> shared
+    ) =>
+        ReferenceTargets.OfKept(
+            entities,
+            references
+                .Select(x => new KeyValuePair<string, IReadOnlyList<ReferenceColumn>>(
+                    x.Member,
+                    x.Held
+                ))
+                .Concat(
+                    shared.Select(x => new KeyValuePair<string, IReadOnlyList<ReferenceColumn>>(
+                        x.Key,
+                        x.Value.Columns
+                    ))
+                )
+                .ToDictionary(x => x.Key, x => x.Value)
+        );
 
     /// <summary>The refusal message when <c>keep</c> targets an all-shared reference with no own columns (086).</summary>
     public static string NoOwnColumnsToKeepMessage(string entity, string member) =>

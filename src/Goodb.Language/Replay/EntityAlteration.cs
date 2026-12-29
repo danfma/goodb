@@ -604,60 +604,85 @@ internal sealed class EntityAlteration
         model.References.Any(x => x.Name == name);
 
     // The type of the column that a member of the entity has now: of a reference, that of its own column.
-    private string? TypeOfColumn(string name) => TypeOfColumn(Model, name);
+    private string? TypeOfColumn(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? ColumnOfReference(Model, name, target)?.DslType
+            : TypeOfColumn(Model, name);
 
-    private DatabaseColumnType? ColumnTypeOf(string name) => ColumnTypeOf(Model, name);
+    private DatabaseColumnType? ColumnTypeOf(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? ColumnOfReference(Model, name, target)?.ColumnType
+            : ColumnTypeOf(Model, name);
 
     // That of a reference is the size of its own column in the key it holds.
-    private TypeSize? SizeOf(string name) => SizeOf(Model, name);
+    private TypeSize? SizeOf(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? ColumnOfReference(Model, name, target)?.Size
+            : SizeOf(Model, name);
 
-    private TypeSize? SizeOf(EntityModel model, string name)
-    {
-        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return property.Size;
-        }
+    private TypeSize? SizeOf(EntityModel model, string name) =>
+        model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? property.Size
+            : ColumnOfReference(model, name, WrittenTarget(model, name))?.Size;
 
-        return SingleOwnColumn(model, name)?.Size;
-    }
-
-    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name)
-    {
-        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return property.ColumnType;
-        }
-
-        return SingleOwnColumn(model, name)?.ColumnType;
-    }
+    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name) =>
+        model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? property.ColumnType
+            : ColumnOfReference(model, name, WrittenTarget(model, name))?.ColumnType;
 
     // And of a member as it is written, which means the entity of the name it has.
-    private string? TypeOfColumn(EntityModel model, string name)
-    {
-        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return property.DslType;
-        }
+    private string? TypeOfColumn(EntityModel model, string name) =>
+        model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? property.DslType
+            : ColumnOfReference(model, name, WrittenTarget(model, name))?.DslType;
 
-        return SingleOwnColumn(model, name)?.DslType;
-    }
-
-    private ReferenceColumn? SingleOwnColumn(EntityModel model, string name)
+    // The column of a reference to 'target': that of its primary key, or with 'by (…)' the one column of its own. Null
+    // where nothing says what it is: no target, several columns, or 'by (…)' of an entity that comes later.
+    private (string DslType, TypeSize? Size, DatabaseColumnType? ColumnType)? ColumnOfReference(
+        EntityModel model,
+        string name,
+        ReplayedEntity? target
+    )
     {
         if (
             model.References.FirstOrDefault(x => x.Name == name) is not { } reference
-            || WrittenTarget(model, name) is null
+            || target is null
         )
         {
             return null;
         }
 
+        if (!reference.HasExplicitKey)
+        {
+            return EntityColumns.SingleKey(target.Model) is { } key
+                ? (key.DslType, key.Size, key.ColumnType)
+                : null;
+        }
+
+        if (IsOfLaterEntity(model, name))
+        {
+            return null;
+        }
+
+        // The target may have another name than the one that is written, which it was given since.
+        var meant = reference with
+        {
+            TargetEntity = $"{target.Module.Name}.{target.Name}",
+        };
+
+        var written = model with
+        {
+            References = new EquatableArray<ReferenceModel>([
+                .. model.References.Select(x => x.Name == name ? meant : x),
+            ]),
+        };
+
         var own = Database
-            .References.TargetsOf(_entity, model)
-            .ColumnsOf(model, reference, Database.Convention)
+            .References.TargetsOf(_entity, written)
+            .ColumnsOf(written, meant, Database.Convention)
             .Own();
 
-        return own.Count == 1 ? own[0] : null;
+        return own.Count == 1 ? (own[0].DslType, own[0].Size, own[0].ColumnType) : null;
     }
 
     // The entity that a reference means as it is written: that of the name in the module, else the one it meant.

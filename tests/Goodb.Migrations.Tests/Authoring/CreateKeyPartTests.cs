@@ -259,6 +259,30 @@ public class CreateKeyPartTests
     }
 
     [Test]
+    [Arguments(
+        "student: Student by (tenant_id shared, id);",
+        "student: Student? by (tenant_id shared, id)"
+    )]
+    [Arguments("student: Student;", "student: Student?")]
+    [Arguments("note: String(8);", "note: String(8)?")]
+    public async Task A_required_member_that_is_added_is_offered_as_optional_as_it_is_declared(
+        string declared,
+        string offered
+    )
+    {
+        const string student =
+            "module app; entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }";
+
+        var before = $"{student} entity Booking {{ id: Int @primary; tenant_id: Int; }}";
+        var after = $"{student} entity Booking {{ id: Int @primary; tenant_id: Int; {declared} }}";
+
+        var first = Schemas.Created([], [before]);
+        var second = Schemas.Created([first], [after]);
+
+        await Assert.That(second).Contains($"or make it optional: `{offered}`.");
+    }
+
+    [Test]
     public async Task Restoring_kept_reference_as_all_shared_requires_declare()
     {
         const string room = "entity Room { id: Int @primary; code: String @unique; }";

@@ -420,7 +420,7 @@ entity Venue {
 entity VenueShift {
   tenant_id: Uuid;
   id: Uuid;
-  venue: Venue(tenant_id: tenant_id);
+  venue: Venue by (tenant_id shared, id);
   name: String;
   starts_at: Time;
   ends_at: Time?;

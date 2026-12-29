@@ -175,6 +175,10 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     public void MemberOf(string entity, LocationInfo location, string written) =>
         index.MemberOf(location, written, module, entity);
 
+    /// <summary>A member of <paramref name="entity"/> at a place that names something else first (086).</summary>
+    public void SecondMemberOf(string entity, LocationInfo location, string written) =>
+        index.SecondMemberOf(location, written, module, entity);
+
     /// <summary>A part of a reference's target key on <paramref name="entity"/> (040).</summary>
     public void ReferencePartOf(
         string entity,

@@ -31,10 +31,17 @@ internal static class NameReferences
         [
             .. paths
                 .OrderBy(x => x, System.StringComparer.Ordinal)
-                .SelectMany(index.Of)
-                .Where(x =>
-                    (withDeclarations || x.Location != x.Declaration)
-                    && MeaningOf(index, x) == meaning
+                // One word may name two things, and both is what a reference to itself shares.
+                .SelectMany(path =>
+                    index
+                        .Of(path)
+                        .Concat(index.SecondOf(path))
+                        .Where(x =>
+                            (withDeclarations || x.Location != x.Declaration)
+                            && MeaningOf(index, x) == meaning
+                        )
+                        .OrderBy(x => x.Location.TextSpan.Start)
+                        .GroupBy(x => x.Location, (_, names) => names.First())
                 ),
         ];
     }

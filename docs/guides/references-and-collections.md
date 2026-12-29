@@ -269,6 +269,25 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
 Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
 reference is in [references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
 
+#### What A Reference By Another Key Does Not Do Yet
+
+Reading works: joins, navigation, shapes, backlinks and naming a part (`b.room.code`). So does writing and comparing a
+reference with one column of its own, by the value of its part (`b.room = code`, `b.room == code`). The rest is refused
+at build time:
+
+| Not yet | Error | Instead |
+| --- | --- | --- |
+| Assigning a reference with two or more columns of its own, `null` included | `ORM065` | Nothing writes it in a mutation: such a reference can only be left out of an `insert`, which an optional one allows. Use the primary key or a key of one column where Goodb has to write it |
+| Writing it by parts, `b.room.code = code` | `ORM001` | `b.room = code`, with one column of its own |
+| A parameter that is that key: `room: Room` is the primary key | `ORM553`, or `ORM065`/`ORM342` for a composite primary key | A parameter of the type of the part, `code: String` |
+| Comparing it with a reference that holds a different key | `ORM065` or `ORM342` | Compare the parts, `b.room.code == b.other.code` |
+| A `with` binding that holds the primary key, assigned to it or compared with it | `ORM065` | Take the part from the insert, `returning x.code` |
+| `by (…)` on a member of a `record` | `ORM413` | Leave `by (…)` out, which holds the primary key, or write the parts as value members |
+
+In 0.1.0-alpha.3 the C# members of a reference change. `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`,
+`RoomCode: string`) become one member of a typed key (`Student: StudentKey`), so C# that uses them has to change again.
+The columns and the SQL stay as they are.
+
 #### A Key Names Every Column It Has
 
 A key that names a reference has all its columns, the shared ones too. With

@@ -269,7 +269,7 @@ public sealed class DocumentationExamplesTests
             entity Contract {
               id: Uuid @primary;
               tenant_id: Uuid;
-              lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+              lead: Lead? by (tenant_id shared, id) @when_deleted(null);
             }
             ```
             """;

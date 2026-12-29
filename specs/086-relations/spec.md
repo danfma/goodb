@@ -132,6 +132,11 @@ This specification covers the whole of `#59`, split into four sequential parts d
     missing, SQL `MATCH SIMPLE` treats the relation as absent.
 - In Part 1, existing C# entity generation keeps `<Ref>Id`/`<Ref><Part>` for own columns and adds no extra property
   for zero-own-column references; typed key properties arrive in Part 2.
+- Limits of Part 1, each an error at build time: a `with` binding that holds a primary key is neither assigned to nor
+  compared with a reference by another key (`ORM065`; take the part with `returning`); a reference member of a
+  `record` takes no `by (…)` (`ORM413`); a reference by another key with two or more columns of its own is not assigned
+  (`ORM065`), there is no parameter type for another key (`ORM553` or `ORM065`/`ORM342` for the primary one), and
+  references that hold different keys are not compared (`ORM065`/`ORM342`).
 
 ### 1.4 Delete rules (`@when_deleted`, Section 6)
 

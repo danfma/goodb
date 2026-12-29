@@ -390,10 +390,16 @@ internal sealed class ReplayedDatabase
     public IEnumerable<ReplayedEntity> Referrers(ReplayedEntity target) =>
         _references.Of(target).Select(x => x.Owner).Distinct();
 
-    public void Keep(ReplayedEntity entity, List<KeptColumn> references, string since, Touch touch)
+    public void Keep(
+        ReplayedEntity entity,
+        List<KeptColumn> references,
+        Dictionary<string, SharedReferenceKept> shared,
+        string since,
+        Touch touch
+    )
     {
         entity.Module.Take(entity.Id);
-        entity.Kept = new KeptState(++_order, since, references);
+        entity.Kept = new KeptState(++_order, since, references) { Shared = shared };
         entity.Touched = touch;
         Place(entity);
         _changed.Add(entity);

@@ -225,6 +225,14 @@ internal sealed record KeptPart(string Column, string Referenced, string Type, s
             };
 }
 
+/// <summary>A reference of a kept entity that shares every part of its key, which keeps no column.</summary>
+/// <param name="Target">What it referred to.</param>
+/// <param name="Columns">The columns that it held it by, all of them of other members.</param>
+internal sealed record SharedReferenceKept(
+    KeptTarget Target,
+    IReadOnlyList<ReferenceColumn> Columns
+);
+
 /// <summary>What a kept reference referred to.</summary>
 /// <param name="Entity">
 /// The entity as <c>module.Name</c>, under the name it has now; none once it was dropped.
@@ -257,4 +265,8 @@ internal sealed record KeptEntity(
     IReadOnlyList<KeptColumn> References,
     string Since,
     int Id
-);
+)
+{
+    /// <summary>The references that share every part, for which <see cref="References"/> has no column.</summary>
+    public required IReadOnlyDictionary<string, SharedReferenceKept> Shared { get; init; }
+}

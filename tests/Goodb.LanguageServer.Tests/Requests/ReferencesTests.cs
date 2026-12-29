@@ -284,8 +284,8 @@ public sealed class ReferencesTests
         await Assert
             .That(idRefs)
             .IsEqualTo(
-                "schema.goql 4:2-4:4, schema.goql 7:23-7:25, schema.goql 20:34-20:36, "
-                    + "schema.goql 21:33-21:35, units.goql 5:58-5:60"
+                "schema.goql 4:2-4:4, schema.goql 7:23-7:25, schema.goql 13:47-13:49, "
+                    + "schema.goql 20:34-20:36, schema.goql 21:33-21:35, units.goql 5:58-5:60"
             );
 
         var symbols = await session.Client.Request(

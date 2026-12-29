@@ -43,6 +43,8 @@ public sealed class NameIndexRepositoryTests
         "distinct",
         "into",
         "with",
+        "shared",
+        "restrict",
         "insert",
         "update",
         "delete",

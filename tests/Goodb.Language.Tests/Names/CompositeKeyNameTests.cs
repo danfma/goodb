@@ -139,6 +139,48 @@ public sealed class CompositeKeyNameTests
         await Assert.That(HoverOn(Units, "created =").Type).IsEqualTo("Student");
     }
 
+    // 'tenant_id shared' is one word that is the part of the target and the member of the owner of that name.
+    [Test]
+    public async Task A_shared_part_written_short_is_a_reference_of_the_member_of_the_owner_too()
+    {
+        var owner = Schema.IndexOf(
+            "tenant_id: Int;",
+            Schema.IndexOf("entity Enrollment", StringComparison.Ordinal),
+            StringComparison.Ordinal
+        );
+        var shared = Schema.IndexOf("tenant_id shared,", StringComparison.Ordinal);
+        var target = Schema.IndexOf("tenant_id: Int;", StringComparison.Ordinal);
+
+        await Assert.That(ReferencesAt(owner)).Contains(shared);
+        await Assert.That(ReferencesAt(owner)).DoesNotContain(target);
+        await Assert.That(ReferencesAt(target)).Contains(shared);
+        await Assert.That(ReferencesAt(target)).DoesNotContain(owner);
+    }
+
+    // Where the schema names what is named at the offset.
+    private static List<int> ReferencesAt(int offset)
+    {
+        var files = new List<ProjectFile>
+        {
+            new("/sample/schema.goql", Schema),
+            new("/sample/units.goql", Units),
+        };
+
+        var names = new NameIndex();
+        ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+
+        return NameReferences
+            .Find(
+                names,
+                files.Select(x => x.Path),
+                names.At(files[0].Path, offset)!,
+                withDeclarations: true
+            )
+            .Where(x => x.Location.FilePath == files[0].Path)
+            .Select(x => x.Location.TextSpan.Start)
+            .ToList();
+    }
+
     private static string Told(Hover hover) =>
         string.Join(
             ", ",
