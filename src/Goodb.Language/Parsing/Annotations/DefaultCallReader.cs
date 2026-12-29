@@ -34,6 +34,20 @@ internal static class DefaultCallReader
             return null;
         }
 
+        if (module is null && AggregateFunctions.IsName(called.Text))
+        {
+            SkipCallArguments(tokens);
+
+            tokens.Report(
+                DiagnosticDescriptors.AggregateNotAllowedHere,
+                tokens.LocationOf(called),
+                called.Text,
+                "'@default'"
+            );
+
+            return null;
+        }
+
         var written = module is { } prefix ? prefix.Text + "." + called.Text : called.Text;
 
         tokens.Said?.Function(module, called);
@@ -56,6 +70,25 @@ internal static class DefaultCallReader
         var text = written + "(" + string.Join(", ", arguments.Select(AsWritten)) + ")";
 
         return new AnnotationArgument(name, text, TokenKind.DoubleColon) { Call = call };
+    }
+
+    private static void SkipCallArguments(TokenStream tokens)
+    {
+        var depth = 1;
+
+        while (depth > 0 && tokens.Current.Kind != TokenKind.EndOfFile)
+        {
+            var token = tokens.Advance();
+
+            if (token.Kind == TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (token.Kind == TokenKind.RightParen)
+            {
+                depth--;
+            }
+        }
     }
 
     // The word of 'module.' or 'module::', if one is written.

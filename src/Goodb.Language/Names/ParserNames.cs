@@ -125,12 +125,8 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     {
         if (scope?.Find(name) is { } ofQuery)
         {
-            // Whether a lambda is over rows or values is known only to what resolves it, which says it then.
-            if (ofQuery.Origin != NameOrigin.Lambda)
-            {
-                var kind = ofQuery.Origin == NameOrigin.Let ? NameKind.Let : NameKind.RowAlias;
-                index.Add(location, name, kind, ofQuery.Location);
-            }
+            var kind = ofQuery.Origin == NameOrigin.Let ? NameKind.Let : NameKind.RowAlias;
+            index.Add(location, name, kind, ofQuery.Location);
         }
         else if (_declared.TryGetValue(name, out var declared))
         {

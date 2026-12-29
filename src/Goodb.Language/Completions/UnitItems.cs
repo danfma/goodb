@@ -80,6 +80,7 @@ internal static class UnitItems
                 .Functions(subject.Module, subject)
                 .Concat(FunctionItems.QualifiedFunctions(subject))
                 .Append(FunctionItems.LibraryCall())
+                .Concat(expected.AllowsAggregates ? Aggregates() : [])
                 .Concat(SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject))
             : [];
 
@@ -93,6 +94,59 @@ internal static class UnitItems
             ? SoughtItems.In(searched, scope, values, subject)
             : values;
     }
+
+    /// <summary>What may stand inside the parentheses of an aggregate function (087).</summary>
+    public static IEnumerable<Completion> AggregateArguments(
+        ExpectedAggregateArgument expected,
+        CompletionSubject subject
+    )
+    {
+        var items = new List<Completion>();
+        var shape = AggregateFunctions.ShapeOf(expected.Kind);
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (!expected.AllowsQuery)
+        {
+            if (shape.AcceptsColumnValues)
+            {
+                items.AddRange(ColumnValueCollections(expected.Scope, types, subject));
+            }
+
+            return items;
+        }
+
+        items.Add(new Completion("from", CompletionKind.Keyword) { Rank = CompletionRank.Likely });
+
+        if (shape.AcceptsBareCollection)
+        {
+            items.AddRange(
+                CollectionsOfRows(expected.Scope, types, subject, includeTablesAndValues: true)
+            );
+
+            if (shape.AcceptsColumnValues)
+            {
+                items.AddRange(ColumnValueCollections(expected.Scope, types, subject));
+            }
+
+            items.AddRange(LetCollections(expected.Scope, types, expected.Kind));
+        }
+        else
+        {
+            items.AddRange(ReadValueCollections(expected.Scope, types, subject, expected.Kind));
+            items.AddRange(LetCollections(expected.Scope, types, expected.Kind));
+        }
+
+        return items;
+    }
+
+    private static IEnumerable<Completion> Aggregates() =>
+        AggregateFunctions.All.Select(x => new Completion(x.Name, CompletionKind.Function)
+        {
+            Detail = x.Detail,
+            Documentation = x.Summary,
+            Snippet = x.Name + "($0)",
+            ValueType = x.Result?.Name,
+        });
 
     private static bool IsRequired(
         AssignedMember? assigned,
@@ -160,9 +214,28 @@ internal static class UnitItems
                 Detail = "alias = " + x.Type!.Name,
             });
 
-        return entities
-            .Concat(aliases)
-            .Concat(expected.IsNested ? CollectionsOfRows(expected.Scope, subject) : []);
+        var sources = entities.Concat(aliases);
+
+        if (!expected.IsNested)
+        {
+            return sources;
+        }
+
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        var rowCollections = CollectionsOfRows(
+            expected.Scope,
+            types,
+            subject,
+            includeTablesAndValues: expected.IsAggregate
+        );
+
+        if (!expected.IsAggregate)
+        {
+            return sources.Concat(rowCollections);
+        }
+
+        return sources.Concat(rowCollections).Concat(LetCollections(expected.Scope, types));
     }
 
     public static IEnumerable<Completion> ShapeMembers(
@@ -253,21 +326,20 @@ internal static class UnitItems
 
     private static IEnumerable<Completion> CollectionsOfRows(
         CursorScope scope,
-        CompletionSubject subject
+        ScopeTypes types,
+        CompletionSubject subject,
+        bool includeTablesAndValues = false
     )
     {
-        var types = new ScopeTypes(scope, subject.Catalog, subject.Module);
-
-        foreach (var row in scope.Names.Where(x => x.Origin == NameOrigin.Row))
+        foreach (var (row, entity) in RowsInScope(scope, types))
         {
-            if (types.RowOf(row.Text) is not { } entity)
-            {
-                continue;
-            }
+            var references = includeTablesAndValues
+                ? MemberItems.References(entity, subject)
+                : MemberItems.ReferencesToRows(entity, subject);
 
-            foreach (var reference in MemberItems.ReferencesToRows(entity, subject))
+            foreach (var reference in references)
             {
-                if (IsCollection(entity, reference.Label))
+                if (IsCollection(entity, reference.Label, includeTablesAndValues))
                 {
                     yield return reference with
                     {
@@ -279,12 +351,116 @@ internal static class UnitItems
         }
     }
 
-    private static bool IsCollection(CatalogEntity entity, string reference) =>
+    private static IEnumerable<Completion> ReadValueCollections(
+        CursorScope scope,
+        ScopeTypes types,
+        CompletionSubject subject,
+        AggregateKind kind
+    )
+    {
+        foreach (var (row, entity) in RowsInScope(scope, types))
+        {
+            foreach (var reference in MemberItems.References(entity, subject))
+            {
+                if (
+                    entity.Model.References.Any(x =>
+                        x.Name == reference.Label
+                        && x.Storage is EntityMemberStorage values
+                        && AcceptsElementType(kind, values.ElementType)
+                    )
+                )
+                {
+                    yield return reference with
+                    {
+                        Label = row.Text + (row.MayHaveNoRow ? "?." : ".") + reference.Label,
+                        Rank = CompletionRank.Likely,
+                    };
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Completion> ColumnValueCollections(
+        CursorScope scope,
+        ScopeTypes types,
+        CompletionSubject subject
+    )
+    {
+        foreach (var (row, entity) in RowsInScope(scope, types))
+        {
+            foreach (var property in entity.Model.Properties.Where(x => x.IsValueCollection))
+            {
+                yield return new Completion(
+                    row.Text + (row.MayHaveNoRow ? "?." : ".") + property.Name,
+                    CompletionKind.Member
+                )
+                {
+                    Detail = property.TypeName,
+                    Documentation = subject.CommentOf(property.NameLocation),
+                    Rank = CompletionRank.Likely,
+                };
+            }
+        }
+    }
+
+    private static IEnumerable<(ScopedName Row, CatalogEntity Entity)> RowsInScope(
+        CursorScope scope,
+        ScopeTypes types
+    )
+    {
+        foreach (var row in scope.Names.Where(x => x.Origin == NameOrigin.Row))
+        {
+            if (types.RowOf(row.Text) is { } entity)
+            {
+                yield return (row, entity);
+            }
+        }
+    }
+
+    private static IEnumerable<Completion> LetCollections(
+        CursorScope scope,
+        ScopeTypes types,
+        AggregateKind? kind = null
+    )
+    {
+        var shape = kind is { } aggregateKind ? AggregateFunctions.ShapeOf(aggregateKind) : null;
+
+        foreach (var name in scope.Names.Where(x => x.Origin == NameOrigin.Let))
+        {
+            var resolved = name.Value is { } value ? types.Of(value) : null;
+
+            var isAccepted =
+                shape is null ? resolved is ReceiverType.OfRows or ReceiverType.OfReadValues
+                : shape.AcceptsBareCollection
+                    ? resolved is ReceiverType.OfRows or ReceiverType.OfReadValues
+                        || (
+                            shape.AcceptsColumnValues
+                            && resolved is ReceiverType.OfValue { Type: var type }
+                            && ValueCollectionType.Of(type) is not null
+                        )
+                : ScopeTypes.AggregatableValueOf(resolved) is { } element
+                    && AcceptsElementType(shape.Kind, element);
+
+            if (isAccepted)
+            {
+                yield return NameOf(name);
+            }
+        }
+    }
+
+    private static bool AcceptsElementType(AggregateKind kind, string typeName) =>
+        !string.IsNullOrWhiteSpace(typeName)
+        && AggregateFunctions.Accepts(kind, GoodbType.From(typeName));
+
+    private static bool IsCollection(
+        CatalogEntity entity,
+        string reference,
+        bool includeTablesAndValues = false
+    ) =>
         entity.Model.References.Any(x =>
-            // The table of a collection (048) is no source of a query.
             x.Name == reference
             && x.Kind != ReferenceKind.Ref
-            && x.CollectionTable is null
+            && (includeTablesAndValues || x.CollectionTable is null)
         );
 
     // A name of the unit has no comment of its own, and finding that out would read every unit of the file.
@@ -298,10 +474,8 @@ internal static class UnitItems
     public static CompletionKind KindOf(NameOrigin origin) =>
         origin switch
         {
-            NameOrigin.Row => CompletionKind.Row,
             NameOrigin.Let => CompletionKind.Let,
-            NameOrigin.Item => CompletionKind.Row,
-            _ => CompletionKind.Lambda,
+            _ => CompletionKind.Row,
         };
 
     public static string DetailOf(NameOrigin origin) =>
@@ -309,6 +483,6 @@ internal static class UnitItems
         {
             NameOrigin.Let => "let",
             NameOrigin.Item => "item",
-            _ => "lambda",
+            _ => "row",
         };
 }

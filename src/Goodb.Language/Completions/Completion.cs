@@ -22,7 +22,6 @@ internal enum CompletionKind
     Function,
     Row,
     Let,
-    Lambda,
     Parameter,
     Binding,
     Body,

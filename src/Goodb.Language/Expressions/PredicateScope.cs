@@ -150,8 +150,18 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary><c>Contains</c> or <c>ContainsKey</c> of a collection of values that an entity holds (047).</summary>
     public virtual Operand? SearchValues(CallExpression call) => NotRead(call);
 
-    /// <summary>A method of a collection.</summary>
-    public virtual Operand? Aggregate(CallExpression call) => NotRead(call);
+    /// <summary>An aggregate function over a collection or query (087).</summary>
+    public virtual Operand? Aggregate(AggregateCallExpression call)
+    {
+        Report(
+            DiagnosticDescriptors.AggregateNotAllowedHere,
+            call.Location,
+            call.Name,
+            "a definition"
+        );
+
+        return null;
+    }
 
     /// <summary>
     /// A call of a function of the database (042). Only a unit writes one, so the others say that there is none here.
@@ -386,7 +396,7 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
                 ).Path;
 
                 var advice = ReadsCollections
-                    ? $"; ask about it with an aggregate, such as '{written}.Any(x => …)'"
+                    ? $"; ask about it with an aggregate, such as 'any({written})'"
                     : ", which is not read here";
 
                 Invalid(segment.Location, $"'{segment.Text}' is a collection{advice}");

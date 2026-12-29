@@ -29,12 +29,6 @@ internal enum NameKind
     Binding,
     RowAlias,
 
-    /// <summary>The parameter of a lambda, which is a row of the collection.</summary>
-    LambdaParameter,
-
-    /// <summary>The parameter of a lambda over a collection of values, which is one of them.</summary>
-    LambdaValue,
-
     /// <summary>A member of the result of a query that the query itself names.</summary>
     ResultMember,
 
@@ -44,6 +38,9 @@ internal enum NameKind
 
     /// <summary>A function of a library, as <c>std::now</c>.</summary>
     Function,
+
+    /// <summary>A built-in aggregate function, as <c>count</c> or <c>sum</c> (087).</summary>
+    AggregateFunction,
 
     /// <summary>A function of the database, which a module declares.</summary>
     DatabaseFunction,

@@ -1056,13 +1056,13 @@ internal sealed partial class UnitParser
 
         Expect(TokenKind.RightBrace, "'}' to close the query");
 
-        if (block.Value.HasSelect is false)
+        if (!block.HasSelect)
         {
             Error($"query '{name}' is missing a 'select' clause");
         }
 
         // What a name or a page nests is measured here, before anything recurses over it.
-        if (QueryLimits.Of(block.Value.Model, nameLocation) is var (location, message))
+        if (QueryLimits.Of(block, nameLocation) is var (location, message))
         {
             _diagnostics.Add(
                 new DiagnosticInfo(
@@ -1078,7 +1078,7 @@ internal sealed partial class UnitParser
         return new QueryModel(
             name,
             new EquatableArray<QueryParameter>([.. parameters]),
-            block.Value.Model,
+            block,
             NameLocation: nameLocation
         )
         {
@@ -1321,14 +1321,14 @@ internal sealed partial class UnitParser
         };
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
-    private (QueryBlockModel Model, bool HasSelect)? ParseBlock(bool isNested)
+    private QueryBlockModel? ParseBlock(bool isNested, bool isAggregate = false)
     {
         // A query may also start without a 'from' (056), and one in parentheses may not.
         var starts = isNested ? "'from'" : "'from', 'let' or 'select'";
 
         if (
             !ExpectKeyword("from", starts)
-            || ParseSource(isNested) is not var (alias, source, location)
+            || ParseSource(isNested, isAggregate) is not var (alias, source, location, isLetSource)
         )
         {
             return null;
@@ -1342,12 +1342,12 @@ internal sealed partial class UnitParser
                 alias,
                 NameOrigin.Row,
                 location,
-                source.Count == 1 ? source[0].Text : null
+                source.Count == 1 && !isLetSource ? source[0].Text : null
             )
             {
                 // The element of the collection that the source reads.
                 Over =
-                    _cursor is null || source.Count == 1
+                    _cursor is null || (source.Count == 1 && !isLetSource)
                         ? null
                         : new NameExpression(
                             new EquatableArray<NameSegment>([.. source]),
@@ -1375,7 +1375,7 @@ internal sealed partial class UnitParser
 
         _names.ForgetSince(mark);
 
-        var model = new QueryBlockModel(
+        return new QueryBlockModel(
             alias,
             string.Join(".", source.Select(x => x.Text)),
             new EquatableArray<NameSegment>([.. source]),
@@ -1385,14 +1385,19 @@ internal sealed partial class UnitParser
         )
         {
             Lock = body.Lock,
+            HasSelect = body.Select is not null,
+            IsLetSource = isLetSource,
         };
-
-        return (model, body.Select is not null);
     }
 
     // Reads the query that starts at 'position', for the expression it is part of.
-    private (QueryBlockModel? Query, int Position) ParseSubquery(int position, int nesting)
+    private (QueryBlockModel? Query, int Position) ParseSubquery(
+        int position,
+        int nesting,
+        SubqueryRole role
+    )
     {
+        var isAggregate = role == SubqueryRole.Aggregate;
         _pos = position;
 
         // Each level is read by the parser, the planner and the renderers in turn, so fewer are taken than of
@@ -1409,21 +1414,21 @@ internal sealed partial class UnitParser
         var outerItem = _shapeItem;
         _shapeItem = null;
         _nesting = nesting;
-        _isMemberQuery = IsValueOfAMember(position - 1);
+        _isMemberQuery = !isAggregate && IsValueOfAMember(position - 1);
         _parentheses++;
-        var block = ParseBlock(isNested: true);
+        var block = ParseBlock(isNested: true, isAggregate);
         _parentheses--;
         _isMemberQuery = wasMemberQuery;
         _shapeItem = outerItem;
         _nesting = around;
 
-        if (block is { HasSelect: false })
+        if (!isAggregate && block is { HasSelect: false })
         {
             Error("a query in parentheses ends with a 'select'");
             return (null, _pos);
         }
 
-        return (block?.Model, _pos);
+        return (block, _pos);
     }
 
     // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
@@ -1829,10 +1834,13 @@ internal sealed partial class UnitParser
         return ParseTypeName() is { } type ? new IntoTarget(type, location) : null;
     }
 
-    // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'
-    private (string Alias, List<NameSegment> Source, LocationInfo Location)? ParseSource(
-        bool isNested
-    )
+    // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'; in an aggregate, also a 'let'
+    private (
+        string Alias,
+        List<NameSegment> Source,
+        LocationInfo Location,
+        bool IsLetSource
+    )? ParseSource(bool isNested, bool isAggregate = false)
     {
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -1854,7 +1862,10 @@ internal sealed partial class UnitParser
         var aliasToken = Current;
         var alias = aliasToken.Text;
         _pos += 2; // alias 'in'
-        CursorHere?.Takes(new ExpectedSource(_cursor!.CurrentScope, isNested));
+
+        CursorHere?.Takes(
+            new ExpectedSource(_cursor!.CurrentScope, isNested) { IsAggregate = isAggregate }
+        );
 
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -1873,13 +1884,16 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (isPath)
+        var isLet = isAggregate && !isPath && !IsQualifiedSource() && _names.IsLet(Current.Text);
+
+        if (isPath || isLet)
         {
-            // The row whose collection is read.
+            // The row or let whose collection is read.
             _said?.Use(Current, _names);
         }
 
-        var first = isPath ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
+        var first =
+            isPath || isLet ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
 
         if (first is null)
         {
@@ -1888,7 +1902,7 @@ internal sealed partial class UnitParser
 
         _said?.Declare(aliasToken, NameKind.RowAlias);
 
-        if (!isPath)
+        if (!isPath && !isLet)
         {
             _said?.Describe(aliasToken, first.Text);
         }
@@ -1942,7 +1956,7 @@ internal sealed partial class UnitParser
             ReportName(aliasToken, alias, taken);
         }
 
-        return (alias, source, LocationOf(aliasToken));
+        return (alias, source, LocationOf(aliasToken), isLet);
     }
 
     // The entity that the current name is, or an alias of it (035), as the source of a 'from' or of a 'join'; null after
@@ -4170,6 +4184,7 @@ internal sealed partial class UnitParser
             )
             {
                 IsNameOnly = !isNested,
+                AllowsAggregates = isNested,
             }
         );
 
@@ -5031,11 +5046,11 @@ internal sealed partial class UnitParser
     private Expression? ParseExpression(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        (DiagnosticDescriptor Descriptor, string Message)? subqueryRefusal = null
+        NestedQueryRefusal? nestedQueryRefusal = null
     )
     {
         var from = Current.Start;
-        var parser = NewExpressionParser(assignedNull, assignedTo, subqueryRefusal);
+        var parser = NewExpressionParser(assignedNull, assignedTo, nestedQueryRefusal);
         var expression = parser.Parse();
         _pos = parser.Position;
         NoteCutShort(expression, from);
@@ -5055,7 +5070,7 @@ internal sealed partial class UnitParser
     private ExpressionParser NewExpressionParser(
         ExpectedNull? assignedNull = null,
         AssignedMember? assignedTo = null,
-        (DiagnosticDescriptor Descriptor, string Message)? subqueryRefusal = null
+        NestedQueryRefusal? nestedQueryRefusal = null
     ) =>
         new(
             _filePath,
@@ -5076,7 +5091,8 @@ internal sealed partial class UnitParser
         )
         {
             AssignedTo = assignedTo,
-            SubqueryRefusal = subqueryRefusal,
+            NestedQueryRefusal = nestedQueryRefusal,
+            AggregateRefusalPlace = _inQuery ? null : "a 'mutation'",
         };
 
     // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only

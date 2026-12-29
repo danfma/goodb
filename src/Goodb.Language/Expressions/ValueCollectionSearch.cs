@@ -30,19 +30,23 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
                 call.Location,
                 $"'ContainsKey' is a method of a Map, not of a {collection.Kind}"
             ),
-            MethodCatalog.Contains
-            or MethodCatalog.ContainsKey when call.Arguments is [LambdaExpression lambda] => Refuse(
-                lambda.Location,
-                $"'{call.Method}' of a collection of values takes the value that is sought, and no lambda"
-            ),
             MethodCatalog.Contains => Contains(call, receiver, collection),
             MethodCatalog.ContainsKey => ContainsKey(call, receiver, collection),
-            MethodCatalog.Count => Count(call, receiver),
             _ => Unsupported(
                 call.Location,
-                $"'{call.Method}' of a collection of values does not exist yet; it has 'Contains', 'ContainsKey' and 'Count'"
+                $"'{call.Method}' of a collection of values does not exist; it has 'Contains' and 'ContainsKey' (and 'count(…)' for its size)"
             ),
         };
+    }
+
+    /// <summary><c>count(col)</c> over a collection of values stored in a column (037, 087).</summary>
+    public Operand? Count(AggregateCallExpression call)
+    {
+        var receiver = expressions.Translate(call.Argument, expected: null);
+
+        return receiver is null || ValueCollectionType.Of(receiver.Type.Name) is null
+            ? null
+            : Search(CollectionQuestion.Count, receiver, sought: null, GoodbType.Int);
     }
 
     /// <summary>
@@ -148,14 +152,6 @@ internal sealed class ValueCollectionSearch(PredicateScope scope, PredicateTrans
             ? Search(CollectionQuestion.ContainsKey, receiver, sought.Sql, GoodbType.Bool)
             : null;
     }
-
-    private Operand? Count(CallExpression call, Operand receiver) =>
-        call.Arguments.Count == 0
-            ? Search(CollectionQuestion.Count, receiver, sought: null, GoodbType.Int)
-            : Unsupported(
-                call.Location,
-                "'Count' of a collection of values takes no condition yet"
-            );
 
     /// <summary>The one argument, as a value of the type that the collection holds.</summary>
     public Operand? Sought(CallExpression call, GoodbType type)

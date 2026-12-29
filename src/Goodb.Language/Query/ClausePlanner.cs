@@ -17,11 +17,14 @@ internal sealed class ClausePlanner(
     IReadOnlyDictionary<LetClause, int> uses
 )
 {
+    private bool _isOrdered = stages.HasOrder;
+    private bool _isReportedUnordered;
+
     /// <summary>The row of a query in parentheses, which its conditions are about; null for that of the unit.</summary>
     public RowSymbol? Row { get; init; }
 
-    private bool _isOrdered;
-    private bool _isReportedUnordered;
+    /// <summary>Whether these clauses belong to a nested query inside parentheses or an aggregate.</summary>
+    public bool IsNested { get; init; }
 
     public void Read(IEnumerable<QueryClause> clauses)
     {
@@ -67,7 +70,13 @@ internal sealed class ClausePlanner(
         scope.Joins = stages.Current.FilterJoins;
 
         stages.Current.Where.AddRange(
-            WhereClauses.Translate([clause], scope, [.. context.Query.DeclaredParameters], Row)
+            WhereClauses.Translate(
+                [clause],
+                scope,
+                [.. context.Query.DeclaredParameters],
+                Row,
+                IsNested
+            )
         );
     }
 

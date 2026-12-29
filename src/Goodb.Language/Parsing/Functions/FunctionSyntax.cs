@@ -102,6 +102,13 @@ internal sealed class FunctionSyntax
 
     private void CheckName(LocationInfo location)
     {
+        if (AggregateFunctions.IsName(_function))
+        {
+            Refuse(DiagnosticDescriptors.FunctionNamedAsAggregate, location, _function);
+
+            return;
+        }
+
         var holder =
             _function == NativeFunction.Now.Library ? "it is the library of the language"
             : ClauseWords.Contains(_function) || _function is "true" or "false" or "null" or "not"

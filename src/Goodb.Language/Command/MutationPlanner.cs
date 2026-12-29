@@ -697,10 +697,8 @@ internal static class MutationPlanner
 
         var aggregate = condition
             .DescendantsAndSelf()
-            .OfType<CallExpression>()
-            .FirstOrDefault(x =>
-                CollectionMethods.Contains(x.Method) && scope.IsCollection(x.Receiver)
-            );
+            .OfType<AggregateCallExpression>()
+            .FirstOrDefault(scope.IsRowAggregate);
 
         if (aggregate is not null)
         {

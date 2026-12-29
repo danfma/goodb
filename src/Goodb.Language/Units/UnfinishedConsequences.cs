@@ -23,8 +23,8 @@ internal static class UnfinishedConsequences
         var rule = diagnostic.Descriptor;
         var at = diagnostic.Location?.TextSpan.Start;
 
-        // 'session' alone may be the start of 'session::name'.
-        if (rule == DiagnosticDescriptors.UnknownName && at >= end.SessionFrom)
+        // 'session' alone may be the start of 'session::name', and an aggregate name the start of 'name(…)'.
+        if (rule == DiagnosticDescriptors.UnknownName && at >= end.UnfinishedPrefixFrom)
         {
             return true;
         }

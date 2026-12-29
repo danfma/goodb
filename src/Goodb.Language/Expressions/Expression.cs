@@ -19,15 +19,11 @@ internal abstract record Expression(LocationInfo Location)
         DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
 
     /// <summary>
-    /// Whether it reads a query in parentheses, a method of a collection, whose conditions name the row from
-    /// inside another one, or one item of a map, which is a join of its own.
+    /// Whether it reads a query in parentheses, an aggregate function, or one item of a map, which is a join of its own.
     /// </summary>
     public bool ReadsCollection =>
         DescendantsAndSelf()
-            .Any(x =>
-                x is SubqueryExpression or ItemExpression
-                || (x is CallExpression call && CollectionMethods.Contains(call.Method))
-            );
+            .Any(x => x is SubqueryExpression or ItemExpression or AggregateCallExpression);
 
     /// <summary>The expression without the parentheses written around it.</summary>
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
@@ -470,35 +466,47 @@ internal sealed record NameSegment(string Text, LocationInfo Location, bool IsCo
     public string? AliasName { get; init; }
 }
 
-/// <summary><c>parameter =&gt; body</c>, the argument of a method of a collection; the location is the name's.</summary>
-internal sealed record LambdaExpression(string Parameter, Expression Body, LocationInfo Location)
-    : Expression(Location)
-{
-    protected override string Detail => Parameter;
-
-    public override IEnumerable<Expression> Children => [Body];
-}
-
-/// <summary>A query in parentheses.</summary>
+/// <summary>A query in parentheses, or directly inside an aggregate function (026, 087).</summary>
 internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Location)
     : Expression(Location)
 {
+    /// <summary>Whether this query is the direct argument of an aggregate function (087).</summary>
+    public bool IsOfAggregate { get; init; }
+
     // Its location is part of it, so two queries are never taken to say the same.
     protected override string Detail => Location.ToString();
 
     // Those written in the block, whose own parts are theirs: listing them here too would visit each of them again for
     // every query around it.
     public override IEnumerable<Expression> Children =>
-        Query.SourceSegments.Count > 1
+        Query.SourceSegments.Count > 1 || Query.IsLetSource
             ? Query.Written.Prepend(new NameExpression(Query.SourceSegments, Location))
             : Query.Written;
 }
 
-/// <summary>The methods a collection has.</summary>
-internal static class CollectionMethods
+/// <summary>
+/// A call of an aggregate function (087): <c>count(c.orders)</c>, <c>sum(from o in c.orders select o.total)</c>.
+/// </summary>
+/// <param name="Kind">Which aggregate function is called.</param>
+/// <param name="Argument">The collection, <c>let</c> name, or query passed to it.</param>
+/// <param name="Location">The whole call.</param>
+internal sealed record AggregateCallExpression(
+    AggregateKind Kind,
+    Expression Argument,
+    LocationInfo Location
+) : Expression(Location)
 {
-    public static bool Contains(string method) =>
-        MethodCatalog.OfCollection.Any(x => x.Name == method);
+    public string Name => AggregateFunctions.NameOf(Kind);
+
+    public override IEnumerable<Expression> Children => [Argument];
+
+    protected override string Detail => Name;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Argument = map(Argument),
+        };
 }
 
 /// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>

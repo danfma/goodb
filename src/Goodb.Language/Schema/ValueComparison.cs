@@ -70,7 +70,7 @@ internal static class ValueComparison
     {
         if (type.IsCollection)
         {
-            return "a collection is searched with 'Contains', 'ContainsKey' and 'Count'";
+            return "a collection is searched with 'Contains', 'ContainsKey' and 'count(…)'";
         }
 
         if (type.IsBinary)

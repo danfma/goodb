@@ -14,7 +14,8 @@ internal static class WhereClauses
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
         IReadOnlyList<QueryParameter> parameters,
-        RowSymbol? row = null
+        RowSymbol? row = null,
+        bool isNested = false
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -24,13 +25,18 @@ internal static class WhereClauses
         {
             var errorsBefore = scope.Errors;
 
-            var guards = CheckGuards(
-                clause.When,
-                ParametersToCheck(clause.Condition, scope),
-                "where " + clause.ConditionText,
-                scope,
-                parameters
-            );
+            // In a unit with 'from', the enclosing clause already checked every optional parameter in its tree
+            // and nested 'where' clauses cannot declare their own 'when' (UnitParser.AllowsWhenHere).
+            var guards =
+                isNested && !scope.Unit.WithoutFrom
+                    ? []
+                    : CheckGuards(
+                        clause.When,
+                        ParametersToCheck(clause.Condition, scope),
+                        "where " + clause.ConditionText,
+                        scope,
+                        parameters
+                    );
 
             // A clause of a query inside another one's condition is part of that condition, and of its 'when'.
             var around = scope.Guards;
@@ -135,9 +141,9 @@ internal static class WhereClauses
         }
     }
 
-    // A 'when' around the parentheses holds for all in them, where they may have one of their own.
+    // A 'when' around the parentheses holds for all in them.
     private static bool IsGuardedAround(string parameter, UnitScope scope) =>
-        scope.Unit.WithoutFrom && scope.Guards.Contains(parameter);
+        scope.Guards.Contains(parameter);
 
     // The clauses of a query in parentheses have a 'when' of their own only where the unit has no 'from', and are
     // checked by themselves there. Elsewhere what holds the parentheses is checked with all that they hold.

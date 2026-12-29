@@ -8,7 +8,6 @@ internal enum NameOrigin
 {
     Row,
     Let,
-    Lambda,
 
     /// <summary>The item that each row of an insert from a list is of (055), whose entity is its <c>record</c>.</summary>
     Item,
@@ -17,7 +16,7 @@ internal enum NameOrigin
 /// <summary>A name that is in scope.</summary>
 /// <param name="Text">The name.</param>
 /// <param name="Origin">What brought it.</param>
-/// <param name="Location">Where it is declared; <see langword="null"/> for the parameter of a lambda.</param>
+/// <param name="Location">Where it is declared.</param>
 /// <param name="Entity">For a row of an entity, the entity as it was written.</param>
 internal readonly record struct ScopedName(
     string Text,
@@ -26,7 +25,7 @@ internal readonly record struct ScopedName(
     string? Entity = null
 )
 {
-    /// <summary>For the parameter of a lambda, what the method that takes the lambda is called on.</summary>
+    /// <summary>For a row over a collection or <c>let</c> source, the source expression it reads from.</summary>
     public Expressions.Expression? Over { get; init; }
 
     /// <summary>Whether it is the row of a <c>left join</c>, which is read with <c>?.</c>.</summary>
@@ -37,8 +36,8 @@ internal readonly record struct ScopedName(
 }
 
 /// <summary>
-/// The names a query writes bare where the parser stands: the aliases of its rows, its <c>let</c> values and the
-/// arguments of the lambdas around. A name stands for one thing, in the query and in those inside it.
+/// The names a query writes bare where the parser stands: the aliases of its rows and its <c>let</c> values. A name
+/// stands for one thing, in the query and in those inside it.
 /// </summary>
 internal sealed class NamesInScope
 {
@@ -91,7 +90,7 @@ internal sealed class NamesInScope
             {
                 NameOrigin.Row => "a row of the query has it",
                 NameOrigin.Let => "a 'let' of the query has it",
-                _ => "a lambda around it has it",
+                _ => "an item of the query has it",
             };
         }
 

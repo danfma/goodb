@@ -20,9 +20,7 @@ internal static class NameAccesses
             is NameKind.Parameter
                 or NameKind.Let
                 or NameKind.Binding
-                or NameKind.RowAlias
-                or NameKind.LambdaParameter
-                or NameKind.LambdaValue;
+                or NameKind.RowAlias;
 
         var isDeclaration = name.Location == name.Declaration;
 

@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
 /// How many times the value of each <c>let</c> of a block is read, which decides between writing it where it is read
-/// and computing it once. A use inside a lambda or a query in parentheses is evaluated many times, and counts twice.
+/// and computing it once. A use inside an aggregate or a query in parentheses is evaluated many times, and counts twice.
 /// </summary>
 internal static class LetUses
 {
@@ -62,7 +62,7 @@ internal static class LetUses
                 continue;
             }
 
-            var isRepeated = expression is LambdaExpression or SubqueryExpression;
+            var isRepeated = expression is SubqueryExpression;
             Count(expression.Children, uses, isRepeated ? 2 : weight);
         }
     }

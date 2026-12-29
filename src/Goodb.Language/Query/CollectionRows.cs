@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>The rows of a collection, planned up to what they are read as.</summary>
 /// <param name="Outer">The names that were in scope around it.</param>
-/// <param name="Site">The names where the collection is used, which the body of a lambda is read among.</param>
+/// <param name="Site">The names where the collection is used, which a search argument is read among.</param>
 /// <param name="Query">The query in parentheses, or null for a collection named by its path.</param>
 /// <param name="Stages">Its clauses.</param>
 /// <param name="Table">The source of its rows.</param>
@@ -27,10 +27,16 @@ internal sealed record CollectionRows(
     string Alias
 )
 {
-    public bool IsDistinct => Query?.Select.Distinct == true;
+    private readonly bool? _readsValues;
+
+    public bool IsDistinct => Query is { HasSelect: true, Select.Distinct: true };
 
     /// <summary>Whether they are the values of a collection that an entity holds (047).</summary>
-    public bool ReadsValues => Name[0] == ReadValuesQuery.Hidden;
+    public bool ReadsValues
+    {
+        get => _readsValues ?? Name[0] == ReadValuesQuery.Hidden;
+        init => _readsValues = value;
+    }
 }
 
 /// <summary>A collection of a row: the elements that refer to it.</summary>

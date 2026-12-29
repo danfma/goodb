@@ -65,6 +65,7 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         var collections = new CollectionPlanner(scope, context);
         scope.Collections = collections;
+        scope.Aggregates = new AggregatePlanner(scope, context, collections);
 
         var clauses = query.Body.Clauses.ToList();
         var stages = new QueryStages();

@@ -26,11 +26,13 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             Refuse(clause.Location, "'select distinct' gives rows that are none of a table");
         }
 
-        var aggregate = query.Body.Expressions.OfType<CallExpression>().FirstOrDefault(IsAggregate);
+        var aggregate = query
+            .Body.Expressions.OfType<AggregateCallExpression>()
+            .FirstOrDefault(scope.IsRowAggregate);
 
         if (aggregate is not null)
         {
-            Refuse(aggregate.Location, $"it has the aggregate '{aggregate.Method}'");
+            Refuse(aggregate.Location, $"it has the aggregate '{aggregate.Name}'");
         }
 
         foreach (var refusal in RowLockRefusals.Of(query.Body.Clauses))
@@ -44,11 +46,6 @@ internal sealed class RowLockPlanner(UnitScope scope, PlanningContext context)
             clause.Wait
         );
     }
-
-    // The values that a column holds are counted in the row itself, which has no other row to read.
-    private bool IsAggregate(CallExpression call) =>
-        CollectionMethods.Contains(call.Method)
-        && (!scope.IsValueCollection(call.Receiver) || scope.IsReadValues(call.Receiver));
 
     private List<string> Aliases(LockClause clause)
     {

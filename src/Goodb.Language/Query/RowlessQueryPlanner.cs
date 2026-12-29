@@ -85,7 +85,9 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
             context.Diagnostics
         );
 
-        scope.Collections = new CollectionPlanner(scope, context);
+        var collections = new CollectionPlanner(scope, context);
+        scope.Collections = collections;
+        scope.Aggregates = new AggregatePlanner(scope, context, collections);
 
         return scope;
     }

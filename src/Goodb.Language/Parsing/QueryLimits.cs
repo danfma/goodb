@@ -21,7 +21,7 @@ internal sealed class QueryLimits
     private const int MaxPages = 32;
 
     // The parts a query has once everything that is written more than once is counted each time: a collection named by
-    // 'let', the value a lambda gives a name to, and the keys of an order in the pages after it.
+    // 'let', a value read across nested queries, and the keys of an order in the pages after it.
     private const int MaxParts = 65_536;
 
     private LocationInfo? _where;
@@ -55,6 +55,20 @@ internal sealed class QueryLimits
         var pages = 0;
         var isPaged = false;
         var uses = LetUses.Of([.. block.Clauses], block.Select.Expressions);
+
+        if (
+            block.IsLetSource
+            && block.SourceSegments.Count == 1
+            && names.TryGetValue(block.SourceSegments[0].Text, out var sourceExtent)
+        )
+        {
+            total = total.Beside(sourceExtent);
+
+            if (sourceExtent.Selected is { } selectedValue)
+            {
+                names[block.Alias] = selectedValue;
+            }
+        }
 
         foreach (var clause in block.Clauses)
         {
@@ -141,8 +155,7 @@ internal sealed class QueryLimits
             return value;
         }
 
-        // A value read once is written where it is read, and so again at each use of a name a lambda gives to it; one
-        // read twice is computed once, and is then one column.
+        // A value read once is written where it is read; one read twice is computed once, and is then one column.
         var parts = uses < 2 ? value.Parts : 1;
 
         names[let.Name] = new Extent(value.Height, chain, Queries: 0, parts, IsValue: true);
@@ -215,46 +228,25 @@ internal sealed class QueryLimits
                     IsValue = inner.IsValue,
                 };
 
-            case CallExpression call when CollectionMethods.Contains(call.Method):
-                return Aggregate(call, names);
+            case AggregateCallExpression aggregate:
+                return AggregateCall(aggregate, names);
 
             default:
                 return Parts(expression.Children, names).Within(queries: 0);
         }
     }
 
-    private Extent Aggregate(CallExpression call, ImmutableDictionary<string, Extent>.Builder names)
-    {
-        var receiver = Measure(call.Receiver, names);
-        var parts = receiver.Beside(Arguments(call, receiver.Selected, names));
-
-        // An aggregate of a query in parentheses reads the one collection that the query is.
-        var isOfQuery = call.Receiver.Unwrapped is SubqueryExpression;
-
-        return parts.Within(queries: isOfQuery ? 0 : 1);
-    }
-
-    // The parameter of a lambda over a query that selects one value is that value, written at each use.
-    private Extent Arguments(
-        CallExpression call,
-        Extent? selected,
+    private Extent AggregateCall(
+        AggregateCallExpression aggregate,
         ImmutableDictionary<string, Extent>.Builder names
     )
     {
-        if (call.Arguments.Count != 1 || call.Arguments[0] is not LambdaExpression lambda)
-        {
-            return Parts(call.Arguments, names);
-        }
+        var argument = Measure(aggregate.Argument, names);
 
-        if (selected is null)
-        {
-            return Measure(lambda.Body, names);
-        }
+        // An aggregate over an inline query reads the one collection that the query is.
+        var isOfQuery = aggregate.Argument.Unwrapped is SubqueryExpression;
 
-        var inside = Apart(names);
-        inside[lambda.Parameter] = selected;
-
-        return Measure(lambda.Body, inside);
+        return argument.Within(queries: isOfQuery ? 0 : 1);
     }
 
     // The names to add to without changing these, which shares them instead of copying each.

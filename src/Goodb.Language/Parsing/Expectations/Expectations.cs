@@ -180,7 +180,11 @@ internal sealed record ExpectedSessionValue(bool IsAfterPrefix) : Expectation
 /// <summary>What a query or a command reads or writes.</summary>
 /// <param name="Scope">The names in scope.</param>
 /// <param name="IsNested">Whether it may also be a collection of a row, as in a query in parentheses.</param>
-internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expectation;
+internal sealed record ExpectedSource(CursorScope Scope, bool IsNested) : Expectation
+{
+    /// <summary>Whether the query stands directly inside an aggregate function, where <c>let</c> collections are also sources (087).</summary>
+    public bool IsAggregate { get; init; }
+}
 
 /// <summary>A member or a method after <c>value.</c></summary>
 internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : Expectation
@@ -212,7 +216,20 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether what stands here follows <c>in</c>, where a value is a collection or nothing.</summary>
     public bool IsCollectionOnly { get; init; }
+
+    /// <summary>Whether built-in aggregate functions (<c>count</c>, <c>sum</c>, …) may be called here (087).</summary>
+    public bool AllowsAggregates { get; init; }
 }
+
+/// <summary>What stands inside the parentheses of an aggregate function (087): <c>from</c> or a collection.</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Kind">Which aggregate function is being written.</param>
+/// <param name="AllowsQuery">Whether a query (<c>from …</c>) is allowed here (true in queries, false in mutations).</param>
+internal sealed record ExpectedAggregateArgument(
+    CursorScope Scope,
+    AggregateKind Kind,
+    bool AllowsQuery
+) : Expectation;
 
 /// <summary>A member of the row of a command, which a value is assigned to.</summary>
 /// <param name="Alias">The alias of the row.</param>

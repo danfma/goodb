@@ -33,9 +33,6 @@ internal static class TokenLegend
     public static TokenClass? ClassOf(Name name) =>
         name.Kind switch
         {
-            // The queries color the declaration of every lambda parameter alike: nothing there says it is a value.
-            NameKind.LambdaValue when name.Location == name.Declaration => Of("variable"),
-
             // The queries color the module of a call as a member, and its declaration as a variable.
             NameKind.Module when name.Location != name.Declaration => null,
             NameKind.Module => Of("namespace"),
@@ -47,10 +44,10 @@ internal static class TokenLegend
             or NameKind.RecordType => Of("type"),
             NameKind.ValueType => Of("type", DefaultLibrary),
             NameKind.Parameter => Of("parameter"),
-            NameKind.Let or NameKind.Binding or NameKind.LambdaValue => Of("variable", ReadOnly),
+            NameKind.Let or NameKind.Binding => Of("variable", ReadOnly),
             NameKind.SessionValue when name.Location == name.Declaration => Of("variable"),
             NameKind.SessionValue => Of("variable", ReadOnly),
-            NameKind.RowAlias or NameKind.LambdaParameter => Of("variable"),
+            NameKind.RowAlias => Of("variable"),
             NameKind.Member
             or NameKind.BuiltinMember
             or NameKind.ResultMember
@@ -58,7 +55,7 @@ internal static class TokenLegend
             or NameKind.ArgumentName
             or NameKind.CollectionOption => Of("property"),
             NameKind.Query or NameKind.Mutation or NameKind.DatabaseFunction => Of("function"),
-            NameKind.Function => Of("function", DefaultLibrary),
+            NameKind.Function or NameKind.AggregateFunction => Of("function", DefaultLibrary),
             NameKind.Method => Of("method"),
             NameKind.Annotation => Of("decorator"),
             NameKind.AtomicBlock or NameKind.Rules or NameKind.Rule => Of("keyword"),

@@ -2927,6 +2927,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM610 — invalid argument or missing <c>select</c> for an aggregate function (087).</summary>
+    public static readonly DiagnosticDescriptor InvalidAggregateArgument = new(
+        id: "ORM610",
+        title: "Invalid aggregate argument",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM611 — incompatible value type for an aggregate function (087).</summary>
+    public static readonly DiagnosticDescriptor InvalidAggregateValueType = new(
+        id: "ORM611",
+        title: "Invalid aggregate value type",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM612 — an aggregate function used where aggregates are not allowed (087).</summary>
+    public static readonly DiagnosticDescriptor AggregateNotAllowedHere = new(
+        id: "ORM612",
+        title: "Aggregate not allowed here",
+        messageFormat: "'{0}' is not allowed in {1}: aggregates are only written in a 'query'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM613 — unsupported aggregate or query over a column-stored collection of values (087).</summary>
+    public static readonly DiagnosticDescriptor AggregateOnValueCollection = new(
+        id: "ORM613",
+        title: "Unsupported aggregate on a collection of values",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM614 — a schema <c>function</c> declared with an aggregate function name (087).</summary>
+    public static readonly DiagnosticDescriptor FunctionNamedAsAggregate = new(
+        id: "ORM614",
+        title: "Function has the name of an aggregate",
+        messageFormat: "'{0}' cannot be the name of a function: it is an aggregate function of the language",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM620 — a member declared after the <c>rules</c> block of an entity or trait (085).</summary>
     public static readonly DiagnosticDescriptor MemberAfterRulesBlock = new(
         id: "ORM620",

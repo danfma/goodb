@@ -30,7 +30,12 @@ internal static class Hovering
     {
         if (name.Kind == NameKind.Annotation)
         {
-            return AnnotationHover(name, textOf);
+            return BuiltInHover(name, textOf, AnnotationTelling.Of);
+        }
+
+        if (name.Kind == NameKind.AggregateFunction)
+        {
+            return BuiltInHover(name, textOf, AggregateTelling.Of);
         }
 
         if (name.Kind == NameKind.Rule)
@@ -219,7 +224,11 @@ internal static class Hovering
             ));
     }
 
-    private static Hover? AnnotationHover(Name name, System.Func<string, string?> textOf)
+    private static Hover? BuiltInHover(
+        Name name,
+        System.Func<string, string?> textOf,
+        System.Func<string, (string Declaration, string Comment)?> tell
+    )
     {
         if (textOf(name.Location.FilePath) is not { } text)
         {
@@ -228,7 +237,7 @@ internal static class Hovering
 
         var written = text.Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
-        return AnnotationTelling.Of(written) is { } told
+        return tell(written) is { } told
             ? new Hover(
                 name.Kind,
                 written,

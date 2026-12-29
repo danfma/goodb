@@ -32,14 +32,15 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
 /// Where the path that ends it starts, when the last part of the path may be the name of a method without its
 /// <c>(</c>.
 /// </param>
-/// <param name="SessionFrom">
-/// Where the word <c>session</c> that ends it starts, when its <c>::</c> and name may be what is to follow.
+/// <param name="UnfinishedPrefixFrom">
+/// Where the word <c>session</c> or an aggregate function name that ends it starts, when its <c>::</c> or <c>(</c> may
+/// be what is to follow.
 /// </param>
 internal sealed record CutShortEnd(
     int From,
     int OperandFrom,
     int? PathFrom,
-    int? SessionFrom = null
+    int? UnfinishedPrefixFrom = null
 )
 {
     /// <summary>What was written last, as a whole expression of a clause or of a value.</summary>
@@ -64,12 +65,23 @@ internal sealed record CutShortEnd(
         // The alias, a member and the name that may be a method.
         var path = last is NameExpression { Segments.Count: > 2 } x ? x.Location : null;
 
-        var session = last
-            is NameExpression { Segments: [{ Text: SessionExpression.Library }] } word
-            ? word.Location
-            : null;
+        var unfinishedPrefix = last switch
+        {
+            NameExpression { Segments: [var single] }
+                when single.Text == SessionExpression.Library
+                    || AggregateFunctions.IsName(single.Text) => last.Location,
+            ParameterExpression parameter
+                when parameter.Name == SessionExpression.Library
+                    || AggregateFunctions.IsName(parameter.Name) => last.Location,
+            _ => null,
+        };
 
-        return new CutShortEnd(from, operandFrom, path?.TextSpan.Start, session?.TextSpan.Start);
+        return new CutShortEnd(
+            from,
+            operandFrom,
+            path?.TextSpan.Start,
+            unfinishedPrefix?.TextSpan.Start
+        );
     }
 
     /// <summary>What was written last where only its <c>when</c> may be to follow: it is no operand of anything.</summary>

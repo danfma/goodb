@@ -11,12 +11,9 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
-/// <summary>Reads collections and queries in parentheses, and aggregates them (026).</summary>
+/// <summary>Reads collections and queries in parentheses (026).</summary>
 internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context)
 {
-    private const string RowsName = "__rows";
-    private const string ValueName = "__v";
-
     /// <summary>How many queries were written so far, which tells whether a part of the statement reads one.</summary>
     public int Count { get; private set; }
 
@@ -36,7 +33,14 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     /// </summary>
     /// <param name="collection">The collection.</param>
     /// <param name="rowName">The name of a row, where the collection is a path, which declares none.</param>
-    public CollectionRows? Open(Expression collection, string? rowName)
+    /// <param name="allowTableCollectionQuery">
+    /// Whether a query may directly read a collection that has a table of its own (allowed inside aggregate functions).
+    /// </param>
+    public CollectionRows? Open(
+        Expression collection,
+        string? rowName,
+        bool allowTableCollectionQuery = false
+    )
     {
         var (written, named) = Definition(collection, scope.Let, among: null);
         var site = scope.Capture();
@@ -81,11 +85,13 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
-        if (query is not null && owned?.Reference.Place == CollectionStorage.Table)
+        var isTableCollection = owned?.Reference.Place == CollectionStorage.Table;
+
+        if (query is not null && isTableCollection && !allowTableCollectionQuery)
         {
             Refuse(
                 collection,
-                $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'Any', 'All', 'Count', 'Contains' or 'ContainsKey'"
+                $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'any(…)', 'all(…)', 'count(…)', 'Contains' or 'ContainsKey'"
             );
 
             scope.Leave(outer);
@@ -97,9 +103,30 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var alias = context.Alias(name, scope.Aliases);
         var isWritten = name[0] != ReadValuesQuery.Hidden;
 
-        scope.Declare(
-            new RowSymbol(name, alias, entity) { Declaration = isWritten ? query?.Location : null }
-        );
+        var isValueTableItem =
+            query is not null
+            && isTableCollection
+            && entity.Model is { CollectionOwner: not null, Record: null };
+
+        if (isValueTableItem)
+        {
+            scope.Declare(
+                name,
+                ValueOfItem(entity, alias) with
+                {
+                    Declaration = isWritten ? query?.Location : null,
+                }
+            );
+        }
+        else
+        {
+            scope.Declare(
+                new RowSymbol(name, alias, entity)
+                {
+                    Declaration = isWritten ? query?.Location : null,
+                }
+            );
+        }
 
         var stages = new QueryStages();
 
@@ -122,12 +149,13 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
             new ClausePlanner(scope, context, stages, uses)
             {
-                Row = new RowSymbol(name, alias, entity),
+                Row = isValueTableItem ? null : new RowSymbol(name, alias, entity),
+                IsNested = true,
             }.Read(query.Clauses);
 
             // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
             // what holds the parentheses is checked with all that they hold (WhereClauses).
-            if (scope.Unit.WithoutFrom)
+            if (scope.Unit.WithoutFrom && query.HasSelect)
             {
                 foreach (var selected in query.Select.Expressions)
                 {
@@ -208,30 +236,64 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
-        var sought = ReadValuesQuery.Hidden + "sought";
+        return AnyMatchingValue(rows, call.Arguments[0], call.Location);
+    }
 
-        var row = new NameExpression(
-            new EquatableArray<NameSegment>([new NameSegment(sought, call.Location)]),
-            call.Location
-        );
+    // Whether an entity-backed collection of values (047) has an element equal to 'sought'.
+    private Operand? AnyMatchingValue(
+        Expression collection,
+        Expression sought,
+        LocationInfo location
+    )
+    {
+        var errorsBefore = context.Errors;
 
-        var condition = new ComparisonExpression(
-            row,
-            ComparisonOperator.Equal,
-            call.Arguments[0],
-            call.Arguments[0].Location
-        );
+        if (Open(collection, rowName: null) is not { } rows)
+        {
+            return null;
+        }
 
-        return Aggregate(
-            new CallExpression(
-                rows,
-                "Any",
-                new EquatableArray<Expression>([
-                    new LambdaExpression(sought, condition, call.Location),
-                ]),
-                call.Location
-            )
-        );
+        var collectionJoins = scope.Joins;
+
+        try
+        {
+            var value = new PredicateTranslator(scope).Read(rows.Query!.Select.Value!);
+            var held = value is null ? null : value with { Sql = new GroupExpr(value.Sql) };
+            var name = ReadValuesQuery.Hidden + "sought";
+
+            scope.Use(rows.Site);
+            scope.Declare(name, new LetSymbol(held, null, ReadsRow: true));
+            scope.Joins = rows.Stages.Current.FilterJoins;
+
+            var item = new NameExpression(
+                new EquatableArray<NameSegment>([new NameSegment(name, location)]),
+                location
+            );
+
+            var equality = new ComparisonExpression(
+                item,
+                ComparisonOperator.Equal,
+                sought,
+                sought.Location
+            );
+
+            if (new PredicateTranslator(scope).Condition(equality) is { } condition)
+            {
+                rows.Stages.Current.Where.Add(condition);
+            }
+
+            if (context.Errors > errorsBefore)
+            {
+                return null;
+            }
+
+            return HasRows(rows);
+        }
+        finally
+        {
+            scope.Leave(rows.Outer);
+            scope.Joins = collectionJoins;
+        }
     }
 
     // The keys of a map that is read from an entity, as a query of them.
@@ -281,190 +343,20 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     public RowSymbol? ItemRow(ItemExpression item) =>
         new ItemPlanner(scope, context, this).Row(item);
 
-    public Operand? Aggregate(CallExpression call)
-    {
-        var lambda = call.Arguments.Count == 1 ? call.Arguments[0] as LambdaExpression : null;
-
-        if (call.Arguments.Count > 0 && lambda is null)
-        {
-            return Refuse(call, $"'{call.Method}' takes a lambda, as in 'x => x.total'");
-        }
-
-        if (call.Method == "All" && lambda is null)
-        {
-            return Refuse(call, "'All' takes the condition its rows are asked about");
-        }
-
-        var errorsBefore = context.Errors;
-
-        if (Open(call.Receiver, lambda?.Parameter) is not { } rows)
-        {
-            return null;
-        }
-
-        var collectionJoins = scope.Joins;
-
-        try
-        {
-            var operand = call.Method switch
-            {
-                "Any" => Exists(call, rows, lambda, negated: false),
-                "All" => Exists(call, rows, lambda, negated: true),
-                "Count" => CountRows(call, rows, lambda),
-                _ => Summary(call, rows, lambda),
-            };
-
-            return context.Errors > errorsBefore ? null : operand;
-        }
-        finally
-        {
-            scope.Leave(rows.Outer);
-            scope.Joins = collectionJoins;
-        }
-    }
-
-    private Operand? Exists(
-        CallExpression call,
-        CollectionRows rows,
-        LambdaExpression? lambda,
-        bool negated
-    )
-    {
-        // Which values a page has depends on their being told apart, so it is made of the values first.
-        if (rows.IsDistinct && rows.Stages.Current.IsPaged)
-        {
-            return ExistsValue(call, rows, lambda);
-        }
-
-        CheckSelected(rows);
-        Filter(rows, lambda, negated);
-
-        var block = rows.Stages.Assemble(
-            rows.Table,
-            rows.Alias,
-            new Selection([new ExpressionItem(new OneExpr(GoodbType.Int))], [], [])
-        );
-
-        return new Operand(new ExistsBlockExpr(Unordered(block), negated), GoodbType.Bool);
-    }
-
-    private Operand? ExistsValue(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
-    {
-        if (lambda is not null)
-        {
-            return RefuseConditionOnDistinct(call);
-        }
-
-        if (Selected(call, rows) is not { } selected)
-        {
-            return null;
-        }
-
-        var block = Over(rows, selected, [], new OneExpr(GoodbType.Int));
-
-        return new Operand(new ExistsBlockExpr(block, Negated: false), GoodbType.Bool);
-    }
-
-    private Operand? CountRows(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
-    {
-        var selected = rows.IsDistinct ? Selected(call, rows) : null;
-
-        // The condition on a value that is told apart can be asked of each element, which has that value.
-        if (rows.IsDistinct && lambda is not null && !rows.ReadsValues)
-        {
-            return RefuseConditionOnDistinct(call);
-        }
-
-        if (!rows.IsDistinct)
-        {
-            CheckSelected(rows);
-        }
-
-        Filter(rows, lambda, negated: false);
-
-        var count = new AggregateExpr(AggregateFunction.Count, null, GoodbType.Int, GoodbType.Int);
-
-        var block =
-            rows.Stages.Current.IsPaged || rows.IsDistinct
-                ? Over(
-                    rows,
-                    selected ?? [new ExpressionItem(new OneExpr(GoodbType.Int))],
-                    [],
-                    count
-                )
-                : Unordered(
-                    rows.Stages.Assemble(
-                        rows.Table,
-                        rows.Alias,
-                        new Selection([new ExpressionItem(count)], [], [])
-                    )
-                );
-
-        return new Operand(new ScalarExpr(block), GoodbType.Int);
-    }
-
-    // The condition of a lambda, which applies to the rows of a page where there is one.
-    private void Filter(CollectionRows rows, LambdaExpression? lambda, bool negated)
-    {
-        if (lambda is null)
-        {
-            return;
-        }
-
-        if (rows.Stages.Current.IsPaged)
-        {
-            rows.Stages.Close();
-        }
-
-        scope.Joins = rows.Stages.Current.FilterJoins;
-        Bind(lambda, rows);
-
-        if (new PredicateTranslator(scope).Condition(lambda.Body) is { } condition)
-        {
-            rows.Stages.Current.Where.Add(negated ? new NotTrueExpr(condition) : condition);
-        }
-    }
-
-    // The name a lambda gives to a row, or to the value of a query that selects one. The value is read among the
-    // names of the collection, and the body of the lambda among those around the call.
-    private void Bind(LambdaExpression lambda, CollectionRows rows)
-    {
-        var value = rows.Entity.Model is { CollectionOwner: null } or { Record: not null }
-            ? SelectedValue(lambda, rows.Query?.Select)
-            : ValueOfItem(rows);
-
-        scope.Use(rows.Site);
-
-        if (value is not null)
-        {
-            scope.Declare(
-                lambda.Parameter,
-                value with
-                {
-                    Declaration = lambda.Location,
-                    IsLambda = true,
-                }
-            );
-        }
-        else
-        {
-            scope.Declare(
-                new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity)
-                {
-                    Declaration = lambda.Location,
-                    IsLambda = true,
-                }
-            );
-        }
-    }
-
     // The one value of a row of the table of a collection of values.
-    private LetSymbol ValueOfItem(CollectionRows rows)
+    internal LetSymbol ValueOfItem(CatalogEntity entity, string alias)
     {
-        var property = rows.Entity.Model.Properties.First(x => x.Name == CollectionTables.Value);
+        var property = entity.Model.Properties.First(x => x.Name == CollectionTables.Value);
 
         return new LetSymbol(
-            new Operand(ColumnOf(rows, property), GoodbType.From(property.DslType)),
+            new Operand(
+                new ColumnExpr(
+                    alias,
+                    EntityColumns.ValueColumn(property, context.Convention),
+                    property.Stored
+                ),
+                GoodbType.From(property.DslType)
+            ),
             null,
             ReadsRow: true
         );
@@ -604,39 +496,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return new Operand(new ExistsBlockExpr(Unordered(block), Negated: false), GoodbType.Bool);
     }
 
-    // What the lambda's parameter stands for, where the rows are one value each; null where it is a row.
-    private LetSymbol? SelectedValue(LambdaExpression lambda, SelectModel? select)
-    {
-        if (select?.Value is { } value)
-        {
-            var operand = new PredicateTranslator(scope).Read(value);
-            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
-
-            return new LetSymbol(held, null, ReadsRow: true);
-        }
-
-        if (
-            select is not null
-            && (
-                select.Composition is not null
-                || select.Shape is not null
-                || select.Projection.Count > 0
-            )
-        )
-        {
-            scope.Invalid(
-                lambda.Location,
-                "a lambda reads the rows of a query that selects them or one value of them"
-            );
-        }
-
-        return null;
-    }
-
     // A count and a test read nothing of what a query selects, which is checked all the same.
-    private void CheckSelected(CollectionRows rows)
+    internal void CheckSelected(CollectionRows rows)
     {
-        if (rows.Query is not { } query)
+        if (rows.Query is not { HasSelect: true } query)
         {
             return;
         }
@@ -685,294 +548,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         scope.Joins = joins;
     }
 
-    private Operand? Summary(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
-    {
-        var joins = new List<SqlJoin>();
-        scope.Joins = joins;
-
-        // Values of an entity are told apart first and then given to the lambda, which only reads the value.
-        if (lambda is not null && rows.IsDistinct && !rows.ReadsValues)
-        {
-            return Refuse(call, $"'{call.Method}' of distinct values takes no lambda");
-        }
-
-        if (lambda is null && rows.Query?.Select.Value is null)
-        {
-            return Refuse(
-                call,
-                $"'{call.Method}' takes a lambda where the rows are not one value each"
-            );
-        }
-
-        // Before the lambda is bound, which hides the names that the values are selected with.
-        var told = rows.IsDistinct && lambda is not null ? Selected(call, rows) : null;
-        scope.Joins = joins;
-        var value = Summed(rows, lambda);
-
-        if (value is null || TypeOf(call, value.Type) is not { } type)
-        {
-            return null;
-        }
-
-        var function = call.Method switch
-        {
-            "Sum" => AggregateFunction.Sum,
-            "Average" => AggregateFunction.Average,
-            "Min" => AggregateFunction.Min,
-            "Max" => AggregateFunction.Max,
-            _ => throw new System.NotSupportedException($"Unknown aggregate: {call.Method}"),
-        };
-
-        var sql = PredicateTranslator.Output(value);
-        var block = Aggregated(rows, joins, function, sql, value.Type, type, told);
-
-        return new Operand(new ScalarExpr(block), type)
-        {
-            Absence = call.Method == "Sum" ? Absence.None : value.Absence | Absence.Possible,
-            // The greatest and the least are values of those compared, and keep their C# type (045); those that an
-            // entity holds for a collection are of the base that it is declared with.
-            Converted = call.Method is "Min" or "Max" && !rows.ReadsValues ? value.CSharp : null,
-        };
-    }
-
-    // What a sum and its like are made of: the body of the lambda, or else the value the query selects.
-    private Operand? Summed(CollectionRows rows, LambdaExpression? lambda)
-    {
-        if (lambda is null)
-        {
-            return new PredicateTranslator(scope).Read(rows.Query!.Select.Value!);
-        }
-
-        Bind(lambda, rows);
-        return new PredicateTranslator(scope).Read(lambda.Body);
-    }
-
-    private SelectBlock Aggregated(
-        CollectionRows rows,
-        IReadOnlyList<SqlJoin> joins,
-        AggregateFunction function,
-        SqlExpr value,
-        GoodbType valueType,
-        GoodbType type,
-        IReadOnlyList<SqlSelectItem>? told
-    )
-    {
-        var item = new ExpressionItem(value) { ValueType = valueType };
-
-        if (!rows.Stages.Current.IsPaged && !rows.IsDistinct)
-        {
-            var direct = Unordered(
-                rows.Stages.Assemble(
-                    rows.Table,
-                    rows.Alias,
-                    new Selection(
-                        [new ExpressionItem(new AggregateExpr(function, value, valueType, type))],
-                        joins,
-                        []
-                    )
-                )
-            );
-
-            // SQL takes an aggregate that reads nothing of its own rows for one of the statement around it.
-            var own = new HashSet<string>(BlockSealer.Defines(direct));
-
-            if (SqlRewriter.Reads(value).Any(own.Contains))
-            {
-                return direct;
-            }
-        }
-
-        var column = new ColumnExpr(RowsName, ValueName, StoredColumn.TypeOf(value, valueType));
-
-        return Over(
-            rows,
-            [.. told ?? [], item with { Alias = ValueName }],
-            joins,
-            new AggregateExpr(function, column, valueType, type)
-        );
-    }
-
-    // What is read of the values the rows are made of first.
-    private SelectBlock Over(
-        CollectionRows rows,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlJoin> joins,
-        SqlExpr read
-    )
-    {
-        var values = rows.Stages.Assemble(
-            rows.Table,
-            rows.Alias,
-            new Selection(items, joins, []) { Distinct = rows.IsDistinct }
-        );
-
-        var source = rows.Stages.Current.IsPaged ? values : Unordered(values);
-
-        context.CheckDistinct(source);
-
-        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(read)]);
-    }
-
-    private Operand? RefuseConditionOnDistinct(CallExpression call) =>
-        Refuse(
-            call,
-            "a condition on distinct rows is written as a 'where' of the query in parentheses"
-        );
-
-    // What a distinct query selects, which is what is told apart.
-    private List<SqlSelectItem>? Selected(CallExpression call, CollectionRows rows)
-    {
-        var select = rows.Query!.Select;
-        var translator = new PredicateTranslator(scope);
-
-        if (select.Shape is { } shape && !CanBeRead(shape, rows))
-        {
-            return null;
-        }
-
-        var values = SelectedValues(rows, select);
-
-        if (values.Count == 0)
-        {
-            Refuse(call, "distinct rows are told apart by the values they select");
-
-            return null;
-        }
-
-        var joins = new List<SqlJoin>();
-        scope.Joins = joins;
-        var items = new List<SqlSelectItem>();
-
-        foreach (var value in values)
-        {
-            if (translator.Read(value) is { } operand)
-            {
-                items.Add(
-                    new ExpressionItem(PredicateTranslator.Output(operand), ValueName + items.Count)
-                    {
-                        ValueType = operand.Type,
-                    }
-                );
-            }
-        }
-
-        rows.Stages.Current.FilterJoins.AddRange(joins);
-
-        return items;
-    }
-
-    // A value alone, the values of a composition, what a shape reads, or the members a projection names.
-    private List<Expression> SelectedValues(CollectionRows rows, SelectModel select)
-    {
-        if (select.Value is { } one)
-        {
-            return [one];
-        }
-
-        if (select.Composition is { } composition)
-        {
-            return [.. composition.Members.Select(x => x.Value)];
-        }
-
-        return select.Shape is { } shape
-            ? ShapeValues(shape.Nodes, rows.Entity, [Segment(rows.Name, rows.Query!.Location)])
-            : [.. select.Projection.Select(x => ShapePlanner.RowMember(rows, x))];
-    }
-
-    // The values the elements of a list of this shape are made of, so that both tell apart the same rows.
-    private List<Expression> ShapeValues(
-        EquatableArray<ShapeNode> nodes,
-        CatalogEntity entity,
-        List<NameSegment> path
-    )
-    {
-        var values = new List<Expression>();
-
-        foreach (var written in nodes)
-        {
-            var node = TableCollectionNodes.Expanded(written, entity.Model);
-
-            if (node.Value is { } computed)
-            {
-                values.Add(computed);
-                continue;
-            }
-
-            List<NameSegment> member = [.. path, Segment(node.Name, node.Location)];
-
-            if (!node.IsRef)
-            {
-                values.Add(Name(member, node.Location));
-                continue;
-            }
-
-            var reference = entity.Model.References.First(x => x.Name == node.Name);
-            var target = context.Entities.Target(entity, reference)!;
-
-            // Its key tells a row that is absent from one whose values are all null.
-            if (!reference.IsRequired)
-            {
-                // The first value of the key tells it, however far into the key it is.
-                var key = context.Entities.KeyOf(target, context.Convention).Columns[0];
-
-                values.Add(
-                    Name(
-                        [.. member, .. key.Path.Select(x => Segment(x, node.Location))],
-                        node.Location
-                    )
-                );
-            }
-
-            values.AddRange(ShapeValues(node.Children, target, member));
-        }
-
-        return values;
-    }
-
-    private static NameSegment Segment(string text, LocationInfo location) => new(text, location);
-
-    private static NameExpression Name(List<NameSegment> path, LocationInfo location) =>
-        new(new EquatableArray<NameSegment>([.. path]), location);
-
-    private bool CanBeRead(SelectShape shape, CollectionRows rows)
-    {
-        var isValid = new ShapeValidator(
-            context.Query.Name,
-            context.Entities,
-            context.Diagnostics,
-            context.Names
-        ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
-
-        // Also where the schema is what is wrong, and nothing was reported here.
-        context.IsUnreadable |= !isValid;
-
-        return isValid;
-    }
-
-    // The type C# gives the result, or null after reporting that the values have none.
-    private GoodbType? TypeOf(CallExpression call, GoodbType value)
-    {
-        var isSupported = call.Method is "Sum" or "Average"
-            ? value.IsNumeric
-            : value.IsNumeric || value.IsText || value.IsTemporal;
-
-        if (!isSupported)
-        {
-            Refuse(call, $"'{call.Method}' does not take values of type {value}");
-
-            return null;
-        }
-
-        return call.Method switch
-        {
-            "Sum" when value.Name is "Byte" or "Short" => GoodbType.Int,
-            "Average" when value.IsInteger => GoodbType.Double,
-            _ => value,
-        };
-    }
-
     // The order of rows that are not paged says nothing to what asks about all of them.
-    private static SelectBlock Unordered(SelectBlock block) =>
+    internal static SelectBlock Unordered(SelectBlock block) =>
         block.Take is null && block.Skip is null ? block with { OrderBy = [] } : block;
 
     private Operand? Refuse(Expression expression, string message)

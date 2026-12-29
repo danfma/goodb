@@ -88,6 +88,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
+    /// <summary>What translates aggregate functions over collections and inline queries; a mutation has none.</summary>
+    public AggregatePlanner? Aggregates { get; set; }
+
     protected override bool ReadsCollections => Collections is not null;
 
     /// <summary>The number of values bound so far.</summary>
@@ -133,11 +136,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public void Declare(RowSymbol row)
     {
-        if (row.IsLambda)
-        {
-            unit.Names?.Declare(row.Declaration, row.Name, NameKind.LambdaParameter);
-        }
-
         // The entity of a row of a collection is known only here; a parser says that of a row of an entity.
         unit.Names?.Describe(row.Declaration, row.Entity.Model.Name);
 
@@ -147,11 +145,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public void Declare(string name, LetSymbol let)
     {
-        unit.Names?.Declare(
-            let.Declaration,
-            name,
-            let.IsLambda ? NameKind.LambdaValue : NameKind.Let
-        );
+        unit.Names?.Declare(let.Declaration, name, NameKind.Let);
 
         if (unit.Names is { } names && TypeOf(let) is { } type)
         {
@@ -383,12 +377,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return;
         }
 
-        unit.Names?.Add(
-            segment.Location,
-            segment.Text,
-            row.IsLambda ? NameKind.LambdaParameter : NameKind.RowAlias,
-            row.Declaration
-        );
+        unit.Names?.Add(segment.Location, segment.Text, NameKind.RowAlias, row.Declaration);
     }
 
     // The references followed and the member read, after the segment of the row.
@@ -1046,6 +1035,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     public override bool IsReadValues(Expression collection) =>
         IsCollection(collection) && ReferenceOf(collection)?.Storage is { IsReadByRows: true };
 
+    /// <summary>
+    /// Whether <paramref name="call"/> aggregates rows rather than counting a column value collection in the current
+    /// row.
+    /// </summary>
+    public bool IsRowAggregate(AggregateCallExpression call) =>
+        !AggregateFunctions.ShapeOf(call.Kind).AcceptsColumnValues
+        || !IsValueCollection(call.Argument)
+        || IsReadValues(call.Argument);
+
     public override Operand? SearchValues(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Search(call);
 
@@ -1135,8 +1133,22 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return new Operand(read, read.Type) { Absence = Absence.Possible };
     }
 
-    public override Operand? Aggregate(CallExpression call) =>
-        Collections is null ? RefuseCollection(call) : Collections.Aggregate(call);
+    public override Operand? Aggregate(AggregateCallExpression call)
+    {
+        if (Aggregates is null)
+        {
+            Report(
+                DiagnosticDescriptors.AggregateNotAllowedHere,
+                call.Location,
+                call.Name,
+                "a 'mutation'"
+            );
+
+            return null;
+        }
+
+        return Aggregates.Read(call);
+    }
 
     public override Operand? Subquery(SubqueryExpression subquery)
     {
@@ -1609,12 +1621,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         if (Let(segment.Text) is { } let)
         {
-            unit.Names?.Add(
-                segment.Location,
-                segment.Text,
-                let.IsLambda ? NameKind.LambdaValue : NameKind.Let,
-                let.Declaration
-            );
+            unit.Names?.Add(segment.Location, segment.Text, NameKind.Let, let.Declaration);
 
             if (let.Value is null && let.Collection is not null)
             {
@@ -1747,14 +1754,11 @@ internal sealed record RowSymbol(
     /// <summary>Where the name is declared.</summary>
     public LocationInfo? Declaration { get; init; }
 
-    /// <summary>Whether a lambda gives the name.</summary>
-    public bool IsLambda { get; init; }
-
     /// <summary>Whether it is the row of an item of a map (047), which a result can take whole.</summary>
     public bool IsItem { get; init; }
 }
 
-/// <summary>A name given by <c>let</c> or by a lambda.</summary>
+/// <summary>A name given by <c>let</c>.</summary>
 /// <param name="Value">What it holds, or null for a collection and for a value that is wrong.</param>
 /// <param name="Collection">What a collection is, to be read wherever it is used.</param>
 /// <param name="ReadsRow">Whether it depends on a row.</param>
@@ -1762,9 +1766,6 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
 {
     /// <summary>Where the name is declared.</summary>
     public LocationInfo? Declaration { get; init; }
-
-    /// <summary>Whether a lambda gives the name.</summary>
-    public bool IsLambda { get; init; }
 
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }

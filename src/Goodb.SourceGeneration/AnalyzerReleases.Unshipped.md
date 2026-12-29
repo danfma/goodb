@@ -277,6 +277,11 @@ ORM595  | GoodbQL | Error    | Invalid '@when_deleted' rule
 ORM596  | GoodbQL | Error    | '@when_deleted(null)' cannot null this reference
 ORM597  | GoodbQL | Error    | '@when_deleted(null)' with shared columns requires PostgreSQL alone
 ORM598  | GoodbQL | Error    | Foreign key delete rule of the database differs
+ORM610  | GoodbQL | Error    | Invalid aggregate argument
+ORM611  | GoodbQL | Error    | Incompatible aggregate value type
+ORM612  | GoodbQL | Error    | Aggregate function not allowed here
+ORM613  | GoodbQL | Error    | Unsupported aggregate on a collection of values
+ORM614  | GoodbQL | Error    | Schema function named like an aggregate function
 ORM620  | GoodbQL | Error    | Member declared after 'rules'
 ORM621  | GoodbQL | Error    | Second 'rules' block
 ORM622  | GoodbQL | Error    | Empty 'rules' block

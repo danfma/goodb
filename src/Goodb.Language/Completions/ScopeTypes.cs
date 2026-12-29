@@ -10,7 +10,13 @@ namespace Goodb.SourceGeneration.Completions;
 /// What the names in scope are, and what is reached from them: enough of the types of expressions to say what may follow
 /// <c>value.</c> in a text that does not parse, where no unit has a plan.
 /// </summary>
-internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, string module)
+internal sealed class ScopeTypes(
+    CursorScope scope,
+    EntityCatalog entities,
+    string module,
+    HashSet<string>? activeLets = null,
+    int depth = 0
+)
 {
     // Each name may be made of the names before it, and no text is followed further than an expression may be high.
     private const int MaxDepth = ExpressionParser.MaxHeight;
@@ -18,7 +24,11 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
     // A 'let' is used as often as it is written, and each use would follow every name that it is made of again.
     private readonly Dictionary<string, ReceiverType?> _lets = new(System.StringComparer.Ordinal);
 
-    private int _depth;
+    // Lets currently being resolved across outer and nested scopes, to stop cycles through subqueries.
+    private readonly HashSet<string> _activeLets =
+        activeLets ?? new HashSet<string>(System.StringComparer.Ordinal);
+
+    private int _depth = depth;
 
     public CatalogEntity? RowOf(string alias) =>
         scope.Names.LastOrDefault(x => x.Text == alias) is { } name
@@ -86,9 +96,6 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             : new ReceiverType.OfRow(target);
     }
 
-    private static string? TypeOfMember(CatalogEntity? entity, string? member) =>
-        entity?.Model.Properties.FirstOrDefault(x => x.Name == member)?.DslType;
-
     private ReceiverType? OfExpression(Expression expression) =>
         expression switch
         {
@@ -98,9 +105,20 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             SubqueryExpression subquery => RowsOf(subquery),
             PropertyExpression { Name: MethodCatalog.Length } => new ReceiverType.OfValue("Int"),
             CallExpression call => OfCall(call),
+            AggregateCallExpression call => OfAggregate(call),
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
             LiteralExpression { Kind: LiteralKind.Text } => new ReceiverType.OfValue("String"),
+            LiteralExpression { Kind: LiteralKind.Boolean } => new ReceiverType.OfValue("Bool"),
+            LiteralExpression { Kind: LiteralKind.Number } literal => new ReceiverType.OfValue(
+                LiteralTypes.NaturalType(literal.Text).Name
+            ),
+            ComparisonExpression
+            or LogicalExpression
+            or NotExpression
+            or NullTestExpression
+            or MembershipExpression
+            or LikeExpression => new ReceiverType.OfValue("Bool"),
             ArithmeticExpression arithmetic => Of(arithmetic.Left) ?? Of(arithmetic.Right),
             CoalesceExpression coalesce => Of(coalesce.Left) ?? Of(coalesce.Right),
             ChoiceExpression choice => Of(choice.Then) ?? Of(choice.Otherwise),
@@ -112,16 +130,106 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
 
     private ReceiverType.OfRows RowsOf(SubqueryExpression subquery)
     {
-        var source = subquery.Query.SourceSegments;
+        var (entity, sourceType) = SourceOf(subquery);
 
-        if (source.Count == 1)
+        if (!subquery.Query.HasSelect)
         {
-            return new ReceiverType.OfRows(entities.Find(source[0].Text, module));
+            return new ReceiverType.OfRows(entity);
         }
 
-        var path = OfPath(new NameExpression(source, subquery.Location));
+        var select = subquery.Query.Select;
 
-        return new ReceiverType.OfRows((path as ReceiverType.OfRows)?.Entity);
+        if (select.Value is { } value)
+        {
+            var selected = SelectedValueType(subquery.Query, subquery.Query.SourceSegments, value);
+
+            return new ReceiverType.OfRows(entity) { SelectedValue = selected };
+        }
+
+        if (
+            select.Shape is null
+            && select.Composition is null
+            && select.Projection.Count == 0
+            && ElementOf(sourceType) is ReceiverType.OfValue { Type: var inherited }
+        )
+        {
+            return new ReceiverType.OfRows(entity) { SelectedValue = inherited };
+        }
+
+        return new ReceiverType.OfRows(entity);
+    }
+
+    private (CatalogEntity? Entity, ReceiverType? SourceType) SourceOf(SubqueryExpression subquery)
+    {
+        var source = subquery.Query.SourceSegments;
+
+        if (source.Count == 1 && !subquery.Query.IsLetSource)
+        {
+            return (entities.Find(source[0].Text, module), null);
+        }
+
+        var sourceType = OfPath(new NameExpression(source, subquery.Location));
+
+        return ((sourceType as ReceiverType.OfRows)?.Entity, sourceType);
+    }
+
+    private string? SelectedValueType(
+        QueryBlockModel query,
+        EquatableArray<NameSegment> source,
+        Expression value
+    )
+    {
+        var innerNames = new List<ScopedName>(scope.Names)
+        {
+            new(
+                query.Alias,
+                NameOrigin.Row,
+                Entity: source.Count == 1 && !query.IsLetSource ? source[0].Text : null
+            )
+            {
+                Over =
+                    source.Count > 1 || query.IsLetSource
+                        ? new NameExpression(source, query.Location)
+                        : null,
+            },
+        };
+
+        foreach (var clause in query.Clauses)
+        {
+            if (clause is LetClause let)
+            {
+                innerNames.Add(new(let.Name, NameOrigin.Let) { Value = let.Value });
+            }
+            else if (clause is JoinClause join)
+            {
+                innerNames.Add(
+                    new(join.Alias, NameOrigin.Row, Entity: join.Entity.Text)
+                    {
+                        MayHaveNoRow = join.IsLeft,
+                    }
+                );
+            }
+        }
+
+        var innerScope = scope with { Names = innerNames };
+        var innerTypes = new ScopeTypes(innerScope, entities, module, _activeLets, _depth);
+
+        return innerTypes.Of(value) is ReceiverType.OfValue { Type: var type } ? type : null;
+    }
+
+    private ReceiverType.OfValue? OfAggregate(AggregateCallExpression call)
+    {
+        if (AggregateFunctions.ShapeOf(call.Kind).Result is { } fixedResult)
+        {
+            return new ReceiverType.OfValue(fixedResult.Name);
+        }
+
+        return
+            AggregatableValueOf(Of(call.Argument)) is { } element
+            && !string.IsNullOrWhiteSpace(element)
+            && AggregateFunctions.ResultTypeOf(call.Kind, GoodbType.From(element)) is { } result
+            ? new ReceiverType.OfValue(result.Name)
+            : null;
     }
 
     private ReceiverType.OfValue? OfCall(CallExpression call) =>
@@ -168,23 +276,23 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             return known;
         }
 
-        // Known as nothing while it is followed, for one that is made of itself.
-        _lets[name.Text] = null;
-
-        var type = name.Value is { } value ? Of(value) : null;
-        _lets[name.Text] = type;
-
-        return type;
-    }
-
-    // What a lambda takes, of the rows or the values that its method is called on.
-    private static ReceiverType? ElementOf(ReceiverType? over) =>
-        over switch
+        if (!_activeLets.Add(name.Text))
         {
-            ReceiverType.OfRows { Entity: { } entity } => new ReceiverType.OfRow(entity),
-            ReceiverType.OfReadValues values => new ReceiverType.OfValue(values.Element),
-            _ => null,
-        };
+            return null;
+        }
+
+        try
+        {
+            var type = name.Value is { } value ? Of(value) : null;
+            _lets[name.Text] = type;
+
+            return type;
+        }
+        finally
+        {
+            _activeLets.Remove(name.Text);
+        }
+    }
 
     private ReceiverType.OfRecord? RecordNamed(string? name) =>
         name is not null && entities.Record(name, module) is { } found
@@ -213,4 +321,32 @@ internal sealed class ScopeTypes(CursorScope scope, EntityCatalog entities, stri
             ? RowNamed(parameter.DslType)
             : new ReceiverType.OfValue(parameter.DslType);
     }
+
+    private static string? TypeOfMember(CatalogEntity? entity, string? member) =>
+        entity?.Model.Properties.FirstOrDefault(x => x.Name == member)?.DslType;
+
+    /// <summary>
+    /// The single value type that summary and <c>all</c> aggregates can read directly: a query's selected scalar value
+    /// or an entity-backed value collection (047), excluding bare table collections (048).
+    /// </summary>
+    public static string? AggregatableValueOf(ReceiverType? over) =>
+        over switch
+        {
+            ReceiverType.OfRows { SelectedValue: { } selected } => selected,
+            ReceiverType.OfReadValues values => values.Element,
+            _ => null,
+        };
+
+    // The element type of a collection of rows or values, as read by an item access or an aggregate query.
+    private static ReceiverType? ElementOf(ReceiverType? over) =>
+        over switch
+        {
+            ReceiverType.OfRows { SelectedValue: { } selected } => new ReceiverType.OfValue(
+                selected
+            ),
+            ReceiverType.OfRows { Element: { } element } => new ReceiverType.OfValue(element),
+            ReceiverType.OfRows { Entity: { } entity } => new ReceiverType.OfRow(entity),
+            ReceiverType.OfReadValues values => new ReceiverType.OfValue(values.Element),
+            _ => null,
+        };
 }

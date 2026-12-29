@@ -76,6 +76,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NegationExpression x => Numbers.Negation(x, expected),
             BitExpression x => Numbers.Bits(x),
             PrefixExpression x => Numbers.Prefix(x, expected),
+            AggregateCallExpression x => Aggregate(x),
             CallExpression x when IsNeedless(x.Receiver, x.IsConditional) => Needless(
                 (ItemExpression)x.Receiver,
                 x.Method,
@@ -84,7 +85,6 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             CallExpression x
                 when scope.TableCollectionOf(x.Receiver) is { } collection
                     && x.Method is "Contains" or "ContainsKey" => InTable(x, collection),
-            CallExpression x when IsAggregate(x) => scope.Aggregate(x),
             CallExpression { Method: "Contains" or "ContainsKey" } x
                 when scope.IsReadValues(x.Receiver) => scope.SearchValues(x),
             CallExpression x when scope.IsValueCollection(x.Receiver) => new ValueCollectionSearch(
@@ -94,7 +94,6 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             CallExpression { IsMembership: true } x => NotSearched(x),
             CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
-            LambdaExpression x => Misplaced(x),
             ItemExpression x => Item(x),
             PropertyExpression x => Property(x),
             LikeExpression x => Texts.Like(x),
@@ -273,8 +272,28 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(sql, GoodbType.Bool) { Absence = left.Absence | right.Absence };
     }
 
-    private bool IsAggregate(CallExpression call) =>
-        CollectionMethods.Contains(call.Method) && scope.IsCollection(call.Receiver);
+    private Operand? Aggregate(AggregateCallExpression call)
+    {
+        if (scope.IsValueCollection(call.Argument))
+        {
+            return AggregateFunctions.ShapeOf(call.Kind).AcceptsColumnValues
+                ? new ValueCollectionSearch(scope, this).Count(call)
+                : RefuseValueCollectionAggregate(call);
+        }
+
+        return scope.Aggregate(call);
+    }
+
+    private Operand? RefuseValueCollectionAggregate(AggregateCallExpression call)
+    {
+        scope.Report(
+            DiagnosticDescriptors.AggregateOnValueCollection,
+            call.Location,
+            $"'{call.Name}' is not supported on a collection of values stored in a column; only 'count(…)' is"
+        );
+
+        return null;
+    }
 
     // 'x in member', where the member is no collection of values.
     private Operand? NotSearched(CallExpression membership)
@@ -293,13 +312,6 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 $"'in' takes a list, or a member that is a collection of values, not {held}"
             );
         }
-
-        return null;
-    }
-
-    private Operand? Misplaced(LambdaExpression lambda)
-    {
-        scope.Invalid(lambda.Location, "'=>' is only written in a method of a collection");
 
         return null;
     }
@@ -686,7 +698,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             || test.Operand is NameExpression or ItemExpression
             || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
-            || (test.Operand is CallExpression call && IsAggregate(call));
+            || test.Operand is AggregateCallExpression;
 
         if (!isTested)
         {

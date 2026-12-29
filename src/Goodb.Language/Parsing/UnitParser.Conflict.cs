@@ -488,9 +488,10 @@ internal sealed partial class UnitParser
                 var condStart = _pos;
 
                 updateCondition = ParseExpression(
-                    subqueryRefusal: (
+                    nestedQueryRefusal: new NestedQueryRefusal(
                         DiagnosticDescriptors.UnsupportedUpsert,
-                        $"Mutation '{mutation}': 'if' in 'else update' cannot contain a subquery"
+                        $"Mutation '{mutation}': 'if' in 'else update' cannot contain a subquery",
+                        $"Mutation '{mutation}': 'if' in 'else update' cannot contain an aggregate"
                     )
                 );
 

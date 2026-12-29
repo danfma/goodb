@@ -27,7 +27,7 @@ internal sealed class ExpressionParser(
     System.Func<string, string> decodeText,
     ICollection<string> parameterNames,
     bool inCheck,
-    System.Func<int, int, (QueryBlockModel? Query, int Position)>? parseSubquery = null,
+    SubqueryParser? parseSubquery = null,
     NamesInScope? names = null,
     int nesting = 0,
     ParserNames? said = null,
@@ -56,14 +56,20 @@ internal sealed class ExpressionParser(
     // from the parser around it.
     private int _nesting = nesting;
 
+    // What the argument that starts at the cursor is looked for in, for the one who asks there.
+    private SearchedCollection? _searched;
+
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
 
-    /// <summary>When set, a subquery in parentheses reports this descriptor and message instead of <c>ORM140</c>.</summary>
-    public (DiagnosticDescriptor Descriptor, string Message)? SubqueryRefusal { get; init; }
+    /// <summary>When set, a subquery in parentheses or inline aggregate query reports this refusal.</summary>
+    public NestedQueryRefusal? NestedQueryRefusal { get; init; }
 
-    // What the argument that starts at the cursor is looked for in, for the one who asks there.
-    private SearchedCollection? _searched;
+    /// <summary>
+    /// Where an inline aggregate query is refused when <see cref="NestedQueryRefusal"/> is unset and subqueries are not
+    /// allowed outside a check (for example, <c>"a 'mutation'"</c>).
+    /// </summary>
+    public string? AggregateRefusalPlace { get; init; }
 
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
@@ -588,7 +594,7 @@ internal sealed class ExpressionParser(
 
         var bang = Current;
         Position++;
-        var isParameter = parameterNames.Contains(Current.Text);
+        var isParameter = parameterNames.Contains(Current.Text) && Next.Kind != TokenKind.LeftParen;
 
         if (
             isParameter
@@ -612,12 +618,13 @@ internal sealed class ExpressionParser(
     // The calls and properties that follow a value: '.Contains(x)', '.Trim().Length'.
     private Expression? ParsePostfix()
     {
+        var start = Position;
         var value = ParsePrimary();
         var chain = 0;
 
         while (value is not null && ContinuesPostfix(value))
         {
-            var next = ParsePostfixLink(value);
+            var next = ParsePostfixLink(value, start);
             value = next is null ? null : Link(next, ref chain);
         }
 
@@ -640,13 +647,13 @@ internal sealed class ExpressionParser(
         Current.Kind == TokenKind.LeftParen && value is NameExpression { Segments.Count: > 1 };
 
     // One call or property of 'value'.
-    private Expression? ParsePostfixLink(Expression value)
+    private Expression? ParsePostfixLink(Expression value, int receiverStart)
     {
         if (IsCallOfPath(value))
         {
             var path = (NameExpression)value;
 
-            return ParseCall(Receiver(path), path.Segments[path.Segments.Count - 1]);
+            return ParseCall(Receiver(path), path.Segments[path.Segments.Count - 1], receiverStart);
         }
 
         if (Current.Kind == TokenKind.LeftBracket)
@@ -679,7 +686,7 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind == TokenKind.LeftParen)
         {
-            return ParseCall(value, member);
+            return ParseCall(value, member, receiverStart);
         }
 
         // After an item, what follows is a member of an entity, which the schema knows.
@@ -739,8 +746,15 @@ internal sealed class ExpressionParser(
             ]),
         };
 
-    private CallExpression? ParseCall(Expression receiver, NameSegment method)
+    private CallExpression? ParseCall(Expression receiver, NameSegment method, int receiverStart)
     {
+        if (AggregateFunctions.FromRemovedMethod(method.Text) is { } removedKind)
+        {
+            ReportRemovedAggregateMethod(receiverStart, method, removedKind);
+
+            return null;
+        }
+
         said?.Word(method.Location, method.Text, NameKind.Method);
         Position++; // '('
 
@@ -755,7 +769,7 @@ internal sealed class ExpressionParser(
             );
         }
 
-        return ParseArguments(receiver) is { } arguments
+        return ParseArguments() is { } arguments
             ? new CallExpression(
                 receiver,
                 method.Text,
@@ -768,38 +782,95 @@ internal sealed class ExpressionParser(
             : null;
     }
 
-    private bool StartsLambda() =>
-        Current.Kind is TokenKind.Identifier or TokenKind.Cursor && Next.Kind == TokenKind.FatArrow;
+    // 087 FR-015: PascalCase aggregate methods (.Count, .Any, .All, .Sum, .Average, .Min, .Max) were removed.
+    private void ReportRemovedAggregateMethod(
+        int receiverStart,
+        NameSegment method,
+        AggregateKind kind
+    )
+    {
+        var openParen = Position;
+        var receiverEnd = System.Math.Max(receiverStart, openParen - 2);
+        var closeParen = FindClosingParen(openParen);
 
-    private Expression? ParseLambda(Expression? over)
+        if (closeParen >= 0)
+        {
+            Position = closeParen + 1;
+        }
+        else
+        {
+            Position = openParen + 1;
+        }
+
+        var (removed, replacement) = RemovedAggregateSuggestion.For(
+            tokens,
+            receiverStart,
+            receiverEnd,
+            kind,
+            method.Text,
+            openParen,
+            closeParen >= 0 ? closeParen : openParen
+        );
+
+        var location =
+            closeParen >= 0
+                ? TokenLocation.Between(filePath, tokens[receiverStart], tokens[closeParen])
+                : method.Location;
+
+        diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                location,
+                new EquatableArray<string>([removed, replacement])
+            )
+        );
+    }
+
+    private int FindClosingParen(int openParen)
+    {
+        var depth = 0;
+
+        for (var i = openParen; i < tokens.Count && tokens[i].Kind != TokenKind.EndOfFile; i++)
+        {
+            if (tokens[i].Kind == TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (tokens[i].Kind == TokenKind.RightParen)
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private bool StartsLambda() =>
+        Current.Kind == TokenKind.Identifier && Next.Kind == TokenKind.FatArrow;
+
+    private Expression? ParseLambda()
     {
         var name = Current;
-        var taken = parameterNames.Contains(name.Text)
-            ? "a parameter of the unit has it"
-            : names?.TakenBecause(name.Text);
+        var location = TokenLocation.Between(filePath, name, Next);
+        Position += 2; // name '=>'
 
-        if (taken is not null)
-        {
-            return Report(DiagnosticDescriptors.UnusableName, name, name.Text, taken);
-        }
+        diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                location,
+                new EquatableArray<string>([
+                    $"'{name.Text} => …'",
+                    $"an aggregate function with a query, as in 'any(from {name.Text} in … where …)'",
+                ])
+            )
+        );
 
-        var location = Take();
-        Position++; // '=>'
-
-        if (Current.Kind == TokenKind.LeftBrace)
-        {
-            return Fail(
-                Current,
-                "a lambda returns a value; to shape elements, write a query in parentheses"
-            );
-        }
-
-        var mark = names?.Mark ?? 0;
-        names?.Introduce(new ScopedName(name.Text, NameOrigin.Lambda) { Over = over });
-        var body = ParseChoice();
-        names?.ForgetSince(mark);
-
-        return body is null ? null : new LambdaExpression(name.Text, body, location);
+        return null;
     }
 
     private Expression? ParsePrimary()
@@ -887,13 +958,14 @@ internal sealed class ExpressionParser(
         if (parseSubquery is null)
         {
             return Report(
-                SubqueryRefusal?.Descriptor ?? DiagnosticDescriptors.UnsupportedForm,
+                NestedQueryRefusal?.Descriptor ?? DiagnosticDescriptors.UnsupportedForm,
                 Current,
-                SubqueryRefusal?.Message ?? "a query in parentheses is only written in a 'query'"
+                NestedQueryRefusal?.SubqueryMessage
+                    ?? "a query in parentheses is only written in a 'query'"
             );
         }
 
-        var (query, position) = parseSubquery(Position, _nesting);
+        var (query, position) = parseSubquery(Position, _nesting, SubqueryRole.Parenthesized);
         Position = position;
 
         if (query is null)
@@ -910,6 +982,179 @@ internal sealed class ExpressionParser(
         Position++;
 
         return new SubqueryExpression(query, TokenLocation.Between(filePath, open, close));
+    }
+
+    // 087: 'count(…)', 'any(…)', 'all(…)', 'sum(…)', 'average(…)', 'min(…)', 'max(…)'.
+    private Expression? ParseAggregateCall(Token nameToken, AggregateKind kind)
+    {
+        said?.Word(nameToken, NameKind.AggregateFunction);
+        Position++; // aggregate name
+        var open = Current;
+        Position++; // '('
+
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Takes(
+                new ExpectedAggregateArgument(cursor.CurrentScope, kind, parseSubquery is not null)
+            );
+
+            return Fail(Current, $"expected a collection or a query in '{nameToken.Text}(…)'");
+        }
+
+        if (Current.Kind == TokenKind.RightParen)
+        {
+            return ParseEmptyAggregate(nameToken, kind);
+        }
+
+        if (StartsDistinctInAggregate())
+        {
+            return RefuseDistinctInAggregate(kind);
+        }
+
+        if (StartsQuery())
+        {
+            return ParseAggregateSubquery(nameToken, kind, open);
+        }
+
+        return ParseAggregateExpression(nameToken, kind);
+    }
+
+    private Expression? ParseEmptyAggregate(Token nameToken, AggregateKind kind)
+    {
+        var emptyClose = Current;
+        Position++;
+
+        var expected =
+            AggregateFunctions.ShapeOf(kind).AcceptsBareCollection
+                ? $"'{nameToken.Text}' takes a collection or a query, as in '{nameToken.Text}(c.orders)'"
+            : kind == AggregateKind.All
+                ? "'all' takes a query that selects a Bool condition, as in 'all(from x in … select …)'"
+            : $"'{nameToken.Text}' takes a query that selects one value, as in '{nameToken.Text}(from x in … select …)'";
+
+        diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAggregateArgument,
+                TokenLocation.Between(filePath, nameToken, emptyClose),
+                new EquatableArray<string>([expected])
+            )
+        );
+
+        return null;
+    }
+
+    private bool StartsDistinctInAggregate() =>
+        IsWord("distinct")
+        && Next.Kind
+            is not (
+                TokenKind.RightParen
+                or TokenKind.Dot
+                or TokenKind.QuestionDot
+                or TokenKind.LeftParen
+            );
+
+    private Expression? RefuseDistinctInAggregate(AggregateKind kind)
+    {
+        var message =
+            kind == AggregateKind.Count
+                ? "there is no 'count(distinct …)'; write 'count(from x in … select distinct …)'"
+                : "'distinct' cannot be written here; write 'count(from x in … select distinct …)'";
+
+        return Report(DiagnosticDescriptors.InvalidAggregateArgument, Current, message);
+    }
+
+    private Expression? ParseAggregateSubquery(Token nameToken, AggregateKind kind, Token open)
+    {
+        if (parseSubquery is null)
+        {
+            return NestedQueryRefusal is { } refusal
+                ? Report(refusal.Descriptor, nameToken, refusal.AggregateMessage)
+                : Report(
+                    DiagnosticDescriptors.AggregateNotAllowedHere,
+                    nameToken,
+                    nameToken.Text,
+                    AggregateRefusalPlace ?? checkedBy
+                );
+        }
+
+        return Nested(() => ParseAggregateQuery(nameToken, kind, open));
+    }
+
+    private Expression? ParseAggregateExpression(Token nameToken, AggregateKind kind)
+    {
+        var argument = Nested(ParseOtherChoice);
+
+        if (argument is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind == TokenKind.Comma)
+        {
+            return Report(
+                DiagnosticDescriptors.InvalidAggregateArgument,
+                Current,
+                $"'{nameToken.Text}' takes one argument: a collection or a query"
+            );
+        }
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+        }
+
+        var close = Current;
+        Position++;
+
+        if (argument.Unwrapped is SubqueryExpression { IsOfAggregate: false })
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.InvalidAggregateArgument,
+                    argument.Location,
+                    new EquatableArray<string>([
+                        $"write the query directly inside '{nameToken.Text}(…)' without extra parentheses",
+                    ])
+                )
+            );
+
+            return null;
+        }
+
+        return new AggregateCallExpression(
+            kind,
+            argument,
+            TokenLocation.Between(filePath, nameToken, close)
+        );
+    }
+
+    private Expression? ParseAggregateQuery(Token nameToken, AggregateKind kind, Token open)
+    {
+        var (query, position) = parseSubquery!(Position, _nesting, SubqueryRole.Aggregate);
+        Position = position;
+
+        if (query is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+        }
+
+        var close = Current;
+        Position++;
+
+        var subquery = new SubqueryExpression(query, TokenLocation.Between(filePath, open, close))
+        {
+            IsOfAggregate = true,
+        };
+
+        return new AggregateCallExpression(
+            kind,
+            subquery,
+            TokenLocation.Between(filePath, nameToken, close)
+        );
     }
 
     // 'std::now()', which has no argument, or 'module::name(arguments)'.
@@ -995,7 +1240,7 @@ internal sealed class ExpressionParser(
         said?.Function(library, name);
         Position++;
 
-        if (ParseArguments(over: null) is not { } arguments)
+        if (ParseArguments() is not { } arguments)
         {
             return null;
         }
@@ -1011,13 +1256,13 @@ internal sealed class ExpressionParser(
     }
 
     // What stands between '(' and ')', past the latter; null after reporting why it cannot be read.
-    private List<Expression>? ParseArguments(Expression? over)
+    private List<Expression>? ParseArguments()
     {
         var arguments = new List<Expression>();
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = StartsLambda() ? NestedLambda(over) : Nested(ParseOtherChoice);
+            var argument = StartsLambda() ? Nested(ParseLambda) : Nested(ParseOtherChoice);
 
             if (argument is null)
             {
@@ -1105,7 +1350,7 @@ internal sealed class ExpressionParser(
         && tokens[Position + 2].Kind == TokenKind.Identifier
         && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
 
-    // 'module.name(' where the module is no name of the unit: a method follows a row, a 'let' or the parameter of a lambda.
+    // 'module.name(' where the module is no name of the unit: a method follows a row or a 'let'.
     private bool NamesFunctionOfModule(Token first) =>
         !inCheck
         && Next.Kind == TokenKind.Dot
@@ -1183,6 +1428,18 @@ internal sealed class ExpressionParser(
 
         if (Next.Kind == TokenKind.LeftParen)
         {
+            if (AggregateFunctions.Find(first.Text) is { } aggregateKind)
+            {
+                return inCheck
+                    ? Report(
+                        DiagnosticDescriptors.AggregateNotAllowedHere,
+                        first,
+                        first.Text,
+                        checkedBy
+                    )
+                    : ParseAggregateCall(first, aggregateKind);
+            }
+
             return inCheck ? RefuseCall() : ParseDatabaseCall(library: null, first);
         }
 
@@ -1268,6 +1525,7 @@ internal sealed class ExpressionParser(
                     && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" },
                 SoughtIn = _searched,
                 AssignedTo = Position == _start ? AssignedTo : null,
+                AllowsAggregates = parseSubquery is not null,
             }
         );
 
@@ -1283,15 +1541,6 @@ internal sealed class ExpressionParser(
 
         return Fail(Current, "expected a member name after '.'");
     }
-
-    // Only a completion reads what the method of a lambda is called on, and a build makes no closure for it.
-    private Expression? NestedLambda(Expression? over) =>
-        cursor is null ? Nested(ParseLambdaAlone) : NestedLambdaOver(over);
-
-    private Expression? ParseLambdaAlone() => ParseLambda(over: null);
-
-    // Apart, so that only a lambda allocates what captures the receiver.
-    private Expression? NestedLambdaOver(Expression? over) => Nested(() => ParseLambda(over));
 
     // What is nested too deeply is left unread.
     private Expression? Nested(System.Func<Expression?> parse)
@@ -1428,3 +1677,27 @@ internal sealed class ExpressionParser(
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
 }
+
+/// <summary>Whether a nested query stands in plain parentheses or as the direct argument of an aggregate function.</summary>
+internal enum SubqueryRole
+{
+    Parenthesized,
+    Aggregate,
+}
+
+/// <summary>Parses a nested query block starting at <paramref name="position"/> for an expression.</summary>
+internal delegate (QueryBlockModel? Query, int Position) SubqueryParser(
+    int position,
+    int nesting,
+    SubqueryRole role
+);
+
+/// <summary>
+/// The diagnostic emitted when a subquery in parentheses or an inline aggregate query appears where nested queries are
+/// not allowed.
+/// </summary>
+internal readonly record struct NestedQueryRefusal(
+    DiagnosticDescriptor Descriptor,
+    string SubqueryMessage,
+    string AggregateMessage
+);

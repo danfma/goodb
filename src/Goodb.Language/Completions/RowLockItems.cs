@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Completions;
 
@@ -20,11 +21,14 @@ internal static class RowLockItems
         var aggregates = expected
             .Clauses.SelectMany(x => x.Expressions)
             .SelectMany(x => x.DescendantsAndSelf())
-            .OfType<CallExpression>()
-            .Where(x => CollectionMethods.Contains(x.Method));
+            .OfType<AggregateCallExpression>();
 
         // What a column holds is counted in the row itself.
-        return aggregates.All(x => types.Of(x.Receiver) is ReceiverType.OfValue)
+        return aggregates.All(x =>
+            AggregateFunctions.ShapeOf(x.Kind).AcceptsColumnValues
+            && types.Of(x.Argument) is ReceiverType.OfValue { Type: var type }
+            && ValueCollectionType.Of(type) is not null
+        )
             ? UnitItems.Words(expected.Words)
             : [];
     }
