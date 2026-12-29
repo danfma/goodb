@@ -82,13 +82,29 @@ internal sealed class CompletionSubject(
             )
             .FirstOrDefault();
 
-    /// <summary>Whether <paramref name="referenceType"/> resolves to a declared entity or template.</summary>
-    public bool IsDeclaredEntity(string? referenceType) =>
-        referenceType is not null && entities.Referred(module, referenceType) is not null;
+    /// <summary>Whether <paramref name="referenceType"/> resolves to a declared entity, template, or record.</summary>
+    public bool IsDeclaredNonValueType(string? referenceType) =>
+        referenceType is not null
+        && (
+            entities.Referred(module, referenceType) is not null
+            || entities.Record(module, referenceType) is not null
+            || IsDeclaredRecord(referenceType)
+        );
 
     /// <summary>The comment above the declaration of the name at <paramref name="name"/>.</summary>
     public string? CommentOf(LocationInfo? name) =>
         name is not null && textOf(name.FilePath) is { } text
             ? comments.Above(name, text, entities.Settings.Naming)
             : null;
+
+    private bool IsDeclaredRecord(string referenceType)
+    {
+        var (declaredModule, name) = QualifiedTypeName.Parse(referenceType);
+        var owner = declaredModule ?? module;
+
+        return files.Any(x =>
+            x.ModuleName == owner
+            && x.Named.Any(n => n.Kind == DeclaredName.Record && n.Name == name)
+        );
+    }
 }

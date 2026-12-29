@@ -221,7 +221,7 @@ internal static class GoodbCompletions
         CompletionSubject subject
     )
     {
-        if (subject.IsDeclaredEntity(DefaultReferenceTypeOf(expectation)))
+        if (subject.IsDeclaredNonValueType(DefaultReferenceTypeOf(expectation)))
         {
             return [];
         }

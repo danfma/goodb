@@ -603,7 +603,7 @@ internal sealed class SchemaParser
 
     private void ParseFunction(IReadOnlyList<Annotation> annotations)
     {
-        RefuseDangling(annotations);
+        RefuseDangling(annotations, allowsCompletion: false);
 
         if (FunctionSyntax.Read(_tokens, _names) is { } function)
         {
@@ -614,7 +614,7 @@ internal sealed class SchemaParser
     // extension := 'postgres' '::' 'extension' name annotation* ';'
     private void ParseExtension(IReadOnlyList<Annotation> annotations)
     {
-        RefuseDangling(annotations);
+        RefuseDangling(annotations, allowsCompletion: false);
         var (named, after) = ExtensionWord.ReadDeclaration(_tokens);
         var label = named is { } read ? read.Name.Value : "…";
         var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
@@ -665,6 +665,11 @@ internal sealed class SchemaParser
         }
 
         var target = new AnnotationTarget(DeclarationKind.SessionValue, session?.Name.Text ?? "…");
+
+        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        {
+            _tokens.Asked?.Clear();
+        }
 
         foreach (var annotation in annotations)
         {
@@ -1624,11 +1629,18 @@ internal sealed class SchemaParser
             newText
         );
 
-    private void RefuseDangling(IReadOnlyList<Annotation> annotations)
+    private void RefuseDangling(IReadOnlyList<Annotation> annotations, bool allowsCompletion = true)
     {
         if (_tokens.Asked is not null)
         {
-            AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target: null);
+            if (allowsCompletion)
+            {
+                AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target: null);
+            }
+            else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+            {
+                _tokens.Asked.Clear();
+            }
         }
 
         if (_isLost)

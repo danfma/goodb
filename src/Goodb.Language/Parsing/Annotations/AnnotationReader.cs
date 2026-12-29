@@ -241,18 +241,21 @@ internal static class AnnotationReader
 
         if (definition.Databases.Count == 0)
         {
-            if (named is null)
+            if (named is not null)
             {
-                return unprefixed;
+                tokens.Report(
+                    DiagnosticDescriptors.AnnotationTakesNoDatabase,
+                    annotation.Location,
+                    annotation.Name
+                );
             }
 
-            tokens.Report(
-                DiagnosticDescriptors.AnnotationTakesNoDatabase,
-                annotation.Location,
-                annotation.Name
-            );
+            ClearDroppedCursor(tokens, annotation);
 
-            return unprefixed;
+            return unprefixed with
+            {
+                Cursor = AnnotationCursor.None,
+            };
         }
 
         if (named is { } taken && definition.Databases.Contains(taken))
@@ -588,6 +591,11 @@ internal static class AnnotationReader
             {
                 if (ReadArgument(tokens, forms, name) is not { } argument)
                 {
+                    if (name is not null && tokens.IsAtCursor)
+                    {
+                        tokens.Asked?.Takes(new ExpectedWords([]));
+                    }
+
                     return false;
                 }
 

@@ -165,6 +165,37 @@ public sealed class CompletionAnnotationArgumentTests
             Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop::|); }"
         );
 
+        var defaultNamedSession = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(foo: session::|); }"
+        );
+
+        var defaultNamedModule = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(foo: shop.|); }"
+        );
+
+        var defaultNamedStd = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; created: DateTime @default(foo: std::|); }"
+        );
+
+        var defaultDatabasePrefixed = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @postgres::default(|); }"
+        );
+
+        var defaultOnRecord = Asked.Labels(
+            Preamble
+                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(|); }"
+        );
+
+        var defaultSessionOnRecord = Asked.Labels(
+            Preamble
+                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(session::|); }"
+        );
+
+        var defaultModuleOnRecord = Asked.Labels(
+            Preamble
+                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(shop.|); }"
+        );
+
         var whenDeletedOnRef = Asked.Labels(
             Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
         );
@@ -182,6 +213,13 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(defaultStdNowAfterName).IsEmpty();
         await Assert.That(defaultColonModuleCallAfterName).IsEmpty();
         await Assert.That(defaultColonModulePrefix).IsEmpty();
+        await Assert.That(defaultNamedSession).IsEmpty();
+        await Assert.That(defaultNamedModule).IsEmpty();
+        await Assert.That(defaultNamedStd).IsEmpty();
+        await Assert.That(defaultDatabasePrefixed).IsEmpty();
+        await Assert.That(defaultOnRecord).IsEmpty();
+        await Assert.That(defaultSessionOnRecord).IsEmpty();
+        await Assert.That(defaultModuleOnRecord).IsEmpty();
         await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
         await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
     }
@@ -227,6 +265,9 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@policy(session::|)\nrecord Item { code: String; }", "")]
     [Arguments("@policy(|)\nquery q() { from a in Account select a }", "")]
     [Arguments("@policy(session::|)\nquery q() { from a in Account select a }", "")]
+    [Arguments("@policy(session::|)\nsession other: Uuid;", "")]
+    [Arguments("@policy(|)\nfunction f(): Int = \"f\";", "")]
+    [Arguments("@policy(|)\npostgres::extension pg_trgm;", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
         string expected
@@ -350,6 +391,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@sqlite::policy(|)", "")]
     [Arguments("@sqlite::policy(session::|)", "")]
     [Arguments("@sqlite::index(code, where: |)", "")]
+    [Arguments("@postgres::primary(|)", "")]
+    [Arguments("@foo::primary(|)", "")]
     [Arguments("@policy(true, |)", "name")]
     [Arguments("@policy(true, to: \"r\", |)", "name")]
     [Arguments("@postgres::policy(name: \"p\", |)", "")]
