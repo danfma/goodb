@@ -675,20 +675,7 @@ internal sealed class ExpressionParser(
             return Fail(Current, "expected a type after 'as'");
         }
 
-        var firstType = Current;
-        var typeText = Current.Text;
-        var lastType = Current;
-        Position++;
-
-        if (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
-        {
-            Position++; // '.'
-            lastType = Current;
-            typeText = typeText + "." + Current.Text;
-            Position++;
-        }
-
-        var typeLocation = TokenLocation.Between(filePath, firstType, lastType);
+        var (typeText, typeLocation, lastType) = ParseJsonCastTypeName();
         var wholeLocation = TokenLocation.Between(filePath, asToken, lastType);
 
         if (!inCheck)
@@ -702,10 +689,40 @@ internal sealed class ExpressionParser(
             }
         }
 
-        var (document, keys) = UnwrapKeys(value);
+        var (document, keys) = value is ItemExpression keyed
+            ? keyed.UnwrapChain()
+            : (value, new EquatableArray<Expression>([]));
+
         var cast = new JsonValueExpression(document, keys, typeText, typeLocation, wholeLocation);
 
         return Link(cast, ref chain);
+    }
+
+    // Reads a bare type ('String') or module-qualified type ('billing.Money'); a member after a PascalCase type
+    // ('as String.Length') stays unconsumed so the parser reports a syntax error instead of 'ORM671'.
+    private (string Name, LocationInfo Location, Token LastToken) ParseJsonCastTypeName()
+    {
+        var first = Current;
+        Position++;
+
+        if (
+            char.IsLower(first.Text[0])
+            && Current.Kind == TokenKind.Dot
+            && Next.Kind == TokenKind.Identifier
+        )
+        {
+            Position++; // '.'
+            var member = Current;
+            Position++;
+
+            return (
+                first.Text + "." + member.Text,
+                TokenLocation.Between(filePath, first, member),
+                member
+            );
+        }
+
+        return (first.Text, TokenLocation.Of(filePath, first), first);
     }
 
     private bool StartsJsonCast(Expression value)
@@ -745,24 +762,6 @@ internal sealed class ExpressionParser(
         return afterType.Kind == TokenKind.Dot
             && qualified.Kind == TokenKind.Identifier
             && char.IsUpper(qualified.Text[0]);
-    }
-
-    private static (Expression Document, EquatableArray<Expression> Keys) UnwrapKeys(
-        Expression value
-    )
-    {
-        var keys = new List<Expression>();
-        var current = value;
-
-        while (current is ItemExpression item)
-        {
-            keys.Add(item.Key);
-            current = item.Receiver;
-        }
-
-        keys.Reverse();
-
-        return (current, new EquatableArray<Expression>([.. keys]));
     }
 
     // The '(' after 'a.title.Trim', whose last name is the method.

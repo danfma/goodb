@@ -128,18 +128,23 @@ public sealed class JsonValueConformanceTests
         await Assert.That(byLabel["long-min"].AsLong).IsEqualTo(long.MinValue);
         await Assert.That(byLabel["long-max"].AsLong).IsEqualTo(long.MaxValue);
         await Assert.That(byLabel["long-overflow"].AsLong).IsNull();
+
         await Assert
             .That(byLabel["decimal-many-digits"].AsDecimal)
             .IsEqualTo(12345678901234567890.123456m);
+
         await Assert.That(byLabel["decimal-max"].AsDecimal).IsEqualTo(decimal.MaxValue);
         await Assert.That(byLabel["decimal-min"].AsDecimal).IsEqualTo(decimal.MinValue);
         await Assert.That(byLabel["decimal-max-plus-1"].AsDecimal).IsNull();
+
         await Assert
             .That(byLabel["decimal-29-digits-scale-28"].AsDecimal)
             .IsEqualTo(7.9228162514264337593543950335m);
+
         await Assert
             .That(byLabel["decimal-1e-28"].AsDecimal)
             .IsEqualTo(0.0000000000000000000000000001m);
+
         await Assert.That(byLabel["decimal-1e-29-too-fine"].AsDecimal).IsNull();
         await Assert.That(byLabel["decimal-35-digits-too-fine"].AsDecimal).IsNull();
         await Assert.That(byLabel["decimal-30-trailing-zeros"].AsDecimal).IsEqualTo(1m);
@@ -239,12 +244,14 @@ public sealed class JsonValueConformanceTests
 
         // Filter & project
         var recife = await session.OrdersOf("Recife");
+
         await Assert
             .That(recife.Select(x => (x.Id, x.Total)))
             .IsEquivalentTo([(1, (decimal?)100.50m), (2, 20.25m)]);
 
         // Let binding
         var withLet = await session.OrdersWithLet("Recife");
+
         await Assert
             .That(withLet.Select(x => (x.Id, x.City, x.Fallback, x.Total)))
             .IsEquivalentTo([
@@ -254,11 +261,13 @@ public sealed class JsonValueConformanceTests
 
         // Numeric decimal ordering (2 < 10 < 100, NULLs first asc / last desc)
         var asc = await session.OrdersByDecimalOrder();
+
         await Assert
             .That(asc.Select(x => (x.Id, x.Value)))
             .IsEquivalentTo([(4, (decimal?)null), (5, null), (2, 2m), (1, 10m), (3, 100m)]);
 
         var desc = await session.OrdersByDecimalDesc();
+
         await Assert
             .That(desc.Select(x => (x.Id, x.Value)))
             .IsEquivalentTo([(3, 100m), (1, 10m), (2, 2m), (4, (decimal?)null), (5, null)]);
@@ -275,23 +284,27 @@ public sealed class JsonValueConformanceTests
 
         // distinct
         var cities = await session.DistinctCities();
+
         await Assert
             .That(cities.Select(x => x.City))
             .IsEquivalentTo([(string?)"Curitiba", "Recife"]);
 
         // Through required & optional references
         var refs = await session.ThroughReferences();
+
         await Assert
             .That(refs.Select(x => (x.Id, x.EvCity, x.OptCity)))
             .IsEquivalentTo([(10, (string?)"Recife", (string?)"Curitiba"), (11, "Recife", null)]);
 
         // Join & left join
         var joined = await session.JoinedCustomers();
+
         await Assert
             .That(joined.Select(x => (x.EventId, x.CustomerName, x.Total)))
             .IsEquivalentTo([(1, "Ada", (decimal?)100.50m), (2, "Grace", 20.25m)]);
 
         var leftJoined = await session.LeftJoinedCustomers();
+
         await Assert
             .That(leftJoined.Select(x => (x.EventId, x.CustomerName)))
             .IsEquivalentTo([
@@ -304,6 +317,7 @@ public sealed class JsonValueConformanceTests
 
         // Select into user record
         var summaries = await session.OrdersIntoRecord();
+
         await Assert
             .That(summaries)
             .IsEquivalentTo([

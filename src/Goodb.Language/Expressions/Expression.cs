@@ -323,6 +323,25 @@ internal sealed record ItemExpression(Expression Receiver, Expression Key, Locat
 
     public override IEnumerable<Expression> Children => [Receiver, Key];
 
+    /// <summary>
+    /// Unwraps a chain of bracketed keys (<c>root[k1]…[kn]</c>) into its root expression and ordered keys.
+    /// </summary>
+    public (Expression Root, EquatableArray<Expression> Keys) UnwrapChain()
+    {
+        var keys = new List<Expression>();
+        var current = (Expression)this;
+
+        while (current is ItemExpression next)
+        {
+            keys.Add(next.Key);
+            current = next.Receiver;
+        }
+
+        keys.Reverse();
+
+        return (current, new EquatableArray<Expression>([.. keys]));
+    }
+
     public override Expression WithChildren(System.Func<Expression, Expression> map) =>
         this with
         {

@@ -18,13 +18,7 @@ internal static class UnitItems
         CompletionSubject subject
     )
     {
-        var root = (Expression)expected.Item;
-
-        while (root is ItemExpression item)
-        {
-            root = item.Receiver;
-        }
-
+        var (root, _) = expected.Item.UnwrapChain();
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
 
         return types.Of(root) is ReceiverType.OfValue { Type: "Json" }

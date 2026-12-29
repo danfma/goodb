@@ -80,8 +80,8 @@ A value inside a `Json` is read by one or more string-literal keys followed by `
   - Both Tree-sitter grammars (`goodbql`, `goml`) and both TextMate grammars (`goodbql`, `goml`) recognize and highlight `expr["key"] as Type` (without committing Zed extension grammar pin/version bumps).
   - Completion offers `as` after `expr["key"]` (and chained keys) when `expr` is `Json` (including through a reference or `let`), and does not offer `as` after a `Map` item.
   - Completion offers the exact nine supported types after `as`.
-  - Hover shows the JSON read rule and optional type `Type?` on `as`, and shows `Type?` on `let` bindings and projected result members derived from a JSON read.
-  - Documentation updated: `docs/guides/types-and-constraints.md` (including what is not in this version), `llms.txt`, `tooling/RELEASES.md`, `CLAUDE.md`, and proved diagnostic example pages `docs/diagnostics/examples/ORM670.md` through `ORM676.md`.
+  - Hover shows the JSON read rule and optional type `Type?` on `as`, and shows `Type?` on `let` bindings derived from a JSON read (projected result members retain `ResultMember` hover).
+  - Documentation updated: `docs/guides/types-and-constraints.md` (including what is not in this version), `llms.txt`, `tooling/RELEASES.md`, and proved diagnostic example pages `docs/diagnostics/examples/ORM670.md` through `ORM676.md`.
 
 ## Diagnostics
 

@@ -233,6 +233,7 @@ public sealed class JsonValueTests
     [Arguments("Bytes")]
     [Arguments("Char")]
     [Arguments("UnknownType")]
+    [Arguments("billing.Money")]
     public async Task Unsupported_target_type_reports_ORM671_and_names_supported_types(string type)
     {
         var diagnostics = Run(
@@ -328,7 +329,19 @@ public sealed class JsonValueTests
         "mutation m(id: Uuid) { update Event e where e.id == id set { e.payload[\"city\"] = \"SP\" } }"
     )]
     [Arguments(
+        "mutation m(id: Uuid) { update Event e where e.id == id set { e.payload[\"city\"] = null } }"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, city: String?) { update Event e where e.id == id set { e.payload[\"city\"] = city } }"
+    )]
+    [Arguments(
         "mutation m(id: Uuid) { update Event e where e.id == id set { e.payload[\"customer\"][\"city\"] = \"SP\" } }"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { update Event e where e.id == id set { e.raw[\"city\"] = \"SP\" } }"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { update Event e where e.id == id set { e.raw[\"city\"] = null } }"
     )]
     [Arguments(
         "mutation m(id: Uuid, code: Int) { insert Event e { e.id = id, e.code = code, e.payload[\"city\"] = \"SP\", e.raw = \"{}\", e.required_city = \"SP\" } }"
@@ -336,6 +349,21 @@ public sealed class JsonValueTests
     public async Task Writing_inside_json_reports_ORM676(string unit)
     {
         await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM676"]);
+    }
+
+    [Test]
+    [Arguments(
+        "query q() { from e in Event select e { id, v = e.payload[\"name\"] as String.Length } }"
+    )]
+    [Arguments(
+        "query q() { from e in Event select e { id, v = e.payload[\"name\"] as String.Trim() } }"
+    )]
+    public async Task Member_after_as_without_parentheses_is_syntax_error_not_ORM671(string unit)
+    {
+        var ids = DiagnosticIds(unit);
+
+        await Assert.That(ids).DoesNotContain("ORM671");
+        await Assert.That(ids).Contains("ORM001");
     }
 
     [Test]

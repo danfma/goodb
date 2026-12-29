@@ -381,10 +381,15 @@ public sealed class HoverTests
             "contents"
         ]!["value"]!.GetValue<string>();
 
+        var resultHover = (await session.At(Hover, "json_values.goql", "total ="))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
         await Assert.That(castHover).Contains("JSON value read");
         await Assert.That(castHover).Contains("Type: `Decimal?`");
         await Assert.That(castHover).Contains("returns null");
         await Assert.That(letHover).Contains("Type: `String?`");
+        await Assert.That(resultHover).Contains("member of the result");
     }
 
     // The range is of the name under the cursor.

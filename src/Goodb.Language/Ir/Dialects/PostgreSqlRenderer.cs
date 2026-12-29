@@ -667,48 +667,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         return $"(SELECT {extracted} FROM (SELECT {path} AS \"__v\") AS \"__json\")";
     }
 
-    private static string JsonIntegerExtraction(string min, string max, string sqlType) =>
-        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
-        + $"(SELECT CASE WHEN \"__n\" = trunc(\"__n\") AND \"__n\" >= {min} AND \"__n\" <= {max} "
-        + $"THEN CAST(\"__n\" AS {sqlType}) END "
-        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
-
-    private static string JsonRealExtraction(
-        string minSubnormalHalf,
-        string maxOverflowHalf,
-        string sqlType
-    ) =>
-        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
-        + $"(SELECT CASE WHEN \"__n\" = 0 THEN CAST(0 AS {sqlType}) "
-        + $"WHEN abs(\"__n\") > CAST('{minSubnormalHalf}' AS numeric) "
-        + $"AND abs(\"__n\") < CAST('{maxOverflowHalf}' AS numeric) "
-        + $"THEN CAST(\"__n\" AS {sqlType}) END "
-        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
-
-    private static string JsonDecimalExtraction() =>
-        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
-        + "(SELECT CASE WHEN \"__t\" = 0 THEN CAST(0 AS numeric) "
-        + "WHEN scale(\"__t\") <= 28 AND abs(\"__t\") <= 79228162514264337593543950335 THEN "
-        + "CASE WHEN abs(\"__t\") * CAST('1' || repeat('0', greatest(scale(\"__t\"), 0)) AS numeric) "
-        + "<= 79228162514264337593543950335 THEN \"__t\" END END "
-        + "FROM (SELECT trim_scale(CAST(\"__v\" AS numeric)) AS \"__t\") AS \"__dec\") END";
-
-    // Keys with line breaks use E'...' so generated C# raw strings keep \r and \n exact on one line.
-    private static string JsonKeyLiteral(string key)
-    {
-        if (key.IndexOf('\r') < 0 && key.IndexOf('\n') < 0)
-        {
-            return TextLiteral(key);
-        }
-
-        var escaped = key.Replace("\\", "\\\\")
-            .Replace("'", "''")
-            .Replace("\r", "\\r")
-            .Replace("\n", "\\n");
-
-        return "E'" + escaped + "'";
-    }
-
     // As the JSON of a collection writes a key of the type, which the keys of the column are.
     protected override string RenderKeyText(string value, GoodbType type) =>
         type.Name switch
@@ -1083,5 +1041,47 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         }
 
         return tag + body + tag;
+    }
+
+    private static string JsonIntegerExtraction(string min, string max, string sqlType) =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + $"(SELECT CASE WHEN \"__n\" = trunc(\"__n\") AND \"__n\" >= {min} AND \"__n\" <= {max} "
+        + $"THEN CAST(\"__n\" AS {sqlType}) END "
+        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+
+    private static string JsonRealExtraction(
+        string minSubnormalHalf,
+        string maxOverflowHalf,
+        string sqlType
+    ) =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + $"(SELECT CASE WHEN \"__n\" = 0 THEN CAST(0 AS {sqlType}) "
+        + $"WHEN abs(\"__n\") > CAST('{minSubnormalHalf}' AS numeric) "
+        + $"AND abs(\"__n\") < CAST('{maxOverflowHalf}' AS numeric) "
+        + $"THEN CAST(\"__n\" AS {sqlType}) END "
+        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+
+    private static string JsonDecimalExtraction() =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + "(SELECT CASE WHEN \"__t\" = 0 THEN CAST(0 AS numeric) "
+        + "WHEN scale(\"__t\") <= 28 AND abs(\"__t\") <= 79228162514264337593543950335 THEN "
+        + "CASE WHEN abs(\"__t\") * CAST('1' || repeat('0', greatest(scale(\"__t\"), 0)) AS numeric) "
+        + "<= 79228162514264337593543950335 THEN \"__t\" END END "
+        + "FROM (SELECT trim_scale(CAST(\"__v\" AS numeric)) AS \"__t\") AS \"__dec\") END";
+
+    // Keys with line breaks use E'...' so generated C# raw strings keep \r and \n exact on one line.
+    private static string JsonKeyLiteral(string key)
+    {
+        if (key.IndexOf('\r') < 0 && key.IndexOf('\n') < 0)
+        {
+            return TextLiteral(key);
+        }
+
+        var escaped = key.Replace("\\", "\\\\")
+            .Replace("'", "''")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n");
+
+        return "E'" + escaped + "'";
     }
 }

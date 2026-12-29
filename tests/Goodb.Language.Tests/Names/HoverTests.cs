@@ -554,7 +554,7 @@ public sealed class HoverTests
     }
 
     [Test]
-    public async Task A_json_value_cast_and_its_derived_let_and_result_show_optional_type()
+    public async Task A_json_value_cast_and_its_derived_let_show_optional_type()
     {
         const string source = """
             module shop;
@@ -578,6 +578,7 @@ public sealed class HoverTests
         var castHover = HoverOn(source, "as String");
         var decimalCastHover = HoverOn(source, "as Decimal");
         var letHover = HoverOn(source, "let city", inside: "city");
+        var resultHover = HoverOn(source, "total =", inside: "total");
 
         await Assert.That(castHover.Kind).IsEqualTo(NameKind.JsonCast);
         await Assert.That(castHover.Type).IsEqualTo("String?");
@@ -585,6 +586,7 @@ public sealed class HoverTests
         await Assert.That(decimalCastHover.Kind).IsEqualTo(NameKind.JsonCast);
         await Assert.That(decimalCastHover.Type).IsEqualTo("Decimal?");
         await Assert.That(letHover.Type).IsEqualTo("String?");
+        await Assert.That(resultHover.Kind).IsEqualTo(NameKind.ResultMember);
     }
 
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>

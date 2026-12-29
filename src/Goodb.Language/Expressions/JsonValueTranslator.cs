@@ -90,7 +90,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
     /// </summary>
     public bool TryRefuseUncastItem(ItemExpression item)
     {
-        var (root, keys) = UnwrapChain(item);
+        var (root, keys) = item.UnwrapChain();
 
         if (scope.IsCollection(root) || scope.IsValueCollection(root))
         {
@@ -203,21 +203,5 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
         }
 
         return new EquatableArray<string>(keys);
-    }
-
-    private static (Expression Root, List<Expression> Keys) UnwrapChain(ItemExpression item)
-    {
-        var keys = new List<Expression>();
-        var current = (Expression)item;
-
-        while (current is ItemExpression next)
-        {
-            keys.Add(next.Key);
-            current = next.Receiver;
-        }
-
-        keys.Reverse();
-
-        return (current, keys);
     }
 }

@@ -47,6 +47,11 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
+        if (ReportsJsonKeyWrite(assignment))
+        {
+            return [];
+        }
+
         if (ReportsMissingWhereNoneIsTaken(assignment))
         {
             return [];
@@ -118,6 +123,30 @@ internal sealed class AssignmentTranslator(
         scope.Invalid(
             assignment.Location,
             $"'{assignment.Column}' is a reference, and takes no '??='; replace it with '='"
+        );
+
+        return true;
+    }
+
+    // Writing a key inside a Json or JsonText document is not supported in this version (089).
+    private bool ReportsJsonKeyWrite(Assignment assignment)
+    {
+        if (assignment.Key is not { } key)
+        {
+            return false;
+        }
+
+        var property = root.Model.Properties.FirstOrDefault(x => x.Name == assignment.Column);
+
+        if (property?.DslType is not ("Json" or "JsonText"))
+        {
+            return false;
+        }
+
+        scope.Report(
+            DiagnosticDescriptors.JsonValueWriteNotSupported,
+            key.Location,
+            assignment.Column
         );
 
         return true;
@@ -444,24 +473,6 @@ internal sealed class AssignmentTranslator(
 
         if (assignment.Key is { } key)
         {
-            if (target.Type == GoodbType.Json)
-            {
-                scope.Report(
-                    DiagnosticDescriptors.JsonValueWriteNotSupported,
-                    key.Location,
-                    assignment.Column
-                );
-
-                return null;
-            }
-
-            if (target.Type == GoodbType.JsonText)
-            {
-                scope.Report(DiagnosticDescriptors.JsonTextNotReadableByKey, key.Location);
-
-                return null;
-            }
-
             scope.Invalid(
                 key.Location,
                 $"'{assignment.Column}' is not a Map; only a Map is written by key"
