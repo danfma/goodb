@@ -1617,22 +1617,9 @@ internal sealed class SchemaParser
 
     private void RefuseDangling(IReadOnlyList<Annotation> annotations)
     {
-        var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
-
-        // With nothing to annotate, there is no member to name; the name of an argument there is all the same.
-        if (asked is { AsksForAnArgument: true })
+        if (_tokens.Asked is not null)
         {
-            _tokens.Asked?.Takes(AnnotationArgumentExpectations.ArgumentOf(asked, string.Empty));
-        }
-        else if (asked is not null)
-        {
-            _tokens.Asked?.Takes(
-                new ExpectedAnnotation(
-                    Target: null,
-                    [.. annotations.Select(x => x.Name)],
-                    asked.DatabaseWritten
-                )
-            );
+            AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target: null);
         }
 
         if (_isLost)

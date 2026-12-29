@@ -8,11 +8,14 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// </summary>
 internal static class AnnotationArgumentExpectations
 {
-    /// <summary>Records what is expected at the cursor among <paramref name="annotations"/> over <paramref name="target"/>.</summary>
+    /// <summary>
+    /// Records what is expected at the cursor among <paramref name="annotations"/> over <paramref name="target"/>
+    /// (or <see langword="null"/> when no declaration follows yet).
+    /// </summary>
     public static void ExpectAt(
         TokenStream tokens,
         IReadOnlyList<Annotation> annotations,
-        AnnotationTarget target
+        AnnotationTarget? target
     )
     {
         var asked = annotations.FirstOrDefault(x => x.Cursor != AnnotationCursor.None);
@@ -42,7 +45,11 @@ internal static class AnnotationArgumentExpectations
 
         var definition = AnnotationCatalog.Find(asked.Name);
 
-        if (definition is not null && !AcceptsArgumentsOn(definition, asked, target))
+        if (
+            target is not null
+            && definition is not null
+            && !AcceptsArgumentsOn(definition, asked, target)
+        )
         {
             // Discard any expectation recorded before the target was known (such as session values inside a policy).
             tokens.Asked?.Clear();
@@ -50,27 +57,17 @@ internal static class AnnotationArgumentExpectations
             return;
         }
 
-        tokens.Asked?.Takes(ArgumentOf(asked, target.Entity ?? target.Name, target));
+        var entity = target is null ? string.Empty : target.Entity ?? target.Name;
+        tokens.Asked?.Takes(ArgumentOf(definition, asked, entity, target));
     }
 
-    /// <summary>What is expected between the parentheses of <paramref name="annotation"/>.</summary>
-    public static Expectation ArgumentOf(
+    private static Expectation ArgumentOf(
+        AnnotationDefinition? definition,
         Annotation annotation,
         string entity,
-        AnnotationTarget? target = null
+        AnnotationTarget? target
     )
     {
-        var definition = AnnotationCatalog.Find(annotation.Name);
-
-        if (
-            target is not null
-            && definition is not null
-            && !AcceptsArgumentsOn(definition, annotation, target)
-        )
-        {
-            return new ExpectedWords([]);
-        }
-
         if (annotation.Cursor == AnnotationCursor.SessionValue)
         {
             return annotation.Arguments.Count == 0
@@ -143,7 +140,6 @@ internal static class AnnotationArgumentExpectations
 
         var lacksPositional =
             definition is not null
-            && target is not null
             && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
 
         return new ExpectedMemberName(entity)
@@ -238,7 +234,13 @@ internal static class AnnotationArgumentExpectations
     {
         if (
             target.Kind == DeclarationKind.Scalar
-            && AnnotationArguments.IsIndex(definition, annotation)
+            && (
+                AnnotationArguments.IsIndex(definition, annotation)
+                || (
+                    definition.Name == AnnotationCatalog.Unique
+                    && annotation.Cursor == AnnotationCursor.Condition
+                )
+            )
         )
         {
             return false;
@@ -253,7 +255,8 @@ internal static class AnnotationArgumentExpectations
     }
 
     // 'where:' is written once and never on a scalar, 'using:' and 'include:' are of an index of PostgreSQL alone,
-    // 'for:' needs 'to:' (069), and 'force:' belongs to a general '@postgres::policy' without 'to:' (082).
+    // 'to:' and 'for:' belong to '@postgres::policy' ('for:' needs 'to:', 069), and 'force:' belongs to a general
+    // '@postgres::policy' without 'to:' (082).
     private static bool IsStillOffered(
         string argument,
         Annotation annotation,
@@ -266,8 +269,10 @@ internal static class AnnotationArgumentExpectations
                 && target?.Kind != DeclarationKind.Scalar,
             AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
                 is not null,
-            AnnotationCatalog.Roles => !written.Any(x => x.Name == AnnotationCatalog.Force),
-            AnnotationCatalog.Command => written.Any(x => x.Name == AnnotationCatalog.Roles),
+            AnnotationCatalog.Roles => annotation.Database is not null
+                && !written.Any(x => x.Name == AnnotationCatalog.Force),
+            AnnotationCatalog.Command => annotation.Database is not null
+                && written.Any(x => x.Name == AnnotationCatalog.Roles),
             AnnotationCatalog.Force => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Roles),
             _ => true,

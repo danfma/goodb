@@ -232,13 +232,15 @@ internal static class AnnotationPlacement
     public static bool LacksPositionalArgument(
         AnnotationDefinition definition,
         Annotation annotation,
-        AnnotationTarget target
+        AnnotationTarget? target
     )
     {
         var positional = annotation.Arguments.Count(x => x.Name is null);
 
         var required =
-            TakesMembers(definition, target) || definition.IsArgumentRequired ? 1
+            (target is not null && TakesMembers(definition, target))
+            || definition.IsArgumentRequired
+                ? 1
             : definition.Constraint is { } kind ? ConstraintShape.MinimumPositionalArguments(kind)
             : 0;
 

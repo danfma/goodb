@@ -18,10 +18,7 @@ internal static class FunctionItems
         CompletionSubject subject
     )
     {
-        if (
-            expected.DefaultReferenceType is { } reference
-            && subject.Entities.Referred(subject.Module, reference) is not null
-        )
+        if (subject.IsDeclaredEntity(expected.DefaultReferenceType))
         {
             return [];
         }

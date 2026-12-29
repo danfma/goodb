@@ -206,9 +206,7 @@ internal static class SchemaItems
 
         if (expected.IsDefaultValue)
         {
-            return
-                expected.DefaultReferenceType is { } reference
-                && subject.Entities.Referred(subject.Module, reference) is not null
+            return subject.IsDeclaredEntity(expected.DefaultReferenceType)
                 ? []
                 : DefaultValues(expected, subject);
         }

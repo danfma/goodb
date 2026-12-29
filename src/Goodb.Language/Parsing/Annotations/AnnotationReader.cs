@@ -326,6 +326,14 @@ internal static class AnnotationReader
             }
         }
 
+        if (tokens.IsAtCursor)
+        {
+            return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
+            {
+                Listed = new EquatableArray<AnnotationArgument>([.. values]),
+            };
+        }
+
         return tokens.Expect(TokenKind.RightParen, $"')' to close the list of '{name}:'")
             ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)
             {
@@ -790,6 +798,16 @@ internal static class AnnotationReader
                 }
             );
         } while (tokens.Accept(TokenKind.Comma));
+
+        if (tokens.IsAtCursor)
+        {
+            return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
+            {
+                Listed = new EquatableArray<AnnotationArgument>([]),
+                Items = new EquatableArray<AnnotationArgument>([.. items]),
+                Location = location,
+            };
+        }
 
         return tokens.Expect(TokenKind.RightParen, "')' to close 'include:'")
             ? new AnnotationArgument(name, string.Empty, TokenKind.LeftParen)

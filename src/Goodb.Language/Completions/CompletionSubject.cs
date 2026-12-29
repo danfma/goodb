@@ -82,6 +82,10 @@ internal sealed class CompletionSubject(
             )
             .FirstOrDefault();
 
+    /// <summary>Whether <paramref name="referenceType"/> resolves to a declared entity or template.</summary>
+    public bool IsDeclaredEntity(string? referenceType) =>
+        referenceType is not null && entities.Referred(module, referenceType) is not null;
+
     /// <summary>The comment above the declaration of the name at <paramref name="name"/>.</summary>
     public string? CommentOf(LocationInfo? name) =>
         name is not null && textOf(name.FilePath) is { } text
