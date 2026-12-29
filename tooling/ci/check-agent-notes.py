@@ -5,7 +5,7 @@ Fails if:
   - `AGENTS.md` is longer than an agent reads whole and follows;
   - `CLAUDE.md` or `GEMINI.md` does not import it;
   - a path that one of the notes names does not exist: the target of a link, from the folder of its page, or a path in
-    code, from the root of the repository. Of a path with a placeholder (`<name>` or `*`), what stands before it.
+    code, from the root of the repository. Of one in code with a placeholder (`<name>` or `*`), what stands before it.
 """
 
 from __future__ import annotations
@@ -52,8 +52,8 @@ def problems_of(root: Path) -> list[str]:
     return problems + [
         f"{page.relative_to(root).as_posix()}:{line}: '{written}' does not exist"
         for page in pages
-        for line, written, start in _paths_of(page, root)
-        if not (start / _known_part(written)).exists()
+        for line, written, path in _paths_of(page, root)
+        if not path.exists()
     ]
 
 
@@ -62,7 +62,7 @@ def _imports(file: Path) -> bool:
 
 
 def _paths_of(page: Path, root: Path) -> Iterator[tuple[int, str, Path]]:
-    """Each path of a page: its line, as it is written, and the folder it starts at."""
+    """Each path of a page: its line, as it is written, and where it has to be."""
     is_code = False
 
     for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), start=1):
@@ -71,16 +71,16 @@ def _paths_of(page: Path, root: Path) -> Iterator[tuple[int, str, Path]]:
             continue
 
         if not is_code:
-            for target in _LINK.findall(line):
+            for target in _LINK.findall(_CODE.sub("", line)):
                 path = target.partition("#")[0]
 
                 if path and ":" not in path:
-                    yield number, path, page.parent
+                    yield number, path, page.parent / path
 
         for code in [line] if is_code else _CODE.findall(line):
             for word in code.split():
                 if _PATH.fullmatch(word) or _FILE.fullmatch(word):
-                    yield number, word, root
+                    yield number, word, root / _known_part(word)
 
 
 def _known_part(path: str) -> str:

@@ -96,6 +96,16 @@ class CheckAgentNotesTests(unittest.TestCase):
             self.problems(), ["contributing/parsers.md:1: 'src/App' does not exist"]
         )
 
+    def test_a_link_inside_code_is_no_link_and_one_around_code_is(self) -> None:
+        self.write("AGENTS.md", "`[a](gone.md)` [`b`](gone-too.md)\n")
+
+        self.assertEqual(self.problems(), ["AGENTS.md:1: 'gone-too.md' does not exist"])
+
+    def test_a_link_has_no_placeholder(self) -> None:
+        self.write("AGENTS.md", "[a](<name>.md)\n")
+
+        self.assertEqual(self.problems(), ["AGENTS.md:1: '<name>.md' does not exist"])
+
     def test_checks_what_stands_before_a_placeholder(self) -> None:
         self.write("AGENTS.md", "`src/<project>/x.cs` `src/App/*.cs` `gone/<project>/x.cs`\n")
 
