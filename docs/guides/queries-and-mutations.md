@@ -1267,7 +1267,12 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 ### What may meet none (`update … matched by … else insert`)
 
 - `matched by` gives the key values with `==` alone (`p.path == path, …`, plus optional `where` for a partial index); the
-  new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`.
+  new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`. So is a
+  key value that may be missing (`null`, a `name: Type?`, an optional member of a record, an optional `with` value): a
+  missing value meets no row, and each call would insert one more. A computed value (`a ?? b`, a function) is not judged.
+- The `where` of a partial index only chooses the index: it does not filter the row that is updated. A new row that does
+  not satisfy it stays outside the index, so the next call does not meet it and inserts another. Assign in `else insert`
+  the members that the `where` reads.
 - `else insert same` copies the `=` assignments of the `update` block. A `+=`, `-=`, `??=`, map-key update, or value
   reading the stored row has no meaning in a new row (`ORM593`) until `{ … }` assigns it or `except` names it.
 - Every required member without a default must have a value for the new row, **even when the row nearly always exists**:

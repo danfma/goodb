@@ -103,6 +103,8 @@ update Entity alias matched by member == value, … [where condition] { … }
 - **FR-015**: It takes no `if`, no `keep` and no `discard` (`ORM594`): there, `else` means that no row is there. A
   condition is written from the side of the `insert`.
 - **FR-016**: `update … matched by` without `else insert`, and over a list, are not part of this (`ORM590`).
+  Neither is a parameter, record member or `with` value that may be missing: it meets no row, and each call would
+  insert one more. A computed value is not judged.
 
 ## What the method gives
 

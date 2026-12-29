@@ -2957,7 +2957,11 @@ internal sealed class OnConflictRewriter
             return false;
         }
 
-        var pkMembers = PrimaryKeyOf(entityName);
+        // 'same' never copies the primary key, so an update that assigned it would lose that without a word.
+        if (PrimaryKeyOf(entityName) is not { } pkMembers)
+        {
+            return false;
+        }
 
         var updateByMember = new Dictionary<string, SimpleAssignment>(StringComparer.Ordinal);
 
@@ -2980,11 +2984,7 @@ internal sealed class OnConflictRewriter
                 return false;
             }
 
-            if (
-                ins.IsOverwrite
-                || matched.Contains(ins.Member)
-                || (pkMembers is not null && pkMembers.Contains(ins.Member))
-            )
+            if (ins.IsOverwrite || matched.Contains(ins.Member) || pkMembers.Contains(ins.Member))
             {
                 continue;
             }
@@ -3001,14 +3001,9 @@ internal sealed class OnConflictRewriter
                     copied.Add(ins.Member);
                 }
             }
-            else if (pkMembers is not null)
-            {
-                excepted.Add($"{alias}.{ins.Member}");
-            }
             else
             {
-                // Without the entity declaration we cannot tell whether this omitted member is part of the PK.
-                return false;
+                excepted.Add($"{alias}.{ins.Member}");
             }
         }
 
@@ -3094,6 +3089,12 @@ internal sealed class OnConflictRewriter
         k--;
 
         if (k < 1 || !_code.Word(k))
+        {
+            return null;
+        }
+
+        // An entity of another module is not the one that this file declares with the same name.
+        if (_code.Is(k - 1, "."))
         {
             return null;
         }
@@ -3375,7 +3376,7 @@ internal sealed class OnConflictRewriter
                 cursor = semi + 1;
             }
 
-            return pk;
+            return pk.Count > 0 ? pk : null;
         }
 
         return null;

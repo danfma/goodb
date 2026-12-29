@@ -100,6 +100,10 @@ internal sealed record ConflictClause(
     /// <summary>How many leading assignments on the command came from <c>matched by member == value</c> (083 FR-003).</summary>
     public int MatchedByAssignmentCount { get; init; }
 
+    /// <summary>What is said of a value of <c>matched by member == value</c> that may be missing.</summary>
+    public static string MissingKeyValue(string member) =>
+        $"the value of '{member}' may be missing, and a missing value meets no row";
+
     /// <summary>Whether the parser left out an assignment of the <c>else update</c> block (036).</summary>
     public bool LeavesAssignmentsOut { get; init; }
 }

@@ -39,6 +39,10 @@
 - **`update … matched by … else insert`**: an update that may meet no row (`update E a matched by a.k == v { … } else insert [same [except …]] [{ … }]`),
   compiled to one atomic `INSERT … ON CONFLICT DO UPDATE` statement in one round trip. `else insert same` copies `=`
   assignments (`ORM593` for `+=`/`-=`/`??=` or stored-row reads unless overridden or excepted).
+- The converter writes `same` only where the entity is declared in the same file with its own key. Elsewhere it cannot see
+  the primary key, which `same` leaves out, and keeps the assignments as they were written.
+- `update … matched by` refuses a key value that may be missing (`ORM590`): a missing value meets no row, so each call
+  would insert one more.
 - New diagnostics: `ORM590` (missing/invalid `matched by` or `else`), `ORM591` (`except` of a member not copied),
   `ORM592` (primary key assigned in `else update`), `ORM593` (stored-row change copied into `else insert`), `ORM594`
   (`if` not reading stored row, or misplaced `if`/`else`).

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Schema;
@@ -58,6 +59,24 @@ internal sealed class WithBindingValidator(
     {
         var isValid = true;
 
+        var keyValues = command.Assignments.Take(command.Conflict?.MatchedByAssignmentCount ?? 0);
+
+        foreach (var assignment in keyValues)
+        {
+            if (
+                NameOf(assignment.Value) is { } name
+                && _values.TryGetValue(name, out var bound)
+                && bound.IsNullable
+            )
+            {
+                isValid = Report(
+                    DiagnosticDescriptors.InvalidMatchedByOrElse,
+                    assignment.Value.Location,
+                    ConflictClause.MissingKeyValue(assignment.Column)
+                );
+            }
+        }
+
         foreach (var assignment in command.WrittenValues)
         {
             if (
@@ -71,6 +90,12 @@ internal sealed class WithBindingValidator(
 
         return isValid;
     }
+
+    // The binding that a value is, in parentheses or not.
+    private static string? NameOf(CommandValue value) =>
+        value.Kind == CommandValueKind.WithRef ? value.Text
+        : value.Tree?.Unwrapped is NameExpression { Segments.Count: 1 } name ? name.Path
+        : null;
 
     private bool ValidateAssignment(Assignment assignment, BoundValue value, CatalogEntity root)
     {

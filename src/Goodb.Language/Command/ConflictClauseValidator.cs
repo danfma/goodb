@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -17,6 +18,7 @@ internal sealed class ConflictClauseValidator(
     CatalogEntity root,
     EntityCatalog entities,
     NamingConvention convention,
+    string module,
     bool isBound = false,
     bool isPreceding = false
 )
@@ -39,6 +41,7 @@ internal sealed class ConflictClauseValidator(
         [
             .. RowName(),
             .. Target(),
+            .. MissingKeyValues(),
             .. PositionLeftOut(),
             .. conflict.Action switch
             {
@@ -70,6 +73,57 @@ internal sealed class ConflictClauseValidator(
             ? null
             : ConflictTarget.Of(command.Name, conflict, root, entities, convention)
                 as ConflictTarget.Refused;
+
+    // NULL meets no row, so each call of an 'update … matched by' would insert one more (083).
+    private IEnumerable<DiagnosticInfo> MissingKeyValues() =>
+        command
+            .Assignments.Take(conflict.MatchedByAssignmentCount)
+            .Where(x => MayBeMissing(x.Value))
+            .Select(x =>
+                ReportAt(
+                    DiagnosticDescriptors.InvalidMatchedByOrElse,
+                    x.Value.Location,
+                    command.Name,
+                    ConflictClause.MissingKeyValue(x.Column)
+                )
+            );
+
+    // What a 'with' binding holds is for WithBindingValidator to tell.
+    private bool MayBeMissing(CommandValue value) =>
+        value.Kind switch
+        {
+            CommandValueKind.Null => true,
+            CommandValueKind.Parameter => IsMissingParameter(value.Text),
+            _ => value.Tree?.YieldsNull == true
+                || value.Tree?.Unwrapped switch
+                {
+                    ParameterExpression x => IsMissingParameter(x.Name),
+                    NameExpression x => IsOptionalOfRecord(x),
+                    _ => false,
+                },
+        };
+
+    private bool IsMissingParameter(string name) =>
+        command.Parameters.Any(x => x.Name == name && x.MayBeMissing);
+
+    private bool IsOptionalOfRecord(NameExpression name)
+    {
+        if (
+            name.Segments.Count != 2
+            || command.Parameters.FirstOrDefault(x => x.Name == name.Segments[0].Text)
+                is not { Record: { } record }
+        )
+        {
+            return false;
+        }
+
+        var member = entities
+            .Record(record, module)
+            ?.Model.InOrder()
+            .FirstOrDefault(x => x.Name == name.Segments[1].Text);
+
+        return member is { Value.IsNullable: true } or { Reference.IsRequired: false };
+    }
 
     // The next position of an owner is one that none of its elements has.
     private IEnumerable<DiagnosticInfo> PositionLeftOut()

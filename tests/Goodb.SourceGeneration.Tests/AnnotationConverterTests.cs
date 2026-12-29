@@ -1132,16 +1132,16 @@ public sealed class AnnotationConverterTests
         "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id t.name = name }\n  else keep\n  returning t\n}\n"
     )]
     [Arguments(
-        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update { t.name = name }\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update same\n}\n"
+        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update { t.name = name }\n}\n",
+        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update same\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t { t.id = id t.code = code t.live = live }\n  on conflict (t.code) where t.live == true update { t.live = live }\n}\n",
         "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t matched by t.code where t.live == true { t.id = id t.code = code t.live = live }\n  else update { t.live = live }\n}\n"
     )]
     [Arguments(
-        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
-        "mutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
+        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
+        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update /* keep comment */ { t.name = name }\n}\n",
@@ -1165,8 +1165,8 @@ public sealed class AnnotationConverterTests
         "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update same except p.first_visit { p.visits += 1 }\n}\n"
     )]
     [Arguments(
-        "mutation m(id: Int, name: String, price: Int) {\n  insert Item i {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  on conflict (i.id) update {\n    i.name = name\n    i.price = price\n  }\n}\n",
-        "mutation m(id: Int, name: String, price: Int) {\n  insert Item i matched by i.id {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  else update same\n}\n"
+        "entity Item {\n  id: Int @primary;\n  name: String;\n  price: Int;\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  on conflict (i.id) update {\n    i.name = name\n    i.price = price\n  }\n}\n",
+        "entity Item {\n  id: Int @primary;\n  name: String;\n  price: Int;\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i matched by i.id {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  else update same\n}\n"
     )]
     public async Task Rewrites_on_conflict_update_with_same_when_shorter_and_equivalent(
         string before,
@@ -1178,6 +1178,26 @@ public sealed class AnnotationConverterTests
         await Assert.That(code).IsEqualTo(0);
         await Assert.That(Encoding.UTF8.GetString(bytes)).IsEqualTo(expected);
         await Assert.That(output).DoesNotContain("left as it was");
+    }
+
+    // The update assigns the key, which 'same' would leave out: the build says it (ORM592) once it is written.
+    [Test]
+    [Arguments("", "Tag")]
+    [Arguments("entity Tag { email: String @primary; }\n", "other.Tag")]
+    [Arguments("entity Tag { email: String; }\n", "Tag")]
+    public async Task Keeps_the_assignments_of_an_update_when_the_key_is_not_seen(
+        string declared,
+        string entity
+    )
+    {
+        var before =
+            declared
+            + $"mutation m(id: Int, email: String, name: String) {{\n  insert {entity} t {{ t.id = id t.email = email t.name = name }}\n  on conflict (t.email) update {{ t.id = id t.name = name }}\n}}\n";
+
+        var (code, converted, _) = Run(".goql", before);
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(converted).Contains("else update { t.id = id t.name = name }");
     }
 
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.

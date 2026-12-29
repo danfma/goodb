@@ -179,7 +179,7 @@ internal static class MutationJudge
             };
         }
 
-        if (!Validate(command, root, entities, convention, diagnostics))
+        if (!Validate(command, root, module, entities, convention, diagnostics))
         {
             return null;
         }
@@ -271,6 +271,7 @@ internal static class MutationJudge
                 !Validate(
                     bound,
                     boundRoot,
+                    module,
                     entities,
                     convention,
                     diagnostics,
@@ -291,6 +292,7 @@ internal static class MutationJudge
     private static bool Validate(
         CommandModel command,
         CatalogEntity root,
+        string module,
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
@@ -315,6 +317,7 @@ internal static class MutationJudge
         ok &= ValidateConflict(
             command,
             root,
+            module,
             entities,
             convention,
             diagnostics,
@@ -345,6 +348,7 @@ internal static class MutationJudge
     private static bool ValidateConflict(
         CommandModel command,
         CatalogEntity root,
+        string module,
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
@@ -363,6 +367,7 @@ internal static class MutationJudge
             root,
             entities,
             convention,
+            module,
             isBound,
             isPreceding
         );

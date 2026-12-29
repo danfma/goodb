@@ -382,6 +382,55 @@ public sealed class MatchedByTests
     }
 
     [Test]
+    [Arguments("name: String?", "name")]
+    [Arguments("name: String?", "(name)")]
+    [Arguments("name: NewTag", "name.label")]
+    [Arguments("name: String", "null, t.kind == 1")]
+    [Arguments("name: String", "(id > 0 ? null : name)")]
+    public async Task A_key_value_of_an_update_that_may_be_missing_is_ORM590(
+        string parameter,
+        string value
+    )
+    {
+        var unit = $$"""
+            @unique(label, kind)
+            entity Tag { id: Int @primary; label: String? @unique; kind: Int?; hits: Int; }
+            record NewTag { label: String?; }
+            mutation m(id: Int, {{parameter}}) {
+              update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = id t.hits = 1 }
+            }
+            """;
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+        await Assert.That(diagnostics[0]).Contains("may be missing");
+    }
+
+    [Test]
+    [Arguments("label")]
+    [Arguments("(label)")]
+    public async Task A_key_value_of_a_binding_that_may_be_missing_is_ORM590(string value)
+    {
+        var unit = $$"""
+            entity Tag { id: Int @primary; label: String? @unique; hits: Int; }
+            mutation m(id: Int) {
+              atomic {
+                with label = (insert Tag a { a.id = id a.hits = 0 } returning a.label)
+                update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = 2 t.hits = 1 }
+              }
+            }
+            """;
+
+        var diagnostics = Diagnostics(unit);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM590 ");
+        await Assert.That(diagnostics[0]).Contains("may be missing");
+    }
+
+    [Test]
     public async Task Except_without_same_is_ORM590()
     {
         var unit =
