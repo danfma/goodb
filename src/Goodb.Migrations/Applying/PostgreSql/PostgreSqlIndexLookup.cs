@@ -11,8 +11,6 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
 {
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
-    private readonly PostgreSqlIndexCondition _condition = new(session);
-
     // One row for each column, or one for what has the name and is no index. 'indnullsnotdistinct' is new in
     // PostgreSQL 15, so the row is read as JSON.
     private const string Named =
@@ -37,6 +35,8 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
     private const int Descending = 1;
 
     private const int NullsFirst = 2;
+
+    private readonly PostgreSqlIndexCondition _condition = new(session);
 
     public async ValueTask<IndexFindings> LookForAsync(
         TableRef table,
