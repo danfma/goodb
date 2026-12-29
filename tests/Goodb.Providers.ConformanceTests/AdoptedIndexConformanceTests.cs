@@ -476,6 +476,27 @@ public sealed class AdoptedIndexConformanceTests
             .And.Contains("language: \"sql\"");
     }
 
+    // What a migration leaves set in the session of the run does not decide what is compared for the next one.
+    [Test]
+    public async Task PostgreSql_compares_the_condition_whatever_the_migration_before_left_set()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'closed'"
+        );
+
+        var report = await ApplyAsync(
+            database,
+            Notices,
+            "sql { SET default_transaction_read_only = on; }",
+            AdoptedOpen
+        );
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM575");
+    }
+
     private static async Task<string> ColumnsOfNoteAsync(AppliedDatabase database) =>
         (
             await database.RowsAsync(

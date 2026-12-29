@@ -16,7 +16,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
     // Its name is taken, so 'add' would not make it, and what the database says of a condition is SQL.
     private const string OtherCondition =
         "For a condition: make the index of the database again as the migration says it, or write it as SQL "
-        + "(where: \"...\", language: \"sql\") in the schema and in the 'adopt'.\n";
+        + "(where: \"...\", language: \"sql\") in the schema and in the 'adopt', and run 'goodb migration lock'.\n";
 
     /// <summary>The statement that failed, when one did.</summary>
     public ChangeSql? Statement { get; init; }
