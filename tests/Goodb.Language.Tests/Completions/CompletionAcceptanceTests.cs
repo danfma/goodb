@@ -223,18 +223,24 @@ public sealed partial class CompletionAcceptanceTests
     {
         var name = item.Label;
 
-        string[] said =
-        [
+        if (
+            diagnostic.Descriptor.Id != "ORM610"
+            || item.Kind != CompletionKind.Function
+            || !AggregateFunctions.IsName(name)
+            || diagnostic.Location?.TextSpan.Start != start
+        )
+        {
+            return false;
+        }
+
+        var said = new[]
+        {
             $"'{name}' takes a collection or a query, as in '{name}(c.orders)'",
             $"'{name}' takes a query that selects a Bool condition, as in '{name}(from x in … select …)'",
             $"'{name}' takes a query that selects one value, as in '{name}(from x in … select …)'",
-        ];
+        };
 
-        return diagnostic.Descriptor.Id == "ORM610"
-            && item.Kind == CompletionKind.Function
-            && AggregateFunctions.IsName(name)
-            && diagnostic.Location?.TextSpan.Start == start
-            && said.Contains(diagnostic.Message);
+        return said.Contains(diagnostic.Message);
     }
 
     // Where a clause is put, what is wrong is that it comes out of order.

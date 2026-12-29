@@ -67,6 +67,8 @@ public sealed class CompletionAggregateTests
     [Arguments("entity E { id: Int @primary; n: Int; rules { check(|); } }")]
     [Arguments("entity E { id: Int @primary; made: DateTime @default(|); }")]
     [Arguments("entity E { id: Int @primary; n: Int; rules { postgres::policy(|); } }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { index(n, where: |); } }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { unique(n, where: |); } }")]
     public async Task No_aggregate_function_is_offered_outside_a_query(string written)
     {
         var labels = Asked.Labels(Schema + written);
