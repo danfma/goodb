@@ -426,6 +426,7 @@ public sealed class JsonValueTests
         ).Diagnostics;
 
         await Assert.That(diagnostics).IsNotEmpty();
+
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
             .Contains("chained keys");
@@ -449,6 +450,7 @@ public sealed class JsonValueTests
         ).Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM675"]);
+
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
             .DoesNotContain("Map");
