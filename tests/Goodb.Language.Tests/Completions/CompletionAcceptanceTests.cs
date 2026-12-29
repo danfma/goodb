@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Diagnostics;
@@ -67,7 +68,12 @@ public sealed partial class CompletionAcceptanceTests
             .SelectMany(x => ReplacementsIn(x, share, random));
 
         // Chosen in order, so that the seed says which, and judged side by side, as each is a whole check of a project.
-        var refused = replacements.ToList().AsParallel().AsOrdered().Select(RefusalsOf).ToList();
+        var refused = Partitioner
+            .Create(replacements.ToList(), loadBalance: true)
+            .AsParallel()
+            .AsOrdered()
+            .Select(RefusalsOf)
+            .ToList();
         var failures = refused.SelectMany(x => x).ToList();
 
         Console.WriteLine($"items judged: {refused.Count}; refused: {failures.Count}");
@@ -85,6 +91,8 @@ public sealed partial class CompletionAcceptanceTests
         var names = new NameIndex();
         var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
         var before = checkedOnce.Diagnostics.Select(x => x.Message).ToHashSet();
+        var texts = files.ToDictionary(x => x.Path, x => x.Text, StringComparer.Ordinal);
+        var comments = new DeclarationComments();
 
         foreach (var file in files.Where(x => IsSound(checkedOnce, x)))
         {
@@ -101,8 +109,11 @@ public sealed partial class CompletionAcceptanceTests
                         file.Text,
                         RepositoryProjects.Settings,
                         checkedOnce,
-                        path => files.FirstOrDefault(x => x.Path == path)?.Text
-                    ),
+                        path => texts.TryGetValue(path, out var content) ? content : null
+                    )
+                    {
+                        Comments = comments,
+                    },
                     offset
                 );
 

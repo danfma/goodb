@@ -6,7 +6,14 @@
     <IsAotCompatible>false</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- Parallel repository tests allocate across many worker threads; Server GC avoids single-threaded GC stalls,
+         capped at 4 heaps to keep memory modest on shared developer machines. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="TUnit" />

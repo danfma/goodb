@@ -132,10 +132,12 @@ internal sealed class NamesAcrossModules
         var refused = names.Module.RefusedScalars.ToList();
         var records = names.Module.Records.ToList();
 
+        var mentions = new HashSet<string>(file.Mentions, System.StringComparer.Ordinal);
+
         // An alias names a type that the file does not write.
         var written = file.Mentions.Concat(
             names
-                .Module.Aliases.Where(x => x.Type is not null && file.Mentions.Contains(x.Name))
+                .Module.Aliases.Where(x => x.Type is not null && mentions.Contains(x.Name))
                 .SelectMany(x => NamesOf(x.Type!))
         );
 
@@ -227,6 +229,19 @@ internal sealed class NamesAcrossModules
             .Select(x => (Module: x.Key, Files: x.ToList()))
             .ToList();
 
+        if (modules.Count == 0)
+        {
+            return;
+        }
+
+        if (modules.Count == 1)
+        {
+            var (module, ofModule) = modules[0];
+            _aliases[module] = AliasResolution.TypesOf(ofModule, SeenFrom(module));
+
+            return;
+        }
+
         FindCycles(files);
         var turns = files.Sum(x => x.Aliases.Count);
 
@@ -265,28 +280,108 @@ internal sealed class NamesAcrossModules
             .Where(x => x.To.Module is not null)
             .ToLookup(x => x.From, x => x.To.Qualified, System.StringComparer.Ordinal);
 
-        foreach (var alias in named.Select(x => x.Key))
-        {
-            var reached = ReachedFrom(alias);
+        // Iterative Tarjan's SCC: O(V + E) and safe on deep alias chains without recursion.
+        var nextIndex = 0;
+        var indices = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        var lowLink = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        var onStack = new HashSet<string>(System.StringComparer.Ordinal);
+        var stack = new Stack<string>();
+        var frames = new Stack<(string Node, IEnumerator<string> Edges)>();
 
-            if (!reached.Contains(alias))
+        foreach (var start in named.Select(x => x.Key))
+        {
+            if (indices.ContainsKey(start))
             {
                 continue;
             }
 
-            var cycle = reached.Where(x => ReachedFrom(x).Contains(alias)).ToList();
+            Enter(start);
 
-            if (cycle.Select(x => QualifiedTypeName.Parse(x).Module).Distinct().Count() > 1)
+            while (frames.Count > 0)
             {
-                _cycles[alias] = cycle;
+                var (node, edges) = frames.Peek();
+
+                if (edges.MoveNext())
+                {
+                    var next = edges.Current;
+
+                    if (!indices.TryGetValue(next, out var seenIndex))
+                    {
+                        Enter(next);
+                    }
+                    else if (onStack.Contains(next))
+                    {
+                        lowLink[node] = System.Math.Min(lowLink[node], seenIndex);
+                    }
+                }
+                else
+                {
+                    edges.Dispose();
+                    frames.Pop();
+
+                    if (frames.Count > 0)
+                    {
+                        var parent = frames.Peek().Node;
+                        lowLink[parent] = System.Math.Min(lowLink[parent], lowLink[node]);
+                    }
+
+                    if (lowLink[node] == indices[node])
+                    {
+                        var component = PopComponent(node);
+
+                        if (
+                            component.Count > 1
+                            && component
+                                .Select(x => QualifiedTypeName.Parse(x).Module)
+                                .Distinct()
+                                .Count() > 1
+                        )
+                        {
+                            var members = new HashSet<string>(
+                                component,
+                                System.StringComparer.Ordinal
+                            );
+
+                            foreach (var alias in component)
+                            {
+                                _cycles[alias] = ReachedIn(alias, members);
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        List<string> ReachedFrom(string from)
+        void Enter(string node)
         {
-            var reached = new List<string>();
+            indices[node] = lowLink[node] = nextIndex++;
+            stack.Push(node);
+            onStack.Add(node);
+            frames.Push((node, named[node].GetEnumerator()));
+        }
+
+        List<string> PopComponent(string root)
+        {
+            var component = new List<string>();
+
+            while (true)
+            {
+                var member = stack.Pop();
+                onStack.Remove(member);
+                component.Add(member);
+
+                if (member == root)
+                {
+                    return component;
+                }
+            }
+        }
+
+        List<string> ReachedIn(string from, HashSet<string> members)
+        {
+            var reached = new List<string>(members.Count);
             var seen = new HashSet<string>(System.StringComparer.Ordinal);
-            var pending = new Queue<string>(named[from]);
+            var pending = new Queue<string>(named[from].Where(members.Contains));
 
             while (pending.Count > 0)
             {
@@ -299,7 +394,7 @@ internal sealed class NamesAcrossModules
 
                 reached.Add(next);
 
-                foreach (var further in named[next])
+                foreach (var further in named[next].Where(members.Contains))
                 {
                     pending.Enqueue(further);
                 }

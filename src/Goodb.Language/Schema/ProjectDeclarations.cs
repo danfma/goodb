@@ -45,7 +45,34 @@ internal sealed record ProjectDeclarations(
             if (_resolution is null)
             {
                 var index = Index();
-                _resolution = new NameResolution(index, Circular(index));
+                var byName = Declared.ToLookup(x => (x.Module, x.Name));
+                var firstScalars = new Dictionary<(string Module, string Name), ScalarTypeModel>();
+
+                foreach (var scalar in Scalars)
+                {
+                    if (!firstScalars.ContainsKey((scalar.Module, scalar.Scalar.Name)))
+                    {
+                        firstScalars[(scalar.Module, scalar.Scalar.Name)] = scalar.Scalar;
+                    }
+                }
+
+                var firstEntities = new Dictionary<(string Module, string Name), EntityModel>();
+
+                foreach (var entity in Entities)
+                {
+                    if (!firstEntities.ContainsKey((entity.Module, entity.Entity.Name)))
+                    {
+                        firstEntities[(entity.Module, entity.Entity.Name)] = entity.Entity;
+                    }
+                }
+
+                _resolution = new NameResolution(
+                    index,
+                    Circular(index),
+                    byName,
+                    firstScalars,
+                    firstEntities
+                );
             }
 
             return _resolution;
@@ -62,10 +89,12 @@ internal sealed record ProjectDeclarations(
             System.StringComparer.Ordinal
         );
 
+        var mentioned = new HashSet<string>(file.Mentions, System.StringComparer.Ordinal);
+
         // An alias names a type that the file does not write.
         var mentions = file
             .Mentions.Concat(
-                names.Aliases.Where(x => file.Mentions.Contains(x.Name)).SelectMany(Targets)
+                names.Aliases.Where(x => mentioned.Contains(x.Name)).SelectMany(Targets)
             )
             .Distinct();
 
@@ -130,8 +159,8 @@ internal sealed record ProjectDeclarations(
             taken.Ambiguous.Add(
                 new ImportedAmbiguity(written, new EquatableArray<string>([module]))
                 {
-                    RefusesMembers = Declared
-                        .Where(x => x.Module == module && x.Name == meant.Name)
+                    RefusesMembers = Resolution
+                        .ByName[(module, meant.Name)]
                         .All(x => x.Kind == DeclaredName.Scalar),
                 }
             );
@@ -141,22 +170,18 @@ internal sealed record ProjectDeclarations(
 
         if (declaration.Kind == DeclaredName.Scalar)
         {
-            taken.Scalars.AddRange(
-                Scalars
-                    .Where(x => x.Module == module && x.Scalar.Name == meant.Name)
-                    .Take(1)
-                    .Select(x => new ImportedScalar(written, x.Scalar))
-            );
+            if (Resolution.FirstScalars.TryGetValue((module, meant.Name), out var scalar))
+            {
+                taken.Scalars.Add(new ImportedScalar(written, scalar));
+            }
 
             return;
         }
 
-        taken.Entities.AddRange(
-            Entities
-                .Where(x => x.Module == module && x.Entity.Name == meant.Name)
-                .Take(1)
-                .Select(x => new ImportedEntity(written, SeenFrom(x.Entity, from)))
-        );
+        if (Resolution.FirstEntities.TryGetValue((module, meant.Name), out var entity))
+        {
+            taken.Entities.Add(new ImportedEntity(written, SeenFrom(entity, from)));
+        }
     }
 
     /// <summary>Reads what other files may take, each declaration after what it extends.</summary>
@@ -282,7 +307,10 @@ internal sealed record ProjectDeclarations(
                 break;
             }
 
-            project = project with { Entities = read };
+            project = new ProjectDeclarations(project.Scalars, read, project.Declared)
+            {
+                Records = project.Records,
+            };
         }
 
         return project;
@@ -309,7 +337,7 @@ internal sealed record ProjectDeclarations(
     // The declaration that stands for a name of a module, or null when its files declare it differently.
     private ModuleDeclaration? Single(string module, string name)
     {
-        var declarations = Declared.Where(x => x.Module == module && x.Name == name).ToList();
+        var declarations = Resolution.ByName[(module, name)].ToList();
 
         return declarations.Select(x => x.Shape).Distinct().Count() == 1 ? declarations[0] : null;
     }
@@ -413,7 +441,13 @@ internal sealed record ModuleDeclaration(
 );
 
 /// <summary>Which declaration each name means, and which of them extend themselves.</summary>
-internal sealed record NameResolution(DeclarationIndex Index, HashSet<string> Circular);
+internal sealed record NameResolution(
+    DeclarationIndex Index,
+    HashSet<string> Circular,
+    ILookup<(string Module, string Name), ModuleDeclaration> ByName,
+    IReadOnlyDictionary<(string Module, string Name), ScalarTypeModel> FirstScalars,
+    IReadOnlyDictionary<(string Module, string Name), EntityModel> FirstEntities
+);
 
 /// <summary>What the names of one file bring to it, gathered one by one.</summary>
 internal sealed class TakenDeclarations

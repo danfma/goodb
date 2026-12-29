@@ -60,7 +60,15 @@ internal sealed record CatalogEntity(
 /// </summary>
 internal sealed class EntityCatalog(ProjectEntities project, string unitNamespace)
 {
-    private readonly Dictionary<ProjectEntity, CatalogEntity> _seen = new();
+    private readonly Dictionary<ProjectEntity, CatalogEntity> _seen = new(
+        ReferenceIdentity<ProjectEntity>.Instance
+    );
+
+    private readonly Dictionary<CatalogEntity, EntityKey> _keys = new(
+        ReferenceIdentity<CatalogEntity>.Instance
+    );
+
+    private NamingConvention? _keysConvention;
 
     /// <summary>
     /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait: what
@@ -206,8 +214,22 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         );
 
     /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
-    public EntityKey KeyOf(CatalogEntity entity, NamingConvention convention) =>
-        KeyColumns.Of(entity, x => x.Model, Target, convention);
+    public EntityKey KeyOf(CatalogEntity entity, NamingConvention convention)
+    {
+        if (_keysConvention != convention)
+        {
+            _keys.Clear();
+            _keysConvention = convention;
+        }
+
+        if (!_keys.TryGetValue(entity, out var key))
+        {
+            key = KeyColumns.Of(entity, x => x.Model, Target, convention);
+            _keys[entity] = key;
+        }
+
+        return key;
+    }
 
     /// <summary>
     /// Whether several modules declare an entity of the name: of one that <see cref="Find"/> found nothing for, that is

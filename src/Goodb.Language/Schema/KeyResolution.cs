@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -75,19 +76,29 @@ internal sealed class KeyResolution<TEntity>(
     where TEntity : class
 {
     // What is followed, each with how deep in the walk it was entered.
-    private readonly Dictionary<TEntity, int> _keys = new();
-    private readonly Dictionary<(TEntity Owner, string Member), int> _references = new();
+    // Keyed by reference identity so record-valued entities (EntityModel, CatalogEntity) do not recursively hash
+    // every property, constraint, and policy expression tree on every lookup.
+    private readonly Dictionary<TEntity, int> _keys = new(ReferenceIdentity<TEntity>.Instance);
 
-    private readonly Dictionary<TEntity, EntityKey> _resolvedKeys = new();
+    private readonly Dictionary<(TEntity Owner, string Member), int> _references = new(
+        ReferenceMemberIdentity<TEntity>.Instance
+    );
+
+    private readonly Dictionary<TEntity, EntityKey> _resolvedKeys = new(
+        ReferenceIdentity<TEntity>.Instance
+    );
 
     private readonly Dictionary<
         (TEntity Owner, string Member),
         ResolvedReference
-    > _resolvedReferences = new();
+    > _resolvedReferences = new(ReferenceMemberIdentity<TEntity>.Instance);
 
     // What of the above is kept only until the walk is back where it started.
-    private readonly HashSet<TEntity> _passingKeys = [];
-    private readonly HashSet<(TEntity Owner, string Member)> _passingReferences = [];
+    private readonly HashSet<TEntity> _passingKeys = new(ReferenceIdentity<TEntity>.Instance);
+
+    private readonly HashSet<(TEntity Owner, string Member)> _passingReferences = new(
+        ReferenceMemberIdentity<TEntity>.Instance
+    );
 
     // The least deep of what the walk came back to, since it entered what is being resolved.
     private int _shallowestCut = int.MaxValue;
@@ -461,4 +472,34 @@ internal sealed class KeyResolution<TEntity>(
             columns.Add(column);
         }
     }
+}
+
+/// <summary>Reference equality comparer compatible with <c>netstandard2.0</c>.</summary>
+internal sealed class ReferenceIdentity<T> : IEqualityComparer<T>
+    where T : class
+{
+    public static readonly ReferenceIdentity<T> Instance = new();
+
+    private ReferenceIdentity() { }
+
+    public bool Equals(T? x, T? y) => ReferenceEquals(x, y);
+
+    public int GetHashCode(T obj) => RuntimeHelpers.GetHashCode(obj);
+}
+
+/// <summary>Reference equality on the entity paired with ordinal equality on a member name.</summary>
+internal sealed class ReferenceMemberIdentity<T> : IEqualityComparer<(T Owner, string Member)>
+    where T : class
+{
+    public static readonly ReferenceMemberIdentity<T> Instance = new();
+
+    private ReferenceMemberIdentity() { }
+
+    public bool Equals((T Owner, string Member) x, (T Owner, string Member) y) =>
+        ReferenceEquals(x.Owner, y.Owner)
+        && string.Equals(x.Member, y.Member, StringComparison.Ordinal);
+
+    public int GetHashCode((T Owner, string Member) obj) =>
+        (RuntimeHelpers.GetHashCode(obj.Owner) * 397)
+        ^ StringComparer.Ordinal.GetHashCode(obj.Member);
 }

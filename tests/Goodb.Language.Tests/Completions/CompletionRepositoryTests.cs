@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
 
@@ -23,21 +25,24 @@ public sealed class CompletionRepositoryTests
     {
         var isWhole = Environment.GetEnvironmentVariable("GOODB_ALL_CUTS") == "1";
         var random = new Random(Seed);
-        var cuts = 0;
-        var lostWithTheRest = 0;
-        var ofBrokenFiles = 0;
-        var failures = new List<string>();
+        var cuts = new List<Cut>();
 
         foreach (var files in RepositoryProjects.All())
         {
             var names = new NameIndex();
             var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+            var texts = files.ToDictionary(x => x.Path, x => x.Text, StringComparer.Ordinal);
 
             foreach (var file in files)
             {
                 var isBroken = checkedOnce.Files.Any(x =>
                     x.Path == file.Path && x.Diagnostics.Count > 0
                 );
+
+                var others = checkedOnce with
+                {
+                    Files = [.. checkedOnce.Files.Where(x => x.Path != file.Path)],
+                };
 
                 foreach (var name in names.Of(file.Path).OrderBy(x => x.Location.TextSpan.Start))
                 {
@@ -60,49 +65,90 @@ public sealed class CompletionRepositoryTests
                     var last = written.LastIndexOf(':') + 1;
                     var middle = span.Start + last + (written.Length - last) / 2;
 
-                    foreach (var cut in new[] { span.Start, middle })
+                    foreach (var offset in new[] { span.Start, middle })
                     {
                         if (random.NextDouble() >= SampledShare && !isWhole)
                         {
                             continue;
                         }
 
-                        cuts++;
-
-                        if (IsOffered(files, checkedOnce, file, cut, file.Text[..cut], written))
-                        {
-                            continue;
-                        }
-
-                        var rest = file.Text[..cut] + file.Text[span.End..];
-
-                        if (IsOffered(files, checkedOnce, file, cut, rest, written))
-                        {
-                            lostWithTheRest++;
-                        }
-                        else if (isBroken)
-                        {
-                            ofBrokenFiles++;
-                        }
-                        else
-                        {
-                            var line = name.Location.LineSpan.Start.Line + 1;
-                            var path = Path.GetRelativePath(RepositoryProjects.Root, file.Path);
-                            failures.Add(
-                                $"{name.Kind} {written} {path}:{line} @{cut - span.Start}"
-                            );
-                        }
+                        cuts.Add(
+                            new Cut(
+                                texts,
+                                others,
+                                file,
+                                isBroken,
+                                name.Kind,
+                                span,
+                                offset,
+                                written,
+                                name.Location.LineSpan.Start.Line + 1
+                            )
+                        );
                     }
                 }
             }
         }
 
+        // Chosen in order, so that the seed says which, and judged side by side: CheckedProject is immutable and each
+        // worker keeps its own DeclarationComments so unchanged files are read once per thread.
+        using var comments = new ThreadLocal<DeclarationComments>(() => new DeclarationComments());
+
+        var results = Partitioner
+            .Create(cuts, loadBalance: true)
+            .AsParallel()
+            .AsOrdered()
+            .Select(cut => Judge(cut, comments.Value!))
+            .ToList();
+
+        var lostWithTheRest = results.Count(x => x.Outcome == CutOutcome.LostWithTheRest);
+        var ofBrokenFiles = results.Count(x => x.Outcome == CutOutcome.OfBrokenFile);
+
+        var failures = results.Where(x => x.Failure is not null).Select(x => x.Failure!).ToList();
+
         Console.WriteLine(
-            $"cuts: {cuts}; missed only without the rest of the file: {lostWithTheRest}; missed in files that do not check: {ofBrokenFiles}; missed: {failures.Count}"
+            $"cuts: {cuts.Count}; missed only without the rest of the file: {lostWithTheRest}; missed in files that do not check: {ofBrokenFiles}; missed: {failures.Count}"
         );
 
-        await Assert.That(cuts).IsGreaterThan(1000);
+        await Assert.That(cuts.Count).IsGreaterThan(1000);
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
+    }
+
+    private static CutResult Judge(Cut cut, DeclarationComments comments)
+    {
+        if (
+            IsOffered(
+                cut.Texts,
+                cut.Others,
+                cut.File,
+                cut.Offset,
+                cut.File.Text[..cut.Offset],
+                cut.Written,
+                comments
+            )
+        )
+        {
+            return new CutResult(CutOutcome.Offered, Failure: null);
+        }
+
+        var rest = cut.File.Text[..cut.Offset] + cut.File.Text[cut.Span.End..];
+
+        if (IsOffered(cut.Texts, cut.Others, cut.File, cut.Offset, rest, cut.Written, comments))
+        {
+            return new CutResult(CutOutcome.LostWithTheRest, Failure: null);
+        }
+
+        if (cut.IsBroken)
+        {
+            return new CutResult(CutOutcome.OfBrokenFile, Failure: null);
+        }
+
+        var path = Path.GetRelativePath(RepositoryProjects.Root, cut.File.Path);
+
+        return new CutResult(
+            CutOutcome.Missed,
+            $"{cut.Kind} {cut.Written} {path}:{cut.Line} @{cut.Offset - cut.Span.Start}"
+        );
     }
 
     private static bool IsInQuotes(string text, int offset)
@@ -131,23 +177,25 @@ public sealed class CompletionRepositoryTests
 
     // What was last checked holds the other files, and of this one nothing: the items come from the text alone.
     private static bool IsOffered(
-        IReadOnlyList<ProjectFile> files,
-        CheckedProject project,
+        IReadOnlyDictionary<string, string> texts,
+        CheckedProject others,
         ProjectFile file,
         int cut,
         string text,
-        string written
+        string written,
+        DeclarationComments comments
     )
     {
-        var others = project with { Files = [.. project.Files.Where(x => x.Path != file.Path)] };
-
         var question = new CompletionQuestion(
             file.Path,
             text,
             RepositoryProjects.Settings,
             others,
-            path => files.FirstOrDefault(x => x.Path == path)?.Text
-        );
+            path => texts.TryGetValue(path, out var content) ? content : null
+        )
+        {
+            Comments = comments,
+        };
 
         return GoodbCompletions
             .At(question, cut)
@@ -162,4 +210,26 @@ public sealed class CompletionRepositoryTests
                 || x.Label == written + "::"
             );
     }
+
+    private enum CutOutcome
+    {
+        Offered,
+        LostWithTheRest,
+        OfBrokenFile,
+        Missed,
+    }
+
+    private sealed record Cut(
+        IReadOnlyDictionary<string, string> Texts,
+        CheckedProject Others,
+        ProjectFile File,
+        bool IsBroken,
+        NameKind Kind,
+        TextSpan Span,
+        int Offset,
+        string Written,
+        int Line
+    );
+
+    private readonly record struct CutResult(CutOutcome Outcome, string? Failure);
 }
