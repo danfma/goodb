@@ -173,8 +173,8 @@ query posts_with_latest_comments(category: String) {
   select {
     title = p.title,
     latest = (from c in p.comments order by c.created_at descending take 3 select c { body, score }),
-    count = p.comments.Count(),
-    average = p.comments.Average(x => x.score)
+    count = count(p.comments),
+    average = average(from c in p.comments select c.score)
   }
 }
 
