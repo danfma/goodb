@@ -87,7 +87,7 @@ names stays valid. The Goodb Migration Language (031) names neither: the lowerin
 | `ORM320` | Alias of a type that does not exist |
 | `ORM321` | Alias of itself |
 | `ORM322` | Optional type in an alias |
-| `ORM323` | Name of an alias, a scalar (045) or a trait that something else has |
+| `ORM323` | Name of an alias, a scalar (045) or a trait that something else has, or of an entity named as a value type |
 | `ORM324` | Trait used as a type |
 
 While a file uses a broken alias, the rules that need the whole of its entities are not run over it, since what they

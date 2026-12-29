@@ -320,7 +320,8 @@ internal sealed class AliasResolution
         );
 
     // An entity and a scalar may be declared by several files of a module, and so may a trait, since each file that
-    // extends it declares it. A scalar and a trait are refused a name that something else has.
+    // extends it declares it. A scalar and a trait are refused a name that something else has. An entity with the name of
+    // a value type is reported and keeps the name: its members are read as the value with it or without it.
     private void ClaimNames(IReadOnlyList<FileDeclarations> files)
     {
         foreach (

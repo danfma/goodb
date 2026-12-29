@@ -7,6 +7,15 @@
 - `"24:00"` and `"2026-12-31T24:00:00"` are refused (`ORM271`, `ORM272`, `ORM274`) also under the .NET 11 SDK, which read
   them as the midnight that follows. Write `"00:00"` of the next day.
 
+### Break — an empty projection, and an entity named as a value type
+
+- **Breaking**: `select { }` in a query with `from` is a syntax error (`ORM001`); it selected every column. Name the
+  members or write `select u`.
+- **Breaking**: an `entity` with the name of a value type, such as `Date` or `Json`, is `ORM323`: a member of that type
+  is read as the value. Rename it, and keep the name of its table with `@table`.
+- `x in []` and `x not in []` are never missing, so an optional `x` can be assigned or selected that way (it was
+  `ORM065`).
+
 ### Break — entity rules in a `rules` block after members (085)
 
 - **Break (`rules { … }` block):** before an `entity` or `external entity`, only `@table(…)` remains. All entity-level

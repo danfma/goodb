@@ -47,13 +47,13 @@ public sealed class EmptyShapeAndValueTypeNameTests
     {
         var diagnostics = UnitRun.Diagnostics(declaration);
 
-        await Assert
-            .That(diagnostics.Where(x => x.StartsWith("ORM323", StringComparison.Ordinal)))
-            .HasSingleItem();
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+
         await Assert
             .That(diagnostics[0])
-            .Contains($"The {what} '{name}' has the name of a type of the language");
-        await Assert.That(diagnostics.Length).IsEqualTo(1);
+            .StartsWith(
+                $"ORM323 '{name}': The {what} '{name}' has the name of a type of the language"
+            );
     }
 
     [Test]
