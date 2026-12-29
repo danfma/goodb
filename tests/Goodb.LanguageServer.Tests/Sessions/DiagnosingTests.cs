@@ -185,12 +185,12 @@ public sealed class DiagnosingTests
 
         const string text =
             "module shop;\n"
-            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
-            + "@unique(tenant, ref) entity Slot {\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
+            + "entity Slot {\n"
             + "  id: Int @primary;\n"
             + "  tenant: Int;\n"
             + "  ref: Target(tenant: tenant);\n"
-            + "  note: String;\n"
+            + "  note: String; rules { unique(tenant, ref); }\n"
             + "}\n"
             + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"
             + "mutation sync(rows: List<SlotRow>) {\n"
