@@ -18,6 +18,9 @@ internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
         ReferenceEqualityComparer.Instance
     );
 
+    public bool NeedsCheck(IReadOnlyList<PolicedTable> tables) =>
+        tables.Any(x => !_held.ContainsKey(x));
+
     public async ValueTask EnsureHeldAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,

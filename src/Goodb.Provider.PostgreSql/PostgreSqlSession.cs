@@ -27,7 +27,7 @@ internal sealed class PostgreSqlSession(
 {
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(" + SchemaLockKey.Value + ")";
 
-    private readonly DeferredCheckpoints _checkpoints = new();
+    private readonly DeferredCheckpoints? _checkpoints = callers is null ? new() : null;
 
     private RunningCall _running;
 
@@ -88,7 +88,7 @@ internal sealed class PostgreSqlSession(
             // Over a caller-owned connection (051), external code may issue savepoints, failing SQL, or readers
             // outside Goodb, so SAVEPOINT and RELEASE must stay eager. Inside a session-owned transaction, defer
             // both so RELEASE travels with the next statement or is released implicitly by COMMIT.
-            if (callers is null)
+            if (_checkpoints is not null)
             {
                 ThrowIfBusy(owns);
 
@@ -135,7 +135,7 @@ internal sealed class PostgreSqlSession(
             ThrowIfConnectionFell();
             cancellationToken.ThrowIfCancellationRequested();
 
-            var before = _checkpoints.QueueRelease(checkpoint, out var mustReleaseOnServer);
+            var before = _checkpoints!.QueueRelease(checkpoint, out var mustReleaseOnServer);
 
             if (!mustReleaseOnServer)
             {
@@ -193,7 +193,7 @@ internal sealed class PostgreSqlSession(
         {
             ThrowIfBusy(owns);
 
-            var before = _checkpoints.PrepareForRollback(checkpoint, out var needsServerRollback);
+            var before = _checkpoints!.PrepareForRollback(checkpoint, out var needsServerRollback);
 
             if (!needsServerRollback)
             {
@@ -219,7 +219,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            var preamble = _checkpoints.PreparePreamble();
+            var preamble = PreparePreamble(owns);
 
             if (preamble.IsEmpty)
             {
@@ -232,14 +232,13 @@ internal sealed class PostgreSqlSession(
                 return;
             }
 
-            await using var batch = connection.CreateBatch();
-            batch.Transaction = Transaction;
-            batch.Timeout = 0;
-            preamble.AddTo(batch);
-            batch.BatchCommands.Add(new NpgsqlBatchCommand(SchemaLock));
-            cancellationToken.ThrowIfCancellationRequested();
-            preamble.MarkDispatched();
-            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await ExecutePreambleAsync(
+                    preamble,
+                    cancellationToken,
+                    trailingSql: SchemaLock,
+                    waitWithoutLimit: true
+                )
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -332,10 +331,10 @@ internal sealed class PostgreSqlSession(
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
-            var gate = await CheckSessionAsync([statement], cancellationToken)
+            var gate = await CheckSessionAsync([statement], owns, cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = _checkpoints.PreparePreamble();
+            var preamble = PreparePreamble(owns);
 
             if (settings.Count == 0 && gate is null && preamble.IsEmpty)
             {
@@ -370,8 +369,8 @@ internal sealed class PostgreSqlSession(
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
             var sent = statements.Select(x => x.Statement).ToArray();
-            var gate = await CheckSessionAsync(sent, cancellationToken).ConfigureAwait(false);
-            var preamble = _checkpoints.PreparePreamble();
+            var gate = await CheckSessionAsync(sent, owns, cancellationToken).ConfigureAwait(false);
+            var preamble = PreparePreamble(owns);
 
             await using var envelope = Envelope(sent, gate, preamble);
 
@@ -405,10 +404,10 @@ internal sealed class PostgreSqlSession(
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
-            var gate = await CheckSessionAsync([statement], cancellationToken)
+            var gate = await CheckSessionAsync([statement], owns, cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = _checkpoints.PreparePreamble();
+            var preamble = PreparePreamble(owns);
             var isAlone = settings.Count == 0 && gate is null && preamble.IsEmpty;
 
             // One of the two: a batch when settings, deferred checkpoints, or the question of the role have to go
@@ -490,10 +489,10 @@ internal sealed class PostgreSqlSession(
         {
             callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
 
-            var gate = await CheckSessionAsync([statement], cancellationToken)
+            var gate = await CheckSessionAsync([statement], owns, cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = _checkpoints.PreparePreamble();
+            var preamble = PreparePreamble(owns);
             var isAlone = settings.Count == 0 && gate is null && preamble.IsEmpty;
 
             // One of the two: a batch when settings, deferred checkpoints, or the question of the role have to go
@@ -662,7 +661,7 @@ internal sealed class PostgreSqlSession(
         }
 
         _unit = null;
-        _checkpoints.Clear();
+        _checkpoints?.Clear();
 
         // The rows that nobody asked for may hold the failure of the statement, which does not keep the unit from being
         // undone.
@@ -711,14 +710,31 @@ internal sealed class PostgreSqlSession(
         }
     }
 
+    private CheckpointPreamble PreparePreamble(bool owns) =>
+        owns && _checkpoints is not null ? _checkpoints.PreparePreamble() : default;
+
     private async ValueTask ExecutePreambleAsync(
         CheckpointPreamble preamble,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        string? trailingSql = null,
+        bool waitWithoutLimit = false
     )
     {
         await using var batch = connection.CreateBatch();
         batch.Transaction = Transaction;
+
+        if (waitWithoutLimit)
+        {
+            batch.Timeout = 0;
+        }
+
         preamble.AddTo(batch);
+
+        if (trailingSql is not null)
+        {
+            batch.BatchCommands.Add(new NpgsqlBatchCommand(trailingSql));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         preamble.MarkDispatched();
         await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -754,10 +770,12 @@ internal sealed class PostgreSqlSession(
     // what has to be asked with them.
     private async ValueTask<RoleGate?> CheckSessionAsync(
         IReadOnlyList<AdmittedStatement> statements,
+        bool owns,
         CancellationToken cancellationToken
     )
     {
-        var gate = await CheckPoliciesAsync(statements, cancellationToken).ConfigureAwait(false);
+        var gate = await CheckPoliciesAsync(statements, owns, cancellationToken)
+            .ConfigureAwait(false);
 
         // Last, with nothing between it and the first statement, and once: the application takes no turn between them.
         if (callers is { HoldsValues: true } && statements.Any(x => x.DependsOnSessionValues))
@@ -772,6 +790,7 @@ internal sealed class PostgreSqlSession(
     // command on a table that is left to the role (069) once, for all the statements that go together.
     private async ValueTask<RoleGate?> CheckPoliciesAsync(
         IReadOnlyList<AdmittedStatement> statements,
+        bool owns,
         CancellationToken cancellationToken
     )
     {
@@ -781,9 +800,13 @@ internal sealed class PostgreSqlSession(
             return null;
         }
 
-        // Flush any deferred SAVEPOINT before PolicyCheck runs SQL in the transaction, so a server failure during
-        // policy lookup can still roll back cleanly to the savepoint instead of leaving the transaction aborted.
-        if (_checkpoints.HasPending)
+        // Only flush deferred checkpoints before a cold policy check that will actually send SQL in this transaction.
+        // Once every table is cached in PolicyCheck, SAVEPOINT and RELEASE keep traveling with the statement itself.
+        if (
+            owns
+            && _checkpoints is { HasPending: true }
+            && statements.Any(x => policies.NeedsCheck(x.Prepared.PolicedTables))
+        )
         {
             await ExecutePreambleAsync(_checkpoints.PreparePreamble(), cancellationToken)
                 .ConfigureAwait(false);

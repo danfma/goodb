@@ -33,6 +33,24 @@ internal sealed class StallingRelay : IAsyncDisposable
         _accepting = AcceptAsync();
     }
 
+    /// <summary>
+    /// How many times a client spoke after the server had answered it: the round trips of what was sent since
+    /// <see cref="CountTrips"/>.
+    /// </summary>
+    public int Trips => Volatile.Read(ref _trips);
+
+    /// <summary>UTF-8 text of client-to-server wire bytes forwarded since <see cref="CountTrips"/>.</summary>
+    public string SentText
+    {
+        get
+        {
+            lock (_wire)
+            {
+                return _sent.ToString();
+            }
+        }
+    }
+
     /// <summary>A relay to the server of <paramref name="connectionString"/>.</summary>
     public static StallingRelay To(string connectionString)
     {
@@ -58,24 +76,6 @@ internal sealed class StallingRelay : IAsyncDisposable
         _stall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void Resume() => _stall?.TrySetResult();
-
-    /// <summary>
-    /// How many times a client spoke after the server had answered it: the round trips of what was sent since
-    /// <see cref="CountTrips"/>.
-    /// </summary>
-    public int Trips => Volatile.Read(ref _trips);
-
-    /// <summary>UTF-8 text of client-to-server wire bytes forwarded since <see cref="CountTrips"/>.</summary>
-    public string SentText
-    {
-        get
-        {
-            lock (_wire)
-            {
-                return _sent.ToString();
-            }
-        }
-    }
 
     public void CountTrips()
     {

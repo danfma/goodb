@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Atomics;
+using Goodb.Providers.ConformanceTests.Schema.Isolation;
 using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -78,6 +79,7 @@ public sealed class DeferredCheckpointReleaseTests
                 .IsEqualTo((1, 1, 2));
 
             await Assert.That(nextWire).Contains("RELEASE SAVEPOINT goodb_unit_");
+
             await Assert
                 .That(CountOccurrences(consecutiveWire, "RELEASE SAVEPOINT goodb_unit_"))
                 .IsEqualTo(1);
@@ -405,6 +407,152 @@ public sealed class DeferredCheckpointReleaseTests
         }
 
         await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 2f: rolling back a sent outer checkpoint before committing a sent inner one throws 3B001 immediately.
+    [Test]
+    public async Task Outer_rollback_followed_by_sent_inner_commit_throws_3B001()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("outer-work"));
+
+            var inner = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("inner-work"));
+
+            await outer.RollbackAsync();
+
+            var failure = await Assert
+                .That(async () => await inner.CommitAsync())
+                .Throws<PostgresException>();
+
+            await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 2g: committing a sent outer checkpoint, flushing its RELEASE via another statement, and then
+    // committing the sent inner checkpoint still throws 3B001 immediately.
+    [Test]
+    public async Task Outer_commit_flushed_by_statement_followed_by_sent_inner_commit_throws_3B001()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("outer-work"));
+
+            var inner = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("inner-work"));
+
+            await outer.CommitAsync();
+            await session.AddEntry(new Label("flushes-outer-release"));
+
+            var failure = await Assert
+                .That(async () => await inner.CommitAsync())
+                .Throws<PostgresException>();
+
+            await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 2h: an empty sequential checkpoint opened and committed right after a prior checkpoint's pending
+    // RELEASE cancels itself in memory in 0 round trips and keeps the prior pending RELEASE intact.
+    [Test]
+    public async Task Empty_sequential_checkpoint_after_pending_release_takes_zero_round_trips()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Labels().ToListAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("s1"), new Label("s2"));
+
+            relay.CountTrips();
+
+            await using (var empty = await session.BeginCheckpointAsync())
+            {
+                await empty.CommitAsync();
+            }
+
+            var emptyTrips = relay.Trips;
+
+            relay.CountTrips();
+            await session.AddEntry(new Label("after"));
+            var nextTrips = relay.Trips;
+            var nextWire = relay.SentText;
+            await tx.CommitAsync();
+
+            await Assert.That((emptyTrips, nextTrips)).IsEqualTo((0, 1));
+            await Assert.That(nextWire).Contains("RELEASE SAVEPOINT goodb_unit_");
+            await Assert.That(nextWire).DoesNotContain("SAVEPOINT goodb_unit_2");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,s1,s2");
+    }
+
+    // Warm PolicyCheck cache: once policed tables are cached, SAVEPOINT and deferred RELEASE still travel with the
+    // statements over RLS-policed tables with no extra round trip.
+    [Test]
+    public async Task Warm_policy_cache_keeps_checkpoint_savepoint_and_release_in_single_round_trip()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+        await using var relay = StallingRelay.To(school.ApplicationConnection);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(school.ApplicationConnection)
+        );
+
+        await using var session = await factory.OpenSessionAsync(
+            IsolatedSchool.ValuesOf(IsolatedSchool.North)
+        );
+
+        // Warm PolicyCheck._held for isolation.lesson.
+        await session.IsolatedAddLesson(1, "warmup");
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.IsolatedAddLesson(2, "open");
+
+            relay.CountTrips();
+
+            await using (var cp = await session.BeginCheckpointAsync())
+            {
+                await session.IsolatedAddLesson(3, "inside");
+                await cp.CommitAsync();
+            }
+
+            var checkpointTrips = relay.Trips;
+            var checkpointWire = relay.SentText;
+
+            relay.CountTrips();
+            await session.IsolatedAddLesson(4, "after");
+            var nextTrips = relay.Trips;
+            var nextWire = relay.SentText;
+
+            await tx.CommitAsync();
+
+            await Assert.That((checkpointTrips, nextTrips)).IsEqualTo((1, 1));
+            await Assert.That(checkpointWire).Contains("SAVEPOINT goodb_unit_");
+            await Assert.That(checkpointWire).DoesNotContain("RELEASE SAVEPOINT");
+            await Assert.That(nextWire).Contains("RELEASE SAVEPOINT goodb_unit_");
+        }
     }
 
     // Scenario 3: disposing a factory session after a deferred RELEASE rolls back cleanly with no stray state.
