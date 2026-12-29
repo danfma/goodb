@@ -257,7 +257,24 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
         await AssertDiagnosticOutputAsync(failed, doc);
 
         await database.ExecuteAsync(doc.FixSql[0]);
-        await LockAndRequireApplyAsync(solution, database);
+
+        await RequireGoodbAsync(
+            solution,
+            "migration",
+            "baseline",
+            "--connection",
+            database.ConnectionString
+        );
+
+        var ok = await RequireGoodbAsync(
+            solution,
+            "migration",
+            "status",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(ok.Output).Contains("State: UpToDate");
     }
 
     [Test]
@@ -471,11 +488,13 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
     }
 
     [Test]
-    public async Task ORM418_collection_moves_data()
+    [Arguments(ToolDatabase.Sqlite)]
+    [Arguments(ToolDatabase.PostgreSql)]
+    public async Task ORM418_collection_moves_data(string provider)
     {
         var doc = RuntimeDiagnosticExampleFile.Load("ORM418");
         using var solution = new UserSolution();
-        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        await using var database = await ToolDatabase.CreateAsync(provider);
 
         solution.AddProject("App", doc.ExampleFile("schema/app.goql"));
 
@@ -488,11 +507,15 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
         WriteInitialLock(solution, "App");
         await run.ApplyAsync();
 
-        await database.ExecuteAsync(
-            """
-            INSERT INTO "app.product" ("id", "tags") VALUES (1, '["blue","sale"]');
-            """
-        );
+        var seedSql = database.IsSqlite
+            ? """
+                INSERT INTO "app.product" ("id", "tags") VALUES (1, '["blue","sale"]');
+                """
+            : """
+                INSERT INTO "app"."product" ("id", "tags") VALUES (1, ARRAY['blue', 'sale']);
+                """;
+
+        await database.ExecuteAsync(seedSql);
 
         var failed = await run.GoodbAsync("create", "--name", "move_tags");
         await AssertDiagnosticOutputAsync(failed, doc);
@@ -507,11 +530,15 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
 
         await run.ApplyAsync("--allow-destructive");
 
-        var copied = await database.RowsAsync(
-            """
-            SELECT "product_id", "value" FROM "product_tags" ORDER BY "value";
-            """
-        );
+        var selectSql = database.IsSqlite
+            ? """
+                SELECT "product_id", "value" FROM "product_tags" ORDER BY "value";
+                """
+            : """
+                SELECT "product_id", "value" FROM "app"."product_tags" ORDER BY "value";
+                """;
+
+        var copied = await database.RowsAsync(selectSql);
 
         await Assert.That(copied).IsEquivalentTo(["1|blue", "1|sale"]);
 
@@ -540,7 +567,24 @@ public sealed partial class RuntimeDiagnosticExamplesUseCases
         await AssertDiagnosticOutputAsync(failed, doc);
 
         await database.ExecuteAsync(doc.FixSql[0]);
-        await LockAndRequireApplyAsync(solution, database);
+
+        await RequireGoodbAsync(
+            solution,
+            "migration",
+            "baseline",
+            "--connection",
+            database.ConnectionString
+        );
+
+        var ok = await RequireGoodbAsync(
+            solution,
+            "migration",
+            "status",
+            "--connection",
+            database.ConnectionString
+        );
+
+        await Assert.That(ok.Output).Contains("State: UpToDate");
     }
 
     [Test]
