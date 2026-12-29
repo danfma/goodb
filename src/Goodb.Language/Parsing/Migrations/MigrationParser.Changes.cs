@@ -19,6 +19,14 @@ internal sealed partial class MigrationParser
 
         while (true)
         {
+            if (_tokens.Current.Kind == TokenKind.Comma)
+            {
+                _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                _tokens.Advance();
+
+                continue;
+            }
+
             var annotations = AnnotationReader.Read(_tokens);
             RefuseDangling(annotations);
 
@@ -82,7 +90,7 @@ internal sealed partial class MigrationParser
                 Expected(
                     "'add', 'adopt', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove'"
                 );
-                SkipRestOfBlock();
+                SkipUnexpectedStatement();
 
                 return null;
         }
@@ -217,7 +225,7 @@ internal sealed partial class MigrationParser
                 "'@table' is not added: it goes before 'alter entity'"
             );
 
-            ExpectEnd();
+            ExpectEndInBlock();
 
             return null;
         }
@@ -228,7 +236,7 @@ internal sealed partial class MigrationParser
             new AnnotationTarget(DeclarationKind.Entity, entity) { IsRuleBlock = true }
         );
 
-        ExpectEnd();
+        ExpectEndInBlock();
 
         if (declared.Policies.Count == 1)
         {
@@ -255,7 +263,7 @@ internal sealed partial class MigrationParser
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
             Expected("a member");
-            SkipRestOfBlock();
+            SkipUnexpectedStatement();
 
             return null;
         }
@@ -280,7 +288,7 @@ internal sealed partial class MigrationParser
         }
 
         var type = _tokens.TextFrom(signature.Type);
-        var after = AnnotationReader.Read(_tokens);
+        var after = AnnotationReader.ReadForMember(_tokens);
         var hasFill = _tokens.Accept(TokenKind.Equals);
         var valueStart = _tokens.Current;
         var fill = hasFill ? ReadFill() : null;
@@ -294,7 +302,7 @@ internal sealed partial class MigrationParser
 
         var value = hasFill ? $" = {_tokens.TextFrom(valueStart)}" : string.Empty;
         after.AddRange(ReadAnnotationsAfterValue());
-        ExpectEnd();
+        ExpectEndInBlock();
 
         var declared = new LineAnnotations(annotations, after);
         declared.ReportOldPlace(_tokens, "a member", x => $"{name.Text}: {type}{x}{value}");
@@ -332,7 +340,7 @@ internal sealed partial class MigrationParser
                 _tables.Declare(member, annotations, entity),
                 fields
             );
-            ExpectEnd();
+            ExpectEndInBlock();
 
             return collection is null
                 ? null
@@ -352,7 +360,7 @@ internal sealed partial class MigrationParser
         }
 
         var declared = _values.Declare(member, annotations, entity);
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return declared is null ? null : new MigrationMember(declared, null);
     }
@@ -367,6 +375,14 @@ internal sealed partial class MigrationParser
 
         while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
+            if (_tokens.Current.Kind == TokenKind.Comma)
+            {
+                _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                _tokens.Advance();
+
+                continue;
+            }
+
             if (ReadAnnotatedMember(entity) is not { } field)
             {
                 return;
@@ -495,7 +511,7 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return new RenameMember(from, to, location);
     }
@@ -506,7 +522,7 @@ internal sealed partial class MigrationParser
 
         if (name is not null)
         {
-            ExpectEnd();
+            ExpectEndInBlock();
         }
 
         return name;
@@ -514,7 +530,7 @@ internal sealed partial class MigrationParser
 
     private MemberName? ReadMemberName()
     {
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (_tokens.Current.Kind != TokenKind.Identifier || (_tokens.StartsNewLine && StartsNext()))
         {
             Expected("a member name");
             SkipRestOfBlock();
@@ -575,7 +591,7 @@ internal sealed partial class MigrationParser
             );
         }
 
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return removal;
     }
@@ -593,7 +609,7 @@ internal sealed partial class MigrationParser
             new AnnotationTarget(DeclarationKind.Entity, entity) { IsRuleBlock = true }
         );
 
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return declared.Policies.Count == 1
             ? new RemovePolicy(declared.Policies[0], location)
@@ -611,7 +627,7 @@ internal sealed partial class MigrationParser
         }
 
         var name = TextLiteral.DecodeSchema(_tokens.Advance().Text);
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return new RemoveConstraintByName(name, location);
     }

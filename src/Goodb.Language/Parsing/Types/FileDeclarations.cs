@@ -206,8 +206,11 @@ internal sealed record FileDeclarations(
         }
 
         tokens.Advance();
+        var name = tokens.Advance().Text;
+        var (_, next) = LineAnnotations.ReadFollowing(tokens);
+        tokens.Accept(TokenKind.Semicolon);
 
-        return (tokens.Advance().Text, []);
+        return (name, next);
     }
 
     private static void ReadAlias(TokenStream tokens, List<AliasDeclaration> aliases)
@@ -245,6 +248,14 @@ internal sealed record FileDeclarations(
 
         tokens.Advance();
         var baseType = tokens.Advance().Text;
+
+        if (tokens.Current.Kind == TokenKind.LeftParen)
+        {
+            var open = tokens.Position + 1;
+            tokens.Advance();
+            tokens.SkipPastClosingParenthesis(open);
+        }
+
         var (after, next) = LineAnnotations.ReadFollowing(tokens);
 
         var written = new LineAnnotations(inFront, [.. beforeBase, .. after])
@@ -278,31 +289,60 @@ internal sealed record FileDeclarations(
     }
 
     // The tokens from what stands in front of the word at 'word' to the end of the body or of the statement.
-    private static string ShapeOf(IReadOnlyList<Token> tokens, int word)
+    private static string ShapeOf(IReadOnlyList<Token> tokens, int word, DeclaredName kind)
     {
-        var first = word;
-
-        while (
-            first > 0 && tokens[first - 1].Kind is not (TokenKind.RightBrace or TokenKind.Semicolon)
-        )
-        {
-            first--;
-        }
-
-        var depth = 0;
+        var first = StartOfDeclaration(tokens, word);
+        var braceDepth = 0;
+        var parenDepth = 0;
         var shape = new System.Text.StringBuilder();
 
         for (var i = first; i < tokens.Count && tokens[i].Kind != TokenKind.EndOfFile; i++)
         {
-            var kind = tokens[i].Kind;
-            shape.Append(tokens[i].Text).Append('\u0001');
+            var token = tokens[i];
+            var tokenKind = token.Kind;
 
-            depth +=
-                kind == TokenKind.LeftBrace ? 1
-                : kind == TokenKind.RightBrace ? -1
-                : 0;
+            if (
+                kind == DeclaredName.Scalar
+                && i > word
+                && braceDepth == 0
+                && parenDepth == 0
+                && ItemEnd.IsNewLine(tokens[i - 1], token)
+                && !ContinuesScalarLine(tokens[i - 1], token)
+            )
+            {
+                break;
+            }
 
-            if (depth == 0 && kind is TokenKind.RightBrace or TokenKind.Semicolon)
+            if (tokenKind != TokenKind.Semicolon)
+            {
+                shape.Append(token.Text).Append('\u0001');
+            }
+
+            if (tokenKind == TokenKind.LeftBrace)
+            {
+                braceDepth++;
+            }
+            else if (tokenKind == TokenKind.RightBrace)
+            {
+                braceDepth--;
+            }
+            else if (tokenKind == TokenKind.LeftParen)
+            {
+                parenDepth++;
+            }
+            else if (tokenKind == TokenKind.RightParen && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+
+            if (
+                braceDepth == 0
+                && parenDepth == 0
+                && (
+                    tokenKind == TokenKind.RightBrace
+                    || (kind == DeclaredName.Scalar && tokenKind == TokenKind.Semicolon)
+                )
+            )
             {
                 break;
             }
@@ -310,6 +350,73 @@ internal sealed record FileDeclarations(
 
         return shape.ToString();
     }
+
+    // Walks back over 'abstract'/'external' and any preceding '@annotation(…)' belonging to this declaration.
+    private static int StartOfDeclaration(IReadOnlyList<Token> tokens, int word)
+    {
+        var at = word;
+
+        if (
+            at > 0
+            && tokens[at - 1] is { Kind: TokenKind.Identifier, Text: "abstract" or "external" }
+        )
+        {
+            at--;
+        }
+
+        while (at > 0)
+        {
+            var previous = at - 1;
+
+            if (tokens[previous].Kind == TokenKind.RightParen)
+            {
+                var depth = 1;
+                previous--;
+
+                while (previous >= 0 && depth > 0)
+                {
+                    if (tokens[previous].Kind == TokenKind.RightParen)
+                    {
+                        depth++;
+                    }
+                    else if (tokens[previous].Kind == TokenKind.LeftParen)
+                    {
+                        depth--;
+                    }
+
+                    previous--;
+                }
+            }
+
+            if (
+                previous >= 2
+                && tokens[previous].Kind == TokenKind.Identifier
+                && tokens[previous - 1].Kind == TokenKind.DoubleColon
+                && tokens[previous - 2].Kind == TokenKind.Parameter
+            )
+            {
+                at = previous - 2;
+
+                continue;
+            }
+
+            if (previous >= 0 && tokens[previous].Kind == TokenKind.Parameter)
+            {
+                at = previous;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return at;
+    }
+
+    private static bool ContinuesScalarLine(Token previous, Token current) =>
+        previous is { Kind: TokenKind.Identifier, Text: "extending" }
+        || current.Kind is TokenKind.LeftBrace or TokenKind.LeftParen
+        || current is { Kind: TokenKind.Identifier, Text: "extending" };
 
     private static void ReadName(
         TokenStream tokens,
@@ -324,7 +431,7 @@ internal sealed record FileDeclarations(
         named.Add(
             new NamedDeclaration(kind, name.Text, tokens.LocationOf(name))
             {
-                Shape = kind == DeclaredName.Function ? null : ShapeOf(tokens.Tokens, word),
+                Shape = kind == DeclaredName.Function ? null : ShapeOf(tokens.Tokens, word, kind),
                 Extends = kind is DeclaredName.Entity or DeclaredName.Trait
                     ? ExtendedAfter(tokens)
                     : new EquatableArray<string>([]),

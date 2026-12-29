@@ -13,6 +13,7 @@ internal sealed class TokenStream
     private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
+    private readonly bool _isMigration;
     private readonly Token? _unclosedComment;
     private readonly Dictionary<int, int> _closingParentheses = [];
     private int _pos;
@@ -29,6 +30,7 @@ internal sealed class TokenStream
     {
         _filePath = filePath;
         _text = text;
+        _isMigration = readsSqlBodies;
         Asked = cursor;
 
         _tokens = cursor is null
@@ -54,6 +56,9 @@ internal sealed class TokenStream
     }
 
     public string FilePath => _filePath;
+
+    /// <summary>Whether these tokens are of a migration (<c>.goml</c>) rather than a schema (<c>.goql</c>).</summary>
+    public bool IsMigration => _isMigration;
 
     /// <summary>The declarations that an <c>ORM105</c> writes anew, to be held to what else is wrong with them.</summary>
     public List<RemovedFormSuggestion> Suggestions { get; } = [];
@@ -116,6 +121,55 @@ internal sealed class TokenStream
         TextSpan.FromBounds(first, System.Math.Max(first, Previous.Start + Previous.Length));
 
     public bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
+
+    /// <summary>Whether <see cref="Current"/> starts on a later line than where <see cref="Previous"/> ended (090).</summary>
+    public bool StartsNewLine => _pos > 0 && ItemEnd.IsNewLine(Previous, Current);
+
+    /// <summary>
+    /// Ends an item (090): consumes an optional <c>;</c>, accepts a new line, closing <c>}</c> or end of file, refuses
+    /// <c>,</c> inside a <c>{ … }</c> block (<c>ORM656</c>), refuses a following item on the same line without <c>;</c>
+    /// (<c>ORM655</c>), and skips unexpected trailing tokens on the same line otherwise.
+    /// </summary>
+    public bool EndsItem(bool inBlock, System.Func<bool> startsNext, bool allowClosingParen = false)
+    {
+        if (Accept(TokenKind.Semicolon))
+        {
+            return true;
+        }
+
+        if (
+            Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
+            || (allowClosingParen && Current.Kind == TokenKind.RightParen)
+        )
+        {
+            return true;
+        }
+
+        if (inBlock && Current.Kind == TokenKind.Comma)
+        {
+            Report(ItemEnd.Comma(_filePath, Current));
+            Advance();
+
+            return true;
+        }
+
+        if (StartsNewLine || IsAtCursor)
+        {
+            return true;
+        }
+
+        if (startsNext())
+        {
+            Report(ItemEnd.MissingSeparator(_filePath, Previous, Current));
+
+            return true;
+        }
+
+        Error($"expected ';' or a new line, but found '{Describe(Current)}'");
+        SkipRestOfLine();
+
+        return false;
+    }
 
     /// <summary>The place of the first token that passes of those read from <paramref name="start"/>; null for none.</summary>
     public int? FirstReadSince(int start, System.Predicate<Token> passes)
@@ -210,49 +264,219 @@ internal sealed class TokenStream
             ? string.Empty
             : _text.Substring(first.Start, Previous.Start + Previous.Length - first.Start);
 
-    /// <summary>Skips past the next <c>;</c>, or up to the <c>}</c> that closes what holds it.</summary>
-    public void SkipStatement()
+    /// <summary>Skips what is left of the current line, up to <c>;</c>, <c>}</c>, end of file, or the next line.</summary>
+    public void SkipStatement() => SkipRestOfLine();
+
+    /// <summary>
+    /// Skips tokens remaining on the line of the last consumed token (or of <see cref="Current"/> when nothing has
+    /// been consumed yet), balancing any nested <c>{ … }</c> block opened on that line and stopping at <c>;</c>,
+    /// <c>}</c>, end of file, or the next line (090).
+    /// </summary>
+    public void SkipRestOfLine() => SkipRestOfLine(_pos > 0 ? Previous.EndLine : Current.Line);
+
+    private void SkipRestOfLine(int stopLine)
     {
-        while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
-        )
+        var depth = 0;
+
+        while (!IsAtEnd)
         {
+            var kind = Current.Kind;
+
+            if (depth == 0 && (kind == TokenKind.RightBrace || Current.Line > stopLine))
+            {
+                return;
+            }
+
+            if (depth == 0 && kind == TokenKind.Semicolon)
+            {
+                Advance();
+
+                return;
+            }
+
             Advance();
+
+            if (kind == TokenKind.LeftBrace)
+            {
+                depth++;
+            }
+            else if (kind == TokenKind.RightBrace && --depth == 0)
+            {
+                Accept(TokenKind.Semicolon);
+
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Advances past an unexpected token that starts a broken item and skips the rest of its line (090).
+    /// </summary>
+    public void SkipLine()
+    {
+        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+        {
+            return;
         }
 
-        Accept(TokenKind.Semicolon);
+        if (Accept(TokenKind.Semicolon))
+        {
+            return;
+        }
+
+        SkipRestOfLine(Current.Line);
     }
 
     /// <summary>Whether an annotation is here, or a word that begins a declaration with the name that follows it.</summary>
     public bool StartsDeclaration() =>
-        Current.Kind == TokenKind.Parameter
+        Current.Kind == TokenKind.Parameter || StartsDeclarationWithoutAnnotations();
+
+    /// <summary>Whether a top-level item starts here, for either a <c>.goql</c> schema or a <c>.goml</c> migration.</summary>
+    public bool StartsItem() => _isMigration ? StartsMigrationStatement() : StartsDeclaration();
+
+    /// <summary>Whether a top-level <c>.goql</c> declaration keyword starts here (without leading annotations).</summary>
+    public bool StartsDeclarationWithoutAnnotations() =>
+        DatabaseExtensions.ExtensionWord.StartsAt(this)
         || (
             Current.Kind == TokenKind.Identifier
             && Peek.Kind == TokenKind.Identifier
-            && Current.Text
-                is "entity"
-                    or "abstract"
-                    or "external"
-                    or "scalar"
-                    or "trait"
-                    or "alias"
-                    or "function"
-                    or "session"
-                    or "record"
-                    or "query"
-                    or "mutation"
-                    or "group"
+            && (
+                Current.Text
+                    is "entity"
+                        or "abstract"
+                        or "external"
+                        or "scalar"
+                        or "trait"
+                        or "alias"
+                        or "function"
+                        or "session"
+                        or "record"
+                        or "query"
+                        or "mutation"
+                        or "group"
+                        or "module"
+                || (Current.Text == "stream" && Peek.Text is "query" or "mutation")
+            )
         );
 
     /// <summary>
-    /// Skips what is left of a statement that is not finished, as <see cref="SkipStatement"/> does, but takes nothing of
-    /// a declaration that follows it.
+    /// Whether the current position begins a top-level <c>.goql</c> declaration, possibly preceded by annotations
+    /// (such as <c>@table("t") entity B</c>), for recovering when an enclosing <c>}</c> is missing (090).
+    /// </summary>
+    public bool StartsTopLevelDeclarationWithAnnotations()
+    {
+        if (StartsDeclarationWithoutAnnotations())
+        {
+            return true;
+        }
+
+        if (!AnnotationReader.StartsAnnotation(Current))
+        {
+            return false;
+        }
+
+        var index = _pos;
+
+        while (index < _tokens.Count && AnnotationReader.StartsAnnotation(_tokens[index]))
+        {
+            index++;
+
+            if (index + 1 < _tokens.Count && _tokens[index].Kind == TokenKind.DoubleColon)
+            {
+                index += 2;
+            }
+
+            if (index < _tokens.Count && _tokens[index].Kind == TokenKind.LeftParen)
+            {
+                var depth = 1;
+                index++;
+
+                while (
+                    index < _tokens.Count && depth > 0 && _tokens[index].Kind != TokenKind.EndOfFile
+                )
+                {
+                    if (_tokens[index].Kind == TokenKind.LeftParen)
+                    {
+                        depth++;
+                    }
+                    else if (_tokens[index].Kind == TokenKind.RightParen)
+                    {
+                        depth--;
+                    }
+
+                    index++;
+                }
+            }
+        }
+
+        if (index >= _tokens.Count)
+        {
+            return false;
+        }
+
+        var next = _tokens[index];
+        var after = index + 1 < _tokens.Count ? _tokens[index + 1] : next;
+
+        return next.Kind == TokenKind.Identifier
+            && after.Kind == TokenKind.Identifier
+            && (
+                next.Text
+                    is "entity"
+                        or "abstract"
+                        or "external"
+                        or "trait"
+                        or "record"
+                        or "scalar"
+                        or "alias"
+                        or "function"
+                        or "session"
+                        or "query"
+                        or "mutation"
+                        or "group"
+                || (next.Text == "stream" && after.Text is "query" or "mutation")
+            );
+    }
+
+    private bool StartsMigrationStatement() =>
+        Current.Kind switch
+        {
+            TokenKind.Parameter => true,
+            TokenKind.Identifier => Current.Text
+                is "module"
+                    or "create"
+                    or "external"
+                    or "adopt"
+                    or "alter"
+                    or "rename"
+                    or "keep"
+                    or "restore"
+                    or "drop"
+                    or "declare"
+                    or "sql"
+                    or "todo"
+                    or "insert"
+                    or "update"
+                    or "delete"
+                    or "without"
+                || (
+                    Peek.Kind == TokenKind.DoubleColon
+                    && DatabaseName.Named(Current.Text) is not null
+                ),
+            _ => false,
+        };
+
+    /// <summary>
+    /// Skips what is left of a statement that is not finished, stopping at the end of its line, at <c>;</c>, at
+    /// <c>}</c>, or before a declaration that follows it.
     /// </summary>
     public void SkipUnfinished()
     {
+        var stopLine = _pos > 0 ? Previous.EndLine : Current.Line;
+
         while (
             Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
-            && !StartsDeclaration()
+            && Current.Line <= stopLine
+            && !StartsItem()
         )
         {
             Advance();

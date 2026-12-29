@@ -144,7 +144,17 @@ internal sealed class MemberParser
     /// <param name="owner">The entity that has it.</param>
     public MemberSignature? ReadType(Token name, string owner)
     {
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (
+            _tokens.Current.Kind != TokenKind.Identifier
+            || (
+                _tokens.StartsNewLine
+                && (
+                    _tokens.Peek.Kind == TokenKind.Colon
+                    || EntityRulePlacement.StartsRulesBlock(_tokens)
+                    || _tokens.StartsTopLevelDeclarationWithAnnotations()
+                )
+            )
+        )
         {
             _tokens.Error("expected a type or target entity");
 

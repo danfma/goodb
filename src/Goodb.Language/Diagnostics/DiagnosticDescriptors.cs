@@ -3097,6 +3097,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM655 — two items on one line with no <c>;</c> between them (090).</summary>
+    public static readonly DiagnosticDescriptor MissingItemSeparator = new(
+        id: "ORM655",
+        title: "Two items on one line without ';'",
+        messageFormat: "Two items on one line must be separated by ';' or a new line; put ';' between '{0}' and '{1}', or move '{1}' to the next line",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM656 — a comma used between items inside <c>{ … }</c> instead of a new line or <c>;</c> (090).</summary>
+    public static readonly DiagnosticDescriptor CommaBetweenItems = new(
+        id: "ORM656",
+        title: "Comma between items",
+        messageFormat: "A comma separates only items of a list, not items inside a block; write a new line or ';'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM670 — reading a key of a <c>Json</c> value without <c>as &lt;Type&gt;</c> (089).</summary>
     public static readonly DiagnosticDescriptor JsonValueTypeRequired = new(
         id: "ORM670",

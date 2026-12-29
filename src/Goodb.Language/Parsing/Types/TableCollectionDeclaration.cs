@@ -79,7 +79,7 @@ internal sealed class TableCollectionDeclaration(
         var type = tokens.TextFrom(member.First);
         var table = CollectionTableOptions.Read(tokens, collection.Kind);
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
-        var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        var annotations = new LineAnnotations(inFront, AnnotationReader.ReadForMember(tokens));
         MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
         annotations.ReportOldPlace(tokens, "a member", x => $"{name}: {type}{x}");
 

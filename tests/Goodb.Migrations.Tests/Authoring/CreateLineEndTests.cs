@@ -53,6 +53,25 @@ public class CreateLineEndTests
         await Assert.That(again.File?.Text).IsNull();
     }
 
+    [Test]
+    public async Task Semicolons_or_new_lines_alone_are_no_change()
+    {
+        var first = Create([], Schema);
+        var file = first.File!;
+
+        MigrationDirectoryFile[] checkout =
+        [
+            new(file.FileName.FileName, file.Text),
+            new(MigrationLock.FileName, file.LockText),
+        ];
+
+        var withoutSemicolons = Schema.Replace(";", string.Empty);
+        var again = Create(checkout, withoutSemicolons);
+
+        await Assert.That(again.Diagnostics.Where(x => x.IsError)).IsEmpty();
+        await Assert.That(again.File?.Text).IsNull();
+    }
+
     private static MigrationProposal Create(
         IReadOnlyList<MigrationDirectoryFile> files,
         string schema

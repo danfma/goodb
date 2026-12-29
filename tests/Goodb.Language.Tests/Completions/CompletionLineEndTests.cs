@@ -1,0 +1,117 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>Feature 090: completion after a complete line without a semicolon.</summary>
+public sealed class CompletionLineEndTests
+{
+    private const string Store = """
+        module shop
+
+        entity Customer {
+          id: Uuid @primary
+          name: String
+        }
+
+        entity Order {
+          id: Int @primary @generated
+          buyer: Customer
+          note: String?
+          total: Int
+        }
+        """;
+
+    [Test]
+    [Arguments("module shop\n|")]
+    [Arguments("module shop\nscalar Code extending String @max_length(3)\n|")]
+    [Arguments("module shop\nalias Label = String\n|")]
+    [Arguments("module shop\nsession tenant_id: Uuid\n|")]
+    [Arguments("module shop\nfunction folded(value: String): String = \"lower\"\n|")]
+    public async Task Top_level_starters_are_offered_on_a_new_line_after_a_complete_declaration(
+        string text
+    )
+    {
+        var labels = Asked.Labels(text);
+
+        await Assert.That(labels).Contains("entity");
+        await Assert.That(labels).Contains("scalar");
+        await Assert.That(labels).Contains("query");
+        await Assert.That(labels).Contains("mutation");
+    }
+
+    [Test]
+    public async Task Entity_body_offers_rules_and_multiline_member_annotations_without_semicolons()
+    {
+        var afterMember = Asked.Labels(
+            "module shop\nentity Product {\n  id: Int @primary\n  name: String\n  |\n}"
+        );
+
+        var halfTypedRules = Asked.Labels(
+            "module shop\nentity Product {\n  id: Int @primary\n  ru|\n}"
+        );
+
+        var nextLineAnnotation = Asked.Labels(
+            "module shop\nentity Product {\n  id: Int @primary\n  code: String\n  @|\n}"
+        );
+
+        var afterRule = Asked.Labels(
+            "module shop\nentity Product {\n  id: Int @primary\n  a: Int\n  b: Int\n  rules {\n    unique(a, b)\n    |\n  }\n}"
+        );
+
+        await Assert.That(afterMember).Contains("rules");
+        await Assert.That(halfTypedRules).Contains("rules");
+        await Assert.That(nextLineAnnotation).Contains("unique");
+        await Assert.That(nextLineAnnotation).Contains("max_length");
+        await Assert.That(afterRule).Contains("check");
+        await Assert.That(afterRule).Contains("index");
+    }
+
+    [Test]
+    public async Task Query_and_mutation_blocks_offer_next_item_on_a_new_line_without_comma_or_semicolon()
+    {
+        var inShape = Asked.Labels(
+            "module shop\nquery q() {\n  from o in Order\n  select o {\n    total\n    |\n  }\n}",
+            Store
+        );
+
+        var inProjection = Asked.Labels(
+            "module shop\nquery q() {\n  from o in Order\n  select {\n    o.total\n    o.|\n  }\n}",
+            Store
+        );
+
+        var inInsert = Asked.Labels(
+            "module shop\nmutation m() {\n  insert Order o {\n    o.total = 1\n    |\n  }\n}",
+            Store
+        );
+
+        var inUpdate = Asked.Labels(
+            "module shop\nmutation m() {\n  update Order o where o.id == 1 set {\n    o.total = 1\n    |\n  }\n}",
+            Store
+        );
+
+        var inReturning = Asked.Labels(
+            "module shop\nmutation m() {\n  update Order o where o.id == 1 set { o.total = 1 } returning {\n    o.id\n    |\n  }\n}",
+            Store
+        );
+
+        var afterLet = Asked.Labels(
+            "module shop\nquery q() {\n  from o in Order\n  let t = o.total\n  |\n  select o\n}",
+            Store
+        );
+
+        var afterCommand = Asked.Labels(
+            "module shop\nmutation m() {\n  insert Order o { o.total = 1 }\n  |\n}",
+            Store
+        );
+
+        await Assert.That(inShape).Contains("note").And.Contains("buyer");
+        await Assert.That(inProjection).Contains("id").And.Contains("note");
+        await Assert.That(inInsert).Contains("o.note").And.Contains("o.buyer");
+        await Assert.That(inUpdate).Contains("o.note").And.Contains("o.buyer");
+        await Assert.That(inReturning).Contains("o.note").And.Contains("o.total");
+        await Assert.That(afterLet).Contains("where").And.Contains("select");
+        await Assert.That(afterCommand).Contains("insert").And.Contains("atomic");
+    }
+}

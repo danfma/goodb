@@ -81,7 +81,7 @@ internal sealed class ValueCollectionDeclaration(
         }
 
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
-        var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        var annotations = new LineAnnotations(inFront, AnnotationReader.ReadForMember(tokens));
         MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
 
         DeclarationAnnotations.Read(
@@ -295,7 +295,7 @@ internal sealed class ValueCollectionDeclaration(
             ReadAskedOf(member, isFromEntity: false)
         );
         var isOptional = tokens.Accept(TokenKind.Question) || member.IsOptional;
-        var annotations = new LineAnnotations(inFront, AnnotationReader.Read(tokens));
+        var annotations = new LineAnnotations(inFront, AnnotationReader.ReadForMember(tokens));
         MemberNamesInAnnotations.Say(tokens.Said, annotations.All, entity, isOfEntity: false);
         annotations.ReportOldPlace(tokens, "a member", x => $"{name}: {type}{x}");
 

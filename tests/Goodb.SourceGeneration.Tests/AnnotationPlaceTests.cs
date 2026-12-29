@@ -181,18 +181,16 @@ public sealed class AnnotationPlaceTests
         await Assert.That(string.Join("\n", diagnostics)).IsEqualTo($"ORM105 {message}");
     }
 
-    // The ';' that is missing is said; what follows keeps its annotations.
+    // A new line ends the declaration (090); what follows keeps its annotations (Rule 7).
     [Test]
     [Arguments("module d")]
     [Arguments("module d @schema(\"s\")")]
     [Arguments("module d; scalar S extending Int @min(0)")]
-    public async Task Leaves_the_annotations_of_the_next_entity_to_it(string unfinished)
+    public async Task Leaves_the_annotations_of_the_next_entity_to_it(string previous)
     {
-        var diagnostics = Filled.Diagnostics(
-            $"{unfinished}\n@table(\"tb_e\")\nentity E {{ {Id} }}"
-        );
+        var diagnostics = Filled.Diagnostics($"{previous}\n@table(\"tb_e\")\nentity E {{ {Id} }}");
 
-        await Assert.That(diagnostics.Single()).Contains("expected ';'");
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
@@ -205,7 +203,7 @@ public sealed class AnnotationPlaceTests
         await Assert.That(string.Join("\n", diagnostics)).Contains("'lines: Set<L>;'");
     }
 
-    // The ';' is what is missing: the annotation on the line of the module is not of what follows.
+    // A new line ends the module (090): the annotation on the line of the module stays with it.
     [Test]
     public async Task A_module_without_its_semicolon_keeps_its_annotation()
     {
@@ -218,8 +216,8 @@ public sealed class AnnotationPlaceTests
             "module d @schema(\"s\")\nquery all() { from e in E select e }\nentity E { id: Int @primary; }"
         );
 
-        await Assert.That(diagnostics.Count).IsEqualTo(1);
-        await Assert.That(string.Join("\n", unit)).DoesNotContain("ORM036");
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(unit).IsEmpty();
     }
 
     // A module may be called as a declaration is: what follows its name is what says that it is one.
@@ -240,19 +238,15 @@ public sealed class AnnotationPlaceTests
     }
 
     [Test]
-    [Arguments("@table(\"x\")", "table")]
-    [Arguments("@table(\"x\", schema: \"s\")", "table")]
-    public async Task A_module_without_its_semicolon_is_told_where_the_next_line_starts(
-        string next,
-        string found
-    )
+    [Arguments("@table(\"x\")")]
+    [Arguments("@table(\"x\", schema: \"s\")")]
+    public async Task A_module_on_its_own_line_leaves_the_annotation_of_the_next_entity(string next)
     {
         var diagnostics = Filled.Diagnostics(
             $"module d @schema(\"s\")\n{next}\nentity E {{ {Id} }}"
         );
 
-        await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).EndsWith($"found '{found}'");
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     [Test]
@@ -265,8 +259,7 @@ public sealed class AnnotationPlaceTests
             $"module d;\nalias Title = String\n{next}\nentity E {{ {Id} t: Title; }}"
         );
 
-        await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM001 ");
+        await Assert.That(diagnostics).IsEmpty();
     }
 
     // A constraint over a member that is not there is said only where it was applied to the entity.
@@ -277,7 +270,7 @@ public sealed class AnnotationPlaceTests
             $"module d;\nalias Title = String\nentity E {{ {Id} t: Title; rules {{ unique(nope); }} }}"
         );
 
-        await Assert.That(diagnostics.Length).IsEqualTo(2);
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(string.Join("\n", diagnostics)).Contains("nope");
     }
 }

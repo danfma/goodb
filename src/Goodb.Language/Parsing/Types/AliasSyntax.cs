@@ -60,7 +60,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
         isOptional |= tokens.Accept(TokenKind.Question);
         var read = LineAnnotations.ReadFollowing(tokens);
         var (annotations, following) = read;
-        tokens.Expect(TokenKind.Semicolon, "';' after the alias");
+        tokens.EndsItem(inBlock: false, startsNext: tokens.StartsItem);
 
         return new AliasSyntax(name, type, isOptional)
         {

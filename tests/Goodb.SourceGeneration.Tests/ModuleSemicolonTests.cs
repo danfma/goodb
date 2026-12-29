@@ -3,24 +3,42 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary>Where the <c>;</c> of a module is missing, it is looked for at the first <c>@name</c> of a later line.</summary>
+/// <summary>
+/// A new line ends a module declaration (090); an annotation on a later line belongs to what follows (Rule 7), and
+/// two items on one line without <c>;</c> report <c>ORM655</c>.
+/// </summary>
 public sealed class ModuleSemicolonTests
 {
     [Test]
-    [Arguments("module app\n@schema(\"x\")\n", "schema")]
-    [Arguments("module app @x(\n@y)\n", "y")]
-    public async Task It_is_looked_for_at_a_name_of_a_later_line(string text, string found)
+    public async Task An_annotation_on_a_later_line_belongs_to_what_follows_not_to_the_module()
     {
         var diagnostics = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", text))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n@schema(\"x\")\n"))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult()
-            .Diagnostics.Select(x => x.GetMessage(CultureInfo.InvariantCulture));
+            .Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM108"]);
+    }
+
+    [Test]
+    public async Task A_declaration_on_the_same_line_without_semicolon_reports_ORM655()
+    {
+        var diagnostics = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    "module app entity E { id: Int @primary }"
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM655"]);
 
         await Assert
-            .That(diagnostics)
-            .Contains(
-                $"GoodbQL syntax error: expected ';' after the module declaration but found '{found}'"
-            );
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("put ';' between 'app' and 'entity'");
     }
 }

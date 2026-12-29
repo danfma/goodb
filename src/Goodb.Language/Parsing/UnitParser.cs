@@ -276,13 +276,16 @@ internal sealed partial class UnitParser
 
         if (IsKeyword("module"))
         {
+            var moduleKeyword = Current;
             _pos++;
 
             // A declaration that follows `module` is not its name.
             if (
                 Current.Kind == TokenKind.Identifier
+                && !(ItemEnd.IsNewLine(moduleKeyword, Current) && IsDeclarationKeyword())
                 && (
-                    Peek().Kind == TokenKind.Semicolon
+                    Peek().Kind is TokenKind.Semicolon or TokenKind.EndOfFile
+                    || ItemEnd.IsNewLine(Current, Peek())
                     || _written[_pos + 1].Kind == TokenKind.Parameter
                     || !IsDeclarationKeyword()
                 )
@@ -293,7 +296,7 @@ internal sealed partial class UnitParser
                 _pos++;
                 SkipRemovedDatabaseName();
                 SkipModuleAnnotations();
-                Expect(TokenKind.Semicolon, "';' after the module declaration");
+                EndModuleDeclaration();
             }
             else
             {
@@ -351,11 +354,11 @@ internal sealed partial class UnitParser
             }
             else if (IsKeyword("function") && Peek().Kind == TokenKind.Identifier)
             {
-                SkipDeclaration();
+                SkipFunction();
             }
             else if (StartsExtension(_pos))
             {
-                SkipDeclaration();
+                SkipExtension();
             }
             else if (IsKeyword("session"))
             {
@@ -411,43 +414,46 @@ internal sealed partial class UnitParser
         }
     }
 
-    // `scalar Name extending Base;`, or the block of before annotations.
-    private void SkipScalar()
+    // Ends a 'module' declaration (090): accepts ';', a new line, or end of file; reports ORM655 between two items on
+    // one line.
+    private void EndModuleDeclaration()
     {
-        while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.LeftBrace or TokenKind.EndOfFile)
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+
+            return;
+        }
+
+        if (
+            Current.Kind == TokenKind.EndOfFile
+            || IsAtCursor
+            || ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
         )
         {
-            _pos++;
+            return;
         }
 
-        if (Current.Kind == TokenKind.LeftBrace)
+        if (StartsDeclaration(_pos, depth: 0) || _written[_pos].Kind == TokenKind.Parameter)
         {
-            RecoverToUnitEnd();
+            _diagnostics.Add(
+                ItemEnd.MissingSeparator(_filePath, _written[_pos - 1], _written[_pos])
+            );
+
+            return;
         }
-        else if (Current.Kind == TokenKind.Semicolon)
-        {
-            _pos++;
-        }
-    }
 
-    // 'database::extension', or 'extension' and a name (043), which the SchemaParser reads.
-    private bool StartsExtension(int index)
-    {
-        // The last token is the end of the file, which starts and follows nothing.
-        Token At(int at) => _tokens[Math.Min(at, _tokens.Count - 1)];
+        Error(
+            $"expected ';' or a new line after the module declaration but found '{Describe(Current)}'"
+        );
 
-        return ExtensionWord.Starts(At(index), At(index + 1), At(index + 2));
-    }
-
-    // What a function or an extension is, the SchemaParser reads; no unit is in it.
-    private void SkipDeclaration()
-    {
-        _pos++; // the first word of the declaration
+        var errorLine = Current.Line;
 
         while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
+            Current.Kind is not (TokenKind.EndOfFile or TokenKind.Semicolon)
+            && Current.Line == errorLine
             && !StartsDeclaration(_pos, depth: 0)
+            && _written[_pos].Kind != TokenKind.Parameter
         )
         {
             _pos++;
@@ -459,7 +465,261 @@ internal sealed partial class UnitParser
         }
     }
 
-    // `session name: Type @setting("…");` (041), which the SchemaParser reads and reports.
+    // `scalar Name extending Base @…`, or the block of before annotations.
+    private void SkipScalar()
+    {
+        var start = _pos;
+        var parenDepth = 0;
+        _pos++; // 'scalar'
+
+        // The name and base type may be words that begin a declaration elsewhere (such as 'scalar group extending Int').
+        if (
+            Current.Kind == TokenKind.Identifier
+            && !(ItemEnd.IsNewLine(_tokens[_pos - 1], Current) && StartsDeclaration(_pos, depth: 0))
+        )
+        {
+            _pos++;
+
+            if (IsKeyword("extending"))
+            {
+                _pos++;
+
+                if (
+                    Current.Kind == TokenKind.Identifier
+                    && !(
+                        ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+                        && StartsDeclaration(_pos, depth: 0)
+                    )
+                )
+                {
+                    _pos++;
+
+                    if (Current.Kind == TokenKind.Dot && Peek().Kind == TokenKind.Identifier)
+                    {
+                        _pos += 2;
+                    }
+                }
+            }
+        }
+
+        while (Current.Kind != TokenKind.EndOfFile)
+        {
+            if (parenDepth == 0 && Current.Kind == TokenKind.LeftBrace)
+            {
+                RecoverToUnitEnd();
+
+                return;
+            }
+
+            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+
+                return;
+            }
+
+            if (
+                parenDepth == 0
+                && _pos > start
+                && ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+                && !ContinuesScalarLine(_pos)
+            )
+            {
+                return;
+            }
+
+            if (parenDepth == 0 && _pos > start && StartsDeclaration(_pos, depth: 0))
+            {
+                return;
+            }
+
+            if (Current.Kind == TokenKind.LeftParen)
+            {
+                parenDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightParen && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+
+            _pos++;
+        }
+    }
+
+    private bool ContinuesScalarLine(int index)
+    {
+        var previous = _tokens[index - 1];
+        var current = _tokens[index];
+
+        if (
+            previous is { Kind: TokenKind.Identifier, Text: "extending" }
+            || current.Kind is TokenKind.LeftParen or TokenKind.LeftBrace
+            || current is { Kind: TokenKind.Identifier, Text: "extending" }
+        )
+        {
+            return true;
+        }
+
+        // Temporary Stage-1 compatibility for cross-line scalar annotations ending with ';'.
+        if (_written[index].Kind == TokenKind.Parameter)
+        {
+            var probe = new TokenStream(_filePath, _written, index, []);
+            AnnotationReader.Read(probe);
+
+            return probe.Current.Kind == TokenKind.Semicolon;
+        }
+
+        return false;
+    }
+
+    // 'database::extension', or 'extension' and a name (043), which the SchemaParser reads.
+    private bool StartsExtension(int index)
+    {
+        // The last token is the end of the file, which starts and follows nothing.
+        Token At(int at) => _tokens[Math.Min(at, _tokens.Count - 1)];
+
+        return ExtensionWord.Starts(At(index), At(index + 1), At(index + 2));
+    }
+
+    // `function name(…): Type @… = target, …`, which the SchemaParser reads.
+    private void SkipFunction()
+    {
+        var start = _pos;
+        var parenDepth = 0;
+        var angleDepth = 0;
+        _pos++; // 'function'
+
+        while (Current.Kind != TokenKind.EndOfFile)
+        {
+            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+
+                return;
+            }
+
+            if (
+                parenDepth == 0
+                && angleDepth == 0
+                && _pos > start
+                && ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+                && !ContinuesFunctionLine(_pos)
+            )
+            {
+                return;
+            }
+
+            if (
+                parenDepth == 0
+                && angleDepth == 0
+                && _pos > start
+                && StartsDeclaration(_pos, depth: 0)
+            )
+            {
+                return;
+            }
+
+            if (Current.Kind == TokenKind.LeftParen)
+            {
+                parenDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightParen && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (Current.Kind == TokenKind.LeftAngle)
+            {
+                angleDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightAngle && angleDepth > 0)
+            {
+                angleDepth--;
+            }
+
+            _pos++;
+        }
+    }
+
+    private bool ContinuesFunctionLine(int index)
+    {
+        var previous = _tokens[index - 1];
+        var current = _tokens[index];
+
+        if (
+            previous.Kind
+                is TokenKind.Colon
+                    or TokenKind.Equals
+                    or TokenKind.Comma
+                    or TokenKind.DoubleColon
+            || current.Kind
+                is TokenKind.LeftParen
+                    or TokenKind.Colon
+                    or TokenKind.Equals
+                    or TokenKind.Comma
+                    or TokenKind.Question
+        )
+        {
+            return true;
+        }
+
+        // Temporary Stage-1 compatibility for cross-line function result annotations before '='.
+        if (_written[index].Kind == TokenKind.Parameter)
+        {
+            var probe = new TokenStream(_filePath, _written, index, []);
+            AnnotationReader.Read(probe);
+
+            return probe.Current.Kind == TokenKind.Equals;
+        }
+
+        return false;
+    }
+
+    // `postgres::extension name @schema("…")`, which the SchemaParser reads.
+    private void SkipExtension()
+    {
+        var start = _pos;
+        var parenDepth = 0;
+        _pos++;
+
+        while (Current.Kind != TokenKind.EndOfFile)
+        {
+            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+
+                return;
+            }
+
+            if (
+                parenDepth == 0
+                && _pos > start
+                && ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+                && _tokens[_pos - 1].Kind != TokenKind.DoubleColon
+                && _tokens[_pos - 1] is not { Kind: TokenKind.Identifier, Text: "extension" }
+            )
+            {
+                return;
+            }
+
+            if (parenDepth == 0 && _pos > start && StartsDeclaration(_pos, depth: 0))
+            {
+                return;
+            }
+
+            if (Current.Kind == TokenKind.LeftParen)
+            {
+                parenDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightParen && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+
+            _pos++;
+        }
+    }
+
+    // `session name: Type @setting("…")` (041), which the SchemaParser reads and reports.
     private void SkipSession()
     {
         var tokens = new TokenStream(_filePath, _written, _pos, []);
@@ -467,9 +727,12 @@ internal sealed partial class UnitParser
         _pos = tokens.Position;
     }
 
-    // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
+    // `alias Name = Type`, which the SchemaParser reads.
     private void SkipAlias()
     {
+        var start = _pos;
+        var parenDepth = 0;
+        var angleDepth = 0;
         _pos++; // 'alias'
 
         // The name and the type may be words that begin a declaration elsewhere.
@@ -483,16 +746,49 @@ internal sealed partial class UnitParser
             }
         }
 
-        while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
-            && !StartsDeclaration(_pos, depth: 0)
-        )
+        while (Current.Kind != TokenKind.EndOfFile)
         {
-            _pos++;
-        }
+            if (parenDepth == 0 && Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
 
-        if (Current.Kind == TokenKind.Semicolon)
-        {
+                return;
+            }
+
+            if (
+                parenDepth == 0
+                && angleDepth == 0
+                && _pos > start
+                && ItemEnd.IsNewLine(_tokens[_pos - 1], Current)
+                && _tokens[_pos - 1].Kind != TokenKind.Equals
+                && Current.Kind is not (TokenKind.LeftParen or TokenKind.Question)
+            )
+            {
+                return;
+            }
+
+            if (parenDepth == 0 && angleDepth == 0 && StartsDeclaration(_pos, depth: 0))
+            {
+                return;
+            }
+
+            if (Current.Kind == TokenKind.LeftParen)
+            {
+                parenDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightParen && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (Current.Kind == TokenKind.LeftAngle)
+            {
+                angleDepth++;
+            }
+            else if (Current.Kind == TokenKind.RightAngle && angleDepth > 0)
+            {
+                angleDepth--;
+            }
+
             _pos++;
         }
     }
@@ -4103,10 +4399,14 @@ internal sealed partial class UnitParser
 
                 depth--;
             }
-            else if (depth == 0 && Current.Kind == TokenKind.Comma)
+            else if (depth == 0 && Current.Kind is TokenKind.Comma or TokenKind.Semicolon)
             {
                 _pos++;
 
+                return;
+            }
+            else if (depth == 0 && _pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
+            {
                 return;
             }
             else if (
@@ -4403,7 +4703,7 @@ internal sealed partial class UnitParser
 
             members.Add(member);
 
-            if (Current.Kind == TokenKind.Comma)
+            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
             {
                 _pos++;
             }
@@ -4442,7 +4742,7 @@ internal sealed partial class UnitParser
             written?.Add(member.Name);
             projection.Add(member);
 
-            if (Current.Kind == TokenKind.Comma)
+            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
             {
                 _pos++;
             }
@@ -4623,7 +4923,7 @@ internal sealed partial class UnitParser
                 nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([]), location));
             }
 
-            if (Current.Kind == TokenKind.Comma)
+            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
             {
                 _pos++;
             }
@@ -4715,11 +5015,15 @@ internal sealed partial class UnitParser
     private IReadOnlyList<string> PathInto(IReadOnlyList<string> path, string member) =>
         _cursor is null ? [] : [.. path, member];
 
-    // The 'into Type' of a node (046). Without a name after it, 'into' is the next member, as it was before.
+    // The 'into Type' of a node (046). Without a name on its line after it, 'into' is the next member, as before.
     private ShapeNode? ParseShapeTarget(ShapeNode node)
     {
         // The word being written after 'into' is the name of the type, and no member.
-        if (!IsKeyword("into") || Peek().Kind is not (TokenKind.Identifier or TokenKind.Cursor))
+        if (
+            !IsKeyword("into")
+            || Peek().Kind is not (TokenKind.Identifier or TokenKind.Cursor)
+            || (ItemEnd.IsNewLine(Current, Peek()) && Peek().Kind == TokenKind.Identifier)
+        )
         {
             return node;
         }
@@ -4741,7 +5045,7 @@ internal sealed partial class UnitParser
 
     private void SkipComma()
     {
-        if (Current.Kind == TokenKind.Comma)
+        if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
         {
             _pos++;
         }
@@ -4797,7 +5101,8 @@ internal sealed partial class UnitParser
 
                 written?.Add(member.Name);
                 members.Add(member);
-                if (Current.Kind == TokenKind.Comma)
+
+                if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
                 {
                     _pos++;
                 }
@@ -5001,7 +5306,7 @@ internal sealed partial class UnitParser
                 );
             }
 
-            if (Current.Kind == TokenKind.Comma)
+            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
             {
                 _pos++;
             }

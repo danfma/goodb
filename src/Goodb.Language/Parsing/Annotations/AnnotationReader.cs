@@ -15,37 +15,80 @@ internal static class AnnotationReader
 
         while (StartsAnnotation(tokens.Current))
         {
-            var at = tokens.Advance();
-
-            if (at.Kind == TokenKind.Cursor)
-            {
-                annotations.Add(ReadAsked(tokens, at, AnnotationCursor.Name));
-
-                continue;
-            }
-
-            // '@name' is one token; '@' alone has no name, whatever comes after it.
-            if (at.Kind == TokenKind.Parameter)
-            {
-                Add(annotations, ReadNamed(tokens, at, NameOf(at)));
-
-                continue;
-            }
-
-            tokens.Report(
-                DiagnosticDescriptors.SyntaxError,
-                tokens.LocationOf(at),
-                "expected the name of an annotation right after '@'"
-            );
-
-            // Read all the same when it is surely one, so that the space is the only thing reported.
-            if (NamesAnnotation(tokens))
-            {
-                Add(annotations, ReadNamed(tokens, at, tokens.Advance()));
-            }
+            ReadNext(tokens, annotations);
         }
 
         return annotations;
+    }
+
+    /// <summary>
+    /// Reads the annotations after the type of a member: continues across lines (Rule 5), stopping before a top-level
+    /// declaration preceded by annotations when the enclosing <c>}</c> is missing (090).
+    /// </summary>
+    public static List<Annotation> ReadForMember(TokenStream tokens)
+    {
+        var annotations = new List<Annotation>();
+
+        while (StartsAnnotation(tokens.Current))
+        {
+            if (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            {
+                break;
+            }
+
+            ReadNext(tokens, annotations);
+        }
+
+        return annotations;
+    }
+
+    /// <summary>
+    /// Reads annotations starting on the same line where the previous token ended (Rule 7): arguments inside
+    /// parentheses may wrap across lines, and another annotation on the closing parenthesis's line still belongs to the
+    /// declaration.
+    /// </summary>
+    public static List<Annotation> ReadOnSameLine(TokenStream tokens)
+    {
+        var annotations = new List<Annotation>();
+
+        while (StartsAnnotation(tokens.Current) && !tokens.StartsNewLine)
+        {
+            ReadNext(tokens, annotations);
+        }
+
+        return annotations;
+    }
+
+    private static void ReadNext(TokenStream tokens, List<Annotation> annotations)
+    {
+        var at = tokens.Advance();
+
+        if (at.Kind == TokenKind.Cursor)
+        {
+            annotations.Add(ReadAsked(tokens, at, AnnotationCursor.Name));
+
+            return;
+        }
+
+        // '@name' is one token; '@' alone has no name, whatever comes after it.
+        if (at.Kind == TokenKind.Parameter)
+        {
+            Add(annotations, ReadNamed(tokens, at, NameOf(at)));
+
+            return;
+        }
+
+        tokens.Report(
+            DiagnosticDescriptors.SyntaxError,
+            tokens.LocationOf(at),
+            "expected the name of an annotation right after '@'"
+        );
+
+        // Read all the same when it is surely one, so that the space is the only thing reported.
+        if (NamesAnnotation(tokens))
+        {
+            Add(annotations, ReadNamed(tokens, at, tokens.Advance()));
+        }
     }
 
     /// <summary>

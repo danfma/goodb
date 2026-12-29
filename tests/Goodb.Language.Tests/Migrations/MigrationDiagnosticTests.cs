@@ -22,7 +22,6 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A {\n  add x: Int;\n  delte fax;\n}", "ORM230(3,3)")]
     [Arguments("alter entity A { add x Int; }", "ORM230(1,24)")]
     [Arguments("alter entity A { add x: ; }", "ORM230(1,25)")]
-    [Arguments("alter entity A { add x: Int }", "ORM230(1,29)")]
     [Arguments("alter entity A { add x: Int = ; }", "ORM230(1,31)")]
     [Arguments("alter entity A { add x: Int = other; }", "ORM230(1,31)")]
     [Arguments("alter entity A { add x: Int = std::then(); }", "ORM065(1,31)")]
@@ -92,21 +91,21 @@ public sealed class MigrationDiagnosticTests
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
     }
 
-    // A missing ';' or a member that is not one hides nothing that follows it.
+    // Two items on one line without ';' report ORM655 between them, and what follows is still read.
     [Test]
-    [Arguments("drop entity A sql { SELECT '}' }\ndrop;", "ORM230(1,15) ORM230(2,5)")]
+    [Arguments("drop entity A sql { SELECT '}' }\ndrop;", "ORM655(1,14) ORM230(2,5)")]
     [Arguments(
         "drop entity A postgres::sql { SELECT $$ \" $$ }\ndrop;",
-        "ORM230(1,15) ORM230(2,5)"
+        "ORM655(1,14) ORM230(2,5)"
     )]
-    [Arguments("alter entity A { add a: Int add b: int; }", "ORM230(1,29) ORM003(1,36)")]
-    [Arguments("alter entity A { keep a remove x; }", "ORM230(1,25) ORM230(1,32)")]
-    [Arguments("create entity A { a: Int b: int; }", "ORM230(1,26) ORM003(1,29)")]
+    [Arguments("alter entity A { add a: Int add b: int; }", "ORM655(1,28) ORM003(1,36)")]
+    [Arguments("alter entity A { keep a remove x; }", "ORM655(1,24) ORM230(1,32)")]
+    [Arguments("create entity A { a: Int b: int; }", "ORM655(1,25) ORM003(1,29)")]
     [Arguments("create entity A { b { c: Int; } d: int; }", "ORM230(1,21) ORM003(1,36)")]
     [Arguments("create entity A { b: { c: Int; } d: int; }", "ORM230(1,22) ORM003(1,37)")]
     [Arguments("alter entity A { add b { c: Int; }; add d: int; }", "ORM230(1,24) ORM003(1,44)")]
-    // An annotation after the type is one mistake; on a line of its own it starts what comes next.
-    [Arguments("create entity A {\n  a: Int\n  @unique b: int;\n}", "ORM230(3,11) ORM003(3,14)")]
+    // Rule 5: '@unique' on the next line continues 'a: Int', so 'b: int;' on the same line needs ';'.
+    [Arguments("create entity A {\n  a: Int\n  @unique b: int;\n}", "ORM655(3,10) ORM003(3,14)")]
     public async Task Goes_on_after_what_could_not_be_read(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
@@ -129,7 +128,7 @@ public sealed class MigrationDiagnosticTests
     [Test]
     public async Task Numbers_a_syntax_error_of_a_shared_parser_as_one_of_a_migration()
     {
-        var file = Parse("alter entity A { add check(a >); }\ntodo");
+        var file = Parse("alter entity A { add check(a >); }\ndrop");
 
         await Assert
             .That(file.Diagnostics.Select(x => x.Descriptor.Id).Distinct().Single())
@@ -138,7 +137,7 @@ public sealed class MigrationDiagnosticTests
     }
 
     [Test]
-    [Arguments("drop entity A\ndrop entity B;\ndrop C;", "ORM230(2,1) ORM230(3,6)", 1)]
+    [Arguments("drop entity A drop entity B;\ndrop C;", "ORM655(1,14) ORM230(2,6)", 2)]
     [Arguments("crate entity A { x: Int; };\ndrop D;\ntodo;", "ORM230(1,1) ORM230(2,6)", 1)]
     [Arguments(
         "alter entity A { delte x; drop y y; }\nfoo;",

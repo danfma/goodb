@@ -51,7 +51,10 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
             return null;
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier)
+        if (
+            tokens.Current.Kind != TokenKind.Identifier
+            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+        )
         {
             tokens.Error("expected the type of the session value");
             tokens.SkipUnfinished();
@@ -70,7 +73,7 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
         var isOptional = tokens.Accept(TokenKind.Question);
         var read = LineAnnotations.ReadFollowing(tokens);
         var (annotations, following) = read;
-        tokens.Expect(TokenKind.Semicolon, "';' after the session value");
+        tokens.EndsItem(inBlock: false, startsNext: tokens.StartsItem);
 
         return new SessionSyntax(name, type, isOptional)
         {

@@ -237,7 +237,7 @@ internal sealed class ExpressionParser(
             );
         }
 
-        if (IsWord("is"))
+        if (StartsNullTest())
         {
             return ParseNullTest(left);
         }
@@ -468,7 +468,7 @@ internal sealed class ExpressionParser(
     // What may follow is '&&', '||', ')' or the next clause; the other spellings people try get their replacement.
     private Expression? ReportAfterOperand(Expression expression)
     {
-        if (IsWord("and") || IsWord("or"))
+        if ((IsWord("and") || IsWord("or")) && !StartsNewLineField())
         {
             return Removed(
                 $"keyword connective '{Current.Text}' was removed; use '&&' (and) or '||' (or)"
@@ -1704,12 +1704,30 @@ internal sealed class ExpressionParser(
         && (parameterNames.Contains(Current.Text) || !ClauseWords.Contains(Current.Text));
 
     private bool StartsTest() =>
-        OperatorAt(Current) is not null || IsWord("is") || StartsMembership() || StartsLike();
+        OperatorAt(Current) is not null || StartsNullTest() || StartsMembership() || StartsLike();
 
-    private bool StartsLike() => !inCheck && IsWord("like");
+    private bool StartsNullTest() => IsWord("is") && !StartsNewLineField();
+
+    private bool StartsLike() => !inCheck && IsWord("like") && !StartsNewLineField();
 
     private bool StartsMembership() =>
-        IsWord("in") || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");
+        (IsWord("in") && !StartsNewLineField())
+        || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");
+
+    // On a new line, a word like 'in', 'is', 'like', 'and', or 'or' followed by '=', ':', ';', '}', or end of line
+    // names a member or shape field rather than continuing the previous expression (090).
+    private bool StartsNewLineField() =>
+        Position > 0
+        && ItemEnd.IsNewLine(tokens[Position - 1], Current)
+        && (
+            Next.Kind
+                is TokenKind.Equals
+                    or TokenKind.Colon
+                    or TokenKind.Semicolon
+                    or TokenKind.RightBrace
+                    or TokenKind.EndOfFile
+            || ItemEnd.IsNewLine(Current, Next)
+        );
 
     private bool IsWord(string word) =>
         Current.Kind == TokenKind.Identifier && Current.Text == word;

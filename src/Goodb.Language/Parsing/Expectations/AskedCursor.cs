@@ -138,18 +138,22 @@ internal sealed class AskedCursor(int offset)
     private static Token TokenAt(string text, int offset)
     {
         var line = 0;
-        var start = 0;
+        var column = 0;
 
         for (var i = 0; i < offset; i++)
         {
-            if (text[i] == '\n')
+            if (Lexer.EndsLine(text, i))
             {
                 line++;
-                start = i + 1;
+                column = 0;
+            }
+            else
+            {
+                column++;
             }
         }
 
-        return new Token(TokenKind.Cursor, string.Empty, offset, 0, line, offset - start);
+        return new Token(TokenKind.Cursor, string.Empty, offset, 0, line, column);
     }
 
     private static bool IsWord(Token token) =>

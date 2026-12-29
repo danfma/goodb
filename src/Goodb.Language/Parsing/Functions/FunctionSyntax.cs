@@ -156,7 +156,8 @@ internal sealed class FunctionSyntax
             var columnType = ReadColumnType(
                 name.Text,
                 type,
-                $"Parameter '{name.Text}' of function '{_function}'"
+                $"Parameter '{name.Text}' of function '{_function}'",
+                inParentheses: true
             );
 
             _tokens.Covered(name, name);
@@ -193,7 +194,12 @@ internal sealed class FunctionSyntax
             return false;
         }
 
-        var columnType = ReadColumnType(_function, type, $"The result of function '{_function}'");
+        var columnType = ReadColumnType(
+            _function,
+            type,
+            $"The result of function '{_function}'",
+            inParentheses: false
+        );
 
         result = (type, canBeNull, columnType);
 
@@ -201,10 +207,26 @@ internal sealed class FunctionSyntax
     }
 
     // The '@postgres::column_type' after the type of a parameter or of the result, with the rules of a member (044).
-    private DatabaseColumnType? ReadColumnType(string declaration, string dslType, string holder)
+    // Inside '( … )', a new line never ends anything (Rule 4); on the result, annotations stand on its line (Rule 7).
+    private DatabaseColumnType? ReadColumnType(
+        string declaration,
+        string dslType,
+        string holder,
+        bool inParentheses
+    )
     {
-        var (annotations, following) = LineAnnotations.ReadFollowing(_tokens);
-        _following = following;
+        List<Annotation> annotations;
+
+        if (inParentheses)
+        {
+            annotations = AnnotationReader.Read(_tokens);
+        }
+        else
+        {
+            var (own, following) = LineAnnotations.ReadFollowing(_tokens);
+            annotations = own;
+            _following = following;
+        }
 
         if (annotations.Count == 0)
         {
@@ -417,7 +439,7 @@ internal sealed class FunctionSyntax
             }
         } while (_tokens.Accept(TokenKind.Comma));
 
-        _tokens.Expect(TokenKind.Semicolon, "';' after the function");
+        _tokens.EndsItem(inBlock: false, startsNext: _tokens.StartsItem);
 
         if (targets.Count > 1 && targets.Any(x => x.Database is null))
         {

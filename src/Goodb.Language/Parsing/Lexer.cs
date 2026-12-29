@@ -81,6 +81,15 @@ internal readonly record struct Token(
     /// <summary>Where the token ends, when that is on another line than it starts, as of a text of several.</summary>
     public LinePosition? EndOnAnotherLine { get; init; }
 
+    /// <summary>Zero-based line on which the token ends.</summary>
+    public int EndLine => EndOnAnotherLine?.Line ?? Line;
+
+    /// <summary>Zero-based column immediately after the token.</summary>
+    public int EndColumn => EndOnAnotherLine?.Character ?? Column + Length;
+
+    /// <summary>Character offset immediately after the token.</summary>
+    public int End => Start + Length;
+
     /// <summary>
     /// Whether the token stands where a number of a schema does, with an exponent or not. A malformed one is reported
     /// by the parser of units, for a schema, and by the parser of migrations, and read as a number so that it has no

@@ -203,7 +203,7 @@ internal sealed partial class MigrationParser
                 + "'sql', 'insert', 'update', 'delete' or 'todo'"
         );
 
-        SkipRestOfBlock();
+        SkipUnexpectedStatement();
 
         return null;
     }
@@ -253,7 +253,8 @@ internal sealed partial class MigrationParser
                 return null;
             }
 
-            var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+            var (after, _) = LineAnnotations.ReadFollowing(_tokens);
+            var declared = new LineAnnotations(annotations, after);
             var schema = ReadModuleSchema(declared.All, module);
             ExpectEnd();
             declared.ReportOldPlace(_tokens, "'module'", x => $"create module {module.Name}{x}");
@@ -424,6 +425,14 @@ internal sealed partial class MigrationParser
 
         while (true)
         {
+            if (_tokens.Current.Kind == TokenKind.Comma)
+            {
+                _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                _tokens.Advance();
+
+                continue;
+            }
+
             var annotations = AnnotationReader.Read(_tokens);
 
             if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
@@ -515,7 +524,8 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+        var (after, _) = LineAnnotations.ReadFollowing(_tokens);
+        var declared = new LineAnnotations(annotations, after);
         var schema = ReadModuleSchema(declared.All, module);
         declared.ReportOldPlace(_tokens, "'module'", x => $"alter module {module.Name}{x}");
 
@@ -573,7 +583,7 @@ internal sealed partial class MigrationParser
             return false;
         }
 
-        ExpectEnd();
+        ExpectEndInBlock();
 
         return true;
     }
@@ -637,25 +647,40 @@ internal sealed partial class MigrationParser
         );
     }
 
-    // ";" | "{" { change } "}", or null once neither is there and what stands instead is skipped.
+    // ("{" { change } "}" | ";" | new line | "}" | EOF), or null once what stands instead is skipped.
     private List<MemberChange>? ReadEntityChanges(string entity)
     {
-        if (_tokens.Accept(TokenKind.Semicolon))
+        if (_tokens.Current.Kind == TokenKind.LeftBrace)
+        {
+            _tokens.Advance();
+            var changes = ReadChanges(entity);
+            ExpectClosingBrace("the entity body");
+
+            return changes;
+        }
+
+        if (
+            _tokens.Accept(TokenKind.Semicolon)
+            || _tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
+            || _tokens.StartsNewLine
+        )
         {
             return [];
         }
 
-        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name"))
+        if (StartsNext())
         {
-            SkipRestOfBlock();
+            _tokens.Report(
+                ItemEnd.MissingSeparator(_tokens.FilePath, _tokens.Previous, _tokens.Current)
+            );
 
-            return null;
+            return [];
         }
 
-        var changes = ReadChanges(entity);
-        ExpectClosingBrace("the entity body");
+        _tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name");
+        SkipRestOfBlock();
 
-        return changes;
+        return null;
     }
 
     private StructuralStatement? ReadRename()
@@ -835,7 +860,7 @@ internal sealed partial class MigrationParser
         if (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
             Expected("'create', 'alter', 'rename', 'keep', 'restore' or 'drop' in 'declare'");
-            SkipRestOfBlock();
+            SkipUnexpectedStatement();
         }
 
         return null;
@@ -876,7 +901,7 @@ internal sealed partial class MigrationParser
         }
 
         Expected("'sql' or 'todo' in 'run'");
-        SkipRestOfBlock();
+        SkipUnexpectedStatement();
 
         return null;
     }
@@ -915,7 +940,7 @@ internal sealed partial class MigrationParser
 
     private DeclarationName? ReadModuleName()
     {
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (_tokens.Current.Kind != TokenKind.Identifier || (_tokens.StartsNewLine && StartsNext()))
         {
             Expected("a module name");
             SkipRestOfBlock();
@@ -933,7 +958,7 @@ internal sealed partial class MigrationParser
     {
         var first = _tokens.Current;
 
-        if (first.Kind == TokenKind.Identifier)
+        if (first.Kind == TokenKind.Identifier && !(_tokens.StartsNewLine && StartsNext()))
         {
             _tokens.Advance();
 
@@ -1005,15 +1030,23 @@ internal sealed partial class MigrationParser
     private void Expected(string what) =>
         _tokens.Error($"expected {what} but found '{TokenStream.Describe(_tokens.Current)}'");
 
-    // The ';' of a statement or a change. What starts the next one is not skipped for the want of it.
+    // Ends a top-level migration statement (090): accepts ';', a new line, '}', or EOF; reports ORM655 between two on
+    // one line.
     private void ExpectEnd()
     {
-        if (_tokens.Expect(TokenKind.Semicolon, "';'") || StartsNext())
+        if (!_tokens.EndsItem(inBlock: false, startsNext: StartsNext))
         {
-            return;
+            // EndsItem already skipped the rest of the line.
         }
+    }
 
-        SkipRestOfBlock();
+    // Ends an item inside '{ … }' (members of create/adopt/external entity, changes of alter entity, alter module).
+    private void ExpectEndInBlock()
+    {
+        if (!_tokens.EndsItem(inBlock: true, startsNext: StartsNext))
+        {
+            // EndsItem already skipped the rest of the line.
+        }
     }
 
     // A statement that ends in '}' takes an optional ';'.
@@ -1031,28 +1064,55 @@ internal sealed partial class MigrationParser
     private bool StartsNext() =>
         _tokens.Current.Kind switch
         {
-            TokenKind.Parameter => _tokens.Current.Line > _tokens.Previous.Line,
+            TokenKind.Parameter => _tokens.StartsNewLine,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
                 || StatementWords.Contains(_tokens.Current.Text)
                 || (
                     _tokens.Peek.Kind == TokenKind.DoubleColon
                     && DatabaseName.Named(_tokens.Current.Text) is not null
                 )
-                || ChangeWords.Contains(_tokens.Current.Text),
+                || ChangeWords.Contains(_tokens.Current.Text)
+                || EntityRulePlacement.StartsRulesBlock(_tokens),
             _ => false,
         };
 
-    // Past the next ';' or the block that opens before it, and no further than the '}' of the block around. The
-    // 'run' block of a 'declare' goes with it.
+    // Advances past an unexpected token at the start of a statement or change, then skips the rest of that statement.
+    private void SkipUnexpectedStatement()
+    {
+        if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+        {
+            return;
+        }
+
+        if (_tokens.Accept(TokenKind.Semicolon))
+        {
+            return;
+        }
+
+        var kind = _tokens.Advance().Kind;
+
+        if (kind == TokenKind.LeftBrace)
+        {
+            SkipPastBlock();
+
+            return;
+        }
+
+        SkipRestOfBlock();
+    }
+
+    // Past the next ';', the end of the current line (when outside braces), or the block that opens on this line, and
+    // no further than the '}' of the block around. The 'run' block of a 'declare' goes with it.
     private void SkipRestOfBlock()
     {
+        var stopLine = _tokens.Position > 0 ? _tokens.Previous.EndLine : _tokens.Current.Line;
         var depth = 0;
 
         while (!_tokens.IsAtEnd)
         {
             var kind = _tokens.Current.Kind;
 
-            if (kind == TokenKind.RightBrace && depth == 0)
+            if (depth == 0 && (kind == TokenKind.RightBrace || _tokens.Current.Line > stopLine))
             {
                 return;
             }

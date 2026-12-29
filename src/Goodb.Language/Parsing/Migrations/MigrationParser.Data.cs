@@ -90,9 +90,13 @@ internal sealed partial class MigrationParser
         && token.Line != _tokens.Previous.Line
         && System.Array.IndexOf(StatementWords, token.Text) >= 0;
 
-    // What cannot be read is ORM230, as in the rest of a migration; what a mutation refuses besides is ORM239.
+    // What cannot be read is ORM230 (or ORM655/ORM656), as in the rest of a migration; what a mutation refuses besides
+    // is ORM239.
     private static DiagnosticInfo AsOfADataStatement(DiagnosticInfo diagnostic) =>
-        diagnostic.Descriptor == DiagnosticDescriptors.SyntaxError || !diagnostic.IsError
+        diagnostic.Descriptor == DiagnosticDescriptors.SyntaxError
+        || diagnostic.Descriptor == DiagnosticDescriptors.MissingItemSeparator
+        || diagnostic.Descriptor == DiagnosticDescriptors.CommaBetweenItems
+        || !diagnostic.IsError
             ? diagnostic
             : DataStatementProblem(diagnostic);
 

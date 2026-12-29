@@ -14,7 +14,7 @@ public sealed class TopLevelSyntaxTests
     [Test]
     [Arguments("module ;\n" + Entity)]
     [Arguments("module\n" + Entity)]
-    [Arguments("module app\n" + Entity)]
+    [Arguments("module app foo\n" + Entity)]
     [Arguments("module app;\nfoo\n" + Entity)]
     [Arguments("module app;\nfoo bar baz\n" + Entity)]
     [Arguments("module app;\n" + Entity + "foo")]
@@ -39,6 +39,18 @@ public sealed class TopLevelSyntaxTests
                     diagnostics.Select(x => x.GetMessage(CultureInfo.InvariantCulture))
                 )
             );
+    }
+
+    [Test]
+    public async Task Module_and_entity_on_one_line_without_semicolon_is_one_ORM655()
+    {
+        var diagnostics = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app " + Entity))
+            .RunGenerators(CSharpCompilation.Create("Test"))
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM655"]);
     }
 
     [Test]

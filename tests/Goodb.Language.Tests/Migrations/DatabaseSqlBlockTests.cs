@@ -85,9 +85,9 @@ public sealed class DatabaseSqlBlockTests
     [Arguments("postgres::sql SELECT 1;\ntodo;", "ORM230(1,15)")]
     [Arguments(
         "drop entity A postgres::sql { SELECT $$ \" $$ }\ndrop;",
-        "ORM230(1,15) ORM230(2,5)"
+        "ORM655(1,14) ORM230(2,5)"
     )]
-    [Arguments("drop entity A sqlite::sql { SELECT [}] }\ndrop;", "ORM230(1,15) ORM230(2,5)")]
+    [Arguments("drop entity A sqlite::sql { SELECT [}] }\ndrop;", "ORM655(1,14) ORM230(2,5)")]
     public async Task Says_what_is_wrong_and_where(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
@@ -110,16 +110,25 @@ public sealed class DatabaseSqlBlockTests
     [Test]
     [Arguments("create module postgres sql { SELECT '}' }", "PostgreSql, Sqlite")]
     [Arguments("drop entity sqlite sql { SELECT '}' }", "PostgreSql, Sqlite")]
-    [Arguments("drop entity A\nsqlite::sql { SELECT '}' }", "Sqlite")]
+    [Arguments("drop entity A sqlite::sql { SELECT '}' }", "Sqlite")]
     public async Task Reads_a_block_after_a_missing_semicolon(string text, string databases)
     {
         var file = Parse(text);
 
         await Assert
             .That(file.Diagnostics.Select(x => x.Descriptor.Id).Single())
-            .IsEqualTo("ORM230");
+            .IsEqualTo("ORM655");
 
         await Assert.That(Blocks(file)).IsEqualTo(databases);
+    }
+
+    [Test]
+    public async Task Reads_a_block_on_the_next_line_without_a_semicolon()
+    {
+        var file = Parse("drop entity A\nsqlite::sql { SELECT '}' }");
+
+        await Assert.That(file.Diagnostics).IsEmpty();
+        await Assert.That(Blocks(file)).IsEqualTo("Sqlite");
     }
 
     [Test]

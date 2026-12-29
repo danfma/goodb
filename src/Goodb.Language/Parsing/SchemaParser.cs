@@ -616,11 +616,7 @@ internal sealed class SchemaParser
         var (after, next) = LineAnnotations.ReadFollowing(_tokens);
         var label = named is { } read ? read.Name.Value : "…";
         var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
-
-        if (!_tokens.Expect(TokenKind.Semicolon, "';' after the extension"))
-        {
-            _tokens.SkipUnfinished();
-        }
+        _tokens.EndsItem(inBlock: false, startsNext: _tokens.StartsItem);
 
         if (named is not { } extension || isRefused)
         {
@@ -894,6 +890,35 @@ internal sealed class SchemaParser
 
         while (true)
         {
+            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            {
+                break;
+            }
+
+            if (_tokens.Current.Kind == TokenKind.Comma)
+            {
+                _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+                _tokens.Advance();
+
+                continue;
+            }
+
+            if (
+                _tokens.IsAtCursor
+                && _tokens.Current.Text != "@"
+                && _tokens.Peek.Kind != TokenKind.Colon
+            )
+            {
+                if (!hasRules && !members.IsRecord)
+                {
+                    _tokens.Asked?.Expects(new ExpectedWords(["rules"]));
+                }
+
+                _tokens.Advance();
+
+                continue;
+            }
+
             var first = _tokens.Current;
             var annotations = AnnotationReader.Read(_tokens);
 
@@ -938,7 +963,7 @@ internal sealed class SchemaParser
                     $"unexpected '{TokenStream.Describe(_tokens.Current)}' in entity body"
                 );
 
-                _tokens.SkipStatement();
+                _tokens.SkipLine();
             }
         }
 
@@ -1055,9 +1080,13 @@ internal sealed class SchemaParser
         _tokens.Advance();
         TakeTypeAtCursor(TypePlace.ScalarBase);
 
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (
+            _tokens.Current.Kind != TokenKind.Identifier
+            || (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+        )
         {
             _tokens.Error("expected a base type after 'extending'");
+            _tokens.SkipUnfinished();
 
             return [];
         }
@@ -1124,7 +1153,7 @@ internal sealed class SchemaParser
         }
         else
         {
-            _tokens.Expect(TokenKind.Semicolon, "';' after the scalar");
+            _tokens.EndsItem(inBlock: false, startsNext: _tokens.StartsItem);
             declared.ReportOldPlace(
                 _tokens,
                 "'scalar'",
@@ -1263,7 +1292,7 @@ internal sealed class SchemaParser
         }
 
         var type = _tokens.TextFrom(signature.Type);
-        var declared = new LineAnnotations(annotations, AnnotationReader.Read(_tokens));
+        var declared = new LineAnnotations(annotations, AnnotationReader.ReadForMember(_tokens));
         MemberNamesInAnnotations.Say(_tokens.Said, declared.All, entity, isOfEntity: false);
 
         var block = EndMember(
@@ -1329,7 +1358,7 @@ internal sealed class SchemaParser
             return block;
         }
 
-        _tokens.Expect(TokenKind.Semicolon, "';' after the member");
+        EndEntityMember();
         annotations.ReportOldPlace(_tokens, "a member", x => $"{name}: {type}{x}");
 
         return new RemovedBlock([]);
@@ -1382,16 +1411,16 @@ internal sealed class SchemaParser
     }
 
     // Anything else after them is an error, not to be swallowed without a word.
-    private void SkipPastEndOfModifiers()
-    {
-        if (
-            _tokens.Current.Kind != TokenKind.RightBrace
-            && !_tokens.Expect(TokenKind.Semicolon, "';' after the member")
-        )
-        {
-            _tokens.SkipStatement();
-        }
-    }
+    private void SkipPastEndOfModifiers() => EndEntityMember();
+
+    private void EndEntityMember() =>
+        _tokens.EndsItem(inBlock: true, startsNext: StartsEntityBodyItem);
+
+    private bool StartsEntityBodyItem() =>
+        EntityRulePlacement.StartsRulesBlock(_tokens)
+        || RemovedStatement.StartsAt(_tokens)
+        || (_tokens.Current.Kind == TokenKind.Identifier && _tokens.Peek.Kind == TokenKind.Colon)
+        || AnnotationReader.StartsAnnotation(_tokens.Current);
 
     // The options, the annotations and the ';' of a collection, which `member` declares without them.
     private void EndCollection(
@@ -1448,7 +1477,7 @@ internal sealed class SchemaParser
         }
 
         var type = _tokens.TextFrom(first);
-        List<Annotation> all = [.. annotations, .. AnnotationReader.Read(_tokens)];
+        List<Annotation> all = [.. annotations, .. AnnotationReader.ReadForMember(_tokens)];
         MemberNamesInAnnotations.Say(_tokens.Said, all, entity, isOfEntity: false);
         var removed = all.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
@@ -1488,7 +1517,7 @@ internal sealed class SchemaParser
         }
         else
         {
-            _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+            EndEntityMember();
         }
 
         members.References.Add(declared);
@@ -1503,7 +1532,7 @@ internal sealed class SchemaParser
     )
     {
         var declared = _values.Declare(member, annotations, entity);
-        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+        EndEntityMember();
 
         if (declared is null)
         {
@@ -1524,7 +1553,7 @@ internal sealed class SchemaParser
     )
     {
         var reference = _values.DeclareRead(member, annotations, entity);
-        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+        EndEntityMember();
 
         if (reference is null)
         {
@@ -1545,7 +1574,7 @@ internal sealed class SchemaParser
     )
     {
         var collection = _tables.Declare(member, annotations, entity);
-        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+        EndEntityMember();
 
         if (collection is null)
         {

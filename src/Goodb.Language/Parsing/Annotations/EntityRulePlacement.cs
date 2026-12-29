@@ -50,6 +50,20 @@ internal static class EntityRulePlacement
 
         while (tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
+            if (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+            {
+                break;
+            }
+
+            if (tokens.Current.Kind == TokenKind.Comma)
+            {
+                hadErrorOrCursor = true;
+                tokens.Report(ItemEnd.Comma(tokens.FilePath, tokens.Current));
+                tokens.Advance();
+
+                continue;
+            }
+
             if (tokens.IsAtCursor)
             {
                 hadErrorOrCursor = true;
@@ -74,7 +88,7 @@ internal static class EntityRulePlacement
 
             hadErrorOrCursor = true;
             tokens.Error($"unexpected '{TokenStream.Describe(tokens.Current)}' in 'rules' block");
-            tokens.SkipStatement();
+            tokens.SkipLine();
         }
 
         if (rules.Count == countBefore && !hadErrorOrCursor)
@@ -354,7 +368,7 @@ internal static class EntityRulePlacement
 
         if (prefixed.Count == 0)
         {
-            tokens.SkipStatement();
+            tokens.SkipRestOfLine();
 
             return true;
         }
@@ -376,7 +390,7 @@ internal static class EntityRulePlacement
             rules.Add(annotation with { IsRule = true });
         }
 
-        tokens.Expect(TokenKind.Semicolon, "';' after the rule");
+        tokens.EndsItem(inBlock: true, startsNext: () => StartsRuleInBlock(tokens));
 
         return false;
     }
@@ -405,7 +419,7 @@ internal static class EntityRulePlacement
 
         if (read is null)
         {
-            tokens.SkipStatement();
+            tokens.SkipRestOfLine();
 
             return true;
         }
@@ -419,15 +433,19 @@ internal static class EntityRulePlacement
             return true;
         }
 
-        if (!tokens.Expect(TokenKind.Semicolon, "';' after the rule"))
+        if (read.IsMalformed)
         {
-            tokens.SkipStatement();
+            tokens.SkipRestOfLine();
 
             return true;
         }
 
-        return false;
+        return !tokens.EndsItem(inBlock: true, startsNext: () => StartsRuleInBlock(tokens));
     }
+
+    private static bool StartsRuleInBlock(TokenStream tokens) =>
+        tokens.Current.Kind == TokenKind.Identifier
+        || AnnotationReader.StartsAnnotation(tokens.Current);
 
     private static string? MemberOfConstraint(EntityModel entity, ConstraintModel constraint)
     {

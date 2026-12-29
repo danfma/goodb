@@ -43,7 +43,7 @@ public sealed class DataStatementParsingTests
     [Test]
     [Arguments("delete Role r;", "ORM230(1,14)")]
     [Arguments("update Role r set { r.name = \"a\" }", "ORM230(1,15)")]
-    [Arguments("delete Role r where r.id == 1", "ORM230(1,30)")]
+    [Arguments("delete Role r where r.id == 1 drop entity Role;", "ORM655(1,30)")]
     [Arguments("insert Role { id = 1 }", "ORM239(1,13)")]
     [Arguments("insert Role r { r.id = 1 } returning r;", "ORM239(1,28)")]
     [Arguments("delete Role r where r.id == 1 returning r.id;", "ORM239(1,31)")]

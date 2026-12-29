@@ -1,0 +1,3 @@
+module app
+
+entity User { id: Int @primary, name: String }

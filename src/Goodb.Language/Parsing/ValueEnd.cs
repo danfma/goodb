@@ -21,8 +21,15 @@ internal static class ValueEnd
             or TokenKind.Comma
             or TokenKind.Semicolon
             or TokenKind.EndOfFile => true,
-            TokenKind.Identifier => At(tokens, position + 2).Kind == TokenKind.Dot
-                || next.Text is not ("is" or "in" or "like" or "not"),
+            TokenKind.Identifier => At(tokens, position + 2).Kind
+                is TokenKind.Dot
+                    or TokenKind.Equals
+                    or TokenKind.Colon
+                || next.Text is not ("is" or "in" or "like" or "not")
+                || (
+                    ItemEnd.IsNewLine(At(tokens, position), next)
+                    && ItemEnd.IsNewLine(next, At(tokens, position + 2))
+                ),
             _ => false,
         };
     }

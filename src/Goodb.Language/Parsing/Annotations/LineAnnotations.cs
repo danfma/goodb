@@ -56,40 +56,65 @@ internal sealed record LineAnnotations(
         string.Concat(annotations.Select(x => " " + x.Text));
 
     /// <summary>
-    /// Reads those that follow a declaration which ends in <c>;</c>. Where the <c>;</c> is missing, the line of what
-    /// stands before them is where they are cut, and where another declaration follows, those on the lines after are its.
+    /// Reads the annotations of a top-level declaration without a body (Rule 7): those starting on the line where the
+    /// preceding token ended (arguments inside parentheses may span lines). Outside an entity, an <c>@</c> on a later
+    /// line belongs to the declaration below.
     /// </summary>
     public static AnnotationsAfterDeclaration ReadFollowing(TokenStream tokens)
     {
-        var line = tokens.Previous.Line;
-        var start = tokens.Position;
-        var read = AnnotationReader.Read(tokens);
+        var own = AnnotationReader.ReadOnSameLine(tokens);
+        var afterOwn = tokens.Position;
 
-        // Any '@name' of a later line, one inside of parentheses that are skipped as well; '@' alone names nothing.
-        var laterLine = tokens.FirstReadSince(
-            start,
-            x => x.Kind == TokenKind.Parameter && x.Line != line
-        );
-
-        var isEnded = tokens.Current.Kind == TokenKind.Semicolon;
-        var semicolonExpectedAt = isEnded ? tokens.Position : laterLine ?? tokens.Position;
-
-        if (isEnded || !tokens.StartsDeclaration())
+        // Temporary Stage-1 compatibility: keep cross-line annotations that explicitly end in ';' (removed in final
+        // Stage-1 refusal commit once the converter is in place).
+        if (AnnotationReader.StartsAnnotation(tokens.Current) && EndsInSemicolon(tokens))
         {
-            return new AnnotationsAfterDeclaration(read, [], semicolonExpectedAt);
+            own.AddRange(AnnotationReader.Read(tokens));
+
+            return new AnnotationsAfterDeclaration(own, [], tokens.Position);
         }
 
-        var own = read.TakeWhile(x => LineOf(x.Location) == line).ToList();
-        var next = read.Skip(own.Count).ToList();
-
-        return new AnnotationsAfterDeclaration(own, next, semicolonExpectedAt)
-        {
-            LastOfOwn =
-                next.Count == 0 ? null : tokens.PeekAt(semicolonExpectedAt - tokens.Position - 1),
-        };
+        return new AnnotationsAfterDeclaration(own, [], afterOwn);
     }
 
-    private static int LineOf(LocationInfo location) => location.LineSpan.Start.Line;
+    private static bool EndsInSemicolon(TokenStream tokens)
+    {
+        var offset = 0;
+
+        while (AnnotationReader.StartsAnnotation(tokens.PeekAt(offset)))
+        {
+            offset++;
+
+            if (tokens.PeekAt(offset).Kind == TokenKind.DoubleColon)
+            {
+                offset += 2;
+            }
+
+            if (tokens.PeekAt(offset).Kind == TokenKind.LeftParen)
+            {
+                var depth = 1;
+                offset++;
+
+                while (depth > 0 && tokens.PeekAt(offset).Kind != TokenKind.EndOfFile)
+                {
+                    var kind = tokens.PeekAt(offset).Kind;
+
+                    if (kind == TokenKind.LeftParen)
+                    {
+                        depth++;
+                    }
+                    else if (kind == TokenKind.RightParen)
+                    {
+                        depth--;
+                    }
+
+                    offset++;
+                }
+            }
+        }
+
+        return tokens.PeekAt(offset).Kind is TokenKind.Semicolon or TokenKind.Equals;
+    }
 }
 
 /// <summary>Those read after a declaration.</summary>
