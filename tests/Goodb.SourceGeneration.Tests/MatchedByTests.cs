@@ -799,9 +799,25 @@ public sealed class MatchedByTests
     }
 
     [Test]
+    [Arguments("else update same if i.stock < stock if i.name != name")]
+    [Arguments("else update if i.stock < stock { i.name = name } if i.name != name")]
+    public async Task Second_if_on_else_update_reports_ORM590(string tail)
+    {
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var diagnostic = Driver(unit).Diagnostics.Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM590");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo("Mutation 'm': only one 'if' stands on 'else update'");
+    }
+
+    [Test]
     [Arguments("s.ref == row.ref", "write 's.ref.id == row.ref'", 30, 32)]
     [Arguments("row.ref == s.ref", "write 'row.ref == s.ref.id'", 32, 34)]
     [Arguments("s.ref != row.ref", "write 's.ref.id != row.ref'", 30, 32)]
+    [Arguments("s.ref == row.ref + 1", "compare 's.ref.id' instead", 30, 32)]
     public async Task Shared_reference_compared_in_if_reports_ORM342_with_command_names_and_position(
         string condition,
         string expectedAdvice,
@@ -884,6 +900,26 @@ public sealed class MatchedByTests
             + "query q(n: Int) { from s in Slot where s.ref == n select s }\n";
 
         var diagnostic = RunRaw(CompositeSchema).Diagnostics.Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo(
+                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
+            );
+    }
+
+    [Test]
+    public async Task Let_binding_of_a_shared_reference_keeps_its_existing_ORM342_message()
+    {
+        const string LetSchema =
+            "module shop;\n"
+            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
+            + "entity Slot { id: Int @primary; tenant: Int; ref: Target(tenant: tenant); }\n"
+            + "query q(n: Int) { from s in Slot let r = s.ref where r == n select s }\n";
+
+        var diagnostic = RunRaw(LetSchema).Diagnostics.Single();
 
         await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
 

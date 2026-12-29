@@ -1096,7 +1096,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var otherOperand = leftIsKey ? right : left;
 
         if (
-            keySide is not NameExpression reference
+            keySide is not NameExpression { Segments.Count: > 1 } reference
             || EntityColumns.SingleKey(key.Entity.Model) is not { } singleKey
             || !GoodbType.From(singleKey.DslType).IsCompatibleWith(otherOperand.Type)
         )

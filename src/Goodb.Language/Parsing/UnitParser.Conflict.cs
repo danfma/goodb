@@ -519,7 +519,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            if (hasBlock && IsKeyword("if"))
+            if (IsKeyword("if"))
             {
                 ReportMatchedByOrElse(
                     mutation,
