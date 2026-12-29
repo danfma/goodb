@@ -509,12 +509,12 @@ public sealed class AtomicBlockConformanceTests
         await session.TwoBlocks(new Label("e"), new Label("f"), new Label("j"));
         var joined = relay.Trips;
 
-        // SAVEPOINT with the statements, and RELEASE after the answers.
+        // SAVEPOINT with the statements; RELEASE travels with the next statement or COMMIT.
         relay.CountTrips();
         await session.CheckpointAlone(new Label("g"), new Label("h"));
         var checkpoint = relay.Trips;
 
-        await Assert.That((alone, without, joined, checkpoint)).IsEqualTo((4, 1, 2, 2));
+        await Assert.That((alone, without, joined, checkpoint)).IsEqualTo((4, 1, 2, 1));
     }
 
     [Test]

@@ -93,7 +93,9 @@ no failure, and a query without `from` that refuses the rows of a function (056)
 - `"checkpoint"` is refused (`InvalidOperationException`) at the start of the mutation, before any statement of it, also
   one that stands outside of the block.
 - The statements of a block and those outside of it never travel in one batch. Inside a block the rule of 053 holds, so a
-  block is one round trip of statements where its `with` was one; `COMMIT` or `RELEASE` is a round trip after the answers.
+  block is one round trip of statements where its `with` was one. On PostgreSQL inside a transaction of the session,
+  `RELEASE` travels with the next statement or is released by `COMMIT`; on an existing connection (051) and on SQLite,
+  `COMMIT` or `RELEASE` is a round trip after the answers.
 - Policies, the role gate and session values (041, 065, 067) hold as before. The log (050) shows the transactions and
   savepoints that are sent.
 

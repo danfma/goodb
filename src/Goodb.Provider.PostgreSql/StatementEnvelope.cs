@@ -27,18 +27,28 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <param name="gate">The question of the role, or null when the session holds every value.</param>
     /// <param name="connection">The connection.</param>
     /// <param name="transaction">The transaction that the connection is in, if any.</param>
+    /// <param name="preamble">Deferred savepoint commands that travel in front of the batch, or none.</param>
     public StatementEnvelope(
         IReadOnlyList<AdmittedStatement> statements,
         IReadOnlyList<SessionSetting> settings,
         RoleGate? gate,
         NpgsqlConnection connection,
-        NpgsqlTransaction? transaction
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<string>? preamble = null
     )
     {
         _batch = connection.CreateBatch();
         _batch.Transaction = transaction;
         _gate = gate;
         _resultsBefore = (settings.Count == 0 ? 0 : 1) + (gate is null ? 0 : RoleGate.Results);
+
+        if (preamble is not null)
+        {
+            foreach (var sql in preamble)
+            {
+                _batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
+            }
+        }
 
         gate?.AddBefore(_batch);
 

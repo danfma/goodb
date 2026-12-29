@@ -1,0 +1,458 @@
+using System.Data;
+using System.Data.Common;
+using Goodb.Provider.PostgreSql;
+using Goodb.Providers.ConformanceTests.Schema.Atomics;
+using Npgsql;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Measures and proves deferred <c>RELEASE SAVEPOINT</c> for <c>atomic(mode: "checkpoint")</c> on PostgreSQL:
+/// inside a session-owned transaction, <c>RELEASE</c> travels with the next statement or is released by <c>COMMIT</c>;
+/// over an application-owned connection (051), <c>RELEASE</c> stays eager because external statements, savepoints,
+/// readers, and session disposal cannot see deferred Goodb state.
+/// </summary>
+public sealed class DeferredCheckpointReleaseTests
+{
+    [Test]
+    public async Task Checkpoint_release_travels_with_next_statement_or_is_released_by_commit()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Labels().ToListAsync();
+
+        // Case A: checkpoint followed directly by COMMIT — RELEASE never takes its own round trip.
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.AddEntry(new Label("open-a"));
+
+            relay.CountTrips();
+            await session.CheckpointAlone(new Label("a1"), new Label("a2"));
+            var checkpointOnly = relay.Trips;
+
+            relay.CountTrips();
+            await tx.CommitAsync();
+            var commitAfterCheckpoint = relay.Trips;
+
+            await Assert.That((checkpointOnly, commitAfterCheckpoint)).IsEqualTo((1, 1));
+        }
+
+        // Case B: checkpoint followed by another statement, then another checkpoint, then COMMIT.
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.AddEntry(new Label("open-b"));
+
+            relay.CountTrips();
+            await session.CheckpointAlone(new Label("b1"), new Label("b2"));
+            var firstCheckpoint = relay.Trips;
+
+            relay.CountTrips();
+            await session.AddEntry(new Label("between"));
+            var nextStatement = relay.Trips;
+
+            relay.CountTrips();
+            await session.CheckpointAlone(new Label("b3"), new Label("b4"));
+            await session.CheckpointAlone(new Label("b5"), new Label("b6"));
+            var twoConsecutive = relay.Trips;
+
+            await tx.CommitAsync();
+
+            await Assert
+                .That((firstCheckpoint, nextStatement, twoConsecutive))
+                .IsEqualTo((1, 1, 2));
+        }
+
+        await Assert
+            .That(await KeptAsync(harness))
+            .IsEqualTo("a1,a2,b1,b2,b3,b4,b5,b6,between,open-a,open-b");
+    }
+
+    [Test]
+    public async Task Many_consecutive_checkpoints_do_not_accumulate_open_savepoints()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Labels().ToListAsync();
+
+        await using var tx = await session.BeginTransactionAsync();
+        await session.AddEntry(new Label("seed"));
+
+        // More than PostgreSQL's 64-entry PGPROC_MAX_CACHED_SUBXIDS cache.
+        const int count = 70;
+        relay.CountTrips();
+
+        for (var i = 0; i < count; i++)
+        {
+            await session.CheckpointAlone(new Label($"m-{i:D2}-a"), new Label($"m-{i:D2}-b"));
+        }
+
+        var trips = relay.Trips;
+        await tx.CommitAsync();
+
+        await Assert.That(trips).IsEqualTo(count);
+
+        await using var verify = await harness.Factory.OpenSessionAsync();
+        var rows = await verify.Labels().ToListAsync();
+
+        await Assert.That(rows.Count).IsEqualTo((count * 2) + 1);
+    }
+
+    // Scenario 1a: a statement fails in PostgreSQL after a checkpoint whose RELEASE was deferred.
+    [Test]
+    public async Task Statement_failing_after_deferred_release_forbids_commit_and_undoes_all()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await SeedAsync(harness, "taken");
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("c1"), new Label("c2"));
+
+            await Assert
+                .That(async () => await session.AddEntry(new Label("taken")))
+                .Throws<DbException>();
+
+            await Assert
+                .That(async () => await tx.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("taken");
+    }
+
+    // Scenario 1b: a second checkpoint fails after the first deferred its RELEASE — only the second rolls back.
+    [Test]
+    public async Task Second_checkpoint_failing_after_deferred_release_keeps_first_checkpoint()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await SeedAsync(harness, "taken");
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("first-a"), new Label("first-b"));
+
+            await Assert
+                .That(async () =>
+                    await session.CheckpointAlone(new Label("second-a"), new Label("taken"))
+                )
+                .Throws<DbException>();
+
+            await session.AddEntry(new Label("after"));
+            await tx.CommitAsync();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,first-a,first-b,taken");
+    }
+
+    // Scenario 1c: a converter fails after the statement carrying the deferred RELEASE ran.
+    [Test]
+    public async Task Converter_failure_after_deferred_release_leaves_transaction_cleanly_rolled_back()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("c1"), new Label("c2"));
+
+            await Assert
+                .That(async () => await session.AddEntry(new Label("unreadable")))
+                .Throws<FormatException>();
+
+            await Assert
+                .That(async () => await tx.CommitAsync())
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 2a: outer application checkpoint rolled back after inner checkpoint deferred its RELEASE.
+    [Test]
+    public async Task Outer_checkpoint_rollback_drops_inner_deferred_release_without_3B001()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.AddEntry(new Label("root"));
+
+            await using (var outer = await session.BeginCheckpointAsync())
+            {
+                await session.AddEntry(new Label("outer-work"));
+                await session.CheckpointAlone(new Label("inner-a"), new Label("inner-b"));
+                await outer.RollbackAsync();
+            }
+
+            await session.AddEntry(new Label("after"));
+            await tx.CommitAsync();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,root");
+    }
+
+    // Scenario 2b: outer application checkpoint committed after inner checkpoint deferred its RELEASE.
+    [Test]
+    public async Task Outer_checkpoint_commit_subsumes_inner_deferred_release_without_3B001()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await using (var outer = await session.BeginCheckpointAsync())
+            {
+                await session.AddEntry(new Label("outer-work"));
+                await session.CheckpointAlone(new Label("inner-a"), new Label("inner-b"));
+                await outer.CommitAsync();
+            }
+
+            await session.AddEntry(new Label("after"));
+            await tx.CommitAsync();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,inner-a,inner-b,outer-work");
+    }
+
+    // Scenario 2c: committing an outer checkpoint before rolling back an inner one still fails with 3B001.
+    [Test]
+    public async Task Misordered_outer_commit_before_inner_rollback_still_fails()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("outer-work"));
+
+            var inner = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("inner-work"));
+
+            await outer.CommitAsync();
+
+            var failure = await Assert
+                .That(async () => await inner.RollbackAsync())
+                .Throws<PostgresException>();
+
+            await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 3: disposing a factory session after a deferred RELEASE rolls back cleanly with no stray state.
+    [Test]
+    public async Task Disposing_session_with_pending_release_rolls_back_cleanly()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        await using (var session = await harness.Factory.OpenSessionAsync())
+        {
+            _ = await session.BeginTransactionAsync();
+            await session.CheckpointAlone(new Label("lost-a"), new Label("lost-b"));
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 4: streaming query (open NpgsqlDataReader) carries the deferred RELEASE in one round trip.
+    [Test]
+    public async Task Streaming_reader_carries_deferred_release_and_allows_early_stop()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Labels().ToListAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("s1"), new Label("s2"));
+
+            relay.CountTrips();
+            string? first = null;
+
+            await foreach (var row in session.Labels())
+            {
+                first = row.Label.Text;
+
+                break;
+            }
+
+            var readTrips = relay.Trips;
+            await tx.CommitAsync();
+
+            await Assert.That(first).IsEqualTo("s1");
+            await Assert.That(readTrips).IsEqualTo(1);
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("s1,s2");
+    }
+
+    // Scenario 5 + 2 + 1 (051-existing-connection): caller owns savepoints and failing SQL outside Goodb.
+    // Because RELEASE stays eager when callers is not null, releasing or rolling back an outer application
+    // savepoint after Goodb's checkpoint does NOT poison the next Goodb call with 3B001.
+    [Test]
+    [Arguments("RELEASE SAVEPOINT app_sp", "after,c1,c2")]
+    [Arguments("ROLLBACK TO SAVEPOINT app_sp", "after")]
+    public async Task Existing_connection_keeps_release_eager_across_application_savepoints(
+        string appAction,
+        string expectedKept
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        await using var session = GoodbPostgres.CreateSession(connection, tx);
+
+        await ExecuteSqlAsync(connection, tx, "SAVEPOINT app_sp");
+        await session.CheckpointAlone(new Label("c1"), new Label("c2"));
+
+        if (appAction.StartsWith("ROLLBACK", StringComparison.Ordinal))
+        {
+            // Simulate a failing application statement recovered via app_sp (Scenario 1 + 2 + 5).
+            await Assert
+                .That(async () => await ExecuteSqlAsync(connection, tx, "SELECT 1 / 0"))
+                .Throws<PostgresException>();
+        }
+
+        await ExecuteSqlAsync(connection, tx, appAction);
+
+        // If Goodb had deferred RELEASE SAVEPOINT goodb_unit_N, this call would fail with 3B001
+        // and abort tx (25P02).
+        await session.AddEntry(new Label("after"));
+        await tx.CommitAsync();
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo(expectedKept);
+    }
+
+    // Scenario 5 + 4 + 3 (051-existing-connection): disposing the session while a caller reader is open
+    // succeeds with zero I/O because RELEASE already ran eagerly.
+    [Test]
+    public async Task Existing_connection_session_disposes_cleanly_while_caller_reader_is_open()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        var session = GoodbPostgres.CreateSession(connection, tx);
+
+        await session.CheckpointAlone(new Label("r1"), new Label("r2"));
+
+        await using (var cmd = new NpgsqlCommand("SELECT generate_series(1, 2)", connection, tx))
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            await Assert.That(await reader.ReadAsync()).IsTrue();
+            await session.DisposeAsync();
+            await Assert.That(await reader.ReadAsync()).IsTrue();
+        }
+
+        await tx.CommitAsync();
+        await Assert.That(connection.State).IsEqualTo(ConnectionState.Open);
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("r1,r2");
+    }
+
+    // Scenario 5 (051-existing-connection): when nothing follows through Goodb, the savepoint is already released
+    // and leaves no open subtransaction on the caller's transaction.
+    [Test]
+    public async Task Existing_connection_leaves_no_open_savepoint_when_nothing_follows_through_Goodb()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+
+        await using (var session = GoodbPostgres.CreateSession(connection, tx))
+        {
+            await session.CheckpointAlone(new Label("e1"), new Label("e2"));
+        }
+
+        // Probe whether goodb_unit_1 is still alive on tx; if it were deferred and unreleased,
+        // RELEASE SAVEPOINT goodb_unit_1 would succeed instead of throwing 3B001.
+        await ExecuteSqlAsync(connection, tx, "SAVEPOINT probe");
+
+        var probeError = await Assert
+            .That(async () =>
+                await ExecuteSqlAsync(connection, tx, "RELEASE SAVEPOINT goodb_unit_1")
+            )
+            .Throws<PostgresException>();
+
+        await Assert.That(probeError!.SqlState).IsEqualTo("3B001");
+        await ExecuteSqlAsync(connection, tx, "ROLLBACK TO SAVEPOINT probe");
+        await ExecuteSqlAsync(connection, tx, "RELEASE SAVEPOINT probe");
+
+        await tx.CommitAsync();
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("e1,e2");
+    }
+
+    // Scenario 5 (051-existing-connection, FR-004 without caller tx): CreateSession(connection) also keeps
+    // RELEASE eager because the caller still holds the NpgsqlConnection and can run raw SQL / savepoints on it.
+    [Test]
+    public async Task Existing_connection_without_caller_transaction_also_keeps_release_eager()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var session = GoodbPostgres.CreateSession(connection);
+        await using var tx = await session.BeginTransactionAsync();
+
+        await ExecuteSqlAsync(connection, tx: null, "SAVEPOINT app_sp");
+        await session.CheckpointAlone(new Label("u1"), new Label("u2"));
+        await ExecuteSqlAsync(connection, tx: null, "RELEASE SAVEPOINT app_sp");
+
+        await session.AddEntry(new Label("after"));
+        await tx.CommitAsync();
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,u1,u2");
+    }
+
+    private static async Task SeedAsync(ProviderHarness harness, string label)
+    {
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddEntry(new Label(label));
+    }
+
+    private static async Task<string> KeptAsync(ProviderHarness harness)
+    {
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var labels = await session.Labels().ToListAsync();
+
+        return string.Join(",", labels.Select(x => x.Label.Text).Order(StringComparer.Ordinal));
+    }
+
+    private static async Task ExecuteSqlAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? tx,
+        string sql
+    )
+    {
+        await using var command = new NpgsqlCommand(sql, connection, tx);
+        await command.ExecuteNonQueryAsync();
+    }
+}
