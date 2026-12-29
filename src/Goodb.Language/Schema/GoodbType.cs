@@ -87,6 +87,10 @@ internal readonly record struct GoodbType
 
     public static GoodbType DateTime { get; } = new("DateTime");
 
+    public static GoodbType Json { get; } = new("Json");
+
+    public static GoodbType JsonText { get; } = new("JsonText");
+
     /// <summary>The type written as <paramref name="name"/>; an unknown name is reported where it is declared.</summary>
     public static GoodbType From(string name)
     {

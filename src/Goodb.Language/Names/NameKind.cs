@@ -61,6 +61,9 @@ internal enum NameKind
     /// <summary>The word <c>atomic</c> of a block, whose hover says what its mode sends (070).</summary>
     AtomicBlock,
 
+    /// <summary>The word <c>as</c> when reading a typed value inside a <c>Json</c> document (089).</summary>
+    JsonCast,
+
     /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
     SessionValue,
 

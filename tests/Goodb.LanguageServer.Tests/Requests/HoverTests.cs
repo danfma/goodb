@@ -346,6 +346,47 @@ public sealed class HoverTests
         await Assert.That(maxHover).Contains("aggregate function").And.Contains("max(");
     }
 
+    [Test]
+    public async Task A_json_value_read_shows_optional_type_and_null_rules()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "json_values.goql",
+            """
+            module events;
+
+            entity Event {
+                id: Uuid @primary;
+                payload: Json;
+            }
+
+            query read_total() {
+                from e in Event
+                let city = e.payload["customer"]["city"] as String
+                select e {
+                    id,
+                    city,
+                    total = e.payload["total"] as Decimal
+                }
+            }
+            """
+        );
+
+        var castHover = (await session.At(Hover, "json_values.goql", "as Decimal"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var letHover = (await session.At(Hover, "json_values.goql", "city ="))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        await Assert.That(castHover).Contains("JSON value read");
+        await Assert.That(castHover).Contains("Type: `Decimal?`");
+        await Assert.That(castHover).Contains("returns null");
+        await Assert.That(letHover).Contains("Type: `String?`");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

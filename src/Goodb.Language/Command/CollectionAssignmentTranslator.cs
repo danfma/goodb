@@ -60,6 +60,14 @@ internal sealed class CollectionAssignmentTranslator(
             );
         }
 
+        if (assignment.HasChainedKeys)
+        {
+            return Refuse(
+                key.Location,
+                $"'{assignment.Column}' takes one key; chained keys are not supported on a Map"
+            );
+        }
+
         if (assignment.IsCoalescing)
         {
             return Refuse(

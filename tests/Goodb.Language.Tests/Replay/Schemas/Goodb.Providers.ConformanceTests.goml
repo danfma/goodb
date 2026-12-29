@@ -2368,3 +2368,22 @@ entity Source {
   precise: Decimal(8, 4);
   taken: Bool;
 }
+
+create module json_values;
+create entity JsonEvent {
+  id: Int @primary;
+  label: String;
+  payload: Json?;
+  city: String?;
+  total: Decimal?;
+  required_city: String;
+}
+create entity JsonChild {
+  id: Int @primary;
+  ev: JsonEvent;
+  optional_ev: JsonEvent?;
+}
+create entity JsonCustomer {
+  code: String @primary;
+  name: String;
+}

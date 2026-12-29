@@ -21,6 +21,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private TextTranslator Texts => new(scope, this);
 
+    private JsonValueTranslator JsonValues => new(scope, this);
+
     /// <summary>Returns the SQL condition, or <see langword="null"/> after reporting why there is none.</summary>
     public SqlExpr? Condition(Expression expression) => Truth(expression)?.Sql;
 
@@ -95,6 +97,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
             ItemExpression x => Item(x),
+            JsonValueExpression x => JsonValues.Read(x),
             PropertyExpression x => Property(x),
             LikeExpression x => Texts.Like(x),
             ChoiceExpression x => Choice(x, expected, isAssigned: false),
@@ -112,9 +115,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     // A value of a column is read with its key; rows of their own are for the scope to find.
     private Operand? Item(ItemExpression item) =>
-        scope.IsValueCollection(item.Receiver)
-            ? new ValueCollectionSearch(scope, this).Item(item)
-            : scope.Item(item, []);
+        JsonValues.TryRefuseUncastItem(item) ? null
+        : scope.IsValueCollection(item.Receiver) ? new ValueCollectionSearch(scope, this).Item(item)
+        : scope.Item(item, []);
 
     // A member of an item that is an entity is a member of a row; anything else is a property of a value.
     private Operand? Property(PropertyExpression property)
@@ -400,7 +403,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         sql switch
         {
             GroupExpr group => IsComputed(group.Inner),
-            ColumnExpr or ParamExpr or RowValueExpr => false,
+            ColumnExpr or ParamExpr or RowValueExpr or JsonValueExpr => false,
             _ => true,
         };
 
@@ -695,7 +698,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var isTested =
             missing is not null
-            || test.Operand is NameExpression or ItemExpression
+            || test.Operand is NameExpression or ItemExpression or JsonValueExpression
             || test.Operand is PropertyExpression property && ItemOf(property) is not null
             || test.Operand is FunctionExpression { IsOfTheDatabase: true }
             || test.Operand is AggregateCallExpression;

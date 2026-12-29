@@ -135,6 +135,11 @@ internal static class CheckDefinition
     {
         public override bool IsDefinition => true;
 
+        public override string? JsonReadRefusal =>
+            IsPolicy ? "a policy"
+            : IsOfAnIndex ? "an index"
+            : "a check";
+
         public bool IsOfAnIndex { get; init; }
 
         /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>

@@ -4942,7 +4942,7 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            var (isKeyRead, key) = ParseKeyOfItem();
+            var (isKeyRead, key, hasChainedKeys) = ParseKeyOfItem();
 
             if (!isKeyRead)
             {
@@ -4994,6 +4994,7 @@ internal sealed partial class UnitParser
                     {
                         IsCoalescing = coalesces,
                         Key = key,
+                        HasChainedKeys = hasChainedKeys,
                         Overwrite = overwrite,
                         ColumnLocation = columnLocation,
                     }
@@ -5010,11 +5011,12 @@ internal sealed partial class UnitParser
     }
 
     // The '[key]' of 'alias.map[key] = value': read when there is none, and not when it is written wrong.
-    private (bool IsRead, CommandValue? Key) ParseKeyOfItem()
+    // Additional '[key]' segments (e.g. 'e.payload["a"]["b"] = "x"') are consumed so the translator can report ORM676.
+    private (bool IsRead, CommandValue? Key, bool HasChainedKeys) ParseKeyOfItem()
     {
         if (Current.Kind != TokenKind.LeftBracket)
         {
-            return (true, null);
+            return (true, null, false);
         }
 
         // The same reading as the item a query reads.
@@ -5023,7 +5025,28 @@ internal sealed partial class UnitParser
         _pos = parser.Position;
         var key = ValueOf(written);
 
-        return (key is not null, key);
+        if (key is null)
+        {
+            return (false, null, false);
+        }
+
+        var hasChainedKeys = false;
+
+        while (Current.Kind == TokenKind.LeftBracket)
+        {
+            var chained = NewExpressionParser();
+            var next = chained.ParseItemKey();
+            _pos = chained.Position;
+
+            if (next is null)
+            {
+                return (false, null, true);
+            }
+
+            hasChainedKeys = true;
+        }
+
+        return (true, key, hasChainedKeys);
     }
 
     // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may

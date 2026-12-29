@@ -193,6 +193,14 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
     public bool IsOfSource { get; init; }
 }
 
+/// <summary>
+/// <c>as</c> after <c>value["key"]</c> when the receiver is a <c>Json</c> (089).
+/// </summary>
+internal sealed record ExpectedJsonCast(CursorScope Scope, ItemExpression Item) : Expectation;
+
+/// <summary>One of the supported target types after <c>as</c> when reading a <c>Json</c> value (089).</summary>
+internal sealed record ExpectedJsonValueType : Expectation;
+
 /// <summary>The list that an insert takes its rows from, after <c>in</c> (055).</summary>
 /// <param name="Lists">The parameters of the unit that are lists of records.</param>
 internal sealed record ExpectedRecordList(IReadOnlyList<QueryParameter> Lists) : Expectation;

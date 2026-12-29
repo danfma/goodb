@@ -628,6 +628,87 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         };
     }
 
+    // 089: nested CASE guarantees jsonb_typeof and numeric checks run before any narrowing cast, and '-> text' looks
+    // up object fields only (never array positions). The path is bound once in a subquery so deep paths do not double.
+    protected override string RenderJsonValue(JsonValueExpr json, string document)
+    {
+        var root = json.Document is ColumnExpr ? document : "(" + document + ")";
+        var path = root + string.Concat(json.Keys.Select(x => " -> " + JsonKeyLiteral(x)));
+
+        var extracted = json.Type.Name switch
+        {
+            "String" => "CASE WHEN jsonb_typeof(\"__v\") = 'string' THEN \"__v\" #>> '{}' END",
+            "Bool" =>
+                "CASE WHEN jsonb_typeof(\"__v\") = 'boolean' THEN CAST(\"__v\" AS boolean) END",
+            "Byte" => JsonIntegerExtraction("0", "255", "smallint"),
+            "Short" => JsonIntegerExtraction("-32768", "32767", "smallint"),
+            "Int" => JsonIntegerExtraction("-2147483648", "2147483647", "integer"),
+            "Long" => JsonIntegerExtraction(
+                "CAST('-9223372036854775808' AS numeric)",
+                "CAST('9223372036854775807' AS numeric)",
+                "bigint"
+            ),
+            "Float" => JsonRealExtraction(
+                "7.0064923216240853546186479164495806564013097093825e-46",
+                "340282356779733661637539395458142568448",
+                "real"
+            ),
+            "Double" => JsonRealExtraction(
+                "2.4703282292062327208828439643411068618252990130716e-324",
+                "1.7976931348623158079372897140530341507993413271004e+308",
+                "double precision"
+            ),
+            "Decimal" => JsonDecimalExtraction(),
+            _ => throw new NotSupportedException(
+                $"Unsupported JSON value target type '{json.Type.Name}'."
+            ),
+        };
+
+        return $"(SELECT {extracted} FROM (SELECT {path} AS \"__v\") AS \"__json\")";
+    }
+
+    private static string JsonIntegerExtraction(string min, string max, string sqlType) =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + $"(SELECT CASE WHEN \"__n\" = trunc(\"__n\") AND \"__n\" >= {min} AND \"__n\" <= {max} "
+        + $"THEN CAST(\"__n\" AS {sqlType}) END "
+        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+
+    private static string JsonRealExtraction(
+        string minSubnormalHalf,
+        string maxOverflowHalf,
+        string sqlType
+    ) =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + $"(SELECT CASE WHEN \"__n\" = 0 THEN CAST(0 AS {sqlType}) "
+        + $"WHEN abs(\"__n\") > CAST('{minSubnormalHalf}' AS numeric) "
+        + $"AND abs(\"__n\") < CAST('{maxOverflowHalf}' AS numeric) "
+        + $"THEN CAST(\"__n\" AS {sqlType}) END "
+        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+
+    private static string JsonDecimalExtraction() =>
+        "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
+        + "(SELECT CASE WHEN \"__t\" = 0 THEN CAST(0 AS numeric) "
+        + "WHEN scale(\"__t\") <= 28 AND abs(\"__t\") <= 79228162514264337593543950335 THEN "
+        + "CASE WHEN abs(\"__t\") * CAST('1' || repeat('0', greatest(scale(\"__t\"), 0)) AS numeric) "
+        + "<= 79228162514264337593543950335 THEN \"__t\" END END "
+        + "FROM (SELECT trim_scale(CAST(\"__v\" AS numeric)) AS \"__t\") AS \"__dec\") END";
+
+    // Keys with line breaks use E'...' so generated C# raw strings keep \r and \n exact on one line.
+    private static string JsonKeyLiteral(string key)
+    {
+        if (key.IndexOf('\r') < 0 && key.IndexOf('\n') < 0)
+        {
+            return TextLiteral(key);
+        }
+
+        var escaped = key.Replace("\\", "\\\\")
+            .Replace("'", "''")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n");
+
+        return "E'" + escaped + "'";
+    }
+
     // As the JSON of a collection writes a key of the type, which the keys of the column are.
     protected override string RenderKeyText(string value, GoodbType type) =>
         type.Name switch

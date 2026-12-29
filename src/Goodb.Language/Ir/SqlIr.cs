@@ -677,6 +677,16 @@ internal sealed record CollectionQuestionExpr(
 /// <param name="Type">The type of the column.</param>
 internal sealed record MapItemExpr(SqlExpr Map, SqlExpr Key, GoodbType Type) : SqlExpr;
 
+/// <summary>
+/// A typed optional value read along <paramref name="Keys"/> inside a <c>Json</c> document (089), NULL when absent,
+/// not an object on the path, JSON null, of another type, or out of range for <paramref name="Type"/>.
+/// </summary>
+/// <param name="Document">The stored <c>Json</c> expression.</param>
+/// <param name="Keys">The non-empty chain of object keys.</param>
+/// <param name="Type">The target value type.</param>
+internal sealed record JsonValueExpr(SqlExpr Document, EquatableArray<string> Keys, GoodbType Type)
+    : SqlExpr;
+
 /// <summary>A value as the text that names it as a key of a stored <c>Map</c> (047).</summary>
 /// <param name="Value">The value.</param>
 /// <param name="Type">The type of the keys.</param>

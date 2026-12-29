@@ -444,6 +444,24 @@ internal sealed class AssignmentTranslator(
 
         if (assignment.Key is { } key)
         {
+            if (target.Type == GoodbType.Json)
+            {
+                scope.Report(
+                    DiagnosticDescriptors.JsonValueWriteNotSupported,
+                    key.Location,
+                    assignment.Column
+                );
+
+                return null;
+            }
+
+            if (target.Type == GoodbType.JsonText)
+            {
+                scope.Report(DiagnosticDescriptors.JsonTextNotReadableByKey, key.Location);
+
+                return null;
+            }
+
             scope.Invalid(
                 key.Location,
                 $"'{assignment.Column}' is not a Map; only a Map is written by key"

@@ -240,6 +240,8 @@ internal static class GoodbCompletions
             ExpectedMemberName member => SchemaItems.MemberNames(member, subject),
             ExpectedSource source => UnitItems.Sources(source, subject),
             ExpectedMember member => MembersOf(member, subject),
+            ExpectedJsonCast jsonCast => UnitItems.JsonCast(jsonCast, subject),
+            ExpectedJsonValueType => UnitItems.JsonValueTypes(),
             ExpectedValue value => UnitItems.Values(value, subject),
             ExpectedAggregateArgument aggregate => UnitItems.AggregateArguments(aggregate, subject),
             ExpectedRecordList lists => UnitItems.RecordLists(lists),

@@ -1,0 +1,249 @@
+module json_values;
+
+entity JsonEvent {
+  id: Int @primary;
+  label: String;
+  payload: Json?;
+  city: String?;
+  total: Decimal?;
+  required_city: String;
+}
+
+entity JsonChild {
+  id: Int @primary;
+  ev: JsonEvent;
+  optional_ev: JsonEvent?;
+}
+
+entity JsonCustomer {
+  code: String @primary;
+  name: String;
+}
+
+record IncomingJsonEvent {
+  id: Int;
+  label: String;
+  payload: Json;
+}
+
+mutation add_json_event(id: Int, label: String, payload: Json?, required_city: String) {
+  insert JsonEvent e {
+    e.id = id
+    e.label = label
+    e.payload = payload
+    e.required_city = required_city
+  }
+}
+
+mutation add_json_child(id: Int, ev: Int, optional_ev: Int?) {
+  insert JsonChild c {
+    c.id = id
+    c.ev = ev
+    c.optional_ev = optional_ev
+  }
+}
+
+mutation add_json_customer(code: String, name: String) {
+  insert JsonCustomer c {
+    c.code = code
+    c.name = name
+  }
+}
+
+# Read every supported type from key "v" on the shared table of documents.
+query read_all_types() {
+  from e in JsonEvent
+  order by e.id ascending
+  select e {
+    id,
+    label,
+    as_string = e.payload["v"] as String,
+    as_bool = e.payload["v"] as Bool,
+    as_byte = e.payload["v"] as Byte,
+    as_short = e.payload["v"] as Short,
+    as_int = e.payload["v"] as Int,
+    as_long = e.payload["v"] as Long,
+    as_float = e.payload["v"] as Float,
+    as_double = e.payload["v"] as Double,
+    as_decimal = e.payload["v"] as Decimal
+  }
+}
+
+# Tricky keys: quotes, backslash, dot, $, brackets, non-ASCII, empty, numeric-looking, CR, LF, nested, duplicates.
+query read_special_keys() {
+  from e in JsonEvent
+  order by e.id ascending
+  select e {
+    id,
+    double_quote = e.payload["a\"b"] as String,
+    single_quote = e.payload["a'b"] as String,
+    backslash = e.payload["a\\b"] as String,
+    dotted = e.payload["a.b"] as String,
+    dollar = e.payload["$price"] as Decimal,
+    bracketed = e.payload["a[0]"] as String,
+    unicode_latin = e.payload["café"] as String,
+    unicode_cjk = e.payload["日本語"] as String,
+    unicode_emoji = e.payload["🚀"] as String,
+    empty_key = e.payload[""] as String,
+    numeric_key = e.payload["0"] as String,
+    line_feed = e.payload["a\nb"] as String,
+    carriage_return = e.payload["a\rb"] as String,
+    nested_city = e.payload["customer"]["city"] as String,
+    dup_scalar = e.payload["dup"] as Int,
+    dup_old_child = e.payload["nested"]["a"] as Int,
+    dup_new_child = e.payload["nested"]["b"] as Int
+  }
+}
+
+# Queries: where, coalesce, null test, in, like, Trim, order by, distinct, let, references, join, into.
+query orders_of(city: String) {
+  from e in JsonEvent
+  where e.payload["customer"]["city"] as String == city
+  order by e.id ascending
+  select e { id, total = e.payload["total"] as Decimal }
+}
+
+query orders_with_let(city: String) {
+  from e in JsonEvent
+  let doc = e.payload
+  let parsed_city = doc["customer"]["city"] as String
+  where parsed_city == city
+  order by e.id ascending
+  select e {
+    id,
+    city = parsed_city,
+    fallback = doc["customer"]["city"] as String ?? "none",
+    total = doc["total"] as Decimal ?? 0
+  }
+}
+
+query orders_by_decimal_order() {
+  from e in JsonEvent
+  order by e.payload["v"] as Decimal ascending, e.id ascending
+  select e { id, value = e.payload["v"] as Decimal }
+}
+
+query orders_by_decimal_desc() {
+  from e in JsonEvent
+  order by e.payload["v"] as Decimal descending, e.id ascending
+  select e { id, value = e.payload["v"] as Decimal }
+}
+
+query orders_null_and_not_null() {
+  from e in JsonEvent
+  where e.payload["v"] as Int is not null
+  order by e.id ascending
+  select e { id }
+}
+
+query orders_missing_int() {
+  from e in JsonEvent
+  where e.payload["v"] as Int is null
+  order by e.id ascending
+  select e { id }
+}
+
+query orders_in_and_like(prefix_match: String) {
+  from e in JsonEvent
+  where e.payload["v"] as Int in [1, 100] || (e.payload["v"] as String).Trim() == prefix_match
+  order by e.id ascending
+  select e { id }
+}
+
+query distinct_cities() {
+  from e in JsonEvent
+  where e.payload["customer"]["city"] as String is not null
+  order by e.payload["customer"]["city"] as String ascending
+  select distinct { city = e.payload["customer"]["city"] as String }
+}
+
+query through_references() {
+  from c in JsonChild
+  order by c.id ascending
+  select c {
+    id,
+    ev_city = c.ev.payload["customer"]["city"] as String,
+    opt_city = c.optional_ev.payload["customer"]["city"] as String
+  }
+}
+
+query joined_customers() {
+  from e in JsonEvent
+  join cust in JsonCustomer on e.payload["customer"]["code"] as String == cust.code
+  order by e.id ascending
+  select {
+    event_id = e.id,
+    customer_name = cust.name,
+    total = e.payload["total"] as Decimal
+  }
+}
+
+query left_joined_customers() {
+  from e in JsonEvent
+  left join cust in JsonCustomer on e.payload["customer"]["code"] as String == cust.code
+  order by e.id ascending
+  select {
+    event_id = e.id,
+    customer_name = cust?.name
+  }
+}
+
+query orders_into_record() {
+  from e in JsonEvent
+  order by e.id ascending
+  select {
+    id = e.id,
+    city = e.payload["customer"]["city"] as String,
+    total = e.payload["total"] as Decimal ?? 0
+  } into Goodb.Providers.ConformanceTests.JsonOrderSummary
+}
+
+# Mutations: update where + set, delete where, insert from Json param, insert from list of records, conditional upsert.
+mutation backfill_city_and_total(min_total: Decimal, fallback: String) {
+  update JsonEvent e
+  where e.payload["total"] as Decimal >= min_total
+  set {
+    e.city = e.payload["customer"]["city"] as String
+    e.total = e.payload["total"] as Decimal
+    e.required_city = e.payload["customer"]["city"] as String ?? fallback
+  }
+}
+
+mutation delete_by_kind(kind: String) {
+  delete JsonEvent e
+  where e.payload["kind"] as String == kind
+}
+
+mutation insert_from_json_param(id: Int, label: String, doc: Json) {
+  insert JsonEvent e {
+    e.id = id
+    e.label = label
+    e.payload = doc
+    e.city = doc["customer"]["city"] as String
+    e.total = doc["total"] as Decimal
+    e.required_city = doc["customer"]["city"] as String ?? "unknown"
+  }
+}
+
+mutation insert_from_json_list(rows: List<IncomingJsonEvent>) {
+  insert JsonEvent e from row in rows {
+    e.id = row.id
+    e.label = row.label
+    e.payload = row.payload
+    e.city = row.payload["customer"]["city"] as String
+    e.required_city = row.payload["customer"]["city"] as String ?? "unknown"
+  }
+}
+
+mutation upsert_if_newer(id: Int, label: String, doc: Json, next_version: Int) {
+  insert JsonEvent e matched by e.id {
+    e.id = id
+    e.label = label
+    e.payload = doc
+    e.required_city = "init"
+  }
+  else update if e.payload["version"] as Int < next_version {
+    e.payload = doc
+    e.city = doc["customer"]["city"] as String
+  }
+}

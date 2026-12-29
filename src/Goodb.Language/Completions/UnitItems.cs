@@ -13,6 +13,31 @@ internal static class UnitItems
     public static IEnumerable<Completion> Words(IEnumerable<string> words) =>
         words.Select(x => new Completion(x, CompletionKind.Keyword) { Rank = CompletionRank.Word });
 
+    public static IEnumerable<Completion> JsonCast(
+        ExpectedJsonCast expected,
+        CompletionSubject subject
+    )
+    {
+        Expression root = expected.Item;
+
+        while (root is ItemExpression item)
+        {
+            root = item.Receiver;
+        }
+
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        return types.Of(root) is ReceiverType.OfValue { Type: "Json" }
+            ? [new Completion("as", CompletionKind.Keyword) { Rank = CompletionRank.Likely }]
+            : [];
+    }
+
+    public static IEnumerable<Completion> JsonValueTypes() =>
+        Expressions.JsonValueTypes.All.Select(x => new Completion(x, CompletionKind.ValueType)
+        {
+            Detail = "value type",
+        });
+
     public static IEnumerable<Completion> RecordLists(ExpectedRecordList expected) =>
         expected.Lists.Select(x => new Completion(x.Name, CompletionKind.Parameter)
         {

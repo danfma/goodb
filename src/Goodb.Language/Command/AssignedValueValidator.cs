@@ -22,10 +22,10 @@ internal sealed class AssignedValueValidator(
     {
         var isValid = true;
 
-        // The values of '+=' and '-=' are not written as they are; the translator types them with their operator.
+        // The values of '+=' and '-=', and keyed writes ('[key] ='), are typed by the translator.
         foreach (
             var assignment in command.Assignments.Where(x =>
-                x.Operator == AssignmentOperator.Replace
+                x.Operator == AssignmentOperator.Replace && x.Key is null
             )
         )
         {

@@ -3076,6 +3076,76 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM670 — reading a key of a <c>Json</c> value without <c>as &lt;Type&gt;</c> (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueTypeRequired = new(
+        id: "ORM670",
+        title: "JSON value requires 'as <Type>'",
+        messageFormat: "Reading a value inside a 'Json' requires 'as <Type>', such as 'as String' or 'as Decimal'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM671 — unsupported target type in <c>as &lt;Type&gt;</c> when reading a <c>Json</c> value (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueUnsupportedType = new(
+        id: "ORM671",
+        title: "Type not supported when reading a JSON value",
+        messageFormat: "A 'Json' value cannot be read as '{0}'; supported types are String, Bool, Byte, Short, Int, Long, Float, Double and Decimal",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM672 — non-text-literal key when reading a <c>Json</c> value (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueKeyNotTextLiteral = new(
+        id: "ORM672",
+        title: "JSON key must be a text literal",
+        messageFormat: "A 'Json' key must be a text literal, such as '[\"name\"]'; array positions and dynamic keys are not supported in this version",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM673 — reading a key from a <c>JsonText</c> value (089).</summary>
+    public static readonly DiagnosticDescriptor JsonTextNotReadableByKey = new(
+        id: "ORM673",
+        title: "'JsonText' cannot be read by key",
+        messageFormat: "Cannot read a value by key from 'JsonText'; use 'Json' instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM674 — reading a <c>Json</c> value in a check, policy, index, default or migration (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueNotAllowedHere = new(
+        id: "ORM674",
+        title: "Reading a JSON value is not allowed here",
+        messageFormat: "Reading a value inside a 'Json' is not allowed in {0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM675 — <c>as &lt;Type&gt;</c> applied to something other than a keyed <c>Json</c> value (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueSourceNotJson = new(
+        id: "ORM675",
+        title: "'as' only applies to a keyed 'Json' member",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM676 — writing a key inside a <c>Json</c> document (089).</summary>
+    public static readonly DiagnosticDescriptor JsonValueWriteNotSupported = new(
+        id: "ORM676",
+        title: "Writing inside a 'Json' document is not supported",
+        messageFormat: "Writing a key inside a 'Json' document is not supported in this version; assign the whole '{0}' member instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

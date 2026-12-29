@@ -237,6 +237,9 @@ internal sealed record Assignment(
     /// <summary>The key of <c>alias.map[key] = value</c> (037); null without one.</summary>
     public CommandValue? Key { get; init; }
 
+    /// <summary>Whether more than one <c>[key]</c> was written on the left side (089).</summary>
+    public bool HasChainedKeys { get; init; }
+
     /// <summary>Where <c>overwrite</c> stands before the assignment, or null without the word (029).</summary>
     public LocationInfo? Overwrite { get; init; }
 

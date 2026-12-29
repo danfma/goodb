@@ -1,0 +1,401 @@
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Feature 089: reading typed optional values inside a <c>Json</c> document.</summary>
+public sealed class JsonValueTests
+{
+    [Test]
+    public async Task Nested_keys_emit_case_guarded_jsonb_on_PostgreSQL_and_provider_functions_on_SQLite()
+    {
+        var generated = Generate(
+            """
+            query orders_of(city: String) {
+              from e in Event
+              where e.payload["customer"]["city"] as String == city
+              select e { id, total = e.payload["total"] as Decimal }
+            }
+            """
+        );
+
+        await Assert.That(generated).Contains("jsonb_typeof");
+        await Assert.That(generated).Contains("-> 'customer' -> 'city'");
+        await Assert.That(generated).DoesNotContain("jsonb_extract_path");
+        await Assert.That(generated).Contains("goodb_json_string(");
+        await Assert.That(generated).Contains("goodb_json_decimal(");
+        await Assert.That(generated).Contains("decimal? Total");
+    }
+
+    [Test]
+    [Arguments("String", "string?")]
+    [Arguments("Bool", "bool?")]
+    [Arguments("Byte", "byte?")]
+    [Arguments("Short", "short?")]
+    [Arguments("Int", "int?")]
+    [Arguments("Long", "long?")]
+    [Arguments("Float", "float?")]
+    [Arguments("Double", "double?")]
+    [Arguments("Decimal", "decimal?")]
+    public async Task All_nine_types_are_supported_and_always_optional(
+        string dslType,
+        string clrType
+    )
+    {
+        var result = Run(
+            $$"""
+            query read_one() {
+              from e in Event
+              select e { id, value = e.payload["v"] as {{dslType}} }
+            }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+        await Assert.That(generated).Contains($"{clrType} Value");
+    }
+
+    [Test]
+    public async Task Supports_coalesce_null_test_let_reference_join_order_distinct_and_mutations()
+    {
+        var result = Run(
+            """
+            query full_features(city: String, limit_total: Decimal) {
+              from n in Note
+              let doc = n.event.payload
+              let parsed_city = doc["customer"]["city"] as String
+              join e in Event on n.event.payload["ref_id"] as Int == e.code
+              left join opt in Event on n.parent.id == opt.id
+              where parsed_city == city
+                && n.parent.payload["flag"] as Bool is not null
+                && opt?.payload["kind"] as String is not null
+                && (doc["total"] as Decimal ?? 0) >= limit_total
+                && (doc["name"] as String).Trim() == "ada"
+              order by doc["total"] as Decimal descending
+              select distinct n {
+                id,
+                city = parsed_city,
+                total = doc["total"] as Decimal,
+                fallback_city = doc["customer"]["city"] as String ?? "none",
+                tag = n.parent.payload["tag"] as String
+              }
+            }
+
+            mutation backfill(city: String, fallback: String) {
+              update Event e
+              where e.payload["customer"]["city"] as String == city
+                && e.payload["missing"] as String is null
+              set {
+                e.optional_city = e.payload["customer"]["city"] as String
+                e.required_city = e.payload["customer"]["city"] as String ?? fallback
+              }
+            }
+
+            mutation prune(kind: String) {
+              delete Event e
+              where e.payload["kind"] as String == kind
+            }
+
+            mutation add_from_doc(id: Uuid, code: Int, doc: Json) {
+              insert Event e {
+                e.id = id
+                e.code = code
+                e.payload = doc
+                e.raw = "{}"
+                e.optional_city = doc["city"] as String
+                e.required_city = doc["city"] as String ?? "unknown"
+              }
+            }
+
+            mutation upsert_conditional(id: Uuid, code: Int, doc: Json, version: Int) {
+              insert Event e matched by e.code {
+                e.id = id
+                e.code = code
+                e.payload = doc
+                e.raw = "{}"
+                e.required_city = "new"
+              }
+              else update if e.payload["version"] as Int < version {
+                e.payload = doc
+              }
+            }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Scalar_and_alias_extending_Json_are_readable()
+    {
+        var result = Run(
+            """
+            scalar Body extending Json;
+            alias PayloadAlias = Json;
+
+            entity CustomDoc {
+              id: Uuid @primary;
+              body: Body;
+              aliased: PayloadAlias?;
+            }
+
+            query read_custom() {
+              from d in CustomDoc
+              select d {
+                id,
+                a = d.body["a"] as String,
+                b = d.aliased["b"] as Int
+              }
+            }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Into_record_requires_optional_member_unless_coalesced()
+    {
+        var optionalOutput = Generate(
+            """
+            query q() {
+              from e in Event
+              select { total = e.payload["total"] as Decimal } into App.OptionalSummary
+            }
+            """
+        );
+
+        var coalescedOutput = Generate(
+            """
+            query q_fallback() {
+              from e in Event
+              select { total = e.payload["total"] as Decimal ?? 0 } into App.RequiredSummary
+            }
+            """
+        );
+
+        await Assert
+            .That(optionalOutput)
+            .Contains(
+                "new global::App.OptionalSummary(Total: reader.IsNull(0) ? null : reader.GetValue<decimal>(0))"
+            );
+
+        await Assert
+            .That(coalescedOutput)
+            .Contains("new global::App.RequiredSummary(Total: reader.GetValue<decimal>(0))");
+    }
+
+    [Test]
+    public async Task Assigning_json_value_without_coalesce_to_required_member_is_refused()
+    {
+        var ids = DiagnosticIds(
+            """
+            mutation m(id: Uuid) {
+              update Event e where e.id == id set {
+                e.required_city = e.payload["city"] as String
+              }
+            }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM065"]);
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Event where e.payload[\"city\"] == \"SP\" select e }")]
+    [Arguments(
+        "query q() { from e in Event select e { id, c = e.payload[\"customer\"][\"city\"] } }"
+    )]
+    [Arguments("query q() { from e in Event let p = e.payload select e { id, c = p[\"city\"] } }")]
+    public async Task Missing_as_type_reports_ORM670(string unit)
+    {
+        var diagnostics = Run(unit).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM670"]);
+        await Assert.That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture)).Contains("as");
+    }
+
+    [Test]
+    [Arguments("Uuid")]
+    [Arguments("DateTime")]
+    [Arguments("LocalDateTime")]
+    [Arguments("Date")]
+    [Arguments("Time")]
+    [Arguments("Json")]
+    [Arguments("JsonText")]
+    [Arguments("Bytes")]
+    [Arguments("Char")]
+    [Arguments("UnknownType")]
+    public async Task Unsupported_target_type_reports_ORM671_and_names_supported_types(string type)
+    {
+        var diagnostics = Run(
+            $$"""
+            query q() {
+              from e in Event
+              select e { id, v = e.payload["x"] as {{type}} }
+            }
+            """
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM671"]);
+        var message = diagnostics[0].GetMessage(CultureInfo.InvariantCulture);
+        await Assert.That(message).Contains("String");
+        await Assert.That(message).Contains("Decimal");
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Event select e { id, v = e.payload[0] as Int } }")]
+    [Arguments(
+        "query q(k: String) { from e in Event select e { id, v = e.payload[k] as String } }"
+    )]
+    [Arguments(
+        "query q() { from e in Event select e { id, v = e.payload[e.required_city] as String } }"
+    )]
+    [Arguments(
+        "query q() { from e in Event select e { id, v = e.payload[\"items\"][0] as String } }"
+    )]
+    [Arguments("query q() { from e in Event select e { id, v = e.payload[0] } }")]
+    public async Task Non_literal_key_reports_ORM672(string unit)
+    {
+        await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM672"]);
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Event select e { id, v = e.raw[\"city\"] as String } }")]
+    [Arguments("query q() { from e in Event select e { id, v = e.raw[\"city\"] } }")]
+    [Arguments("query q() { from e in Event where e.raw[\"a\"][\"b\"] as Int == 1 select e }")]
+    public async Task JsonText_reports_ORM673_and_advises_Json(string unit)
+    {
+        var diagnostics = Run(unit).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM673"]);
+        await Assert.That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture)).Contains("Json");
+    }
+
+    [Test]
+    [Arguments(
+        "@check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "@postgres::check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "@sqlite::check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "session tenant: String; @postgres::policy(payload[\"tenant\"] as String == session::tenant) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "@index(id, where: payload[\"active\"] as Bool == true) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "@unique(id, where: payload[\"active\"] as Bool == true) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "@index(payload[\"city\"] as String) entity Bad { id: Uuid @primary; payload: Json; }"
+    )]
+    [Arguments(
+        "entity Bad { id: Uuid @primary; payload: Json; city: String? @default(payload[\"city\"] as String); }"
+    )]
+    public async Task Forbidden_schema_contexts_report_ORM674(string declaration)
+    {
+        var diagnostics = Run(declaration).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM674");
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Event select e { id, v = e.payload as String } }")]
+    [Arguments("query q() { from e in Event select e { id, v = e.labels[\"k\"] as String } }")]
+    [Arguments(
+        "query q() { from e in Event select e { id, v = e.required_city[\"k\"] as String } }"
+    )]
+    [Arguments("query q() { from e in Event select e { id, v = e.code as Decimal } }")]
+    public async Task Misplaced_as_reports_ORM675(string unit)
+    {
+        await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM675"]);
+    }
+
+    [Test]
+    [Arguments(
+        "mutation m(id: Uuid) { update Event e where e.id == id set { e.payload[\"city\"] = \"SP\" } }"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid) { update Event e where e.id == id set { e.payload[\"customer\"][\"city\"] = \"SP\" } }"
+    )]
+    [Arguments(
+        "mutation m(id: Uuid, code: Int) { insert Event e { e.id = id, e.code = code, e.payload[\"city\"] = \"SP\", e.raw = \"{}\", e.required_city = \"SP\" } }"
+    )]
+    public async Task Writing_inside_json_reports_ORM676(string unit)
+    {
+        await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM676"]);
+    }
+
+    [Test]
+    public async Task Word_as_stays_free_as_a_name()
+    {
+        var result = Run(
+            """
+            entity Tag {
+              id: Uuid @primary;
+              as: String;
+            }
+
+            query read_as(as: String) {
+              from t in Tag
+              where t.as == as
+              select t { id, as }
+            }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    private static string Generate(string units) =>
+        string.Join("\n", Run(units).GeneratedTrees.Select(x => x.ToString()));
+
+    private static string[] DiagnosticIds(string units) =>
+        [.. Run(units).Diagnostics.Select(x => x.Id)];
+
+    private static GeneratorDriverRunResult Run(string units) => RunWithCSharp(units, csharp: null);
+
+    private static GeneratorDriverRunResult RunWithCSharp(string units, string? csharp)
+    {
+        var source = $$"""
+            module app;
+
+            entity Event {
+              id: Uuid @primary;
+              code: Int @unique;
+              payload: Json;
+              raw: JsonText;
+              required_city: String;
+              optional_city: String?;
+              labels: Map<String, String>;
+            }
+
+            entity Note {
+              id: Uuid @primary;
+              event: Event;
+              parent: Event?;
+            }
+
+            {{units}}
+            """;
+
+        var trees = csharp is null ? [] : new[] { CSharpSyntaxTree.ParseText(csharp) };
+
+        return GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
+            .RunGenerators(CSharpCompilation.Create("Tests", trees))
+            .GetRunResult();
+    }
+}

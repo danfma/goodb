@@ -93,6 +93,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     protected override bool ReadsCollections => Collections is not null;
 
+    public override string? JsonReadRefusal => unit.Entities.HasNoSession ? "a migration" : null;
+
     /// <summary>The number of values bound so far.</summary>
     public int BindCount => _binds.Count;
 

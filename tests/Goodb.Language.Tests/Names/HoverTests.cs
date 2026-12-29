@@ -553,6 +553,40 @@ public sealed class HoverTests
         await Assert.That(Told(hover.Places)).IsEqualTo("File shop.file.content");
     }
 
+    [Test]
+    public async Task A_json_value_cast_and_its_derived_let_and_result_show_optional_type()
+    {
+        const string source = """
+            module shop;
+
+            entity Event {
+                id: Uuid @primary;
+                payload: Json;
+            }
+
+            query read_event() {
+                from e in Event
+                let city = e.payload["customer"]["city"] as String
+                select e {
+                    id,
+                    city,
+                    total = e.payload["total"] as Decimal
+                }
+            }
+            """;
+
+        var castHover = HoverOn(source, "as String");
+        var decimalCastHover = HoverOn(source, "as Decimal");
+        var letHover = HoverOn(source, "let city", inside: "city");
+
+        await Assert.That(castHover.Kind).IsEqualTo(NameKind.JsonCast);
+        await Assert.That(castHover.Type).IsEqualTo("String?");
+        await Assert.That(castHover.Comment!).Contains("optional String?");
+        await Assert.That(decimalCastHover.Kind).IsEqualTo(NameKind.JsonCast);
+        await Assert.That(decimalCastHover.Type).IsEqualTo("Decimal?");
+        await Assert.That(letHover.Type).IsEqualTo("String?");
+    }
+
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)
         ?? throw new InvalidOperationException($"Nothing at {marker}");

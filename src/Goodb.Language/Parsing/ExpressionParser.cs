@@ -615,7 +615,7 @@ internal sealed class ExpressionParser(
             : new NotExpression(operand, TokenLocation.Of(filePath, bang));
     }
 
-    // The calls and properties that follow a value: '.Contains(x)', '.Trim().Length'.
+    // The calls and properties that follow a value: '.Contains(x)', '.Trim().Length', and '["k"] as Type'.
     private Expression? ParsePostfix()
     {
         var start = Position;
@@ -628,19 +628,142 @@ internal sealed class ExpressionParser(
             value = next is null ? null : Link(next, ref chain);
         }
 
-        return value;
+        return value is null ? null : ParseJsonCast(value, ref chain);
     }
 
     private bool ContinuesPostfix(Expression value) =>
-        !inCheck
-        && (
-            IsCallOfPath(value)
-            || Current.Kind == TokenKind.LeftBracket
-            || (
-                Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
-                && Next.Kind is TokenKind.Identifier or TokenKind.Cursor
+        Current.Kind == TokenKind.LeftBracket
+        || (
+            !inCheck
+            && (
+                IsCallOfPath(value)
+                || (
+                    Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+                    && Next.Kind is TokenKind.Identifier or TokenKind.Cursor
+                )
             )
         );
+
+    // 'expr["key"]…["key"] as Type' (089): offers completion after ']' and after 'as', and reads the type name.
+    private Expression? ParseJsonCast(Expression value, ref int chain)
+    {
+        if (!inCheck && value is ItemExpression item && Current.Kind == TokenKind.Cursor)
+        {
+            cursor?.Expects(new ExpectedJsonCast(cursor.CurrentScope, item));
+        }
+
+        if (!StartsJsonCast(value))
+        {
+            return value;
+        }
+
+        var asToken = Current;
+        Position++; // 'as'
+
+        if (Current.Kind == TokenKind.Cursor)
+        {
+            if (!inCheck)
+            {
+                cursor?.Takes(new ExpectedJsonValueType());
+            }
+
+            return Fail(Current, "expected a type after 'as'");
+        }
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            return Fail(Current, "expected a type after 'as'");
+        }
+
+        var firstType = Current;
+        var typeText = Current.Text;
+        var lastType = Current;
+        Position++;
+
+        if (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
+        {
+            Position++; // '.'
+            lastType = Current;
+            typeText = typeText + "." + Current.Text;
+            Position++;
+        }
+
+        var typeLocation = TokenLocation.Between(filePath, firstType, lastType);
+        var wholeLocation = TokenLocation.Between(filePath, asToken, lastType);
+
+        if (!inCheck)
+        {
+            said?.Declare(asToken, NameKind.JsonCast);
+
+            if (JsonValueTypes.IsSupported(typeText))
+            {
+                said?.Describe(asToken, typeText);
+                said?.Word(typeLocation, typeText, NameKind.ValueType);
+            }
+        }
+
+        var (document, keys) = UnwrapKeys(value);
+        var cast = new JsonValueExpression(document, keys, typeText, typeLocation, wholeLocation);
+
+        return Link(cast, ref chain);
+    }
+
+    private bool StartsJsonCast(Expression value)
+    {
+        if (!IsWord("as"))
+        {
+            return false;
+        }
+
+        var afterType = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
+
+        if (value is ItemExpression)
+        {
+            return Next.Kind == TokenKind.Cursor
+                || (
+                    Next.Kind == TokenKind.Identifier
+                    && !ClauseWords.Contains(Next.Text)
+                    && afterType.Kind is not (TokenKind.Equals or TokenKind.Colon)
+                );
+        }
+
+        if (
+            Next.Kind != TokenKind.Identifier
+            || afterType.Kind is TokenKind.Equals or TokenKind.Colon
+        )
+        {
+            return false;
+        }
+
+        if (char.IsUpper(Next.Text[0]))
+        {
+            return true;
+        }
+
+        var qualified = tokens[System.Math.Min(Position + 3, tokens.Count - 1)];
+
+        return afterType.Kind == TokenKind.Dot
+            && qualified.Kind == TokenKind.Identifier
+            && char.IsUpper(qualified.Text[0]);
+    }
+
+    private static (Expression Document, EquatableArray<Expression> Keys) UnwrapKeys(
+        Expression value
+    )
+    {
+        var keys = new List<Expression>();
+        var current = value;
+
+        while (current is ItemExpression item)
+        {
+            keys.Add(item.Key);
+            current = item.Receiver;
+        }
+
+        keys.Reverse();
+
+        return (current, new EquatableArray<Expression>([.. keys]));
+    }
 
     // The '(' after 'a.title.Trim', whose last name is the method.
     private bool IsCallOfPath(Expression value) =>

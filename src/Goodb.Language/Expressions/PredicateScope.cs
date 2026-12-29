@@ -85,6 +85,14 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
+    /// <summary>How many errors have been reported so far in this scope.</summary>
+    public int ErrorCount => Diagnostics.Count(x => x.IsError);
+
+    /// <summary>
+    /// Why reading a value inside a <c>Json</c> is refused in this scope (089), or <see langword="null"/> when allowed.
+    /// </summary>
+    public virtual string? JsonReadRefusal => null;
+
     /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
     public virtual bool IsValueCollection(Expression receiver) => false;
 

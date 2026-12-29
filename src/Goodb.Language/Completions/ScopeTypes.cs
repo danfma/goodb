@@ -108,6 +108,9 @@ internal sealed class ScopeTypes(
             AggregateCallExpression call => OfAggregate(call),
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
+            JsonValueExpression json => JsonValueTypes.IsSupported(json.TypeName)
+                ? new ReceiverType.OfValue(json.TypeName)
+                : null,
             LiteralExpression { Kind: LiteralKind.Text } => new ReceiverType.OfValue("String"),
             LiteralExpression { Kind: LiteralKind.Boolean } => new ReceiverType.OfValue("Bool"),
             LiteralExpression { Kind: LiteralKind.Number } literal => new ReceiverType.OfValue(

@@ -1445,6 +1445,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 RenderExpr(c.Map, numbered),
                 RenderExpr(c.Key, numbered)
             ),
+            JsonValueExpr c => RenderJsonValue(c, RenderExpr(c.Document, numbered)),
             KeyTextExpr c => RenderKeyText(RenderExpr(c.Value, numbered), c.Type),
             CollectionQuestionExpr c => RenderCollectionQuestion(
                 c,
@@ -1585,6 +1586,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes the value of one key of a map, over operands already written.</summary>
     protected abstract string RenderMapItem(MapItemExpr item, string map, string key);
+
+    /// <summary>Writes a typed optional value read along a key path inside a <c>Json</c> document (089).</summary>
+    protected abstract string RenderJsonValue(JsonValueExpr json, string document);
 
     /// <summary>Writes a value as the text that names it as a key of a stored map.</summary>
     protected abstract string RenderKeyText(string value, GoodbType type);

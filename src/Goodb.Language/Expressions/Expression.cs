@@ -331,6 +331,30 @@ internal sealed record ItemExpression(Expression Receiver, Expression Key, Locat
         };
 }
 
+/// <summary>
+/// <c>document["k1"]…["kn"] as Type</c>, reading a typed optional value inside a <c>Json</c> document (089); the
+/// location spans from <c>as</c> to the type name.
+/// </summary>
+internal sealed record JsonValueExpression(
+    Expression Document,
+    EquatableArray<Expression> Keys,
+    string TypeName,
+    LocationInfo TypeLocation,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => TypeName;
+
+    public override IEnumerable<Expression> Children => [Document, .. Keys];
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Document = map(Document),
+            Keys = new EquatableArray<Expression>([.. Keys.Select(map)]),
+        };
+}
+
 /// <summary><c>operand like pattern</c>; the location is the word's.</summary>
 internal sealed record LikeExpression(Expression Operand, Expression Pattern, LocationInfo Location)
     : Expression(Location)

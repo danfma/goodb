@@ -328,6 +328,52 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderMapItem(MapItemExpr item, string map, string key) =>
         $"goodb_map_get({map}, {key})";
 
+    // 089: provider functions parse the stored JSON bytes directly so keys, duplicate keys, and numbers agree with PostgreSQL.
+    protected override string RenderJsonValue(JsonValueExpr json, string document)
+    {
+        var function = "goodb_json_" + json.Type.Name.ToLowerInvariant();
+        var keys = string.Join(", ", json.Keys.Select(JsonKeyLiteral));
+
+        return $"{function}({document}, {keys})";
+    }
+
+    // Keys with line breaks use char(13)/char(10) concatenation so C# raw strings keep \r and \n exact on one line.
+    private static string JsonKeyLiteral(string key)
+    {
+        if (key.IndexOf('\r') < 0 && key.IndexOf('\n') < 0)
+        {
+            return TextLiteral(key);
+        }
+
+        var parts = new List<string>();
+        var chunk = new StringBuilder();
+
+        foreach (var ch in key)
+        {
+            if (ch is '\r' or '\n')
+            {
+                if (chunk.Length > 0)
+                {
+                    parts.Add(TextLiteral(chunk.ToString()));
+                    chunk.Clear();
+                }
+
+                parts.Add(ch == '\r' ? "char(13)" : "char(10)");
+            }
+            else
+            {
+                chunk.Append(ch);
+            }
+        }
+
+        if (chunk.Length > 0)
+        {
+            parts.Add(TextLiteral(chunk.ToString()));
+        }
+
+        return string.Join(" || ", parts);
+    }
+
     // A column holds the text that the JSON of a collection writes, and a Bool as 1 or 0.
     protected override string RenderKeyText(string value, GoodbType type) =>
         $"CAST({value} AS TEXT)";

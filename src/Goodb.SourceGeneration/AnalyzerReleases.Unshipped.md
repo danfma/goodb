@@ -292,3 +292,10 @@ ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table
 ORM653  | GoodbQL | Error    | 'update' with 'take' requires a primary key
 ORM654  | GoodbQL | Error    | 'skip locked' on SQLite
+ORM670  | GoodbQL | Error    | JSON value requires 'as <Type>'
+ORM671  | GoodbQL | Error    | Type not supported when reading a JSON value
+ORM672  | GoodbQL | Error    | JSON key must be a text literal
+ORM673  | GoodbQL | Error    | 'JsonText' cannot be read by key
+ORM674  | GoodbQL | Error    | Reading a JSON value is not allowed here
+ORM675  | GoodbQL | Error    | 'as' only applies to a keyed 'Json' member
+ORM676  | GoodbQL | Error    | Writing inside a 'Json' document is not supported

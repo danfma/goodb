@@ -65,6 +65,7 @@ internal static class HoverText
             NameKind.Let => "value of a let",
             NameKind.Binding => "result of a with",
             NameKind.AtomicBlock => "block of commands that are all or nothing",
+            NameKind.JsonCast => "JSON value read",
             NameKind.RowAlias => "alias of a row",
             NameKind.ResultMember => "member of the result",
             NameKind.DatabaseFunction => "function of the database",

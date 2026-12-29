@@ -555,6 +555,20 @@ internal static class AnnotationReader
             return null;
         }
 
+        if (
+            tokens.Current.Kind == TokenKind.LeftBracket
+            && (forms.IsOfAnIndex || forms.Annotation == AnnotationCatalog.Default)
+        )
+        {
+            tokens.Report(
+                DiagnosticDescriptors.JsonValueNotAllowedHere,
+                tokens.LocationOf(tokens.Current),
+                forms.IsOfAnIndex ? "an index" : "'@default'"
+            );
+
+            return null;
+        }
+
         var placed = argument with { Location = location };
 
         return forms.TakesDirection && name is null && tokens.Current.Kind == TokenKind.Identifier

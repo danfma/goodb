@@ -32,5 +32,6 @@ internal static class ConnectionFunctions
         SharedPartMismatch.Register(connection);
         UniqueViolation.Register(connection);
         ValueCollectionFunctions.Register(connection);
+        JsonValueFunctions.Register(connection);
     }
 }

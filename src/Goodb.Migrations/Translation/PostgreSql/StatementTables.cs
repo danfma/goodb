@@ -307,6 +307,10 @@ internal static class StatementTables
                 VisitExpr(c.Key, tables);
                 break;
 
+            case JsonValueExpr c:
+                VisitExpr(c.Document, tables);
+                break;
+
             case KeyTextExpr c:
                 VisitExpr(c.Value, tables);
                 break;
