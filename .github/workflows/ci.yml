@@ -242,7 +242,7 @@ jobs:
   grammar:
     # Feature 011: validate the portable GoodbQL grammar (Tree-sitter + TextMate) as
     # first-class tooling per Constitution Principle IV/VI. Auxiliary to the .NET build, so it
-    # runs as its own lightweight job (no .NET, no Postgres).
+    # runs as its own lightweight job (no Postgres; .NET only for the tool of the release scripts).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -269,6 +269,18 @@ jobs:
       - name: Validate GoodbQL grammar
         working-directory: tooling/grammar
         run: bash validate-grammar.sh
+
+      # The scripts of release.yml, which nothing else runs before a release.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test the release scripts
+        run: |
+          dotnet tool restore
+          tooling/packaging/test-release-version.sh
+          tooling/packaging/install-git-cliff.sh "$RUNNER_TEMP/git-cliff"
+          PATH="$RUNNER_TEMP/git-cliff:$PATH" tooling/packaging/test-release-notes.sh
 
   docs:
     # The documentation site: docs/ built with VitePress. It is published nowhere; the files are kept

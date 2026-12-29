@@ -9,6 +9,13 @@
       ],
       "rollForward": false
     },
+    "gitversion.tool": {
+      "version": "7.0.1",
+      "commands": [
+        "dotnet-gitversion"
+      ],
+      "rollForward": false
+    },
     "husky": {
       "version": "0.9.1",
       "commands": [

@@ -1,0 +1,208 @@
+name: Release
+
+# Started by hand, from main (tooling/packaging/RELEASING.md). GitVersion calculates the version from Conventional
+# Commits since the last v* tag, and the job that publishes waits for the approval of the environment "release".
+# nuget.org trusts this file name and that environment (its page "Trusted Publishing"): renaming either breaks
+# publishing. No key of nuget.org is stored.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel (alpha, beta and rc are pre-releases, stable has no suffix)'
+        type: choice
+        options: [alpha, beta, rc, stable] # keep in sync with rank() in tooling/packaging/release-version.sh
+        default: alpha
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # Builds third-party code (restore, analyzers): read-only token, no persisted credentials.
+  pack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # the run of ci.yml on this commit
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # The tests are not run again here: they take most of an hour, and ran on this commit.
+      - name: Only a commit that CI passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [[ $passed == 0 ]]; then
+            echo "::error::ci.yml has no successful run on $GITHUB_SHA"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          # The packages also serve an application for the next .NET, which verify.sh builds.
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Calculate version
+        id: version
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tooling/packaging/release-version.sh "$CHANNEL" | tee -a "$GITHUB_OUTPUT" > "$RUNNER_TEMP/release.env"
+          . "$RUNNER_TEMP/release.env"
+
+          if [[ $resume == true ]] && gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::v$version is already released; there is nothing new to publish"
+            exit 1
+          fi
+
+      # The notes are written and uploaded before the solution is built, and before the environment is approved:
+      # publish releases the text that the summary shows.
+      - name: Install git-cliff
+        run: |
+          tooling/packaging/install-git-cliff.sh "$RUNNER_TEMP/git-cliff"
+          echo "$RUNNER_TEMP/git-cliff" >> "$GITHUB_PATH"
+
+      - name: Write release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_NOTES_WARNINGS: ${{ runner.temp }}/release-notes-warnings.md
+        run: |
+          tooling/packaging/release-notes.sh "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+
+          {
+            echo "# Release notes of v$VERSION"
+
+            if [[ -s $RELEASE_NOTES_WARNINGS ]]; then
+              printf '\n> [!WARNING]\n'
+              sed 's/^/> /' "$RELEASE_NOTES_WARNINGS"
+            fi
+
+            echo
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Its own artifact: it stays out of the packages that are pushed and attached to the release.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+          # A re-run of this job may find the artifact of the failed attempt.
+          overwrite: true
+
+      # The files that are proved from outside of the repository are the ones that are published.
+      - name: Pack, and use the packages from outside of the repository
+        env:
+          GOODB_VERSION: ${{ steps.version.outputs.version }}
+          GOODB_PACKAGES: ${{ runner.temp }}/packages
+        run: bash tooling/packaging/verify.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          overwrite: true
+
+  # Publishes the packages of the job above. No checkout and no build: nothing of the repository runs here.
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # create the tag and the GitHub release
+      id-token: write # GitHub OIDC token for nuget.org Trusted Publishing
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.pack.outputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes
+
+      # The tag goes first: it can be deleted, a push to nuget.org cannot. A tag that is already on this commit says
+      # that an earlier attempt may have sent some of the packages. It is asked here and not taken from pack, which
+      # "Re-run failed jobs" does not run again.
+      - name: Create tag
+        id: tag
+        run: |
+          # Decide by exit status: on 404 `gh api` prints the error body to stdout and ignores --jq.
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha 2> /dev/null)"; then
+            if [[ $tag_sha != "$GITHUB_SHA" ]]; then
+              echo "::error::v$VERSION points to $tag_sha, not $GITHUB_SHA"
+              exit 1
+            fi
+
+            echo "v$VERSION already points to $GITHUB_SHA (resumed run)"
+            echo "resumed=true" >> "$GITHUB_OUTPUT"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" > /dev/null
+            echo "Created v$VERSION at $GITHUB_SHA"
+          fi
+
+      - name: NuGet login (OIDC to a temporary API key)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # The symbols go with the package that is beside them. --skip-duplicate only on a resumed run: a new release must
+      # never silently skip.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          RESUMED: ${{ steps.tag.outputs.resumed }}
+        run: |
+          skip_duplicate=""
+
+          if [[ $RESUMED == true ]]; then
+            skip_duplicate="--skip-duplicate"
+          fi
+
+          dotnet nuget push "packages/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            $skip_duplicate
+
+      - name: Create GitHub release
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            exit 0
+          fi
+
+          prerelease_flag=""
+
+          if [[ $CHANNEL != stable ]]; then
+            prerelease_flag="--prerelease"
+          fi
+
+          gh release create "v$VERSION" packages/*nupkg \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file release-notes/release-notes.md --title "v$VERSION" $prerelease_flag

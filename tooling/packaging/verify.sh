@@ -3,12 +3,27 @@
 # makes projects in a temporary folder that have it as their only source of Goodb. Publishes nothing.
 #
 # Needs the SDKs of .NET 10 and of .NET 11, and what Native AOT needs (clang and zlib on Linux). KEEP=1 keeps the temporary folder.
+# GOODB_VERSION packs and proves that version in place of the one of Directory.Build.props. GOODB_PACKAGES is a folder,
+# new or empty, that receives the packages that a release publishes, after everything passed.
 set -euo pipefail
 
 repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # The real path: the temporary folder of macOS is behind a symbolic link, where NuGet loses the references between projects.
 work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/goodb-packages.XXXXXX")" && pwd -P)
 feed=$work/feed
+
+# What a release sends to nuget.org: this list and no other. Not yet the language server, which needs a native package
+# for each platform, nor Spatial, which has nothing in it.
+published=(
+  Goodb.Abstractions
+  Goodb.Core
+  Goodb.Language
+  Goodb.Migrations
+  Goodb.Provider.PostgreSql
+  Goodb.Provider.Sqlite
+  Goodb.SourceGeneration
+  Goodb.Tool
+)
 
 cleanup() {
   if [[ ${KEEP:-} == 1 ]]; then
@@ -26,22 +41,19 @@ fail() {
   exit 1
 }
 
-step "Pack"
-dotnet pack "$repository/Goodb.slnx" -c Release -o "$feed"
-version=$(dotnet msbuild "$repository/src/Goodb.Core/Goodb.Core.csproj" -getProperty:PackageVersion)
+# Absolute before anything changes folder, and empty, so that no file of another run is published.
+destination=
+if [[ -n ${GOODB_PACKAGES:-} ]]; then
+  mkdir -p "$GOODB_PACKAGES"
+  destination=$(cd "$GOODB_PACKAGES" && pwd -P)
+  [[ -z $(ls -A "$destination") ]] || fail "$destination is not empty"
+fi
 
-expected=(
-  Goodb.Abstractions
-  Goodb.Core
-  Goodb.Language
-  Goodb.LanguageServer
-  Goodb.Migrations
-  Goodb.Provider.PostgreSql
-  Goodb.Provider.Sqlite
-  Goodb.SourceGeneration
-  Goodb.Spatial.PostgreSql
-  Goodb.Tool
-)
+step "Pack"
+version=${GOODB_VERSION:-$(dotnet msbuild "$repository/src/Goodb.Core/Goodb.Core.csproj" -getProperty:PackageVersion)}
+dotnet pack "$repository/Goodb.slnx" -c Release -o "$feed" -p:Version="$version"
+
+expected=("${published[@]}" Goodb.LanguageServer Goodb.Spatial.PostgreSql)
 diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls ./*.nupkg | sed 's|^\./||' | sort) ||
   fail "the packages are not the expected ones"
 # The generator has its symbols inside its assembly, and the language server has none.
@@ -287,7 +299,7 @@ grep -q 'email: String;' "$work/Later/migrations/0001_init.goml" || fail "the mi
 step "The language server, as a native tool of the project"
 # What `dotnet pack` leaves names a package for each system; the one of this system is packed here, as a release does on
 # each of them.
-dotnet pack "$repository/src/Goodb.LanguageServer" -c Release -r "$rid" -o "$feed" | tee "$work/pack-server.log"
+dotnet pack "$repository/src/Goodb.LanguageServer" -c Release -r "$rid" -o "$feed" -p:Version="$version" | tee "$work/pack-server.log"
 if grep -E 'warning [A-Z]+[0-9]+' "$work/pack-server.log"; then
   fail "the publish of the language server has warnings"
 fi
@@ -550,5 +562,16 @@ if build Books >"$work/removed.log"; then
   fail "the project did not compile again without the file"
 fi
 grep -qE 'CS0234|CS0246' "$work/removed.log" || { cat "$work/removed.log"; fail "the build failed for another reason"; }
+
+if [[ -n $destination ]]; then
+  step "The packages of a release"
+  for package in "${published[@]}"; do
+    cp "$feed/$package.$version.nupkg" "$destination/" || fail "$package is missing"
+    # The generator has its symbols inside its assembly.
+    [[ $package == Goodb.SourceGeneration ]] || cp "$feed/$package.$version.snupkg" "$destination/" ||
+      fail "the symbols of $package are missing"
+  done
+  ls "$destination"
+fi
 
 printf '\nThe packages work (%s, %s).\n' "$version" "$rid"
