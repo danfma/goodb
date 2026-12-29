@@ -87,6 +87,10 @@ public sealed class RetiredDescriptorCoverageTests
         "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = u.id, u.name = u.name } }",
         "ORM065"
     )]
+    [Arguments(
+        "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = 1, u.name = \"a\" } }",
+        "ORM443"
+    )]
     public async Task Duplicate_alias_is_reported_by_an_active_diagnostic(
         string unit,
         string expectedId
@@ -158,9 +162,9 @@ public sealed class RetiredDescriptorCoverageTests
             new TestAdditionalText("schema/units.goql", $"module app;\n{unit}")
         );
 
-        driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
+        var run = driver.RunGenerators(CSharpCompilation.Create("Tests")).GetRunResult();
 
-        return driver.GetRunResult().Results.SelectMany(x => x.Diagnostics).ToArray();
+        return run.Results.SelectMany(x => x.Diagnostics).ToArray();
     }
 
     private static string Format(Diagnostic[] diagnostics) =>
