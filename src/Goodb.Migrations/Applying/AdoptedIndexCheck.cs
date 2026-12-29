@@ -2,11 +2,18 @@ using System.Data.Common;
 
 namespace Goodb.Migrations.Applying;
 
+/// <summary>What was found of the indexes that a migration adopts.</summary>
+/// <param name="Refusal">Why the database does not have what the migration adopts (<c>ORM575</c>), or null.</param>
+/// <param name="Warnings">The conditions that could not be compared, each with the reason.</param>
+internal sealed record AdoptedIndexFindings(
+    MigrationRefusal? Refusal,
+    IReadOnlyList<string> Warnings
+);
+
 /// <summary>Looks for the indexes that a migration adopts, before anything of it runs (063).</summary>
 internal static class AdoptedIndexCheck
 {
-    /// <returns>Why the database does not have what the migration adopts (<c>ORM575</c>), or null.</returns>
-    public static async ValueTask<MigrationRefusal?> RefusalAsync(
+    public static async ValueTask<AdoptedIndexFindings> LookForAsync(
         IIndexLookup catalog,
         PreparedMigration migration,
         IReadOnlyList<string> applied,
@@ -14,36 +21,64 @@ internal static class AdoptedIndexCheck
     )
     {
         var differences = new List<string>();
+        var warnings = new List<string>();
 
         try
         {
             foreach (var (adopted, source) in migration.Adopted)
             {
                 var found = await catalog
-                    .LookForAsync(adopted.Table, adopted.Index, cancellationToken)
+                    .LookForAsync(
+                        adopted.Table,
+                        adopted.Index,
+                        cancellationToken,
+                        compareCondition: true
+                    )
                     .ConfigureAwait(false);
 
                 if (found.Differences.Count > 0)
                 {
                     differences.Add(
-                        $"{source}: {found.Table} does not have the index {found.Index}: "
-                            + string.Join("; ", found.Differences)
-                            + "."
+                        Lacked(source.ToString(), found, string.Join("; ", found.Differences))
                     );
+                }
+                else if (
+                    found.Condition is IndexConditionComparison.Differs(var actual, var declared)
+                )
+                {
+                    differences.Add(
+                        Lacked(
+                            source.ToString(),
+                            found,
+                            $"its condition is {actual}, and the declared one is {declared}"
+                        )
+                    );
+                }
+                else if (found.Condition is { } condition)
+                {
+                    warnings.Add($"{source}: {IndexReview.ConditionWarning(found, condition)}");
                 }
             }
         }
         catch (DbException failure)
         {
-            return MigrationRefusal.NotApplied(
+            var unasked = MigrationRefusal.NotApplied(
                 migration,
                 $"The database could not be asked for the indexes that it adopts: {failure.Message}",
                 applied
             );
+
+            return new AdoptedIndexFindings(unasked, warnings);
         }
 
-        return differences.Count == 0
-            ? null
-            : MigrationRefusal.Unadopted(migration, differences, applied);
+        var refusal =
+            differences.Count == 0
+                ? null
+                : MigrationRefusal.Unadopted(migration, differences, applied);
+
+        return new AdoptedIndexFindings(refusal, warnings);
     }
+
+    private static string Lacked(string source, IndexFindings found, string why) =>
+        $"{source}: {found.Table} does not have the index {found.Index}: {why}.";
 }

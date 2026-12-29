@@ -213,11 +213,27 @@ public sealed class AdoptedIndexRefusalConformanceTests
         await using var sqlite = SqliteAppliedDatabase.Create();
         await ApplyAsync(database, WithDeleted);
         await sqlite.AppliesAsync(WithDeleted);
+        // 'apply' adopts the condition as it is said, and refuses another order; a person writes that one afterwards.
+        const string asSaid =
+            "CREATE UNIQUE INDEX i ON shop.sale (code) WHERE at > 0 AND deleted = 0";
+        const string sqliteAsSaid =
+            "CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE at > 0 AND deleted = 0";
+
+        await database.ExecuteAsync(asSaid);
+        await sqlite.ExecuteAsync(sqliteAsSaid);
+
+        await Assert
+            .That((await ApplyAsync(database, WithDeleted, adopted)).Refusal?.Message)
+            .IsNull();
+        await Assert
+            .That((await sqlite.ApplyAsync(WithDeleted, adopted)).Refusal?.Message)
+            .IsNull();
+
         await database.ExecuteAsync(
-            "CREATE UNIQUE INDEX i ON shop.sale (code) WHERE deleted = 0 AND at > 0"
+            "DROP INDEX shop.i; CREATE UNIQUE INDEX i ON shop.sale (code) WHERE deleted = 0 AND at > 0"
         );
         await sqlite.ExecuteAsync(
-            "CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE deleted = 0 AND at > 0"
+            "DROP INDEX i; CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE deleted = 0 AND at > 0"
         );
 
         await Assert

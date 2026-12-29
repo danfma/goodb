@@ -78,7 +78,7 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         Line(script, string.Empty);
         Line(script, $"-- {migration.File.Label}  {migration.Hash.Value}");
 
-        foreach (var note in migration.Notes)
+        foreach (var note in migration.ScriptNotes)
         {
             Line(script, $"-- {note}");
         }

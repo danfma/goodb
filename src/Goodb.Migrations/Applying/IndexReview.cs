@@ -49,13 +49,8 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
         return new IndexReview(differing, warnings);
     }
 
-    private static string Said(IndexFindings found, string statement) =>
-        $"{found.Table} does not have the index {found.Index} as the migrations have it: "
-        + $"{string.Join("; ", found.Differences)}. "
-        + (found.IsNameTaken ? "Take away what holds the name, and run: " : "Run: ")
-        + $"{statement.TrimEnd(';')};";
-
-    private static string ConditionWarning(
+    /// <summary>What is said of a condition that differs or was not compared.</summary>
+    public static string ConditionWarning(
         IndexFindings found,
         IndexConditionComparison comparison
     ) =>
@@ -72,4 +67,10 @@ internal sealed record IndexReview(IReadOnlyList<string> Differing, IReadOnlyLis
                 $"Unknown index condition comparison: {comparison.GetType().Name}"
             ),
         };
+
+    private static string Said(IndexFindings found, string statement) =>
+        $"{found.Table} does not have the index {found.Index} as the migrations have it: "
+        + $"{string.Join("; ", found.Differences)}. "
+        + (found.IsNameTaken ? "Take away what holds the name, and run: " : "Run: ")
+        + $"{statement.TrimEnd(';')};";
 }

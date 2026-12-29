@@ -37,7 +37,10 @@ internal sealed class MigrationApplier(
     /// Told each migration once it is committed, with the rows of its data statements, so that it is known when a later
     /// one throws.
     /// </param>
-    /// <param name="onWarning">Told each warning before the first migration runs, for the same reason.</param>
+    /// <param name="onWarning">
+    /// Told each warning before the first migration runs, for the same reason; and one of an adopted index before its
+    /// migration runs.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="MigrationCanceledException">Cancelled in a migration without a transaction.</exception>
     public async ValueTask<ApplyReport> ApplyAsync(
@@ -192,8 +195,8 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, barred) { Rows = rows };
             }
 
-            var unadopted = await AdoptedIndexCheck
-                .RefusalAsync(
+            var adopted = await AdoptedIndexCheck
+                .LookForAsync(
                     database.IndexesOf(held.Session),
                     migration,
                     applied,
@@ -201,9 +204,14 @@ internal sealed class MigrationApplier(
                 )
                 .ConfigureAwait(false);
 
-            if (unadopted is not null)
+            foreach (var warning in adopted.Warnings)
             {
-                return new ApplyReport(applied, unadopted) { Rows = rows };
+                onWarning?.Invoke(warning);
+            }
+
+            if (adopted.Refusal is not null)
+            {
+                return new ApplyReport(applied, adopted.Refusal) { Rows = rows };
             }
 
             var run = new MigrationRun(

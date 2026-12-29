@@ -129,7 +129,8 @@ internal sealed class MigrationRecorder(
                 prepared,
                 [.. recorded.Select(x => x.FileName.Name)],
                 _script,
-                cancellationToken
+                cancellationToken,
+                compareIndexConditions: true
             )
             .ConfigureAwait(false);
 

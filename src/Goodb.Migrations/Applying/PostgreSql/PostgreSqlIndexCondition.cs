@@ -109,9 +109,64 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
         var declaredCondition = await ReadProbePredicateAsync(probeIndexName, cancellationToken)
             .ConfigureAwait(false);
 
-        return string.Equals(actualCondition, declaredCondition, StringComparison.Ordinal)
+        var isSame =
+            string.Equals(actualCondition, declaredCondition, StringComparison.Ordinal)
+            || await IsSameReadAgainAsync(
+                    probeTable,
+                    actualCondition,
+                    declaredCondition,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+        return isSame
             ? null
             : new IndexConditionComparison.Differs(actualCondition, declaredCondition);
+    }
+
+    // What PostgreSQL writes of a condition is not always what it writes once it has read that text again, as after the
+    // dump of a database is restored: an 'IN' over a 'varchar' column is one. So both are read once more. A text that
+    // cannot be read again leaves them as different as they were.
+    private async ValueTask<bool> IsSameReadAgainAsync(
+        TableRef probeTable,
+        string actualCondition,
+        string declaredCondition,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var actual = await ReadAgainAsync(probeTable, actualCondition, cancellationToken)
+                .ConfigureAwait(false);
+
+            var declared = await ReadAgainAsync(probeTable, declaredCondition, cancellationToken)
+                .ConfigureAwait(false);
+
+            return string.Equals(actual, declared, StringComparison.Ordinal);
+        }
+        catch (DbException)
+        {
+            return false;
+        }
+    }
+
+    private async ValueTask<string> ReadAgainAsync(
+        TableRef probeTable,
+        string condition,
+        CancellationToken cancellationToken
+    )
+    {
+        var probeIndexName = $"goodb_i_{Guid.NewGuid().ToString("N")[..16]}";
+
+        await ExecuteAsync(
+                $"CREATE INDEX {Renderer.Quote(probeIndexName)} ON {Renderer.QualifyTable(probeTable)} "
+                    + $"((true)) WHERE {condition}",
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return await ReadProbePredicateAsync(probeIndexName, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>

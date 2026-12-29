@@ -1,5 +1,8 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
+using Goodb.Provider.PostgreSql;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -35,6 +38,17 @@ public sealed class AdoptedIndexConformanceTests
 
     private const string WithAdoption =
         "alter entity Sale { add note: String?; adopt index(at, name: \"by_at\"); }";
+
+    private const string Notices =
+        "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String; }";
+
+    private const string AdoptedOpen =
+        "module app; alter entity Notice { add note: String?; "
+        + "adopt @unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); }";
+
+    private const string NoticesWithIndex =
+        "create module app; create @unique(tenant_id, where: state == \"Open\", name: \"ux_open\") "
+        + "entity Notice { id: Int @primary; tenant_id: Int; state: String; }";
 
     [Test]
     public async Task PostgreSql_records_the_indexes_that_it_has()
@@ -136,14 +150,18 @@ public sealed class AdoptedIndexConformanceTests
     }
 
     [Test]
-    public async Task An_index_with_a_condition_is_adopted_with_word_that_it_was_not_compared()
+    public async Task A_unique_index_that_is_adopted_is_told_of_its_collations_and_not_of_its_condition()
     {
         var directory = Directory(Created, Adopted);
 
-        var notes = string.Join('\n', directory.Sequence.Migrations[1].Notes);
+        var migration = directory.Sequence.Migrations[1];
+        var notes = string.Join('\n', migration.Notes);
 
+        await Assert.That(notes).DoesNotContain("the condition of the adopted index");
+
+        // 'script' looks at no database, so it goes on saying that nothing compared it.
         await Assert
-            .That(notes)
+            .That(string.Join('\n', migration.ScriptNotes))
             .Contains("the condition of the adopted index \"live_code\" is not compared");
 
         await Assert
@@ -200,11 +218,11 @@ public sealed class AdoptedIndexConformanceTests
         await sqlite.AppliesAsync(created);
 
         await database.ExecuteAsync(
-            "CREATE UNIQUE INDEX live_level ON shop.sale (code) WHERE (COALESCE(level, fallback, 0) > 0)"
+            "CREATE UNIQUE INDEX live_level ON shop.sale (code) WHERE (COALESCE(level, COALESCE(fallback, 0)) > 0)"
         );
 
         await sqlite.ExecuteAsync(
-            "CREATE UNIQUE INDEX live_level ON \"shop.sale\" (code) WHERE COALESCE(level, fallback, 0) > 0"
+            "CREATE UNIQUE INDEX live_level ON \"shop.sale\" (code) WHERE (COALESCE(level, COALESCE(fallback, 0))) > 0"
         );
 
         var pgReport = await ApplyAsync(database, created, adopted);
@@ -217,6 +235,187 @@ public sealed class AdoptedIndexConformanceTests
         await Assert.That(pgStatus.Standing).IsEqualTo(Standing.UpToDate);
         await Assert.That(sqStatus.Standing).IsEqualTo(Standing.UpToDate);
     }
+
+    [Test]
+    public async Task PostgreSql_refuses_an_index_whose_condition_is_another_one()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'closed'"
+        );
+
+        var report = await ApplyAsync(database, Notices, AdoptedOpen);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM575");
+
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains(
+                "0002_m2.goml(1): \"app\".\"notice\" does not have the index \"ux_open\": its condition is "
+                    + "(state = 'closed'::text), and the declared one is (state = 'Open'::text)."
+            );
+
+        await Assert.That(await ColumnsOfNoteAsync(database)).IsEqualTo("0");
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Sqlite_refuses_an_index_whose_condition_is_another_one()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON \"app.notice\" (tenant_id) WHERE state = 'closed'"
+        );
+
+        var before = await database.EverythingAsync();
+
+        var report = await database.ApplyAsync(Notices, AdoptedOpen);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM575");
+
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains("its condition is state = 'closed', and the declared one is");
+
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    [Arguments(
+        "String",
+        "state == \"a\" || state == \"b\"",
+        "state = 'a'::text OR (state)::text = 'b'"
+    )]
+    [Arguments("String", "state in [\"a\", \"b\"]", "state IN ('a', 'b')")]
+    [Arguments("String", "state in [\"a\", \"b\"]", "state = ANY (ARRAY['a', 'b'])")]
+    [Arguments("String(20)", "state == \"a\"", "(state)::text = 'a'::text")]
+    [Arguments("String(20)", "state in [\"a\", \"b\"]", "state IN ('a', 'b')")]
+    // What PostgreSQL has of the one before once its dump is restored.
+    [Arguments(
+        "String(20)",
+        "state in [\"a\", \"b\"]",
+        "(state)::text = ANY (ARRAY[('a'::character varying)::text, ('b'::character varying)::text])"
+    )]
+    public async Task PostgreSql_adopts_the_same_condition_written_in_another_way(
+        string type,
+        string declared,
+        string written
+    )
+    {
+        var created =
+            $"create module app; create entity Notice {{ id: Int @primary; tenant_id: Int; state: {type}; }}";
+        var adopted =
+            $"module app; alter entity Notice {{ adopt @unique(tenant_id, where: {declared}, name: \"ux_open\"); }}";
+
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, created);
+
+        await database.ExecuteAsync(
+            $"CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE {written}"
+        );
+
+        var report = await ApplyAsync(database, created, adopted);
+        var status = await IndexDrift.StatusAsync(database, created, adopted);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(status.Warnings).IsEmpty();
+    }
+
+    [Test]
+    public async Task PostgreSql_records_with_a_warning_a_condition_that_it_cannot_compare()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'closed'"
+        );
+
+        var builder = new NpgsqlConnectionStringBuilder(database.ConnectionString);
+        var role = $"goodb_notemp_{Guid.NewGuid():N}"[..28];
+
+        await database.ExecuteAsync(
+            $"CREATE ROLE \"{role}\" LOGIN PASSWORD 'secret' NOSUPERUSER; "
+                + $"REVOKE TEMP ON DATABASE \"{builder.Database}\" FROM PUBLIC; "
+                + $"GRANT CREATE ON DATABASE \"{builder.Database}\" TO \"{role}\"; "
+                + $"GRANT USAGE, CREATE ON SCHEMA goodb, app TO \"{role}\"; "
+                + $"GRANT SELECT, INSERT ON goodb.migration_history TO \"{role}\"; "
+                + $"ALTER TABLE app.notice OWNER TO \"{role}\""
+        );
+
+        builder.Username = role;
+        builder.Password = "secret";
+
+        await using var roleDataSource = GoodbPostgres.CreateDataSource(builder.ConnectionString);
+        var warnings = new List<string>();
+
+        var report = await new MigrationApplier(
+            roleDataSource,
+            AppliedDatabase.ToolVersion
+        ).ApplyAsync(Directory(Notices, AdoptedOpen), onWarning: warnings.Add);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Applied).Contains("0002_m2");
+
+        await Assert
+            .That(warnings.Single(x => x.Contains("condition")))
+            .Contains("The condition of index \"ux_open\" on \"app\".\"notice\" was not compared")
+            .And.Contains("temporary table");
+    }
+
+    [Test]
+    public async Task Baseline_says_a_condition_that_is_another_one()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await using var sqlite = SqliteAppliedDatabase.Create();
+
+        await database.ExecuteAsync(
+            "CREATE SCHEMA app; CREATE TABLE app.notice (id int NOT NULL CONSTRAINT notice_pkey PRIMARY KEY, "
+                + "tenant_id int NOT NULL, state text NOT NULL); "
+                + "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'closed'"
+        );
+
+        await sqlite.ExecuteAsync(
+            "CREATE TABLE \"app.notice\" (id INTEGER NOT NULL PRIMARY KEY, tenant_id INTEGER NOT NULL, "
+                + "state TEXT NOT NULL); "
+                + "CREATE UNIQUE INDEX ux_open ON \"app.notice\" (tenant_id) WHERE state = 'closed'"
+        );
+
+        var report = await new MigrationRecorder(
+            Directory(NoticesWithIndex),
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        var sqliteReport = await new MigrationRecorder(
+            SqliteDirectory(NoticesWithIndex),
+            sqlite.DataSource,
+            AppliedDatabase.ToolVersion
+        ).BaselineAsync();
+
+        foreach (var baseline in new[] { report, sqliteReport })
+        {
+            await Assert.That(baseline.Refusal?.Message).IsNull();
+
+            await Assert
+                .That(baseline.Notes.Single())
+                .Contains("The condition of index \"ux_open\"")
+                .And.Contains("'closed'")
+                .And.Contains("'Open'");
+        }
+    }
+
+    private static async Task<string> ColumnsOfNoteAsync(AppliedDatabase database) =>
+        (
+            await database.RowsAsync(
+                "SELECT count(*) FROM information_schema.columns WHERE table_name = 'notice' "
+                    + "AND column_name = 'note'"
+            )
+        ).Single();
 
     private static async Task<ApplyReport> ApplyAsync(
         AppliedDatabase database,

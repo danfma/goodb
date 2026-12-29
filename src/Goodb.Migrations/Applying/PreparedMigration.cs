@@ -37,6 +37,12 @@ internal sealed class PreparedMigration
     /// <summary>What is said when it runs: what of it does not run on this database.</summary>
     public IReadOnlyList<string> Notes { get; private init; } = [];
 
+    /// <summary>
+    /// The notes of its script, which looks at no database: <see cref="Notes"/>, and that the conditions of the adopted
+    /// indexes are not compared, as <c>apply</c> compares them.
+    /// </summary>
+    public IReadOnlyList<string> ScriptNotes { get; private init; } = [];
+
     /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
     public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
 
@@ -122,7 +128,8 @@ internal sealed class PreparedMigration
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
-            Notes = [.. notes ?? [], .. NotesOf(adopted)],
+            Notes = [.. notes ?? [], .. NotesOf(adopted, comparesConditions: true)],
+            ScriptNotes = [.. notes ?? [], .. NotesOf(adopted, comparesConditions: false)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
@@ -133,17 +140,18 @@ internal sealed class PreparedMigration
         };
     }
 
-    // What a condition says is not compared, nor how a unique index tells two values apart, so who adopts such an
-    // index is told.
+    // How a unique index tells two values apart is not compared, nor, by who looks at no database, what a condition
+    // says, so who adopts such an index is told.
     private static IEnumerable<string> NotesOf(
-        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
+        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted,
+        bool comparesConditions
     )
     {
         foreach (var (stated, source) in adopted)
         {
             var (name, condition) = (stated.Index.Name, stated.Index.Condition);
 
-            if (condition is not null)
+            if (condition is not null && !comparesConditions)
             {
                 yield return $"{source}: the condition of the adopted index \"{name}\" is not compared with that of "
                     + "the database.";
