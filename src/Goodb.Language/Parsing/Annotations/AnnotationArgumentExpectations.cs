@@ -269,9 +269,13 @@ internal static class AnnotationArgumentExpectations
         }
 
         if (
-            target.Kind == DeclarationKind.Scalar
-            && definition.Name == AnnotationCatalog.Unique
-            && annotation.Cursor == AnnotationCursor.Condition
+            !target.IsEntity
+            && definition.Name is AnnotationCatalog.Unique or AnnotationCatalog.Index
+            && (
+                annotation.Cursor == AnnotationCursor.Condition
+                || annotation.IsConditional
+                || annotation.Arguments.Any(x => x.Name == AnnotationArguments.Include)
+            )
         )
         {
             return false;

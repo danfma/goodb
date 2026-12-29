@@ -920,7 +920,11 @@ internal sealed class SchemaParser
 
             if (EntityRulePlacement.StartsRulesBlock(_tokens))
             {
-                RefuseDangling(annotations);
+                RefuseDangling(
+                    annotations,
+                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
+                );
+
                 EntityRulePlacement.ReadRulesBlock(_tokens, entity, hasRules, rules);
                 hasRules = true;
             }
