@@ -34,6 +34,7 @@
   (`skip locked` on SQLite-only project).
 - **Editors**: both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, and completion support `order by`, `take`,
   and `skip locked` on `update`.
+  The Zed extension pins them, as version 0.27.0.
 
 ### Break — entity rules in a `rules` block after members (085)
 
