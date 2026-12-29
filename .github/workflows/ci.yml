@@ -50,8 +50,9 @@ jobs:
     # Full solution build, test discovery manifest, CSharpier, dotnet format, Native AOT smokes,
     # and shard 2 of Goodb.Migrations.FunctionalTests on default Npgsql (0s extra build cost).
     needs: [ already-green ]
-    if: always() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:latest
@@ -71,6 +72,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # The tests name their results after DEFAULT_NPGSQL_VERSION and build with that of the props.
+      - name: Check the default Npgsql version
+        run: |
+          declared="$(sed -n 's/.*<NpgsqlVersion[^>]*>\([^<]*\)<\/NpgsqlVersion>.*/\1/p' Directory.Packages.props)"
+          if [[ "$declared" != "$DEFAULT_NPGSQL_VERSION" ]]; then
+            echo "::error::Directory.Packages.props has Npgsql '$declared' by default, but DEFAULT_NPGSQL_VERSION in ci.yml is '$DEFAULT_NPGSQL_VERSION'. Change both, and the matrix of conformance."
+            exit 1
+          fi
+
+      - name: Test the CI scripts
+        run: python3 -B -m unittest discover -s tooling/ci -v
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -100,7 +113,8 @@ jobs:
         with:
           name: expected-tests
           path: ${{ runner.temp }}/expected-tests.json
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: error
 
       - name: Format check (CSharpier)
@@ -150,7 +164,8 @@ jobs:
         with:
           name: test-trx-build
           path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: ignore
 
       - name: Upload HTML test reports on failure
@@ -160,14 +175,16 @@ jobs:
           name: test-reports-build
           path: ${{ runner.temp }}/trx/**/*.html
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
 
   unit-and-tooling:
     # Combines non-PostgreSQL unit/generator/migration/server tests with packages, Zed extension,
     # grammars, release scripts, and docs so peak concurrency stays under 12 jobs.
     needs: [ already-green ]
-    if: always() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -183,6 +200,7 @@ jobs:
 
       # Needed by Goodb.LanguageServer.Tests (semantic token parity) and grammar validation.
       - name: Install the tree-sitter CLI
+        id: tree-sitter
         run: |
           download="$(mktemp -d)/tree-sitter.gz"
           curl --fail --silent --show-error --location --retry 3 --output "$download" \
@@ -229,10 +247,15 @@ jobs:
           done
           exit $failed
 
+      # The parts below do not depend on the tests above or on each other: each one still runs when
+      # an earlier part failed.
       - name: Verify the packages
+        if: ${{ !cancelled() }}
         run: bash tooling/packaging/verify.sh
 
       - name: Set up Rust
+        id: rust
+        if: ${{ !cancelled() }}
         working-directory: tooling/zed-goodbql
         run: |
           rustup toolchain install stable --profile minimal --component clippy --component rustfmt
@@ -240,6 +263,7 @@ jobs:
           rustup target add wasm32-wasip2
 
       - name: Check the Zed extension
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
         working-directory: tooling/zed-goodbql
         run: |
           cargo fmt --check
@@ -248,17 +272,21 @@ jobs:
           cargo build --locked --release --target wasm32-wasip2
 
       - uses: actions/setup-node@v4
+        id: node
+        if: ${{ !cancelled() }}
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: docs/package-lock.json
 
       - name: Validate GoodbQL grammar
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && steps.tree-sitter.outcome == 'success' }}
         working-directory: tooling/grammar
         run: bash validate-grammar.sh
 
       # The scripts of release.yml, which nothing else runs before a release.
       - name: Test the release scripts
+        if: ${{ !cancelled() }}
         run: |
           dotnet tool restore
           tooling/packaging/test-release-version.sh
@@ -266,11 +294,15 @@ jobs:
           PATH="$RUNNER_TEMP/git-cliff:$PATH" tooling/packaging/test-release-notes.sh
 
       - name: Install docs dependencies
+        id: docs-install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         working-directory: docs
         run: npm ci
 
       # An out of date translation is a warning; a code block that a translation changed is an error.
       - name: Check the translations
+        id: translations
+        if: ${{ !cancelled() && steps.docs-install.outcome == 'success' }}
         working-directory: docs
         run: |
           npm test
@@ -278,14 +310,18 @@ jobs:
 
       # Fails on a dead link and, after the build, on a link to an anchor that no heading has.
       - name: Build the docs site
+        id: docs-build
+        if: ${{ !cancelled() && steps.translations.outcome == 'success' }}
         working-directory: docs
         run: npm run build
 
       - name: Upload the docs site
+        if: ${{ !cancelled() && steps.docs-build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: docs-site
           path: docs/.vitepress/dist
+          overwrite: true
           # The folder is under .vitepress, a hidden one, which the action leaves out by default.
           include-hidden-files: true
           if-no-files-found: error
@@ -296,7 +332,8 @@ jobs:
         with:
           name: test-trx-unit
           path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: ignore
 
       - name: Upload HTML test reports on failure
@@ -306,13 +343,15 @@ jobs:
           name: test-reports-unit
           path: ${{ runner.temp }}/trx/**/*.html
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
 
   tests-language:
     # Runs Goodb.Language.Tests plus shard 1 of Goodb.Migrations.FunctionalTests on default Npgsql.
     needs: [ already-green ]
-    if: always() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -360,7 +399,8 @@ jobs:
         with:
           name: test-trx-language
           path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: ignore
 
       - name: Upload HTML test reports on failure
@@ -370,6 +410,7 @@ jobs:
           name: test-reports-language
           path: ${{ runner.temp }}/trx/**/*.html
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
 
   migrations:
@@ -377,8 +418,9 @@ jobs:
     # tests against each newer Npgsql driver version.
     name: migrations (${{ matrix.npgsql }})
     needs: [ already-green ]
-    if: always() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -471,7 +513,8 @@ jobs:
         with:
           name: test-trx-mig-${{ matrix.npgsql }}
           path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: ignore
 
       - name: Upload HTML test reports on failure
@@ -481,6 +524,7 @@ jobs:
           name: test-reports-mig-${{ matrix.npgsql }}
           path: ${{ runner.temp }}/trx/**/*.html
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
 
   conformance:
@@ -489,8 +533,9 @@ jobs:
     # The `ci` gate verifies that the union of shards matches 100% of discovered tests.
     name: conformance (${{ matrix.npgsql }}, shard ${{ matrix.shard }})
     needs: [ already-green ]
-    if: always() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -578,11 +623,11 @@ jobs:
         # Exercises the comparative ORM benchmark suite (Goodb vs Dapper, EF Core, Insight.Database over
         # in-memory SQLite) end to end without the multi-minute full measurement (Constitution IV/VI).
         # The Dry job runs each benchmark once; this is a "does it run" smoke, not a performance gate.
-        if: matrix.npgsql == '9.0.3' && matrix.shard == 1
+        if: matrix.npgsql == env.DEFAULT_NPGSQL_VERSION && matrix.shard == 1
         run: dotnet run -c Release --project tests/Goodb.Benchmarks -- --filter '*' --job dry
 
       - name: PostgreSQL benchmark smoke (BenchmarkDotNet Dry job)
-        if: matrix.npgsql == '9.0.3' && matrix.shard == 1
+        if: matrix.npgsql == env.DEFAULT_NPGSQL_VERSION && matrix.shard == 1
         run: dotnet run -c Release --project tests/Goodb.Benchmarks.PostgreSql -- --filter '*' --job dry
 
       - name: Upload test TRX results
@@ -591,7 +636,8 @@ jobs:
         with:
           name: test-trx-conf-${{ matrix.npgsql }}-s${{ matrix.shard }}
           path: ${{ runner.temp }}/trx/**/*.trx
-          retention-days: 1
+          retention-days: 3
+          overwrite: true
           if-no-files-found: ignore
 
       - name: Upload HTML test reports on failure
@@ -601,6 +647,7 @@ jobs:
           name: test-reports-conf-${{ matrix.npgsql }}-s${{ matrix.shard }}
           path: ${{ runner.temp }}/trx/**/*.html
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
 
   ci:
