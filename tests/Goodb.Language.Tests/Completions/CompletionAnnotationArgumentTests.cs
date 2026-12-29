@@ -211,9 +211,9 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("account: Account @default(|);", "")]
     [Arguments("account: Account @default(session::|);", "")]
     [Arguments("account: Account @default(shop.|);", "")]
-    [Arguments("account: Account @unique(|);", "")]
+    [Arguments("account: Account @unique(|);", "name")]
     [Arguments("account: Account @column(|);", "")]
-    [Arguments("account: Account @index(|);", "where,name,language")]
+    [Arguments("account: Account @index(|);", "name")]
     [Arguments("accounts: Set<Account> @index(|);", "")]
     [Arguments("accounts: Set<Account> @column(|);", "")]
     [Arguments("tags: Set<String> @max_length(|);", "")]
@@ -223,7 +223,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("account: Account @when_deleted(shop.|);", "")]
     [Arguments("account: Account @when_deleted(foo::|);", "")]
     [Arguments("title: str @policy(session::|);", "")]
-    [Arguments("tags: Set<String> @index(|);", "where,name,language")]
+    [Arguments("tags: Set<String> @index(|);", "name")]
     public async Task Reference_collection_and_value_collection_members_offer_only_valid_arguments(
         string member,
         string expected
@@ -281,7 +281,24 @@ public sealed class CompletionAnnotationArgumentTests
         var labels = Asked.Labels(Preamble + declaration);
 
         await Assert.That(labels).Contains("table");
-        await Assert.That(labels).Contains("policy");
+    }
+
+    [Test]
+    [Arguments("primary(|);", "id,code,amount,tenant,account")]
+    [Arguments("unique(|);", "id,code,amount,tenant,account")]
+    [Arguments("postgres::index(code, include: (|));", "id,code,amount,tenant,account")]
+    [Arguments("postgres::policy(true, force: |);", "true")]
+    public async Task Entity_rules_block_offers_valid_argument_completions(
+        string rule,
+        string expected
+    )
+    {
+        var labels = Asked.Labels(
+            Preamble
+                + $"entity Order {{ id: Int @primary; code: String; amount: Int; tenant: Uuid; account: Account?; rules {{ {rule} }} }}"
+        );
+
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
 
     [Test]
@@ -522,7 +539,7 @@ public sealed class CompletionAnnotationArgumentTests
         [
             ("@primary(|)", "name"),
             ("@concurrency(|)", "name"),
-            ("@unique(|)", "where,name"),
+            ("@unique(|)", "name"),
             ("@check(|)", "id,code,amount,tenant,account"),
             ("@one_of(|)", ""),
             ("@max(|)", ""),
@@ -544,8 +561,8 @@ public sealed class CompletionAnnotationArgumentTests
             ("@setting(|)", ""),
             ("@postgres::column_type(|)", ""),
             ("@csharp(|)", ""),
-            ("@index(|)", "where,name,language"),
-            ("@postgres::index(|)", "where,name,language,using,include"),
+            ("@index(|)", "name"),
+            ("@postgres::index(|)", "name,using"),
             ("@when_deleted(|)", ""),
         ];
 

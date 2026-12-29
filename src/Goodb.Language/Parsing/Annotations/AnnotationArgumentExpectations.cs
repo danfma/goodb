@@ -161,7 +161,7 @@ internal static class AnnotationArgumentExpectations
                     :
                     [
                         .. AnnotationArguments
-                            .NamedArgumentsOf(definition, annotation)
+                            .NamedArgumentsOf(definition, annotation, target)
                             .Where(x => written.All(a => a.Name != x))
                             .Where(x => IsStillOffered(definition, x, annotation, written, target)),
                     ],
@@ -227,7 +227,10 @@ internal static class AnnotationArgumentExpectations
             argumentName == CheckLanguage.Argument
             && (
                 definition.Constraint == ConstraintKind.Check
-                || AnnotationArguments.IsIndex(definition, annotation)
+                || (
+                    AnnotationArguments.IsIndex(definition, annotation)
+                    && target is null or { IsEntity: true }
+                )
             )
         )
         {
@@ -238,7 +241,8 @@ internal static class AnnotationArgumentExpectations
         {
             return argumentName switch
             {
-                AnnotationArguments.Include => new ExpectedMemberName(entity),
+                AnnotationArguments.Include when target is null or { IsEntity: true } =>
+                    new ExpectedMemberName(entity),
                 AnnotationArguments.Using => new ExpectedIndexAccessMethod(),
                 _ => new ExpectedWords([]),
             };
