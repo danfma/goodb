@@ -306,7 +306,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     public async Task A_table_in_use_is_never_without_protection_while_its_policies_change()
     {
-        var created = Created.Replace(Dispatcher, "");
+        var created = Created.Replace(Dispatcher + ";", "");
         var change = $"module app; alter entity Note {{ add {Reads}; add {Removes}; }}";
         const string pause = "sql { SELECT pg_sleep(1.5); }";
         const string undo = "alter entity Note { remove ";

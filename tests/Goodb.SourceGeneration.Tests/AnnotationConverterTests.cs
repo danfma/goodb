@@ -1267,6 +1267,36 @@ public sealed class AnnotationConverterTests
         await Assert.That(output).DoesNotContain("left as it was");
     }
 
+    [Test]
+    [Arguments(
+        "@table(\"bookings\")\n@unique(room_code, starts_at)\n@check(starts_at < ends_at)\n@unique(email)\nentity Booking {\n  id: Int @primary;\n  email: String;\n  room_code: String;\n  starts_at: Int;\n  ends_at: Int;\n}\n",
+        "@table(\"bookings\")\nentity Booking {\n  id: Int @primary;\n  email: String @unique;\n  room_code: String;\n  starts_at: Int;\n  ends_at: Int;\n\n  rules {\n    unique(room_code, starts_at);\n    check(starts_at < ends_at);\n  }\n}\n"
+    )]
+    [Arguments(
+        "@unique(owner)\n@index(owner)\nentity Profile {\n  id: Int @primary;\n  owner: User;\n}\n",
+        "entity Profile {\n  id: Int @primary;\n  owner: User @unique @index;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  id: Int @primary;\n  email: String @unique(where: active);\n  code: String @postgres::index(include: (email));\n  tags: List<String> @postgres::index(using: \"gin\");\n  active: Bool;\n}\n",
+        "entity E {\n  id: Int @primary;\n  email: String;\n  code: String;\n  tags: List<String> @postgres::index(using: \"gin\");\n  active: Bool;\n\n  rules {\n    unique(email, where: active);\n    postgres::index(code, include: (email));\n  }\n}\n"
+    )]
+    [Arguments(
+        "create @table(\"t\") @unique(a, b) entity E {\n  id: Int @primary;\n  a: Int;\n  b: Int;\n}\nalter entity E {\n  add @unique(a, b);\n  remove @unique(a, b);\n  adopt @index(a, b);\n  remove @table;\n}\n",
+        "create @table(\"t\") entity E {\n  id: Int @primary;\n  a: Int;\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\nalter entity E {\n  add unique(a, b);\n  remove unique(a, b);\n  adopt index(a, b);\n  remove @table;\n}\n"
+    )]
+    public async Task Rewrites_entity_rules_to_085_form_idempotently(string old, string expected)
+    {
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+
+        var (secondExit, again) = Convert("schema.goql", converted);
+
+        await Assert.That(secondExit).IsEqualTo(0);
+        await Assert.That(again).IsEqualTo(expected);
+    }
+
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.
     private static string Build()
     {

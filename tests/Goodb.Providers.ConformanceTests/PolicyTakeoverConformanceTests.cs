@@ -10,6 +10,8 @@ public sealed class PolicyTakeoverConformanceTests
 {
     private const string Session = "create module app; create session tenant_id: Uuid; ";
 
+    private const string Members = "entity Note { tenant_id: Uuid; id: Int @primary; }";
+
     private const string Policed =
         Session
         + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { postgres::policy(tenant_id == session::tenant_id); } }";

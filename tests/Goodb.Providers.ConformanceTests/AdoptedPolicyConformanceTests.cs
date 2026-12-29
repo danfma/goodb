@@ -388,7 +388,7 @@ public sealed class AdoptedPolicyConformanceTests
 
         var report = await database.ApplyAsync(
             External,
-            Adopted.Replace("@postgres::policy", "@policy", StringComparison.Ordinal)
+            Adopted.Replace("postgres::policy", "policy", StringComparison.Ordinal)
         );
 
         await Assert.That(report.Refusal?.Message).IsNull();

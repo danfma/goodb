@@ -109,7 +109,8 @@ public sealed class SqlCheckMigrationConformanceTests
         var written = project.Create(second);
 
         await Assert.That(written).Contains("remove check(name: \"item_code\")");
-        await Assert.That(written).Contains("remove postgres::check(name: \"item_positive\")");
+        await Assert.That(written).Contains("alter amount: Int");
+        await Assert.That(written).DoesNotContain("@postgres::check(amount > 0");
         await Assert.That(written).Contains("@check(amount > 0, name: \"item_positive\")");
         await Assert.That(written).Contains("item_not_13");
         await Assert.That(written).DoesNotContain("item_letters");
@@ -634,18 +635,30 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Schema = """
             module moved;
-            entity Item { id: Int @primary; amount: Int @postgres::check(amount > 0, name: "item_positive") @sqlite::check(amount > 0, name: "item_positive"); }
+            entity Item {
+              id: Int @primary;
+              amount: Int;
+              ceiling: Int;
+
+              rules {
+                postgres::check(amount > 0 && amount <= ceiling, name: "item_positive");
+                sqlite::check(amount > 0 && amount <= ceiling, name: "item_positive");
+              }
+            }
             """;
 
         using var project = new AuthoredProject();
         var written = project.Create(Schema);
 
-        await Assert.That(written).Contains("@postgres::check(amount > 0");
-        await Assert.That(written).Contains("@sqlite::check(amount > 0");
+        await Assert.That(written).Contains("postgres::check(amount > 0 && amount <= ceiling");
+        await Assert.That(written).Contains("sqlite::check(amount > 0 && amount <= ceiling");
         await Assert.That(project.Create(Schema)).IsEqualTo(string.Empty);
 
         var removed = project.Create(
-            Schema.Replace("@sqlite::check(amount > 0, name: \"item_positive\")", "")
+            Schema.Replace(
+                "sqlite::check(amount > 0 && amount <= ceiling, name: \"item_positive\");",
+                ""
+            )
         );
 
         await Assert.That(removed).Contains("remove sqlite::check(name: \"item_positive\")");
