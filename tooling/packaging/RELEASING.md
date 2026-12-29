@@ -37,6 +37,9 @@ before running the workflow, on `main` with all tags: `dotnet tool restore && to
 
 The version of `Directory.Build.props` is the one of local builds; a release does not use it.
 
+Keep `gitversion.tool` last in `dotnet-tools.json`: it has one package per platform, and the .NET SDK gives its command
+to the tool listed after it, so `dotnet tool restore` with an empty cache fails on that second tool.
+
 ## Release notes
 
 The first release has a short text. Each one after it lists the `feat`, `fix`, `perf` and `docs` subjects since the one

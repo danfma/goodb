@@ -68,6 +68,7 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           tooling/packaging/release-version.sh "$CHANNEL" | tee -a "$GITHUB_OUTPUT" > "$RUNNER_TEMP/release.env"
           . "$RUNNER_TEMP/release.env"
 
