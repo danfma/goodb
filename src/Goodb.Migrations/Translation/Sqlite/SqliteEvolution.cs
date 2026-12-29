@@ -170,6 +170,43 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         return null;
     }
 
+    // CreateTableStatement holds list properties compared by reference, so compare SQLite-relevant contents directly
+    // without rendering foreign keys (which throws for PostgreSQL-only column-scoped SET NULL).
+    private static bool SameStatement(CreateTableStatement before, CreateTableStatement after) =>
+        before.Table == after.Table
+        && SameColumns(before.Columns, after.Columns)
+        && SameConstraints(before.TableConstraints ?? [], after.TableConstraints ?? [])
+        && (before.ForeignKeys ?? []).SequenceEqual(after.ForeignKeys ?? []);
+
+    private static bool SameColumns(
+        IReadOnlyList<ColumnDef> before,
+        IReadOnlyList<ColumnDef> after
+    ) =>
+        before.Count == after.Count
+        && before
+            .Zip(after)
+            .All(x =>
+                SqliteRenderer.Instance.ColumnDefinition(x.First, tableKey: null)
+                == SqliteRenderer.Instance.ColumnDefinition(x.Second, tableKey: null)
+            );
+
+    private static bool SameConstraints(
+        IReadOnlyList<ConstraintDef> before,
+        IReadOnlyList<ConstraintDef> after
+    ) =>
+        before.Count == after.Count
+        && before
+            .Zip(after)
+            .All(x =>
+                x.First.Kind == x.Second.Kind
+                && x.First.Name == x.Second.Name
+                && x.First.IsNameWritten == x.Second.IsNameWritten
+                && x.First.Database == x.Second.Database
+                && x.First.Columns.SequenceEqual(x.Second.Columns)
+                && SqliteRenderer.Instance.ConstraintDefinition(x.First)
+                    == SqliteRenderer.Instance.ConstraintDefinition(x.Second)
+            );
+
     private DropSqliteTable Drop(int table)
     {
         _tables.Remove(table, out var shape);
@@ -267,7 +304,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         var afterStatement = WithNamesOfNow(shape, targets);
 
         var isTableChanged =
-            beforeStatement != afterStatement
+            !SameStatement(beforeStatement, afterStatement)
             || removed.Count > 0
             || columns.Any(x => x.Before != x.After?.Name || x.Fill is not null)
             || (was.Statement.TableConstraints ?? []).Any(x =>
