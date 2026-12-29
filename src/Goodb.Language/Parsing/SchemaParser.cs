@@ -465,7 +465,7 @@ internal sealed class SchemaParser
             // Nothing is declared by the removed 'command', which the UnitParser refuses.
             if (_tokens.IsKeyword("command"))
             {
-                RefuseDangling(annotations);
+                RefuseDangling(annotations, allowsArguments: false);
             }
 
             // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which

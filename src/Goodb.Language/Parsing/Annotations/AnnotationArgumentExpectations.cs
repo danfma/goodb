@@ -135,20 +135,14 @@ internal static class AnnotationArgumentExpectations
     {
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
 
-        var lacksPositional =
-            definition is not null
-            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
-
-        if (
-            isInCondition
-            && (
-                target?.Kind == DeclarationKind.Scalar
-                || (definition is { HasCondition: false } && lacksPositional)
-            )
-        )
+        if (isInCondition && target?.Kind == DeclarationKind.Scalar)
         {
             return new ExpectedWords([]);
         }
+
+        var lacksPositional =
+            definition is not null
+            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target);
 
         var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
         var isDefault = definition?.CallsFunctions == true && annotation.Arguments.Count == 0;
@@ -261,6 +255,15 @@ internal static class AnnotationArgumentExpectations
         AnnotationTarget target
     )
     {
+        if (
+            definition is { HasCondition: false }
+            && annotation.Cursor == AnnotationCursor.Condition
+            && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target)
+        )
+        {
+            return false;
+        }
+
         if (
             target.Kind == DeclarationKind.Scalar
             && definition.Name == AnnotationCatalog.Unique
