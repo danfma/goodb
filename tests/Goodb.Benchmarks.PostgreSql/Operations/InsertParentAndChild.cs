@@ -5,36 +5,83 @@ using Goodb.Benchmarks.PostgreSql.Schema.Bench;
 
 namespace Goodb.Benchmarks.PostgreSql.Operations;
 
-/// <summary>Inserts a post and its comment, both or neither.</summary>
+/// <summary>Inserts a post and one comment, all or none.</summary>
 public class InsertParentAndChild : OperationBenchmark
 {
+    private const string InsertPostSql =
+        "INSERT INTO bench.post (id, title, category, author_id) VALUES (@id, @title, 'written', @author)";
+
+    private const string InsertCommentSql = """
+        INSERT INTO bench.comment (id, body, score, created_at, post_id, author_id)
+        VALUES (@id, @body, 1, @createdAt, @postId, @author)
+        """;
+
+    private const string OneCommandSql = """
+        INSERT INTO bench.post (id, title, category, author_id) VALUES (@postId, @title, 'written', @author);
+        INSERT INTO bench.comment (id, body, score, created_at, post_id, author_id)
+        VALUES (@commentId, @body, 1, @createdAt, @postId, @author)
+        """;
+
+    private static readonly Guid AuthorId = BenchDatabase.Key("author-0");
+    private static readonly DateTime CreatedAt = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    public override string Written =>
+        "SELECT id, title, category, author_id FROM bench.post WHERE category = 'written'";
+
+    public override async Task RewindAsync()
+    {
+        await base.RewindAsync();
+
+        await Database.ExecuteAsync(
+            """
+            DELETE FROM bench.comment c USING bench.post p WHERE c.post_id = p.id AND p.category = 'written';
+            DELETE FROM bench.post WHERE category = 'written';
+            """
+        );
+    }
+
     [Benchmark(Baseline = true)]
     public async Task<Guid> Goodb()
     {
-        await using var session = await Database.OpenSessionAsync();
-        return await session.CreatePostWithComment(Guid.NewGuid(), "title", Guid.NewGuid(), "body");
+        await using var session = await Database.Goodb.OpenSessionAsync();
+
+        return await session.CreatePostWithComment(
+            NewId(),
+            "title",
+            NewId(),
+            "body",
+            AuthorId,
+            CreatedAt
+        );
     }
 
     [Benchmark]
-    public async Task Dapper()
+    public async Task DapperAot()
     {
-        var postId = Guid.NewGuid();
+        var postId = NewId();
         await using var connection = await Database.Connections.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
 
         await connection.ExecuteAsync(
-            "INSERT INTO bench.post (id, title, category) VALUES (@id, @title, 'written')",
-            new { id = postId, title = "title" },
+            InsertPostSql,
+            new
+            {
+                id = postId,
+                title = "title",
+                author = AuthorId,
+            },
             transaction
         );
 
         await connection.ExecuteAsync(
-            "INSERT INTO bench.comment (id, body, score, post_id) VALUES (@id, @body, 1, @postId)",
+            InsertCommentSql,
             new
             {
-                id = Guid.NewGuid(),
+                id = NewId(),
                 body = "body",
+                createdAt = CreatedAt,
                 postId,
+                author = AuthorId,
             },
             transaction
         );
@@ -42,24 +89,47 @@ public class InsertParentAndChild : OperationBenchmark
         await transaction.CommitAsync();
     }
 
+    /// <summary>Both statements in one command: one round trip, and one implicit transaction.</summary>
+    [Benchmark]
+    public async Task DapperAotOneCommand()
+    {
+        await using var connection = await Database.Connections.OpenConnectionAsync();
+
+        await connection.ExecuteAsync(
+            OneCommandSql,
+            new
+            {
+                postId = NewId(),
+                title = "title",
+                commentId = NewId(),
+                body = "body",
+                createdAt = CreatedAt,
+                author = AuthorId,
+            }
+        );
+    }
+
     [Benchmark]
     public async Task EfCore()
     {
-        await using var context = Database.NewContext();
+        await using var context = await Database.Contexts.CreateDbContextAsync();
 
         context.Posts.Add(
             new PostRow
             {
-                Id = Guid.NewGuid(),
+                Id = NewId(),
                 Title = "title",
                 Category = "written",
+                AuthorId = AuthorId,
                 Comments =
                 [
                     new CommentRow
                     {
-                        Id = Guid.NewGuid(),
+                        Id = NewId(),
                         Body = "body",
                         Score = 1,
+                        CreatedAt = CreatedAt,
+                        AuthorId = AuthorId,
                     },
                 ],
             }
@@ -67,4 +137,53 @@ public class InsertParentAndChild : OperationBenchmark
 
         await context.SaveChangesAsync();
     }
+
+    [Benchmark]
+    public async Task NHibernate()
+    {
+        using var session = Database.Nhibernate.OpenSession();
+        using var transaction = session.BeginTransaction();
+
+        // A proxy: the author is not read.
+        var author = await session.LoadAsync<AuthorRow>(AuthorId);
+        var post = Post(author);
+        await session.SaveAsync(post);
+        await session.SaveAsync(Comment(post, author));
+
+        await transaction.CommitAsync();
+    }
+
+    [Benchmark]
+    public async Task NHibernateStateless()
+    {
+        using var session = Database.Nhibernate.OpenStatelessSession();
+        using var transaction = session.BeginTransaction();
+
+        var author = new AuthorRow { Id = AuthorId };
+        var post = Post(author);
+        await session.InsertAsync(post);
+        await session.InsertAsync(Comment(post, author));
+
+        await transaction.CommitAsync();
+    }
+
+    private PostRow Post(AuthorRow author) =>
+        new()
+        {
+            Id = NewId(),
+            Title = "title",
+            Category = "written",
+            Author = author,
+        };
+
+    private CommentRow Comment(PostRow post, AuthorRow author) =>
+        new()
+        {
+            Id = NewId(),
+            Body = "body",
+            Score = 1,
+            CreatedAt = CreatedAt,
+            Post = post,
+            Author = author,
+        };
 }

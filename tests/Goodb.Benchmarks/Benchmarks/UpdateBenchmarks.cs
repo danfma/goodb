@@ -1,51 +1,75 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
-using Goodb.Benchmarks.Infrastructure;
 using Goodb.Benchmarks.Schema.Bench;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goodb.Benchmarks.Benchmarks;
 
-/// <summary>
-/// OP-4: set one row's quantity by key, for each library (Goodb = baseline). Each library owns a distinct
-/// pre-seeded scratch row (<see cref="SqliteBenchHarness.UpdateKeys"/>), so updates are idempotent and never
-/// collide. EF uses the set-based <c>ExecuteUpdate</c> so every library issues a single UPDATE statement.
-/// </summary>
+/// <summary>Update one row's quantity by key, for each library (Goodb = baseline).</summary>
 public class UpdateBenchmarks : BenchmarkBase
 {
     private const string Sql = "UPDATE \"bench.product\" SET quantity = @quantity WHERE id = @id";
+    private const string Hql = "update Product set Quantity = :quantity where Id = :id";
     private const int NewQuantity = 42;
+
+    public override string Written => "SELECT * FROM \"bench.product\"";
+
+    public override async Task RewindAsync()
+    {
+        await base.RewindAsync();
+
+        await Harness.ExecuteAsync(
+            "UPDATE \"bench.product\" SET quantity = 1 WHERE category = 'scratch'"
+        );
+    }
 
     [Benchmark(Baseline = true)]
     public async Task Goodb()
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
-        await session.UpdateProductQuantity(Harness.UpdateKeys[(int)OrmKind.Goodb], NewQuantity);
+        await session.UpdateProductQuantity(Harness.UpdateKey, NewQuantity);
     }
 
     [Benchmark]
-    public async Task Dapper()
+    public async Task DapperAot()
     {
         await using var connection = await Harness.OpenConnectionAsync();
 
-        await SqlMapper.ExecuteAsync(
-            connection,
-            Sql,
-            new { quantity = NewQuantity, id = Harness.UpdateKeys[(int)OrmKind.Dapper] }
-        );
+        await connection.ExecuteAsync(Sql, new { quantity = NewQuantity, id = Harness.UpdateKey });
     }
 
     [Benchmark]
     public async Task EfCore()
     {
-        var id = Harness.UpdateKeys[(int)OrmKind.EfCore];
-
-        await using var context = Harness.NewEfContext();
+        var id = Harness.UpdateKey;
+        await using var context = await Harness.Contexts.CreateDbContextAsync();
 
         await context
             .Products.Where(p => p.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Quantity, NewQuantity));
+    }
 
-        await context.SaveChangesAsync();
+    [Benchmark]
+    public async Task NHibernate()
+    {
+        using var session = Harness.Nhibernate.OpenSession();
+
+        await session
+            .CreateQuery(Hql)
+            .SetInt32("quantity", NewQuantity)
+            .SetGuid("id", Harness.UpdateKey)
+            .ExecuteUpdateAsync();
+    }
+
+    [Benchmark]
+    public async Task NHibernateStateless()
+    {
+        using var session = Harness.Nhibernate.OpenStatelessSession();
+
+        await session
+            .CreateQuery(Hql)
+            .SetInt32("quantity", NewQuantity)
+            .SetGuid("id", Harness.UpdateKey)
+            .ExecuteUpdateAsync();
     }
 }

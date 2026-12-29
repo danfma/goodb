@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NativeAot and not PublishAot on the command line: a global PublishAot reaches the netstandard2.0 generator. -->
+  <PropertyGroup Condition="'$(NativeAot)' == 'true'">
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles
+      Include="../../Goodb.Benchmarks.PostgreSql/schema/bench.goql"
+      Link="schema/bench.goql"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Goodb.Provider.PostgreSql/Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference
+      Include="../../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+</Project>

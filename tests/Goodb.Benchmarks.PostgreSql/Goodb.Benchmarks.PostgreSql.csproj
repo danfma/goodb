@@ -5,14 +5,24 @@
     <IsPackable>false</IsPackable>
     <IsAotCompatible>false</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Dapper.AOT</InterceptorsNamespaces>
+    <WarningsAsErrors>$(WarningsAsErrors);DAP001;DAP004;DAP005;DAP006;DAP007;DAP009;DAP011;DAP012;DAP013;DAP014;DAP015;DAP016;DAP017;DAP018;DAP044;DAP049;DAP050;DAP051;DAP052;DAP053;DAP054;DAP055;DAP056;DAP057</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="Dapper" />
+    <PackageReference Include="Dapper.AOT" />
+    <!-- The driver that Goodb ships, for every library. -->
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="NHibernate" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Goodb.Benchmarks/Verification/*.cs" LinkBase="Verification" />
+    <Compile Include="../Goodb.Benchmarks/Reporting/*.cs" LinkBase="Reporting" />
   </ItemGroup>
 
   <ItemGroup>

@@ -7,16 +7,17 @@ using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
 
 namespace Goodb.Benchmarks.Benchmarks;
 
-/// <summary>What a read by key pays for the log of the SQL (050), against the same read without it.</summary>
+/// <summary>What a read by key pays for SQL logging, against the same read without it.</summary>
 public class LoggedReadByKeyBenchmarks : BenchmarkBase
 {
     private ISessionFactory _withoutDebug = null!;
     private ISessionFactory _off = null!;
 
-    public override async Task GlobalSetup()
-    {
-        await base.GlobalSetup();
+    public override string Shape => "id name category price quantity";
 
+    public override async Task SetUpAsync()
+    {
+        await base.SetUpAsync();
         _withoutDebug = Logged(LogLevel.Information);
         _off = Logged(LogLevel.None);
     }

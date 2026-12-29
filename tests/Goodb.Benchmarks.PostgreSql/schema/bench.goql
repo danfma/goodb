@@ -1,25 +1,71 @@
-module bench
+module bench;
 
 entity Product {
-  id: Uuid @primary
-  name: String
-  category: String
-  price: Decimal
-  quantity: Int
+  id: Uuid @primary;
+  name: String(100);
+  category: String(50);
+  price: Decimal(18, 2);
+  quantity: Int;
+}
+
+entity Author {
+  id: Uuid @primary;
+  name: String(100);
 }
 
 entity Post {
-  id: Uuid @primary
-  title: String
-  category: String
-  comments: Bag<Comment>
+  id: Uuid @primary;
+  title: String(200);
+  category: String(50);
+  author: Author;
+  tags: Bag<Tag>;
+  comments: Bag<Comment>;
+}
+
+entity Tag {
+  id: Uuid @primary;
+  post: Post;
+  label: String(50);
 }
 
 entity Comment {
-  id: Uuid @primary
-  body: String
-  score: Int
-  post: Post
+  id: Uuid @primary;
+  body: String(1000);
+  score: Int;
+  created_at: DateTime;
+  post: Post;
+  author: Author;
+}
+
+# A wide row, of which a projected read takes two columns.
+entity Document {
+  id: Uuid @primary;
+  category: String(50);
+  title: String(200);
+  subtitle: String(200);
+  summary: String(500);
+  body: String;
+  author_name: String(100);
+  language: String(10);
+  status: String(30);
+  source: String(50);
+  views: Int;
+  likes: Int;
+  words: Int;
+  revision: Int;
+  rating: Decimal(4, 2);
+  price: Decimal(18, 2);
+  published: Bool;
+  created_at: DateTime;
+  updated_at: DateTime;
+}
+
+record NewProduct {
+  id: Uuid;
+  name: String;
+  category: String;
+  price: Decimal;
+  quantity: Int;
 }
 
 mutation create_product(id: Uuid, name: String, category: String, price: Decimal, quantity: Int) {
@@ -29,30 +75,46 @@ mutation create_product(id: Uuid, name: String, category: String, price: Decimal
     p.category = category
     p.price = price
     p.quantity = quantity
-  } returning p
+  }
 }
 
-mutation create_post(id: Uuid, title: String, category: String) {
-  insert Post p {
-    p.id = id
-    p.title = title
-    p.category = category
-  } returning p
-}
-
-mutation create_comment(id: Uuid, body: String, score: Int, post: Uuid) {
-  insert Comment c {
-    c.id = id
-    c.body = body
-    c.score = score
-    c.post = post
-  } returning c
+# One statement for every product of the list.
+mutation create_products(products: List<NewProduct>) {
+  insert Product p from row in products {
+    p.id = row.id
+    p.name = row.name
+    p.category = row.category
+    p.price = row.price
+    p.quantity = row.quantity
+  }
 }
 
 query products_by_category(category: String) {
   from p in Product
   where p.category == category
   select p
+}
+
+stream query stream_products_by_category(category: String) {
+  from p in Product
+  where p.category == category
+  select p
+}
+
+query list_products(size: Int, category: optional String, min_price: optional Decimal, text: optional String) {
+  from p in Product
+  where p.category == category when category
+  where p.price >= min_price when min_price
+  where p.name.Contains(text) when text
+  order by p.price, p.id
+  take size
+  select p
+}
+
+query document_titles(category: String) {
+  from d in Document
+  where d.category == category
+  select { title = d.title, views = d.views }
 }
 
 mutation update_product_quantity(id: Uuid, quantity: Int) {
@@ -63,73 +125,120 @@ mutation update_product_quantity(id: Uuid, quantity: Int) {
   }
 }
 
+mutation delete_product(id: Uuid) {
+  delete Product p
+  where p.id == id
+}
+
+mutation upsert_product(id: Uuid, name: String, category: String, price: Decimal, quantity: Int) {
+  insert Product p matched by p.id {
+    p.id = id
+    p.name = name
+    p.category = category
+    p.price = price
+    p.quantity = quantity
+  } else update {
+    p.name = name
+    p.price = price
+    p.quantity = quantity
+  }
+}
+
 # Two levels in one round trip.
 query posts_with_comments(category: String) {
   from p in Post
   where p.category == category
   select p {
-    title
-    comments: { body; score }
+    title,
+    comments: { body, score }
   }
 }
 
-# Two dependent inserts that must succeed or fail together.
-mutation create_post_with_comment(postId: Uuid, title: String, commentId: Uuid, body: String) {
+# Three levels, with two collections beside each other.
+query posts_deep(category: String) {
+  from p in Post
+  where p.category == category
+  select p {
+    title,
+    author: { name },
+    tags: { label },
+    comments: { body, score, author: { name } }
+  }
+}
+
+# The three latest comments of each post, and figures over all of them.
+query posts_with_latest_comments(category: String) {
+  from p in Post
+  where p.category == category
+  select {
+    title = p.title,
+    latest = (from c in p.comments order by c.created_at descending take 3 select c { body, score }),
+    count = p.comments.Count(),
+    average = p.comments.Average(x => x.score)
+  }
+}
+
+# Two dependent inserts that must succeed or fail together, batched in one round trip.
+mutation create_post_with_comment(
+  post_id: Uuid,
+  title: String,
+  comment_id: Uuid,
+  body: String,
+  author_id: Uuid,
+  created_at: DateTime
+) {
   atomic {
     with p = (insert Post x {
-      x.id = postId
+      x.id = post_id
       x.title = title
       x.category = "written"
+      x.author = author_id
     })
     insert Comment c {
-      c.id = commentId
+      c.id = comment_id
       c.body = body
       c.score = 1
+      c.created_at = created_at
       c.post = p
+      c.author = author_id
     }
     returning c.id
   }
 }
 
-# A parent with two children, both or neither: every key is the caller's (053).
-mutation create_post_with_comments(postId: Uuid, title: String, firstId: Uuid, secondId: Uuid, body: String) {
+# A parent with two children, all or none, batched in one round trip.
+mutation create_post_with_comments(
+  post_id: Uuid,
+  title: String,
+  first_id: Uuid,
+  second_id: Uuid,
+  body: String,
+  author_id: Uuid,
+  created_at: DateTime
+) {
   atomic {
     with p = (insert Post x {
-      x.id = postId
+      x.id = post_id
       x.title = title
       x.category = "written"
+      x.author = author_id
     })
     with first = (insert Comment a {
-      a.id = firstId
+      a.id = first_id
       a.body = body
       a.score = 1
+      a.created_at = created_at
       a.post = p
+      a.author = author_id
     })
     insert Comment c {
-      c.id = secondId
+      c.id = second_id
       c.body = body
       c.score = 2
+      c.created_at = created_at
       c.post = p
+      c.author = author_id
     }
     returning c.id
-  }
-}
-
-record NewProduct {
-  id: Uuid
-  name: String
-  category: String
-  price: Decimal
-  quantity: Int
-}
-
-# One statement for every product of the list (055).
-mutation create_products(products: List<NewProduct>) {
-  insert Product p from row in products {
-    p.id = row.id
-    p.name = row.name
-    p.category = row.category
-    p.price = row.price
-    p.quantity = row.quantity
   }
 }

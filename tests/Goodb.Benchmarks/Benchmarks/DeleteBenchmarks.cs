@@ -1,98 +1,86 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
+using Goodb.Benchmarks.Infrastructure;
 using Goodb.Benchmarks.Schema.Bench;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goodb.Benchmarks.Benchmarks;
 
 /// <summary>
-/// OP-5: delete one row by key, for each library (Goodb = baseline). A deleted row is gone, so a fixed
-/// scratch key can't be reused across invocations. Instead each method consumes keys from a large pool
-/// (re-created in <c>[GlobalSetup]</c> per benchmark method); <c>[IterationCleanup]</c> re-inserts only the
-/// rows consumed in that iteration, outside the measured region. EF uses set-based <c>ExecuteDelete</c> so
-/// every library issues a single DELETE statement.
+/// Delete one row by key, for each library (Goodb = baseline). Each call takes the next row of a pool seeded before
+/// the measurement, and a call that deletes nothing fails the benchmark. The count of calls per iteration is fixed,
+/// so that the pool is large enough.
 /// </summary>
+[InvocationCount(2048)]
 public class DeleteBenchmarks : BenchmarkBase
 {
-    private const string InsertPoolSql =
-        "INSERT OR IGNORE INTO \"bench.product\" (id, name, category, price, quantity) VALUES (@id, 'del', 'del', 1, 1)";
     private const string DeleteSql = "DELETE FROM \"bench.product\" WHERE id = @id";
-    private const int PoolSize = 16384;
+    private const string Hql = "delete from Product where Id = :id";
+    private const int PoolSize = 2048 * 80;
 
-    private Guid[] _pool = [];
-    private int _index;
+    private int _next;
 
-    public override async Task GlobalSetup()
+    public override string Written => "SELECT * FROM \"bench.product\"";
+
+    private int Pool => IsVerifying ? 3 : PoolSize;
+
+    public override async Task SetUpAsync()
     {
-        await base.GlobalSetup();
-        _pool = new Guid[PoolSize];
-        for (var i = 0; i < PoolSize; i++)
-        {
-            _pool[i] = Guid.NewGuid();
-        }
-
-        await InsertPoolRangeAsync(0, PoolSize);
-        _index = 0;
+        await base.SetUpAsync();
+        await Harness.SeedPoolAsync(Pool);
     }
 
-    [IterationCleanup]
-    public void RefillConsumed()
+    public override async Task RewindAsync()
     {
-        // Re-create only the rows consumed this iteration so the next iteration has keys to delete again.
-        var consumed = Math.Min(_index, PoolSize);
-        InsertPoolRangeAsync(0, consumed).AsTask().GetAwaiter().GetResult();
-        _index = 0;
-    }
-
-    private Guid NextKey() => _index < _pool.Length ? _pool[_index++] : _pool[^1];
-
-    private async ValueTask InsertPoolRangeAsync(int start, int count)
-    {
-        if (count <= 0)
-        {
-            return;
-        }
-
-        await using var connection = await Harness.OpenConnectionAsync();
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = InsertPoolSql;
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = "@id";
-        command.Parameters.Add(parameter);
-
-        for (var i = start; i < start + count; i++)
-        {
-            parameter.Value = _pool[i];
-            await command.ExecuteNonQueryAsync();
-        }
-
-        await transaction.CommitAsync();
+        await base.RewindAsync();
+        _next = 0;
+        await Harness.ExecuteAsync("DELETE FROM \"bench.product\" WHERE category = 'pool'");
+        await Harness.SeedPoolAsync(Pool);
     }
 
     [Benchmark(Baseline = true)]
     public async Task Goodb()
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
-        await session.DeleteProduct(NextKey());
+        Deleted(await session.DeleteProduct(NextKey()));
     }
 
     [Benchmark]
-    public async Task Dapper()
+    public async Task DapperAot()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-
-        await SqlMapper.ExecuteAsync(connection, DeleteSql, new { id = NextKey() });
+        Deleted(await connection.ExecuteAsync(DeleteSql, new { id = NextKey() }));
     }
 
     [Benchmark]
     public async Task EfCore()
     {
         var id = NextKey();
-        await using var context = Harness.NewEfContext();
-        await context.Products.Where(p => p.Id == id).ExecuteDeleteAsync();
-        await context.SaveChangesAsync();
+        await using var context = await Harness.Contexts.CreateDbContextAsync();
+        Deleted(await context.Products.Where(p => p.Id == id).ExecuteDeleteAsync());
+    }
+
+    [Benchmark]
+    public async Task NHibernate()
+    {
+        using var session = Harness.Nhibernate.OpenSession();
+        Deleted(await session.CreateQuery(Hql).SetGuid("id", NextKey()).ExecuteUpdateAsync());
+    }
+
+    [Benchmark]
+    public async Task NHibernateStateless()
+    {
+        using var session = Harness.Nhibernate.OpenStatelessSession();
+        Deleted(await session.CreateQuery(Hql).SetGuid("id", NextKey()).ExecuteUpdateAsync());
+    }
+
+    private Guid NextKey() => SqliteBenchHarness.PoolKey(_next++);
+
+    private static void Deleted(int rows)
+    {
+        if (rows != 1)
+        {
+            throw new InvalidOperationException("The pool of rows to delete ran out.");
+        }
     }
 }

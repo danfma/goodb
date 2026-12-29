@@ -1,59 +1,117 @@
 using BenchmarkDotNet.Attributes;
+using Dapper;
 using Goodb.Benchmarks.Schema.Bench;
+using PocoProduct = Goodb.Benchmarks.Model.Product;
 
 namespace Goodb.Benchmarks.Benchmarks;
 
-/// <summary>
-/// Writes rows with one insert from a list, and with one insert for each, both in a transaction that is rolled back, so
-/// that the table is the same for every invocation.
-/// </summary>
+/// <summary>Inserts one hundred products in a transaction, for each library (Goodb = baseline).</summary>
 public class InsertManyRowsBenchmarks : BenchmarkBase
 {
-    private IReadOnlyList<NewProduct> _products = [];
+    private const int Count = 100;
 
-    [Params(1, 100, 10_000)]
-    public int Rows { get; set; }
+    private const string Sql =
+        "INSERT INTO \"bench.product\" (id, name, category, price, quantity) VALUES (@Id, @Name, @Category, @Price, @Quantity)";
 
-    public override async Task GlobalSetup()
+    public override string Written => "SELECT * FROM \"bench.product\"";
+
+    public override async Task RewindAsync()
     {
-        await base.GlobalSetup();
-
-        _products =
-        [
-            .. Enumerable
-                .Range(0, Rows)
-                .Select(x => new NewProduct(Guid.NewGuid(), "many", "written", 9.99m, x)),
-        ];
+        await base.RewindAsync();
+        await Harness.ExecuteAsync("DELETE FROM \"bench.product\" WHERE category = 'written'");
     }
 
     [Benchmark(Baseline = true)]
-    public async Task<int> List()
+    public async Task<int> Goodb()
     {
+        var products = Records();
         await using var session = await Harness.OpenGoodbSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
-        var written = await session.CreateProducts(_products);
-        await transaction.RollbackAsync();
+        var written = await session.CreateProducts(products);
+        await transaction.CommitAsync();
 
         return written;
     }
 
     [Benchmark]
-    public async Task Loop()
+    public async Task<int> DapperAot()
     {
-        await using var session = await Harness.OpenGoodbSessionAsync();
-        await using var transaction = await session.BeginTransactionAsync();
+        var rows = Rows();
+        await using var connection = await Harness.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        var written = await connection.ExecuteAsync(Sql, rows, transaction);
+        await transaction.CommitAsync();
 
-        foreach (var product in _products)
+        return written;
+    }
+
+    [Benchmark]
+    public async Task<int> EfCore()
+    {
+        await using var context = await Harness.Contexts.CreateDbContextAsync();
+        context.Products.AddRange(Rows());
+
+        return await context.SaveChangesAsync();
+    }
+
+    [Benchmark]
+    public async Task NHibernate()
+    {
+        using var session = Harness.Nhibernate.OpenSession();
+        using var transaction = session.BeginTransaction();
+
+        foreach (var row in Rows())
         {
-            await session.CreateProduct(
-                product.Id,
-                product.Name,
-                product.Category,
-                product.Price,
-                product.Quantity
+            await session.SaveAsync(row);
+        }
+
+        await transaction.CommitAsync();
+    }
+
+    [Benchmark]
+    public async Task NHibernateStateless()
+    {
+        using var session = Harness.Nhibernate.OpenStatelessSession();
+        using var transaction = session.BeginTransaction();
+
+        foreach (var row in Rows())
+        {
+            await session.InsertAsync(row);
+        }
+
+        await transaction.CommitAsync();
+    }
+
+    private List<NewProduct> Records()
+    {
+        var products = new List<NewProduct>(Count);
+
+        for (var i = 0; i < Count; i++)
+        {
+            products.Add(new NewProduct(NewId(), "many", "written", 1.23m, i));
+        }
+
+        return products;
+    }
+
+    private List<PocoProduct> Rows()
+    {
+        var rows = new List<PocoProduct>(Count);
+
+        for (var i = 0; i < Count; i++)
+        {
+            rows.Add(
+                new PocoProduct
+                {
+                    Id = NewId(),
+                    Name = "many",
+                    Category = "written",
+                    Price = 1.23m,
+                    Quantity = i,
+                }
             );
         }
 
-        await transaction.RollbackAsync();
+        return rows;
     }
 }

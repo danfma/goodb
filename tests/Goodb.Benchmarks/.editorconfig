@@ -1,0 +1,26 @@
+[*.cs]
+# Every measured Dapper.AOT call must be intercepted; any fallback to plain Dapper fails the build.
+dotnet_diagnostic.DAP001.severity = error
+dotnet_diagnostic.DAP004.severity = error
+dotnet_diagnostic.DAP005.severity = error
+dotnet_diagnostic.DAP006.severity = error
+dotnet_diagnostic.DAP007.severity = error
+dotnet_diagnostic.DAP009.severity = error
+dotnet_diagnostic.DAP011.severity = error
+dotnet_diagnostic.DAP012.severity = error
+dotnet_diagnostic.DAP013.severity = error
+dotnet_diagnostic.DAP014.severity = error
+dotnet_diagnostic.DAP015.severity = error
+dotnet_diagnostic.DAP016.severity = error
+dotnet_diagnostic.DAP017.severity = error
+dotnet_diagnostic.DAP018.severity = error
+dotnet_diagnostic.DAP044.severity = error
+dotnet_diagnostic.DAP049.severity = error
+dotnet_diagnostic.DAP050.severity = error
+dotnet_diagnostic.DAP051.severity = error
+dotnet_diagnostic.DAP052.severity = error
+dotnet_diagnostic.DAP053.severity = error
+dotnet_diagnostic.DAP054.severity = error
+dotnet_diagnostic.DAP055.severity = error
+dotnet_diagnostic.DAP056.severity = error
+dotnet_diagnostic.DAP057.severity = error

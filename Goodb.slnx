@@ -18,6 +18,10 @@
     <Project Path="tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj" />
     <Project Path="tests/Goodb.Benchmarks/Goodb.Benchmarks.csproj" />
     <Project Path="tests/Goodb.Benchmarks.PostgreSql/Goodb.Benchmarks.PostgreSql.csproj" />
+    <Project Path="tests/Goodb.Benchmarks.FirstCall/DapperAot/Goodb.Benchmarks.FirstCall.DapperAot.csproj" />
+    <Project Path="tests/Goodb.Benchmarks.FirstCall/EfCore/Goodb.Benchmarks.FirstCall.EfCore.csproj" />
+    <Project Path="tests/Goodb.Benchmarks.FirstCall/Goodb/Goodb.Benchmarks.FirstCall.Goodb.csproj" />
+    <Project Path="tests/Goodb.Benchmarks.FirstCall/NHibernate/Goodb.Benchmarks.FirstCall.NHibernate.csproj" />
     <Project Path="tests/Goodb.Core.Tests/Goodb.Core.Tests.csproj" />
     <Project Path="tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj" />
     <Project Path="tests/Goodb.FunctionalTests.Reservations/Goodb.FunctionalTests.Reservations.csproj" />

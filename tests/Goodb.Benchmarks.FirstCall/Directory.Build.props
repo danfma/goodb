@@ -1,0 +1,17 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AssemblyName>FirstCall.$(MSBuildProjectName.Replace('Goodb.Benchmarks.FirstCall.', ''))</AssemblyName>
+    <RootNamespace>Goodb.Benchmarks.FirstCall</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)FirstRow.cs" Link="FirstRow.cs" />
+  </ItemGroup>
+</Project>
