@@ -512,9 +512,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ForeignKeyDeleteRule.Delete => " ON DELETE CASCADE",
             ForeignKeyDeleteRule.Null when foreignKey.SetNullColumns.Count > 0 =>
-                " ON DELETE SET NULL ("
-                    + string.Join(", ", foreignKey.SetNullColumns.Select(Quote))
-                    + ")",
+                throw new System.NotSupportedException(
+                    $"{Database} does not support column-scoped ON DELETE SET NULL (...)."
+                ),
             ForeignKeyDeleteRule.Null => " ON DELETE SET NULL",
             _ => string.Empty,
         };

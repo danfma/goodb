@@ -123,6 +123,37 @@ public sealed class WhenDeletedTranslationTests
         await Assert.That(sqlite.Unwritable?.Message).Contains("GoodbDatabase");
     }
 
+    [Test]
+    public async Task Altering_table_with_existing_shared_part_null_refuses_Sqlite_without_throwing()
+    {
+        const string first = """
+            create module app;
+            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Contract {
+                id: Int @primary;
+                tenant_id: Int;
+                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+            }
+            """;
+
+        const string second = """
+            alter entity app.Contract {
+                add note: String?;
+            }
+            """;
+
+        var reading = ReadDirectory(first, second);
+
+        await Assert.That(reading.Diagnostics.Where(x => x.IsError)).IsEmpty();
+
+        var migrations = PreparedDirectory
+            .Of(reading.Directory!, SqliteMigrationDatabase.Instance)
+            .InFileOrder.Migrations;
+
+        await Assert.That(migrations[0].Unwritable?.Message).Contains("GoodbDatabase");
+        await Assert.That(migrations[1].Unwritable?.Message).Contains("GoodbDatabase");
+    }
+
     private static PreparedMigration PrepareLast(
         IMigrationDatabase database,
         params string[] texts

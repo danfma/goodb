@@ -472,6 +472,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     public override string Quote(string identifier) =>
         "\"" + identifier.Replace("\"", "\"\"") + "\"";
 
+    protected override string DeleteRuleClause(ForeignKeyDef foreignKey) =>
+        foreignKey.DeleteRule == ForeignKeyDeleteRule.Null && foreignKey.SetNullColumns.Count > 0
+            ? " ON DELETE SET NULL ("
+                + string.Join(", ", foreignKey.SetNullColumns.Select(Quote))
+                + ")"
+            : base.DeleteRuleClause(foreignKey);
+
     protected override string RenderTableExists(TableExistsStatement exists)
     {
         var table = QualifyTable(exists.Table).Replace("'", "''");

@@ -527,6 +527,7 @@ public sealed class WhenDeletedConformanceTests
             await using (var drop = conn.CreateCommand())
             {
                 drop.Transaction = tx;
+
                 drop.CommandText =
                     "ALTER TABLE lk.contract DROP CONSTRAINT contract_account_id_fkey";
 
@@ -546,6 +547,7 @@ public sealed class WhenDeletedConformanceTests
             await using (var add = conn.CreateCommand())
             {
                 add.Transaction = tx;
+
                 add.CommandText =
                     "ALTER TABLE lk.contract ADD CONSTRAINT contract_account_id_fkey "
                     + "FOREIGN KEY (account_id) REFERENCES lk.account (id) ON DELETE CASCADE";

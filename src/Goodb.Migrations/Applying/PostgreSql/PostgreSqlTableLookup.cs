@@ -174,7 +174,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
-    public async ValueTask<TableForeignKeys> ForeignKeysOfAsync(
+    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
         PhysicalTable table,
         CancellationToken cancellationToken
     )
@@ -191,7 +191,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                         reader.GetValue<string>(0),
                         new TableRef(reader.GetValue<string>(2), reader.GetValue<string>(3)),
                         PairColumns(reader.GetValue<string>(4), reader.GetValue<string>(5)),
-                        DatabaseDeleteActions.FromPostgreSqlCode(reader.GetValue<string>(1)),
+                        DeleteActionFromCode(reader.GetValue<string>(1)),
                         PostgreSqlSetNullColumns.Parse(reader.GetValue<string>(6))
                     ),
                     CurrentSchema: reader.GetValue<string>(7)
@@ -205,7 +205,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             currentSchema = row.CurrentSchema;
         }
 
-        return new TableForeignKeys(
+        return ForeignKeyAgreement.Compare(
+            table,
             looked.ToString(),
             keys,
             StringComparer.Ordinal,
@@ -484,6 +485,16 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 }
             }
         );
+
+    private static DatabaseDeleteAction DeleteActionFromCode(string code) =>
+        code switch
+        {
+            "c" => DatabaseDeleteAction.Cascade,
+            "n" => DatabaseDeleteAction.SetNull,
+            "d" => DatabaseDeleteAction.SetDefault,
+            "r" => DatabaseDeleteAction.Restrict,
+            _ => DatabaseDeleteAction.NoAction,
+        };
 
     private static IReadOnlyList<ForeignKeyColumn> PairColumns(string local, string referenced)
     {

@@ -98,7 +98,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
     }
 
     /// <inheritdoc/>
-    public async ValueTask<TableForeignKeys> ForeignKeysOfAsync(
+    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
         PhysicalTable table,
         CancellationToken cancellationToken
     )
@@ -112,12 +112,13 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                 Name: null,
                 new TableRef(null, group.First().Target),
                 [.. group.Select(x => new ForeignKeyColumn(x.From, x.To))],
-                DatabaseDeleteActions.FromSqliteText(group.First().OnDelete),
+                DeleteActionFromText(group.First().OnDelete),
                 []
             ))
             .ToList();
 
-        return new TableForeignKeys(
+        return ForeignKeyAgreement.Compare(
+            table,
             quoted,
             keys,
             SqliteNameComparer.Instance,
@@ -153,6 +154,31 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                 .OfType<string>()
                 .Select(x => $"{x} (external entity {entity})"),
         ];
+    }
+
+    private static DatabaseDeleteAction DeleteActionFromText(string text)
+    {
+        if (string.Equals(text, "CASCADE", StringComparison.OrdinalIgnoreCase))
+        {
+            return DatabaseDeleteAction.Cascade;
+        }
+
+        if (string.Equals(text, "SET NULL", StringComparison.OrdinalIgnoreCase))
+        {
+            return DatabaseDeleteAction.SetNull;
+        }
+
+        if (string.Equals(text, "SET DEFAULT", StringComparison.OrdinalIgnoreCase))
+        {
+            return DatabaseDeleteAction.SetDefault;
+        }
+
+        if (string.Equals(text, "RESTRICT", StringComparison.OrdinalIgnoreCase))
+        {
+            return DatabaseDeleteAction.Restrict;
+        }
+
+        return DatabaseDeleteAction.NoAction;
     }
 
     private static string? DifferenceOf(

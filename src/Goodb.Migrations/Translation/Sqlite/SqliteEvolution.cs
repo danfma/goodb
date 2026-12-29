@@ -34,17 +34,23 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         IReadOnlyList<PhysicalTable> after
     )
     {
-        if (UnheldSetNullColumnsOf(before, after) is { } unheldSetNull)
-        {
-            TakeAsMade(unit, after);
-
-            return new UnitChanges([], unheldSetNull);
-        }
-
         var origins = MemberOrigins.Of(unit);
         var will = after.ToDictionary(x => x.Id);
         var dropped = _tables.Keys.Where(x => !will.ContainsKey(x)).Order().ToList();
         var staying = after.Where(x => _tables.ContainsKey(x.Id)).ToList();
+
+        // A table without a column is none to SQLite: a later statement of the file gives it one.
+        var created = after
+            .Where(x => !_tables.ContainsKey(x.Id) && x.Columns.Count > 0)
+            .Select(SqliteShape.Of)
+            .ToList();
+
+        if (UnheldSetNullColumnsOf(created.Select(x => x.Table)) is { } unheldCreated)
+        {
+            TakeAsMade(unit, after);
+
+            return new UnitChanges([], unheldCreated);
+        }
 
         // An index that goes may be over a column that goes, and may hold a name that another is to take.
         var indexes = staying
@@ -54,12 +60,6 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         var changes = new List<DatabaseChange>(indexes.SelectMany(x => x.Dropped));
         changes.AddRange(dropped.Select(x => Drop(x)));
         changes.AddRange(Renames(staying));
-
-        // A table without a column is none to SQLite: a later statement of the file gives it one.
-        var created = after
-            .Where(x => !_tables.ContainsKey(x.Id) && x.Columns.Count > 0)
-            .Select(SqliteShape.Of)
-            .ToList();
 
         var targets = Targets(will, origins);
         changes.AddRange(created.Select(x => new CreateTable(WithNamesOfNow(x, targets))));
@@ -151,28 +151,13 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         table.Declared.Policies.Any(x => x.HoldsEverywhere);
 
     // SQLite has no column-scoped ON DELETE SET NULL (col) (077, 084).
-    private static string? UnheldSetNullColumnsOf(
-        IReadOnlyList<PhysicalTable> before,
-        IReadOnlyList<PhysicalTable> after
-    )
+    private static string? UnheldSetNullColumnsOf(IEnumerable<PhysicalTable> tables)
     {
-        var known = before
-            .SelectMany(
-                x => x.ForeignKeys,
-                (t, fk) => (t.Id, fk.Member, fk.Definition.SetNullColumns)
-            )
-            .Where(x => x.SetNullColumns.Count > 0)
-            .Select(x => (x.Id, x.Member))
-            .ToHashSet();
-
-        foreach (var table in after)
+        foreach (var table in tables)
         {
             foreach (var key in table.ForeignKeys)
             {
-                if (
-                    key.Definition.SetNullColumns.Count > 0
-                    && !known.Contains((table.Id, key.Member))
-                )
+                if (key.Definition.SetNullColumns.Count > 0)
                 {
                     return $"\"{table.Table.Name}\" has '@when_deleted(null)' on '{key.Member}' with shared columns "
                         + "('ON DELETE SET NULL (...)'), which SQLite does not support; set "
@@ -278,10 +263,26 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
         var again = SqlWrittenAgain.Of(table, origins);
 
+        var beforeStatement = AsItIsNow(was, table, targets);
+        var afterStatement = WithNamesOfNow(shape, targets);
+
+        var isTableChanged =
+            beforeStatement != afterStatement
+            || removed.Count > 0
+            || columns.Any(x => x.Before != x.After?.Name || x.Fill is not null)
+            || (was.Statement.TableConstraints ?? []).Any(x =>
+                x.IsIn(DatabaseName.Sqlite) && again.Holds(x)
+            );
+
+        if (isTableChanged && UnheldSetNullColumnsOf([table, was.Table]) is { } unheldSetNull)
+        {
+            return (null, null, unheldSetNull);
+        }
+
         var change = new AlterSqliteTable(
-            AsItIsNow(was, table, targets),
+            beforeStatement,
             KeysInDatabase(was, targets),
-            WithNamesOfNow(shape, targets),
+            afterStatement,
             columns,
             removed
         )

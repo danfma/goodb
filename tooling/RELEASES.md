@@ -19,7 +19,7 @@
   key own column), `ORM597` (`null` with shared parts without `<GoodbDatabase>PostgreSql</GoodbDatabase>`), `ORM598`
   (database foreign key delete rule differs from schema).
 - **Editors**: both tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion (`delete`, `null`), and hover
-  support `@when_deleted`.
+  support `@when_deleted`. The Zed extension pins them, as version 0.23.0.
 
 ### Language — records referring to types in other files and modules (049, 055)
 
