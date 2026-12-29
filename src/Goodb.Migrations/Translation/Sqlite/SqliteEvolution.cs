@@ -170,43 +170,6 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         return null;
     }
 
-    // CreateTableStatement holds list properties compared by reference, so compare SQLite-relevant contents directly
-    // without rendering foreign keys (which throws for PostgreSQL-only column-scoped SET NULL).
-    private static bool SameStatement(CreateTableStatement before, CreateTableStatement after) =>
-        before.Table == after.Table
-        && SameColumns(before.Columns, after.Columns)
-        && SameConstraints(before.TableConstraints ?? [], after.TableConstraints ?? [])
-        && (before.ForeignKeys ?? []).SequenceEqual(after.ForeignKeys ?? []);
-
-    private static bool SameColumns(
-        IReadOnlyList<ColumnDef> before,
-        IReadOnlyList<ColumnDef> after
-    ) =>
-        before.Count == after.Count
-        && before
-            .Zip(after)
-            .All(x =>
-                SqliteRenderer.Instance.ColumnDefinition(x.First, tableKey: null)
-                == SqliteRenderer.Instance.ColumnDefinition(x.Second, tableKey: null)
-            );
-
-    private static bool SameConstraints(
-        IReadOnlyList<ConstraintDef> before,
-        IReadOnlyList<ConstraintDef> after
-    ) =>
-        before.Count == after.Count
-        && before
-            .Zip(after)
-            .All(x =>
-                x.First.Kind == x.Second.Kind
-                && x.First.Name == x.Second.Name
-                && x.First.IsNameWritten == x.Second.IsNameWritten
-                && x.First.Database == x.Second.Database
-                && x.First.Columns.SequenceEqual(x.Second.Columns)
-                && SqliteRenderer.Instance.ConstraintDefinition(x.First)
-                    == SqliteRenderer.Instance.ConstraintDefinition(x.Second)
-            );
-
     private DropSqliteTable Drop(int table)
     {
         _tables.Remove(table, out var shape);
@@ -474,6 +437,38 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
                 ),
             ]),
         };
+
+    // CreateTableStatement holds list properties compared by reference, so compare what SQLite materializes directly
+    // without rendering foreign keys (which throws for PostgreSQL-only column-scoped SET NULL).
+    private static bool SameStatement(CreateTableStatement before, CreateTableStatement after) =>
+        before.Table == after.Table
+        && SameColumns(before.Columns, after.Columns)
+        && SameConstraints(before.TableConstraints ?? [], after.TableConstraints ?? [])
+        && (before.ForeignKeys ?? []).SequenceEqual(after.ForeignKeys ?? []);
+
+    private static bool SameColumns(
+        IReadOnlyList<ColumnDef> before,
+        IReadOnlyList<ColumnDef> after
+    ) =>
+        before.Count == after.Count
+        && before
+            .Zip(after)
+            .All(x =>
+                SqliteRenderer.Instance.ColumnDefinition(x.First, tableKey: null)
+                == SqliteRenderer.Instance.ColumnDefinition(x.Second, tableKey: null)
+            );
+
+    private static bool SameConstraints(
+        IReadOnlyList<ConstraintDef> before,
+        IReadOnlyList<ConstraintDef> after
+    ) =>
+        before
+            .Select(SqliteRenderer.Instance.ConstraintDefinition)
+            .Where(x => x.Length > 0)
+            .SequenceEqual(
+                after.Select(SqliteRenderer.Instance.ConstraintDefinition).Where(x => x.Length > 0),
+                StringComparer.Ordinal
+            );
 
     // A table that a key may refer to: what it is to be, the new names of its columns, and whether it has them.
     private sealed record Target(

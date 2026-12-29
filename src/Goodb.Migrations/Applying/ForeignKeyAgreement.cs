@@ -5,6 +5,14 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying;
 
+/// <summary>Dialect-specific rules for comparing foreign keys and formatting remediation instructions (084).</summary>
+internal sealed record ForeignKeyDialect(
+    IEqualityComparer<string> NameComparer,
+    Func<TableRef, string> FormatTarget,
+    Func<TableRef, TableRef> NormalizeExpectedTarget,
+    Func<ForeignKeyDef, FoundForeignKey?, string> FormatRemedy
+);
+
 /// <summary>
 /// Compares the foreign keys declared for a table with the ones read from a database catalog (084).
 /// </summary>
@@ -14,10 +22,7 @@ internal static class ForeignKeyAgreement
         PhysicalTable table,
         string tableLabel,
         IReadOnlyList<FoundForeignKey> actual,
-        IEqualityComparer<string> nameComparer,
-        Func<TableRef, string> formatTarget,
-        Func<TableRef, TableRef> normalizeExpectedTarget,
-        Func<ForeignKeyDef, FoundForeignKey?, string> formatRemedy
+        ForeignKeyDialect dialect
     )
     {
         var mismatched = new List<string>();
@@ -26,23 +31,14 @@ internal static class ForeignKeyAgreement
         foreach (var expected in table.ForeignKeys)
         {
             var definition = expected.Definition;
-            var expectedTarget = normalizeExpectedTarget(definition.References);
-            var matched = Match(definition, expectedTarget, actual, nameComparer);
-            var cols = string.Join(", ", definition.Columns.Select(x => $"\"{x.Column}\""));
-            var target = formatTarget(definition.References);
+            var expectedTarget = dialect.NormalizeExpectedTarget(definition.References);
+            var matched = Match(definition, expectedTarget, actual, dialect.NameComparer);
+            var cols = FormatColumns(definition);
+            var target = dialect.FormatTarget(definition.References);
 
             if (definition.DeleteRule != ForeignKeyDeleteRule.None)
             {
-                CompareDeclared(
-                    tableLabel,
-                    definition,
-                    matched,
-                    cols,
-                    target,
-                    nameComparer,
-                    formatRemedy,
-                    mismatched
-                );
+                CompareDeclared(tableLabel, definition, matched, dialect, mismatched);
             }
             else if (matched is { Action: not DatabaseDeleteAction.NoAction })
             {
@@ -62,13 +58,13 @@ internal static class ForeignKeyAgreement
         string tableLabel,
         ForeignKeyDef definition,
         FoundForeignKey? matched,
-        string cols,
-        string target,
-        IEqualityComparer<string> nameComparer,
-        Func<ForeignKeyDef, FoundForeignKey?, string> formatRemedy,
+        ForeignKeyDialect dialect,
         List<string> mismatched
     )
     {
+        var cols = FormatColumns(definition);
+        var target = dialect.FormatTarget(definition.References);
+
         var expectedClause = FormatAction(
             ActionOf(definition.DeleteRule),
             definition.SetNullColumns
@@ -78,13 +74,13 @@ internal static class ForeignKeyAgreement
         {
             mismatched.Add(
                 $"{tableLabel} has no foreign key over {cols} to {target} with {expectedClause}. "
-                    + formatRemedy(definition, null)
+                    + dialect.FormatRemedy(definition, null)
             );
 
             return;
         }
 
-        if (RuleMatches(definition, matched, nameComparer))
+        if (RuleMatches(definition, matched, dialect.NameComparer))
         {
             return;
         }
@@ -94,9 +90,12 @@ internal static class ForeignKeyAgreement
         mismatched.Add(
             $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
                 + $"and the schema declares {expectedClause}. "
-                + formatRemedy(definition, matched)
+                + dialect.FormatRemedy(definition, matched)
         );
     }
+
+    private static string FormatColumns(ForeignKeyDef definition) =>
+        string.Join(", ", definition.Columns.Select(x => $"\"{x.Column}\""));
 
     private static FoundForeignKey? Match(
         ForeignKeyDef definition,

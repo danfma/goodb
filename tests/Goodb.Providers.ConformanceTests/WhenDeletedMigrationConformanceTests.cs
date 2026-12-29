@@ -51,6 +51,18 @@ public sealed class WhenDeletedMigrationConformanceTests
         }
         """;
 
+    private const string RemedySchema = """
+        create module app;
+        create entity Account {
+            id: Int @primary;
+            tags: Set<String>(table: "account_tags");
+        }
+        create entity Contract {
+            id: Int @primary;
+            account: Account @when_deleted(delete);
+        }
+        """;
+
     [Test]
     public async Task Changing_delete_rules_applies_without_losing_rows_on_PostgreSql_and_Sqlite()
     {
@@ -478,20 +490,8 @@ public sealed class WhenDeletedMigrationConformanceTests
     }
 
     [Test]
-    public async Task Status_ORM598_gives_actionable_SQL_to_add_or_replace_foreign_key_on_PostgreSql_and_Sqlite()
+    public async Task Status_ORM598_gives_actionable_SQL_to_add_or_replace_foreign_key_on_PostgreSql()
     {
-        const string schema = """
-            create module app;
-            create entity Account {
-                id: Int @primary;
-                tags: Set<String>(table: "account_tags");
-            }
-            create entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
-            }
-            """;
-
         // PostgreSQL: missing FK on Contract, and collection table FK lacking ON DELETE CASCADE under a custom name.
         await using var pg = await AppliedDatabase.CreateAsync();
 
@@ -512,24 +512,24 @@ public sealed class WhenDeletedMigrationConformanceTests
             """
         );
 
-        var pgBaseline = await new MigrationRecorder(
-            PgDirectory(schema),
+        var baseline = await new MigrationRecorder(
+            PgDirectory(RemedySchema),
             pg.DataSource,
             AppliedDatabase.ToolVersion
         ).BaselineAsync();
 
-        await Assert.That(pgBaseline.Refusal).IsNull();
+        await Assert.That(baseline.Refusal).IsNull();
 
-        var pgStatus = await ReadStatusAsync(
+        var status = await ReadStatusAsync(
             PostgreSqlMigrationDatabase.Instance,
             pg.DataSource,
-            schema
+            RemedySchema
         );
 
-        await Assert.That(pgStatus.Standing).IsEqualTo(Standing.Diverged);
-        await Assert.That(pgStatus.Divergences.Select(x => x.Code)).Contains("ORM598");
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Select(x => x.Code)).Contains("ORM598");
 
-        var pgMessage = string.Join('\n', pgStatus.Divergences.Select(x => x.Message));
+        var message = string.Join('\n', status.Divergences.Select(x => x.Message));
 
         const string addContractFk =
             "ALTER TABLE \"app\".\"contract\" ADD CONSTRAINT \"contract_account_id_fkey\" "
@@ -540,21 +540,25 @@ public sealed class WhenDeletedMigrationConformanceTests
             + "ADD CONSTRAINT \"account_tags_account_id_fkey\" "
             + "FOREIGN KEY (\"account_id\") REFERENCES \"app\".\"account\" (\"id\") ON DELETE CASCADE;";
 
-        await Assert.That(pgMessage).Contains(addContractFk).And.Contains(replaceTagsFk);
+        await Assert.That(message).Contains(addContractFk).And.Contains(replaceTagsFk);
 
         // Running the exact SQL statements from the ORM598 message resolves the divergence.
         await pg.ExecuteAsync(addContractFk + "\n" + replaceTagsFk);
 
-        var pgResolved = await ReadStatusAsync(
+        var resolved = await ReadStatusAsync(
             PostgreSqlMigrationDatabase.Instance,
             pg.DataSource,
-            schema
+            RemedySchema
         );
 
-        await Assert.That(pgResolved.Standing).IsEqualTo(Standing.UpToDate);
-        await Assert.That(pgResolved.Divergences).IsEmpty();
-        await Assert.That(pgResolved.Warnings).IsEmpty();
+        await Assert.That(resolved.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(resolved.Divergences).IsEmpty();
+        await Assert.That(resolved.Warnings).IsEmpty();
+    }
 
+    [Test]
+    public async Task Status_ORM598_gives_actionable_rebuild_instructions_on_Sqlite()
+    {
         // SQLite: missing FK on account_tags and NO ACTION FK on contract both give rebuild instructions with names.
         await using var sq = SqliteAppliedDatabase.Create();
 
@@ -573,24 +577,24 @@ public sealed class WhenDeletedMigrationConformanceTests
             """
         );
 
-        var sqBaseline = await new MigrationRecorder(
-            SqliteDirectory(schema),
+        var baseline = await new MigrationRecorder(
+            SqliteDirectory(RemedySchema),
             sq.DataSource,
             SqliteAppliedDatabase.ToolVersion
         ).BaselineAsync();
 
-        await Assert.That(sqBaseline.Refusal).IsNull();
+        await Assert.That(baseline.Refusal).IsNull();
 
-        var sqStatus = await ReadStatusAsync(
+        var status = await ReadStatusAsync(
             SqliteMigrationDatabase.Instance,
             sq.DataSource,
-            schema
+            RemedySchema
         );
 
-        await Assert.That(sqStatus.Standing).IsEqualTo(Standing.Diverged);
-        await Assert.That(sqStatus.Divergences.Select(x => x.Code)).Contains("ORM598");
+        await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
+        await Assert.That(status.Divergences.Select(x => x.Code)).Contains("ORM598");
 
-        var sqMessage = string.Join('\n', sqStatus.Divergences.Select(x => x.Message));
+        var message = string.Join('\n', status.Divergences.Select(x => x.Message));
 
         const string contractFk =
             "CONSTRAINT \"contract_account_id_fkey\" FOREIGN KEY (\"account_id\") "
@@ -600,11 +604,8 @@ public sealed class WhenDeletedMigrationConformanceTests
             "CONSTRAINT \"account_tags_account_id_fkey\" FOREIGN KEY (\"account_id\") "
             + "REFERENCES \"app.account\" (\"id\") ON DELETE CASCADE";
 
-        await Assert
-            .That(sqMessage)
-            .Contains(contractFk)
-            .And.Contains(tagsFk)
-            .And.Contains("PRAGMA foreign_keys = OFF");
+        await Assert.That(message).Contains(contractFk).And.Contains(tagsFk);
+        await AssertSqliteRemedyOrderAsync(message);
 
         // Rebuilding both tables with the reported clauses resolves the divergence.
         await sq.ExecuteAsync(
@@ -634,15 +635,15 @@ public sealed class WhenDeletedMigrationConformanceTests
             """
         );
 
-        var sqResolved = await ReadStatusAsync(
+        var resolved = await ReadStatusAsync(
             SqliteMigrationDatabase.Instance,
             sq.DataSource,
-            schema
+            RemedySchema
         );
 
-        await Assert.That(sqResolved.Standing).IsEqualTo(Standing.UpToDate);
-        await Assert.That(sqResolved.Divergences).IsEmpty();
-        await Assert.That(sqResolved.Warnings).IsEmpty();
+        await Assert.That(resolved.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(resolved.Divergences).IsEmpty();
+        await Assert.That(resolved.Warnings).IsEmpty();
     }
 
     [Test]
@@ -702,70 +703,9 @@ public sealed class WhenDeletedMigrationConformanceTests
             + "REFERENCES \"app.account\" (\"id\") ON DELETE CASCADE";
 
         await Assert.That(message).Contains(contractFk);
+        await AssertSqliteRemedyOrderAsync(message);
 
-        // Assert the exact order required by SQLite: PRAGMA foreign_keys = OFF before BEGIN, then PRAGMA
-        // foreign_key_check before COMMIT, and PRAGMA foreign_keys = ON after COMMIT.
-        var offAt = message.IndexOf("PRAGMA foreign_keys = OFF", StringComparison.Ordinal);
-        var beginAt = message.IndexOf("BEGIN", StringComparison.Ordinal);
-        var checkAt = message.IndexOf("PRAGMA foreign_key_check", StringComparison.Ordinal);
-        var commitAt = message.IndexOf("COMMIT", StringComparison.Ordinal);
-        var onAt = message.IndexOf("PRAGMA foreign_keys = ON", StringComparison.Ordinal);
-
-        await Assert.That(offAt).IsGreaterThanOrEqualTo(0);
-        await Assert.That(beginAt).IsGreaterThan(offAt);
-        await Assert.That(checkAt).IsGreaterThan(beginAt);
-        await Assert.That(commitAt).IsGreaterThan(checkAt);
-        await Assert.That(onAt).IsGreaterThan(commitAt);
-
-        // Execute on a single connection with foreign_keys ON at the start, following the exact order from the message.
-        await using var connection = new SqliteConnection(sq.ConnectionString + ";Pooling=False");
-
-        await connection.OpenAsync();
-
-        static async Task ExecuteStepAsync(SqliteConnection conn, string sql)
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = sql;
-            await cmd.ExecuteNonQueryAsync();
-        }
-
-        static async Task<long> QueryLongAsync(SqliteConnection conn, string sql)
-        {
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = sql;
-
-            return (long)(await cmd.ExecuteScalarAsync())!;
-        }
-
-        await ExecuteStepAsync(connection, "PRAGMA foreign_keys = ON;");
-        await Assert.That(await QueryLongAsync(connection, "PRAGMA foreign_keys;")).IsEqualTo(1L);
-
-        await ExecuteStepAsync(connection, "PRAGMA foreign_keys = OFF;");
-
-        await ExecuteStepAsync(
-            connection,
-            $"""
-            BEGIN;
-            CREATE TABLE "app.contract_new" (
-                id INTEGER NOT NULL PRIMARY KEY,
-                account_id INTEGER NOT NULL,
-                {contractFk}
-            );
-            INSERT INTO "app.contract_new" SELECT id, account_id FROM "app.contract";
-            DROP TABLE "app.contract";
-            ALTER TABLE "app.contract_new" RENAME TO "app.contract";
-            """
-        );
-
-        await Assert
-            .That(
-                await QueryLongAsync(connection, "SELECT count(*) FROM pragma_foreign_key_check;")
-            )
-            .IsEqualTo(0L);
-
-        await ExecuteStepAsync(connection, "COMMIT;");
-        await ExecuteStepAsync(connection, "PRAGMA foreign_keys = ON;");
-        await Assert.That(await QueryLongAsync(connection, "PRAGMA foreign_keys;")).IsEqualTo(1L);
+        await RebuildSqliteContractInOrderAsync(sq.ConnectionString, contractFk);
 
         // Every cascading child row in Invoice is preserved.
         await Assert
@@ -786,8 +726,51 @@ public sealed class WhenDeletedMigrationConformanceTests
         await sq.ExecuteAsync(
             "PRAGMA foreign_keys = ON; DELETE FROM \"app.account\" WHERE id = 1;"
         );
+
         await Assert.That(await sq.DataAsync("app.contract")).IsEquivalentTo(["2|20"]);
         await Assert.That(await sq.DataAsync("app.invoice")).IsEquivalentTo(["20|200"]);
+    }
+
+    [Test]
+    public async Task Sqlite_lookup_reports_unsupported_message_for_column_scoped_SET_NULL_without_throwing()
+    {
+        const string pgShared = """
+            create module app;
+            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Contract {
+                id: Int @primary;
+                tenant_id: Int;
+                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+            }
+            """;
+
+        var directory = PgDirectory(pgShared, target: TargetDatabase.PostgreSql);
+
+        var contractTable = directory
+            .TablesAfter([.. directory.InFileOrder.Migrations.Select(x => x.File.Name)])
+            .Single(x => x.Table.Name == "contract");
+
+        await using var sq = SqliteAppliedDatabase.Create();
+
+        await sq.ExecuteAsync(
+            """
+            CREATE TABLE "app.lead" (id INTEGER NOT NULL PRIMARY KEY, tenant_id INTEGER NOT NULL);
+            CREATE TABLE "app.contract" (
+                id INTEGER NOT NULL PRIMARY KEY,
+                tenant_id INTEGER NOT NULL,
+                lead_id INTEGER
+            );
+            """
+        );
+
+        await using var session = await sq.DataSource.OpenAsync();
+        var lookup = new SqliteTableLookup(session);
+
+        var findings = await lookup.ForeignKeysOfAsync(contractTable, default);
+
+        await Assert
+            .That(findings.Mismatched.Single())
+            .Contains("SQLite does not support column-scoped ON DELETE SET NULL (\"lead_id\")");
     }
 
     [Test]
@@ -1015,6 +998,85 @@ public sealed class WhenDeletedMigrationConformanceTests
         ).ApplyAsync(SqliteDirectory(withoutRules, declareLeadOnly));
 
         await Assert.That(refused.Refusal?.Code).IsEqualTo("ORM249");
+    }
+
+    private static async Task AssertSqliteRemedyOrderAsync(string message)
+    {
+        var offAt = message.IndexOf("PRAGMA foreign_keys = OFF", StringComparison.Ordinal);
+        var beginAt = message.IndexOf("BEGIN", StringComparison.Ordinal);
+        var checkAt = message.IndexOf("PRAGMA foreign_key_check", StringComparison.Ordinal);
+        var commitAt = message.IndexOf("COMMIT", StringComparison.Ordinal);
+        var onAt = message.IndexOf("PRAGMA foreign_keys = ON", StringComparison.Ordinal);
+
+        await Assert.That(offAt).IsGreaterThanOrEqualTo(0);
+        await Assert.That(beginAt).IsGreaterThan(offAt);
+        await Assert.That(checkAt).IsGreaterThan(beginAt);
+        await Assert.That(commitAt).IsGreaterThan(checkAt);
+        await Assert.That(onAt).IsGreaterThan(commitAt);
+    }
+
+    private static async Task RebuildSqliteContractInOrderAsync(
+        string connectionString,
+        string contractFk
+    )
+    {
+        // Execute on a single connection with foreign_keys ON at the start, following the exact order from the message.
+        await using var connection = new SqliteConnection(connectionString + ";Pooling=False");
+
+        await connection.OpenAsync();
+        await ExecuteSqliteStepAsync(connection, "PRAGMA foreign_keys = ON;");
+
+        await Assert
+            .That(await QuerySqliteLongAsync(connection, "PRAGMA foreign_keys;"))
+            .IsEqualTo(1L);
+
+        await ExecuteSqliteStepAsync(connection, "PRAGMA foreign_keys = OFF;");
+
+        await ExecuteSqliteStepAsync(
+            connection,
+            $"""
+            BEGIN;
+            CREATE TABLE "app.contract_new" (
+                id INTEGER NOT NULL PRIMARY KEY,
+                account_id INTEGER NOT NULL,
+                {contractFk}
+            );
+            INSERT INTO "app.contract_new" SELECT id, account_id FROM "app.contract";
+            DROP TABLE "app.contract";
+            ALTER TABLE "app.contract_new" RENAME TO "app.contract";
+            """
+        );
+
+        await Assert
+            .That(
+                await QuerySqliteLongAsync(
+                    connection,
+                    "SELECT count(*) FROM pragma_foreign_key_check;"
+                )
+            )
+            .IsEqualTo(0L);
+
+        await ExecuteSqliteStepAsync(connection, "COMMIT;");
+        await ExecuteSqliteStepAsync(connection, "PRAGMA foreign_keys = ON;");
+
+        await Assert
+            .That(await QuerySqliteLongAsync(connection, "PRAGMA foreign_keys;"))
+            .IsEqualTo(1L);
+    }
+
+    private static async Task ExecuteSqliteStepAsync(SqliteConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<long> QuerySqliteLongAsync(SqliteConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        return (long)(await command.ExecuteScalarAsync())!;
     }
 
     private static PreparedDirectory PgDirectory(params string[] texts) =>

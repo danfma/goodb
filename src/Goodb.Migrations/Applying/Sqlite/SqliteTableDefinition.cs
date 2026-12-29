@@ -103,74 +103,33 @@ internal sealed class SqliteTableDefinition
         SqliteTableDefinition? becoming = null
     )
     {
-        var expected = declared
-            .Rules.Where(x => x.DeleteRule != ForeignKeyDeleteRule.None)
-            .Select(x => x.Says)
-            .ToList();
+        var transition = SqliteForeignKeyTransition.Of(declared, becoming);
+        var kept = new List<SqliteRule>(_rules.Count);
+        var undeclared = new List<string>();
 
-        var expectedAfter = (becoming?.Rules ?? [])
-            .Where(x => x.DeleteRule != ForeignKeyDeleteRule.None)
-            .Select(x => x.Says)
-            .ToList();
-
-        var replacedKeys = ReplacedForeignKeys(declared, becoming);
-
-        var undeclared = _rules
-            .Where(x =>
-                x.DeleteRule != ForeignKeyDeleteRule.None
-                && !expected.Remove(x.Says)
-                && !expectedAfter.Remove(x.Says)
-                && !replacedKeys.Remove(x.ForeignKeyIdentity)
+        foreach (var rule in _rules)
+        {
+            if (
+                rule.DeleteRule != ForeignKeyDeleteRule.None
+                && !transition.UnderstandsDeleteRule(rule)
             )
-            .ToList();
+            {
+                undeclared.Add(rule.Written);
+            }
+            else
+            {
+                kept.Add(rule);
+            }
+        }
 
         var definition = new SqliteTableDefinition();
 
         definition._columns.AddRange(_columns);
-        definition._rules.AddRange(_rules.Where(x => !undeclared.Any(y => ReferenceEquals(x, y))));
+        definition._rules.AddRange(kept);
         definition._unknown.AddRange(_unknown);
-        definition._unknown.AddRange(undeclared.Select(x => x.Written));
+        definition._unknown.AddRange(undeclared);
 
         return definition;
-    }
-
-    // Foreign keys whose delete rule is explicitly declared by the migration being applied (different from what
-    // earlier migrations declared): replacing an adopted ON DELETE rule on those keys is intentional, whereas an
-    // unrelated rebuild still refuses with ORM249 so no adopted rule is silently lost (084).
-    internal static List<string> ReplacedForeignKeys(
-        SqliteTableDefinition declared,
-        SqliteTableDefinition? becoming
-    )
-    {
-        if (becoming is null)
-        {
-            return [];
-        }
-
-        var declaredKeys = declared.Rules.Where(x => x.Kind == SqliteRuleKind.ForeignKey).ToList();
-
-        var replaced = new List<string>();
-
-        foreach (var next in becoming.Rules.Where(x => x.DeleteRule != ForeignKeyDeleteRule.None))
-        {
-            var priorIndex = declaredKeys.FindIndex(x =>
-                x.ForeignKeyIdentity == next.ForeignKeyIdentity
-            );
-
-            if (priorIndex < 0)
-            {
-                continue;
-            }
-
-            if (declaredKeys[priorIndex].DeleteRule != next.DeleteRule)
-            {
-                replaced.Add(next.ForeignKeyIdentity);
-            }
-
-            declaredKeys.RemoveAt(priorIndex);
-        }
-
-        return replaced;
     }
 
     public static SqliteTableDefinition Of(string sql)

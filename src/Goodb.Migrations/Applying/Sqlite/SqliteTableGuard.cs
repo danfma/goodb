@@ -67,18 +67,7 @@ internal static class SqliteTableGuard
         }
 
         var said = declared.Rules.Select(x => x.Says).ToList();
-
-        var expectedForeignKeys = declared
-            .Rules.Where(x => x.Kind == SqliteRuleKind.ForeignKey)
-            .Select(x => x.ForeignKeyIdentity)
-            .ToList();
-
-        var nextForeignKeys = (next?.Rules ?? [])
-            .Where(x => x.Kind == SqliteRuleKind.ForeignKey)
-            .Select(x => x.Says)
-            .ToList();
-
-        var replacedForeignKeys = SqliteTableDefinition.ReplacedForeignKeys(declared, next);
+        var transition = SqliteForeignKeyTransition.Of(declared, next);
 
         foreach (var rule in real.Rules)
         {
@@ -89,22 +78,12 @@ internal static class SqliteTableGuard
 
             if (said.Remove(rule.Says))
             {
-                if (rule.Kind == SqliteRuleKind.ForeignKey)
-                {
-                    expectedForeignKeys.Remove(rule.ForeignKeyIdentity);
-                }
+                transition.ConsumeDeclared(rule);
 
                 continue;
             }
 
-            if (
-                rule.Kind == SqliteRuleKind.ForeignKey
-                && expectedForeignKeys.Remove(rule.ForeignKeyIdentity)
-                && (
-                    nextForeignKeys.Remove(rule.Says)
-                    || replacedForeignKeys.Remove(rule.ForeignKeyIdentity)
-                )
-            )
+            if (transition.AcceptsOnRebuild(rule))
             {
                 continue;
             }

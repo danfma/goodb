@@ -205,10 +205,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             currentSchema = row.CurrentSchema;
         }
 
-        return ForeignKeyAgreement.Compare(
-            table,
-            looked.ToString(),
-            keys,
+        var dialect = new ForeignKeyDialect(
             StringComparer.Ordinal,
             PostgreSqlRenderer.Instance.QualifyTable,
             expected =>
@@ -217,6 +214,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                     : expected,
             (definition, existing) => ForeignKeyRemedy(table.Table, definition, existing)
         );
+
+        return ForeignKeyAgreement.Compare(table, looked.ToString(), keys, dialect);
     }
 
     /// <inheritdoc/>

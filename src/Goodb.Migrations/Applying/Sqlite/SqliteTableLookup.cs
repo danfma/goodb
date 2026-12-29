@@ -117,15 +117,14 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             ))
             .ToList();
 
-        return ForeignKeyAgreement.Compare(
-            table,
-            quoted,
-            keys,
+        var dialect = new ForeignKeyDialect(
             SqliteNameComparer.Instance,
             target => Renderer.Quote(SqliteRenderer.TableName(target)),
             expected => new TableRef(null, SqliteRenderer.TableName(expected)),
             (definition, _) => ForeignKeyRemedy(quoted, definition)
         );
+
+        return ForeignKeyAgreement.Compare(table, quoted, keys, dialect);
     }
 
     /// <inheritdoc/>
