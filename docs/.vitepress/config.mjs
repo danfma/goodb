@@ -4,6 +4,7 @@ import { defineConfig } from 'vitepress';
 import { translatedPages } from '../markdown/pages.mjs';
 import { githubAnchor, linksOutsideDocs } from './markdown-links.mjs';
 import { english, portuguese, portugueseSearch } from './locales.mjs';
+import { BASE } from './site.mjs';
 
 const repository = {
   repositoryRoot: fileURLToPath(new URL('../..', import.meta.url)),
@@ -21,8 +22,6 @@ function grammar(file, name, aliases) {
 
   return { ...JSON.parse(readFileSync(url, 'utf8')), name, aliases };
 }
-
-export const BASE = '/goodb/';
 
 export default defineConfig({
   title: 'Goodb',

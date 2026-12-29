@@ -151,7 +151,7 @@ Portuguese (`docs/pt/`). It is published at [https://danfma.github.io/goodb/](ht
 ```sh
 cd docs
 npm ci
-npm run dev                       # http://localhost:5173, reloads while you write
+npm run dev                       # http://localhost:5173/goodb/, reloads while you write
 npm run build && npm run preview  # the built site, as CI makes it
 npm test && npm run check         # keeps the translations with their English pages
 ```

@@ -1,8 +1,9 @@
 // VitePress fails on a link to a page that does not exist, and does not check `#fragment` anchors,
 // asset paths under `base`, language links, or local search index entries. This reads the built
 // site under `dist` and verifies all of them.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const EXTERNAL = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 
@@ -12,7 +13,37 @@ const EXTERNAL = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
  */
 export function brokenLinks(dist, { base = '/' } = {}) {
   const normalizedBase = normalizeBase(base);
-  const { pages, anchors } = readBuiltPages(dist);
+  const built = readBuiltPages(dist);
+
+  return checkLinksAndAssets(dist, built, normalizedBase);
+}
+
+/**
+ * Verifies the entire built site under `base`: links, anchors, assets, every locale home page and
+ * cross-locale links, and the local search index chunks for each locale.
+ */
+export async function checkBuiltSite(dist, { base = '/', locales = ['root', 'pt'] } = {}) {
+  const normalizedBase = normalizeBase(base);
+  const built = readBuiltPages(dist);
+  const linkReport = checkLinksAndAssets(dist, built, normalizedBase);
+  const broken = [
+    ...linkReport.broken,
+    ...checkLocales(built, normalizedBase, locales),
+  ];
+
+  const search = await checkSearchIndexes(dist, built, normalizedBase, locales);
+  broken.push(...search.broken);
+
+  return {
+    broken,
+    count: linkReport.count,
+    assets: linkReport.assets,
+    pages: linkReport.pages,
+    searchDocs: search.searchDocs,
+  };
+}
+
+function checkLinksAndAssets(dist, { pages, anchors }, base) {
   const broken = [];
   let count = 0;
   let assets = 0;
@@ -24,7 +55,7 @@ export function brokenLinks(dist, { base = '/' } = {}) {
       }
 
       count += 1;
-      const issue = checkPageLink(dist, pages, anchors, page, href, normalizedBase);
+      const issue = checkPageLink(dist, pages, anchors, page, href, base);
       if (issue !== null) {
         broken.push({ page, href, reason: issue });
       }
@@ -42,7 +73,7 @@ export function brokenLinks(dist, { base = '/' } = {}) {
       }
 
       assets += 1;
-      const issue = checkAssetUrl(dist, page, url, normalizedBase);
+      const issue = checkAssetUrl(dist, page, url, base);
       if (issue !== null) {
         broken.push({ page, href: url, reason: issue });
       }
@@ -52,41 +83,47 @@ export function brokenLinks(dist, { base = '/' } = {}) {
   return { broken, count, assets, pages: pages.size };
 }
 
-/**
- * Verifies the entire built site under `base`: links, anchors, assets, both languages (`/` and
- * `/pt/`), and the local search index chunks for each locale.
- */
-export function checkBuiltSite(dist, { base = '/', locales = ['root', 'pt'] } = {}) {
-  const normalizedBase = normalizeBase(base);
-  const { files, pages, anchors } = readBuiltPages(dist);
-  const linkReport = brokenLinks(dist, { base: normalizedBase });
-  const broken = [...linkReport.broken];
+function checkLocales({ pages }, base, locales) {
+  const broken = [];
+  const entries = locales.map((locale) => ({
+    locale,
+    homeFile: locale === 'root' ? 'index.html' : `${locale}/index.html`,
+    href: locale === 'root' ? base : `${base}${locale}/`,
+  }));
 
-  // Verify both language home pages exist and link to each other under `base`.
-  const enHome = pages.get('index.html');
-  const ptHome = pages.get('pt/index.html');
+  for (const current of entries) {
+    const html = pages.get(current.homeFile);
+    if (html === undefined) {
+      broken.push({
+        page: current.homeFile,
+        href: current.href,
+        reason: `missing home page for locale "${current.locale}"`,
+      });
+      continue;
+    }
 
-  if (enHome === undefined) {
-    broken.push({ page: 'index.html', href: normalizedBase, reason: 'missing English home page' });
-  } else if (!attributes(enHome, /<a\s[^>]*?href="([^"]*)"/g).includes(`${normalizedBase}pt/`)) {
-    broken.push({
-      page: 'index.html',
-      href: `${normalizedBase}pt/`,
-      reason: `English home page has no link to ${normalizedBase}pt/`,
-    });
+    const links = new Set(attributes(html, /<a\s[^>]*?href="([^"]*)"/g));
+
+    for (const other of entries) {
+      if (other.locale === current.locale) {
+        continue;
+      }
+
+      if (!links.has(other.href)) {
+        broken.push({
+          page: current.homeFile,
+          href: other.href,
+          reason: `locale "${current.locale}" home page has no link to ${other.href}`,
+        });
+      }
+    }
   }
 
-  if (ptHome === undefined) {
-    broken.push({ page: 'pt/index.html', href: `${normalizedBase}pt/`, reason: 'missing Portuguese home page' });
-  } else if (!attributes(ptHome, /<a\s[^>]*?href="([^"]*)"/g).includes(normalizedBase)) {
-    broken.push({
-      page: 'pt/index.html',
-      href: normalizedBase,
-      reason: `Portuguese home page has no link to ${normalizedBase}`,
-    });
-  }
+  return broken;
+}
 
-  // Verify local search index chunks exist for every locale and every indexed URL resolves under `base`.
+async function checkSearchIndexes(dist, { files, pages, anchors }, base, locales) {
+  const broken = [];
   let searchDocs = 0;
 
   for (const locale of locales) {
@@ -102,13 +139,13 @@ export function checkBuiltSite(dist, { base = '/', locales = ['root', 'pt'] } = 
       continue;
     }
 
-    const index = parseSearchIndex(readFileSync(join(dist, chunk), 'utf8'));
+    const index = await loadSearchIndex(join(dist, chunk));
     if (index === null) {
       broken.push({ page: chunk, href: chunk, reason: 'unreadable local search index payload' });
       continue;
     }
 
-    const expectedPrefix = locale === 'root' ? normalizedBase : `${normalizedBase}${locale}/`;
+    const expectedPrefix = locale === 'root' ? base : `${base}${locale}/`;
     const ids = Object.values(index.documentIds ?? {});
 
     if (ids.length === 0) {
@@ -124,20 +161,14 @@ export function checkBuiltSite(dist, { base = '/', locales = ['root', 'pt'] } = 
         continue;
       }
 
-      const issue = checkPageLink(dist, pages, anchors, 'index.html', id, normalizedBase);
+      const issue = checkPageLink(dist, pages, anchors, 'index.html', id, base);
       if (issue !== null) {
         broken.push({ page: chunk, href: id, reason: `search entry: ${issue}` });
       }
     }
   }
 
-  return {
-    broken,
-    count: linkReport.count,
-    assets: linkReport.assets,
-    pages: linkReport.pages,
-    searchDocs,
-  };
+  return { broken, searchDocs };
 }
 
 function readBuiltPages(dist) {
@@ -171,7 +202,7 @@ function checkPageLink(dist, pages, anchors, page, href, base) {
 
   const target = resolved.target;
 
-  if (!pages.has(target) && !existsSync(join(dist, target))) {
+  if (!pages.has(target) && !isExistingFile(join(dist, target))) {
     return 'no such page';
   }
 
@@ -202,7 +233,7 @@ function checkAssetUrl(dist, page, url, base) {
     return resolved.error;
   }
 
-  if (!existsSync(join(dist, resolved.target))) {
+  if (!isExistingFile(join(dist, resolved.target))) {
     return 'no such asset';
   }
 
@@ -215,18 +246,27 @@ function targetOf(page, path, base) {
     return { target: page };
   }
 
+  let target;
+  let trailingSlash;
+
   if (path.startsWith('/')) {
     const stripped = stripBase(path, base);
     if (stripped === null) {
       return { error: `outside base ${base}` };
     }
 
-    const target = posix.join('.', stripped);
-    return { target: target === '.' || stripped.endsWith('/') ? posix.join(target, 'index.html') : target };
+    target = posix.join('.', stripped);
+    trailingSlash = stripped.endsWith('/');
+  } else {
+    target = posix.join(posix.dirname(page), path);
+    trailingSlash = path.endsWith('/');
   }
 
-  const target = posix.join(posix.dirname(page), path);
-  return { target: target === '.' || path.endsWith('/') ? posix.join(target, 'index.html') : target };
+  if (target === '..' || target.startsWith('../')) {
+    return { error: `outside base ${base}` };
+  }
+
+  return { target: target === '.' || trailingSlash ? posix.join(target, 'index.html') : target };
 }
 
 function stripBase(path, base) {
@@ -251,19 +291,20 @@ function normalizeBase(base) {
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 }
 
-function parseSearchIndex(jsSource) {
-  const match = jsSource.match(/=\s*(['"])((?:\\.|(?!\1).)*)\1\s*;/);
-  if (!match) {
-    return null;
-  }
+function isExistingFile(filePath) {
+  return existsSync(filePath) && statSync(filePath).isFile();
+}
 
+async function loadSearchIndex(chunkPath) {
   try {
-    // Decode the JS string literal safely by converting single-quoted literal to JSON string.
-    const raw = match[1] === '"'
-      ? JSON.parse(`"${match[2]}"`)
-      : JSON.parse(`"${match[2].replaceAll('\\\'', "'").replaceAll('"', '\\"')}"`);
+    const module = await import(pathToFileURL(chunkPath).href);
+    const payload = module.default;
 
-    return JSON.parse(raw);
+    if (typeof payload === 'string') {
+      return JSON.parse(payload);
+    }
+
+    return payload && typeof payload === 'object' ? payload : null;
   } catch {
     return null;
   }

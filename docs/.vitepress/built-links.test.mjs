@@ -36,7 +36,7 @@ test('a link to a missing page or anchor is broken, and no other', () => {
   }
 });
 
-test('under base /goodb/, verifies links, assets, both languages, and local search indexes', () => {
+test('under base /goodb/, verifies links, assets, both languages, and local search indexes', async () => {
   const dist = mkdtempSync(join(tmpdir(), 'dist-base-'));
   try {
     mkdirSync(join(dist, 'assets/chunks'), { recursive: true });
@@ -72,14 +72,14 @@ test('under base /goodb/, verifies links, assets, both languages, and local sear
 
     writeFileSync(
       join(dist, 'assets/chunks/@localSearchIndexroot.abc123.js'),
-      `const e='${rootIndex}';export{e as default};`,
+      `const e=${JSON.stringify(rootIndex)};export{e as default};`,
     );
     writeFileSync(
       join(dist, 'assets/chunks/@localSearchIndexpt.def456.js'),
-      `const e='${ptIndex}';export{e as default};`,
+      `const e=${JSON.stringify(ptIndex)};export{e as default};`,
     );
 
-    const report = checkBuiltSite(dist, { base: '/goodb/' });
+    const report = await checkBuiltSite(dist, { base: '/goodb/' });
     assert.deepEqual(report.broken, []);
     assert.equal(report.pages, 3);
     assert.equal(report.assets, 2);
@@ -89,45 +89,68 @@ test('under base /goodb/, verifies links, assets, both languages, and local sear
   }
 });
 
-test('flags links, assets, and search entries that escape base /goodb/ or miss files', () => {
-  const dist = mkdtempSync(join(tmpdir(), 'dist-bad-base-'));
+test('flags links, assets, directories, traversal, locales, and search entries that fail under /goodb/', async () => {
+  const outer = mkdtempSync(join(tmpdir(), 'dist-bad-outer-'));
+  const dist = join(outer, 'dist');
   try {
     mkdirSync(join(dist, 'assets/chunks'), { recursive: true });
     mkdirSync(join(dist, 'pt'), { recursive: true });
+    writeFileSync(join(outer, 'secret.txt'), 'outside dist');
 
     writeFileSync(
       join(dist, 'index.html'),
       [
+        '<h1 id="home">Home</h1>',
         '<link rel="stylesheet" href="/assets/style.css">',
         '<script src="/goodb/assets/missing.js"></script>',
+        '<script src="/goodb/assets"></script>',
         '<a href="/pt/">wrong base link</a>',
-        '<a href="/goodb/pt/">PT</a>',
+        '<a href="/goodb/../secret.txt">escape base</a>',
+        '<a href="../secret.txt">escape relative</a>',
+        '<a href="/goodb/assets">bare dir</a>',
       ].join(''),
     );
 
     writeFileSync(join(dist, 'pt/index.html'), '<a href="/goodb/">EN</a>');
 
     const badRootIndex = JSON.stringify({
-      documentIds: { '0': '/index.html' },
+      documentIds: {
+        '0': '/index.html',
+        '1': '/goodb/missing.html',
+        '2': '/goodb/index.html#no-such-anchor',
+      },
     });
 
     writeFileSync(
       join(dist, 'assets/chunks/@localSearchIndexroot.abc.js'),
-      `const e='${badRootIndex}';export{e as default};`,
+      `const e=${JSON.stringify(badRootIndex)};export{e as default};`,
     );
 
-    const report = checkBuiltSite(dist, { base: '/goodb/' });
+    const report = await checkBuiltSite(dist, { base: '/goodb/' });
     const summary = report.broken.map(({ href, reason }) => `${href}: ${reason}`);
 
     assert.ok(summary.includes('/pt/: outside base /goodb/'), summary.join('\n'));
+    assert.ok(summary.includes('/goodb/../secret.txt: outside base /goodb/'), summary.join('\n'));
+    assert.ok(summary.includes('../secret.txt: outside base /goodb/'), summary.join('\n'));
+    assert.ok(summary.includes('/goodb/assets: no such page'), summary.join('\n'));
+    assert.ok(summary.includes('/goodb/assets: no such asset'), summary.join('\n'));
     assert.ok(summary.includes('/assets/style.css: outside base /goodb/'), summary.join('\n'));
     assert.ok(summary.includes('/goodb/assets/missing.js: no such asset'), summary.join('\n'));
     assert.ok(summary.includes('/index.html: search entry outside /goodb/'), summary.join('\n'));
+    assert.ok(summary.includes('/goodb/missing.html: search entry: no such page'), summary.join('\n'));
+    assert.ok(
+      summary.includes('/goodb/index.html#no-such-anchor: search entry: no such anchor'),
+      summary.join('\n'),
+    );
+    assert.ok(
+      summary.includes('/goodb/pt/: locale "root" home page has no link to /goodb/pt/'),
+      summary.join('\n'),
+    );
     assert.ok(
       summary.includes('@localSearchIndexpt: missing local search index for locale "pt"'),
       summary.join('\n'),
     );
   } finally {
-    rmSync(dist, { recursive: true, force: true });
+    rmSync(outer, { recursive: true, force: true });
   }
 });

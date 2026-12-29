@@ -5,8 +5,10 @@ on:
     branches: [ main ]
     paths:
       - 'docs/**'
+      # Diagnostic pages (#41) are generated from these C# descriptor sources at site build time.
       - 'src/Goodb.Language/Diagnostics/**'
       - 'src/Goodb.Language/Emit/EmitHelpers.cs'
+      # Shiki syntax highlighting reads the TextMate grammars directly.
       - 'tooling/grammar/goodbql-textmate/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
