@@ -194,7 +194,7 @@ public class DatabasePerTestUseCases
 
             await session.AddNote(Guid.NewGuid(), "not kept");
 
-            await Assert.That(await session.Notes().CountAsync()).IsEqualTo(1);
+            await Assert.That((await session.Notes()).Count).IsEqualTo(1);
 
             await Assert
                 .That(async () => await session.BeginTransactionAsync())
@@ -226,7 +226,7 @@ public class DatabasePerTestUseCases
             new NotebookSessionValues { TenantId = tenant }
         );
 
-        var bodies = await session.Notes().Select(x => x.Body).ToListAsync();
+        var bodies = (await session.Notes()).Select(x => x.Body);
 
         return string.Join(",", bodies);
     }
