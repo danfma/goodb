@@ -23,9 +23,10 @@ public class ReadNested : OperationBenchmark
     public async Task<int> Goodb()
     {
         await using var session = await Database.OpenSessionAsync();
+        var posts = await session.PostsWithComments(BenchDatabase.ReadCategory);
         var comments = 0;
 
-        await foreach (var post in session.PostsWithComments(BenchDatabase.ReadCategory))
+        foreach (var post in posts)
         {
             comments += post.Comments.Count;
         }

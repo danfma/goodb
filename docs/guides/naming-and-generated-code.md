@@ -171,18 +171,15 @@ A member may have the type of the user that a [scalar with `@csharp`](goodbql-sc
 
 ## Mutation Results
 
-Mutation result inference depends on the command and optional `returning` shape:
+Mutation result inference depends on whether `returning` is written:
 
-- Insert without explicit `returning`: generated result follows the current command emitter's default insert shape.
-- Update/delete without explicit `returning`: affected-row count.
+- Without `returning`: affected-row count (`ValueTask<int>`) for every command (`insert`, `update`, `delete`, list `insert`, and `matched by … else`). No `RETURNING` clause is emitted.
 - `returning alias`: full entity shape.
 - `returning alias.member`: scalar shape.
 - `returning { ... }`: projection shape.
 
-On `update` and `delete` the shape is nullable, and `null` means that no row matched
-([Returning](queries-and-mutations.md#returning)).
-
-Use `returning` when you want the generated method signature to be obvious to readers.
+On `update`, `delete`, `else discard`, and conditional `else update … if` (without `else keep`), a `returning` shape is nullable, and `null` means that no row matched
+([Returning](queries-and-mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.
 
 ## Generated SQL Readability
 

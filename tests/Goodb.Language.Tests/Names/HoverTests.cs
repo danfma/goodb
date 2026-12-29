@@ -211,6 +211,28 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_plain_insert_without_returning_shows_ValueTask_int_signature()
+    {
+        const string units = """
+            module shop;
+
+            entity Customer { id: Uuid @primary; email: String; }
+
+            mutation add_customer(id: Uuid, email: String) {
+              insert Customer c { c.id = id, c.email = email }
+            }
+            """;
+
+        var hover = HoverOn(units, "add_customer(");
+
+        await Assert
+            .That(hover.Signature)
+            .IsEqualTo(
+                "public async global::System.Threading.Tasks.ValueTask<int> AddCustomer(global::System.Guid id, string email, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+    }
+
+    [Test]
     public async Task A_query_without_from_shows_its_signature()
     {
         const string units = """

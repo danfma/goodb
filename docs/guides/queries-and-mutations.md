@@ -588,7 +588,7 @@ transaction that was given to the session with its connection counts as well.
 ```csharp
 await using var transaction = await session.BeginTransactionAsync();
 
-await foreach (var job in session.TakeJobs(10))
+foreach (var job in await session.TakeJobs(10))
 {
     // … mark it as taken, in the same transaction
 }
@@ -995,7 +995,9 @@ SQLite goes on from the greatest key it has seen, and needs nothing.
 
 ## Returning
 
-`returning` controls the result of a mutation:
+Without `returning`, every write command — plain `insert`, `update`, `delete`, list `insert`, `else discard`, `else update`, and `else update … if` — returns `ValueTask<int>`, the number of rows written (`1` for a plain `insert`, `1` or `0` when a conflict discards or a condition refuses). Its SQL has no `RETURNING`, so PostgreSQL asks a plain `insert` (without `else`) for no `SELECT` privilege and applies no `SELECT` policy to the new row.
+
+To read back a `@generated` key or any columns, write `returning`:
 
 ```goql
 mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
@@ -1012,16 +1014,18 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 - `returning u.id` returns a scalar.
 - `returning { u.id, u.email }` returns a projection.
 
-On an `update` or a `delete`, the row may not be there:
+In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).
 
-- The method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
+On an `update`, a `delete`, `else discard`, or `else update … if` (without `else keep`), the row may not be there:
+
+- With `returning`, the method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
   (`Guid?`). Not finding the row is an ordinary result, so the call does not fail and a transaction of the caller can commit.
 - `returning u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
   there. Write `returning { u.nickname }`.
 - When several rows match, all of them change, and the method returns the first one the database sends, which is not a
   chosen one.
 
-An `insert`, without `else`, with `else keep`, or with an unconditional `else update`, always gives a row, so its result is not nullable.
+An `insert` with `returning`, without `else`, with `else keep`, or with an unconditional `else update`, always gives a row, so its result is not nullable.
 
 ## Functions Of The Database
 
@@ -1288,7 +1292,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 | `else update` / `update … else insert` | changes | changed row | changed row |
 | `else update if …`, refused | stays | by trailing `else` (`null` or stored row) | by trailing `else` (omitted or stored row) |
 
-Without `returning`, the result is that of a plain `insert` or `update`; a row that stayed is not counted. What may be
+Without `returning`, every form returns `ValueTask<int>`, the number of rows written (`1` for a plain `insert` or `else update`, `1` or `0` for `else discard` or `else update if …`); a row that stayed is not counted. What may be
 `null` is refused in a `with` binding (`ORM092`) and for `returning` of a single optional member (`ORM093`). The previous
 row (`old`) is not available (`ORM093`). The new words (`matched`, `same`, `except`, `keep`, `discard`) are keywords only
 in these clauses and stay usable as names of members, parameters, and aliases. See
@@ -1524,7 +1528,7 @@ await session.Products.Rename(3, "Syrup");
 
 var products = session.Products; // a struct that holds only the session: nothing is allocated
 
-await foreach (var product in products.ById(3)) { }
+foreach (var product in await products.ById(3)) { }
 ```
 
 - The group name is snake_case, because it becomes a property (`ORM052`). Grouping is optional: units outside a group stay
@@ -1726,14 +1730,33 @@ query order_count(customer: Uuid) {
 - Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
   `select { }` are refused (`ORM375`).
 
-## One Row, A List Or None
+## Lists And Explicit Streams (`stream query`)
 
-A query with `from` gives an `IAsyncEnumerable<T>`, as does `QueryAsync`. From .NET 10 on, `System.Linq` has
-`SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for it, with no package:
+A `query` with `from` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning
+without boxing or copying the list, gives an empty list (never `null`) when no row matches, and releases the reader immediately
+so the next command of a transaction can run right away. A failure at any row fails the call.
 
 ```csharp
-var user = await session.UserByEmail("ada@example.com").SingleOrDefaultAsync();
+var users = await session.UsersByEmail("ada@example.com");
+var user = users.SingleOrDefault();
 ```
+
+When you want to stream rows one by one — for a large export or early exit — declare `stream query` (at module level or inside
+a `group`):
+
+```goql
+stream query all_books() {
+  from b in Book order by b.id select b
+}
+```
+
+A `stream query` returns `IAsyncEnumerable<T>`: nothing is sent until it is enumerated, each enumeration sends it again, and
+while open it holds the connection until the last row or disposal. `stream` is a keyword only before `query` (members,
+parameters, aliases, groups, and units may still be named `stream`). Writing `stream` before a query without `from` or before
+a `mutation` is `ORM584`.
+
+`session.QueryAsync(...)` (raw SQL written in C#) stays a stream (`IAsyncEnumerable<T>`). From .NET 10 on, `System.Linq` has
+`SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for async streams with no extra package.
 
 A query without `from` always produces one row and returns `ValueTask<T>` directly:
 

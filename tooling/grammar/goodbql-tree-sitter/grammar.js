@@ -281,6 +281,7 @@ module.exports = grammar({
     ),
 
     query_definition: $ => seq(
+      optional('stream'),
       'query',
       $.identifier,
       optional($.parameter_list),

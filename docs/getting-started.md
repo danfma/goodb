@@ -229,7 +229,7 @@ await using (var session = await factory.OpenSessionAsync())
 
 await using (var session = await factory.OpenSessionAsync())
 {
-    await foreach (var user in session.UsersByEmail("ada@example.com"))
+    foreach (var user in await session.UsersByEmail("ada@example.com"))
     {
         Console.WriteLine(user.Email);
     }

@@ -14,16 +14,11 @@ public class FilteredReadBenchmarks : BenchmarkBase
         "SELECT id, name, category, price, quantity FROM \"bench.product\" WHERE category = @category";
 
     [Benchmark(Baseline = true)]
-    public async Task<List<GoodbProduct>> Goodb()
+    public async Task<IReadOnlyList<GoodbProduct>> Goodb()
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
-        var list = new List<GoodbProduct>();
-        await foreach (var product in session.ProductsByCategory(Harness.ReadCategory))
-        {
-            list.Add(product);
-        }
 
-        return list;
+        return await session.ProductsByCategory(Harness.ReadCategory);
     }
 
     [Benchmark]

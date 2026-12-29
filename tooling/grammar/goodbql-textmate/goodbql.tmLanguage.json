@@ -552,7 +552,7 @@
       }
     },
     "unit": {
-      "begin": "\\b(query|mutation)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\(|//|#|/\\*|$))",
+      "begin": "\\b(?:(stream)\\s+(query)|(query|mutation))\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\(|//|#|/\\*|$))",
       "end": "(?<=\\})|(?=\\b(?:entity|abstract|scalar|group)\\s+[A-Za-z_][A-Za-z0-9_]*)",
       "patterns": [
         {
@@ -582,6 +582,12 @@
           "name": "keyword.control.goodbql"
         },
         "2": {
+          "name": "keyword.control.goodbql"
+        },
+        "3": {
+          "name": "keyword.control.goodbql"
+        },
+        "4": {
           "name": "entity.name.function.goodbql"
         }
       }

@@ -78,6 +78,30 @@ public sealed class SemanticTokensTests
             );
     }
 
+    // Feature 081: 'stream' before 'query' is left to the grammar as a keyword, while 'stream' as a name gets its token.
+    [Test]
+    public async Task Stream_before_query_is_not_mistaken_for_a_name_while_names_called_stream_keep_their_tokens()
+    {
+        await using var session = await Open();
+        session.Project.Save(
+            "schema.goql",
+            "module shop;\nentity Channel { id: Uuid @primary; stream: String; }\n"
+        );
+        session.Send(
+            "units.goql",
+            "module shop;\nstream query stream(stream: String) {\n  from c in Channel where c.stream == stream select c\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .IsEqualTo(
+                "shop=namespace stream=function stream=parameter String=type.defaultLibrary "
+                    + "c=variable Channel=type c=variable stream=property stream=parameter c=variable"
+            );
+    }
+
     // Feature 070: 'atomic' is a word only where a block follows it, so no grammar alone can tell it.
     [Test]
     public async Task The_word_of_a_block_is_a_keyword_and_its_mode_a_property()

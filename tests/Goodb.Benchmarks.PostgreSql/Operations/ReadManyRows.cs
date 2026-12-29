@@ -14,32 +14,20 @@ public class ReadManyRows : OperationBenchmark
         "SELECT id, name, category, price, quantity FROM bench.product WHERE category = $1";
 
     [Benchmark(Baseline = true)]
-    public async Task<List<Product>> Goodb()
+    public async Task<IReadOnlyList<Product>> Goodb()
     {
         await using var session = await Database.OpenSessionAsync();
-        var products = new List<Product>();
 
-        await foreach (var product in session.ProductsByCategory(BenchDatabase.ReadCategory))
-        {
-            products.Add(product);
-        }
-
-        return products;
+        return await session.ProductsByCategory(BenchDatabase.ReadCategory);
     }
 
-    /// <summary>Shows what watching each row for a failure costs inside a transaction.</summary>
+    /// <summary>Shows what watching the read for a failure costs inside a transaction.</summary>
     [Benchmark]
-    public async Task<List<Product>> GoodbInTransaction()
+    public async Task<IReadOnlyList<Product>> GoodbInTransaction()
     {
         await using var session = await Database.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
-        var products = new List<Product>();
-
-        await foreach (var product in session.ProductsByCategory(BenchDatabase.ReadCategory))
-        {
-            products.Add(product);
-        }
-
+        var products = await session.ProductsByCategory(BenchDatabase.ReadCategory);
         await transaction.CommitAsync();
 
         return products;

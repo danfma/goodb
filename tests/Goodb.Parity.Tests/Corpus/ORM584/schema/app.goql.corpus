@@ -1,0 +1,15 @@
+# 'stream' before a query without 'from' or before a mutation (ORM584).
+module app;
+
+entity Book {
+  id: Int @primary;
+  title: String;
+}
+
+stream query book_count() {
+  select (from b in Book select b).Count()
+}
+
+stream mutation remove_book(id: Int) {
+  delete Book b where b.id == id
+}

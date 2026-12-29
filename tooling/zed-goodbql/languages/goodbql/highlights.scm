@@ -46,6 +46,7 @@
 [
   "module"
   "entity"
+  "stream"
   "query"
   "mutation"
   "group"

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Break — explicit `stream query`, and an `insert` that counts (081)
+
+- **Break (`query` with `from`):** a `query` with `from` now returns `ValueTask<IReadOnlyList<T>>` instead of
+  `IAsyncEnumerable<T>`. It runs when called, reads all rows without boxing or copying the list (returning an empty
+  list when none match), closes the reader before returning so the next command in a transaction can run immediately,
+  and logs from the call to the last row. Prefix a query with `stream query` (at module level or inside a `group`) to
+  keep `IAsyncEnumerable<T>`. `stream` before a rowless query or a `mutation` is `ORM584`; `stream` remains free as a
+  name elsewhere. Raw SQL `ISession.QueryAsync` stays a stream; `ISession.QueryListAsync` and
+  `IDbSession.QueryListAsync` back list queries.
+- **Break (plain `insert` without `returning`):** every write command without `returning` now returns `ValueTask<int>`
+  (rows written: `1` for plain `insert` and `else update`, `1` or `0` for `else discard` and `else update … if`) and
+  emits no `RETURNING` clause, so PostgreSQL needs no `SELECT` privilege and applies no `SELECT` policy to a plain
+  `insert`. Ask for a `@generated` key or entity explicitly with `returning u.id` or `returning u`. A `with` binding
+  of an `insert` without `returning` keeps returning the primary key.
+- **Migration tool:** run
+  `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …` to
+  add
+  `stream` before every `query` with `from` and `returning <alias>` on every terminal plain `insert` without one so
+  existing C# compiles unchanged; running it twice changes nothing, and unreadable files are left untouched. Then
+  remove `stream` or `returning` where lists and counts are preferred.
+- **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, completion, hover, and semantic tokens
+  support `stream query` and the updated signatures.
+
 ### Migrations — `status` compares the `where` condition of a partial index (063)
 
 - `goodb migration status` now warns (leaving `State: UpToDate` and exit code `0` without `--strict`) when a

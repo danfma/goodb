@@ -10,7 +10,7 @@ entity Product {
 
 
 # Filtered multi-row read: all products in a category.
-stream query products_by_category(category: String) {
+query products_by_category(category: String) {
   from p in Product
   where p.category == category
   select p

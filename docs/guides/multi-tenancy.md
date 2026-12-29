@@ -269,7 +269,7 @@ Goodb creates no role and gives no `GRANT`. The role has to exist before `migrat
 await using var session = await dispatcherSessions.OpenSessionAsync();
 await using var transaction = await session.BeginTransactionAsync();
 
-await foreach (var message in session.PendingMessages(20))
+foreach (var message in await session.PendingMessages(20))
 {
     // send it
 }

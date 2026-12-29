@@ -320,3 +320,13 @@ mutation update_else_insert(id: Int, path: String, at: Int) {
 #             ^ keyword.control
   returning p
 }
+
+stream query stream(stream: String) {
+# ^ keyword.control
+#      ^ keyword.control
+#            ^ entity.name.function
+#                   ^ variable.parameter
+  from c in Channel where c.stream == stream select c
+#                           ^ variable.other.property
+#                                     ^ variable.parameter
+}
