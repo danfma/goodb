@@ -46,7 +46,7 @@ if [ $# -eq 1 ]; then
   from="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${exclude[@]}" "$to_sha" 2> /dev/null || true)"
 
   if [ -z "$from" ]; then
-    from="$(git tag --merged "$to_sha" --sort=creatordate --list 'v[0-9]*' | awk -v own="v$version" '$0 != own && !found { print; found = 1 }')"
+    from="$(git tag --merged "$to_sha" --sort=version:refname --list 'v[0-9]*' | awk -v own="v$version" '$0 != own && !found { print; found = 1 }')"
   fi
 elif [ -z "$from" ]; then
   fail "$usage"

@@ -204,5 +204,5 @@ jobs:
             prerelease_flag="--prerelease"
           fi
 
-          gh release create "v$VERSION" packages/*nupkg \
+          gh release create "v$VERSION" packages/*.nupkg \
             --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file release-notes/release-notes.md --title "v$VERSION" $prerelease_flag
