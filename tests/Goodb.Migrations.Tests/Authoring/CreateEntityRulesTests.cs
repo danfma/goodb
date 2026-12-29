@@ -137,6 +137,7 @@ public sealed class CreateEntityRulesTests
             schema,
             NamingConvention.SnakeCase
         );
+
         var schemaTables = DatabaseLowering
             .Lower([parsedSchema], NamingConvention.SnakeCase)
             .Tables;
@@ -215,6 +216,7 @@ public sealed class CreateEntityRulesTests
 
         await Assert.That(adopted).Contains("check(price > 0);");
         await Assert.That(adopted).DoesNotContain("@check(price > 0)");
+
         await Assert
             .That(Created([firstExternal, adopted], adoptedSchema))
             .DoesNotContain("entity");
@@ -224,6 +226,7 @@ public sealed class CreateEntityRulesTests
 
         await Assert.That(firstVerbatim).Contains("check(price > 0);");
         await Assert.That(firstVerbatim).DoesNotContain("@check(price > 0)");
+
         await Assert
             .That(CreatedUnder([firstVerbatim], schema, NamingConvention.Verbatim))
             .DoesNotContain("entity");

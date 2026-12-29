@@ -292,8 +292,9 @@ internal static class EntityRulePlacement
     }
 
     /// <summary>
-    /// Whether an entity-level constraint belongs on a single member of <paramref name="entity"/> rather than in
-    /// <c>rules</c> (Point 7, shared by authoring and validation).
+    /// Whether a migration writes an entity-level constraint on a single member of <paramref name="entity"/> rather
+    /// than in <c>rules</c> (Point 7). This is the rule of migrations alone: a check without a name stays in
+    /// <c>rules</c>.
     /// </summary>
     public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint) =>
         MemberOfConstraint(entity, constraint) is not null;

@@ -356,8 +356,8 @@ public sealed class EntityRulesConformanceTests
         await Assert.That(appliedFirst.Refusal?.Message).IsNull();
         await sqlite.AppliesAsync(first);
 
-        await using var fromSchema = await CreatedAsync(
-            Directory(("m1", first)).Directory.Replayed.Final
+        await using var fromSchema = await ChangedDatabase.CreateAsync(
+            LoweredSchema.Of(firstSchema)
         );
 
         await Assert

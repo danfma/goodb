@@ -120,20 +120,23 @@ is.
 
 | Earlier | Now |
 | --- | --- |
-| `id: Uuid @primary;` | `id: Uuid @primary;` |
-| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
-| `module sales @schema("public");` | `module sales @schema("public");` |
-| `id: Uuid @primary;` | `id: Uuid @primary;` |
-| `name: String @unique(name: "user_name");` | `name: String @unique(name: "user_name");` |
-| `age: Int @range(0, 130);` | `age: Int @range(0, 130);` |
-| `email: String @column("mail");` | `email: String @column("mail");` |
-| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
-| `entity E { … rules { unique(a, b); } }` | `entity E { … rules { unique(a, b); } }` |
-| `entity E { … rules { check(a < b, name: "ordered"); } }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
-| `@table("tb_e", schema: "legacy") entity E { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
-| `lines: List<Line>(order: [a, b desc]);` | `lines: List<Line>(order: [a, b desc]);` |
-| `prices: Map<String, Price>(key: code);` | `prices: Map<String, Price>(key: code);` |
-| `module sales @schema("public");` | `module sales @schema("public");` |
+| `@primary id: Uuid;` | `id: Uuid @primary;` |
+| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
+| `@schema("public") module sales;` | `module sales @schema("public");` |
+| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
+| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
+| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
+| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
+| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
+| `entity E { … constraint unique on (a, b); }` | `entity E { … rules { unique(a, b); } }` |
+| `entity E { … constraint check (a < b) as ordered; }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
+| `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
+| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
+| `module sales db("public");` | `module sales @schema("public");` |
+| `@unique(a, b) entity E { … }` | `entity E { … rules { unique(a, b); } }` |
+| `@check(a < b, name: "ordered") entity E { … }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
+| `@postgres::policy(…) entity E { … }` | `entity E { … rules { postgres::policy(…); } }` |
 
 ## Check Constraints
 
@@ -172,11 +175,23 @@ A literal compared with a `DateTime` or a `Decimal` follows the rules of those t
 What GoodbQL cannot say is written in SQL, and says so with `language: "sql"`:
 
 ```goql
-entity Invoice { id: Long @primary; code: String; amount: Int @postgres::check(amount > 0, name: "positive"); issued_at: Date; due_at: Date; rules { check(issued_at <= due_at, name: "invoice_dates"); check("length(code) = 11", language: "sql", name: "code_length"); postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits"); } }
+entity Invoice {
+  id: Long @primary;
+  code: String;
+  amount: Int @postgres::check(amount > 0, name: "positive");
+  issued_at: Date;
+  due_at: Date;
+
+  rules {
+    check(issued_at <= due_at, name: "invoice_dates");
+    check("length(code) = 11", language: "sql", name: "code_length");
+    postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits");
+  }
+}
 ```
 
-- **Without `language:` the condition is GoodbQL**, which the build checks. Write it without quotes, as in the first
-  line; `@check("amount > 0")` means the same. `language:` takes `"goql"`, the default, and `"sql"` (`ORM500`).
+- **Without `language:` the condition is GoodbQL**, which the build checks. Write it without quotes, as in the check
+  `invoice_dates`; `@check("amount > 0")` means the same. `language:` takes `"goql"`, the default, and `"sql"` (`ORM500`).
 - **SQL is a text** (`ORM501`) and has to have a `name:` (`ORM502`). The text is written into the definition as it is,
   with `\"` read as a quote, in parentheses. Goodb does not read it: it only refuses what would leave the parentheses, an
   unmatched parenthesis, a `;` or a comment outside quotes, or a quoted text that is not closed (`ORM503`). It names
@@ -185,7 +200,7 @@ entity Invoice { id: Long @primary; code: String; amount: Int @postgres::check(a
   the build. `@check` without a prefix gives the same text to both databases, so both have to understand it.
 - **A prefix keeps a check to one database**, whatever its language: `@postgres::check`, `@sqlite::check`. A name may be
   written once for each database, for a rule that each spells its own way; otherwise a repeated name is `ORM032`.
-- It stands before an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
+- It stands in the `rules` block of an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
   It does not stand on a `scalar` (`ORM504`), whose members have columns of different names.
 - A rename of a column leaves the SQL as it was written: see [migrations](migrations.md#checks-written-in-sql).
 
