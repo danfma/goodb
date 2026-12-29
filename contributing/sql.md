@@ -50,6 +50,9 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
   (`ConnectionFunctions.Register`), and SQL that uses a new one works only after it is registered there.
 - A row lock belongs to the block that chooses the page, and `skip` is refused with it, since PostgreSQL locks the rows
   that `OFFSET` passes over (`RowLockRefusals`, [059](../specs/059-row-locks/spec.md)).
+- An `update` with `take` chooses its rows in a materialized CTE (`UpdateSelection`), and never in an
+  `IN (SELECT … LIMIT …)`, which PostgreSQL may run again and then changes more rows than `take` says. The CTE stands
+  first, so its parameters are numbered before those of `set` ([088](../specs/088-bounded-update/spec.md)).
 - A target of `matched by` that is a partial index repeats the condition of the index (`ConflictTarget`).
 - Prove a change on both databases: a test in `tests/Goodb.Providers.ConformanceTests` runs on the two
   ([testing](testing.md)).
