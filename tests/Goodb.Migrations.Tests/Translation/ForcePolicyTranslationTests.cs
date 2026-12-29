@@ -437,6 +437,35 @@ public sealed class ForcePolicyTranslationTests
             .Throws<NotSupportedException>();
     }
 
+    // 083 refuses subqueries, aggregates and navigation to another entity inside 'else update if' (ORM093), so no
+    // migration text can currently produce a ConflictUpdate.Condition referencing another table; the visit in
+    // StatementTables is kept defensively and verified here directly over the IR.
+    [Test]
+    public async Task StatementTables_visits_ConflictUpdate_Condition()
+    {
+        var table = new TableRef("app", "venue");
+        var other = new TableRef("app", "other");
+        var condition = new ExistsBlockExpr(
+            new SelectBlock(new TableSource(other, "o"), new([])),
+            Negated: false
+        );
+
+        var insert = new InsertStatement(
+            table,
+            ["id"],
+            [new FilledValue("1")],
+            OnConflict: new ConflictResolution(
+                ["id"],
+                new ConflictUpdate("v", [], condition),
+                PrimaryKey: null
+            )
+        );
+
+        var tables = StatementTables.Of(insert);
+
+        await Assert.That(tables).IsEquivalentTo([table, other]);
+    }
+
     [Test]
     public async Task Sqlite_emits_nothing_for_force_true()
     {
