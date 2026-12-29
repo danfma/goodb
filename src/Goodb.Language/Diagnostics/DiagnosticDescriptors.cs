@@ -1943,7 +1943,9 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor CollectionTableUnderPolicyOfCommand = new(
         id: "ORM552",
         title: "Collection with a table under a policy of one command",
-        messageFormat: "'{0}' has a table of its own, and '{1}' has a policy of one command (for: \"{2}\"), which cannot be held on its items; write that policy without 'for:', or declare the items as an entity with policies of its own",
+        messageFormat: "'{0}' has a table of its own, and '{1}' has a policy of one command (for: \"{2}\"), which cannot be held on its items; "
+            + "keep the collection in a column of '{1}' (without 'table:'), declare the items as an entity with policies of its own, "
+            + "or remove 'for:' (which gives that role every command)",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -327,6 +327,37 @@ public sealed class CollectionTableModuleTests
         await Assert.That(said).Contains($"for: \"{command}\"");
     }
 
+    // Issue #64: ORM552 offers role-preserving fixes before removing `for:`, and warns that removing `for:` widens the role.
+    [Test]
+    public async Task The_message_of_ORM552_offers_role_preserving_fixes_before_removing_for()
+    {
+        var said = Said(
+            (
+                "schema/app.goql",
+                "module app; session tenant: Int; "
+                    + "@postgres::policy(tenant == session::tenant) "
+                    + "@postgres::policy(true, to: \"janitor\", for: \"delete\") "
+                    + "entity E { id: Int @primary; tenant: Int; tags: Set<String>(table: \"t\"); }"
+            )
+        );
+
+        var withoutTable = said.IndexOf("without 'table:'", StringComparison.Ordinal);
+
+        var asEntity = said.IndexOf(
+            "as an entity with policies of its own",
+            StringComparison.Ordinal
+        );
+
+        var removeFor = said.IndexOf("remove 'for:'", StringComparison.Ordinal);
+        var everyCommand = said.IndexOf("every command", StringComparison.Ordinal);
+
+        await Assert.That(said).Contains("ORM552");
+        await Assert.That(withoutTable).IsGreaterThan(-1);
+        await Assert.That(asEntity).IsGreaterThan(withoutTable);
+        await Assert.That(removeFor).IsGreaterThan(asEntity);
+        await Assert.That(everyCommand).IsGreaterThan(removeFor);
+    }
+
     // Goodb creates nothing for an external entity, and the table of a collection is one that it makes.
     [Test]
     [Arguments("external entity E { id: Int @primary; tags: Set<String>(table: \"t\"); }")]

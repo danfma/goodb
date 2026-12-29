@@ -716,5 +716,5 @@ role that the policies hold needs `GRANT`s on these tables as on that of the own
 `@policy` of the owner refuses these tables as it does that of the owner.
 
 An entity with a policy for one command (`for:`) takes no collection with `table:` (`ORM552`): a role that may only read the
-owners could write their items. Leave `for:` out, keep the collection in a column (without `table:`), or declare the items
-as an entity with policies of its own.
+owners could write their items. Keep the collection in a column (without `table:`), declare the items as an entity with
+policies of its own, or remove `for:` (which gives that role every command).
