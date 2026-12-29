@@ -526,14 +526,29 @@ public sealed class DuplicateKeyInListConformanceTests
 
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            var triggerFailure = await Assert
+            var singleItemTrigger = await Assert
                 .That(async () =>
                     await session.UpsertReadingsCount([new ReadingInput(1, 10, "trigger-21000")])
                 )
                 .Throws<PostgresException>();
 
             await Assert
-                .That(triggerFailure!.SqlState)
+                .That(singleItemTrigger!.SqlState)
+                .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
+
+            // Multi-item list with distinct keys where DuplicateKeyInList is active: trigger's 21000 carries CONTEXT
+            // (PostgresException.Where) and must not be mistaken for a duplicate key in the list.
+            var multiItemTrigger = await Assert
+                .That(async () =>
+                    await session.UpsertReadingsCount([
+                        new ReadingInput(1, 10, "ok"),
+                        new ReadingInput(2, 20, "trigger-21000"),
+                    ])
+                )
+                .Throws<PostgresException>();
+
+            await Assert
+                .That(multiItemTrigger!.SqlState)
                 .IsEqualTo(PostgresErrorCodes.CardinalityViolation);
         }
     }

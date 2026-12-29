@@ -64,11 +64,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         InsertedRows rows
     )
     {
-        var (source, values) = base.InsertedRows(insert, rows);
+        var (baseSource, baseValues) = base.InsertedRows(insert, rows);
 
         if (!ListUpsertDuplicates.NeedsMarkerOnSqlite(insert))
         {
-            return (source, values);
+            return (baseSource, baseValues);
         }
 
         var conflict = insert.OnConflict!;
@@ -78,15 +78,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "(" + IndexCondition(condition) + ") IS TRUE"
             : null;
 
-        var ordinal = ItemOrder;
-
-        // The condition reads the columns by their names, so the rows are given those of the table before it is asked.
-        if (isInIndex is not null)
-        {
-            ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
-            source = NamedAsTheTable(insert, conflict, source, values, ordinal);
-            values = [.. insert.Columns.Select(Quote)];
-        }
+        var (source, values, ordinal) = RowsForDuplicateCheck(
+            insert,
+            conflict,
+            baseSource,
+            baseValues,
+            isInIndex
+        );
 
         var parts = key.Select(x => values[x]).ToList();
         var counted = isInIndex is null ? parts : [.. parts, isInIndex];
@@ -110,6 +108,29 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                             : x
                 ),
             ]
+        );
+    }
+
+    // The condition reads the columns by their names, so the rows are given those of the table before it is asked.
+    private (string Source, IReadOnlyList<string> Values, string Ordinal) RowsForDuplicateCheck(
+        InsertStatement insert,
+        ConflictResolution conflict,
+        string source,
+        IReadOnlyList<string> values,
+        string? isInIndex
+    )
+    {
+        if (isInIndex is null)
+        {
+            return (source, values, ItemOrder);
+        }
+
+        var ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
+
+        return (
+            NamedAsTheTable(insert, conflict, source, values, ordinal),
+            [.. insert.Columns.Select(Quote)],
+            ordinal
         );
     }
 
@@ -489,9 +510,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // A function of the provider, which fails with the text it is given.
     protected override string RenderMismatch(string failure, string value) =>
         "goodb_shared_part_mismatch('" + failure + "')";
-
-    private static string RenderDuplicateMismatch(string prefix, string positionSql) =>
-        "goodb_shared_part_mismatch('" + prefix + "' || " + positionSql + " || '|')";
 
     // SQLite matches no conflict target that names the column of an 'INTEGER PRIMARY KEY' beside others: the name is
     // read as the rowid, and the index of the constraint holds the column.
@@ -963,4 +981,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         return string.Join(" || ", parts);
     }
+
+    private static string RenderDuplicateMismatch(string prefix, string positionSql) =>
+        "goodb_shared_part_mismatch('" + prefix + "' || " + positionSql + " || '|')";
 }

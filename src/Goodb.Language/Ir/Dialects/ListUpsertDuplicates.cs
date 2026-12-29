@@ -104,13 +104,8 @@ internal static class ListUpsertDuplicates
             return true;
         }
 
-        if (insert.OnConflict?.Update is not { } update)
-        {
-            return false;
-        }
-
-        return update.Assignments.Any(x => HasCallOrScalar(x.Value))
-            || (update.Condition is { } condition && HasCallOrScalar(condition));
+        return insert.OnConflict?.Update is { } update
+            && update.Assignments.Any(x => HasCallOrScalar(x.Value));
     }
 
     private static bool HasCallOrScalar(SqlValue value) =>
@@ -121,7 +116,8 @@ internal static class ListUpsertDuplicates
                 || (n.PartitionedBy is { } parts && parts.Any(HasCallOrScalar)),
             SharedPartValue s => HasCallOrScalar(s.Value)
                 || s.Tests.Any(t => HasCallOrScalar(t.Claimed) || HasCallOrScalar(t.Held)),
-            _ => false,
+            ParamValue or FilledValue => false,
+            _ => throw new NotSupportedException($"Unknown SQL value: {value.GetType().Name}"),
         };
 
     private static bool HasCallOrScalar(SqlExpr expr) =>
@@ -165,6 +161,22 @@ internal static class ListUpsertDuplicates
             AggregateExpr a => a.Value is not null && HasCallOrScalar(a.Value),
             NotTrueExpr n => HasCallOrScalar(n.Condition),
             ExistsExpr e => e.Conditions.Any(HasCallOrScalar),
-            _ => false,
+            ExistsBlockExpr => true,
+            RowNumberExpr r => r.OrderBy.Any(x => HasCallOrScalar(x.Expr)),
+            ColumnExpr
+            or RowValueExpr
+            or CheckConditionExpr
+            or ParamExpr
+            or LiteralExpr
+            or NullExpr
+            or InstantExpr
+            or WallClockExpr
+            or NowExpr
+            or SessionExpr
+            or OneExpr
+            or DateExpr
+            or TimeExpr
+            or FilledExpr => false,
+            _ => throw new NotSupportedException($"Unknown expression: {expr.GetType().Name}"),
         };
 }

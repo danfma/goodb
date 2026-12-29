@@ -151,15 +151,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
             return (command, reader);
         }
-        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
         {
             command.Dispose();
-            throw mismatch;
-        }
-        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
-        {
-            command.Dispose();
-            throw duplicate;
+            throw translated;
         }
         catch
         {
@@ -190,13 +185,9 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
                 cancellationToken
             );
         }
-        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
         {
-            throw mismatch;
-        }
-        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
-        {
-            throw duplicate;
+            throw translated;
         }
         finally
         {
@@ -512,13 +503,9 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             return _connection.Count(statement, cancellationToken);
         }
-        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
         {
-            throw mismatch;
-        }
-        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
-        {
-            throw duplicate;
+            throw translated;
         }
         finally
         {
@@ -539,13 +526,9 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             return _connection.ReadAll(statement, materialize, cancellationToken);
         }
-        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
         {
-            throw mismatch;
-        }
-        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
-        {
-            throw duplicate;
+            throw translated;
         }
         finally
         {
@@ -626,5 +609,20 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             || text.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("REPLACE", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async ValueTask<bool> ReadNextAsync(
+        SqliteDataReader reader,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
+        {
+            throw translated;
+        }
     }
 }

@@ -23,14 +23,14 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         InsertedRows rows
     )
     {
-        var (source, values) = base.InsertedRows(insert, rows);
+        var (baseSource, baseValues) = base.InsertedRows(insert, rows);
 
         // 083 FR-023 & #26: when 'else update' has an 'if' condition (so PostgreSQL would not raise 21000 for refused
         // items) or calls a database function (which may itself raise 21000), detect duplicate conflict keys explicitly
         // and carry the second item's zero-based position in the marker.
         if (!ListUpsertDuplicates.NeedsMarkerOnPostgreSql(insert))
         {
-            return (source, values);
+            return (baseSource, baseValues);
         }
 
         var conflict = insert.OnConflict!;
@@ -41,14 +41,13 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? "(" + IndexCondition(condition) + ") IS TRUE"
             : null;
 
-        var ordinal = ItemOrder;
-
-        if (isInIndex is not null)
-        {
-            ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
-            source = NamedAsTheTable(insert, conflict, source, values, ordinal);
-            values = [.. insert.Columns.Select(Quote)];
-        }
+        var (source, values, ordinal) = RowsForDuplicateCheck(
+            insert,
+            conflict,
+            baseSource,
+            baseValues,
+            isInIndex
+        );
 
         var parts = key.Select(index =>
                 isInIndex is not null
@@ -79,6 +78,28 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                             : x
                 ),
             ]
+        );
+    }
+
+    private (string Source, IReadOnlyList<string> Values, string Ordinal) RowsForDuplicateCheck(
+        InsertStatement insert,
+        ConflictResolution conflict,
+        string source,
+        IReadOnlyList<string> values,
+        string? isInIndex
+    )
+    {
+        if (isInIndex is null)
+        {
+            return (source, values, ItemOrder);
+        }
+
+        var ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
+
+        return (
+            NamedAsTheTable(insert, conflict, source, values, ordinal),
+            [.. insert.Columns.Select(Quote)],
+            ordinal
         );
     }
 
@@ -594,19 +615,6 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderMismatch(string failure, string value) =>
         "CASE WHEN CAST(concat('" + failure + "') AS boolean) THEN " + value + " END";
 
-    private static string RenderDuplicateMismatch(
-        string prefix,
-        string positionSql,
-        string value
-    ) =>
-        "CASE WHEN CAST(concat('"
-        + prefix
-        + "', "
-        + positionSql
-        + ", '|') AS boolean) THEN "
-        + value
-        + " END";
-
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
 
@@ -1015,4 +1023,17 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
         return tag + body + tag;
     }
+
+    private static string RenderDuplicateMismatch(
+        string prefix,
+        string positionSql,
+        string value
+    ) =>
+        "CASE WHEN CAST(concat('"
+        + prefix
+        + "', "
+        + positionSql
+        + ", '|') AS boolean) THEN "
+        + value
+        + " END";
 }

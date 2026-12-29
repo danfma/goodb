@@ -28,6 +28,7 @@ internal static class DuplicateKeyInList
 
         if (
             failure.SqlState == PostgresErrorCodes.CardinalityViolation
+            && string.IsNullOrEmpty(failure.Where)
             && statement?.DuplicateKeyInList is { } factory
         )
         {

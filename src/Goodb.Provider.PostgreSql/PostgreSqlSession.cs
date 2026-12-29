@@ -251,14 +251,10 @@ internal sealed class PostgreSqlSession(
                         .ExecuteNonQueryAsync(cancellationToken)
                         .ConfigureAwait(false);
                 }
-                catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-                {
-                    throw mismatch;
-                }
                 catch (PostgresException x)
-                    when (DuplicateKeyInList.Of(x, statement.Prepared) is { } duplicate)
+                    when (PostgreSqlFailure.Translate(x, statement.Prepared) is { } translated)
                 {
-                    throw duplicate;
+                    throw translated;
                 }
             }
 
@@ -268,14 +264,10 @@ internal sealed class PostgreSqlSession(
             {
                 return await envelope.ExecuteAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-            {
-                throw mismatch;
-            }
             catch (PostgresException x)
-                when (DuplicateKeyInList.Of(x, envelope.FailingStatement()) is { } duplicate)
+                when (PostgreSqlFailure.Translate(x, envelope.FailingStatement()) is { } translated)
             {
-                throw duplicate;
+                throw translated;
             }
         }
         finally
@@ -304,18 +296,10 @@ internal sealed class PostgreSqlSession(
             {
                 await envelope.AnswerAsync(statements, cancellationToken).ConfigureAwait(false);
             }
-            catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-            {
-                throw mismatch;
-            }
             catch (PostgresException x)
-                when (DuplicateKeyInList.Of(x, envelope.FailingStatement()) is { } duplicate)
+                when (PostgreSqlFailure.Translate(x, envelope.FailingStatement()) is { } translated)
             {
-                throw duplicate;
-            }
-            catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
-            {
-                throw failure;
+                throw translated;
             }
         }
         finally
@@ -642,23 +626,15 @@ internal sealed class PostgreSqlSession(
         {
             return await ask(source, cancellationToken).ConfigureAwait(false);
         }
-        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-        {
-            throw mismatch;
-        }
         catch (PostgresException x)
-            when (DuplicateKeyInList.Of(
+            when (PostgreSqlFailure.Translate(
                     x,
                     envelope is null ? statement : envelope.FailingStatement()
                 )
-                    is { } duplicate
+                    is { } translated
             )
         {
-            throw duplicate;
-        }
-        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
-        {
-            throw failure;
+            throw translated;
         }
     }
 
