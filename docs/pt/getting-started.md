@@ -46,6 +46,8 @@ goodb migration status --connection "Data Source=app.db"
 
 O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão. O [guia de migrations](../guides/migrations.md) (em inglês) traz o restante.
 
+Um projeto que roda apenas no PostgreSQL pode definir `<GoodbDatabase>PostgreSql</GoodbDatabase>`, o que remove as [regras que existem para o SQLite](../guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) (em inglês). Os comandos acima que usam `app.db` passam a ser recusados.
+
 Dois pacotes **ainda não foram publicados**:
 
 - `Goodb.LanguageServer` (`goodb-language-server`): precisa de um pacote nativo por plataforma; compile ou empacote a partir do código-fonte ([language server no Zed](../guides/language-server-zed.md), em inglês).

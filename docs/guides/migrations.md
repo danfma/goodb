@@ -620,7 +620,7 @@ be reached, a refused command, a `Diverged` history, or a warning or an error un
 | Message | What to do |
 | --- | --- |
 | `has no Goodb schema` | Run it for the project that has the `.goql` files, or one that refers to it |
-| `was built against Goodb.Abstractions …` | Install the tool from the same sources as the project |
+| `was built against Goodb.Abstractions …` | Install the same version of `Goodb.Tool` as the project's Goodb packages (or from the same sources in local development) |
 | `which the tool cannot load` | The project targets a newer .NET than the tool runs on, or not .NET at all |
 
 The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-alpha.1` is not
