@@ -6,24 +6,31 @@
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+//   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …
 //
 // Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, inside Markdown code blocks and in the inline
-// code of Markdown tables. What cannot be converted
+// code of Markdown tables. With `--explicit-streams` (081), adds `stream` before each query with `from` and
+// `returning <alias>` on each plain `insert` that ends a mutation without one. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Text;
 using System.Text.RegularExpressions;
 
-if (args.Length == 0)
+var explicitStreams = args.Length > 0 && args[0] == "--explicit-streams";
+var targets = explicitStreams ? args[1..] : args;
+
+if (targets.Length == 0)
 {
-    Console.Error.WriteLine("usage: convert-annotations <file or directory> …");
+    Console.Error.WriteLine(
+        "usage: convert-annotations [--explicit-streams] <file or directory> …"
+    );
 
     return 2;
 }
 
 var left = 0;
 
-foreach (var path in args.SelectMany(FilesOf))
+foreach (var path in targets.SelectMany(x => FilesOf(x, explicitStreams)))
 {
     var bytes = File.ReadAllBytes(path);
     var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
@@ -40,12 +47,16 @@ foreach (var path in args.SelectMany(FilesOf))
     }
 
     var notes = new List<Note>();
+    var extension = Path.GetExtension(path).ToLowerInvariant();
 
-    var converted = Path.GetExtension(path).ToLowerInvariant() switch
+    var converted = (explicitStreams, extension) switch
     {
-        ".cs" => CSharpFile.Convert(text, notes),
-        ".md" => MarkdownFile.Convert(text, notes),
-        _ => GoqlFile.Convert(text, notes),
+        (true, ".cs") => CSharpFile.ConvertExplicitStreams(text, notes),
+        (true, ".md") => MarkdownFile.ConvertExplicitStreams(text, notes),
+        (true, _) => GoqlFile.ConvertExplicitStreams(text, notes),
+        (false, ".cs") => CSharpFile.Convert(text, notes),
+        (false, ".md") => MarkdownFile.Convert(text, notes),
+        (false, _) => GoqlFile.Convert(text, notes),
     };
 
     if (converted != text)
@@ -53,7 +64,7 @@ foreach (var path in args.SelectMany(FilesOf))
         File.WriteAllText(path, converted, new UTF8Encoding(hasMark));
         Console.WriteLine($"converted {path}");
 
-        if (Path.GetExtension(path).Equals(".goml", StringComparison.OrdinalIgnoreCase))
+        if (extension == ".goml")
         {
             Console.WriteLine($"{path}: the hash changed: run 'goodb migration lock'");
         }
@@ -85,12 +96,20 @@ static string? Utf8TextOf(ReadOnlySpan<byte> bytes)
     }
 }
 
-static IEnumerable<string> FilesOf(string path) =>
+static IEnumerable<string> FilesOf(string path, bool explicitStreams) =>
     Directory.Exists(path)
         ? Directory
             .EnumerateFiles(path, "*", SearchOption.AllDirectories)
             .Where(x =>
-                Path.GetExtension(x) is ".goql" or ".goml" or ".dql" or ".dqls" or ".cs" or ".md"
+                explicitStreams
+                    ? Path.GetExtension(x) is ".goql" or ".dql" or ".dqls" or ".cs" or ".md"
+                    : Path.GetExtension(x)
+                        is ".goql"
+                            or ".goml"
+                            or ".dql"
+                            or ".dqls"
+                            or ".cs"
+                            or ".md"
             )
             .Where(x =>
                 !x.Split(Path.DirectorySeparatorChar)
@@ -3581,6 +3600,788 @@ internal sealed class OnConflictRewriter
     }
 }
 
+internal static class ExplicitStreamsRewriter
+{
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes, bool isWholeFile)
+    {
+        var rewriter = new Scanner(text, inline, notes, isWholeFile);
+
+        return rewriter.Run();
+    }
+
+    private sealed class Scanner(string text, bool inline, List<Note> notes, bool isWholeFile)
+    {
+        private readonly List<Token> _tokens = GoqlTokens.Of(text);
+        private readonly GoqlCode _code = new(text);
+        private readonly List<Edit> _edits = [];
+        private bool _failed;
+
+        private enum ItemKind
+        {
+            Other,
+            With,
+            Atomic,
+            PlainInsertWithoutReturning,
+        }
+
+        private readonly record struct MutationItem(
+            ItemKind Kind,
+            int NextIndex,
+            int InnerStart = 0,
+            int InnerEnd = 0,
+            string? Alias = null,
+            int InsertEnd = 0
+        );
+
+        public List<Edit> Run()
+        {
+            if (!isWholeFile && !ContainsUnitHeader())
+            {
+                return [];
+            }
+
+            if (!CheckLexicalIntegrity() || !CheckBalancedDelimiters())
+            {
+                return [];
+            }
+
+            ScanDeclarations(0, _code.Count, inGroup: false);
+
+            return _failed ? [] : _edits;
+        }
+
+        private bool ContainsUnitHeader()
+        {
+            for (var i = 0; i + 2 < _code.Count; i++)
+            {
+                if (
+                    (_code.Is(i, "query") || _code.Is(i, "mutation"))
+                    && _code.Word(i + 1)
+                    && _code.Is(i + 2, "(")
+                )
+                {
+                    return true;
+                }
+
+                if (_code.Is(i, "group") && _code.Word(i + 1) && _code.Is(i + 2, "{"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool CheckLexicalIntegrity()
+        {
+            foreach (var token in _tokens)
+            {
+                if (
+                    token.Kind == Lexeme.Comment
+                    && token.Value.StartsWith("/*", StringComparison.Ordinal)
+                    && (
+                        token.Value.Length < 4
+                        || !token.Value.EndsWith("*/", StringComparison.Ordinal)
+                    )
+                )
+                {
+                    Fail(token.Start, "left as it was: an unclosed block comment stops reading");
+
+                    return false;
+                }
+
+                if (token.Kind == Lexeme.Text && !IsClosedString(token))
+                {
+                    Fail(token.Start, "left as it was: an unclosed string stops reading");
+
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsClosedString(Token token)
+        {
+            if (token.End - token.Start < 2 || text[token.End - 1] != '"')
+            {
+                return false;
+            }
+
+            var slashes = 0;
+
+            for (var i = token.End - 2; i > token.Start && text[i] == '\\'; i--)
+            {
+                slashes++;
+            }
+
+            return slashes % 2 == 0;
+        }
+
+        private bool CheckBalancedDelimiters()
+        {
+            var stack = new Stack<(string Open, int Start)>();
+
+            for (var i = 0; i < _code.Count; i++)
+            {
+                if (_code.Is(i, "{") || _code.Is(i, "("))
+                {
+                    stack.Push((_code[i].Value, _code[i].Start));
+                }
+                else if (_code.Is(i, "}") || _code.Is(i, ")"))
+                {
+                    var expected = _code.Is(i, "}") ? "{" : "(";
+
+                    if (stack.Count == 0 || stack.Peek().Open != expected)
+                    {
+                        Fail(_code[i].Start, "left as it was: unbalanced delimiters");
+
+                        return false;
+                    }
+
+                    stack.Pop();
+                }
+            }
+
+            if (stack.Count > 0)
+            {
+                Fail(stack.Peek().Start, "left as it was: unbalanced delimiters");
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private void ScanDeclarations(int start, int end, bool inGroup)
+        {
+            var i = start;
+
+            while (i < end && !_failed)
+            {
+                if (_code.Is(i, "@"))
+                {
+                    i = SkipAnnotation(i, end);
+
+                    continue;
+                }
+
+                if (!inGroup && _code.Is(i, "group") && _code.Word(i + 1) && _code.Is(i + 2, "{"))
+                {
+                    var close = ClosingBraceOf(i + 2);
+                    ScanDeclarations(i + 3, close, inGroup: true);
+                    i = close + 1;
+
+                    continue;
+                }
+
+                if (
+                    _code.Is(i, "stream")
+                    && _code.Is(i + 1, "query")
+                    && _code.Word(i + 2)
+                    && _code.Is(i + 3, "(")
+                )
+                {
+                    i = ScanQuery(i + 1, end, alreadyStream: true);
+
+                    continue;
+                }
+
+                if (_code.Is(i, "query") && _code.Word(i + 1) && _code.Is(i + 2, "("))
+                {
+                    i = ScanQuery(i, end, alreadyStream: false);
+
+                    continue;
+                }
+
+                if (_code.Is(i, "mutation") && _code.Word(i + 1) && _code.Is(i + 2, "("))
+                {
+                    i = ScanMutation(i, end);
+
+                    continue;
+                }
+
+                if (_code.Is(i, "{"))
+                {
+                    i = ClosingBraceOf(i) + 1;
+
+                    continue;
+                }
+
+                if (_code.Is(i, "("))
+                {
+                    i = _code.ClosingOf(i) + 1;
+
+                    continue;
+                }
+
+                i++;
+            }
+        }
+
+        private int SkipAnnotation(int at, int end)
+        {
+            var i = at + 1;
+
+            if (i < end && _code.Word(i))
+            {
+                i++;
+            }
+
+            if (i + 1 < end && _code.Is(i, "::") && _code.Word(i + 1))
+            {
+                i += 2;
+            }
+
+            if (i < end && _code.Is(i, "("))
+            {
+                i = _code.ClosingOf(i) + 1;
+            }
+
+            return i;
+        }
+
+        private int ScanQuery(int queryIndex, int end, bool alreadyStream)
+        {
+            var closeParen = _code.ClosingOf(queryIndex + 2);
+            var openBrace = closeParen + 1;
+
+            if (openBrace >= end || !_code.Is(openBrace, "{"))
+            {
+                Fail(_code[queryIndex].Start, "left as it was: query has no '{' body");
+
+                return end;
+            }
+
+            var closeBrace = ClosingBraceOf(openBrace);
+            var first = openBrace + 1;
+
+            if (first >= closeBrace)
+            {
+                Fail(_code[queryIndex].Start, "left as it was: query body is empty");
+
+                return end;
+            }
+
+            if (_code.Is(first, "from"))
+            {
+                if (!alreadyStream)
+                {
+                    _edits.Add(
+                        new Edit(_code[queryIndex].Start, _code[queryIndex].Start, "stream ")
+                    );
+                }
+            }
+            else if (!_code.Is(first, "let") && !_code.Is(first, "select"))
+            {
+                Fail(_code[first].Start, "left as it was: could not read the query body");
+
+                return end;
+            }
+
+            return closeBrace + 1;
+        }
+
+        private int ScanMutation(int mutationIndex, int end)
+        {
+            var closeParen = _code.ClosingOf(mutationIndex + 2);
+            var openBrace = closeParen + 1;
+
+            if (openBrace >= end || !_code.Is(openBrace, "{"))
+            {
+                Fail(_code[mutationIndex].Start, "left as it was: mutation has no '{' body");
+
+                return end;
+            }
+
+            var closeBrace = ClosingBraceOf(openBrace);
+            RewriteMutationBody(openBrace + 1, closeBrace);
+
+            return closeBrace + 1;
+        }
+
+        private void RewriteMutationBody(int bodyStart, int bodyEnd)
+        {
+            var i = bodyStart;
+            MutationItem? last = null;
+
+            while (i < bodyEnd && !_failed)
+            {
+                var item = ReadMutationItem(i, bodyEnd);
+
+                if (item is null)
+                {
+                    return;
+                }
+
+                last = item;
+                i = item.Value.NextIndex;
+            }
+
+            if (_failed)
+            {
+                return;
+            }
+
+            if (last is null)
+            {
+                Fail(
+                    _code[Math.Min(bodyStart, _code.Count - 1)].Start,
+                    "left as it was: empty mutation body"
+                );
+
+                return;
+            }
+
+            if (last.Value.Kind == ItemKind.Atomic)
+            {
+                RewriteMutationBody(last.Value.InnerStart, last.Value.InnerEnd);
+            }
+            else if (last.Value.Kind == ItemKind.PlainInsertWithoutReturning)
+            {
+                _edits.Add(
+                    new Edit(
+                        last.Value.InsertEnd,
+                        last.Value.InsertEnd,
+                        $" returning {last.Value.Alias}"
+                    )
+                );
+            }
+            else if (last.Value.Kind == ItemKind.With)
+            {
+                Fail(_code[bodyStart].Start, "left as it was: mutation ends with a 'with' binding");
+            }
+        }
+
+        private MutationItem? ReadMutationItem(int start, int end)
+        {
+            if (_code.Is(start, "with"))
+            {
+                return ReadWithBinding(start, end);
+            }
+
+            if (_code.Is(start, "atomic") && StartsAtomicBlock(start, end))
+            {
+                return ReadAtomicBlock(start, end);
+            }
+
+            if (_code.Is(start, "insert"))
+            {
+                return ReadInsert(start, end);
+            }
+
+            if (_code.Is(start, "update") || _code.Is(start, "delete"))
+            {
+                return ReadOtherCommand(start, end);
+            }
+
+            Fail(
+                _code[start].Start,
+                $"left as it was: unexpected '{_code[start].Value}' in mutation"
+            );
+
+            return null;
+        }
+
+        private bool StartsAtomicBlock(int index, int end) =>
+            index + 1 < end && (_code.Is(index + 1, "{") || _code.Is(index + 1, "("));
+
+        private MutationItem? ReadWithBinding(int start, int end)
+        {
+            var i = start + 1;
+
+            if (i + 2 >= end || !_code.Word(i) || !_code.Is(i + 1, "="))
+            {
+                Fail(_code[start].Start, "left as it was: could not read 'with' binding");
+
+                return null;
+            }
+
+            i += 2;
+
+            if (_code.Is(i, "atomic") && StartsAtomicBlock(i, end))
+            {
+                var block = ReadAtomicBlock(i, end);
+
+                return block is null
+                    ? null
+                    : new MutationItem(ItemKind.With, block.Value.NextIndex);
+            }
+
+            if (!_code.Is(i, "("))
+            {
+                Fail(_code[i].Start, "left as it was: expected '(' or 'atomic' in 'with' binding");
+
+                return null;
+            }
+
+            var next = _code.ClosingOf(i) + 1;
+
+            if (next < end && _code.Is(next, ";"))
+            {
+                next++;
+            }
+
+            return new MutationItem(ItemKind.With, next);
+        }
+
+        private MutationItem? ReadAtomicBlock(int start, int end)
+        {
+            var i = start + 1;
+
+            if (i < end && _code.Is(i, "("))
+            {
+                i = _code.ClosingOf(i) + 1;
+            }
+
+            if (i >= end || !_code.Is(i, "{"))
+            {
+                Fail(_code[start].Start, "left as it was: expected '{' to open 'atomic' block");
+
+                return null;
+            }
+
+            var close = ClosingBraceOf(i);
+            var next = close + 1;
+
+            if (next < end && _code.Is(next, ";"))
+            {
+                next++;
+            }
+
+            return new MutationItem(ItemKind.Atomic, next, i + 1, close);
+        }
+
+        private MutationItem? ReadInsert(int start, int end)
+        {
+            var i = start + 1;
+
+            if (i >= end || !_code.Word(i))
+            {
+                Fail(_code[start].Start, "left as it was: expected entity name after 'insert'");
+
+                return null;
+            }
+
+            i++;
+
+            // Qualified `module.Entity`
+            if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+            {
+                i += 2;
+            }
+
+            if (i >= end || !_code.Word(i))
+            {
+                Fail(_code[start].Start, "left as it was: expected row alias in 'insert'");
+
+                return null;
+            }
+
+            var alias = _code[i].Value;
+            i++;
+
+            var isList = false;
+
+            if (i < end && _code.Is(i, "from"))
+            {
+                isList = true;
+
+                if (
+                    i + 3 >= end
+                    || !_code.Word(i + 1)
+                    || !_code.Is(i + 2, "in")
+                    || !_code.Word(i + 3)
+                )
+                {
+                    Fail(_code[i].Start, "left as it was: could not read 'from … in …' of insert");
+
+                    return null;
+                }
+
+                i += 4;
+            }
+
+            // Optional `matched by … [where …]` before `{`
+            while (i < end && !_code.Is(i, "{"))
+            {
+                if (_code.Is(i, "("))
+                {
+                    i = _code.ClosingOf(i) + 1;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            if (i >= end || !_code.Is(i, "{"))
+            {
+                Fail(_code[start].Start, "left as it was: expected '{' in 'insert'");
+
+                return null;
+            }
+
+            i = ClosingBraceOf(i) + 1;
+
+            if (i + 1 < end && _code.Is(i, "on") && _code.Is(i + 1, "conflict"))
+            {
+                Fail(
+                    _code[i].Start,
+                    "left as it was: convert 'on conflict' first before running --explicit-streams"
+                );
+
+                return null;
+            }
+
+            if (i < end && _code.Is(i, "else"))
+            {
+                var afterElse = ReadInsertElse(i, end);
+
+                if (afterElse is null)
+                {
+                    return null;
+                }
+
+                i = afterElse.Value;
+            }
+
+            var insertEnd = _code[i - 1].End;
+            var hasReturning = false;
+
+            if (i < end && _code.Is(i, "returning"))
+            {
+                hasReturning = true;
+                i++;
+
+                if (i >= end)
+                {
+                    Fail(_code[i - 1].Start, "left as it was: incomplete 'returning' clause");
+
+                    return null;
+                }
+
+                if (_code.Is(i, "{"))
+                {
+                    i = ClosingBraceOf(i) + 1;
+                }
+                else if (_code.Word(i))
+                {
+                    i++;
+
+                    if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+                    {
+                        i += 2;
+                    }
+                }
+                else
+                {
+                    Fail(_code[i].Start, "left as it was: could not read 'returning' clause");
+
+                    return null;
+                }
+
+                if (
+                    i + 2 < end
+                    && _code.Is(i, "order")
+                    && _code.Is(i + 1, "by")
+                    && _code.Word(i + 2)
+                )
+                {
+                    i += 3;
+                }
+            }
+
+            if (i < end && _code.Is(i, ";"))
+            {
+                i++;
+            }
+
+            return !isList && !hasReturning
+                ? new MutationItem(
+                    ItemKind.PlainInsertWithoutReturning,
+                    i,
+                    Alias: alias,
+                    InsertEnd: insertEnd
+                )
+                : new MutationItem(ItemKind.Other, i);
+        }
+
+        private int? ReadInsertElse(int elseIndex, int end)
+        {
+            var i = elseIndex + 1;
+
+            if (i >= end)
+            {
+                Fail(_code[elseIndex].Start, "left as it was: incomplete 'else' clause");
+
+                return null;
+            }
+
+            if (_code.Is(i, "discard") || _code.Is(i, "keep"))
+            {
+                return i + 1;
+            }
+
+            if (!_code.Is(i, "update"))
+            {
+                Fail(_code[i].Start, $"left as it was: unexpected '{_code[i].Value}' after 'else'");
+
+                return null;
+            }
+
+            i++;
+
+            if (i < end && _code.Is(i, "same"))
+            {
+                i++;
+
+                if (i < end && _code.Is(i, "except"))
+                {
+                    i++;
+
+                    while (i < end && _code.Word(i))
+                    {
+                        i++;
+
+                        if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+                        {
+                            i += 2;
+                        }
+
+                        if (i < end && _code.Is(i, ","))
+                        {
+                            i++;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (i < end && _code.Is(i, "if"))
+            {
+                i++;
+
+                while (i < end)
+                {
+                    if (_code.Is(i, "("))
+                    {
+                        i = _code.ClosingOf(i) + 1;
+                    }
+                    else if (
+                        _code.Is(i, "{")
+                        || _code.Is(i, ";")
+                        || (!_code.Is(i - 1, ".") && StopsCondition(i, end))
+                    )
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+            }
+
+            if (i < end && _code.Is(i, "{"))
+            {
+                i = ClosingBraceOf(i) + 1;
+            }
+
+            if (
+                i + 1 < end
+                && _code.Is(i, "else")
+                && (_code.Is(i + 1, "keep") || _code.Is(i + 1, "discard"))
+            )
+            {
+                i += 2;
+            }
+
+            return i;
+        }
+
+        private bool StopsCondition(int i, int end) =>
+            _code.Is(i, "else") || _code.Is(i, "returning") || StartsMutationItem(i, end);
+
+        private MutationItem ReadOtherCommand(int start, int end)
+        {
+            var i = start + 1;
+
+            while (i < end)
+            {
+                if (_code.Is(i, "{"))
+                {
+                    i = ClosingBraceOf(i) + 1;
+                }
+                else if (_code.Is(i, "("))
+                {
+                    i = _code.ClosingOf(i) + 1;
+                }
+                else if (_code.Is(i, ";"))
+                {
+                    i++;
+
+                    break;
+                }
+                else if (
+                    !_code.Is(i - 1, ".")
+                    && !_code.Is(i - 1, "else")
+                    && StartsMutationItem(i, end)
+                )
+                {
+                    break;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            return new MutationItem(ItemKind.Other, i);
+        }
+
+        private bool StartsMutationItem(int i, int end) =>
+            _code.Is(i, "with")
+            || (_code.Is(i, "atomic") && StartsAtomicBlock(i, end))
+            || _code.Is(i, "insert")
+            || _code.Is(i, "update")
+            || _code.Is(i, "delete");
+
+        private int ClosingBraceOf(int open)
+        {
+            var depth = 0;
+
+            for (var i = open; i < _code.Count; i++)
+            {
+                depth +=
+                    _code.Is(i, "{") ? 1
+                    : _code.Is(i, "}") ? -1
+                    : 0;
+
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+
+            return _code.Count - 1;
+        }
+
+        private void Fail(int position, string message)
+        {
+            _failed = true;
+
+            if (!inline)
+            {
+                notes.Add(new Note(Lines.NumberOf(text, position), message));
+            }
+        }
+    }
+}
+
 internal static class GoqlFile
 {
     public static string Convert(string text, List<Note> notes)
@@ -3589,6 +4390,12 @@ internal static class GoqlFile
 
         return ConvertFragment(text, notes);
     }
+
+    public static string ConvertExplicitStreams(string text, List<Note> notes) =>
+        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: true));
+
+    public static string ConvertExplicitStreamsFragment(string text, List<Note> notes) =>
+        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false));
 
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
     public static string ConvertFragment(string text, List<Note> notes)
@@ -3932,6 +4739,15 @@ internal static class CSharpFile
 
         return Apply(placed, notes, OverBlanked(OnConflictRewriter.Edits), saysUnread: false);
     }
+
+    public static string ConvertExplicitStreams(string text, List<Note> notes) =>
+        Apply(
+            text,
+            notes,
+            (s, inline, found) =>
+                ExplicitStreamsRewriter.Edits(s, inline, found, isWholeFile: false),
+            saysUnread: false
+        );
 
     private static Func<string, bool, List<Note>, List<Edit>> OverBlanked(
         Func<string, bool, List<Note>, List<Edit>> editsOf
@@ -4389,7 +5205,13 @@ internal static class CSharpFile
 
 internal static class MarkdownFile
 {
-    public static string Convert(string text, List<Note> notes)
+    public static string Convert(string text, List<Note> notes) =>
+        ConvertCore(text, notes, explicitStreams: false);
+
+    public static string ConvertExplicitStreams(string text, List<Note> notes) =>
+        ConvertCore(text, notes, explicitStreams: true);
+
+    private static string ConvertCore(string text, List<Note> notes, bool explicitStreams)
     {
         var result = new StringBuilder();
         var block = new StringBuilder();
@@ -4422,7 +5244,9 @@ internal static class MarkdownFile
                 && trimmed.TrimEnd().Trim(fence[0]).Length == 0
             )
             {
-                result.Append(Block(language, block.ToString(), opened, notes)).Append(line);
+                result
+                    .Append(Block(language, block.ToString(), opened, notes, explicitStreams))
+                    .Append(line);
                 block.Clear();
                 fence = null;
             }
@@ -4432,7 +5256,9 @@ internal static class MarkdownFile
             }
             else
             {
-                result.Append(trimmed.StartsWith('|') ? TableRow(line, number, notes) : line);
+                result.Append(
+                    trimmed.StartsWith('|') ? TableRow(line, number, notes, explicitStreams) : line
+                );
             }
         }
 
@@ -4440,7 +5266,12 @@ internal static class MarkdownFile
     }
 
     // A span of code is between two runs of backticks of the same length.
-    private static string TableRow(string line, int number, List<Note> notes) =>
+    private static string TableRow(
+        string line,
+        int number,
+        List<Note> notes,
+        bool explicitStreams
+    ) =>
         Regex.Replace(
             line,
             "(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\\k<ticks>(?!`)",
@@ -4448,24 +5279,36 @@ internal static class MarkdownFile
             {
                 var found = new List<Note>();
                 var ticks = span.Groups["ticks"].Value;
-                var converted = GoqlFile.ConvertFragment(span.Groups["code"].Value, found);
+                var code = span.Groups["code"].Value;
+
+                var converted = explicitStreams
+                    ? GoqlFile.ConvertExplicitStreamsFragment(code, found)
+                    : GoqlFile.ConvertFragment(code, found);
+
                 notes.AddRange(found.Select(x => x with { Line = number }));
 
                 return ticks + converted + ticks;
             }
         );
 
-    private static string Block(string language, string content, int opened, List<Note> notes)
+    private static string Block(
+        string language,
+        string content,
+        int opened,
+        List<Note> notes,
+        bool explicitStreams
+    )
     {
         var found = new List<Note>();
 
-        var converted = language switch
+        var converted = (explicitStreams, language) switch
         {
-            "goodbql" or "goql" or "goml" or "dql" or "dqls" or "text" or "" => GoqlFile.Convert(
-                content,
-                found
-            ),
-            "csharp" or "cs" or "c#" => CSharpFile.Convert(content, found),
+            (true, "goodbql" or "goql" or "dql" or "dqls" or "text" or "") =>
+                GoqlFile.ConvertExplicitStreams(content, found),
+            (true, "csharp" or "cs" or "c#") => CSharpFile.ConvertExplicitStreams(content, found),
+            (false, "goodbql" or "goql" or "goml" or "dql" or "dqls" or "text" or "") =>
+                GoqlFile.Convert(content, found),
+            (false, "csharp" or "cs" or "c#") => CSharpFile.Convert(content, found),
             _ => content,
         };
 
