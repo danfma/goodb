@@ -166,6 +166,7 @@ public sealed partial class CompletionAcceptanceTests
                     && x.Location?.FilePath == file.Path
                     && IsThere(x.Location.TextSpan.Start, word.Start, written)
                     && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
+                    && !IsEmptyAggregate(x.Descriptor.Id, item)
                 )
                 .Select(x =>
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}@{offset} {x.Message}"
@@ -214,6 +215,11 @@ public sealed partial class CompletionAcceptanceTests
 
     private static bool IsThere(int error, int start, string written) =>
         error >= start && error <= start + written.Length;
+
+    // A function is written with no argument yet, which an aggregate refuses with the code that it also gives a wrong
+    // collection, so it passes for a function alone.
+    private static bool IsEmptyAggregate(string code, Completion item) =>
+        code == "ORM610" && item.Kind == CompletionKind.Function;
 
     // Where a clause is put, what is wrong is that it comes out of order.
     private static bool IsAboutTheName(string code, string message, bool isClause) =>
