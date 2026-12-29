@@ -48,10 +48,7 @@ O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; man
 
 Um projeto que roda apenas no PostgreSQL pode definir `<GoodbDatabase>PostgreSql</GoodbDatabase>`, o que remove as [regras que existem para o SQLite](../guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) (em inglês). Os comandos acima que usam `app.db` passam a ser recusados.
 
-Dois pacotes **ainda não foram publicados**:
-
-- `Goodb.LanguageServer` (`goodb-language-server`): precisa de um pacote nativo por plataforma; compile ou empacote a partir do código-fonte ([language server no Zed](../guides/language-server-zed.md), em inglês).
-- `Goodb.Spatial.PostgreSql`: pacote PostGIS ainda vazio.
+O [language server](../guides/language-server-zed.md) (em inglês) para editores, `Goodb.LanguageServer`, está no nuget.org a partir da `0.1.0-alpha.2`. O `Goodb.Spatial.PostgreSql`, um pacote PostGIS ainda vazio, **ainda não foi publicado**.
 
 ### Empacotando a partir do código-fonte
 

@@ -71,7 +71,7 @@ The diagnostics come from `goodb-language-server` (`src/Goodb.LanguageServer`). 
    indexed; a project opened by one of its subfolders is served as if it named no tool.
 3. `goodb-language-server` in the `PATH`.
 
-Nothing is downloaded: there is no release of the server yet. [How to turn it on](../../docs/guides/language-server-zed.md).
+Nothing is downloaded: the server is installed as a .NET tool, from `0.1.0-alpha.2`, or built from a clone. [How to turn it on](../../docs/guides/language-server-zed.md).
 
 The extension is Rust, compiled by Zed to WebAssembly, so installing it needs `rustup`. To check it:
 

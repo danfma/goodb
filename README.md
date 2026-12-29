@@ -52,7 +52,7 @@ Install the `goodb` command-line tool for `.goml` migrations:
 dotnet tool install --global Goodb.Tool --prerelease
 ```
 
-`Goodb.LanguageServer` and `Goodb.Spatial.PostgreSql` are not published yet. See [Getting started](docs/getting-started.md#install) for full setup (including packing from source) and [Migrations](docs/guides/migrations.md) for the migration workflow.
+`Goodb.LanguageServer` is there from `0.1.0-alpha.2`; `Goodb.Spatial.PostgreSql` is not published yet. See [Getting started](docs/getting-started.md#install) for full setup (including packing from source) and [Migrations](docs/guides/migrations.md) for the migration workflow.
 
 ## A Small Taste
 

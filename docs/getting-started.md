@@ -48,10 +48,7 @@ goodb migration status --connection "Data Source=app.db"
 
 A project that only ever runs on PostgreSQL may set `<GoodbDatabase>PostgreSql</GoodbDatabase>`, which lifts the [rules that exist for SQLite](guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone). The commands above that use `app.db` then refuse.
 
-Two packages are **not published yet**:
-
-- `Goodb.LanguageServer` (`goodb-language-server`): needs a native package per platform; build or pack it from source ([language server in Zed](guides/language-server-zed.md)).
-- `Goodb.Spatial.PostgreSql`: empty PostGIS companion today.
+The [language server](guides/language-server-zed.md) for editors, `Goodb.LanguageServer`, is on nuget.org from `0.1.0-alpha.2`. `Goodb.Spatial.PostgreSql`, an empty PostGIS companion today, is **not published yet**.
 
 ### Packing From Sources
 

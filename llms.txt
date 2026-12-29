@@ -425,7 +425,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 ## Not Supported Yet
 
 - **Planned**: `group by` (`ORM140`), spatial types (`Goodb.Spatial.PostgreSql` is empty and not published yet).
-- **Partial**: `Goodb.LanguageServer` is not published on nuget.org yet (build or pack from source).
+- **Partial**: `Goodb.LanguageServer` is on nuget.org from `0.1.0-alpha.2` (`dotnet tool install Goodb.LanguageServer --prerelease`); the Zed extension is not published yet.
 - **Not planned**: a non-SQL in-memory provider (NMemory was considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL).
 - **Current limits**: no `enum` type in GoodbQL; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row in `else update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no operator classes, expression indexes, `nulls first`/`last`, or `CREATE INDEX CONCURRENTLY` in indexes; no optional value collections, no many-to-many through `table:`, no `Set` of a `record`, no `map[key]` read of a collection with `table:`; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover, completion, references, highlights, and the outline in `.goql` files; no rename; diagnostics alone in `.goml` migrations).
 
