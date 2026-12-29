@@ -342,11 +342,14 @@ entity Warehouse {
 }
 -->
 ```goql
-@unique(warehouse, code)
 entity Shelf {
   id: Int @primary;
   warehouse: Warehouse;
   code: String;
+
+  rules {
+    unique(warehouse, code);
+  }
 }
 ```
 

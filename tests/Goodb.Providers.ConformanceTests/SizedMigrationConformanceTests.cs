@@ -323,11 +323,14 @@ public sealed class SizedMigrationConformanceTests
         const string Initial = """
             create module sized;
             create session tenant: String;
-            create @postgres::policy(tenant == session::tenant, force: true)
-            entity Item {
+            create entity Item {
               id: Int @primary;
               tenant: String(8);
               price: Decimal(10, 2);
+
+              rules {
+                postgres::policy(tenant == session::tenant, force: true);
+              }
             }
             """;
 

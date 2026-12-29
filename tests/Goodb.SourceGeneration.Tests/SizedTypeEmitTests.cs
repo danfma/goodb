@@ -94,8 +94,7 @@ public sealed class SizedTypeEmitTests
         const string Rates = """
             module app;
 
-            @primary(code, value)
-            entity Rate { code: Int; value: Decimal(8, 2); }
+            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value); } }
 
             entity Charge { id: Int @primary; rate: Rate; }
             """;
@@ -388,10 +387,13 @@ public sealed class SizedTypeEmitTests
 
             scalar Money extending Decimal(7, 2);
 
-            @primary(kind, top)
             entity Band {
               kind: Int;
               top: Decimal(4, 1);
+
+              rules {
+                primary(kind, top);
+              }
             }
             """;
 

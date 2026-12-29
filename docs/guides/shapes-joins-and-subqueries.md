@@ -254,11 +254,14 @@ A [reference to an entity with a composite key](references-and-collections.md#re
 form works on every column of it:
 
 <!-- example:goql
-@primary(row, column)
 entity Slot {
   row: Int;
   column: Int;
   label: String;
+
+  rules {
+    primary(row, column);
+  }
 }
 
 entity Reservation {
@@ -311,10 +314,13 @@ A [reference that shares members of its owner](references-and-collections.md#ref
 compared and followed with every pair of columns. It is written with its own columns only:
 
 <!-- example:goql
-@unique(tenant_id, id)
 entity Student {
   id: Uuid @primary;
   tenant_id: Uuid;
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
 entity Enrollment {

@@ -329,7 +329,7 @@ public sealed class SizedTypeTests
     )
     {
         var schema = Read(
-            $"module d; @primary(code, id) entity Student {{ code: {ofKey}; id: Int; }} "
+            $"module d; entity Student {{ code: {ofKey}; id: Int; rules {{ primary(code, id); }} }} "
                 + $"entity Enrollment {{ id: Int @primary; code: {ofMember}; student: Student(code: code); }}"
         );
 

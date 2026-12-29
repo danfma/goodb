@@ -320,10 +320,13 @@ in the same migration:
 <!-- example:goml
 create module app;
 
-create @check("length(code) = 3", language: "sql", name: "code_length")
-entity Item {
+create entity Item {
   id: Long @primary;
   code: String;
+
+  rules {
+    check("length(code) = 3", language: "sql", name: "code_length");
+  }
 }
 -->
 <!-- example:wrap

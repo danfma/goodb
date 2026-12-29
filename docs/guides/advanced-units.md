@@ -132,12 +132,10 @@ asks a `Map`; `Count()` counts items or entries. Collections are not compared wi
 On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes](types-and-constraints.md#indexes)):
 
 ```goodbql
-@postgres::index(tags, using: "gin")
-@postgres::index(titles, using: "gin")
 entity Product {
   id: Int @primary;
-  tags: Set<String>;
-  titles: Map<String, String>;
+  tags: Set<String> @postgres::index(using: "gin");
+  titles: Map<String, String> @postgres::index(using: "gin");
 }
 ```
 

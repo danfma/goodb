@@ -832,12 +832,12 @@ public sealed class MatchedByTests
     {
         const string SharedSchema =
             "module shop;\n"
-            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
-            + "@unique(tenant, ref) entity Slot {\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
+            + "entity Slot {\n"
             + "  id: Int @primary;\n"
             + "  tenant: Int;\n"
             + "  ref: Target(tenant: tenant);\n"
-            + "  note: String;\n"
+            + "  note: String; rules { unique(tenant, ref); }\n"
             + "}\n"
             + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n";
 
@@ -870,12 +870,13 @@ public sealed class MatchedByTests
     {
         const string SharedSchema =
             "module shop;\n"
-            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
-            + "@unique(tenant, ref) entity Slot {\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
+            + "entity Slot {\n"
             + "  id: Int @primary;\n"
             + "  tenant: Int;\n"
             + "  ref: Target(tenant: tenant);\n"
             + "  note: String;\n"
+            + "  rules { unique(tenant, ref); }\n"
             + "}\n"
             + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"
             + "mutation by_ref(id: Int, tenant: Int, value: Int, note: String) {\n"
@@ -900,7 +901,7 @@ public sealed class MatchedByTests
     {
         const string CompositeSchema =
             "module shop;\n"
-            + "@primary(a, b) entity Pair { a: Int; b: Int; }\n"
+            + "entity Pair { a: Int; b: Int; rules { primary(a, b); } }\n"
             + "entity Slot { id: Int @primary; ref: Pair; }\n"
             + "query q(n: Int) { from s in Slot where s.ref == n select s }\n";
 
@@ -920,7 +921,7 @@ public sealed class MatchedByTests
     {
         const string LetSchema =
             "module shop;\n"
-            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
             + "entity Slot { id: Int @primary; tenant: Int; ref: Target(tenant: tenant); }\n"
             + "query q(n: Int) { from s in Slot let r = s.ref where r == n select s }\n";
 

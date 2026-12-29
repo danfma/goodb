@@ -45,7 +45,6 @@ entity Row {
 }
 
 @table("sized_keyed")
-@primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time)
 entity Keyed {
   short_smallint: Short @postgres::column_type("smallint");
   short_integer: Short @postgres::column_type("integer");
@@ -70,6 +69,10 @@ entity Keyed {
   localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
   date_date: Date @postgres::column_type("date");
   time_time: Time @postgres::column_type("time");
+
+  rules {
+    primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time);
+  }
 }
 
 @table("sized_referrers")

@@ -408,13 +408,15 @@ A `record` is a type with members and no table, key or life of its own. It is de
 mutation takes one, or a list of them, as a parameter:
 
 <!-- example:define venue_shift goql
-@primary(tenant_id, id)
 entity Venue {
   tenant_id: Uuid;
   id: Uuid;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
-@primary(tenant_id, id)
 entity VenueShift {
   tenant_id: Uuid;
   id: Uuid;
@@ -422,6 +424,10 @@ entity VenueShift {
   name: String;
   starts_at: Time;
   ends_at: Time?;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 -->
 

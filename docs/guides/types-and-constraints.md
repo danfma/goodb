@@ -27,8 +27,6 @@ entity Customer {
 scalar Money extending Decimal @min(0);
 
 @table("tb_invoices")
-@unique(customer, number)
-@check(issued_at <= due_at, name: "invoice_dates")
 entity Invoice {
   id: Long @primary;
   number: Int;
@@ -36,10 +34,14 @@ entity Invoice {
   due_at: Date;
   customer: Customer @column("customer_ref");
   total: Money;
+
+  rules {
+    unique(customer, number);
+    check(issued_at <= due_at, name: "invoice_dates");
+  }
 }
 
-@primary(invoice, position)
-entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules { primary(invoice, position); } }
 ```
 
 | Annotation | On | Says |
@@ -118,20 +120,20 @@ is.
 
 | Earlier | Now |
 | --- | --- |
-| `@primary id: Uuid;` | `id: Uuid @primary;` |
-| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
-| `@schema("public") module sales;` | `module sales @schema("public");` |
-| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
-| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
-| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
-| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
-| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
-| `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
-| `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
-| `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
-| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
-| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
-| `module sales db("public");` | `module sales @schema("public");` |
+| `id: Uuid @primary;` | `id: Uuid @primary;` |
+| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
+| `module sales @schema("public");` | `module sales @schema("public");` |
+| `id: Uuid @primary;` | `id: Uuid @primary;` |
+| `name: String @unique(name: "user_name");` | `name: String @unique(name: "user_name");` |
+| `age: Int @range(0, 130);` | `age: Int @range(0, 130);` |
+| `email: String @column("mail");` | `email: String @column("mail");` |
+| `scalar Code extending String @max_length(3);` | `scalar Code extending String @max_length(3);` |
+| `entity E { … rules { unique(a, b); } }` | `entity E { … rules { unique(a, b); } }` |
+| `entity E { … rules { check(a < b, name: "ordered"); } }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
+| `@table("tb_e", schema: "legacy") entity E { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `lines: List<Line>(order: [a, b desc]);` | `lines: List<Line>(order: [a, b desc]);` |
+| `prices: Map<String, Price>(key: code);` | `prices: Map<String, Price>(key: code);` |
+| `module sales @schema("public");` | `module sales @schema("public");` |
 
 ## Check Constraints
 
@@ -170,11 +172,7 @@ A literal compared with a `DateTime` or a `Decimal` follows the rules of those t
 What GoodbQL cannot say is written in SQL, and says so with `language: "sql"`:
 
 ```goql
-@check(issued_at <= due_at, name: "invoice_dates")
-@check("length(code) = 11", language: "sql", name: "code_length")
-@postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
-@postgres::check(amount > 0, name: "positive")
-entity Invoice { id: Long @primary; code: String; amount: Int; issued_at: Date; due_at: Date; }
+entity Invoice { id: Long @primary; code: String; amount: Int @postgres::check(amount > 0, name: "positive"); issued_at: Date; due_at: Date; rules { check(issued_at <= due_at, name: "invoice_dates"); check("length(code) = 11", language: "sql", name: "code_length"); postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits"); } }
 ```
 
 - **Without `language:` the condition is GoodbQL**, which the build checks. Write it without quotes, as in the first
@@ -214,10 +212,6 @@ removes such a constraint looks it up by that cut name. `EnsureCreated` adds no 
 ```goql
 entity User { id: Long @primary; }
 
-@index(tenant_id, created_at desc)
-@index(status, where: status == "open", name: "ix_ticket_open")
-@unique(venue, name, where: deleted_at is null)
-@index(owner)
 entity Ticket {
   id: Long @primary;
   tenant_id: Long;
@@ -227,7 +221,13 @@ entity Ticket {
   name: String;
   deleted_at: DateTime?;
   email: String @index;
-  owner: User;
+  owner: User @index;
+
+  rules {
+    index(tenant_id, created_at desc);
+    index(status, where: status == "open", name: "ix_ticket_open");
+    unique(venue, name, where: deleted_at is null);
+  }
 }
 ```
 
@@ -273,14 +273,16 @@ the index.
 ### What Only PostgreSQL Has
 
 ```goql
-@postgres::index(tags, using: "gin")
-@postgres::index(venue, include: (status, name))
 entity Event {
   id: Long @primary;
   venue: String;
   status: String;
   name: String;
-  tags: List<String>;
+  tags: List<String> @postgres::index(using: "gin");
+
+  rules {
+    postgres::index(venue, include: (status, name));
+  }
 }
 ```
 

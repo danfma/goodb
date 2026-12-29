@@ -151,20 +151,26 @@ schema declares no delete rule and the database already has one (such as `ON DEL
 A reference to an entity with `@primary(a, b)` is written as any other. It is held by one column for each part of the key:
 
 ```goql
-@primary(row, column)
 entity Slot {
   row: Int;
   column: Int;
   label: String;
   reservations: Set<Reservation>;
+
+  rules {
+    primary(row, column);
+  }
 }
 
-@unique(slot, day)
 entity Reservation {
   id: Uuid @primary;
   slot: Slot;      # slot_row, slot_column
   moved: Slot?;    # moved_row, moved_column
   day: Date;
+
+  rules {
+    unique(slot, day);
+  }
 }
 ```
 
@@ -196,10 +202,13 @@ Parentheses after the type of a reference say which of its values members of the
 stands a member of the target, after it the member of the owner:
 
 ```goql
-@unique(tenant_id, id)
 entity Student {
   id: Uuid @primary;
   tenant_id: Uuid;
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
 entity Enrollment {
@@ -238,21 +247,27 @@ A key that names a reference has all its columns, the shared ones too. With
 `(tenant_id, enrollment_id, sheet_date)` does not have that constraint, so write the part alone:
 
 <!-- example:goql
-@unique(tenant_id, student_id, id)
 entity Enrollment {
   id: Uuid @primary;
   tenant_id: Uuid;
   student_id: Uuid;
+
+  rules {
+    unique(tenant_id, student_id, id);
+  }
 }
 -->
 ```goql
-@unique(tenant_id, enrollment.id, sheet_date)
 entity Sheet {
   id: Uuid @primary;
   tenant_id: Uuid;
   student_id: Uuid;
   sheet_date: Date;
   enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+
+  rules {
+    unique(tenant_id, enrollment.id, sheet_date);
+  }
 }
 ```
 
@@ -314,8 +329,7 @@ entity Invoice {
 
 entity InvoiceLine { id: Long @primary; invoice: Invoice; group_no: Int; position: Int; description: String; }
 
-@unique(invoice, code)
-entity Discount { id: Long @primary; invoice: Invoice; code: String; amount: Decimal; }
+entity Discount { id: Long @primary; invoice: Invoice; code: String; amount: Decimal; rules { unique(invoice, code); } }
 
 entity Note { id: Long @primary; invoice: Invoice; text: String; }
 
@@ -587,8 +601,7 @@ entity Product {
 
 entity Contact { id: Long @primary; product: Product; address: String; position: Int; }
 
-@unique(product, locale)
-entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; }
+entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; rules { unique(product, locale); } }
 ```
 
 - The table is the one of the entity. The product has **no column** for the collection, and adding or removing such a member

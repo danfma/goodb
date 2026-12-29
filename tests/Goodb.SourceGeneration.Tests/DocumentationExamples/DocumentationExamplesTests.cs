@@ -257,10 +257,13 @@ public sealed class DocumentationExamplesTests
             ```goql
             module app;
 
-            @unique(tenant_id, id)
             entity Lead {
               id: Uuid @primary;
               tenant_id: Uuid;
+
+              rules {
+                unique(tenant_id, id);
+              }
             }
 
             entity Contract {

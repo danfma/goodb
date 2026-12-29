@@ -176,10 +176,14 @@ statement, which makes it:
 <!-- example:goml
 create module app;
 
-external @table("brand") @primary(tenant_id, id) entity Brand {
+external @table("brand") entity Brand {
   tenant_id: Uuid;
   id: Uuid;
   color: String;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 -->
 ```goml

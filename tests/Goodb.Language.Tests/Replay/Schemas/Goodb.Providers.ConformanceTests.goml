@@ -2265,7 +2265,6 @@ entity Row {
   bytes_bytea: Bytes @postgres::column_type("bytea");
 }
 create @table("sized_keyed")
-@primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time)
 entity Keyed {
   short_smallint: Short @postgres::column_type("smallint");
   short_integer: Short @postgres::column_type("integer");
@@ -2290,6 +2289,10 @@ entity Keyed {
   localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
   date_date: Date @postgres::column_type("date");
   time_time: Time @postgres::column_type("time");
+
+  rules {
+    primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time);
+  }
 }
 create @table("sized_referrers") entity Referrer { id: Int @primary; keyed: Keyed; }
 
@@ -2310,9 +2313,6 @@ create @table("sized_forced") entity Forced {
 
 create module sized_items;
 create @table("sized_baskets")
-@index(total, code)
-@index(code, where: total > 1.25, name: "sized_baskets_dear")
-@unique(code, where: state == "open")
 entity Basket {
   id: Int @primary;
   code: String(8);
@@ -2320,12 +2320,21 @@ entity Basket {
   total: Decimal(7, 2);
   lines: List<record { sku: String(6); label: String(5)?; price: Decimal(5, 2); tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)"); }>(table: "sized_basket_lines");
   named: Map<String, record { sku: String(6); label: String(5)?; price: Decimal(5, 2); tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)"); }>(table: "sized_basket_named");
+
+  rules {
+    index(total, code);
+    index(code, where: total > 1.25, name: "sized_baskets_dear");
+    unique(code, where: state == "open");
+  }
 }
 create @table("sized_bands")
-@primary(kind, top)
 entity Band {
   kind: Int;
   top: Decimal(4, 1);
+
+  rules {
+    primary(kind, top);
+  }
 }
 create @table("sized_loose")
 entity Loose {

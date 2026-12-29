@@ -47,9 +47,12 @@ module school;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
 trait TenantOwned {
   tenant_id: Uuid @default(session::tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 -->
 
