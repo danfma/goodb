@@ -406,6 +406,22 @@ public sealed class JsonValueConformanceTests
         await Assert.That(rows.Single().AsDecimal).IsNull();
     }
 
+    [Test]
+    public async Task SQLite_returns_null_for_long_min_value_exponent_without_wrapping_scale()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddJsonEvent(1, "min-long-exp", """{"v": 1e-9223372036854775808}""", "x");
+        var row = (await session.ReadAllTypes()).Single();
+
+        await Assert.That(row.AsDecimal).IsNull();
+        await Assert.That(row.AsDouble).IsNull();
+        await Assert.That(row.AsFloat).IsNull();
+        await Assert.That(row.AsLong).IsNull();
+        await Assert.That(row.AsInt).IsNull();
+    }
+
     private static async Task<IReadOnlyList<ReadAllTypesResult>> RunSharedTableAsync(
         string provider
     )

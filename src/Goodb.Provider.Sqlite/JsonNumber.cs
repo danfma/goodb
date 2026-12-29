@@ -37,35 +37,6 @@ internal readonly record struct JsonNumber
 
     public long Exponent10 { get; }
 
-    public static JsonNumber Parse(string raw)
-    {
-        var isNegative = raw[0] == '-';
-        var unsigned = isNegative ? raw.AsSpan(1) : raw.AsSpan();
-        var (mantissaLength, rawExponent, exponentOverflowed) = ParseExponent(unsigned);
-
-        var (significant, fractionLength, trailingZeros) = ExtractSignificantDigits(
-            unsigned[..mantissaLength]
-        );
-
-        if (significant.Length == 0)
-        {
-            return new JsonNumber(true, false, false, string.Empty, 0);
-        }
-
-        if (exponentOverflowed)
-        {
-            return new JsonNumber(false, isNegative, true, significant, 0);
-        }
-
-        var (exp10, adjustedOverflowed) = AdjustExponent(
-            rawExponent,
-            fractionLength,
-            trailingZeros
-        );
-
-        return new JsonNumber(false, isNegative, adjustedOverflowed, significant, exp10);
-    }
-
     public bool TryToInt64(out long value)
     {
         value = 0;
@@ -104,18 +75,12 @@ internal readonly record struct JsonNumber
             return true;
         }
 
-        if (ExponentOverflowed)
+        if (ExponentOverflowed || Exponent10 < -DecimalMaxScale)
         {
             return false;
         }
 
         var scale = Exponent10 < 0 ? -Exponent10 : 0L;
-
-        if (scale > DecimalMaxScale)
-        {
-            return false;
-        }
-
         var trailing = Exponent10 > 0 ? Exponent10 : 0L;
 
         if (trailing > DecimalMaxDigits || SignificantDigits.Length + trailing > DecimalMaxDigits)
@@ -151,6 +116,37 @@ internal readonly record struct JsonNumber
         var zeros = Exponent10 == 0 ? string.Empty : new string('0', (int)Exponent10);
 
         return sign + SignificantDigits + zeros;
+    }
+
+    public static JsonNumber Parse(string raw)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raw);
+
+        var isNegative = raw[0] == '-';
+        var unsigned = isNegative ? raw.AsSpan(1) : raw.AsSpan();
+        var (mantissaLength, rawExponent, exponentOverflowed) = ParseExponent(unsigned);
+
+        var (significant, fractionLength, trailingZeros) = ExtractSignificantDigits(
+            unsigned[..mantissaLength]
+        );
+
+        if (significant.Length == 0)
+        {
+            return new JsonNumber(true, false, false, string.Empty, 0);
+        }
+
+        if (exponentOverflowed)
+        {
+            return new JsonNumber(false, isNegative, true, significant, 0);
+        }
+
+        var (exp10, adjustedOverflowed) = AdjustExponent(
+            rawExponent,
+            fractionLength,
+            trailingZeros
+        );
+
+        return new JsonNumber(false, isNegative, adjustedOverflowed, significant, exp10);
     }
 
     private static (int MantissaLength, long RawExponent, bool Overflowed) ParseExponent(

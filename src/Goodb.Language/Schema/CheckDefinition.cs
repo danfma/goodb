@@ -140,6 +140,35 @@ internal static class CheckDefinition
             : IsOfAnIndex ? "an index"
             : "a check";
 
+        public override GoodbType? JsonTypeOf(Expression receiver)
+        {
+            if (receiver.Unwrapped is not NameExpression name)
+            {
+                return null;
+            }
+
+            var memberName =
+                Alias is not null
+                    ? (
+                        name.Segments.Count == 2 && name.Segments[0].Text == Alias
+                            ? name.Segments[1].Text
+                            : null
+                    )
+                : name.Segments.Count == 1 ? name.Segments[0].Text
+                : null;
+
+            if (memberName is null)
+            {
+                return null;
+            }
+
+            var property = members.FirstOrDefault(x => x.Name == memberName);
+
+            return property is not null && GoodbType.From(property.DslType) is { IsJson: true } type
+                ? type
+                : null;
+        }
+
         public bool IsOfAnIndex { get; init; }
 
         /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>

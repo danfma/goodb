@@ -909,6 +909,88 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return owner.Model.PlaceOf(member) == CollectionStorage.Column;
     }
 
+    public override GoodbType? JsonTypeOf(Expression receiver)
+    {
+        var type = receiver.Unwrapped switch
+        {
+            ParameterExpression parameter => ParameterJsonType(parameter.Name),
+            NameExpression name => NameJsonType(name),
+            FunctionExpression { IsOfTheDatabase: true } call => FunctionJsonType(call),
+            _ => null,
+        };
+
+        return type is { IsJson: true } ? type : null;
+    }
+
+    private GoodbType? ParameterJsonType(string name) =>
+        unit.Parameters.FirstOrDefault(x => x.Name == name && !x.IsList) is { } parameter
+            ? GoodbType.From(parameter.DslType)
+            : null;
+
+    private GoodbType? FunctionJsonType(FunctionExpression call) =>
+        unit.Entities.Functions.Find(call.Library ?? unit.Module, call.Name) is { } function
+            ? GoodbType.From(function.ResultType)
+            : null;
+
+    private GoodbType? NameJsonType(NameExpression name)
+    {
+        var first = name.Segments[0].Text;
+
+        if (name.Segments.Count == 1)
+        {
+            if (Let(first)?.Value is { } letValue)
+            {
+                return letValue.Type;
+            }
+
+            if (unit.Bindings.TryGetValue(first, out var binding) && binding is { Entity: null })
+            {
+                return binding.Type;
+            }
+
+            return ParameterJsonType(first);
+        }
+
+        if (
+            name.Segments.Count == 2
+            && Row(first) is null
+            && RecordNamed(first) is { } recordSource
+        )
+        {
+            var member = recordSource.Record.Members.FirstOrDefault(x =>
+                x.Name == name.Segments[1].Text
+            );
+
+            return member is null ? null : GoodbType.From(member.DslType);
+        }
+
+        if (Row(first) is not { } row)
+        {
+            return null;
+        }
+
+        var owner = row.Entity;
+
+        for (var i = 1; i < name.Segments.Count - 1; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == name.Segments[i].Text
+            );
+
+            if (reference is null || unit.Entities.Target(owner, reference) is not { } target)
+            {
+                return null;
+            }
+
+            owner = target;
+        }
+
+        var propertyName = name.Segments[name.Segments.Count - 1].Text;
+        var property = owner.Model.Properties.FirstOrDefault(x => x.Name == propertyName);
+
+        return property is null ? null : GoodbType.From(property.DslType);
+    }
+
     public override ReferenceModel? TableCollectionOf(Expression receiver) =>
         ReferenceOf(receiver) is { Place: CollectionStorage.Table } collection ? collection : null;
 

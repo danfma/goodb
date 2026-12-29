@@ -85,48 +85,28 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
     }
 
     /// <summary>
-    /// Detects an un-cast key chain over a <c>Json</c> or <c>JsonText</c> receiver so it reports a JSON diagnostic
-    /// rather than a generic Map refusal. Returns <see langword="true"/> when handled (error reported).
+    /// Detects an un-cast key chain over a <c>Json</c> or <c>JsonText</c> receiver without speculative translation so
+    /// it reports a JSON diagnostic rather than a generic Map refusal.
     /// </summary>
     public bool TryRefuseUncastItem(ItemExpression item)
     {
         var (root, keys) = item.UnwrapChain();
 
-        if (scope.IsCollection(root) || scope.IsValueCollection(root))
+        if (scope.JsonTypeOf(root) is not { } jsonType)
         {
             return false;
         }
 
-        var errorsBefore = scope.ErrorCount;
-        var document = expressions.Translate(root, expected: null);
-
-        if (document is null)
+        if (scope.JsonReadRefusal is { } refusal)
         {
-            return scope.ErrorCount > errorsBefore;
-        }
-
-        if (document.Type == GoodbType.JsonText)
-        {
-            if (scope.JsonReadRefusal is { } refusal)
-            {
-                scope.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, item.Location, refusal);
-            }
-            else
-            {
-                scope.Report(DiagnosticDescriptors.JsonTextNotReadableByKey, root.Location);
-            }
+            scope.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, item.Location, refusal);
 
             return true;
         }
 
-        if (document.Type != GoodbType.Json)
+        if (jsonType == GoodbType.JsonText)
         {
-            return false;
-        }
-
-        if (scope.JsonReadRefusal is { } forbidden)
-        {
-            scope.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, item.Location, forbidden);
+            scope.Report(DiagnosticDescriptors.JsonTextNotReadableByKey, root.Location);
 
             return true;
         }

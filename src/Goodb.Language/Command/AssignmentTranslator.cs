@@ -138,7 +138,7 @@ internal sealed class AssignmentTranslator(
 
         var property = root.Model.Properties.FirstOrDefault(x => x.Name == assignment.Column);
 
-        if (property?.DslType is not ("Json" or "JsonText"))
+        if (property is null || !GoodbType.From(property.DslType).IsJson)
         {
             return false;
         }

@@ -163,33 +163,53 @@ public sealed class JsonValueTests
     [Test]
     public async Task Into_record_requires_optional_member_unless_coalesced()
     {
-        var optionalOutput = Generate(
-            """
-            query q() {
-              from e in Event
-              select { total = e.payload["total"] as Decimal } into App.OptionalSummary
-            }
-            """
+        const string records = """
+            namespace App;
+
+            public sealed record OptionalSummary(decimal? Total);
+
+            public sealed record RequiredSummary(decimal Total);
+            """;
+
+        var optionalErrors = GeneratedCodeCompilation.Errors(
+            SchemaWith(
+                """
+                query q() {
+                  from e in Event
+                  select { total = e.payload["total"] as Decimal } into App.OptionalSummary
+                }
+                """
+            ),
+            records
         );
 
-        var coalescedOutput = Generate(
-            """
-            query q_fallback() {
-              from e in Event
-              select { total = e.payload["total"] as Decimal ?? 0 } into App.RequiredSummary
-            }
-            """
+        var requiredWithoutCoalesceErrors = GeneratedCodeCompilation.Errors(
+            SchemaWith(
+                """
+                query q_bad() {
+                  from e in Event
+                  select { total = e.payload["total"] as Decimal } into App.RequiredSummary
+                }
+                """
+            ),
+            records
         );
 
-        await Assert
-            .That(optionalOutput)
-            .Contains(
-                "new global::App.OptionalSummary(Total: reader.IsNull(0) ? null : reader.GetValue<decimal>(0))"
-            );
+        var coalescedErrors = GeneratedCodeCompilation.Errors(
+            SchemaWith(
+                """
+                query q_fallback() {
+                  from e in Event
+                  select { total = e.payload["total"] as Decimal ?? 0 } into App.RequiredSummary
+                }
+                """
+            ),
+            records
+        );
 
-        await Assert
-            .That(coalescedOutput)
-            .Contains("new global::App.RequiredSummary(Total: reader.GetValue<decimal>(0))");
+        await Assert.That(optionalErrors).IsEmpty();
+        await Assert.That(requiredWithoutCoalesceErrors.Select(x => x.Id)).Contains("CS1503");
+        await Assert.That(coalescedErrors).IsEmpty();
     }
 
     [Test]
@@ -393,11 +413,14 @@ public sealed class JsonValueTests
     private static string[] DiagnosticIds(string units) =>
         [.. Run(units).Diagnostics.Select(x => x.Id)];
 
-    private static GeneratorDriverRunResult Run(string units) => RunWithCSharp(units, csharp: null);
+    private static GeneratorDriverRunResult Run(string units) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", SchemaWith(units)))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
 
-    private static GeneratorDriverRunResult RunWithCSharp(string units, string? csharp)
-    {
-        var source = $$"""
+    private static string SchemaWith(string units) =>
+        $$"""
             module app;
 
             entity Event {
@@ -418,12 +441,4 @@ public sealed class JsonValueTests
 
             {{units}}
             """;
-
-        var trees = csharp is null ? [] : new[] { CSharpSyntaxTree.ParseText(csharp) };
-
-        return GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
-            .RunGenerators(CSharpCompilation.Create("Tests", trees))
-            .GetRunResult();
-    }
 }
