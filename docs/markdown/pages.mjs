@@ -16,7 +16,8 @@ export function englishPages(docs) {
       folder !== LOCALE &&
       folder !== 'node_modules' &&
       !folder.startsWith('.') &&
-      path !== 'diagnostics/examples',
+      path !== 'diagnostics/examples' &&
+      path !== 'benchmarks/results',
   ).filter((file) => !/\[[^\]]+\]\.md$/.test(file));
 }
 

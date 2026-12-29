@@ -4,8 +4,6 @@
 //
 // A new page is one entry here. Its title is its first heading: `title` shortens one that is too long for
 // a menu, and `pt` is the Portuguese title of a page that has no translation yet.
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { LOCALE, pageTitle, readPage } from '../markdown/pages.mjs';
 
 const GROUPS = [
@@ -50,7 +48,7 @@ const GROUPS = [
       { page: 'architecture', pt: 'Arquitetura' },
       { page: 'design-decisions', pt: 'Decisões de design' },
       { page: 'speckit-sources', pt: 'Fontes do SpecKit' },
-      { page: 'benchmarks/README', pt: 'Resultados de benchmarks', tables: 'benchmarks' },
+      { page: 'benchmarks/index', title: 'Benchmarks', pt: 'Benchmarks' },
     ],
   },
 ];
@@ -84,9 +82,7 @@ function item(entry, { docs, repositoryUrl, locale, translated }) {
 
   const note = portuguese && !isTranslated ? ' (em inglês)' : '';
   const link = `${isTranslated ? `/${LOCALE}` : ''}/${entry.page}`;
-  const page = { text: `${title}${note}`, link };
-
-  return entry.tables === undefined ? page : { ...page, collapsed: true, items: tables(docs, entry.tables) };
+  return { text: `${title}${note}`, link };
 }
 
 function heading(docs, page) {
@@ -97,21 +93,4 @@ function heading(docs, page) {
   }
 
   return title;
-}
-
-/** The raw tables of a folder of benchmarks, which have no heading: their names are their titles. */
-function tables(docs, folder) {
-  return readdirSync(join(docs, folder), { recursive: true })
-    .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file.endsWith('.md') && file !== 'README.md')
-    .sort()
-    .map((file) => {
-      const page = file.slice(0, -'.md'.length);
-
-      const name = page.startsWith('postgresql/')
-        ? `PostgreSQL: ${page.slice('postgresql/'.length)}`
-        : `SQLite: ${page.replace('Goodb.Benchmarks.Benchmarks.', '').replace('-report-github', '')}`;
-
-      return { text: name, link: `/${folder}/${page}` };
-    });
 }
