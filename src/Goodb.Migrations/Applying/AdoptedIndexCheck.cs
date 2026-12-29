@@ -19,6 +19,7 @@ internal readonly record struct UnadoptedIndex(string Said, bool IsOfCondition);
 internal static class AdoptedIndexCheck
 {
     public static async ValueTask<AdoptedIndexFindings> LookForAsync(
+        IRunLock held,
         IIndexLookup catalog,
         PreparedMigration migration,
         IReadOnlyList<string> applied,
@@ -30,6 +31,12 @@ internal static class AdoptedIndexCheck
 
         try
         {
+            // The condition of an adopted index is not compared under what the migration before left set.
+            if (migration.Adopted.Count > 0)
+            {
+                await held.ResetAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             foreach (var (adopted, source) in migration.Adopted)
             {
                 var found = await catalog
@@ -55,7 +62,7 @@ internal static class AdoptedIndexCheck
         {
             var unasked = MigrationRefusal.NotApplied(
                 migration,
-                $"The database could not be asked for the indexes that it adopts: {failure.Message}",
+                $"The indexes that it adopts could not be looked for: {failure.Message}",
                 applied
             );
 

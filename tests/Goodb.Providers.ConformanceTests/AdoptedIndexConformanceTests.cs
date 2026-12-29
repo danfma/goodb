@@ -50,6 +50,12 @@ public sealed class AdoptedIndexConformanceTests
         "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String; "
         + "rules { unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); } }";
 
+    private const string Seen = "module app; alter entity Notice { add seen: Int?; }";
+
+    private const string EndTheRun =
+        "SELECT pg_terminate_backend(pid, 10000) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+        + "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+
     [Test]
     public async Task PostgreSql_records_the_indexes_that_it_has()
     {
@@ -473,7 +479,62 @@ public sealed class AdoptedIndexConformanceTests
         await Assert
             .That(report.Refusal?.Message)
             .Contains("'add' in place of 'adopt'")
-            .And.Contains("language: \"sql\"");
+            .And.Contains("language: \"sql\"")
+            .And.Contains("run 'goodb migration lock'");
+
+        await Assert
+            .That(report.Refusal!.Message.Split("goodb migration lock").Length)
+            .IsEqualTo(2);
+    }
+
+    // What was committed is told, though the connection is gone when the session is made clean for the next one.
+    [Test]
+    public async Task PostgreSql_reports_what_it_applied_when_the_connection_ends_before_an_adoption()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'Open'"
+        );
+
+        var ended = 0;
+
+        var report = await new MigrationApplier(
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        ).ApplyAsync(
+            Directory(Notices, Seen, AdoptedOpen),
+            onApplied: (_, _) => ended += EndedBackendsOfTheRun(database)
+        );
+
+        await Assert.That(ended).IsEqualTo(1);
+        await Assert.That(report.Applied).IsEquivalentTo(["0002_m2"]);
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM251");
+
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains("0003_m3 was not applied")
+            .And.Contains("Applied before it: 0002_m2.");
+
+        await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(2);
+    }
+
+    // Asked from a connection of its own, and at once: the run goes on as soon as the callback returns.
+    private static int EndedBackendsOfTheRun(AppliedDatabase database)
+    {
+        using var connection = new NpgsqlConnection(database.ConnectionString);
+        connection.Open();
+        using var command = new NpgsqlCommand(EndTheRun, connection);
+        using var reader = command.ExecuteReader();
+        var ended = 0;
+
+        while (reader.Read())
+        {
+            ended += reader.GetBoolean(0) ? 1 : 0;
+        }
+
+        return ended;
     }
 
     // What a migration leaves set in the session of the run does not decide what is compared for the next one.

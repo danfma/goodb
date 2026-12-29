@@ -195,14 +195,9 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, barred) { Rows = rows };
             }
 
-            // The condition of an adopted index is not compared under what the migration before left set.
-            if (migration.Adopted.Count > 0)
-            {
-                await held.ResetAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             var adopted = await AdoptedIndexCheck
                 .LookForAsync(
+                    held,
                     database.IndexesOf(held.Session),
                     migration,
                     applied,
