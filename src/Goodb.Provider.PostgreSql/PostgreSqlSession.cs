@@ -306,34 +306,14 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-
-            var gate = await CheckSessionAsync([statement], cancellationToken)
+            await using var opened = await OpenReadingAsync(statement, cancellationToken)
                 .ConfigureAwait(false);
-
-            var isAlone = settings.Count == 0 && gate is null;
-
-            // One of the two: a batch when settings or the question of the role have to go with the statement.
-            await using var command = isAlone ? CreateCommand(statement.Prepared) : null;
-            await using var envelope = isAlone ? null : Envelope([statement], gate);
-
-            var reader = await OpenReaderAsync(command, envelope, cancellationToken)
-                .ConfigureAwait(false);
-
-            var reading = _reading.Start(reader);
 
             try
             {
-                var fieldReader = new PostgreSqlFieldReader(reader);
+                var fieldReader = new PostgreSqlFieldReader(opened.Reader);
 
-                while (
-                    await NamingMismatchAsync(
-                            reader,
-                            static (x, token) => x.ReadAsync(token),
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false)
-                )
+                while (await opened.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     var row = materialize(fieldReader);
                     await LeaveAsync(owns).ConfigureAwait(false);
@@ -351,7 +331,7 @@ internal sealed class PostgreSqlSession(
                         );
                     }
 
-                    if (!IsStillAt(reading))
+                    if (!IsStillAt(opened.Number))
                     {
                         throw new InvalidOperationException(
                             "The transaction ended while its rows were read. Read them all before it ends."
@@ -368,7 +348,7 @@ internal sealed class PostgreSqlSession(
 
                 if (owns)
                 {
-                    await CloseReaderAsync(reading, reader).ConfigureAwait(false);
+                    await CloseReaderAsync(opened).ConfigureAwait(false);
                 }
             }
         }
@@ -389,35 +369,15 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
-
-            var gate = await CheckSessionAsync([statement], cancellationToken)
+            await using var opened = await OpenReadingAsync(statement, cancellationToken)
                 .ConfigureAwait(false);
-
-            var isAlone = settings.Count == 0 && gate is null;
-
-            // One of the two: a batch when settings or the question of the role have to go with the statement.
-            await using var command = isAlone ? CreateCommand(statement.Prepared) : null;
-            await using var envelope = isAlone ? null : Envelope([statement], gate);
-
-            var reader = await OpenReaderAsync(command, envelope, cancellationToken)
-                .ConfigureAwait(false);
-
-            var reading = _reading.Start(reader);
 
             try
             {
-                var fieldReader = new PostgreSqlFieldReader(reader);
+                var fieldReader = new PostgreSqlFieldReader(opened.Reader);
                 var rows = default(List<TRow>);
 
-                while (
-                    await NamingMismatchAsync(
-                            reader,
-                            static (x, token) => x.ReadAsync(token),
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false)
-                )
+                while (await opened.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     (rows ??= []).Add(materialize(fieldReader));
@@ -427,7 +387,7 @@ internal sealed class PostgreSqlSession(
             }
             finally
             {
-                await CloseReaderAsync(reading, reader).ConfigureAwait(false);
+                await CloseReaderAsync(opened).ConfigureAwait(false);
             }
         }
         finally
@@ -436,16 +396,44 @@ internal sealed class PostgreSqlSession(
         }
     }
 
-    private async ValueTask CloseReaderAsync(int reading, NpgsqlDataReader reader)
+    private async ValueTask<OpenedReading> OpenReadingAsync(
+        AdmittedStatement statement,
+        CancellationToken cancellationToken
+    )
     {
-        if (_reading.Is(reading))
+        callers?.ThrowIfUnusable(isReading: _reading.IsRunning);
+
+        var gate = await CheckSessionAsync([statement], cancellationToken).ConfigureAwait(false);
+        var isAlone = settings.Count == 0 && gate is null;
+
+        // One of the two: a batch when settings or the question of the role have to go with the statement.
+        var command = isAlone ? CreateCommand(statement.Prepared) : null;
+        var envelope = isAlone ? null : Envelope([statement], gate);
+
+        try
         {
-            var isOurs = IsStillAt(reading);
+            var reader = await OpenReaderAsync(command, envelope, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new OpenedReading(reader, _reading.Start(reader), command, envelope);
+        }
+        catch
+        {
+            await DisposeSourceAsync(command, envelope).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async ValueTask CloseReaderAsync(OpenedReading opened)
+    {
+        if (_reading.Is(opened.Number))
+        {
+            var isOurs = IsStillAt(opened.Number);
             _reading.Take();
 
             if (isOurs)
             {
-                await reader.DisposeAsync().ConfigureAwait(false);
+                await opened.Reader.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
@@ -746,5 +734,30 @@ internal sealed class PostgreSqlSession(
             await cleaning.ConfigureAwait(false);
         }
         catch (Exception) { }
+    }
+
+    private static ValueTask DisposeSourceAsync(
+        NpgsqlCommand? command,
+        StatementEnvelope? envelope
+    ) =>
+        command is not null ? command.DisposeAsync()
+        : envelope is not null ? envelope.DisposeAsync()
+        : ValueTask.CompletedTask;
+
+    private readonly struct OpenedReading(
+        NpgsqlDataReader reader,
+        int reading,
+        NpgsqlCommand? command,
+        StatementEnvelope? envelope
+    ) : IAsyncDisposable
+    {
+        public NpgsqlDataReader Reader => reader;
+
+        public int Number => reading;
+
+        public ValueTask<bool> ReadAsync(CancellationToken cancellationToken) =>
+            NamingMismatchAsync(reader, static (x, token) => x.ReadAsync(token), cancellationToken);
+
+        public ValueTask DisposeAsync() => DisposeSourceAsync(command, envelope);
     }
 }

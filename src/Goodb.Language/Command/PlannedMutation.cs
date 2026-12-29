@@ -49,8 +49,9 @@ internal sealed record PlannedCommand(
     /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
     public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
 
-    /// <summary>Whether this step returns a row that may be absent (nullable result when terminal).</summary>
-    public bool MayReturnNoRow => Result is not null && Command.MayReturnNoRow;
+    /// <summary>Whether this step returns a single row that may be absent (nullable result when terminal).</summary>
+    public bool MayReturnNoRow =>
+        Result is not null && !ReturnsRowsFromList && Command.MayWriteNoRow;
 
     /// <summary>
     /// Whether the command counts its rows (081) and a count of none is a failure, not an answer: an insert that neither
@@ -58,7 +59,7 @@ internal sealed record PlannedCommand(
     /// </summary>
     public bool CountsARowThatHasToBe =>
         Result is null
-        && Command is { Kind: CommandKind.Insert, Rows: null, MayReturnNoRow: false }
+        && Command is { Kind: CommandKind.Insert, MayWriteNoRow: false }
         && Command.Conflict is not { IsFromUpdate: true };
 
     /// <summary>

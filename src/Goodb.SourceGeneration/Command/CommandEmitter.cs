@@ -125,7 +125,7 @@ internal static class CommandEmitter
         );
         projection = record;
 
-        var mayReturnNoRow = command.MayReturnNoRow;
+        var mayReturnNoRow = step.MayReturnNoRow;
 
         var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);

@@ -128,13 +128,11 @@ internal sealed record CommandModel(
                 .Concat(Conflict.Assignments.Where(x => !x.IsCopied));
 
     /// <summary>
-    /// Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update or a
-    /// delete whose condition matches none.
+    /// Whether the command may write no row: an insert from a list or that may discard a conflict, or an update or
+    /// delete whose condition may match none.
     /// </summary>
-    public bool MayReturnNoRow =>
-        Kind == CommandKind.Insert
-            ? Rows is null && Conflict is { MayDiscard: true }
-            : Returning is not null;
+    public bool MayWriteNoRow =>
+        Kind != CommandKind.Insert || Rows is not null || Conflict is { MayDiscard: true };
 
     /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
     public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));

@@ -60,7 +60,7 @@ internal static class StatementRuns
             runs[runs.Count - 1].Add(new RunStep(binding, step));
 
             // What follows a binding that may give no row must not run without it.
-            mayStop = isByItself || binding is not null && step.Command.MayReturnNoRow;
+            mayStop = isByItself || binding is not null && step.MayReturnNoRow;
 
             if (binding is not null)
             {
