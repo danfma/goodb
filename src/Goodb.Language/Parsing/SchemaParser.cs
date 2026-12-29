@@ -467,6 +467,10 @@ internal sealed class SchemaParser
             {
                 RefuseDangling(annotations);
             }
+            else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+            {
+                _tokens.Asked?.Clear();
+            }
 
             // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which
             // refuses their annotations. Skip their balanced { … } body here.
@@ -513,6 +517,11 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
+            if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+            {
+                _tokens.Asked?.Clear();
+            }
+
             _tokens.Error("expected a record name after 'record'");
 
             return;

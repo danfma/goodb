@@ -22,6 +22,11 @@ internal static class DefaultCallReader
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
+            if (usesColons && tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             tokens.Error("expected a function name after the module");
 
             return null;
@@ -31,6 +36,11 @@ internal static class DefaultCallReader
 
         if (!tokens.Expect(TokenKind.LeftParen, "'(' after the name of the function"))
         {
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             return null;
         }
 

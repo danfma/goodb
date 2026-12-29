@@ -149,6 +149,22 @@ public sealed class CompletionAnnotationArgumentTests
             Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(next_id(1 |)); }"
         );
 
+        var defaultStdNowInsideParens = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std::now(|)); }"
+        );
+
+        var defaultStdNowAfterName = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std::now |); }"
+        );
+
+        var defaultColonModuleCallAfterName = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop::next_id |); }"
+        );
+
+        var defaultColonModulePrefix = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop::|); }"
+        );
+
         var whenDeletedOnRef = Asked.Labels(
             Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
         );
@@ -162,6 +178,10 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(defaultSessionAfterValue).IsEmpty();
         await Assert.That(defaultModuleAfterValue).IsEmpty();
         await Assert.That(defaultCallAfterLiteral).IsEmpty();
+        await Assert.That(defaultStdNowInsideParens).IsEmpty();
+        await Assert.That(defaultStdNowAfterName).IsEmpty();
+        await Assert.That(defaultColonModuleCallAfterName).IsEmpty();
+        await Assert.That(defaultColonModulePrefix).IsEmpty();
         await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
         await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
     }
@@ -203,6 +223,10 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("scalar Token extending Uuid @default(|);", "")]
     [Arguments("postgres::extension pg_trgm @schema(|);", "")]
     [Arguments("postgres::extension pg_trgm @table(|);", "")]
+    [Arguments("@policy(|)\nrecord Item { code: String; }", "")]
+    [Arguments("@policy(session::|)\nrecord Item { code: String; }", "")]
+    [Arguments("@policy(|)\nquery q() { from a in Account select a }", "")]
+    [Arguments("@policy(session::|)\nquery q() { from a in Account select a }", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
         string expected
@@ -253,6 +277,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(code, |)", "")]
     [Arguments("@unique(\"x\", |)", "")]
     [Arguments("@unique(foo.|)", "")]
+    [Arguments("@unique(std::now(|))", "")]
     [Arguments("@concurrency(id, |)", "")]
     [Arguments("@concurrency(1, |)", "")]
     public async Task Positional_and_named_value_positions_on_members_offer_only_expected_arguments(
@@ -274,6 +299,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(code.|)", "")]
     [Arguments("@unique(shop.|)", "")]
     [Arguments("@unique(std::|)", "")]
+    [Arguments("@unique(std::now(|))", "")]
     [Arguments("@unique(where: |)", "")]
     [Arguments("@unique(code, where: amount > 0, where: |)", "")]
     [Arguments("@primary(id, name: |)", "")]

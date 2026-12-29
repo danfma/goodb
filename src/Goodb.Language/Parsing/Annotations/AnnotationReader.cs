@@ -532,9 +532,12 @@ internal static class AnnotationReader
 
     private static bool IsAfterModule(TokenStream tokens) =>
         tokens.IsAtCursor
-        && tokens.Previous.Kind is TokenKind.Dot or TokenKind.DoubleColon
         && tokens.Position >= 2
-        && tokens.Tokens[tokens.Position - 2].Kind == TokenKind.Identifier;
+        && tokens.Tokens[tokens.Position - 2] is { Kind: TokenKind.Identifier, Text: var name }
+        && (
+            tokens.Previous.Kind == TokenKind.Dot
+            || (tokens.Previous.Kind == TokenKind.DoubleColon && name == NativeFunction.Now.Library)
+        );
 
     private static string? ModuleWrittenAt(TokenStream tokens, AnnotationCursor cursor) =>
         cursor == AnnotationCursor.ModuleFunction ? tokens.Tokens[tokens.Position - 2].Text : null;
@@ -977,7 +980,8 @@ internal static class AnnotationReader
             var completesHere =
                 library.Text == SessionExpression.Library
                     ? annotation is not null && TakesSession(annotation)
-                    : annotation is not null
+                    : library.Text == NativeFunction.Now.Library
+                        && annotation is not null
                         && AnnotationCatalog.Find(annotation)?.CallsFunctions == true;
 
             if (!completesHere)
@@ -997,6 +1001,11 @@ internal static class AnnotationReader
 
         if (!tokens.Expect(TokenKind.LeftParen, "'(' after the native function name"))
         {
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             return null;
         }
 
@@ -1004,6 +1013,11 @@ internal static class AnnotationReader
 
         if (!tokens.Expect(TokenKind.RightParen, "')' to close the native function call"))
         {
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             return null;
         }
 

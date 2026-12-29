@@ -79,6 +79,11 @@ internal sealed class RecordReader(TokenStream tokens)
     /// <summary>Reports the annotations in front of a <c>record</c>, or after its name: it takes none.</summary>
     public void RefuseAnnotations(string name, IReadOnlyList<Annotation> annotations)
     {
+        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        {
+            tokens.Asked?.Clear();
+        }
+
         foreach (var annotation in annotations)
         {
             Invalid(
