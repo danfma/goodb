@@ -16,20 +16,13 @@ internal static class FunctionItems
     public static IEnumerable<Completion> Functions(
         ExpectedFunction expected,
         CompletionSubject subject
-    )
-    {
-        if (subject.IsDeclaredEntity(expected.DefaultReferenceType))
-        {
-            return [];
-        }
-
-        return expected.Module == NativeFunction.Now.Library
+    ) =>
+        expected.Module == NativeFunction.Now.Library
             ? OfTheLibrary(expected)
             : subject
                 .Entities.Functions.OfModule(expected.Module)
                 .Where(x => FitsDefault(x, expected.DefaultValueType, expected.IsDefaultNullable))
                 .Select(x => Called(x, x.Name, subject));
-    }
 
     // What another module declares is called with its name before it.
     public static IEnumerable<Completion> QualifiedFunctions(CompletionSubject subject) =>

@@ -74,6 +74,7 @@ internal sealed record Annotation(
     public bool AsksForAnArgument =>
         Cursor
             is AnnotationCursor.Argument
+                or AnnotationCursor.AfterArgument
                 or AnnotationCursor.SessionValue
                 or AnnotationCursor.ModuleFunction;
 
@@ -92,6 +93,9 @@ internal enum AnnotationCursor
     DatabaseName,
     Condition,
     Argument,
+
+    /// <summary>Right after a completed argument with no comma, where only <c>,</c> or <c>)</c> may follow.</summary>
+    AfterArgument,
     SessionValue,
 
     /// <summary>After <c>module.</c>, where the name of a function stands.</summary>

@@ -12,14 +12,8 @@ internal static class SessionItems
     public static IEnumerable<Completion> Of(
         ExpectedSessionValue expected,
         CompletionSubject subject
-    )
-    {
-        if (subject.IsDeclaredEntity(expected.DefaultReferenceType))
-        {
-            return [];
-        }
-
-        return subject
+    ) =>
+        subject
             .SessionValues.Where(x => Fits(x, expected.TargetType, subject))
             .Select(x => new Completion(
                 expected.IsAfterPrefix ? x.Name : SessionExpression.Prefix + x.Name,
@@ -30,7 +24,6 @@ internal static class SessionItems
                 ValueType = x.Type,
                 Documentation = subject.CommentOf(x.Location),
             });
-    }
 
     // By the type that the build gives it: one that the build refuses has none, and fits no member of a known type.
     private static bool Fits(

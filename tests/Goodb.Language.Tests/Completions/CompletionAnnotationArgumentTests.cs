@@ -171,6 +171,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("accounts: Set<Account> @index(|);", "")]
     [Arguments("accounts: Set<Account> @column(|);", "")]
     [Arguments("tags: Set<String> @max_length(|);", "")]
+    [Arguments("tags: Set<String> @max_length(10, |);", "")]
+    [Arguments("tags: Set<String> @unique(|);", "")]
     [Arguments("tags: Set<String> @default(|);", "")]
     [Arguments("tags: Set<String> @index(|);", "where,name,language")]
     public async Task Reference_collection_and_value_collection_members_offer_only_valid_arguments(
@@ -189,6 +191,9 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@table(|)\nabstract entity Base { code: String; }", "")]
     [Arguments("@unique(|)\nabstract entity Base { code: String; }", "code")]
     [Arguments("alias Label = String @max_length(|);", "")]
+    [Arguments("alias Label = String @max_length(10, |);", "")]
+    [Arguments("alias Label = String @unique(|);", "")]
+    [Arguments("scalar Token extending Uuid @default(|);", "")]
     [Arguments("postgres::extension pg_trgm @schema(|);", "")]
     [Arguments("postgres::extension pg_trgm @table(|);", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
@@ -232,7 +237,11 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@min_length(1, |)", "name")]
     [Arguments("@regex(\"^a$\", |)", "name")]
     [Arguments("@max_length(10, name: |)", "")]
+    [Arguments("@max_length(10 |)", "")]
     [Arguments("@column(\"col\", |)", "")]
+    [Arguments("@index(code, |)", "")]
+    [Arguments("@primary(id, |)", "")]
+    [Arguments("@unique(code, |)", "")]
     public async Task Positional_and_named_value_positions_on_members_offer_only_expected_arguments(
         string annotation,
         string expected
@@ -247,10 +256,22 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("@unique(code, name: |)", "")]
+    [Arguments("@unique(code, name: (|))", "")]
+    [Arguments("@unique(code |)", "")]
     [Arguments("@primary(id, name: |)", "")]
     [Arguments("@index(code, name: |)", "")]
+    [Arguments("@index(code |)", "")]
+    [Arguments("@index(code, where: \"amount > 0\" |)", "")]
+    [Arguments("@postgres::index(code, using: (|))", "")]
+    [Arguments("@postgres::index(code, name: \"ix\" |)", "")]
     [Arguments("@check(amount > 0, name: |)", "")]
+    [Arguments("@check(amount > 0, language: (|))", "")]
     [Arguments("@table(schema: |)", "")]
+    [Arguments("@table(schema: (|))", "")]
+    [Arguments("@table(\"orders\" |)", "")]
+    [Arguments("@sqlite::policy(|)", "")]
+    [Arguments("@sqlite::policy(session::|)", "")]
+    [Arguments("@sqlite::index(code, where: |)", "")]
     [Arguments("@policy(true, |)", "name")]
     [Arguments("@policy(true, to: \"r\", |)", "name")]
     [Arguments("@postgres::policy(true, name: |)", "")]
@@ -282,6 +303,10 @@ public sealed class CompletionAnnotationArgumentTests
             Preamble + "scalar Email extending String @csharp(\"App.Email\", converter: |);"
         );
 
+        var csharpMalformedConverter = Asked.Labels(
+            Preamble + "scalar Email extending String @csharp(\"App.Email\", converter: (|));"
+        );
+
         var scalarUniqueWhereArgs = Asked.Labels(
             Preamble + "scalar Code extending String @unique(where: value > 0, |);"
         );
@@ -302,6 +327,7 @@ public sealed class CompletionAnnotationArgumentTests
         );
 
         await Assert.That(csharpConverter).IsEmpty();
+        await Assert.That(csharpMalformedConverter).IsEmpty();
         await Assert.That(scalarUniqueWhereArgs).IsEmpty();
         await Assert.That(scalarUniqueWhereCondition).IsEmpty();
         await Assert.That(scalarUniqueWhereLanguage).IsEmpty();

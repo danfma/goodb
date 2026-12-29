@@ -229,6 +229,8 @@ internal static class AnnotationReader
                 AnnotationCatalog.Listed()
             );
 
+            ClearDroppedCursor(tokens, annotation);
+
             return null;
         }
 
@@ -264,7 +266,17 @@ internal static class AnnotationReader
         }
 
         // Dropped, so that nothing else is said of it: without its prefix it would be another annotation.
+        ClearDroppedCursor(tokens, annotation);
+
         return null;
+    }
+
+    private static void ClearDroppedCursor(TokenStream tokens, Annotation annotation)
+    {
+        if (annotation.Cursor != AnnotationCursor.None)
+        {
+            tokens.Asked?.Clear();
+        }
     }
 
     /// <summary>A string, a number or an identifier; <see langword="null"/> and an error for anything else.</summary>
@@ -331,6 +343,7 @@ internal static class AnnotationReader
             return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
             {
                 Listed = new EquatableArray<AnnotationArgument>([.. values]),
+                ExpectsClosing = true,
             };
         }
 
@@ -437,7 +450,13 @@ internal static class AnnotationReader
                 );
 
             // Before what is malformed is skipped, the cursor with it.
-            cursor = CursorIn(tokens, name.Text, condition);
+            var reachedCursor = tokens.IsAtCursor || tokens.HasCursorSince(opened);
+
+            cursor =
+                !reachedCursor ? AnnotationCursor.None
+                : isRead && tokens.IsAtCursor ? AnnotationCursor.AfterArgument
+                : CursorIn(tokens, name.Text, condition);
+
             moduleWritten = ModuleWrittenAt(tokens, cursor);
 
             endsInComma =
@@ -483,10 +502,7 @@ internal static class AnnotationReader
         )
         {
             HasQuotedCondition = condition.Text is not null,
-            Cursor =
-                moduleWritten is not null || tokens.HasCursorSince(opened)
-                    ? cursor
-                    : AnnotationCursor.None,
+            Cursor = cursor,
             ModuleWritten = moduleWritten,
             IsRule = isRule,
         };
@@ -573,6 +589,11 @@ internal static class AnnotationReader
                 }
 
                 arguments.Add(argument);
+
+                if (argument.Kind == TokenKind.Cursor)
+                {
+                    return false;
+                }
             }
 
             if (!tokens.Accept(TokenKind.Comma))

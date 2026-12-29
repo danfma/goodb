@@ -206,9 +206,7 @@ internal static class SchemaItems
 
         if (expected.IsDefaultValue)
         {
-            return subject.IsDeclaredEntity(expected.DefaultReferenceType)
-                ? []
-                : DefaultValues(expected, subject);
+            return DefaultValues(expected, subject);
         }
 
         if (

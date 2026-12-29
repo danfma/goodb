@@ -217,8 +217,14 @@ internal static class GoodbCompletions
     private static IEnumerable<Completion> ItemsOf(
         Expectation expectation,
         CompletionSubject subject
-    ) =>
-        expectation switch
+    )
+    {
+        if (subject.IsDeclaredEntity(DefaultReferenceTypeOf(expectation)))
+        {
+            return [];
+        }
+
+        return expectation switch
         {
             ExpectedWords words => UnitItems.Words(words.Words),
             ExpectedArgumentLabel argument => UnitItems.ArgumentLabel(argument),
@@ -252,6 +258,16 @@ internal static class GoodbCompletions
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),
             ExpectedInsertBody body => RowMemberItems.InsertBody(body, subject),
             _ => [],
+        };
+    }
+
+    private static string? DefaultReferenceTypeOf(Expectation expectation) =>
+        expectation switch
+        {
+            ExpectedMemberName member => member.DefaultReferenceType,
+            ExpectedSessionValue session => session.DefaultReferenceType,
+            ExpectedFunction function => function.DefaultReferenceType,
+            _ => null,
         };
 
     private static IEnumerable<Completion> MembersOf(

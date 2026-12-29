@@ -68,6 +68,11 @@ internal static class AnnotationArgumentExpectations
         AnnotationTarget? target
     )
     {
+        if (annotation.Cursor == AnnotationCursor.AfterArgument)
+        {
+            return new ExpectedWords([]);
+        }
+
         if (annotation.Cursor == AnnotationCursor.SessionValue)
         {
             return annotation.Arguments.Count == 0
@@ -238,23 +243,26 @@ internal static class AnnotationArgumentExpectations
     {
         if (
             target.Kind == DeclarationKind.Scalar
-            && (
-                AnnotationArguments.IsIndex(definition, annotation)
-                || (
-                    definition.Name == AnnotationCatalog.Unique
-                    && annotation.Cursor == AnnotationCursor.Condition
-                )
-            )
+            && definition.Name == AnnotationCatalog.Unique
+            && annotation.Cursor == AnnotationCursor.Condition
         )
         {
             return false;
         }
 
+        if (
+            definition.Name == AnnotationCatalog.Default
+            && target.Kind == DeclarationKind.Reference
+            && target.ValueType is null
+        )
+        {
+            return true;
+        }
+
         return DeclarationAnnotations.AppliesToTarget(definition, target)
-            || (
-                definition.Name == AnnotationCatalog.Default
-                && target.Kind == DeclarationKind.Reference
-                && target.ValueType is null
+            && (
+                target.IsEntity
+                || AnnotationPlacement.Refusal(definition, annotation, target) is null
             );
     }
 
