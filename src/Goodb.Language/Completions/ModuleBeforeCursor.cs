@@ -17,7 +17,7 @@ internal sealed record ModuleBeforeCursor(string Module, int Start, int Word)
 
         var start = StartOfName(text, word - 1);
 
-        return start == word - 1
+        return start == word - 1 || (start > 0 && text[start - 1] == '.')
             ? null
             : new ModuleBeforeCursor(text.Substring(start, word - 1 - start), start, word);
     }

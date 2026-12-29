@@ -149,6 +149,11 @@ internal static class CheckConditionReader
         string example
     )
     {
+        if (tokens.IsAtCursor)
+        {
+            tokens.Asked?.Takes(new ExpectedWords([]));
+        }
+
         tokens.Report(DiagnosticDescriptors.SqlCheckWithoutText, tokens.LocationOf(at), example);
 
         return WrittenCondition.Unread;

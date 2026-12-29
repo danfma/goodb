@@ -83,13 +83,24 @@ internal sealed class CompletionSubject(
             .FirstOrDefault();
 
     /// <summary>Whether <paramref name="referenceType"/> resolves to a declared entity, template, or record.</summary>
-    public bool IsDeclaredNonValueType(string? referenceType) =>
-        referenceType is not null
-        && (
-            entities.Referred(module, referenceType) is not null
+    public bool IsDeclaredNonValueType(string? referenceType)
+    {
+        if (referenceType is null)
+        {
+            return false;
+        }
+
+        var (declaredModule, name) = QualifiedTypeName.Parse(referenceType);
+
+        if (declaredModule is null && IsScalarOfModule(name))
+        {
+            return false;
+        }
+
+        return entities.Referred(module, referenceType) is not null
             || entities.Record(module, referenceType) is not null
-            || IsDeclaredNonValueDeclaration(referenceType)
-        );
+            || IsDeclaredNonValueDeclaration(declaredModule, name);
+    }
 
     /// <summary>The comment above the declaration of the name at <paramref name="name"/>.</summary>
     public string? CommentOf(LocationInfo? name) =>
@@ -97,16 +108,18 @@ internal sealed class CompletionSubject(
             ? comments.Above(name, text, entities.Settings.Naming)
             : null;
 
-    private bool IsDeclaredNonValueDeclaration(string referenceType)
-    {
-        var (declaredModule, name) = QualifiedTypeName.Parse(referenceType);
+    private bool IsScalarOfModule(string name) =>
+        files.Any(x =>
+            x.ModuleName == module
+            && x.Named.Any(n => n.Kind == DeclaredName.Scalar && n.Name == name)
+        );
 
-        return files.Any(x =>
+    private bool IsDeclaredNonValueDeclaration(string? declaredModule, string name) =>
+        files.Any(x =>
             (declaredModule is null || x.ModuleName == declaredModule)
             && x.Named.Any(n =>
                 n.Kind is DeclaredName.Entity or DeclaredName.Trait or DeclaredName.Record
                 && n.Name == name
             )
         );
-    }
 }

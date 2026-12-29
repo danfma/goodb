@@ -46,6 +46,7 @@ internal sealed record ScalarSyntax(
 
         if (!tokens.IsKeyword("extending"))
         {
+            ClearCursorIn(tokens, beforeBase);
             tokens.Error("expected 'extending' after the scalar name");
             tokens.SkipUnfinished();
 
@@ -60,6 +61,7 @@ internal sealed record ScalarSyntax(
             || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
         )
         {
+            ClearCursorIn(tokens, beforeBase);
             tokens.Error("expected a base type after 'extending'");
             tokens.SkipUnfinished();
 
@@ -87,6 +89,15 @@ internal sealed record ScalarSyntax(
             removedBlock,
             blockLocation
         );
+    }
+
+    // An annotation that stands where none may is offered nothing.
+    private static void ClearCursorIn(TokenStream tokens, List<Annotation> annotations)
+    {
+        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        {
+            tokens.Asked?.Clear();
+        }
     }
 
     private static (RemovedBlock? Block, LocationInfo? Location) ReadTail(TokenStream tokens)

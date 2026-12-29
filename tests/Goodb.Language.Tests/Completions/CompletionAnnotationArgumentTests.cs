@@ -237,9 +237,22 @@ public sealed class CompletionAnnotationArgumentTests
             "module second;\nentity Shared { id: Int @primary; }"
         );
 
+        var defaultOnDoubleDotModule = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop.shop.|); }"
+        );
+
+        var scalarShadowingOtherModuleEntity = Asked.Labels(
+            Preamble
+                + "entity Order { id: Int @primary; x: Token @default(|); }\nscalar Token extending Uuid;",
+            "module other;\nentity Token { id: Int @primary; }"
+        );
+
         await Assert.That(crossModuleTrait).IsEmpty();
         await Assert.That(crossModuleAbstract).IsEmpty();
         await Assert.That(ambiguousEntity).IsEmpty();
+        await Assert.That(defaultOnDoubleDotModule).IsEmpty();
+        await Assert.That(scalarShadowingOtherModuleEntity).Contains("next_id");
+        await Assert.That(scalarShadowingOtherModuleEntity).Contains("session::tenant_id");
         await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
         await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
     }
@@ -259,6 +272,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("tags: Set<String> @default(|);", "")]
     [Arguments("account: Account @when_deleted(shop.|);", "")]
     [Arguments("account: Account @when_deleted(foo::|);", "")]
+    [Arguments("title: str @policy(session::|);", "")]
     [Arguments("tags: Set<String> @index(|);", "where,name,language")]
     public async Task Reference_collection_and_value_collection_members_offer_only_valid_arguments(
         string member,
@@ -288,6 +302,9 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@policy(session::|)\nsession other: Uuid;", "")]
     [Arguments("@policy(|)\nfunction f(): Int = \"f\";", "")]
     [Arguments("@policy(|)\npostgres::extension pg_trgm;", "")]
+    [Arguments("@policy(session::|)\nscalar Code", "")]
+    [Arguments("@policy(session::|)\nscalar", "")]
+    [Arguments("entity Order { @policy(session::|)\n code: }", "")]
     public async Task Abstract_entity_alias_and_extension_offer_only_valid_arguments(
         string declaration,
         string expected
@@ -382,6 +399,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@index(code, where: amount in |)", "")]
     [Arguments("@index(code, where: amount in [|])", "")]
     [Arguments("@index(code, where: \"amount > 0\" |)", "")]
+    [Arguments("@index(code, where: |, language: \"sql\")", "")]
     [Arguments("@postgres::index(code, include: shop.|)", "")]
     [Arguments("@postgres::index(code, include: id, include: |)", "")]
     [Arguments("@postgres::index(code, using: (|))", "")]
@@ -402,6 +420,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@check(amount in [|])", "")]
     [Arguments("@check(amount in [1 |])", "")]
     [Arguments("@check(amount > 0, language: (|))", "")]
+    [Arguments("@check(|, language: \"sql\")", "")]
     [Arguments("@policy(true |)", "")]
     [Arguments("@policy((amount > 0 |))", "")]
     [Arguments("@policy(code.|)", "")]

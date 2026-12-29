@@ -1063,6 +1063,8 @@ internal sealed class SchemaParser
 
         if (read is null)
         {
+            ClearCursorIn(annotations);
+
             return;
         }
 
@@ -1177,6 +1179,7 @@ internal sealed class SchemaParser
     {
         if (_members.ReadName() is not { } nameToken)
         {
+            ClearCursorIn(annotations);
             _tokens.SkipStatement();
 
             return;
@@ -1197,6 +1200,10 @@ internal sealed class SchemaParser
             {
                 EndCollection(entity, collection, annotations, members);
             }
+            else
+            {
+                ClearCursorIn(annotations);
+            }
 
             return;
         }
@@ -1214,6 +1221,7 @@ internal sealed class SchemaParser
 
             if (meaning is AliasMeaning.Broken)
             {
+                ClearCursorIn(annotations);
                 _tokens.AdvanceTypeName();
                 _tokens.SkipRestOfLine();
 
@@ -1231,6 +1239,7 @@ internal sealed class SchemaParser
 
         if (_members.ReadType(nameToken, entity) is not { } signature)
         {
+            ClearCursorIn(annotations);
             _tokens.SkipStatement();
 
             return;
