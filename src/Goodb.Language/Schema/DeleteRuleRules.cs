@@ -9,36 +9,13 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>
 /// Semantic rules for <c>@when_deleted(delete | null)</c> on to-one references (084): external entities own no
 /// managed foreign key (<c>ORM595</c>), <c>null</c> requires an optional reference with none of its own columns in
-/// the primary key (<c>ORM596</c>), and <c>null</c> with shared parts requires PostgreSQL alone (<c>ORM597</c>), which
-/// is told only of a reference that <c>ORM596</c> has nothing against.
+/// the primary key (<c>ORM596</c>), and <c>null</c> with shared parts requires PostgreSQL alone (<c>ORM597</c>).
+/// <c>ORM597</c> is told only of a reference that <c>ORM596</c> has nothing against, by an entity that is not abstract:
+/// the key that an abstract one is judged by is that of what extends it, which another file may declare.
 /// </summary>
 internal static class DeleteRuleRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(
-        IEnumerable<EntityModel> entities,
-        ReferenceTargets referred,
-        NamingConvention convention,
-        TargetDatabase database
-    )
-    {
-        var problems = InheritedProblems
-            .ToldOnce(entities, x => ProblemsOf(x, referred, convention, database))
-            .ToList();
-
-        // Over all the entities: what an abstract one declares may be refused only in the key of one that extends it.
-        var refused = new HashSet<LocationInfo?>(
-            problems
-                .Where(x => x.Descriptor == DiagnosticDescriptors.InvalidWhenDeletedNull)
-                .Select(x => x.Location)
-        );
-
-        return problems.Where(x =>
-            x.Descriptor != DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite
-            || !refused.Contains(x.Location)
-        );
-    }
-
-    private static IEnumerable<DiagnosticInfo> ProblemsOf(
         EntityModel entity,
         ReferenceTargets referred,
         NamingConvention convention,
@@ -116,6 +93,15 @@ internal static class DeleteRuleRules
         TargetDatabase database
     )
     {
+        var isInKey = OwnColumnInPrimaryKey(
+            entity,
+            reference,
+            keyMembers,
+            keyColumns,
+            referred,
+            convention
+        );
+
         if (reference.IsRequired)
         {
             yield return new DiagnosticInfo(
@@ -129,7 +115,7 @@ internal static class DeleteRuleRules
             );
         }
 
-        if (OwnColumnInPrimaryKey(entity, reference, keyMembers, keyColumns, referred, convention))
+        if (isInKey)
         {
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.InvalidWhenDeletedNull,
@@ -142,13 +128,13 @@ internal static class DeleteRuleRules
             );
         }
 
+        var isRefused = reference.IsRequired || isInKey;
+
         if (
-            reference.Shared.Count > 0
+            !isRefused
+            && !entity.IsTemplate
+            && reference.Shared.Count > 0
             && !database.IsPostgreSqlAlone()
-            && (
-                !entity.IsTemplate
-                || referred.SharedProblemOf(entity, reference, convention) is null
-            )
         )
         {
             var own = OwnColumnList(entity, reference, referred, convention);

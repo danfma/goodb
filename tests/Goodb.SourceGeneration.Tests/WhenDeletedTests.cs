@@ -252,6 +252,53 @@ public sealed class WhenDeletedTests
         await Assert.That(errors).IsEquivalentTo(["ORM597"]);
     }
 
+    // What an abstract entity of one file declares may be refused only by what extends it in another (#71).
+    [Test]
+    [Arguments("?", "@primary(tenant_id, id, lead) entity Contract extending Signed { id: Int; }")]
+    [Arguments("", "entity Contract extending Signed { id: Int @primary; }")]
+    public async Task Shared_part_null_refused_across_files_is_not_ORM597_too(
+        string optional,
+        string heir
+    )
+    {
+        var declared = $$"""
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead { tenant_id: Int; id: Int; }
+
+            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id){{optional}} @when_deleted(null); }
+            """;
+
+        var errors = ErrorsOf(Run(declared, second: "module app;\n" + heir))
+            .Select(x => x.Id)
+            .ToList();
+
+        await Assert.That(errors).Contains("ORM596");
+        await Assert.That(errors).DoesNotContain("ORM597");
+    }
+
+    // The setting does help the one that nothing else refuses, so it is told.
+    [Test]
+    public async Task Shared_part_null_of_an_heir_that_ORM596_does_not_refuse_is_ORM597()
+    {
+        const string schema = """
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead { tenant_id: Int; id: Int; }
+
+            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            @primary(tenant_id, id, lead) entity Keyed extending Signed { id: Int; }
+            entity Plain extending Signed { id: Int @primary; }
+            """;
+
+        var errors = ErrorsOf(Run(schema)).Select(x => x.Id).ToList();
+
+        await Assert.That(errors).Contains("ORM596");
+        await Assert.That(errors.Where(x => x == "ORM597")).HasSingleItem();
+    }
+
     [Test]
     public async Task Shared_part_null_over_composite_target_lists_all_own_columns()
     {
@@ -461,7 +508,11 @@ public sealed class WhenDeletedTests
         await Assert.That(message).DoesNotContain("lead_tenant_id");
     }
 
-    private static GeneratorDriverRunResult Run(string schema, string? database = null)
+    private static GeneratorDriverRunResult Run(
+        string schema,
+        string? database = null,
+        string? second = null
+    )
     {
         var compilation = CSharpCompilation.Create(
             assemblyName: "WhenDeletedTestApp",
@@ -482,7 +533,13 @@ public sealed class WhenDeletedTests
 
         var driver = CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
-            additionalTexts: [new TestAdditionalText("/app/schema.goql", schema)],
+            additionalTexts:
+            [
+                new TestAdditionalText("/app/schema.goql", schema),
+                .. second is null
+                    ? Array.Empty<TestAdditionalText>()
+                    : [new TestAdditionalText("/app/second.goql", second)],
+            ],
             optionsProvider: new TestOptionsProvider(options)
         );
 

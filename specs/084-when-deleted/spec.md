@@ -36,7 +36,7 @@ entity Contract {
 - **FR-003**: `@when_deleted(null)` MUST require an optional reference (`Target?` or `Target(…)?`), and none of the reference's own columns may be part of the entity's primary key (`ORM596`).
 - **FR-004**: For a reference that shares columns of its owner (`Lead(tenant_id: tenant_id)?`):
   - `@when_deleted(delete)` emits `ON DELETE CASCADE` on both PostgreSQL and SQLite with no restriction.
-  - `@when_deleted(null)` nulls only the reference's own columns, emitting `ON DELETE SET NULL ("lead_id", …)` (PostgreSQL 15+). Because SQLite has no column-scoped `SET NULL`, it MUST be an error (`ORM597`) unless the project targets PostgreSQL alone (`<GoodbDatabase>PostgreSql</GoodbDatabase>`, [077](../077-postgres-only/spec.md)).
+  - `@when_deleted(null)` nulls only the reference's own columns, emitting `ON DELETE SET NULL ("lead_id", …)` (PostgreSQL 15+). Because SQLite has no column-scoped `SET NULL`, it MUST be an error (`ORM597`) unless the project targets PostgreSQL alone (`<GoodbDatabase>PostgreSql</GoodbDatabase>`, [077](../077-postgres-only/spec.md)). It is told only of a reference that `ORM596` has nothing against, by a concrete entity.
   - A non-shared optional reference (including a reference to a composite primary key) emits plain `ON DELETE SET NULL` on both databases. For a composite key, all own columns become `NULL` together, satisfying the all-or-none check constraint.
 - **FR-005**: When declared in an `abstract entity` or `trait`, `@when_deleted` is inherited by every concrete entity that extends it, and semantic rules (`ORM596`, `ORM597`) are checked on each concrete entity (reported once per cause at the declaration).
 
