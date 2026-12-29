@@ -448,7 +448,7 @@ query high_value_events(city: String, minimum: Decimal) {
 - **PostgreSQL and SQLite match:** both databases return the same answer for object keys with quotes, dots, `$`, brackets, spaces, non-ASCII characters, empty keys (`[""]`), numeric-looking keys (`["0"]`), duplicate keys (the last one wins), scientific notation (`1e2` as `Int` is `100`), and exact `Decimal` digits.
 - **Where it is refused:**
   - `JsonText` cannot be read by key (`ORM673`); declare the member as `Json`.
-  - Schema constraints and migrations — `@check`, `@postgres::policy`, `@index`, `@unique`, `@default`, and `.goml` migrations — do not allow reading inside a `Json` (`ORM674`).
+  - Schema rules and migrations — `check`, `postgres::policy`, `index`, `unique`, `@default`, and `.goml` migrations — do not allow reading inside a `Json` (`ORM674`).
   - `as Type` only applies to a keyed `Json` member (`ORM675`).
 - **Not in this version:**
   - Array positions (`[0]`) and dynamic keys from parameters (`[key]`) (`ORM672`).

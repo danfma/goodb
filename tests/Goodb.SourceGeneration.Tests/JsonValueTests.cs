@@ -282,25 +282,25 @@ public sealed class JsonValueTests
 
     [Test]
     [Arguments(
-        "@check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { check(payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "@postgres::check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { postgres::check(payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "@sqlite::check(payload[\"total\"] as Decimal > 0) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { sqlite::check(payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "session tenant: String; @postgres::policy(payload[\"tenant\"] as String == session::tenant) entity Bad { id: Uuid @primary; payload: Json; }"
+        "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant); } }"
     )]
     [Arguments(
-        "@index(id, where: payload[\"active\"] as Bool == true) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(id, where: payload[\"active\"] as Bool == true); } }"
     )]
     [Arguments(
-        "@unique(id, where: payload[\"active\"] as Bool == true) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(id, where: payload[\"active\"] as Bool == true); } }"
     )]
     [Arguments(
-        "@index(payload[\"city\"] as String) entity Bad { id: Uuid @primary; payload: Json; }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String); } }"
     )]
     [Arguments(
         "entity Bad { id: Uuid @primary; payload: Json; city: String? @default(payload[\"city\"] as String); }"

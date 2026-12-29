@@ -1,7 +1,10 @@
 module app;
 
-@check(payload["city"] as String == "SP", name: "city_is_sp")
 entity Event {
   id: Int @primary;
   payload: Json;
+
+  rules {
+    check(payload["city"] as String == "SP", name: "city_is_sp");
+  }
 }

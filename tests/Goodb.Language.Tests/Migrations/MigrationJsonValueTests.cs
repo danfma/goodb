@@ -38,16 +38,16 @@ public sealed class MigrationJsonValueTests
 
     [Test]
     [Arguments(
-        "create module app; create @check(payload[\"total\"] as Decimal > 0) entity Bad { id: Int @primary; payload: Json; }"
+        "create module app; create entity Bad { id: Int @primary; payload: Json; rules { check(payload[\"total\"] as Decimal > 0); } }"
     )]
     [Arguments(
-        "create module app; create session tenant: String; create @postgres::policy(payload[\"tenant\"] as String == session::tenant) entity Bad { id: Int @primary; payload: Json; }"
+        "create module app; create session tenant: String; create entity Bad { id: Int @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant); } }"
     )]
     [Arguments(
-        "create module app; create @index(id, where: payload[\"active\"] as Bool == true) entity Bad { id: Int @primary; payload: Json; }"
+        "create module app; create entity Bad { id: Int @primary; payload: Json; rules { index(id, where: payload[\"active\"] as Bool == true); } }"
     )]
     [Arguments(
-        "create module app; create @index(payload[\"city\"] as String) entity Bad { id: Int @primary; payload: Json; }"
+        "create module app; create entity Bad { id: Int @primary; payload: Json; rules { index(payload[\"city\"] as String); } }"
     )]
     [Arguments(
         "create module app; create entity Bad { id: Int @primary; payload: Json; city: String? @default(payload[\"city\"] as String); }"

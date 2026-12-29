@@ -40,9 +40,9 @@ A value inside a `Json` is read by one or more string-literal keys followed by `
 
 - **FR-006**: Reading a `Json` value is allowed in queries (`where`, `let`, `join … on`, `order by`, `select`, subqueries) and in the `where` and assigned values of mutations (`insert`, `update`, `delete`, `matched by … else update if`).
 - **FR-007**: Reading a `Json` value is refused (`ORM674`) in:
-  - `@check` (and `@postgres::check`, `@sqlite::check`)
-  - `@postgres::policy`
-  - `@index` and `@unique` (`where:` conditions and key expressions)
+  - `check` (`check`, `postgres::check`, `sqlite::check`, member `@check`)
+  - `postgres::policy`
+  - `index` and `unique` (`where:` conditions and key expressions)
   - `@default`
   - migrations (`.goml` definitions and data statements; data statements wrap the error in `ORM239` with the refusal message)
 - **FR-008**: Reading a key from `JsonText` (with or without `as Type`) is refused (`ORM673`), telling the author to use `Json`.
@@ -72,7 +72,7 @@ A value inside a `Json` is read by one or more string-literal keys followed by `
 - `Uuid`, `DateTime`, `LocalDateTime`, `Date`, `Time`, `Bytes`, `Char`
 - Reading a nested document (`as Json`)
 - Writing inside a document (`e.payload["k"] = v`)
-- Expression indexes over a JSON value (`@index(payload["k"] as String)`)
+- Expression indexes over a JSON value (`index(payload["k"] as String)`)
 
 ### Tooling and documentation
 
