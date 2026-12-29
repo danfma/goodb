@@ -1227,7 +1227,7 @@ entity Shelf {
 }
 ```
 
-The primary key and each unique constraint are the keys an [upsert](queries-and-mutations.md#upsert) can conflict on.
+The primary key and each unique constraint are the keys an [upsert](queries-and-mutations.md#upsert-matched-by--else) can name in `matched by`.
 
 ## References
 

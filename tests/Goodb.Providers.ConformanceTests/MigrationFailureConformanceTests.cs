@@ -424,7 +424,7 @@ public sealed class MigrationFailureConformanceTests
         await using var holder = await database.DataSource.OpenAsync();
         await holder.BeginAsync();
         await holder.LockSchemaAsync();
-        await database.ExecuteAsync($"ALTER DATABASE {name} SET statement_timeout = '300ms'");
+        await database.ExecuteAsync($"ALTER DATABASE {name} SET statement_timeout = '1500ms'");
 
         var script = MigrationScript
             .Write(
@@ -434,7 +434,7 @@ public sealed class MigrationFailureConformanceTests
             .Script!;
 
         var scripted = Task.Run(() => database.RunWithPsqlAsync(script, stopsAtAnError: true));
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        await Task.Delay(TimeSpan.FromSeconds(4));
         await holder.CommitAsync();
 
         await Assert.That(await scripted).IsEqualTo(string.Empty);
