@@ -288,7 +288,7 @@ jobs:
       - name: Test the release scripts
         if: ${{ !cancelled() }}
         run: |
-          dotnet tool restore
+          dotnet tool restore --tool-manifest tooling/packaging/dotnet-tools.json
           tooling/packaging/test-release-version.sh
           tooling/packaging/install-git-cliff.sh "$RUNNER_TEMP/git-cliff"
           PATH="$RUNNER_TEMP/git-cliff:$PATH" tooling/packaging/test-release-notes.sh

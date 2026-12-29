@@ -33,12 +33,9 @@ subject (or a `BREAKING CHANGE:` footer) and say what to change in `tooling/RELE
 there does not reach the version. `+semver: major` in a commit message releases `1.0.0`.
 
 Channels do not go backwards for one version: after a `beta` of `0.2.0` there is no `alpha` of it. To see a version
-before running the workflow, on `main` with all tags: `dotnet tool restore && tooling/packaging/release-version.sh alpha`.
+before running the workflow, on `main` with all tags: `dotnet tool restore --tool-manifest tooling/packaging/dotnet-tools.json && tooling/packaging/release-version.sh alpha`.
 
 The version of `Directory.Build.props` is the one of local builds; a release does not use it.
-
-Keep `gitversion.tool` last in `dotnet-tools.json`: it has one package per platform, and the .NET SDK gives its command
-to the tool listed after it, so `dotnet tool restore` with an empty cache fails on that second tool.
 
 ## Release notes
 

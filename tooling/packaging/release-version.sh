@@ -25,12 +25,20 @@ if ! requested_rank="$(rank "$channel")"; then
   echo "::error::Unknown channel '$channel' (expected alpha, beta, rc or stable)" >&2
   exit 1
 fi
-gitversion=(dotnet gitversion --no-cache --no-fetch)
+# GitVersion has a manifest of its own, beside this script. It is a package of one build per platform, and `dotnet tool
+# restore` then fails on every tool of the same manifest that follows it, when nothing is cached (dotnet/sdk#53783).
+here="$(cd "$(dirname "$0")" && pwd)"
+repository="$(git rev-parse --show-toplevel)"
+
+# The manifest is found from the current folder, so the repository is told apart.
+gitversion() {
+  (cd "$here" && dotnet gitversion --target-path "$repository" --no-cache --no-fetch "$@")
+}
 
 if [ "$channel" = "stable" ]; then
-  version="$("${gitversion[@]}" -v MajorMinorPatch)"
+  version="$(gitversion -v MajorMinorPatch)"
 else
-  version="$("${gitversion[@]}" -v SemVer --override-config "calculation.branches.main.label=$channel")"
+  version="$(gitversion -v SemVer --override-config "calculation.branches.main.label=$channel")"
 fi
 
 core="${version%%-*}"

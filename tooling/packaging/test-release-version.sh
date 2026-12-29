@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests of GitVersion.yml and release-version.sh, run against a throw-away git repository. They need the .NET SDK and
-# the tools of dotnet-tools.json (dotnet tool restore). The repository takes the SDK of global.json, as this one does.
+# GitVersion (dotnet tool restore --tool-manifest tooling/packaging/dotnet-tools.json).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -39,7 +39,7 @@ bump_from_stable() {
   check "after v0.1.0: $(printf '%s' "$message" | tr '\n' ' ')" "version=$expected resume=false" "$(release alpha)"
 }
 
-cp "$root/GitVersion.yml" "$root/dotnet-tools.json" "$root/global.json" "$work/"
+cp "$root/GitVersion.yml" "$work/"
 cd "$work"
 git init -q -b main
 git config user.email test@example.com
