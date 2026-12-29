@@ -181,7 +181,8 @@ export function checkDiagnostics(repositoryRoot, docsDir) {
 
 /** Renders the VitePress Markdown page for one diagnostic ID. */
 export function renderDiagnosticPage(descriptor, example) {
-  const lines = [`# ${descriptor.id}: ${descriptor.title}`, '', `**Severity:** ${descriptor.severity}`, ''];
+  const title = escapeHeading(descriptor.title);
+  const lines = [`# ${descriptor.id}: ${title}`, '', `**Severity:** ${descriptor.severity}`, ''];
 
   lines.push('## Message', '');
   lines.push(...renderMessages(descriptor));
@@ -223,7 +224,7 @@ function renderMessages(descriptor) {
 
   for (const variant of unique) {
     if (multipleTitles) {
-      out.push(`**${variant.title}**`, '');
+      out.push(`**${escapeAngleBracketsOutsideCode(variant.title)}**`, '');
     }
     out.push('```text', unescapeFormatBraces(variant.messageFormat), '```', '');
   }
@@ -254,11 +255,19 @@ function fallbackExplanation(descriptor) {
 }
 
 function escapeAngleBracketsOutsideCode(text) {
+  return replaceOutsideCode(text, (segment) => segment.replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+}
+
+// VitePress takes the title of a page from the source of its heading, and keeps an entity as written:
+// `&lt;` would be text in the title of the tab. A backslash is not kept.
+function escapeHeading(text) {
+  return replaceOutsideCode(text, (segment) => segment.replaceAll('<', '\\<'));
+}
+
+function replaceOutsideCode(text, replace) {
   return text
     .split(/(`[^`]*`)/g)
-    .map((segment, index) =>
-      index % 2 === 1 ? segment : segment.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
-    )
+    .map((segment, index) => (index % 2 === 1 ? segment : replace(segment)))
     .join('');
 }
 

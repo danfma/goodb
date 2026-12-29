@@ -201,3 +201,32 @@ test('escapes raw angle brackets outside inline code in fallback explanations', 
 
   assert.match(page, /Set &lt;GoodbDatabase&gt;PostgreSql&lt;\/GoodbDatabase&gt; when using `List<T>`\./);
 });
+
+test('escapes raw angle brackets outside inline code in titles', () => {
+  const page = renderDiagnosticPage(
+    {
+      id: 'ORM670',
+      title: "Requires 'as <Type>'",
+      severity: 'Error',
+      variants: [
+        {
+          title: "Requires 'as <Type>'",
+          messageFormat: "Requires 'as <Type>'",
+          description: null,
+          summary: 'A read without a type.',
+        },
+        {
+          title: 'Takes no `List<T>` as <Type>',
+          messageFormat: 'Takes no collection',
+          description: null,
+          summary: 'A read of a collection.',
+        },
+      ],
+    },
+    null,
+  );
+
+  assert.match(page, /^# ORM670: Requires 'as \\<Type>'$/m);
+  assert.match(page, /^\*\*Requires 'as &lt;Type&gt;'\*\*$/m);
+  assert.match(page, /^\*\*Takes no `List<T>` as &lt;Type&gt;\*\*$/m);
+});
