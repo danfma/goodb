@@ -24,8 +24,12 @@ internal static class ForeignKeyRules
             .Where(x => x.IsExternal)
             .SelectMany(OfExternal)
             .Concat(
-                entities.SelectMany(entity =>
-                    entity.ForeignKeys.SelectMany(key => OfTarget(entity, key, reachable))
+                InheritedProblems.ToldOnce(
+                    entities.Where(x => !x.IsExternal),
+                    entity =>
+                        entity
+                            .ForeignKeys.Where(key => key.Held is null)
+                            .SelectMany(key => OfTarget(entity, key, reachable))
                 )
             )
             .Concat(

@@ -282,12 +282,25 @@ public sealed class DeclaredForeignKeyTests
     }
 
     [Test]
+    public async Task A_trait_targeting_another_trait_is_told_once()
+    {
+        var result = Run(
+            "trait Other { id: Int @primary; }\n"
+                + "@foreign_key(ref_id) -> Other\ntrait Broken { ref_id: Int; }\n"
+                + "entity Booking extending Broken { id: Int @primary; }\n"
+                + "entity Visit extending Broken { id: Int @primary; }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM558"]);
+    }
+
+    [Test]
     public async Task An_external_entity_takes_none_and_may_be_the_target()
     {
         const string External = "external entity Legacy { id: Int @primary; }\n";
 
         var refused = Run(
-            "@foreign_key(room_id) -> Room\nexternal entity Old { id: Int @primary; room_id: Int; }"
+            "@foreign_key(room_id) -> Nobody\nexternal entity Old { id: Int @primary; room_id: Int; }"
         );
 
         var target = Run(
