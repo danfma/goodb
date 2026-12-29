@@ -60,7 +60,7 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
     var converted = extension switch
     {
         ".cs" => mode.ConvertCSharp(text, notes, naming),
-        ".md" => MarkdownFile.Convert(text, notes, mode),
+        ".md" or ".txt" => MarkdownFile.Convert(text, notes, mode),
         // A recorded migration keeps what it says, which still replays (079).
         ".goml" => mode.ConvertGoml(text, notes, naming),
         _ => mode.ConvertGoql(text, notes, naming),
@@ -107,7 +107,13 @@ static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
     Directory.Exists(path)
         ? Directory
             .EnumerateFiles(path, "*", SearchOption.AllDirectories)
-            .Where(x => mode.AcceptsExtension(Path.GetExtension(x)))
+            .Where(x =>
+                mode.AcceptsExtension(Path.GetExtension(x))
+                || (
+                    mode.IncludesMigrations
+                    && Path.GetFileName(x).Equals("llms.txt", StringComparison.OrdinalIgnoreCase)
+                )
+            )
             .Where(x =>
                 !x.Split(Path.DirectorySeparatorChar)
                     .Any(d => d is "bin" or "obj" or "node_modules")
@@ -136,7 +142,7 @@ internal sealed record ConversionMode(
                     naming: naming,
                     isMigration: true
                 ),
-            (text, notes) => GoqlFile.Convert(text, notes),
+            GoqlFile.ConvertUncertain,
             (text, notes) => GoqlFile.ConvertFragment(text, notes),
             CSharpFile.Convert
         );
@@ -340,7 +346,25 @@ internal sealed record ProjectFile(NamingMode[] Declared, bool HasImport);
 internal sealed record Note(int Line, string Message);
 
 /// <summary>A replacement of <c>[Start, End)</c>.</summary>
-internal sealed record Edit(int Start, int End, string Text);
+internal sealed record Edit(int Start, int End, string Text)
+{
+    public static string Apply(string text, List<Edit> edits)
+    {
+        if (edits.Count == 0)
+        {
+            return text;
+        }
+
+        var result = new StringBuilder(text);
+
+        foreach (var edit in edits.OrderByDescending(x => x.Start).ThenByDescending(x => x.End))
+        {
+            result.Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text);
+        }
+
+        return result.ToString();
+    }
+}
 
 internal enum Lexeme
 {
@@ -6520,6 +6544,1484 @@ internal sealed class EntityRulesRewriter
     private sealed record RulesBlock(int Start, int End, string Indent, List<RuleEntry> Rules);
 }
 
+/// <summary>
+/// Rewrites removed PascalCase aggregate method calls (<c>.Count(…)</c>, <c>.Any(…)</c>, <c>.All(…)</c>,
+/// <c>.Sum(…)</c>, <c>.Average(…)</c>, <c>.Min(…)</c>, <c>.Max(…)</c>) into aggregate function calls (087).
+/// Renames lambda parameters or nested aliases that would shadow a name in scope, leaves unreadable files untouched,
+/// is idempotent, and never touches C#.
+/// </summary>
+internal static class AggregateRewriter
+{
+    public static string Convert(
+        string text,
+        List<Note> notes,
+        bool isWholeFile,
+        bool requireQueryContext = false
+    )
+    {
+        if (!AggregateSyntax.MayContainRemovedAggregate(text))
+        {
+            return text;
+        }
+
+        if (requireQueryContext && !AggregateSyntax.LooksLikeGoodbql(text))
+        {
+            return text;
+        }
+
+        var blanked = SqlBlocks.Blanked(text);
+
+        if (!AggregateSyntax.IsReadable(blanked, isWholeFile ? notes : null))
+        {
+            return text;
+        }
+
+        var code = new GoqlCode(blanked);
+        var edits = new List<Edit>();
+
+        if (AggregateSyntax.HasUnits(code))
+        {
+            ScanUnits(text, code, edits, notes);
+        }
+        else if (!requireQueryContext)
+        {
+            var scope = AggregateScope.CollectImmediateScope(code, 0, code.Count);
+            ScanRange(text, code, 0, code.Count, scope, edits, notes);
+        }
+
+        return Edit.Apply(text, edits);
+    }
+
+    private static void ScanUnits(string text, GoqlCode code, List<Edit> edits, List<Note> notes)
+    {
+        var i = 0;
+
+        while (i < code.Count)
+        {
+            if (code.Is(i, "group") && code.Word(i + 1) && code.Is(i + 2, "{"))
+            {
+                i += 3;
+
+                continue;
+            }
+
+            if (code.Is(i, "stream") && code.Is(i + 1, "query"))
+            {
+                i++;
+            }
+
+            if ((code.Is(i, "query") || code.Is(i, "mutation")) && code.Word(i + 1))
+            {
+                var cursor = i + 2;
+                var scope = new HashSet<string>(StringComparer.Ordinal);
+
+                if (code.Is(cursor, "("))
+                {
+                    var closeParam = code.ClosingOf(cursor);
+                    AggregateScope.CollectParameters(code, cursor + 1, closeParam, scope);
+                    cursor = closeParam + 1;
+                }
+
+                if (code.Is(cursor, "{"))
+                {
+                    var closeBrace = AggregateSyntax.ClosingBraceOf(code, cursor);
+                    ScanUnitBody(text, code, cursor + 1, closeBrace, scope, edits, notes);
+                    i = closeBrace + 1;
+
+                    continue;
+                }
+            }
+
+            if (code.Is(i, "{"))
+            {
+                i = AggregateSyntax.ClosingBraceOf(code, i) + 1;
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private static void ScanUnitBody(
+        string text,
+        GoqlCode code,
+        int start,
+        int end,
+        HashSet<string> baseScope,
+        List<Edit> edits,
+        List<Note> notes
+    )
+    {
+        var scope = new HashSet<string>(baseScope, StringComparer.Ordinal);
+        AggregateScope.CollectImmediateScope(code, start, end, scope);
+        ScanRange(text, code, start, end, scope, edits, notes);
+    }
+
+    // Scans top-level calls in [start, end), handling outermost removed aggregate calls first so that
+    // outer-to-inner scope merging knows every name in scope when renaming colliding inner lambdas/aliases.
+    private static void ScanRange(
+        string text,
+        GoqlCode code,
+        int start,
+        int end,
+        HashSet<string> scope,
+        List<Edit> edits,
+        List<Note> notes
+    )
+    {
+        var calls = AggregateSyntax.FindOutermostCalls(code, start, end);
+
+        foreach (var call in calls)
+        {
+            var effectiveScope = AggregateScope.ScopeAt(code, start, call.ReceiverStart, scope);
+
+            if (TryRewriteCall(text, code, call, effectiveScope, notes, out var replacement))
+            {
+                edits.Add(
+                    new Edit(code[call.ReceiverStart].Start, code[call.CloseParen].End, replacement)
+                );
+            }
+        }
+    }
+
+    private static bool TryRewriteCall(
+        string text,
+        GoqlCode code,
+        AggregateCallSpan call,
+        HashSet<string> scope,
+        List<Note> notes,
+        out string replacement
+    )
+    {
+        replacement = string.Empty;
+
+        var isQueryReceiver = AggregateSyntax.IsParenthesizedQuery(
+            code,
+            call.ReceiverStart,
+            call.ReceiverEnd
+        );
+
+        var argStart = call.OpenParen + 1;
+        var argEnd = call.CloseParen;
+        var hasArgs = argStart < argEnd;
+
+        if (!hasArgs)
+        {
+            if (call.FunctionName == "all")
+            {
+                notes.Add(
+                    new Note(
+                        Lines.NumberOf(text, code[call.MethodIndex].Start),
+                        "left as it was: 'All()' has no condition"
+                    )
+                );
+
+                return false;
+            }
+
+            if (isQueryReceiver)
+            {
+                replacement = RewriteQueryWithoutLambda(text, code, call, scope, notes);
+
+                return true;
+            }
+
+            var receiver = AggregateSyntax.Slice(text, code, call.ReceiverStart, call.ReceiverEnd);
+            replacement = $"{call.FunctionName}({receiver})";
+
+            return true;
+        }
+
+        if (
+            !AggregateSyntax.TryReadLambda(
+                code,
+                argStart,
+                argEnd,
+                out var paramIndex,
+                out var bodyStart
+            )
+        )
+        {
+            notes.Add(
+                new Note(
+                    Lines.NumberOf(text, code[call.MethodIndex].Start),
+                    $"left as it was: '{code[call.MethodIndex].Value}(…)' argument is not a lambda"
+                )
+            );
+
+            return false;
+        }
+
+        var paramName = code[paramIndex].Value;
+
+        return isQueryReceiver
+            ? TryRewriteQueryWithLambda(
+                text,
+                code,
+                call,
+                paramName,
+                bodyStart,
+                argEnd,
+                scope,
+                notes,
+                out replacement
+            )
+            : TryRewriteCollectionWithLambda(
+                text,
+                code,
+                call,
+                paramName,
+                bodyStart,
+                argEnd,
+                scope,
+                notes,
+                out replacement
+            );
+    }
+
+    private static string RewriteQueryWithoutLambda(
+        string text,
+        GoqlCode code,
+        AggregateCallSpan call,
+        HashSet<string> scope,
+        List<Note> notes
+    )
+    {
+        var innerStart = call.ReceiverStart + 1;
+        var innerEnd = call.ReceiverEnd - 1;
+        var openChar = code[call.ReceiverStart].End;
+        var closeChar = code[call.ReceiverEnd - 1].Start;
+        var innerScope = new HashSet<string>(scope, StringComparer.Ordinal);
+        AggregateScope.CollectImmediateScope(code, innerStart, innerEnd, innerScope);
+
+        var alias = code[innerStart + 1].Value;
+        var selectIndex = AggregateSyntax.FindTopLevelSelect(code, innerStart, innerEnd);
+
+        var rawInner =
+            call.FunctionName is "count" or "any"
+            && selectIndex >= 0
+            && AggregateSyntax.SelectsBareAlias(code, selectIndex, innerEnd, alias)
+                ? AggregateSyntax.StripTrailingSelect(text, code, openChar, selectIndex, closeChar)
+                : text[openChar..closeChar];
+
+        var convertedInner = RewriteFragmentWithScope(rawInner, innerScope, notes);
+
+        return $"{call.FunctionName}({convertedInner})";
+    }
+
+    private static bool TryRewriteQueryWithLambda(
+        string text,
+        GoqlCode code,
+        AggregateCallSpan call,
+        string paramName,
+        int bodyStart,
+        int bodyEnd,
+        HashSet<string> scope,
+        List<Note> notes,
+        out string replacement
+    )
+    {
+        replacement = string.Empty;
+        var innerStart = call.ReceiverStart + 1;
+        var innerEnd = call.ReceiverEnd - 1;
+        var openChar = code[call.ReceiverStart].End;
+        var selectIndex = AggregateSyntax.FindTopLevelSelect(code, innerStart, innerEnd);
+
+        if (selectIndex < 0)
+        {
+            notes.Add(
+                new Note(
+                    Lines.NumberOf(text, code[call.MethodIndex].Start),
+                    "left as it was: query before aggregate has no 'select'"
+                )
+            );
+
+            return false;
+        }
+
+        if (AggregateSyntax.IsSelectDistinct(code, selectIndex, innerEnd))
+        {
+            notes.Add(
+                new Note(
+                    Lines.NumberOf(text, code[call.MethodIndex].Start),
+                    "left as it was: lambda over a 'select distinct' query cannot be rewritten automatically"
+                )
+            );
+
+            return false;
+        }
+
+        var innerScope = new HashSet<string>(scope, StringComparer.Ordinal);
+        AggregateScope.CollectImmediateScope(code, innerStart, innerEnd, innerScope);
+
+        var alias = code[innerStart + 1].Value;
+        var clause = call.FunctionName is "count" or "any" ? "where" : "select";
+        var rawPrefix = text[openChar..code[selectIndex].Start].TrimEnd();
+        var convertedPrefix = RewriteFragmentWithScope(rawPrefix, innerScope, notes);
+        var separator = SeparatorAfterPrefix(text, convertedPrefix, code[selectIndex].Start);
+        var rawBody = AggregateSyntax.Slice(text, code, bodyStart, bodyEnd);
+
+        if (AggregateSyntax.SelectsBareAlias(code, selectIndex, innerEnd, alias))
+        {
+            var finalBody = RewriteLambdaBody(rawBody, paramName, alias, innerScope, notes);
+            replacement = $"{call.FunctionName}({convertedPrefix}{separator}{clause} {finalBody})";
+
+            return true;
+        }
+
+        if (AggregateSyntax.SelectsCompositionOrShape(code, selectIndex, innerEnd, alias))
+        {
+            notes.Add(
+                new Note(
+                    Lines.NumberOf(text, code[call.MethodIndex].Start),
+                    "left as it was: lambda over a shaped or composed query cannot be rewritten automatically"
+                )
+            );
+
+            return false;
+        }
+
+        var selectedExpr = AggregateSyntax.Slice(text, code, selectIndex + 1, innerEnd);
+        var selectedConverted = RewriteFragmentWithScope(selectedExpr, innerScope, notes);
+        var letName = AggregateScope.ChooseFreshName(paramName, innerScope, rawBody);
+        var bodyScope = new HashSet<string>(innerScope, StringComparer.Ordinal) { letName };
+        var finalLetBody = RewriteLambdaBody(rawBody, paramName, letName, bodyScope, notes);
+
+        replacement =
+            $"{call.FunctionName}({convertedPrefix}{separator}let {letName} = {selectedConverted} {clause} {finalLetBody})";
+
+        return true;
+    }
+
+    private static string SeparatorAfterPrefix(string text, string prefix, int selectStart)
+    {
+        if (
+            GoqlTokens.Of(prefix) is not [.., { Kind: Lexeme.Comment } last]
+            || last.Value.StartsWith("/*", StringComparison.Ordinal)
+        )
+        {
+            return " ";
+        }
+
+        var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var lineStart = Lines.StartOf(text, selectStart);
+        var indentEnd = lineStart;
+
+        while (indentEnd < text.Length && text[indentEnd] is ' ' or '\t')
+        {
+            indentEnd++;
+        }
+
+        return newLine + text[lineStart..indentEnd];
+    }
+
+    private static bool TryRewriteCollectionWithLambda(
+        string text,
+        GoqlCode code,
+        AggregateCallSpan call,
+        string paramName,
+        int bodyStart,
+        int bodyEnd,
+        HashSet<string> scope,
+        List<Note> notes,
+        out string replacement
+    )
+    {
+        var receiver = AggregateSyntax.Slice(text, code, call.ReceiverStart, call.ReceiverEnd);
+        var rawBody = AggregateSyntax.Slice(text, code, bodyStart, bodyEnd);
+        var alias = AggregateScope.ChooseFreshName(paramName, scope, rawBody);
+        var bodyScope = new HashSet<string>(scope, StringComparer.Ordinal) { alias };
+        var finalBody = RewriteLambdaBody(rawBody, paramName, alias, bodyScope, notes);
+        var clause = call.FunctionName is "count" or "any" ? "where" : "select";
+        replacement = $"{call.FunctionName}(from {alias} in {receiver} {clause} {finalBody})";
+
+        return true;
+    }
+
+    // Rewrites nested aggregates and resolves inner declaration collisions BEFORE renaming the lambda parameter,
+    // so an inner shadowed alias is never conflated with references to the lambda parameter.
+    private static string RewriteLambdaBody(
+        string rawBody,
+        string paramName,
+        string targetName,
+        HashSet<string> targetScope,
+        List<Note> notes
+    )
+    {
+        var rewriteScope = new HashSet<string>(targetScope, StringComparer.Ordinal) { paramName };
+        var rewrittenBody = RewriteFragmentWithScope(rawBody, rewriteScope, notes);
+
+        var collisionFreeBody = AggregateScope.AvoidScopeCollisions(
+            rewrittenBody,
+            targetScope,
+            reserve: paramName
+        );
+
+        return targetName != paramName
+            ? AggregateScope.RenameFreeIdentifier(collisionFreeBody, paramName, targetName)
+            : collisionFreeBody;
+    }
+
+    private static string RewriteFragmentWithScope(
+        string fragment,
+        HashSet<string> scope,
+        List<Note> notes
+    )
+    {
+        if (!AggregateSyntax.MayContainRemovedAggregate(fragment))
+        {
+            return fragment;
+        }
+
+        var code = new GoqlCode(fragment);
+        var edits = new List<Edit>();
+        ScanRange(fragment, code, 0, code.Count, scope, edits, notes);
+
+        return Edit.Apply(fragment, edits);
+    }
+}
+
+internal sealed record AggregateCallSpan(
+    int ReceiverStart,
+    int ReceiverEnd,
+    int MethodIndex,
+    int OpenParen,
+    int CloseParen,
+    string FunctionName
+);
+
+/// <summary>Lexical and syntactic inspection helpers for <see cref="AggregateRewriter"/>.</summary>
+internal static class AggregateSyntax
+{
+    private static readonly Dictionary<string, string> Methods = new(StringComparer.Ordinal)
+    {
+        ["Count"] = "count",
+        ["Any"] = "any",
+        ["All"] = "all",
+        ["Sum"] = "sum",
+        ["Average"] = "average",
+        ["Min"] = "min",
+        ["Max"] = "max",
+    };
+
+    public static bool MayContainRemovedAggregate(string text) =>
+        text.Contains(".Count(", StringComparison.Ordinal)
+        || text.Contains(".Any(", StringComparison.Ordinal)
+        || text.Contains(".All(", StringComparison.Ordinal)
+        || text.Contains(".Sum(", StringComparison.Ordinal)
+        || text.Contains(".Average(", StringComparison.Ordinal)
+        || text.Contains(".Min(", StringComparison.Ordinal)
+        || text.Contains(".Max(", StringComparison.Ordinal);
+
+    public static bool LooksLikeGoodbql(string text)
+    {
+        var code = new GoqlCode(text);
+
+        for (var i = 0; i + 2 < code.Count; i++)
+        {
+            if (
+                code.Is(i, "query")
+                || code.Is(i, "mutation")
+                || (code.Is(i, "from") && code.Word(i + 1) && code.Is(i + 2, "in"))
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsReadable(string text, List<Note>? notes)
+    {
+        var tokens = GoqlTokens.Of(text);
+
+        if (
+            tokens is [.., { Kind: Lexeme.Comment } lastComment]
+            && lastComment.Value.StartsWith("/*", StringComparison.Ordinal)
+            && (
+                lastComment.Value.Length < 4
+                || !lastComment.Value.EndsWith("*/", StringComparison.Ordinal)
+            )
+        )
+        {
+            return false;
+        }
+
+        var stack = new Stack<(char Open, int Start)>();
+
+        foreach (var token in tokens)
+        {
+            if (token.Kind == Lexeme.Text && !IsClosedString(text, token))
+            {
+                notes?.Add(
+                    new Note(
+                        Lines.NumberOf(text, token.Start),
+                        "left as it was: an unclosed string literal was found"
+                    )
+                );
+
+                return false;
+            }
+
+            if (token.Kind != Lexeme.Punctuation || token.Value.Length != 1)
+            {
+                continue;
+            }
+
+            var ch = token.Value[0];
+
+            if (ch is '(' or '{' or '[')
+            {
+                stack.Push((ch, token.Start));
+            }
+            else if (ch is ')' or '}' or ']')
+            {
+                if (stack.Count == 0 || !Matches(stack.Peek().Open, ch))
+                {
+                    notes?.Add(
+                        new Note(
+                            Lines.NumberOf(text, token.Start),
+                            $"left as it was: unexpected '{ch}'"
+                        )
+                    );
+
+                    return false;
+                }
+
+                stack.Pop();
+            }
+        }
+
+        if (stack.Count > 0)
+        {
+            var (open, start) = stack.Peek();
+
+            notes?.Add(new Note(Lines.NumberOf(text, start), $"left as it was: unclosed '{open}'"));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public static bool HasUnits(GoqlCode code)
+    {
+        var depth = 0;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.Is(i, "{"))
+            {
+                depth++;
+            }
+            else if (code.Is(i, "}"))
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (depth <= 1 && (code.Is(i, "query") || code.Is(i, "mutation")))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Finds every removed aggregate call in [start, end) that is NOT contained inside another removed aggregate call.
+    public static List<AggregateCallSpan> FindOutermostCalls(GoqlCode code, int start, int end)
+    {
+        var all = new List<AggregateCallSpan>();
+
+        for (var i = start; i + 2 < end; i++)
+        {
+            if (
+                !code.Is(i, ".")
+                || !code.Word(i + 1)
+                || !Methods.TryGetValue(code[i + 1].Value, out var function)
+                || !code.Is(i + 2, "(")
+            )
+            {
+                continue;
+            }
+
+            if (i > start && code.Is(i - 1, "?") && code[i - 1].End == code[i].Start)
+            {
+                continue;
+            }
+
+            var closeParen = code.ClosingOf(i + 2);
+
+            if (closeParen >= end || !code.Is(closeParen, ")"))
+            {
+                continue;
+            }
+
+            var receiverStart = FindReceiverStart(code, start, i - 1);
+
+            if (receiverStart < 0)
+            {
+                continue;
+            }
+
+            all.Add(new AggregateCallSpan(receiverStart, i, i + 1, i + 2, closeParen, function));
+        }
+
+        var outermost = new List<AggregateCallSpan>();
+
+        foreach (var candidate in all)
+        {
+            var isNested = all.Any(other =>
+                !ReferenceEquals(other, candidate)
+                && other.ReceiverStart <= candidate.ReceiverStart
+                && other.CloseParen >= candidate.CloseParen
+            );
+
+            if (!isNested)
+            {
+                outermost.Add(candidate);
+            }
+        }
+
+        return outermost;
+    }
+
+    public static bool IsParenthesizedQuery(GoqlCode code, int start, int end) =>
+        end - start >= 5
+        && code.Is(start, "(")
+        && code.Is(end - 1, ")")
+        && code.Is(start + 1, "from")
+        && code.Word(start + 2)
+        && code.Is(start + 3, "in");
+
+    public static bool TryReadLambda(
+        GoqlCode code,
+        int start,
+        int end,
+        out int paramIndex,
+        out int bodyStart
+    )
+    {
+        paramIndex = -1;
+        bodyStart = -1;
+
+        if (
+            end - start < 4
+            || !code.Word(start)
+            || !code.Is(start + 1, "=")
+            || !code.Is(start + 2, ">")
+            || code[start + 1].End != code[start + 2].Start
+        )
+        {
+            return false;
+        }
+
+        var depth = 0;
+
+        for (var i = start + 3; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{") || code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0 && code.Is(i, ","))
+            {
+                return false;
+            }
+        }
+
+        paramIndex = start;
+        bodyStart = start + 3;
+
+        return true;
+    }
+
+    public static int FindTopLevelSelect(GoqlCode code, int start, int end)
+    {
+        var depth = 0;
+
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{") || code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0 && code.Is(i, "select"))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public static bool IsSelectDistinct(GoqlCode code, int selectIndex, int end) =>
+        selectIndex + 1 < end && code.Is(selectIndex + 1, "distinct");
+
+    public static bool SelectsBareAlias(GoqlCode code, int selectIndex, int end, string alias) =>
+        selectIndex + 2 == end
+        && code.Word(selectIndex + 1)
+        && code[selectIndex + 1].Value == alias;
+
+    public static bool SelectsCompositionOrShape(
+        GoqlCode code,
+        int selectIndex,
+        int end,
+        string alias
+    ) =>
+        (selectIndex + 1 < end && code.Is(selectIndex + 1, "{"))
+        || (
+            selectIndex + 2 < end
+            && code.Word(selectIndex + 1)
+            && code[selectIndex + 1].Value == alias
+            && code.Is(selectIndex + 2, "{")
+        );
+
+    public static string StripTrailingSelect(
+        string text,
+        GoqlCode code,
+        int openChar,
+        int selectIndex,
+        int closeChar
+    )
+    {
+        var beforeSelect = text[openChar..code[selectIndex].Start];
+        var lastLineBreak = beforeSelect.LastIndexOfAny(Lines.Breaks);
+
+        if (lastLineBreak < 0)
+        {
+            return beforeSelect.TrimEnd();
+        }
+
+        var afterBreak = beforeSelect[(lastLineBreak + 1)..];
+
+        if (string.IsNullOrWhiteSpace(afterBreak))
+        {
+            var trailing = text[code[selectIndex].End..closeChar];
+            var closeBreak = trailing.LastIndexOfAny(Lines.Breaks);
+            var indent = closeBreak >= 0 ? trailing[closeBreak..] : "\n";
+
+            return beforeSelect[..lastLineBreak] + indent;
+        }
+
+        return beforeSelect.TrimEnd();
+    }
+
+    public static string Slice(string text, GoqlCode code, int startToken, int endTokenExclusive) =>
+        text[code[startToken].Start..code[endTokenExclusive - 1].End];
+
+    public static int ClosingBraceOf(GoqlCode code, int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < code.Count; i++)
+        {
+            depth +=
+                code.Is(i, "{") ? 1
+                : code.Is(i, "}") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return code.Count - 1;
+    }
+
+    private static bool IsClosedString(string text, Token token) =>
+        token.End - token.Start >= 2 && text[token.End - 1] == '"';
+
+    private static bool Matches(char open, char close) =>
+        (open, close) is ('(', ')') or ('{', '}') or ('[', ']');
+
+    private static int FindReceiverStart(GoqlCode code, int limit, int endToken)
+    {
+        if (endToken < limit)
+        {
+            return -1;
+        }
+
+        var cursor = endToken;
+
+        if (code.Is(cursor, ")"))
+        {
+            var open = OpeningOf(code, limit, cursor);
+
+            if (open < 0)
+            {
+                return -1;
+            }
+
+            if (IsParenthesizedQuery(code, open, cursor + 1))
+            {
+                return open;
+            }
+
+            var isCall =
+                open > limit
+                && code.Word(open - 1)
+                && code[open - 1].Value
+                    is not ("where" or "select" or "in" or "on" or "let" or "return");
+
+            return isCall ? -1 : open;
+        }
+
+        if (!code.Word(cursor))
+        {
+            return -1;
+        }
+
+        while (cursor > limit)
+        {
+            if (cursor - 2 >= limit && code.Is(cursor - 1, ".") && code.Word(cursor - 2))
+            {
+                cursor -= 2;
+            }
+            else if (
+                cursor - 3 >= limit
+                && code.Is(cursor - 1, ".")
+                && code.Is(cursor - 2, "?")
+                && code[cursor - 2].End == code[cursor - 1].Start
+                && code.Word(cursor - 3)
+            )
+            {
+                cursor -= 3;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return cursor > limit && (code.Is(cursor - 1, ".") || code.Is(cursor - 1, "::"))
+            ? -1
+            : cursor;
+    }
+
+    private static int OpeningOf(GoqlCode code, int limit, int closeParen)
+    {
+        var depth = 0;
+
+        for (var i = closeParen; i >= limit; i--)
+        {
+            depth +=
+                code.Is(i, ")") ? 1
+                : code.Is(i, "(") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}
+
+/// <summary>Scope tracking and collision-safe renaming for <see cref="AggregateRewriter"/>.</summary>
+internal static class AggregateScope
+{
+    /// <summary>
+    /// Builds the effective scope at <paramref name="targetIndex"/> by adding immediate declarations of every enclosing
+    /// parenthesized query block between <paramref name="rangeStart"/> and <paramref name="targetIndex"/>.
+    /// </summary>
+    public static HashSet<string> ScopeAt(
+        GoqlCode code,
+        int rangeStart,
+        int targetIndex,
+        HashSet<string> baseScope
+    )
+    {
+        var openParens = new Stack<int>();
+
+        for (var i = rangeStart; i < targetIndex; i++)
+        {
+            if (code.Is(i, "("))
+            {
+                openParens.Push(i);
+            }
+            else if (code.Is(i, ")") && openParens.Count > 0)
+            {
+                openParens.Pop();
+            }
+        }
+
+        if (openParens.Count == 0)
+        {
+            return baseScope;
+        }
+
+        var scope = new HashSet<string>(baseScope, StringComparer.Ordinal);
+
+        foreach (var open in openParens)
+        {
+            var close = code.ClosingOf(open);
+            CollectImmediateScope(code, open + 1, close, scope);
+        }
+
+        return scope;
+    }
+
+    public static HashSet<string> CollectImmediateScope(GoqlCode code, int start, int end)
+    {
+        var scope = new HashSet<string>(StringComparer.Ordinal);
+        CollectImmediateScope(code, start, end, scope);
+
+        return scope;
+    }
+
+    public static void CollectImmediateScope(
+        GoqlCode code,
+        int start,
+        int end,
+        HashSet<string> scope
+    )
+    {
+        var depth = 0;
+
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{") || code.Is(i, "["))
+            {
+                depth++;
+
+                continue;
+            }
+
+            if (code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]"))
+            {
+                depth = Math.Max(0, depth - 1);
+
+                continue;
+            }
+
+            if (depth != 0)
+            {
+                continue;
+            }
+
+            if (
+                (code.Is(i, "from") || code.Is(i, "join"))
+                && i + 2 < end
+                && code.Word(i + 1)
+                && code.Is(i + 2, "in")
+            )
+            {
+                scope.Add(code[i + 1].Value);
+            }
+            else if (
+                (code.Is(i, "let") || code.Is(i, "with"))
+                && i + 2 < end
+                && code.Word(i + 1)
+                && code.Is(i + 2, "=")
+            )
+            {
+                scope.Add(code[i + 1].Value);
+            }
+        }
+    }
+
+    public static void CollectParameters(GoqlCode code, int start, int end, HashSet<string> scope)
+    {
+        var depth = 0;
+
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "<"))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, ">"))
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (depth == 0 && code.Word(i) && i + 1 < end && code.Is(i + 1, ":"))
+            {
+                scope.Add(code[i].Value);
+            }
+        }
+    }
+
+    // Keeps preferred when unused in scope; otherwise picks a fresh name avoiding both scope and every word in body.
+    public static string ChooseFreshName(string preferred, HashSet<string> scope, string body)
+    {
+        if (!scope.Contains(preferred))
+        {
+            return preferred;
+        }
+
+        var used = new HashSet<string>(scope, StringComparer.Ordinal);
+        CollectAllWords(new GoqlCode(body), used);
+
+        return FreeName(preferred, used);
+    }
+
+    // Renames any 'from alias in', 'join alias in', or 'let name =' declared inside 'fragment'
+    // whose name collides with 'outerScope', leaving the source after 'in' and RHS of 'let' untouched.
+    public static string AvoidScopeCollisions(
+        string fragment,
+        HashSet<string> outerScope,
+        string? reserve = null
+    )
+    {
+        var current = fragment;
+
+        for (var pass = 0; pass < 32; pass++)
+        {
+            var code = new GoqlCode(current);
+            var changed = false;
+
+            for (var i = 0; i + 2 < code.Count; i++)
+            {
+                if (
+                    !TryReadCollision(
+                        code,
+                        i,
+                        outerScope,
+                        out var name,
+                        out var scopeEnd,
+                        out var bodyToken
+                    )
+                )
+                {
+                    continue;
+                }
+
+                var used = new HashSet<string>(outerScope, StringComparer.Ordinal);
+                CollectAllWords(code, used);
+
+                if (reserve is not null)
+                {
+                    used.Add(reserve);
+                }
+
+                var fresh = FreeName(name, used);
+                var nameToken = code[i + 1];
+                var sliceEnd = scopeEnd < code.Count ? code[scopeEnd].Start : current.Length;
+                var bodyStart = bodyToken < scopeEnd ? code[bodyToken].Start : sliceEnd;
+
+                var renamedBody =
+                    bodyStart < sliceEnd
+                        ? RenameFreeIdentifier(current[bodyStart..sliceEnd], name, fresh)
+                        : string.Empty;
+
+                current =
+                    current[..nameToken.Start]
+                    + fresh
+                    + current[nameToken.End..bodyStart]
+                    + renamedBody
+                    + current[sliceEnd..];
+
+                changed = true;
+                break;
+            }
+
+            if (!changed)
+            {
+                break;
+            }
+        }
+
+        return current;
+    }
+
+    public static string RenameFreeIdentifier(string text, string oldName, string newName)
+    {
+        var code = new GoqlCode(text);
+        var edits = new List<Edit>();
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (!code.Word(i) || code[i].Value != oldName)
+            {
+                continue;
+            }
+
+            // Do not rename member names after '.' or '?.', qualified names after '::', function calls 'name(...)', or composition fields 'name = ...'.
+            if (i > 0 && (code.Is(i - 1, ".") || code.Is(i - 1, "::")))
+            {
+                continue;
+            }
+
+            if (i + 1 < code.Count && code.Is(i + 1, "("))
+            {
+                continue;
+            }
+
+            if (
+                i + 1 < code.Count
+                && code.Is(i + 1, "=")
+                && !(
+                    i + 2 < code.Count
+                    && code.Is(i + 2, ">")
+                    && code[i + 1].End == code[i + 2].Start
+                )
+                && IsCompositionFieldName(code, i)
+            )
+            {
+                continue;
+            }
+
+            if (IsShapeMemberName(text, code, i))
+            {
+                continue;
+            }
+
+            edits.Add(new Edit(code[i].Start, code[i].End, newName));
+        }
+
+        return Edit.Apply(text, edits);
+    }
+
+    private static bool TryReadCollision(
+        GoqlCode code,
+        int i,
+        HashSet<string> outerScope,
+        out string name,
+        out int scopeEnd,
+        out int bodyToken
+    )
+    {
+        name = string.Empty;
+        scopeEnd = 0;
+        bodyToken = 0;
+
+        var isRow =
+            (code.Is(i, "from") || code.Is(i, "join")) && code.Word(i + 1) && code.Is(i + 2, "in");
+
+        var isLet =
+            code.Is(i, "let")
+            && code.Word(i + 1)
+            && code.Is(i + 2, "=")
+            && !(i + 3 < code.Count && code.Is(i + 3, ">") && code[i + 2].End == code[i + 3].Start);
+
+        if (!isRow && !isLet)
+        {
+            return false;
+        }
+
+        name = code[i + 1].Value;
+
+        if (!outerScope.Contains(name))
+        {
+            return false;
+        }
+
+        scopeEnd = FindEnclosingParenEnd(code, i);
+
+        bodyToken = isRow
+            ? SkipSourcePath(code, i + 3, scopeEnd)
+            : SkipLetValue(code, i + 3, scopeEnd);
+
+        return true;
+    }
+
+    private static int SkipSourcePath(GoqlCode code, int start, int end)
+    {
+        if (start >= end || !code.Word(start))
+        {
+            return start;
+        }
+
+        var pos = start + 1;
+
+        while (pos < end)
+        {
+            if (code.Is(pos, ".") && pos + 1 < end && code.Word(pos + 1))
+            {
+                pos += 2;
+            }
+            else if (
+                code.Is(pos, "?")
+                && pos + 2 < end
+                && code.Is(pos + 1, ".")
+                && code[pos].End == code[pos + 1].Start
+                && code.Word(pos + 2)
+            )
+            {
+                pos += 3;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return pos;
+    }
+
+    private static int SkipLetValue(GoqlCode code, int start, int end)
+    {
+        var depth = 0;
+
+        for (var i = start; i < end; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{") || code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, "}") || code.Is(i, "]"))
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (
+                depth == 0
+                && i > start
+                && !code.Is(i - 1, ".")
+                && code.Word(i)
+                && IsClauseStart(code[i].Value)
+            )
+            {
+                return i;
+            }
+        }
+
+        return end;
+    }
+
+    private static bool IsClauseStart(string word) =>
+        word
+            is "where"
+                or "let"
+                or "join"
+                or "left"
+                or "order"
+                or "skip"
+                or "take"
+                or "select"
+                or "lock"
+                or "group";
+
+    private static void CollectAllWords(GoqlCode code, HashSet<string> used)
+    {
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.Word(i))
+            {
+                used.Add(code[i].Value);
+            }
+        }
+    }
+
+    private static int FindEnclosingParenEnd(GoqlCode code, int fromIndex)
+    {
+        var depth = 0;
+
+        for (var i = fromIndex; i < code.Count; i++)
+        {
+            if (code.Is(i, "(") || code.Is(i, "{"))
+            {
+                depth++;
+            }
+            else if (code.Is(i, ")") || code.Is(i, "}"))
+            {
+                if (depth == 0)
+                {
+                    return i;
+                }
+
+                depth--;
+            }
+        }
+
+        return code.Count;
+    }
+
+    private static string FreeName(string baseName, HashSet<string> used)
+    {
+        if (!used.Contains(baseName))
+        {
+            return baseName;
+        }
+
+        for (var n = 1; ; n++)
+        {
+            var candidate = baseName + n;
+
+            if (!used.Contains(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    private static bool IsCompositionFieldName(GoqlCode code, int wordIndex)
+    {
+        if (wordIndex > 0 && (code.Is(wordIndex - 1, "let") || code.Is(wordIndex - 1, "with")))
+        {
+            return false;
+        }
+
+        var open = FindEnclosingBrace(code, wordIndex);
+
+        if (open <= 0)
+        {
+            return false;
+        }
+
+        return code.Is(open - 1, ":") || (code.Word(open - 1) && code[open - 1].Value != "set");
+    }
+
+    // A bare or nested member name directly inside a shape block such as 'p { id, owner: { name } }' or
+    // newline-separated 'p {\n title\n id\n }', excluding expressions inside calls, subqueries, or RHS of '='.
+    private static bool IsShapeMemberName(string text, GoqlCode code, int wordIndex)
+    {
+        if (wordIndex == 0 || (wordIndex + 1 < code.Count && code.Is(wordIndex + 1, "=")))
+        {
+            return false;
+        }
+
+        var open = FindEnclosingBrace(code, wordIndex);
+
+        if (open <= 0)
+        {
+            return false;
+        }
+
+        var isShapeBlock =
+            code.Is(open - 1, ":")
+            || (
+                code.Word(open - 1)
+                && code[open - 1].Value is not ("select" or "distinct" or "returning" or "set")
+            );
+
+        if (!isShapeBlock)
+        {
+            return false;
+        }
+
+        var separatedBefore =
+            code.Is(wordIndex - 1, "{")
+            || code.Is(wordIndex - 1, ",")
+            || (
+                !IsExpressionContinuationBefore(code, wordIndex - 1)
+                && Lines.HasBreak(text[code[wordIndex - 1].End..code[wordIndex].Start])
+            );
+
+        if (!separatedBefore)
+        {
+            return false;
+        }
+
+        if (wordIndex + 1 >= code.Count)
+        {
+            return true;
+        }
+
+        return code.Is(wordIndex + 1, ",")
+            || code.Is(wordIndex + 1, "}")
+            || code.Is(wordIndex + 1, ":")
+            || Lines.HasBreak(text[code[wordIndex].End..code[wordIndex + 1].Start]);
+    }
+
+    // Returns the index of the immediately enclosing '{' at paren/bracket depth 0, or -1 if enclosed by '(' or '['.
+    private static int FindEnclosingBrace(GoqlCode code, int wordIndex)
+    {
+        var braceDepth = 0;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+
+        for (var i = wordIndex - 1; i >= 0; i--)
+        {
+            if (code.Is(i, ")"))
+            {
+                parenDepth++;
+            }
+            else if (code.Is(i, "("))
+            {
+                if (parenDepth == 0)
+                {
+                    return -1;
+                }
+
+                parenDepth--;
+            }
+            else if (code.Is(i, "]"))
+            {
+                bracketDepth++;
+            }
+            else if (code.Is(i, "["))
+            {
+                if (bracketDepth == 0)
+                {
+                    return -1;
+                }
+
+                bracketDepth--;
+            }
+            else if (code.Is(i, "}"))
+            {
+                braceDepth++;
+            }
+            else if (code.Is(i, "{"))
+            {
+                if (braceDepth == 0 && parenDepth == 0 && bracketDepth == 0)
+                {
+                    return i;
+                }
+
+                braceDepth--;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsExpressionContinuationBefore(GoqlCode code, int index) =>
+        code[index].Value
+            is "="
+                or "=="
+                or "!="
+                or "<"
+                or "<="
+                or ">"
+                or ">="
+                or "+"
+                or "-"
+                or "*"
+                or "/"
+                or "%"
+                or "&&"
+                or "||"
+                or "??"
+                or "?"
+                or "!"
+                or ":"
+                or "+="
+                or "-="
+                or "??="
+                or "in"
+                or "is"
+                or "like"
+                or "not"
+                or "when"
+                or "where"
+                or "on"
+                or "by"
+                or "from"
+                or "join"
+                or "let"
+                or "select"
+                or "returning"
+                or "else"
+                or "if"
+                or "skip"
+                or "take"
+                or "into";
+}
+
 internal static class GoqlFile
 {
     public static string Convert(
@@ -6532,20 +8034,46 @@ internal static class GoqlFile
     {
         NoteUnclosedComment(text, notes);
 
-        return ConvertFragment(text, notes, rewritesLengths, naming, isMigration);
+        var converted = ConvertWithoutAggregates(text, notes, rewritesLengths, naming, isMigration);
+
+        return AggregateRewriter.Convert(converted, notes, isWholeFile: true);
+    }
+
+    public static string ConvertUncertain(string text, List<Note> notes)
+    {
+        var converted = ConvertWithoutAggregates(text, notes);
+
+        return AggregateRewriter.Convert(
+            converted,
+            notes,
+            isWholeFile: false,
+            requireQueryContext: true
+        );
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
-        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: true));
+        Edit.Apply(
+            text,
+            ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: true)
+        );
 
     public static string ConvertExplicitStreamsBlock(string text, List<Note> notes) =>
-        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: false));
+        Edit.Apply(
+            text,
+            ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: false)
+        );
 
     public static string ConvertExplicitStreamsFragment(string text, List<Note> notes) =>
-        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false));
+        Edit.Apply(
+            text,
+            ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false)
+        );
 
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
-    public static string ConvertFragment(
+    public static string ConvertFragment(string text, List<Note> notes) =>
+        AggregateRewriter.Convert(ConvertWithoutAggregates(text, notes), notes, isWholeFile: false);
+
+    private static string ConvertWithoutAggregates(
         string text,
         List<Note> notes,
         bool rewritesLengths = true,
@@ -6553,28 +8081,31 @@ internal static class GoqlFile
         bool isMigration = false
     )
     {
-        var headed = Apply(text, SqlBlocks.Edits(text, inline: false, notes));
+        var headed = Edit.Apply(text, SqlBlocks.Edits(text, inline: false, notes));
 
-        var rewritten = Apply(
+        var rewritten = Edit.Apply(
             headed,
             GoqlDocument.Edits(SqlBlocks.Blanked(headed), inline: false, notes)
         );
 
-        var placed = Apply(
+        var placed = Edit.Apply(
             rewritten,
             AfterType.Edits(SqlBlocks.Blanked(rewritten), inline: false, notes)
         );
 
-        var matched = Apply(
+        var matched = Edit.Apply(
             placed,
             OnConflictRewriter.Edits(SqlBlocks.Blanked(placed), inline: false, notes)
         );
 
         var sized = rewritesLengths
-            ? Apply(matched, OneLengths.Edits(SqlBlocks.Blanked(matched), inline: false, notes))
+            ? Edit.Apply(
+                matched,
+                OneLengths.Edits(SqlBlocks.Blanked(matched), inline: false, notes)
+            )
             : matched;
 
-        return Apply(
+        return Edit.Apply(
             sized,
             EntityRulesRewriter.Edits(
                 SqlBlocks.Blanked(sized),
@@ -6584,18 +8115,6 @@ internal static class GoqlFile
                 isMigration
             )
         );
-    }
-
-    private static string Apply(string text, List<Edit> edits)
-    {
-        var result = new StringBuilder(text);
-
-        foreach (var edit in edits.OrderByDescending(x => x.Start).ThenByDescending(x => x.End))
-        {
-            result.Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text);
-        }
-
-        return result.ToString();
     }
 
     // What follows it is not read, so what would be converted there is left. Only a whole file is sure to be GoodbQL: a
@@ -7006,14 +8525,7 @@ internal static class CSharpFile
             }
         }
 
-        var result = new StringBuilder(source);
-
-        foreach (var edit in edits.OrderByDescending(x => x.Start).ThenByDescending(x => x.End))
-        {
-            result.Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text);
-        }
-
-        return result.ToString();
+        return Edit.Apply(source, edits);
     }
 
     private static bool MayHoldOldForms(string literal) =>

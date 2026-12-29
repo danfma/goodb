@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Text;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -12,8 +11,6 @@ namespace Goodb.SourceGeneration.Tests;
 // 081: tooling/convert-annotations --explicit-streams rewrites queries with 'from' and terminal plain inserts.
 public sealed class ExplicitStreamsConverterTests
 {
-    private static readonly Lazy<string> Converter = new(Build);
-
     [Test]
     [Arguments(
         "module app;\n\nquery books() {\n  from b in Book order by b.id select b\n}\n",
@@ -198,7 +195,7 @@ public sealed class ExplicitStreamsConverterTests
 
             var start = new ProcessStartInfo(
                 "dotnet",
-                [Converter.Value, "--explicit-streams", file]
+                [ConverterTool.Executable, "--explicit-streams", file]
             )
             {
                 RedirectStandardOutput = true,
@@ -222,35 +219,4 @@ public sealed class ExplicitStreamsConverterTests
             directory.Delete(recursive: true);
         }
     }
-
-    private static string Build()
-    {
-        var output = Path.Combine(AppContext.BaseDirectory, "convert-explicit-streams");
-
-        var start = new ProcessStartInfo(
-            "dotnet",
-            ["build", Script(), "--output", output, "--disable-build-servers"]
-        )
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var said = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-
-        return process.ExitCode == 0
-            ? Path.Combine(output, "convert-annotations.dll")
-            : throw new InvalidOperationException(said + error.GetAwaiter().GetResult());
-    }
-
-    private static string Script([CallerFilePath] string here = "") =>
-        Path.GetFullPath(
-            Path.Combine(
-                Path.GetDirectoryName(here)!,
-                "../../tooling/convert-annotations/convert-annotations.cs"
-            )
-        );
 }
