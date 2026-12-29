@@ -13,8 +13,8 @@
   members or write `select u`.
 - **Breaking**: an `entity` with the name of a value type, such as `Date` or `Json`, is `ORM323`: a member of that type
   is read as the value. Rename it, and keep the name of its table with `@table`.
-- `x in []` and `x not in []` are never missing, so an optional `x` can be assigned or selected that way (it was
-  `ORM065`).
+- **Breaking**: `x in []` and `x not in []` are never missing. With an optional `x`, an assignment of one is taken (it
+  was `ORM065`), a selected one is `bool` and no longer `bool?`, and a `??` after one is `ORM065`: remove it.
 
 ### Break — entity rules in a `rules` block after members (085)
 

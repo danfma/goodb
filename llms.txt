@@ -406,6 +406,8 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `b.body == null` | `b.body is null` | `ORM001` |
 | `where b.body == p` for `p: String?` | `p: String`, or `optional String` with `when p` | `ORM065` |
 | `select b.title` | `select { title = b.title }` | `ORM020` |
+| `select { }` with `from` | `select b`, or name the members | `ORM001` |
+| `entity Date`, or an entity of another value type's name | another name, with `@table` for the table | `ORM323` |
 | `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
 | `@primary id: Uuid;` / `@schema("s") module m;` / `@unique(a, b) entity E` | `id: Uuid @primary;` / `module m @schema("s");` / `entity E { ... rules { unique(a, b); } }` | `ORM105` |
 | `rules { unique(code); }` / `code: String @index(where: ...);` | `code: String @unique;` / `rules { index(code, where: ...); }` | `ORM623`, `ORM624` |

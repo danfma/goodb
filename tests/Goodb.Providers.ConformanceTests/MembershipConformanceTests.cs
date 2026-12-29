@@ -85,16 +85,6 @@ public sealed class MembershipConformanceTests
         await Answers(session, listed: false, flag: true);
     }
 
-    private static async Task Answers(ISession session, bool listed, bool flag)
-    {
-        var found = await session.MaybeWholesInNothing().ToListAsync();
-
-        await Assert.That(found.Count).IsEqualTo(Rows.Length);
-        await Assert.That(found.All(x => x.Listed == listed)).IsTrue();
-        await Assert.That(found.All(x => x.NotListed != listed)).IsTrue();
-        await Assert.That(found.All(x => x.Flag == flag)).IsTrue();
-    }
-
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
@@ -182,5 +172,15 @@ public sealed class MembershipConformanceTests
         var found = await samples.ToListAsync();
 
         await Assert.That(string.Join(",", found.Select(x => x.Whole))).IsEqualTo(whole);
+    }
+
+    private static async Task Answers(ISession session, bool listed, bool flag)
+    {
+        var found = await session.MaybeWholesInNothing().ToListAsync();
+
+        await Assert.That(found.Count).IsEqualTo(Rows.Length);
+        await Assert.That(found.All(x => x.Listed == listed)).IsTrue();
+        await Assert.That(found.All(x => x.NotListed != listed)).IsTrue();
+        await Assert.That(found.All(x => x.Flag == flag)).IsTrue();
     }
 }
