@@ -415,7 +415,10 @@ jobs:
 
   migrations:
     # Runs Goodb.Migrations.FunctionalTests, the smaller PostgreSQL suites, and Native AOT smoke
-    # tests against each newer Npgsql driver version.
+    # tests against each newer Npgsql driver version. Together with `conformance`, this builds and
+    # tests every Goodb library, PostgreSQL test project, and the AOT smoke against 10.0.4 and
+    # 11.0.0; non-PostgreSQL projects and `Goodb.Benchmarks.PostgreSql` (whose EF Core 9 comparison
+    # peer is pinned to Npgsql 9) are intentionally built only on the default Npgsql version.
     name: migrations (${{ matrix.npgsql }})
     needs: [ already-green ]
     if: ${{ !cancelled() && needs.already-green.result != 'failure' && needs.already-green.result != 'cancelled' && needs.already-green.outputs.skip != 'true' }}

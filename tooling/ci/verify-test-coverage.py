@@ -28,18 +28,18 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected", required=True, help="Path to expected-tests.json")
     parser.add_argument("--results-dir", required=True, help="Root directory containing TRX files")
-    parser.add_argument("--default-npgsql", default="9.0.3", help="Default Npgsql version")
+    parser.add_argument("--default-npgsql", required=True, help="Default Npgsql version")
     parser.add_argument(
         "--extra-npgsql",
-        default="10.0.4,11.0.0",
+        default="",
         help="Comma-separated extra Npgsql versions for PostgreSQL test projects",
     )
     parser.add_argument("--summary-file", default="", help="Optional markdown summary output path")
     return parser.parse_args()
 
 
-def parse_trx(trx_path: Path) -> tuple[list[tuple[str, str, str]], int]:
-    """Return list of (testId, testName, outcome) and counters.total from a TRX file."""
+def parse_trx(trx_path: Path) -> tuple[list[tuple[str, str, str]], int | None]:
+    """Return list of (testId, testName, outcome) and counters.total (or None if missing)."""
     tree = ET.parse(trx_path)
     root = tree.getroot()
 
@@ -53,7 +53,8 @@ def parse_trx(trx_path: Path) -> tuple[list[tuple[str, str, str]], int]:
             results.append((test_id, test_name, outcome))
 
     counters_elem = root.find(f"{TRX_NS}ResultSummary/{TRX_NS}Counters")
-    counters_total = int(counters_elem.attrib.get("total", "0")) if counters_elem is not None else 0
+    raw_total = counters_elem.attrib.get("total") if counters_elem is not None else None
+    counters_total = int(raw_total) if raw_total is not None else None
     return results, counters_total
 
 
@@ -148,10 +149,15 @@ def main() -> int:
             duplicate_ids: list[str] = []
             non_passed: list[str] = []
             ran_names: Counter[str] = Counter()
+            passed_count = 0
 
             for trx_path in trx_paths:
                 entries, counters_total = parse_trx(trx_path)
-                if len(entries) != counters_total:
+                if counters_total is None:
+                    errors.append(
+                        f"TRX integrity error in {trx_path}: missing ResultSummary/Counters/@total"
+                    )
+                elif len(entries) != counters_total:
                     errors.append(
                         f"TRX integrity error in {trx_path}: Counters total={counters_total}, "
                         f"but found {len(entries)} UnitTestResult elements"
@@ -169,8 +175,10 @@ def main() -> int:
                         key = canonical_name(test_name)
                         names.setdefault(key, test_name)
                         ran_names[key] += 1
+                        if outcome == "Passed":
+                            passed_count += 1
 
-            counts[(project, ver)] = sum(ran_names.values())
+            counts[(project, ver)] = passed_count
 
             if non_passed:
                 sample = "; ".join(non_passed[:15])

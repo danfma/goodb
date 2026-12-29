@@ -74,6 +74,46 @@ class CheckAlreadyGreenTests(unittest.TestCase):
         self.assertIn("skip=false", output)
         self.assertNotIn("::warning::", log)
 
+    def test_is_eligible_run_accepts_pull_request_targeting_main(self) -> None:
+        pr_run = {
+            "id": 2,
+            "head_sha": "abc",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "pull_request",
+            "head_repository": {"full_name": "o/r"},
+            "pull_requests": [{"base": {"ref": "main"}}],
+        }
+        self.assertTrue(check.is_eligible_run(pr_run, "o/r", "abc", 1))
+        self.assertTrue(
+            check.is_eligible_run({**pr_run, "pull_requests": []}, "o/r", "abc", 1)
+        )
+
+    def test_is_eligible_run_refuses_invalid_candidates(self) -> None:
+        base_pr = {
+            "id": 2,
+            "head_sha": "abc",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "pull_request",
+            "head_repository": {"full_name": "o/r"},
+            "pull_requests": [{"base": {"ref": "main"}}],
+        }
+        cases = {
+            "another commit": {**base_pr, "head_sha": "def"},
+            "the present run": {**base_pr, "id": 1},
+            "not completed": {**base_pr, "status": "in_progress"},
+            "not green": {**base_pr, "conclusion": "failure"},
+            "fork repository": {**base_pr, "head_repository": {"full_name": "fork/r"}},
+            "missing head_repository": {**base_pr, "head_repository": None},
+            "another base branch": {**base_pr, "pull_requests": [{"base": {"ref": "dev"}}]},
+            "push to another branch": {**base_pr, "event": "push", "head_branch": "dev"},
+            "other event": {**base_pr, "event": "workflow_dispatch"},
+        }
+        for label, run in cases.items():
+            with self.subTest(case=label):
+                self.assertFalse(check.is_eligible_run(run, "o/r", "abc", 1))
+
 
 if __name__ == "__main__":
     unittest.main()

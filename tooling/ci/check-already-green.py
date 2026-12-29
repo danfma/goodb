@@ -16,7 +16,6 @@ import argparse
 import json
 import os
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -29,7 +28,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--current-run-id",
         type=int,
-        default=int(os.environ.get("CURRENT_RUN_ID", "0")),
+        default=int(os.environ.get("CURRENT_RUN_ID") or "0"),
         help="Current workflow run ID to exclude",
     )
     parser.add_argument("--workflow", default="ci.yml", help="Workflow filename")

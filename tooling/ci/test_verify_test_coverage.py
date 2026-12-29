@@ -37,8 +37,14 @@ def passed(test_id: str, name: str) -> tuple[str, str, str]:
 
 class VerifyCoverageTests(unittest.TestCase):
     def run_verify(
-        self, expected: dict[str, list[str]], files: dict[str, str]
+        self,
+        expected: dict[str, list[str]],
+        files: dict[str, str],
+        *,
+        postgres_projects: set[str] | None = None,
+        extra_npgsql: str = "",
     ) -> tuple[int, str]:
+        pg_set = postgres_projects or set()
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             results = root / "trx"
@@ -47,12 +53,25 @@ class VerifyCoverageTests(unittest.TestCase):
                 (results / file_name).write_text(content, encoding="utf-8")
             manifest = root / "expected.json"
             projects = {
-                name: {"reaches_postgres": False, "count": len(tests), "tests": tests}
+                name: {
+                    "reaches_postgres": name in pg_set,
+                    "count": len(tests),
+                    "tests": tests,
+                }
                 for name, tests in expected.items()
             }
             manifest.write_text(json.dumps({"projects": projects}), encoding="utf-8")
-            argv = ["verify", "--expected", str(manifest), "--results-dir", str(results),
-                    "--extra-npgsql", ""]
+            argv = [
+                "verify",
+                "--expected",
+                str(manifest),
+                "--results-dir",
+                str(results),
+                "--default-npgsql",
+                "9.0.3",
+                "--extra-npgsql",
+                extra_npgsql,
+            ]
             errors = io.StringIO()
             with mock.patch("sys.argv", argv), contextlib.redirect_stderr(errors), \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -114,6 +133,52 @@ class VerifyCoverageTests(unittest.TestCase):
             {"P": ["A"], "Q": ["B"]}, {"9.0.3__P__all.trx": trx(passed("1", "A"))}
         )
         self.assert_violation(result, "MISSING PROJECT: 'Q'")
+
+    def test_missing_counters_element_is_integrity_error(self) -> None:
+        no_counters = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">'
+            "<Results /></TestRun>"
+        )
+        result = self.run_verify({"P": []}, {"9.0.3__P__all.trx": no_counters})
+        self.assert_violation(result, "TRX integrity error", "missing ResultSummary/Counters/@total")
+
+    def test_extra_npgsql_requires_postgres_projects_and_rejects_non_postgres(self) -> None:
+        ok = self.run_verify(
+            {"Unit": ["U1"], "Pg": ["P1"]},
+            {
+                "9.0.3__Unit__all.trx": trx(passed("1", "U1")),
+                "9.0.3__Pg__all.trx": trx(passed("2", "P1")),
+                "10.0.4__Pg__all.trx": trx(passed("2", "P1")),
+            },
+            postgres_projects={"Pg"},
+            extra_npgsql="10.0.4",
+        )
+        self.assertEqual((0, ""), ok)
+
+        missing_extra = self.run_verify(
+            {"Unit": ["U1"], "Pg": ["P1"]},
+            {
+                "9.0.3__Unit__all.trx": trx(passed("1", "U1")),
+                "9.0.3__Pg__all.trx": trx(passed("2", "P1")),
+            },
+            postgres_projects={"Pg"},
+            extra_npgsql="10.0.4",
+        )
+        self.assert_violation(missing_extra, "MISSING PROJECT: 'Pg'", "Npgsql 10.0.4")
+
+        unexpected_non_pg = self.run_verify(
+            {"Unit": ["U1"], "Pg": ["P1"]},
+            {
+                "9.0.3__Unit__all.trx": trx(passed("1", "U1")),
+                "9.0.3__Pg__all.trx": trx(passed("2", "P1")),
+                "10.0.4__Pg__all.trx": trx(passed("2", "P1")),
+                "10.0.4__Unit__all.trx": trx(passed("1", "U1")),
+            },
+            postgres_projects={"Pg"},
+            extra_npgsql="10.0.4",
+        )
+        self.assert_violation(unexpected_non_pg, "Unexpected TRX for non-PostgreSQL project 'Unit'")
 
 
 if __name__ == "__main__":
