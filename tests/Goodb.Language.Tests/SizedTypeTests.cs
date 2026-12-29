@@ -382,6 +382,25 @@ public sealed class SizedTypeTests
         await Assert.That(schema.Diagnostics.Count(x => x.Descriptor.Id == "ORM118")).IsEqualTo(1);
     }
 
+    // numeric(p, s) with s > p holds values strictly below 10^(p - s) (negative exponent).
+    [Test]
+    [Arguments("0.1", "ORM570")]
+    [Arguments("0.001", "ORM570")]
+    [Arguments("0.00099", "")]
+    [Arguments("0", "")]
+    [Arguments("0.000999", "ORM570")]
+    public async Task A_default_against_a_numeric_with_scale_over_precision_is_checked(
+        string literal,
+        string ids
+    )
+    {
+        var schema = Read(
+            $"module d; entity E {{ id: Int @primary; a: Decimal @postgres::column_type(\"numeric(2,5)\") @default({literal}); }}"
+        );
+
+        await Assert.That(Ids(schema)).IsEqualTo(ids);
+    }
+
     private static string Member(string type) =>
         $"module d; entity E {{ id: Int @primary; a: {type}; }}";
 

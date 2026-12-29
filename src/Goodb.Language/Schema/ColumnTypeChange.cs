@@ -29,7 +29,11 @@ internal static class ColumnTypeChange
 
         if (target.IsUnboundedText)
         {
-            return true;
+            return dslType == "String"
+                || (
+                    dslType == "Char"
+                    && (from is not { } left || ColumnTypeTable.IsHeldByItsOwn(left, dslType))
+                );
         }
 
         if (dslType == "Decimal")
@@ -39,7 +43,8 @@ internal static class ColumnTypeChange
                 : Widens(from, target);
         }
 
-        return target.Name == "varchar"
+        return dslType is "String" or "Char"
+            && target.Name == "varchar"
             && from is { } source
             && source.IsCharacters
             && source.Length <= target.Length;

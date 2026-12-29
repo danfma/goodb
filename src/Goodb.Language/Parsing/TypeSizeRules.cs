@@ -175,11 +175,12 @@ internal static class TypeSizeRules
         }
 
         // A 'numeric' takes more digits than a 'decimal' has, which it then holds.
-        var hasRoom = precision - scale > TypeSize.MostDigits;
+        var whole = precision - scale;
+        var hasRoom = whole > TypeSize.MostDigits;
 
         return
             (scale > TypeSize.MostDigits || decimal.Round(value, scale) == value)
-            && (hasRoom || System.Math.Abs(value) < PowerOfTen(precision - scale))
+            && (value == 0m || hasRoom || System.Math.Abs(value) < PowerOfTen(whole))
             ? null
             : $"has the value {written}, which {holder} does not hold";
     }
@@ -257,7 +258,22 @@ internal static class TypeSizeRules
 
     private static decimal PowerOfTen(int digits)
     {
+        if (digits < -TypeSize.MostDigits)
+        {
+            return 0m;
+        }
+
         var power = 1m;
+
+        if (digits < 0)
+        {
+            for (var i = 0; i < -digits; i++)
+            {
+                power /= 10m;
+            }
+
+            return power;
+        }
 
         for (var i = 0; i < digits; i++)
         {
