@@ -23,6 +23,7 @@
 - **Converter & tooling:** `tooling/convert-annotations` rewrites `Target(a: b)` / `Target(a: b)?` to `by (…)` across
   `.goql`, `.goml`, C# strings, and Markdown idempotently. Both Tree-sitter grammars (`goodbql`, `goml`), Zed queries,
   TextMate grammars, completion, hover, and Go-to-Definition/Find-All-References support `by (…)` and `restrict`.
+  The Zed extension pins them, as version 0.30.0.
   Rewriting applied `.goml` files changes their hashes (`ORM240`): as for the entity rules (085, below), run
   `goodb migration lock` and, on a kept database, `goodb migration mark <name> --forget` and then `--applied` for each
   rewritten migration that it had applied.
