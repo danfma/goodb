@@ -17,6 +17,11 @@
   <PropertyGroup>
     <ToolPackageRuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
     <IncludeSymbols>false</IncludeSymbols>
+    <!-- Without `-r`, `dotnet pack` of the SDK 11 would also make the packages of the system it runs on, which are not
+         restored then. With it, this has to stay on: it gives the package the name of its system. -->
+    <CreateRidSpecificToolPackages Condition="'$(RuntimeIdentifier)' == ''"
+      >false</CreateRidSpecificToolPackages
+    >
   </PropertyGroup>
 
   <!-- A trimming or AOT warning fails the publish: the root of the repository treats warnings as errors. -->
