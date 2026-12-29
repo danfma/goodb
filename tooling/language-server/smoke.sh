@@ -28,8 +28,13 @@ run_with_python() {
   }
 
   local -a cmd=("$@")
-  if command -v cygpath >/dev/null 2>&1 && [[ -e ${cmd[0]} ]]; then
-    cmd[0]=$(cygpath -w "${cmd[0]}")
+  if command -v cygpath >/dev/null 2>&1; then
+    local i
+    for i in "${!cmd[@]}"; do
+      if [[ -e ${cmd[$i]} ]]; then
+        cmd[$i]=$(cygpath -w "${cmd[$i]}")
+      fi
+    done
   fi
 
   "$python_bin" - "${cmd[@]}" <<'PY'

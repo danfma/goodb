@@ -146,7 +146,9 @@ jobs:
         run: dotnet publish src/Goodb.LanguageServer/Goodb.LanguageServer.csproj -r linux-x64 -c Release -o ./publish-aot-language-server
 
       - name: Run AOT Smoke Test of the language server
-        run: bash tooling/language-server/smoke.sh ./publish-aot-language-server/goodb-language-server
+        run: |
+          bash tooling/language-server/smoke.sh ./publish-aot-language-server/goodb-language-server
+          GOODB_SMOKE_PYTHON=1 bash tooling/language-server/smoke.sh ./publish-aot-language-server/goodb-language-server
 
       - name: Run Goodb.Migrations.FunctionalTests (9.0.3, shard 2)
         run: |

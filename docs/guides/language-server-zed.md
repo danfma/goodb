@@ -48,6 +48,11 @@ To pack and install the local tool from a clone instead of nuget.org:
 ```sh
 dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages
 dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages -r osx-arm64
+```
+
+and in the folder of your project:
+
+```sh
 dotnet new tool-manifest
 dotnet tool install Goodb.LanguageServer --prerelease --add-source ~/goodb-packages
 ```

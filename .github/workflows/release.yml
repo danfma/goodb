@@ -172,45 +172,9 @@ jobs:
             sudo apt-get install -y --no-install-recommends clang zlib1g-dev
           fi
 
-      - name: Pack Goodb.LanguageServer.${{ matrix.rid }}
+      - name: Pack and smoke-test Goodb.LanguageServer.${{ matrix.rid }}
         shell: bash
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/language-server"
-          mkdir -p "$out"
-          dotnet pack src/Goodb.LanguageServer/Goodb.LanguageServer.csproj \
-            -c Release -r "$RID" -o "$out" -p:Version="$VERSION" | tee "$RUNNER_TEMP/pack-server.log"
-          if grep -E 'warning [A-Z]+[0-9]+' "$RUNNER_TEMP/pack-server.log"; then
-            echo "::error::packing Goodb.LanguageServer.$RID produced warnings"
-            exit 1
-          fi
-          package="$out/Goodb.LanguageServer.$RID.$VERSION.nupkg"
-          [[ -f $package ]] || { echo "::error::missing $package"; exit 1; }
-          unzip -p "$package" "Goodb.LanguageServer.$RID.nuspec" | grep -q '<license type="expression">MIT</license>' || {
-            echo "::error::Goodb.LanguageServer.$RID does not declare its licence"
-            exit 1
-          }
-
-      - name: Smoke-test Goodb.LanguageServer.${{ matrix.rid }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          extracted="$RUNNER_TEMP/extracted"
-          rm -rf "$extracted"
-          mkdir -p "$extracted"
-          unzip -q "$RUNNER_TEMP/language-server/Goodb.LanguageServer.$RID.$VERSION.nupkg" -d "$extracted"
-          case "$RID" in
-            any)
-              bash tooling/language-server/smoke.sh dotnet "$extracted/tools/net10.0/any/goodb-language-server.dll"
-              ;;
-            win-*)
-              bash tooling/language-server/smoke.sh "$extracted/tools/any/$RID/goodb-language-server.exe"
-              ;;
-            *)
-              chmod +x "$extracted/tools/any/$RID/goodb-language-server"
-              bash tooling/language-server/smoke.sh "$extracted/tools/any/$RID/goodb-language-server"
-              ;;
-          esac
+        run: bash tooling/packaging/pack-language-server.sh "$RID" "$VERSION" "$RUNNER_TEMP/language-server"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

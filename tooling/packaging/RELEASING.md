@@ -49,7 +49,8 @@ cannot be edited before approval; edit the published release.
 
 ## When a run stops halfway
 
-- **In `pack`:** nothing was published and no tag exists. Fix the cause and run again.
+- **In `pack`, `language-server`, or `assemble`:** nothing was published and no tag exists. Fix the cause and run
+  again (a transient runner failure in one platform of `language-server` can be retried with *Re-run failed jobs*).
 - **In `publish`:** use *Re-run failed jobs* on that run. The tag on the same commit marks a resumed run, so packages
   already on nuget.org are skipped. The environment asks for approval again.
 - **Do not start a new run to finish an old one** if `main` has moved: it gets the next version and leaves the old one
