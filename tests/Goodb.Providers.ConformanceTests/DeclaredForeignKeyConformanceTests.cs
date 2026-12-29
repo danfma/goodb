@@ -75,8 +75,8 @@ public sealed class DeclaredForeignKeyConformanceTests
             await session.AddDesk(2, 1);
             await session.RemoveRoom(1);
 
-            var lockers = await session.Lockers().ToListAsync();
-            var desks = await session.Desks().ToListAsync();
+            var lockers = await session.Lockers();
+            var desks = await session.Desks();
 
             return
             [
@@ -106,8 +106,8 @@ public sealed class DeclaredForeignKeyConformanceTests
             var removed = await session.RemoveFolder(1);
             await session.RemoveLantern(2);
 
-            var candles = await session.Candles().ToListAsync();
-            var folders = await session.Folders().ToListAsync();
+            var candles = await session.Candles();
+            var folders = await session.Folders();
 
             return
             [
@@ -159,7 +159,7 @@ public sealed class DeclaredForeignKeyConformanceTests
         await second.AddTicket(2, 1, 7, 2);
 
         var removed = await first.RemoveAccount(1, 7);
-        var left = await second.Tickets().ToListAsync();
+        var left = await second.Tickets();
 
         await Assert.That(removed).IsEqualTo(1);
         await Assert.That(left).IsEmpty();
@@ -204,13 +204,13 @@ public sealed class DeclaredForeignKeyConformanceTests
         // Tenant 2 cannot see Vault 10, yet the key without tenant_id accepts it.
         await second.AddVaultNote(1, 2, 10);
 
-        await Assert.That((await second.VaultNotes().ToListAsync()).Count).IsEqualTo(1);
+        await Assert.That((await second.VaultNotes()).Count).IsEqualTo(1);
 
         // Tenant 1 deletes Vault 10; cascade deletes tenant 2's VaultNote even though tenant 1 cannot see it.
         var removed = await first.RemoveVault(10);
 
         await Assert.That(removed).IsEqualTo(1);
-        await Assert.That(await second.VaultNotes().ToListAsync()).IsEmpty();
+        await Assert.That(await second.VaultNotes()).IsEmpty();
 
         await Assert
             .That(await owner.RowsAsync("SELECT count(*) FROM bonds.vault_note"))
