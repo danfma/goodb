@@ -129,6 +129,75 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         return ValueTask.CompletedTask;
     }
 
+    internal (SqliteCommand Command, SqliteDataReader Reader) StartStreaming(
+        PreparedStatement statement,
+        CancellationToken cancellationToken
+    )
+    {
+        var joinsTransaction = _inTransaction;
+        ThrowIfExclusiveCallRunning();
+        ThrowIfUnusable();
+
+        using var held = _connection.Hold();
+        ThrowIfRolledBackBySqlite();
+        var command = _connection.CreateCommand(statement);
+
+        try
+        {
+            ThrowIfNotItsTurn(joinsTransaction);
+
+            // A statement with RETURNING writes every row at its first step, where a mismatch then shows.
+            var reader = _connection.StartReading(command, cancellationToken);
+
+            return (command, reader);
+        }
+        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            command.Dispose();
+            throw mismatch;
+        }
+        catch
+        {
+            command.Dispose();
+            throw;
+        }
+        finally
+        {
+            ReleaseWriteTurnIfRolledBack();
+        }
+    }
+
+    internal bool ReadNext<TRow>(
+        SqliteDataReader reader,
+        SqliteFieldReader fieldReader,
+        RowMaterializer<TRow> materialize,
+        out TRow row,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return _connection.ReadNext(
+                reader,
+                fieldReader,
+                materialize,
+                out row,
+                cancellationToken
+            );
+        }
+        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
+        finally
+        {
+            ReleaseWriteTurnIfRolledBack();
+        }
+    }
+
+    internal void FinishStreaming(SqliteDataReader reader, SqliteCommand command) =>
+        _connection.FinishReading(reader, command);
+
     // BEGIN IMMEDIATE already lets one transaction write at a time.
     public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;
 
@@ -215,7 +284,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         CancellationToken cancellationToken = default
     ) => StatementsInTurn.ExecuteAsync(this, statements, cancellationToken);
 
-    // A read is handed to the driver as it is, with no iterator of its own around it.
+    // A read streams through SqliteRowStream, taking the connection lock only for each step.
     public IAsyncEnumerable<TRow> QueryAsync<TRow>(
         AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
@@ -499,69 +568,11 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
     }
 
-    private async IAsyncEnumerable<TRow> StreamAsync<TRow>(
+    private SqliteRowStream<TRow> StreamAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
-        [EnumeratorCancellation] CancellationToken cancellationToken
-    )
-    {
-        var joinsTransaction = _inTransaction;
-        ThrowIfExclusiveCallRunning();
-        ThrowIfUnusable();
-        await using var command = CreateCommand(statement);
-        await using var reader = StartReading(command, joinsTransaction, cancellationToken);
-        var fieldReader = new SqliteFieldReader(reader);
-
-        try
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                yield return materialize(fieldReader);
-
-                // Closing its own connection ends the reader; one of the application stays open.
-                if (_connection.IsCallers)
-                {
-                    ThrowIfReleased();
-                }
-            }
-        }
-        finally
-        {
-            _connection.EndReading(reader);
-        }
-    }
-
-    private SqliteCommand CreateCommand(PreparedStatement statement)
-    {
-        using var held = _connection.Hold();
-        ThrowIfRolledBackBySqlite();
-
-        return _connection.CreateCommand(statement);
-    }
-
-    private SqliteDataReader StartReading(
-        SqliteCommand command,
-        bool joinsTransaction,
         CancellationToken cancellationToken
-    )
-    {
-        using var held = _connection.Hold();
-        ThrowIfNotItsTurn(joinsTransaction);
-
-        // A statement with RETURNING writes every row at its first step, where a mismatch then shows.
-        try
-        {
-            return _connection.StartReading(command, cancellationToken);
-        }
-        catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-        {
-            throw mismatch;
-        }
-        finally
-        {
-            ReleaseWriteTurnIfRolledBack();
-        }
-    }
+    ) => new(this, statement, materialize, cancellationToken);
 
     // Asked while the connection is held for the statement: another thread may have begun or ended a transaction
     // since the call came, and the statement would run on the wrong side of it. Holding it has refused a disposed

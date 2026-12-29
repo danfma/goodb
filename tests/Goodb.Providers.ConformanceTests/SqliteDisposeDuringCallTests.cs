@@ -135,6 +135,127 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         await AssertNoLockIsLeftAsync(database);
     }
 
+    // Disposing while a second thread reads later rows or closes the reader must never throw from DisposeAsync
+    // (e.g. ObjectDisposedException on sqlite3_stmt) and must leave the connection closed with no lock behind.
+    [Test]
+    [NotInParallel]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_the_session_at_any_point_of_streaming_never_throws_and_leaves_no_lock(
+        bool inTransaction
+    )
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
+        await database.SeedAsync(Guid.NewGuid());
+
+        var query = new PreparedStatement(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n"
+        );
+
+        for (var time = 0; time < 500; time++)
+        {
+            var session = await database.DataSource.OpenAsync();
+
+            if (inTransaction)
+            {
+                await session.BeginAsync();
+            }
+
+            var rows = session
+                .QueryAsync(new AdmittedStatement(query), row => row.GetValue<int>(0))
+                .GetAsyncEnumerator();
+
+            await Assert.That(await rows.MoveNextAsync()).IsTrue();
+
+            using var start = new ManualResetEventSlim();
+
+            var reading = Task.Run(async () =>
+            {
+                start.Wait(Patience);
+
+                try
+                {
+                    while (await rows.MoveNextAsync()) { }
+                }
+                finally
+                {
+                    await rows.DisposeAsync();
+                }
+
+                return true;
+            });
+
+            start.Set();
+            Thread.SpinWait(Random.Shared.Next(5_000));
+            await session.DisposeAsync().AsTask().WaitAsync(Patience);
+            await AssertEndsAsync(reading);
+
+            await Assert
+                .That(async () => await session.ExecuteAsync(new AdmittedStatement(Quantities)))
+                .Throws<ObjectDisposedException>();
+        }
+
+        await AssertNoLockIsLeftAsync(database);
+    }
+
+    // Same race on an application-owned connection: EndReaders and the streaming thread must not race on the reader
+    // or command, and the caller's connection must remain open and usable afterwards.
+    [Test]
+    [NotInParallel]
+    public async Task Disposing_a_callers_session_at_any_point_of_streaming_never_throws()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
+        await database.SeedAsync(Guid.NewGuid());
+
+        var query = new PreparedStatement(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n"
+        );
+
+        await using var connection = new SqliteConnection(database.ConnectionString);
+        await connection.OpenAsync();
+
+        for (var time = 0; time < 300; time++)
+        {
+            var session = Goodb.Provider.Sqlite.GoodbSqlite.CreateSession(
+                connection,
+                transaction: null,
+                RecordedLog.SqliteWhen(logged)
+            );
+
+            var rows = session
+                .QueryAsync(new CompiledQuery<int>(query, static row => row.GetValue<int>(0)))
+                .GetAsyncEnumerator();
+
+            await Assert.That(await rows.MoveNextAsync()).IsTrue();
+
+            using var start = new ManualResetEventSlim();
+
+            var reading = Task.Run(async () =>
+            {
+                start.Wait(Patience);
+
+                try
+                {
+                    while (await rows.MoveNextAsync()) { }
+                }
+                finally
+                {
+                    await rows.DisposeAsync();
+                }
+
+                return true;
+            });
+
+            start.Set();
+            Thread.SpinWait(Random.Shared.Next(5_000));
+            await session.DisposeAsync().AsTask().WaitAsync(Patience);
+            await AssertEndsAsync(reading);
+        }
+
+        await Assert.That(connection.State).IsEqualTo(System.Data.ConnectionState.Open);
+        await AssertNoLockIsLeftAsync(database);
+    }
+
     [Test]
     public async Task Rollback_and_schema_lock_have_ended_when_they_return()
     {

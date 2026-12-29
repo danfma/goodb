@@ -39,3 +39,12 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 
 A statement that locks rows is refused outside a transaction (`PreparedStatement.LocksRows`), since the lock would end
 with it. A session of SQLite throws ([059](../specs/059-row-locks/spec.md)).
+
+## SQLite concurrency
+
+- `Microsoft.Data.Sqlite` mutates `SqliteConnection._commands` and `sqlite3_stmt` without synchronization across
+  `SqliteDataReader.Read`, `SqliteDataReader.Dispose`, `SqliteCommand.Dispose`, and `SqliteConnection.Close`. If
+  `Close()` throws while iterating `_commands`, it skips `_innerConnection.Close()` and `_state = Closed`, leaving the
+  connection open and leaked out of the pool. Every streaming step (`StartReading`, `ReadNext`, `FinishReading`) on
+  `SqliteSession` therefore runs under `GuardedConnection`'s lock, releasing it between rows so a paused enumeration
+  never blocks disposal.

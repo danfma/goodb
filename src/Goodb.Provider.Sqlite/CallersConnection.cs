@@ -13,7 +13,7 @@ internal sealed class CallersConnection
 {
     private readonly SqliteConnection _connection;
 
-    private readonly List<SqliteDataReader> _readers = [];
+    private readonly List<(SqliteDataReader Reader, SqliteCommand Command)> _readers = [];
 
     private bool _released;
 
@@ -56,19 +56,41 @@ internal sealed class CallersConnection
 
     public void UnitEnded() => HasBegun = false;
 
-    public void ReadingStarted(SqliteDataReader reader) => _readers.Add(reader);
+    public void ReadingStarted(SqliteDataReader reader, SqliteCommand command) =>
+        _readers.Add((reader, command));
 
-    public void ReadingEnded(SqliteDataReader reader) => _readers.Remove(reader);
+    public bool TakeReading(SqliteDataReader reader)
+    {
+        for (var i = _readers.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_readers[i].Reader, reader))
+            {
+                _readers.RemoveAt(i);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // The readers of paused enumerations would keep running on a connection that stays open.
     public void EndReaders()
     {
-        foreach (var reader in _readers)
+        for (var i = _readers.Count - 1; i >= 0; i--)
         {
-            reader.Dispose();
-        }
+            var (reader, command) = _readers[i];
+            _readers.RemoveAt(i);
 
-        _readers.Clear();
+            try
+            {
+                reader.Dispose();
+            }
+            finally
+            {
+                command.Dispose();
+            }
+        }
     }
 
     public void Release() => Volatile.Write(ref _released, true);

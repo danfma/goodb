@@ -11,9 +11,10 @@ using SQLitePCL;
 namespace Goodb.Provider.Sqlite;
 
 /// <summary>
-/// The connection of a session and the lock of its uses: whatever another thread must not cut into, an attempt of a
-/// wait, the start of a statement, a rollback, the close, goes through here under that lock. The close therefore
-/// waits for the one that runs. The rows that a query gives after its first step are read without it.
+/// The connection of a session and the lock of its uses: every step of a statement (its start, each row read, and its
+/// cleanup), an attempt of a wait, a rollback, and the close go through here under that lock. The close therefore
+/// waits for the step that runs and never races with a reader or command on the same connection, while a caller paused
+/// between rows holds no lock.
 /// </summary>
 /// <remarks>
 /// A struct, so that a session allocates the lock and nothing else for it. Copies share both. A connection of the
@@ -279,7 +280,7 @@ internal readonly struct GuardedConnection
         try
         {
             var reader = command.ExecuteReader();
-            _callers?.ReadingStarted(reader);
+            _callers?.ReadingStarted(reader, command);
 
             return reader;
         }
@@ -289,16 +290,70 @@ internal readonly struct GuardedConnection
         }
     }
 
-    public void EndReading(SqliteDataReader reader)
+    /// <summary>
+    /// Advances <paramref name="reader"/> by one row and materializes it under the connection lock, so a concurrent
+    /// <see cref="Close"/> cannot dispose the reader or its statement mid-step or mid-read.
+    /// </summary>
+    public bool ReadNext<TRow>(
+        SqliteDataReader reader,
+        SqliteFieldReader fieldReader,
+        RowMaterializer<TRow> materialize,
+        out TRow row,
+        CancellationToken cancellationToken
+    )
     {
-        if (_callers is null)
-        {
-            return;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
+        using var held = Hold();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            if (!reader.Read())
+            {
+                row = default!;
+
+                return false;
+            }
+
+            row = materialize(fieldReader);
+
+            return true;
+        }
+        finally
+        {
+            ForgetRolledBackUnit();
+        }
+    }
+
+    /// <summary>
+    /// Unregisters and disposes a streaming reader and its command under the connection lock so a concurrent
+    /// <see cref="Close"/> never races over <c>SqliteConnection._commands</c> or <c>sqlite3_stmt</c>.
+    /// </summary>
+    public void FinishReading(SqliteDataReader reader, SqliteCommand command)
+    {
         lock (_use)
         {
-            _callers.ReadingEnded(reader);
+            if (_callers is not null)
+            {
+                if (!_callers.TakeReading(reader) || !IsOpen)
+                {
+                    return;
+                }
+            }
+            else if (!IsOpen)
+            {
+                return;
+            }
+
+            try
+            {
+                reader.Dispose();
+            }
+            finally
+            {
+                command.Dispose();
+            }
         }
     }
 
