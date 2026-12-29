@@ -80,6 +80,7 @@ public sealed class SqliteLockTests
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         using var stop = new CancellationTokenSource();
+
         var allStarted = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -122,6 +123,11 @@ public sealed class SqliteLockTests
                         {
                             break;
                         }
+                        catch (Exception exception)
+                        {
+                            allStarted.TrySetException(exception);
+                            throw;
+                        }
                     }
                 })
             )
@@ -129,7 +135,7 @@ public sealed class SqliteLockTests
 
         try
         {
-            await allStarted.Task;
+            await allStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var commitsBefore = Volatile.Read(ref continuousCommits);
             await using var waiting = await database.Factory.OpenSessionAsync();
 
@@ -174,6 +180,7 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task Waiting_writers_acquire_the_lock_in_arrival_order()
     {
         await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=5");
@@ -182,37 +189,57 @@ public sealed class SqliteLockTests
         await using var holder = await database.Factory.OpenSessionAsync();
         await using var holding = await holder.BeginTransactionAsync();
 
-        var acquiredOrder = new List<int>();
-        var orderLock = new Lock();
-        var waiting = new List<Task>();
+        var sessions = new ISession[4];
 
-        for (var index = 1; index <= 4; index++)
+        try
         {
-            var writerNumber = index;
+            for (var i = 0; i < sessions.Length; i++)
+            {
+                sessions[i] = await database.Factory.OpenSessionAsync();
+            }
 
-            waiting.Add(
-                Task.Run(async () =>
-                {
-                    await using var session = await database.Factory.OpenSessionAsync();
-                    await using var transaction = await session.BeginTransactionAsync();
+            var acquiredOrder = new List<int>();
+            var orderLock = new Lock();
+            var waiting = new List<Task>();
 
-                    lock (orderLock)
+            for (var index = 0; index < sessions.Length; index++)
+            {
+                var writerNumber = index + 1;
+                var session = sessions[index];
+
+                waiting.Add(
+                    Task.Run(async () =>
                     {
-                        acquiredOrder.Add(writerNumber);
-                    }
+                        await using var transaction = await session.BeginTransactionAsync();
 
-                    await session.SetWidgetQuantity(id, writerNumber);
-                    await transaction.CommitAsync();
-                })
-            );
+                        lock (orderLock)
+                        {
+                            acquiredOrder.Add(writerNumber);
+                        }
 
-            await Task.Delay(30);
+                        await session.SetWidgetQuantity(id, writerNumber);
+                        await transaction.CommitAsync();
+                    })
+                );
+
+                await Task.Delay(50);
+            }
+
+            await holding.CommitAsync();
+            await Task.WhenAll(waiting);
+
+            await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
         }
-
-        await holding.CommitAsync();
-        await Task.WhenAll(waiting);
-
-        await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
+        finally
+        {
+            foreach (var session in sessions)
+            {
+                if (session is not null)
+                {
+                    await session.DisposeAsync();
+                }
+            }
+        }
     }
 
     [Test]
@@ -251,76 +278,73 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task Shared_in_memory_URI_and_connection_string_share_a_write_queue()
     {
         var name = $"goodb_lock_{Guid.NewGuid():N}";
 
         await using var uriDataSource = GoodbSqlite.CreateDataSource(
-            $"Data Source=file:{name}?mode=memory&cache=shared;Default Timeout=2"
+            $"Data Source=file:{name}?mode=memory&cache=shared;Default Timeout=5"
         );
 
-        var uriFactory = GoodbSqlite.CreateSessionFactory(
-            $"Data Source=file:{name}?mode=memory&cache=shared;Default Timeout=2"
-        );
-
-        var namedFactory = GoodbSqlite.CreateSessionFactory(
-            $"Data Source={name};Mode=Memory;Cache=Shared;Default Timeout=2"
+        await using var namedDataSource = GoodbSqlite.CreateDataSource(
+            $"Data Source={name};Mode=Memory;Cache=Shared;Default Timeout=5"
         );
 
         await GoodbSqlite.EnsureCreatedAsync(uriDataSource);
-        var id = Guid.NewGuid();
+        await using var holder = await namedDataSource.OpenAsync();
+        await holder.BeginAsync();
 
-        await using (var seed = await namedFactory.OpenSessionAsync())
-        {
-            await seed.CreateWidget(id, "seeded", 1);
-        }
-
-        using var stop = new CancellationTokenSource();
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var commits = 0;
-
-        var background = Task.Run(async () =>
-        {
-            await using var session = await namedFactory.OpenSessionAsync();
-
-            while (!stop.IsCancellationRequested)
-            {
-                try
-                {
-                    await using var tx = await session.BeginTransactionAsync(stop.Token);
-                    await session.SetWidgetQuantity(id, 2, stop.Token);
-                    await Task.Delay(5, stop.Token);
-                    await tx.CommitAsync(stop.Token);
-
-                    if (Interlocked.Increment(ref commits) == 1)
-                    {
-                        ready.TrySetResult();
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-            }
-        });
+        var sessions = new IDbSession[4];
 
         try
         {
-            await ready.Task;
-            var commitsBefore = Volatile.Read(ref commits);
-            await using var uriSession = await uriFactory.OpenSessionAsync();
+            sessions[0] = await uriDataSource.OpenAsync();
+            sessions[1] = await namedDataSource.OpenAsync();
+            sessions[2] = await uriDataSource.OpenAsync();
+            sessions[3] = await namedDataSource.OpenAsync();
 
-            for (var turn = 0; turn < 10; turn++)
+            var acquiredOrder = new List<int>();
+            var orderLock = new Lock();
+            var waiting = new List<Task>();
+
+            for (var index = 0; index < sessions.Length; index++)
             {
-                await uriSession.SetWidgetQuantity(id, 7);
+                var writerNumber = index + 1;
+                var session = sessions[index];
+
+                waiting.Add(
+                    Task.Run(async () =>
+                    {
+                        await session.BeginAsync();
+
+                        lock (orderLock)
+                        {
+                            acquiredOrder.Add(writerNumber);
+                        }
+
+                        await Task.Delay(25);
+                        await session.CommitAsync();
+                    })
+                );
+
+                await Task.Delay(50);
             }
 
-            await Assert.That(Volatile.Read(ref commits)).IsGreaterThan(commitsBefore);
+            await holder.CommitAsync();
+            await Task.WhenAll(waiting);
+
+            await Assert.That(string.Join(",", acquiredOrder)).IsEqualTo("1,2,3,4");
         }
         finally
         {
-            stop.Cancel();
-            await background;
+            foreach (var session in sessions)
+            {
+                if (session is not null)
+                {
+                    await session.DisposeAsync();
+                }
+            }
         }
     }
 

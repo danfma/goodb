@@ -4,6 +4,7 @@ using System.Threading;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.Sqlite.Io;
+using Goodb.Provider.Sqlite.Locking;
 using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
@@ -16,7 +17,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     : IDbSession
 {
     private readonly GuardedConnection _connection = new(connection, callers);
-    private readonly SessionWriteTurn _writeTurn = new();
+    private readonly SessionWriteTurn _writeTurn = new(typeof(SqliteSession));
 
     private bool _inTransaction;
     private int _exclusiveCallRunning;
@@ -120,7 +121,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
         if (_connection.RollBackTo(checkpoint) is { } lost)
         {
-            ReleaseWriteTurnIfRolledBack();
+            _writeTurn.Release();
 
             return ValueTask.FromException(lost);
         }
@@ -269,7 +270,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     private void ReleaseWriteTurnIfRolledBack()
     {
-        if (_inTransaction && _connection.IsOpenWithoutTransaction)
+        if (_inTransaction && (_connection.IsClosed || _connection.IsOpenWithoutTransaction))
         {
             _writeTurn.Release();
         }
@@ -362,6 +363,14 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         try
         {
             ThrowIfUnusable();
+
+            if (_inTransaction)
+            {
+                throw new InvalidOperationException(
+                    "The transaction of the session changed before the statement could run. A session runs one call at "
+                        + "a time."
+                );
+            }
 
             var wait = new LockWait(_connection);
             await wait.AcquireTurnAsync(_writeTurn, cancellationToken).ConfigureAwait(false);

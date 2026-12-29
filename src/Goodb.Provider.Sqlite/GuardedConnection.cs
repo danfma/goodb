@@ -4,6 +4,7 @@ using System.Threading;
 using Goodb.Abstractions.Querying;
 using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite.Io;
+using Goodb.Provider.Sqlite.Locking;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -30,7 +31,7 @@ internal readonly struct GuardedConnection
     {
         _connection = connection;
         _callers = callers;
-        _queueKey = WriteQueueKey.From(connection);
+        _queueKey = callers?.Transaction is not null ? null : WriteQueueKey.From(connection);
         _use = new Lock();
     }
 

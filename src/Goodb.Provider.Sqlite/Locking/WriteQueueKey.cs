@@ -2,13 +2,13 @@ using System;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
-namespace Goodb.Provider.Sqlite;
+namespace Goodb.Provider.Sqlite.Locking;
 
 /// <summary>
 /// Identifies a SQLite database shared across connections inside this process so writers targeting it share one FIFO
-/// <see cref="WriteQueue"/>. Private in-memory and temporary databases have no key.
+/// write queue. Private in-memory and temporary databases have no key.
 /// </summary>
-internal readonly struct WriteQueueKey : IEquatable<WriteQueueKey>
+internal readonly record struct WriteQueueKey
 {
     private static readonly StringComparer Comparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
@@ -22,15 +22,9 @@ internal readonly struct WriteQueueKey : IEquatable<WriteQueueKey>
 
     public bool Equals(WriteQueueKey other) => Comparer.Equals(_value, other._value);
 
-    public override bool Equals(object? obj) => obj is WriteQueueKey other && Equals(other);
-
     public override int GetHashCode() => _value is null ? 0 : Comparer.GetHashCode(_value);
 
     public override string ToString() => _value ?? string.Empty;
-
-    public static bool operator ==(WriteQueueKey left, WriteQueueKey right) => left.Equals(right);
-
-    public static bool operator !=(WriteQueueKey left, WriteQueueKey right) => !left.Equals(right);
 
     public static WriteQueueKey ForFile(string path)
     {
@@ -50,11 +44,14 @@ internal readonly struct WriteQueueKey : IEquatable<WriteQueueKey>
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        var file = raw.sqlite3_db_filename(connection.Handle, "main").utf8_to_string();
-
-        if (!string.IsNullOrEmpty(file))
+        if (connection.Handle is { IsInvalid: false } handle)
         {
-            return ForFile(file);
+            var file = raw.sqlite3_db_filename(handle, "main").utf8_to_string();
+
+            if (!string.IsNullOrEmpty(file))
+            {
+                return ForFile(file);
+            }
         }
 
         var builder = new SqliteConnectionStringBuilder(connection.ConnectionString);

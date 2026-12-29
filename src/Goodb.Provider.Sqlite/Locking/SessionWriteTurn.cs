@@ -1,16 +1,14 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Data.Sqlite;
-using SQLitePCL;
 
-namespace Goodb.Provider.Sqlite;
+namespace Goodb.Provider.Sqlite.Locking;
 
 /// <summary>
-/// Owns a <see cref="SqliteSession"/>'s active <see cref="WriteTurn"/> and coordinates wait cancellation when the
-/// session is disposed while waiting in a <see cref="WriteQueue"/>.
+/// Owns one session's active <see cref="WriteTurn"/> and cancels an in-flight wait immediately when the session is
+/// closed.
 /// </summary>
-internal sealed class SessionWriteTurn
+internal sealed class SessionWriteTurn(Type ownerType)
 {
     private readonly Lock _gate = new();
 
@@ -29,7 +27,7 @@ internal sealed class SessionWriteTurn
         }
     }
 
-    public ValueTask AcquireAsync(
+    public ValueTask<bool> TryAcquireAsync(
         WriteQueueRegistry registry,
         WriteQueueKey key,
         TimeSpan timeout,
@@ -43,22 +41,22 @@ internal sealed class SessionWriteTurn
         {
             Accept(immediate);
 
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(true);
         }
 
         if (timeout == TimeSpan.Zero)
         {
-            SqliteException.ThrowExceptionForRC(raw.SQLITE_BUSY, null);
+            return ValueTask.FromResult(false);
         }
 
-        return AcquireContendedAsync(registry, key, timeout, cancellationToken);
+        return WaitContendedAsync(registry, key, timeout, cancellationToken);
     }
 
     public void Release() => TakeTurn()?.Dispose();
 
     public void Close() => CloseUnderLock()?.Dispose();
 
-    private async ValueTask AcquireContendedAsync(
+    private async ValueTask<bool> WaitContendedAsync(
         WriteQueueRegistry registry,
         WriteQueueKey key,
         TimeSpan timeout,
@@ -71,19 +69,21 @@ internal sealed class SessionWriteTurn
         {
             var waitToken = RegisterWait(linked);
 
-            var turn = await registry.AcquireAsync(key, timeout, waitToken).ConfigureAwait(false);
+            var turn = await registry.WaitAsync(key, timeout, waitToken).ConfigureAwait(false);
 
             if (turn is null)
             {
-                SqliteException.ThrowExceptionForRC(raw.SQLITE_BUSY, null);
+                return false;
             }
 
-            Accept(turn!);
+            Accept(turn);
+
+            return true;
         }
         catch (OperationCanceledException)
             when (IsClosed && !cancellationToken.IsCancellationRequested)
         {
-            throw new ObjectDisposedException(nameof(SqliteSession));
+            throw new ObjectDisposedException(ownerType.FullName);
         }
         finally
         {
@@ -95,7 +95,7 @@ internal sealed class SessionWriteTurn
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_closed, typeof(SqliteSession));
+            ObjectDisposedException.ThrowIf(_closed, ownerType);
             _waitCancellation = linked;
 
             return linked.Token;
@@ -117,27 +117,40 @@ internal sealed class SessionWriteTurn
 
     private void Accept(WriteTurn turn)
     {
-        var accepted = TryStoreTurn(turn);
+        var status = TryStoreTurn(turn);
 
-        if (!accepted)
+        if (status == StoreStatus.Stored)
         {
-            turn.Dispose();
-            throw new ObjectDisposedException(nameof(SqliteSession));
+            return;
         }
+
+        turn.Dispose();
+
+        if (status == StoreStatus.AlreadyHeld)
+        {
+            throw new InvalidOperationException("The session already holds a write turn.");
+        }
+
+        throw new ObjectDisposedException(ownerType.FullName);
     }
 
-    private bool TryStoreTurn(WriteTurn turn)
+    private StoreStatus TryStoreTurn(WriteTurn turn)
     {
         lock (_gate)
         {
             if (_closed)
             {
-                return false;
+                return StoreStatus.Closed;
+            }
+
+            if (_turn is not null)
+            {
+                return StoreStatus.AlreadyHeld;
             }
 
             _turn = turn;
 
-            return true;
+            return StoreStatus.Stored;
         }
     }
 
@@ -167,6 +180,12 @@ internal sealed class SessionWriteTurn
         }
     }
 
-    private void ThrowIfClosed() =>
-        ObjectDisposedException.ThrowIf(IsClosed, typeof(SqliteSession));
+    private void ThrowIfClosed() => ObjectDisposedException.ThrowIf(IsClosed, ownerType);
+
+    private enum StoreStatus
+    {
+        Stored,
+        Closed,
+        AlreadyHeld,
+    }
 }

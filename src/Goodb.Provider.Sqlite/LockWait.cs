@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Goodb.Provider.Sqlite.Locking;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -14,15 +15,14 @@ namespace Goodb.Provider.Sqlite;
 /// <remarks>
 /// The driver has a wait of its own, which blocks the thread, never looks at the token, and does not cover the
 /// commit that SQLite makes when a statement with <c>RETURNING</c> is reset. So each attempt here goes to SQLite,
-/// which answers at once. Within this process, writers share a FIFO <see cref="WriteQueue"/> so no session starves
-/// behind others that write in a tight loop; external locks (readers or other processes) are polled with a short
-/// bounded pause so no waiter falls behind.
+/// which answers at once. Within this process, writers share a FIFO <see cref="WriteQueueRegistry"/> so no session
+/// starves behind others that write in a tight loop; external locks (readers or other processes) are polled with a
+/// short bounded pause so no waiter falls behind.
 /// </remarks>
-internal sealed class LockWait(GuardedConnection connection, WriteQueueRegistry? registry = null)
+internal sealed class LockWait(GuardedConnection connection)
 {
     private const int LongestPauseInMilliseconds = 10;
 
-    private readonly WriteQueueRegistry _registry = registry ?? WriteQueueRegistry.Default;
     private readonly TimeSpan _limit = TimeSpan.FromSeconds(connection.DefaultTimeout);
 
     private TimeSpan _waited;
@@ -46,9 +46,14 @@ internal sealed class LockWait(GuardedConnection connection, WriteQueueRegistry?
         var remaining = Remaining();
         var started = Stopwatch.GetTimestamp();
 
-        await writeTurn
-            .AcquireAsync(_registry, key, remaining, cancellationToken)
+        var acquired = await writeTurn
+            .TryAcquireAsync(WriteQueueRegistry.Default, key, remaining, cancellationToken)
             .ConfigureAwait(false);
+
+        if (!acquired)
+        {
+            SqliteException.ThrowExceptionForRC(raw.SQLITE_BUSY, null);
+        }
 
         _waited += Stopwatch.GetElapsedTime(started);
     }
