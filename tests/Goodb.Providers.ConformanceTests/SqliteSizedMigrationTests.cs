@@ -120,6 +120,7 @@ public sealed class SqliteSizedMigrationTests
         );
 
         var directory = SqliteDirectory(Initial, Wider);
+
         var baseline = await new MigrationRecorder(
             directory,
             database.DataSource,

@@ -32,10 +32,7 @@ public sealed class SizedItemConformanceTests
         await Assert.That(basket.Lines).IsEquivalentTo([Small, Full]);
         await Assert.That(basket.Named["full"]).IsEqualTo(Full);
 
-        await Assert
-            .That(await session.BasketsWithPrice(999.99m))
-            .Count()
-            .IsEqualTo(1);
+        await Assert.That(await session.BasketsWithPrice(999.99m)).Count().IsEqualTo(1);
         await Assert.That(await session.BasketsWithPrice(999.991m)).IsEmpty();
 
         await session.RemoveLine(1, Full);

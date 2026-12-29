@@ -4888,7 +4888,12 @@ internal static class CSharpFile
         var rewritten = Apply(headed, notes, OverBlanked(GoqlDocument.Edits), saysUnread: false);
         var placed = Apply(rewritten, notes, OverBlanked(AfterType.Edits), saysUnread: false);
 
-        var matched = Apply(placed, notes, OverBlanked(OnConflictRewriter.Edits), saysUnread: false);
+        var matched = Apply(
+            placed,
+            notes,
+            OverBlanked(OnConflictRewriter.Edits),
+            saysUnread: false
+        );
 
         return Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
     }

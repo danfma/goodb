@@ -354,17 +354,15 @@ public sealed class ColumnTypeTableConformanceTests
 
         await Assert
             .That(
-                (
-                    await session.SameDecimalNumeric(79228162514264337593543950335m)
-                ).Select(x => x.Id)
+                (await session.SameDecimalNumeric(79228162514264337593543950335m)).Select(x => x.Id)
             )
             .IsEquivalentTo([2]);
 
         await Assert
             .That(
-                (
-                    await session.BelowDecimalNumeric(79228162514264337593543950335m)
-                ).Select(x => x.Id)
+                (await session.BelowDecimalNumeric(79228162514264337593543950335m)).Select(x =>
+                    x.Id
+                )
             )
             .IsEquivalentTo([1]);
 
@@ -389,19 +387,11 @@ public sealed class ColumnTypeTableConformanceTests
             .IsEqualTo(9999999999999999.9999m);
 
         await Assert
-            .That(
-                (await session.SameDecimalNumeric204(9999999999999999.9999m)).Select(
-                    x => x.Id
-                )
-            )
+            .That((await session.SameDecimalNumeric204(9999999999999999.9999m)).Select(x => x.Id))
             .IsEquivalentTo([2]);
 
         await Assert
-            .That(
-                (await session.BelowDecimalNumeric204(9999999999999999.9999m)).Select(
-                    x => x.Id
-                )
-            )
+            .That((await session.BelowDecimalNumeric204(9999999999999999.9999m)).Select(x => x.Id))
             .IsEquivalentTo([1]);
 
         await Assert
@@ -500,19 +490,11 @@ public sealed class ColumnTypeTableConformanceTests
             .IsEqualTo(1.7976931348623157e308d);
 
         await Assert
-            .That(
-                (await session.SameDoubleFloat8(1.7976931348623157e308d)).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.SameDoubleFloat8(1.7976931348623157e308d)).Select(x => x.Id))
             .IsEquivalentTo([2]);
 
         await Assert
-            .That(
-                (await session.BelowDoubleFloat8(1.7976931348623157e308d)).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.BelowDoubleFloat8(1.7976931348623157e308d)).Select(x => x.Id))
             .IsEquivalentTo([1]);
 
         await Assert
@@ -532,13 +514,9 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert.That(row.CharText).IsEqualTo(' ');
         await Assert.That(held.Single(x => x.Id == 2).CharText).IsEqualTo('z');
 
-        await Assert
-            .That((await session.SameCharText('z')).Select(x => x.Id))
-            .IsEquivalentTo([2]);
+        await Assert.That((await session.SameCharText('z')).Select(x => x.Id)).IsEquivalentTo([2]);
 
-        await Assert
-            .That((await session.BelowCharText('z')).Select(x => x.Id))
-            .IsEquivalentTo([1]);
+        await Assert.That((await session.BelowCharText('z')).Select(x => x.Id)).IsEquivalentTo([1]);
 
         await Assert
             .That((await session.SortedCharText()).Select(x => x.Id))
@@ -632,11 +610,9 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert
             .That(
                 (
-                    await session
-                        .SameDatetimeTimestamptz(
-                            new DateTime(2100, 1, 1, 1, 2, 3, DateTimeKind.Utc)
-                        )
-                        
+                    await session.SameDatetimeTimestamptz(
+                        new DateTime(2100, 1, 1, 1, 2, 3, DateTimeKind.Utc)
+                    )
                 ).Select(x => x.Id)
             )
             .IsEquivalentTo([2]);
@@ -644,11 +620,9 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert
             .That(
                 (
-                    await session
-                        .BelowDatetimeTimestamptz(
-                            new DateTime(2100, 1, 1, 1, 2, 3, DateTimeKind.Utc)
-                        )
-                        
+                    await session.BelowDatetimeTimestamptz(
+                        new DateTime(2100, 1, 1, 1, 2, 3, DateTimeKind.Utc)
+                    )
                 ).Select(x => x.Id)
             )
             .IsEquivalentTo([1]);
@@ -676,9 +650,7 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert
             .That(
                 (
-                    await session
-                        .SameLocaldatetimeTimestamp(new DateTime(2100, 1, 1, 1, 2, 3))
-                        
+                    await session.SameLocaldatetimeTimestamp(new DateTime(2100, 1, 1, 1, 2, 3))
                 ).Select(x => x.Id)
             )
             .IsEquivalentTo([2]);
@@ -686,9 +658,7 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert
             .That(
                 (
-                    await session
-                        .BelowLocaldatetimeTimestamp(new DateTime(2100, 1, 1, 1, 2, 3))
-                        
+                    await session.BelowLocaldatetimeTimestamp(new DateTime(2100, 1, 1, 1, 2, 3))
                 ).Select(x => x.Id)
             )
             .IsEquivalentTo([1]);
@@ -714,19 +684,11 @@ public sealed class ColumnTypeTableConformanceTests
             .IsEqualTo(new DateOnly(2100, 12, 31));
 
         await Assert
-            .That(
-                (await session.SameDateDate(new DateOnly(2100, 12, 31))).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.SameDateDate(new DateOnly(2100, 12, 31))).Select(x => x.Id))
             .IsEquivalentTo([2]);
 
         await Assert
-            .That(
-                (await session.BelowDateDate(new DateOnly(2100, 12, 31))).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.BelowDateDate(new DateOnly(2100, 12, 31))).Select(x => x.Id))
             .IsEquivalentTo([1]);
 
         await Assert
@@ -747,19 +709,11 @@ public sealed class ColumnTypeTableConformanceTests
         await Assert.That(held.Single(x => x.Id == 2).TimeTime).IsEqualTo(new TimeOnly(23, 59, 59));
 
         await Assert
-            .That(
-                (await session.SameTimeTime(new TimeOnly(23, 59, 59))).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.SameTimeTime(new TimeOnly(23, 59, 59))).Select(x => x.Id))
             .IsEquivalentTo([2]);
 
         await Assert
-            .That(
-                (await session.BelowTimeTime(new TimeOnly(23, 59, 59))).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.BelowTimeTime(new TimeOnly(23, 59, 59))).Select(x => x.Id))
             .IsEquivalentTo([1]);
 
         await Assert
@@ -813,11 +767,7 @@ public sealed class ColumnTypeTableConformanceTests
             .IsEquivalentTo(new byte[] { 0, 255 });
 
         await Assert
-            .That(
-                (await session.SameBytesBytea(new byte[] { 0, 255 })).Select(x =>
-                    x.Id
-                )
-            )
+            .That((await session.SameBytesBytea(new byte[] { 0, 255 })).Select(x => x.Id))
             .IsEquivalentTo([2]);
     }
 

@@ -151,9 +151,7 @@ public sealed class SizedValueConformanceTests
             .That((await session.ForcedByAmount()).Select(x => x.Id))
             .IsEquivalentTo([2, 1], CollectionOrdering.Matching);
 
-        await Assert
-            .That((await session.ForcedBelow(9m)).Select(x => x.Id))
-            .IsEquivalentTo([2]);
+        await Assert.That((await session.ForcedBelow(9m)).Select(x => x.Id)).IsEquivalentTo([2]);
     }
 
     [Test]

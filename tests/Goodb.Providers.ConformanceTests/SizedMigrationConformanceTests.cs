@@ -210,8 +210,12 @@ public sealed class SizedMigrationConformanceTests
         );
 
         var directory = Directory(Created, Larger);
-        var baseline = await new MigrationRecorder(directory, database.DataSource, "1")
-            .BaselineAsync(through: 1);
+
+        var baseline = await new MigrationRecorder(
+            directory,
+            database.DataSource,
+            "1"
+        ).BaselineAsync(through: 1);
 
         await Assert.That(baseline.Refusal?.Message).IsNull();
 
@@ -246,8 +250,11 @@ public sealed class SizedMigrationConformanceTests
             "CREATE SCHEMA platform; CREATE TABLE platform.items (id integer PRIMARY KEY, name varchar(19) NOT NULL, price numeric(10,2) NOT NULL)"
         );
 
-        var report = await new MigrationRecorder(Directory(External), database.DataSource, "1")
-            .BaselineAsync();
+        var report = await new MigrationRecorder(
+            Directory(External),
+            database.DataSource,
+            "1"
+        ).BaselineAsync();
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM436");
     }
