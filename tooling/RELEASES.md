@@ -7,6 +7,36 @@
 - `"24:00"` and `"2026-12-31T24:00:00"` are refused (`ORM271`, `ORM272`, `ORM274`) also under the .NET 11 SDK, which read
   them as the midnight that follows. Write `"00:00"` of the next day.
 
+### Break — entity rules in a `rules` block after members (085)
+
+- **Break (`rules { … }` block):** before an `entity` or `external entity`, only `@table(…)` remains. All entity-level
+  rules (`primary`, `unique`, `check`, `index`, `policy`, `postgres::index`, `postgres::policy`, `postgres::check`,
+  `sqlite::check`) move into a single `rules { … }` block at the end of `entity`, `abstract entity`, `trait`,
+  `external entity`, `create entity`, and `adopt entity`, written without `@` and terminated by `;`. `rules` stays
+  contextual (`rules: String;` remains valid). Generated SQL stays byte-for-byte identical.
+- **Break (one place for each rule):** a rule over a single own member belongs on that member rather than in `rules`
+  (`ORM623`): `@primary`, `@unique` (now also supported directly on to-one references, including composite-key
+  references), `@index`, `@postgres::index(using: …)`, and GoodbQL `@check(…)` / `@postgres::check(…)` /
+  `@sqlite::check(…)`. Conversely, `where:` and `include:` belong only in `rules`, not on a member (`ORM624`). Multi-member
+  rules, `desc`, `where:`, `include:`, `ref.part`, inherited members, `primary(ref)`, 0- or multi-member `check`,
+  `check` naming a reference, SQL `check` (`language: "sql"`, allowed in either), and `policy`/`postgres::policy` live
+  in `rules`.
+- **Break (migrations `.goml`):** `create`, `adopt`, and `external entity` use `rules { … }` and place single-own-member
+  rules on members; `alter entity` uses unprefixed rules (`add unique(…);`, `remove unique(…);`, `adopt index(…);`,
+  `add postgres::policy(…);`; `@table` and `@schema` stay `@`-prefixed). Old `@`-prefixed entity rules in `.goql` and
+  `.goml` fail with `ORM105`.
+- **Migration tool & applied databases (`ORM240`):** run
+  `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …` to rewrite `.goql`,
+  `.goml`, C# string literals, and Markdown code blocks idempotently, then run `goodb migration lock`. Rewriting
+  already-applied `.goml` files changes their hashes; on a kept database that already recorded those migrations,
+  re-record each rewritten applied migration with `goodb migration mark <name> --forget` followed by
+  `goodb migration mark <name> --applied` (no tables or rows are touched).
+- **Diagnostics:** `ORM620` (member after `rules`), `ORM621` (duplicate `rules` block), `ORM622` (empty `rules` block),
+  `ORM623` (single-own-member rule written in `rules`), `ORM624` (`where:` or `include:` written on a member), and
+  `ORM105` (old `@`-prefixed entity rules in `.goql` or `.goml`).
+- **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), Zed queries (`highlights.scm`, `outline.scm`,
+  `indents.scm` for folding `rules`), TextMate grammars, completion, hover, and document outline support `rules { … }`.
+
 ### Language — sizes of types, and `column_type` over every type (079)
 
 - `String(n)` is `varchar(n)` and `Decimal(p, s)` is `numeric(p, s)`, in a member, a `scalar` and an `alias`. New

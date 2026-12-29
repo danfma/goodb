@@ -1,8 +1,8 @@
 # Multi-Tenancy With Session Values And Policies
 
-**SQLite does not isolate tenants.** A schema with `@postgres::policy` runs on SQLite, and every session there reads and
+**SQLite does not isolate tenants.** A schema with `postgres::policy` runs on SQLite, and every session there reads and
 writes the rows of every tenant. Only PostgreSQL holds a policy. If other databases must never run without it, write
-`@policy`, which SQLite refuses.
+`policy`, which SQLite refuses.
 
 ## The Schema
 
@@ -28,11 +28,11 @@ entity Student extending TenantOwned {
 - `session tenant_id: Uuid;` declares a value that a session holds. The setting of the database is `school.tenant_id`;
   `@setting("app.tenant_id")` after the type names another one, for a database that already has policies of this kind.
   The type is a value type, without `?`.
-- `session::tenant_id` reads it, in `@policy`, `@default` and units.
-- `@postgres::policy(condition)` holds on PostgreSQL only. `@policy(condition)` has to hold on every database. The
-  condition is what `@check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
+- `session::tenant_id` reads it, in `policy`, `@default` and units.
+- `postgres::policy(condition);` holds on PostgreSQL only. `policy(condition);` has to hold on every database. The
+  condition is what `check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
   policy.
-- A policy stands in front of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
+- A policy stands in the `rules` block of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
 - All the policies without [`to:`](#a-role-that-serves-every-tenant) that an entity declares or inherits are **one**
   policy, joined with `AND`: a second one narrows.
 
@@ -220,7 +220,7 @@ var sessions = GoodbPostgres.CreateSessionFactory(
 ### Holding The Owner Too (`force: true`)
 
 Where the application connects as the owner of its tables (a role with `NOSUPERUSER NOBYPASSRLS`), or where defense in
-depth requires the owner to be held by the policy too, add `force: true` to a general `@postgres::policy`:
+depth requires the owner to be held by the policy too, add `force: true` to a general `postgres::policy`:
 
 <!-- example:uses tenant_session -->
 ```goql
@@ -238,7 +238,7 @@ entity Venue {
 - Goodb emits `ALTER TABLE … FORCE ROW LEVEL SECURITY` together with `ENABLE ROW LEVEL SECURITY`. PostgreSQL then holds
   the table owner to the policy, and Goodb's session accepts that owner (without `DangerouslyAllowRoleThatBypassesPolicies`).
 - Superusers and roles with `BYPASSRLS` are still never held and are still refused.
-- `force:` takes `true` alone, on `@postgres::policy` without `to:` (`ORM583` on `@policy`, with `to:`, or with any
+- `force:` takes `true` alone, on `postgres::policy` without `to:` (`ORM583` on `policy`, with `to:`, or with any
   other value such as `false`).
 - It is inherited from an `abstract entity` or `trait` and by the table of a collection (`table:`), just as the policy is.
   A child cannot take it off. `status`, `apply` and `baseline` check `FORCE ROW LEVEL SECURITY` on each table of a
@@ -247,7 +247,7 @@ entity Venue {
   with session values keeps all four commands (`select`, `insert`, `update`, `delete`), while without session values it is
   governed per command by any `to:` role whose privileges it holds.
 - Foreign keys and unique constraints are still checked by PostgreSQL across every row, bypassing RLS.
-- On SQLite, `force: true` does nothing, as with every `@postgres::policy`.
+- On SQLite, `force: true` does nothing, as with every `postgres::policy`.
 - Any PostgreSQL migration with a data statement, column fill, added column with `@default(f())`, SQL check
   (`language: "sql"`), or `sql` block runs with `SET LOCAL row_security = off`
   (or `SET row_security = off` in a `without transaction` migration), so PostgreSQL fails loudly (`42501`) instead of
@@ -311,7 +311,7 @@ foreach (var message in await session.PendingMessages(20))
 }
 ```
 
-- `to:` names a role or several (`to: ("relay", "dispatcher")`), with `@postgres::policy` only. An entity with such a
+- `to:` names a role or several (`to: ("relay", "dispatcher")`), with `postgres::policy` only. An entity with such a
   policy needs one without `to:` too, or the other roles would read nothing.
 - **A policy with `to:` adds rows, and never takes one away.** PostgreSQL joins permissive policies with `OR`, and the
   policy without `to:` is for every role. A dispatcher with `to:` `level > 2` and a session of a tenant reads the rows of
@@ -448,7 +448,7 @@ The `goodb migration` command writes and applies session values and policies:
   existing policy.
 - `create` never removes or changes a policy, or takes `force: true` off, by itself. It writes that as a comment for you
   to decide.
-- `remove @postgres::policy(…);` (other than purely gaining `force: true`) is destructive: `apply` needs
+- `remove postgres::policy(…);` (other than purely gaining `force: true`) is destructive: `apply` needs
   `--allow-destructive`. Gaining or losing `force: true` emits only `FORCE` / `NO FORCE` without recreating the policy.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
 - `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies and `relforcerowsecurity` of the tables
@@ -466,9 +466,9 @@ The `goodb migration` command writes and applies session values and policies:
 
 | The entity has | What happens on SQLite |
 | --- | --- |
-| `@policy` | applying the schema, applying the migration that brings the policy and running a unit over it are refused, with an error that names `@postgres::policy` |
-| `@postgres::policy` | everything runs, **without the isolation** |
-| both | refused, as with `@policy` |
+| `policy` | applying the schema, applying the migration that brings the policy and running a unit over it are refused, with an error that names `postgres::policy` |
+| `postgres::policy` | everything runs, **without the isolation** |
+| both | refused, as with `policy` |
 
 `session::name` works in units and in `@default`: the value of the session is bound as a parameter, and a session
 without values throws. A column has no default of the database for it.
@@ -493,4 +493,4 @@ tenants.
 - **Views and functions** that run as their owner (`SECURITY DEFINER`, and views without `security_invoker`) read past
   the policy.
 - **Timing** and other side channels: a query can take longer because of rows that it does not give.
-- **SQLite**, with `@postgres::policy`.
+- **SQLite**, with `postgres::policy`.

@@ -188,6 +188,12 @@ you edit it as you need:
 After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
 is the hash in the history of the database: a changed one is refused (`ORM240`).
 
+When a breaking syntax upgrade (such as moving entity rules into `rules { … }`) rewrites already-applied `.goml` files,
+their hashes change. After converting the files and running `goodb migration lock`, any database that is kept and already
+recorded those migrations will report `ORM240` until its history matches the new hashes: re-record each rewritten applied
+migration with `goodb migration mark <name> --forget` followed by `goodb migration mark <name> --applied` (no tables or
+rows are touched, and the SQL that was applied stays the same).
+
 `CRLF` and `LF` are the same for the hash and for `create`, so a checkout with other line ends is no change. The text of a
 migration that is applied keeps the line ends of its file, which the warning `ORM530` tells of when they are inside a text.
 
@@ -304,8 +310,8 @@ The hash of a migration is that of its text, so run `goodb migration lock` after
 ## Checks Written In SQL
 
 A [check written in SQL](types-and-constraints.md#checks-written-in-sql) is in a migration as it is in the schema. A change of its
-text, database or name is a `remove` and an `add`. `remove @postgres::check(name: "x")` removes that of PostgreSQL, and
-`remove @check(name: "x")` every check of that name. SQL that the database refuses stops the migration that adds it.
+text, database or name is a `remove` and an `add`. `remove postgres::check(name: "x");` removes that of PostgreSQL, and
+`remove check(name: "x");` every check of that name. SQL that the database refuses stops the migration that adds it.
 
 Renaming a column does not change the text of a check. The database rewrites the constraint that it has, while the schema
 and the migrations keep the old name. `create` says so in a comment where it writes or suggests a rename. Change the SQL
@@ -492,7 +498,7 @@ alter entity Ticket {
 }
 ```
 
-- `create @index(…) entity` and `add` bring an index, and `remove @index(name: "…")` takes away the index of that name, which is the
+- `create entity … { … rules { index(…); } }` and `add index(…);` bring an index, and `remove index(name: "…");` takes away the index of that name, which is the
   one PostgreSQL has, written or derived; a partial unique index too. A member restated by `alter` or `restore` says no
   index.
 - `migration create` writes what differs. A changed index is removed and added.
@@ -511,7 +517,7 @@ alter entity Ticket {
 
 ### Adopting An Index
 
-`create` looks at no database, so for an index that the database already has it writes `add @index` (or `create @index`),
+`create` looks at no database, so for an index that the database already has it writes `add index(…);` (or `rules { index(…); }` in `create entity`),
 which fails with `42P07`, or `already exists` on SQLite. Change the word:
 
 <!-- example:goml
@@ -534,7 +540,7 @@ alter entity Ticket {
 }
 ```
 
-`adopt` takes what `add` takes: `@index`, `@postgres::index` and `@unique(…, where: …)`. `apply` looks for the index by its
+`adopt` takes what `add` takes: `index`, `postgres::index` and `unique(…, where: …)`. `apply` looks for the index by its
 name before anything of that migration runs, and [compares it](#what-is-compared-of-an-index); it runs no SQL and records.
 One that is missing or is another is `ORM575`, which says what differs. For the replay it is `add`.
 The file is not the one that `create` hashed any more: run `goodb migration lock`, or `status --strict` fails for the stale
@@ -543,7 +549,7 @@ hash (`ORM235`).
 The database is compared as the migrations before it left it, so the migration of an `adopt` leaves what the index is
 over as it was: one that makes, drops, renames or moves its table, renames, drops or makes again a column of its key, `include:` or condition, or
 removes an index of that name from the table is refused. Rename in a migration after it. An index that the database has
-under another name is not found: write its `name:`. For a `create @index(…) entity`, the table is new and has no index to
+under another name is not found: write its `name:`. For a `create entity`, the table is new and has no index to
 adopt. `script` neither writes nor checks anything for an `adopt`, and it is
 not part of `declare`.
 
@@ -566,7 +572,7 @@ The message names the table, the index, what differs, and the statement that mak
 ## Session Values And Policies
 
 `create` writes the [session values and policies](multi-tenancy.md) of the schema: a session value before what reads it, and
-a policy in front of the entity it holds.
+a policy in the `rules` block of the entity it holds.
 
 <!-- example:goml
 create module app;
@@ -579,8 +585,14 @@ module app;
 ```goml
 create session tenant_id: Uuid;
 
-create
-entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id); } }
+create entity Note {
+  id: Uuid @primary;
+  tenant_id: Uuid @default(session::tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
+}
 ```
 
 | Statement | Does |
@@ -617,8 +629,8 @@ additions, and `.goml` data statements (`update`, `insert`, `delete`) over a dec
 and restore `FORCE ROW LEVEL SECURITY` inside the migration's transaction (in both `apply` and `script`) only when
 `pg_class.relforcerowsecurity` is true and the current role does not have `SUPERUSER` or `BYPASSRLS`, so every row is
 reached, a failure rolls back with the table still forced, a table without `FORCE` stays without it, and a non-owner
-migrating with `BYPASSRLS` and grants does not fail with "must be owner". SQLite passes over `@postgres::policy` (with
-or without `force: true`), and refuses the migration that brings a `@policy`.
+migrating with `BYPASSRLS` and grants does not fail with "must be owner". SQLite passes over `postgres::policy` (with
+or without `force: true`), and refuses the migration that brings a `policy`.
 
 ## Functions That Defaults Call
 

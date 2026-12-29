@@ -157,7 +157,17 @@ module app;
 
 session tenant_id: Uuid @setting("app.tenant_id");
 
-@table("brand") entity Brand { tenant_id: Uuid; id: Uuid; color: String; rules { primary(tenant_id, id); postgres::policy(tenant_id == session::tenant_id); } }
+@table("brand")
+entity Brand {
+  tenant_id: Uuid;
+  id: Uuid;
+  color: String;
+
+  rules {
+    primary(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant_id);
+  }
+}
 ```
 
 **2. Run `goodb migration create`.** `adopt` says that the table is there, and makes nothing in it. The policy is another
@@ -204,11 +214,11 @@ either. `goodb migration apply` names, as a warning, each permissive policy that
 schema, and `status` does too.
 
 When the table **has the policy of Goodb already**, as one that another project of Goodb made, the `alter` fails, for the
-name is taken, and nothing is applied. Take the `alter` out and write the policy in the `adopt`, in front of `entity`:
-`adopt … @postgres::policy(tenant_id == session::tenant_id) entity Brand { … }` says that it is there.
+name is taken, and nothing is applied. Take the `alter` out and write the policy in the `rules` block of `adopt`:
+`adopt @table("brand") entity Brand { … rules { primary(tenant_id, id); postgres::policy(tenant_id == session::tenant_id); } }` says that it is there.
 
-A `@policy`, which is for every database, is not held by SQLite: the `alter` is refused there (`ORM243`), as any migration that
-brings one. `@postgres::policy` runs there without the isolation.
+A `policy`, which is for every database, is not held by SQLite: the `alter` is refused there (`ORM243`), as any migration that
+brings one. `postgres::policy` runs there without the isolation.
 
 When an `adopt` **says a policy that the table does not have**, as in a file that is applied already, nothing makes it.
 `apply` warns, `status` answers `Diverged` (`ORM554`), and the program refuses to run over the table. All of them name the
@@ -224,7 +234,7 @@ comment on the policy is how Goodb knows it for that of the schema.
 ### Taking Over An Index
 
 An index that the database has, and that the schema declares after the history began, is written by `create` as
-`add @index(…)`. Write `adopt` in place of `add`: `apply` checks that the index is that one and runs nothing
+`add index(…)`. Write `adopt` in place of `add`: `apply` checks that the index is that one and runs nothing
 ([adopting an index](migrations.md#adopting-an-index)). `baseline` is only for a database without history.
 
 ## Migrations: The Baseline
