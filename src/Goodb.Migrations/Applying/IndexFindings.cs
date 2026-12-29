@@ -23,7 +23,7 @@ internal sealed record IndexFindings(string Table, string Index)
 
     /// <summary>
     /// Outcome of comparing the predicate of a partial index whose structure matches, or <see langword="null"/> when
-    /// it matches or was not compared.
+    /// it matches or was not asked to be compared.
     /// </summary>
     public IndexConditionComparison? Condition { get; init; }
 

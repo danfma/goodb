@@ -72,7 +72,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         var condition =
             differences.Count == 0 && compareCondition && index.Condition is not null
                 ? await _condition
-                    .CompareAsync(index, first.Condition, quotedTable, cancellationToken)
+                    .CompareAsync(index.Condition, first.Condition, quotedTable, cancellationToken)
                     .ConfigureAwait(false)
                 : null;
 

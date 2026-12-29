@@ -427,6 +427,55 @@ public sealed class AdoptedIndexConformanceTests
         }
     }
 
+    // The index by hand has an operator class that the method has no default for: the condition is compared all the same.
+    [Test]
+    public async Task PostgreSql_compares_the_condition_of_an_index_with_an_operator_class_of_its_own()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public; "
+                + "CREATE INDEX by_state ON app.notice USING gin (state public.gin_trgm_ops) "
+                + "WHERE state = 'closed'"
+        );
+
+        var report = await ApplyAsync(
+            database,
+            Notices,
+            "module app; alter entity Notice { adopt @postgres::index(state, using: \"gin\", "
+                + "where: state == \"Open\", name: \"by_state\"); }"
+        );
+
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains("its condition is (state = 'closed'::text)");
+    }
+
+    // Each kind of difference has its own way out.
+    [Test]
+    public async Task The_refusal_says_the_way_out_of_each_kind_of_difference()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await ApplyAsync(database, Notices);
+
+        await database.ExecuteAsync(
+            "CREATE UNIQUE INDEX ux_open ON app.notice (tenant_id) WHERE state = 'closed'"
+        );
+
+        var report = await ApplyAsync(
+            database,
+            Notices,
+            "module app; alter entity Notice { adopt @unique(tenant_id, where: state == \"Open\", "
+                + "name: \"ux_open\"); adopt @index(state, name: \"by_state\"); }"
+        );
+
+        await Assert
+            .That(report.Refusal?.Message)
+            .Contains("'add' in place of 'adopt'")
+            .And.Contains("language: \"sql\"");
+    }
+
     private static async Task<string> ColumnsOfNoteAsync(AppliedDatabase database) =>
         (
             await database.RowsAsync(
