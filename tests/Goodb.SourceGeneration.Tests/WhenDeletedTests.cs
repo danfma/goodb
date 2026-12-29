@@ -204,6 +204,54 @@ public sealed class WhenDeletedTests
             );
     }
 
+    // ORM597 asks for a setting that does not help where ORM596 refuses the reference (#71).
+    [Test]
+    [Arguments(
+        "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); }"
+    )]
+    [Arguments(
+        "@primary(tenant_id, id, lead) entity Contract { id: Int; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }"
+    )]
+    [Arguments(
+        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); } entity Contract extending Signed { id: Int @primary; }"
+    )]
+    [Arguments(
+        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); } @primary(tenant_id, id, lead) entity Contract extending Signed { id: Int; }"
+    )]
+    public async Task Shared_part_null_that_ORM596_refuses_is_not_ORM597_too(string declarations)
+    {
+        var schema = $$"""
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead { tenant_id: Int; id: Int; }
+
+            {{declarations}}
+            """;
+
+        var errors = ErrorsOf(Run(schema)).Select(x => x.Id).ToList();
+
+        await Assert.That(errors).Contains("ORM596");
+        await Assert.That(errors).DoesNotContain("ORM597");
+    }
+
+    [Test]
+    public async Task Shared_part_null_of_an_optional_reference_is_ORM597_alone()
+    {
+        const string schema = """
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead { tenant_id: Int; id: Int; }
+
+            entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            """;
+
+        var errors = ErrorsOf(Run(schema)).Select(x => x.Id);
+
+        await Assert.That(errors).IsEquivalentTo(["ORM597"]);
+    }
+
     [Test]
     public async Task Shared_part_null_over_composite_target_lists_all_own_columns()
     {

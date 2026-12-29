@@ -122,12 +122,7 @@ internal static class SchemaValidator
             UnheldSharedParts(entities.Where(x => !x.IsTemplate), referred, convention)
         );
 
-        diagnostics.AddRange(
-            InheritedProblems.ToldOnce(
-                entities,
-                x => DeleteRuleRules.Problems(x, referred, convention, database)
-            )
-        );
+        diagnostics.AddRange(DeleteRuleRules.Problems(entities, referred, convention, database));
 
         return diagnostics;
     }
