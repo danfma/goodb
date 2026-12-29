@@ -16,7 +16,7 @@ public sealed class CompletedKeyConformanceTests
         create entity Shift {
           id: Int @primary;
           buffet: Uuid;
-          venue: Venue(buffet: buffet);
+          venue: Venue by (buffet shared, id);
           name: String;
 
           rules {
@@ -24,7 +24,7 @@ public sealed class CompletedKeyConformanceTests
             unique(buffet, venue, id);
           }
         }
-        create entity Booking { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); shift: Shift(venue: venue); }
+        create entity Booking { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); shift: Shift by (venue shared, id); }
         """;
 
     private static readonly Guid Buffet = Guid.Parse("0a000000-0000-4000-8000-00000000000a");

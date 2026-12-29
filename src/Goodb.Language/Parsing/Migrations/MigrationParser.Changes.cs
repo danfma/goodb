@@ -132,6 +132,25 @@ internal sealed partial class MigrationParser
 
         if (
             annotations.Count == 0
+            && _tokens.IsKeyword("foreign")
+            && _tokens.Peek.Kind == TokenKind.Identifier
+            && _tokens.Peek.Text == "key"
+        )
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                _tokens.LocationOf(_tokens.Current),
+                $"'{verb} foreign key'",
+                "a reference member with 'by (…)' instead"
+            );
+
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (
+            annotations.Count == 0
             && _tokens.Current.Kind == TokenKind.Identifier
             && (
                 _tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
@@ -510,6 +529,24 @@ internal sealed partial class MigrationParser
 
     private MemberChange? ReadRemoval(string entity, LocationInfo location)
     {
+        if (
+            _tokens.IsKeyword("foreign")
+            && _tokens.Peek.Kind == TokenKind.Identifier
+            && _tokens.Peek.Text == "key"
+        )
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                _tokens.LocationOf(_tokens.Current),
+                "'remove foreign key'",
+                "a reference member with 'by (…)' instead"
+            );
+
+            SkipRestOfBlock();
+
+            return null;
+        }
+
         if (_tokens.IsKeyword("constraint"))
         {
             _tokens.Advance();

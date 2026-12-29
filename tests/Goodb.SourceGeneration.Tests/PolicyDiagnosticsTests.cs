@@ -224,13 +224,17 @@ public sealed class PolicyDiagnosticsTests
     [Test]
     public async Task A_reference_that_does_not_share_the_compared_member_reports_ORM360()
     {
-        var ids = Ids(
+        var diagnostics = Diagnostics(
             Tenant
                 + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy} }} }}\n"
                 + $"entity Student {{ id: Uuid @primary; tenant_id: Uuid; course: Course; rules {{ {Policy} }} }}"
         );
 
-        await Assert.That(ids).IsEquivalentTo(["ORM360"]);
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM360"]);
+
+        var message = diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("'tenant_id shared'").And.Contains("in 'by (...)'");
     }
 
     [Test]
@@ -240,7 +244,7 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy} unique(tenant_id, id); }} }}\n"
                 + "entity Student { id: Uuid @primary; tenant_id: Uuid; "
-                + $"course: Course(tenant_id: tenant_id); rules {{ {Policy} }} }}"
+                + $"course: Course by (tenant_id shared, id); rules {{ {Policy} }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -316,7 +320,7 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + Shop
                 + Shelf
-                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf(shop: shop); rules {{ {ShopPolicy} primary(shop, id); }} }}"
+                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf by (shop shared, id); rules {{ {ShopPolicy} primary(shop, id); }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -357,7 +361,7 @@ public sealed class PolicyDiagnosticsTests
             + "  id: Uuid;\n"
             + labelLine
             + "\n"
-            + "  shelf: Shelf(shop: shop);\n"
+            + "  shelf: Shelf by (shop shared, id);\n"
             + "  rules {\n"
             + $"    {ShopPolicy}\n"
             + "    primary(shop, id);"

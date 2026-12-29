@@ -277,9 +277,10 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   instructions (run `PRAGMA foreign_keys = OFF` before `BEGIN`, rebuild inside the transaction with the printed clause,
   run `PRAGMA foreign_key_check`, `COMMIT`, and run `PRAGMA foreign_keys = ON` after `COMMIT`) needed to add or replace
   it. `status` reports that mismatch as `Diverged` (`ORM598`) with the same instructions until the database matches. Where
-  the schema declares no `@when_deleted` rule and the existing database already has `ON DELETE CASCADE` or
-  `ON DELETE SET NULL`, `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)` or
-  `@when_deleted(null)` to the schema later lets a migration adopt or replace the rule cleanly on both PostgreSQL and
+  the schema declares no `@when_deleted` rule and the existing database already has `ON DELETE CASCADE`,
+  `ON DELETE SET NULL`, or `ON DELETE RESTRICT`, `baseline` and `status` emit at most a remark and never fail; adding
+  `@when_deleted(delete)`, `@when_deleted(null)`, or `@when_deleted(restrict)` to the schema later lets a migration adopt
+  or replace the rule cleanly on both PostgreSQL and
   SQLite without losing rows (an unrelated SQLite rebuild still refuses with `ORM249` so no adopted rule is silently
   lost).
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.

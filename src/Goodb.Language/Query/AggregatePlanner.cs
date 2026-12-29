@@ -847,15 +847,28 @@ internal sealed class AggregatePlanner(
             // Its key tells a row that is absent from one whose values are all null.
             if (!reference.IsRequired)
             {
-                // The first value of the key tells it, however far into the key it is.
-                var key = context.Entities.KeyOf(target, context.Convention).Columns[0];
+                // The first value of the key tells it, or of the referenced unique key when the target has none.
+                var keyColumns = context.Entities.KeyOf(target, context.Convention).Columns;
 
-                values.Add(
-                    Name(
-                        [.. member, .. key.Path.Select(x => Segment(x, node.Location))],
-                        node.Location
-                    )
-                );
+                var referenceColumns =
+                    keyColumns.Count == 0
+                        ? context.Entities.ColumnsOf(entity, reference, context.Convention)
+                        : [];
+
+                var keyPath =
+                    keyColumns.Count > 0 ? keyColumns[0].Path
+                    : referenceColumns.Count > 0 ? referenceColumns[0].Path
+                    : new EquatableArray<string>([]);
+
+                if (keyPath.Count > 0)
+                {
+                    values.Add(
+                        Name(
+                            [.. member, .. keyPath.Select(x => Segment(x, node.Location))],
+                            node.Location
+                        )
+                    );
+                }
             }
 
             values.AddRange(ShapeValues(node.Children, target, member));

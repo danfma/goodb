@@ -1,9 +1,11 @@
 ==================
-A reference shares members of its owner (040)
+A reference by a key with shared parts (040, 086)
 ==================
 
 entity Enrollment {
-  student: Student(tenant_id: tenant_id)?;
+  student: Student? by (tenant_id shared, id);
+  room: Room by (tenant_id shared with org_id, code);
+  grade: Grade by (tenant_id shared, enrollment.id);
 }
 
 ---
@@ -16,11 +18,82 @@ entity Enrollment {
       (type_expression
         (type_identifier
           (identifier)))
-      (collection_options
-        (collection_option
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
+          (identifier))
+        (reference_by_part
+          (reference_by_name
+            (identifier)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
           (identifier)
-          (option_member
+          (identifier))
+        (reference_by_part
+          (reference_by_name
+            (identifier)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
+          (identifier))
+        (reference_by_part
+          (reference_by_name
+            (identifier)
             (identifier)))))))
+
+==================
+Contextual by, shared, and with as member names (086)
+==================
+
+entity Names {
+  by: String;
+  shared: Bool;
+  with: String;
+  room: Room by (shared shared with with);
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
+          (identifier)
+          (identifier))))))
 
 ==================
 A key names one part of a reference (040)

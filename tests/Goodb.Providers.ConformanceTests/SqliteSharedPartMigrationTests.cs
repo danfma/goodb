@@ -16,7 +16,7 @@ public sealed class SqliteSharedPartMigrationTests
         create entity Enrollment {
           id: Int @primary;
           tenant_id: Int;
-          student: Student(tenant_id: tenant_id)?;
+          student: Student? by (tenant_id shared, id);
         }
         """;
 
@@ -29,7 +29,7 @@ public sealed class SqliteSharedPartMigrationTests
     private const string Hall = """
         create module hall;
         create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column); } }
-        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat(SHARED); }
+        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat by (SHARED); }
         """;
 
     private const string Exchange =
@@ -106,7 +106,7 @@ public sealed class SqliteSharedPartMigrationTests
         await GivesAsync(
             database,
             "alter entity Enrollment { keep student; }",
-            "alter entity Enrollment { restore student: Student(tenant_id: tenant_id)?; }"
+            "alter entity Enrollment { restore student: Student? by (tenant_id shared, id); }"
         );
 
         await Assert
@@ -141,7 +141,7 @@ public sealed class SqliteSharedPartMigrationTests
             """;
 
         const string Shared =
-            "alter entity Enrollment { alter student: Student(tenant_id: tenant_id); }";
+            "alter entity Enrollment { alter student: Student by (tenant_id shared, id); }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Unshared);
@@ -178,7 +178,7 @@ public sealed class SqliteSharedPartMigrationTests
               id: Int @primary;
               tenant_id: Int;
               term: Int @default(1);
-              student: Student(tenant_id: tenant_id);
+              student: Student by (tenant_id shared, {{part}});
 
               rules {
                 unique(student, term);
@@ -213,17 +213,17 @@ public sealed class SqliteSharedPartMigrationTests
     // The reference shares the hall, or the hall and the row: what is left of it, two columns or one, is told by names.
     [Test]
     [Arguments(
-        "hall: hall",
+        "hall shared, row, column",
         "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat(hall: hall); }"
+        "alter entity Ticket { restore seat: Seat by (hall shared, row, column); }"
     )]
-    [Arguments("hall: hall", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row, column", "keep entity Ticket;", "restore entity Ticket;")]
     [Arguments(
-        "hall: hall, row: row",
+        "hall shared, row shared, column",
         "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat(hall: hall, row: row); }"
+        "alter entity Ticket { restore seat: Seat by (hall shared, row shared, column); }"
     )]
-    [Arguments("hall: hall, row: row", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row shared, column", "keep entity Ticket;", "restore entity Ticket;")]
     public async Task A_kept_reference_that_shares_parts_is_held_back_until_they_have_their_names(
         string shared,
         string keep,
@@ -248,7 +248,7 @@ public sealed class SqliteSharedPartMigrationTests
             .That(
                 await database.RowsAsync(
                     "SELECT t.id, s.hall, s.\"row\", s.\"column\" FROM \"hall.ticket\" t JOIN \"hall.seat\" s ON s.hall = t.hall "
-                        + $"AND s.\"row\" = t.{(shared.Contains("row") ? "\"row\"" : "seat_row")} "
+                        + $"AND s.\"row\" = t.{(shared.Contains("row shared") ? "\"row\"" : "seat_row")} "
                         + "AND s.\"column\" = t.seat_column ORDER BY t.id"
                 )
             )
@@ -259,7 +259,7 @@ public sealed class SqliteSharedPartMigrationTests
     [Test]
     public async Task A_kept_entity_comes_back_when_only_a_part_that_it_shares_has_another_name()
     {
-        const string Shared = "hall: hall";
+        const string Shared = "hall shared, row, column";
         var hall = Hall.Replace("SHARED", Shared);
 
         await using var database = SqliteAppliedDatabase.Create();
@@ -289,7 +289,7 @@ public sealed class SqliteSharedPartMigrationTests
     }
 
     private static string SeatsAndTickets(string shared) =>
-        shared.Contains("row")
+        shared.Contains("row shared")
             ? """
                 INSERT INTO "hall.seat" (hall, "row", "column") VALUES (5, 1, 2), (5, 2, 1);
                 INSERT INTO "hall.ticket" (id, hall, "row", seat_column) VALUES (10, 5, 1, 2), (11, 5, 2, 1);

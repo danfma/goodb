@@ -33,7 +33,7 @@ entity Note {
 entity Enrollment {
   id: Int @primary;
   tenant_id: Int @default(positive(-7));
-  school: School(tenant_id: tenant_id);
+  school: School by (tenant_id shared, id);
 }
 
 mutation add_school(tenant_id: Int, id: Int) {

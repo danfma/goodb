@@ -91,7 +91,7 @@ public sealed class CreateWhenDeletedTests
             entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
             }
             """;
 
@@ -107,7 +107,7 @@ public sealed class CreateWhenDeletedTests
 
         await Assert
             .That(first.File!.Text)
-            .Contains("lead: Lead(tenant_id: tenant_id)? @when_deleted(null);");
+            .Contains("lead: Lead? by (tenant_id shared, id) @when_deleted(null);");
 
         var lockText =
             $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(first.File.Text).Value} 1\n";

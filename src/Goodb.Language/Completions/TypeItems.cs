@@ -242,7 +242,7 @@ internal static class TypeItems
             owner,
             member.Name,
             target.Model.Name,
-            shared: []
+            keyParts: []
         );
 
         var key = KeyColumns.Of(

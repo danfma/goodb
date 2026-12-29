@@ -40,11 +40,23 @@ public sealed class CompletionWhenDeletedTests
     [Test]
     [Arguments("account: Account @when_deleted(|);")]
     [Arguments("lead: Lead? @when_deleted(|);")]
-    public async Task Offers_delete_and_null_inside_when_deleted(string member)
+    public async Task Offers_delete_null_and_restrict_inside_when_deleted(string member)
     {
         var list = Asked.At($"{Header}entity Contract {{ id: Int @primary; {member} }}");
 
-        await Assert.That(list.Items.Select(x => x.Label)).IsEquivalentTo(["delete", "null"]);
+        await Assert
+            .That(list.Items.Select(x => x.Label))
+            .IsEquivalentTo(["delete", "null", "restrict"]);
+    }
+
+    [Test]
+    [Arguments("account: Account |;")]
+    [Arguments("lead: Lead? |;")]
+    public async Task Offers_by_after_reference_type(string member)
+    {
+        var list = Asked.At($"{Header}entity Contract {{ id: Int @primary; {member} }}");
+
+        await Assert.That(list.Items.Select(x => x.Label)).Contains("by");
     }
 
     [Test]

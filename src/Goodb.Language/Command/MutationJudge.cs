@@ -359,11 +359,7 @@ internal static class MutationJudge
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(
-            command,
-            root.Model,
-            entities.PositionsOf(root)
-        );
+        var incomplete = AssignmentListValidator.Problems(command, root, entities, convention);
 
         diagnostics.AddRange(incomplete);
         ok &= incomplete.Count == 0;

@@ -65,6 +65,10 @@ front end reaches the generator, the tool and the language server is in [the arc
 - A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or
   compares such names takes `PartName.MemberOf` first. `EntityColumns.KeyNames` gives the names as they are written, and
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
+- A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
+  including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `ORM628`–`ORM631`;
+  removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`
+  ([086](../specs/086-relations/spec.md)).
 - Ask `GoodbType` what a type can do (`CanIdentify`, `IsComparable`, `IsSortable`, `IsSmall`), and never compare its
   name. `Json`, `JsonText`, `Bytes` and the collections of values each lack some of it.
 - `unique` with `where:` is an index (`EntityModel.Indexes`) and never a constraint. No foreign key, `Map` key or

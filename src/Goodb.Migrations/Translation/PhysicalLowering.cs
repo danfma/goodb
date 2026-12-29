@@ -277,14 +277,16 @@ internal static class PhysicalLowering
         NamingConvention convention
     ) =>
         references
-            .Where(x => IsPartOfAKey(x, referred))
-            .Select(x => (x.Target, Columns: referred.ColumnsOf(model, x.Member, convention).Own()))
+            .Select(x =>
+                (Reference: x, Columns: referred.ColumnsOf(model, x.Member, convention).Own())
+            )
+            .Where(x => IsPartOfAKey(x.Reference, referred) || x.Columns.Count > 1)
             .SelectMany(x =>
                 x.Columns.Select(column =>
                     (
                         column.Column,
                         column.Referenced,
-                        Path: MembersAlong(x.Target?.Entity, column.Path, targets)
+                        Path: MembersAlong(x.Reference.Target?.Entity, column.Path, targets)
                     )
                 )
             )
@@ -359,7 +361,7 @@ internal static class PhysicalLowering
     {
         // In the middle of a migration an entity may refer to itself before it has a key, as when the key itself
         // becomes that reference and a later statement drops the entity.
-        var hasKey = EntityColumns.HasIdentity(model);
+        var hasKey = EntityColumns.HasIdentity(model) || UniqueKeys.UniquesOf(model).Any();
         var declared = new List<EntityModel>();
         var named = new HashSet<(string?, string)>();
 
@@ -455,7 +457,10 @@ internal static class PhysicalLowering
             var parts = referred.ColumnsOf(model, member, convention);
             var own = parts.Own();
             var isComposite = IsPartOfAKey(reference, referred) || own.Count > 1;
-            var hasKey = target is { Entity: var found } && EntityColumns.HasIdentity(found.Model);
+
+            var hasKey =
+                target is { Entity: var found }
+                && (member.HasExplicitKey || EntityColumns.HasIdentity(found.Model));
 
             if (
                 hasKey
@@ -508,14 +513,13 @@ internal static class PhysicalLowering
             TableRefOf(target, convention)
         );
 
-        return new PhysicalForeignKey(
-            member.Name,
-            definition,
-            target.Id,
-            [.. EntityColumns.KeyMemberNames(target.Model).Union(member.Shared.Select(x => x.Part))]
-        )
+        var targetMembers = member.HasExplicitKey
+            ? member.KeyParts.Select(x => PartName.MemberOf(x.Part)).Distinct()
+            : EntityColumns.KeyMemberNames(target.Model);
+
+        return new PhysicalForeignKey(member.Name, definition, target.Id, [.. targetMembers])
         {
-            SharedMembers = [.. member.Shared.Select(x => x.Member)],
+            SharedMembers = [.. member.SharedParts.Select(x => x.SharedWith!)],
         };
     }
 
@@ -597,7 +601,7 @@ internal static class PhysicalLowering
         KeptColumn? frozen,
         IEnumerable<EntityModel> referring
     ) =>
-        target is not null && EntityColumns.HasIdentity(target)
+        target is not null && (EntityColumns.HasIdentity(target) || member.HasExplicitKey)
             ? DeclarationRules.KeyOnly(target, referring)
             : KeptKeys.WithKeyOf(
                 new EntityModel(

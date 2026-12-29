@@ -516,6 +516,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     $"{Database} does not support column-scoped ON DELETE SET NULL (...)."
                 ),
             ForeignKeyDeleteRule.Null => " ON DELETE SET NULL",
+            ForeignKeyDeleteRule.Restrict => " ON DELETE RESTRICT",
             _ => string.Empty,
         };
 
@@ -1479,8 +1480,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             FilledExpr f => RenderFilled(f.Literal),
             NextPositionExpr n => RenderNextPosition(n.Next),
             GuardedExpr g => "CASE WHEN "
-                + RenderExpr(g.Guard, numbered)
-                + " IS NOT NULL THEN "
+                + string.Join(
+                    " AND ",
+                    g.Guards.Select(x => RenderExpr(x, numbered) + " IS NOT NULL")
+                )
+                + " THEN "
                 + RenderExpr(g.Value, numbered)
                 + " END",
             CoalesceExpr c => "COALESCE("

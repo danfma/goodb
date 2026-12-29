@@ -485,7 +485,7 @@ entity Locker {
 entity Loan {
   id: Int @primary;
   tenant: Int;
-  locker: Locker(tenant: tenant)?;
+  locker: Locker? by (tenant shared, number);
 }
 
 mutation add_locker(tenant: Int, number: Int, label: String) {

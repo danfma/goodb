@@ -138,7 +138,7 @@ public sealed class WhenDeletedTests
             entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
-                account: Account(tenant_id: tenant_id) @when_deleted(delete);
+                account: Account by (tenant_id shared, id) @when_deleted(delete);
             }
             """;
 
@@ -179,7 +179,7 @@ public sealed class WhenDeletedTests
             entity Contract {
                 id: Int;
                 tenant_id: Int;
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
 
                 rules {
                   primary(tenant_id, id);
@@ -207,16 +207,16 @@ public sealed class WhenDeletedTests
     // ORM597 asks for a setting that does not help where ORM596 refuses the reference (#71).
     [Test]
     [Arguments(
-        "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); }"
+        "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null); }"
     )]
     [Arguments(
-        "entity Contract { id: Int; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); rules { primary(tenant_id, id, lead); } }"
+        "entity Contract { id: Int; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); rules { primary(tenant_id, id, lead); } }"
     )]
     [Arguments(
-        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); } entity Contract extending Signed { id: Int @primary; }"
+        "abstract entity Signed { tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null); } entity Contract extending Signed { id: Int @primary; }"
     )]
     [Arguments(
-        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); } entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
+        "abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); } entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
     )]
     public async Task Shared_part_null_that_ORM596_refuses_is_not_ORM597_too(string declarations)
     {
@@ -242,7 +242,7 @@ public sealed class WhenDeletedTests
 
             entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
-            entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            entity Contract { id: Int @primary; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
             """;
 
         var errors = ErrorsOf(Run(schema)).Select(x => x.Id);
@@ -267,7 +267,7 @@ public sealed class WhenDeletedTests
 
             entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id){{optional}} @when_deleted(null); }
+            abstract entity Signed { tenant_id: Int; lead: Lead{{optional}} by (tenant_id shared, id) @when_deleted(null); }
             """;
 
         var errors = ErrorsOf(Run(declared, second: "module app;\n" + heir))
@@ -286,7 +286,7 @@ public sealed class WhenDeletedTests
 
             entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
             """;
 
         var result = Run(
@@ -306,7 +306,7 @@ public sealed class WhenDeletedTests
 
             entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
             entity Keyed extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }
             entity Plain extending Signed { id: Int @primary; }
             """;
@@ -336,7 +336,7 @@ public sealed class WhenDeletedTests
             entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
-                slot: Slot(tenant_id: tenant_id)? @when_deleted(null);
+                slot: Slot? by (tenant_id shared, region, seq) @when_deleted(null);
             }
             """;
 
@@ -352,7 +352,6 @@ public sealed class WhenDeletedTests
     [Test]
     [Arguments("@when_deleted(cascade)")]
     [Arguments("@when_deleted(set_null)")]
-    [Arguments("@when_deleted(restrict)")]
     [Arguments("@when_deleted(no_action)")]
     [Arguments("@when_deleted(\"delete\")")]
     [Arguments("@when_deleted()")]
@@ -503,7 +502,7 @@ public sealed class WhenDeletedTests
             }
 
             abstract entity ScopedContract {
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
             }
 
             entity Contract extending ScopedContract {

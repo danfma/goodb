@@ -15,7 +15,7 @@ internal static class ColumnAlteration
         && from.IsGenerated == to.IsGenerated
         && (
             from.IsReference
-                ? from.Type == to.Type && HoldsTheSameParts(from.Parts, to.Parts)
+                ? from.Type == to.Type && from.OwnReferenced.SequenceEqual(to.OwnReferenced)
                 : TypeWidening.Allows(from.Type, to.Type)
                     && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
                     && TypeSize.Holds(to.Size, from.Size)
@@ -35,22 +35,58 @@ internal static class ColumnAlteration
         (kept.Target is not null) == member.IsReference
         && (
             member.IsReference
-                ? kept.Target!.HasNameOf(entity.TargetOf(member)) && Holds(kept, member, target)
+                ? !member.IsAllShared
+                    && kept.Target!.HasNameOf(entity.TargetOf(member))
+                    && Holds(kept, member, entity, target)
                 : TypeWidening.Allows(kept.Type, member.Type)
                     && ColumnTypeChange.Allows(member.Type, kept.ColumnType, member.ColumnType)
                     && TypeSize.Holds(member.Size, kept.Size)
         );
 
     // Whether each kept column comes back to a part of the key of a type that takes its values.
-    private static bool Holds(KeptColumn kept, MemberShape member, EntityShape? target)
+    private static bool Holds(
+        KeptColumn kept,
+        MemberShape member,
+        EntityShape entity,
+        EntityShape? target
+    )
     {
+        if (member.IsAllShared)
+        {
+            return false;
+        }
+
+        if (!kept.IsOfAKey)
+        {
+            if (member.Parts.Count > 1)
+            {
+                return false;
+            }
+
+            var own = entity.SingleOwnColumnOf(member);
+            var keyType = own?.DslType ?? target?.SingleKeyType;
+            var keyColumnType = own is not null ? own.ColumnType : target?.SingleKeyColumnType;
+            var keySize = own is not null ? own.Size : target?.SingleKeySize;
+
+            return keyType is not null
+                && TypeWidening.Allows(kept.Type, keyType)
+                && ColumnTypeChange.Allows(keyType, kept.ColumnType, keyColumnType)
+                && TypeSize.Holds(keySize, kept.Size);
+        }
+
         if (member.Parts.Count == 0)
         {
-            return !kept.IsOfAKey
-                && target?.SingleKeyType is { } keyType
-                && TypeWidening.Allows(kept.Type, keyType)
-                && ColumnTypeChange.Allows(keyType, kept.ColumnType, target.SingleKeyColumnType)
-                && TypeSize.Holds(target.SingleKeySize, kept.Size);
+            var keptParts = kept.Parts.ToList();
+            var own = entity.SingleOwnColumnOf(member);
+
+            return !kept.HasOtherParts
+                && keptParts.Count == 1
+                && member.OwnReferenced.Count == 1
+                && keptParts[0].Referenced == member.OwnReferenced[0]
+                && own is not null
+                && TypeWidening.Allows(keptParts[0].Type, own.DslType)
+                && ColumnTypeChange.Allows(own.DslType, keptParts[0].ColumnType, own.ColumnType)
+                && TypeSize.Holds(own.Size, kept.Size);
         }
 
         return !kept.HasOtherParts
@@ -63,9 +99,4 @@ internal static class ColumnAlteration
                 )
             );
     }
-
-    private static bool HoldsTheSameParts(
-        EquatableArray<KeptPart> from,
-        EquatableArray<KeptPart> to
-    ) => from.Select(x => x.Referenced).SequenceEqual(to.Select(x => x.Referenced));
 }

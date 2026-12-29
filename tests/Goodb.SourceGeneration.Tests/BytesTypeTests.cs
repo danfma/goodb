@@ -146,7 +146,7 @@ public sealed class BytesTypeTests
             $$"""
             entity Bucket { id: Uuid @primary; digest: {{type}}; rules { unique(id, digest); } }
 
-            entity Entry { digest: {{type}}; bucket: Bucket(digest: digest); code: String; rules { primary(bucket, code); } }
+            entity Entry { digest: {{type}}; bucket: Bucket by (id, digest shared); code: String; rules { primary(bucket, code); } }
             """
         );
 

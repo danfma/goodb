@@ -210,7 +210,39 @@ internal sealed class AssignedValueValidator(
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
-        return reference is null ? null : entities.Target(root, reference)?.KeyType;
+        if (reference is null || entities.Target(root, reference) is not { } target)
+        {
+            return null;
+        }
+
+        if (reference.HasExplicitKey)
+        {
+            var all = entities.ColumnsOf(root, reference, entities.Naming);
+            var own = all.Own();
+
+            if (own.Count == 0)
+            {
+                return null;
+            }
+
+            if (all.Count == 1)
+            {
+                return all[0].DslType;
+            }
+
+            return ReferenceAssignmentShape.MatchesCompositePrimaryKey(
+                    reference,
+                    target,
+                    all,
+                    entities,
+                    entities.Naming
+                )
+                    ? target.KeyType
+                : own.Count == 1 ? own[0].DslType
+                : null;
+        }
+
+        return target.KeyType;
     }
 
     // How a literal of the type is written, for the diagnostic.

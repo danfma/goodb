@@ -132,8 +132,8 @@ public sealed class IndexAuthoringConformanceTests
             entity Stay {
               id: Int @primary;
               tenant_id: Int;
-              child: Child(tenant_id: tenant_id);
-              room: Room(tenant_id: tenant_id);
+              child: Child by (tenant_id shared, id);
+              room: Room by (tenant_id shared, id);
               starts_at: Int;
               live: Bool;
             }
@@ -146,8 +146,8 @@ public sealed class IndexAuthoringConformanceTests
             entity Stay {
               id: Int @primary;
               tenant_id: Int;
-              child: Child(tenant_id: tenant_id);
-              room: Room(tenant_id: tenant_id);
+              child: Child by (tenant_id shared, id);
+              room: Room by (tenant_id shared, id);
               starts_at: Int;
               live: Bool;
 

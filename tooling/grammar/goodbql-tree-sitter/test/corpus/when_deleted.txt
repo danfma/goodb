@@ -1,11 +1,12 @@
 ==================
-Delete rule on references (084)
+Delete rule on references (084, 086)
 ==================
 
 entity Contract {
   account: Account @when_deleted(delete);
   lead: Lead? @when_deleted(null);
-  shared: Lead(tenant_id: tenant_id)? @when_deleted(null);
+  shared: Lead? by (tenant_id shared, id) @when_deleted(null);
+  plan: Plan @when_deleted(restrict);
 }
 
 ---
@@ -37,13 +38,27 @@ entity Contract {
       (type_expression
         (type_identifier
           (identifier)))
-      (collection_options
-        (collection_option
-          (identifier)
-          (option_member
+      (reference_by_clause
+        (reference_by_part
+          (reference_by_name
+            (identifier))
+          (identifier))
+        (reference_by_part
+          (reference_by_name
             (identifier))))
       (annotation
         (identifier)
         (argument_list
           (argument
-            (null_literal)))))))
+            (null_literal)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))))

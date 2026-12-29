@@ -27,7 +27,7 @@ entity Shelf {
 entity Volume {
   id: Int @primary;
   owner: Label;
-  shelf: Shelf(owner: owner);
+  shelf: Shelf by (owner shared, id);
 }
 
 # The owner of the shelf that was made is compared with the other one in C#, after the shelf was written.

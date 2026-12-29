@@ -31,8 +31,8 @@ internal static class OrphanQuery
 
         // Each column of the reference, with the column of the key that it holds.
         var pairs =
-            member.Parts.Count == 0 && member.Shared.Count == 0
-                ? [(member.Column, Referenced: parent.Member(parent.Key[0])!.Column)]
+            member.Parts.Count == 0 && member.KeyParts.Count == 0 && member.Column is { } column
+                ? [(Column: column, Referenced: parent.Member(parent.Key[0])!.Column!)]
                 : child
                     .Targets.ColumnsOf(child.Model, reference, convention)
                     .Select(x => (x.Column, x.Referenced))

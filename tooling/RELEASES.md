@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Break — reference keys with `by (…)`, every part shared, and `@when_deleted(restrict)` (086, part 1)
+
+- **Break (`by (…)` reference key syntax):** a reference now declares an alternate key or shared parts with `by (…)` —
+  `room: Room by (tenant_id shared, code);`, `room: Room? by (tenant_id shared with org_id, code);`, or
+  `room: Room by (code);` — targeting either the entity's primary key or any unconditional `unique` (no `where:`), in
+  any order. Parentheses are required after `by`, `?` stands before `by`, and `by`/`shared`/`with` remain free as
+  member names. The previous `Student(tenant_id: tenant_id)` syntax and `foreign key` / `@foreign_key` are removed
+  (`ORM105`). Existing schemas that only change syntax emit byte-for-byte identical PostgreSQL and SQLite SQL.
+- **Every part shared (`ORM353` removed):** all parts of `by (…)` may be shared with owner members (including a table's
+  primary key member, e.g. `parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);`). An
+  all-shared reference adds no column of its own (`ORM631` on `@column`), is written through the shared owner members,
+  and allows optional shared members (requiring `?` on the relation; all-required shared members cannot be `?`,
+  `ORM630`).
+- **`@when_deleted(restrict)`:** adds `ON DELETE RESTRICT` alongside `delete` (`CASCADE`) and `null` (`SET NULL`) on
+  both PostgreSQL and SQLite, including migrations (`create`, `apply`, `status`/`ORM598`, `baseline`, SQLite rebuilds).
+  On an all-shared optional reference where every shared member is optional, `@when_deleted(null)` emits plain
+  `ON DELETE SET NULL` on both databases; when mixed with required shared members, it emits
+  `ON DELETE SET NULL ("col", …)` (PostgreSQL 15+, `ORM597` unless `<GoodbDatabase>PostgreSql</GoodbDatabase>`).
+- **Converter & tooling:** `tooling/convert-annotations` rewrites `Target(a: b)` / `Target(a: b)?` to `by (…)` across
+  `.goql`, `.goml`, C# strings, and Markdown idempotently. Both Tree-sitter grammars (`goodbql`, `goml`), Zed queries,
+  TextMate grammars, completion, hover, and Go-to-Definition/Find-All-References support `by (…)` and `restrict`.
+- **Diagnostics:** added `ORM628` (malformed `by (…)`), `ORM629` (unusable target key part), `ORM630` (all-shared
+  optionality mismatch), `ORM631` (`@column` on all-shared reference); removed `ORM353` and `ORM354`.
+
 ### Language — read a typed optional value inside a `Json` (089)
 
 - Read object fields inside a `Json` column with `member["key"]…["key"] as Type` (also through references and `let`)

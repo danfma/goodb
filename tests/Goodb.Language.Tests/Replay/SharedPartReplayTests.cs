@@ -16,7 +16,7 @@ public sealed class SharedPartReplayTests
         create entity Tenant { id: Int @primary; }
         create entity Region { id: Int @primary; }
         create entity Student { id: Int @primary; tenant: Tenant; rules { unique(tenant, id); } }
-        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id); }
         """;
 
     private const string InTheKey = """
@@ -24,16 +24,17 @@ public sealed class SharedPartReplayTests
         create entity Tenant { id: Int @primary; }
         create entity Region { id: Int @primary; }
         create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id); } }
-        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id); }
         """;
 
     [Test]
-    [Arguments(Beside, "Tenant?")]
-    [Arguments(Beside, "Region")]
-    [Arguments(InTheKey, "Region")]
+    [Arguments(Beside, "Tenant?", "ORM629")]
+    [Arguments(Beside, "Region", "ORM351")]
+    [Arguments(InTheKey, "Region", "ORM351")]
     public async Task A_shared_part_that_becomes_another_reference_is_refused(
         string school,
-        string type
+        string type,
+        string code
     )
     {
         var said = Replayed.Said(
@@ -41,7 +42,7 @@ public sealed class SharedPartReplayTests
             $"module school; alter entity Student {{ alter tenant: {type}; }}"
         );
 
-        await Assert.That(said).StartsWith("ORM351 0002(1,");
+        await Assert.That(said).StartsWith($"{code} 0002(1,");
     }
 
     [Test]
@@ -60,11 +61,11 @@ public sealed class SharedPartReplayTests
 
     // The column of the tenant would come or go with nothing said of what is in it.
     [Test]
-    [Arguments("Student(tenant: tenant)", "Student")]
-    [Arguments("Student", "Student(tenant: tenant)")]
+    [Arguments("Student by (tenant shared, id)", "Student")]
+    [Arguments("Student", "Student by (tenant shared, id)")]
     public async Task A_part_of_the_key_is_shared_or_not_only_in_declare(string was, string next)
     {
-        var school = InTheKey.Replace("student: Student(tenant: tenant)", $"student: {was}");
+        var school = InTheKey.Replace("student: Student by (tenant shared, id)", $"student: {was}");
         var change = $"alter entity Enrollment {{ alter student: {next}; }}";
 
         await Assert
@@ -88,7 +89,7 @@ public sealed class SharedPartReplayTests
         var said = Replayed.Said(
             Beside,
             "module school; alter entity Enrollment { alter student: Student; }",
-            "module school; alter entity Enrollment { alter student: Student(tenant: tenant); }"
+            "module school; alter entity Enrollment { alter student: Student by (tenant shared, id); }"
         );
 
         await Assert.That(said).IsEmpty();
@@ -122,6 +123,33 @@ public sealed class SharedPartReplayTests
                     .. kept,
                     $"module school; declare {{ {Restore} }} run {{ sql {{ SELECT 1 }} }}",
                 ])
+            )
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task Restoring_a_kept_reference_as_all_shared_is_refused_outside_declare()
+    {
+        const string initial =
+            "create module app; "
+            + "create entity Room { id: Int @primary; code: String @unique; } "
+            + "create entity Booking { id: Int @primary; room_code: String; room: Room; }";
+
+        const string keep = "module app; alter entity Booking { keep room; }";
+        const string restore =
+            "alter entity Booking { restore room: Room by (code shared with room_code); }";
+
+        await Assert
+            .That(Replayed.Said(initial, keep, $"module app; {restore}"))
+            .Contains("shares every part of its key and has no column of its own to restore");
+
+        await Assert
+            .That(
+                Replayed.Said(
+                    initial,
+                    keep,
+                    $"module app; declare {{ {restore} }} run {{ sql {{ SELECT 1 }} }}"
+                )
             )
             .IsEmpty();
     }

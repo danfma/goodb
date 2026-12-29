@@ -67,7 +67,7 @@ entity TenantOwner {
 entity TenantItem {
   id: Int @primary;
   tenant_id: Int;
-  owner: TenantOwner(tenant_id: tenant_id) @when_deleted(delete);
+  owner: TenantOwner by (tenant_id shared, id) @when_deleted(delete);
 }
 
 entity TaggedDeal {

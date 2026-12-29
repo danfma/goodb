@@ -150,7 +150,7 @@ internal static class DeclarationAnnotations
                 DiagnosticDescriptors.InvalidWhenDeleted,
                 annotation.Location,
                 target.Name,
-                "expected 'delete' or 'null', as in '@when_deleted(delete)' or '@when_deleted(null)'"
+                "expected 'delete', 'null' or 'restrict', as in '@when_deleted(delete)', '@when_deleted(null)' or '@when_deleted(restrict)'"
             );
 
             return null;

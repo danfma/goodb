@@ -133,7 +133,8 @@ internal sealed class EntityChanges
 
     // Where no one value fills the rows, the member is added optional, filled, then required.
     private bool IsStaged(MemberShape member) =>
-        !_declared.Has(member.Name)
+        !member.IsAllShared
+        && !_declared.Has(member.Name)
         && (!member.IsNullable || member.Default is not null)
         // A function gives each row its own value, or the database refuses the migration.
         && member.CallDefault is null
@@ -141,7 +142,10 @@ internal sealed class EntityChanges
 
     // The same of a column that is there, where a default fills no row that has none.
     private bool IsStagedOverRows(MemberShape member) =>
-        !_declared.Has(member.Name) && !member.IsNullable && !OneValueFills(member);
+        !member.IsAllShared
+        && !_declared.Has(member.Name)
+        && !member.IsNullable
+        && !OneValueFills(member);
 
     // A unique column does not take one value in two rows, and some types have no literal to write.
     private bool OneValueFills(MemberShape member) =>
@@ -155,7 +159,7 @@ internal sealed class EntityChanges
     {
         var old = Source.Member(member.Name)!;
         var isDeclared = _declared.Has(member.Name);
-        var isFilled = !isDeclared && old.IsNullable && !member.IsNullable;
+        var isFilled = !member.IsAllShared && !isDeclared && old.IsNullable && !member.IsNullable;
 
         var isRenamed = !old.Columns.SequenceEqual(member.Columns);
         var renameComments = isRenamed ? SqlComments() : [];
@@ -327,11 +331,15 @@ internal sealed class EntityChanges
         bool isRequired
     )
     {
-        // No one value fills the columns of a reference to a key of several.
-        var isFilled = !isDeclared && isRequired && member.Parts.Count == 0;
+        // No one value fills the columns of a reference with several own columns, nor an all-shared reference.
+        var isFilled = !member.IsAllShared && !isDeclared && isRequired && member.Parts.Count <= 1;
         var text = DeclarationText.Member(Target.Model, member.Name);
 
-        if (isFilled)
+        if (member.IsAllShared && !isDeclared)
+        {
+            comments.Add(MayFail);
+        }
+        else if (isFilled)
         {
             comments.Add(
                 $"Existing rows need a value, or make it optional: `{member.Name}: {member.Type}{member.Size}?`."
@@ -526,18 +534,25 @@ internal sealed class EntityChanges
 
     private void Keep(MemberShape member)
     {
-        var line = new ChangeLine(
-            $"keep {member.Name};",
-            member.IsReference
-                ?
+        var line = member.IsAllShared
+            ? new ChangeLine(
+                $"drop {member.Name};",
                 [
-                    member.Parts.Count == 0
-                        ? $"The foreign key of \"{member.Column}\" goes; the column and its data stay."
-                        : $"The foreign key of {Quoted(member.Columns)} goes; the columns and their data stay.",
+                    $"Every part of '{member.Name}' is shared, so only its foreign key goes; the columns stay.",
                 ]
-                : null,
-            $"drop {member.Name};"
-        );
+            )
+            : new ChangeLine(
+                $"keep {member.Name};",
+                member.IsReference
+                    ?
+                    [
+                        member.Parts.Count == 0
+                            ? $"The foreign key of \"{member.Column}\" goes; the column and its data stay."
+                            : $"The foreign key of {Quoted(member.Columns)} goes; the columns and their data stay.",
+                    ]
+                    : null,
+                $"drop {member.Name};"
+            );
 
         if (_policies.Holds(member.Name))
         {

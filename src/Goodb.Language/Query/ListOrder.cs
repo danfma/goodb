@@ -70,16 +70,21 @@ internal sealed class ListOrder(
         var columns = entities.ColumnsOf(element, reference, convention);
 
         // A shared column orders no row that has no reference.
-        var guard = !reference.IsRequired && columns.Any(x => x.IsShared) ? columns.Own()[0] : null;
+        var guards =
+            !reference.IsRequired && columns.Any(x => x.IsShared)
+                ? new EquatableArray<SqlExpr>([
+                    .. columns
+                        .GuardColumns()
+                        .Select(g => (SqlExpr)new ColumnExpr(alias, g.Column, g.Stored)),
+                ])
+                : new EquatableArray<SqlExpr>([]);
 
         return columns.Select(x =>
         {
             var column = (SqlExpr)new ColumnExpr(alias, x.Column, x.Stored);
 
             return new SqlOrderExpr(
-                x.IsShared && guard is not null
-                    ? new GuardedExpr(new ColumnExpr(alias, guard.Column, guard.Stored), column)
-                    : column,
+                x.IsShared && guards.Count > 0 ? new GuardedExpr(guards, column) : column,
                 descending,
                 x.Stored.Value,
                 !reference.IsRequired

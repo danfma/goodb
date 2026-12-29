@@ -14,7 +14,7 @@ public sealed class CompletedKeyTests
             entity Shift {
               id: Int @primary;
               buffet: Uuid;
-              venue: Venue(buffet: buffet);
+              venue: Venue by (buffet shared, id);
               name: String;
               other: String;
               rules {

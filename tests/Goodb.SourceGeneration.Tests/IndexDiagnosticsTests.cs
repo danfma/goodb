@@ -399,9 +399,9 @@ public sealed class IndexDiagnosticsTests
                     entity Shift {
                       id: Int @primary;
                       buffet: Int;
-                      venue: Venue(buffet: buffet)?;
-                      child: Child(buffet: buffet)?;
-                      room: Room(buffet: buffet)?;
+                      venue: Venue? by (buffet shared, id);
+                      child: Child? by (buffet shared, id);
+                      room: Room? by (buffet shared, id);
                       name: String;
                       starts_at: Int;
                       live: Bool;

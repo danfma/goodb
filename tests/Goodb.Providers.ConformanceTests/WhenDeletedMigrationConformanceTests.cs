@@ -422,7 +422,7 @@ public sealed class WhenDeletedMigrationConformanceTests
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
             }
             """;
 
@@ -740,7 +740,7 @@ public sealed class WhenDeletedMigrationConformanceTests
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
             }
             """;
 

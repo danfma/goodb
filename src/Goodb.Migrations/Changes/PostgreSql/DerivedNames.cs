@@ -28,10 +28,12 @@ internal static class DerivedNames
     /// were renamed.
     /// </summary>
     public static IReadOnlyList<DatabaseChange> Between(IReadOnlyList<RenamedTable> tables) =>
-        InOrder(tables.SelectMany(RenamesOf).ToList());
+        InOrder(tables.SelectMany(x => RenamesOf(x, tables)).ToList());
 
-    private static IEnumerable<PendingRename> RenamesOf(RenamedTable table) =>
-        ConstraintRenames(table).Concat(ForeignKeyRenames(table));
+    private static IEnumerable<PendingRename> RenamesOf(
+        RenamedTable table,
+        IReadOnlyList<RenamedTable> tables
+    ) => ConstraintRenames(table).Concat(ForeignKeyRenames(table, tables));
 
     private static IEnumerable<PendingRename> ConstraintRenames(RenamedTable table) =>
         Pair(Kept(table.Before).ToList(), Kept(table.After).ToList(), table.Columns)
@@ -55,17 +57,16 @@ internal static class DerivedNames
         IReadOnlyDictionary<string, string> renamed
     ) => ConstraintPairs.Of(before, after, renamed, PostgreSqlRenderer.Instance.CheckCondition);
 
-    private static IEnumerable<PendingRename> ForeignKeyRenames(RenamedTable table)
+    private static IEnumerable<PendingRename> ForeignKeyRenames(
+        RenamedTable table,
+        IReadOnlyList<RenamedTable> tables
+    )
     {
         foreach (var key in table.Before.ForeignKeys ?? [])
         {
-            var columns = key
-                .Columns.Select(x => ConstraintPairs.Renamed(table.Columns, x.Column))
-                .ToList();
+            var now = AsItIsNow(key, table, tables);
 
-            var after = table.After.ForeignKeys?.FirstOrDefault(x =>
-                x.Columns.Select(y => y.Column).SequenceEqual(columns)
-            );
+            var after = (table.After.ForeignKeys ?? []).FirstOrDefault(x => IsTheSame(x, now));
 
             if (after is not null && after.Name != key.Name)
             {
@@ -80,6 +81,38 @@ internal static class DerivedNames
             }
         }
     }
+
+    // The key under the names that its columns, and the table that it refers to, have by now.
+    private static ForeignKeyDef AsItIsNow(
+        ForeignKeyDef key,
+        RenamedTable table,
+        IReadOnlyList<RenamedTable> tables
+    )
+    {
+        var referred = tables.FirstOrDefault(x => x.Before.Table == key.References);
+
+        return key with
+        {
+            References = referred?.After.Table ?? key.References,
+            Columns = new([
+                .. key.Columns.Select(x => new ForeignKeyColumn(
+                    ConstraintPairs.Renamed(table.Columns, x.Column),
+                    referred is null
+                        ? x.Referenced
+                        : ConstraintPairs.Renamed(referred.Columns, x.Referenced)
+                )),
+            ]),
+            SetNullColumns = new([
+                .. key.SetNullColumns.Select(x => ConstraintPairs.Renamed(table.Columns, x)),
+            ]),
+        };
+    }
+
+    private static bool IsTheSame(ForeignKeyDef wanted, ForeignKeyDef now) =>
+        wanted.DeleteRule == now.DeleteRule
+        && wanted.SetNullColumns.SequenceEqual(now.SetNullColumns)
+        && wanted.References == now.References
+        && wanted.Columns.SequenceEqual(now.Columns);
 
     /// <summary>
     /// The changes that make the renames: one waits while another still holds the name it takes, and names that are

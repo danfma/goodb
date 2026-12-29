@@ -23,7 +23,7 @@ public sealed class KeyPartNameTests
         tenant_id: Uuid;
         student_id: Uuid;
         sheet_date: Date;
-        enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+        enrollment: Enrollment by (tenant_id shared, id, student_id shared);
         """;
 
     [Test]
@@ -200,7 +200,7 @@ public sealed class KeyPartNameTests
         var result = Run(
             "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
                 + "entity Grade { enrollment: Enrollment; number: Int; rules { primary(enrollment, number); } } "
-                + $"entity Note {{ id: Int @primary; enrollment: Enrollment; grade: Grade(enrollment: enrollment); rules {{ {key} }} }}"
+                + $"entity Note {{ id: Int @primary; enrollment: Enrollment; grade: Grade by (enrollment shared, number); rules {{ {key} }} }}"
         );
 
         var said = result.Diagnostics.Select(x =>
@@ -227,7 +227,7 @@ public sealed class KeyPartNameTests
         var result = Run(
             "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
                 + "entity Grade { tenant_id: Int; number: Int; "
-                + "enrollment: Enrollment(tenant_id: tenant_id); rules { primary(tenant_id, enrollment, number); } } "
+                + "enrollment: Enrollment by (tenant_id shared, id); rules { primary(tenant_id, enrollment, number); } } "
                 + $"entity Note {{ id: Int @primary; grade: Grade; rules {{ {key} }} }}"
         );
 
@@ -246,7 +246,7 @@ public sealed class KeyPartNameTests
         var result = Run(
             "module m; function next(): Int = postgres::\"public.next\", sqlite::\"next\"; "
                 + "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
-                + "entity Sheet { code: Int @primary @default(next()); marks: Int; enrollment: Enrollment(id: code); } "
+                + "entity Sheet { code: Int @primary @default(next()); marks: Int; enrollment: Enrollment by (tenant_id, id shared with code); } "
                 + $"mutation save(tenant: Enrollment, marks: Int) {{ insert Sheet s matched by {target} {{ s.enrollment = tenant, s.marks = marks }} "
                 + "else update { s.marks = marks } }"
         );
@@ -256,9 +256,9 @@ public sealed class KeyPartNameTests
 
     // Both parts lead to the tenant, which is that of the member that holds it in the target, in any order.
     [Test]
-    [Arguments("tenant_id: tenant_id, school: school")]
-    [Arguments("school: school, tenant_id: tenant_id")]
-    [Arguments("school: school")]
+    [Arguments("tenant_id shared, school shared, id")]
+    [Arguments("school shared, tenant_id shared, id")]
+    [Arguments("school shared, id")]
     public async Task The_order_of_the_shared_parts_does_not_say_which_one_a_column_is(string parts)
     {
         string Sources(string key) =>
@@ -266,9 +266,9 @@ public sealed class KeyPartNameTests
                 Run(
                     "module m; entity School { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
                         + "entity Student { tenant_id: Int; id: Int; "
-                        + "school: School(tenant_id: tenant_id); rules { unique(tenant_id, school, id); unique(school, id); primary(tenant_id, id); } } "
+                        + "school: School by (tenant_id shared, id); rules { unique(tenant_id, school, id); unique(school, id); primary(tenant_id, id); } } "
                         + $"entity Seat {{ id: Int @primary; row: Int; tenant_id: Int; "
-                        + $"school: School(tenant_id: tenant_id); s: Student({parts}); rules {{ {key} }} }}"
+                        + $"school: School by (tenant_id shared, id); s: Student by ({parts}); rules {{ {key} }} }}"
                 )
             );
 
@@ -299,9 +299,9 @@ public sealed class KeyPartNameTests
         string School(string unique) =>
             "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
             + "entity Grade { tenant_id: Int; "
-            + $"student_id: Int; enrollment: Enrollment(tenant_id: tenant_id); rules {{ primary(enrollment.id, enrollment.tenant_id); {(string.IsNullOrEmpty(unique) ? "" : unique + ";")} }} }} "
+            + $"student_id: Int; enrollment: Enrollment by (tenant_id shared, id); rules {{ primary(enrollment.id, enrollment.tenant_id); {(string.IsNullOrEmpty(unique) ? "" : unique + ";")} }} }} "
             + "entity Note { id: Int @primary; tenant_id: Int; student_id: Int; "
-            + "grade: Grade(tenant_id: tenant_id, student_id: student_id); }";
+            + "grade: Grade by (tenant_id shared, student_id shared, enrollment.id, enrollment.tenant_id); }";
 
         var said = Run(School(""))
             .Diagnostics.Select(x =>
@@ -318,7 +318,7 @@ public sealed class KeyPartNameTests
         var result = Run(
             Enrollment
                 + "trait Enrolled { tenant_id: Uuid; "
-                + "enrollment: Enrollment(tenant_id: tenant_id) @unique; } "
+                + "enrollment: Enrollment by (tenant_id shared, id) @unique; } "
                 + "entity Grade extending Enrolled { id: Uuid @primary; } "
                 + "entity Remark extending Enrolled { id: Uuid @primary; }"
         );
@@ -346,7 +346,7 @@ public sealed class KeyPartNameTests
         static string School(string extra) =>
             Enrollment
             + $"entity Grade {{ tenant_id: Uuid; enrollment: Enrollment; rules {{ primary(tenant_id, enrollment.id); {extra} }} }} "
-            + "entity Remark { id: Uuid @primary; enrollment: Enrollment; grade: Grade(enrollment: enrollment); }";
+            + "entity Remark { id: Uuid @primary; enrollment: Enrollment; grade: Grade by (enrollment shared, tenant_id, enrollment.id); }";
 
         var asked = Run(School(""));
 
@@ -419,7 +419,7 @@ public sealed class KeyPartNameTests
             entity Student {
               tenant_id: Int;
               id: Int;
-              school: School(tenant_id: tenant_id);
+              school: School by (tenant_id shared, id);
 
               rules {
                 unique(tenant_id, school, id);
@@ -430,8 +430,8 @@ public sealed class KeyPartNameTests
             entity Seat {
               id: Int @primary;
               tenant_id: Int;
-              school: School(tenant_id: tenant_id);
-              student: Student(school: school);
+              school: School by (tenant_id shared, id);
+              student: Student by (tenant_id, school shared, id);
 
               rules {
                 unique(tenant_id, student.tenant_id);
@@ -449,7 +449,7 @@ public sealed class KeyPartNameTests
             entity Student {
               tenant_id: Int;
               id: Int;
-              school: School(tenant_id: tenant_id);
+              school: School by (tenant_id shared, id);
 
               rules {
                 unique(tenant_id, school, id);
@@ -460,8 +460,8 @@ public sealed class KeyPartNameTests
             entity Seat {
               id: Int;
               tenant_id: Int @default(1);
-              school: School(tenant_id: tenant_id);
-              student: Student(school: school);
+              school: School by (tenant_id shared, id);
+              student: Student by (tenant_id, school shared, id);
 
               rules {
                 primary(student.tenant_id, id);
@@ -477,8 +477,8 @@ public sealed class KeyPartNameTests
         if (key == "@unique")
         {
             var annotated = members.Replace(
-                "enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);",
-                "enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id) @unique;"
+                "enrollment: Enrollment by (tenant_id shared, id, student_id shared);",
+                "enrollment: Enrollment by (tenant_id shared, id, student_id shared) @unique;"
             );
 
             return $"{Enrollment}entity Sheet {{ {annotated} }}";

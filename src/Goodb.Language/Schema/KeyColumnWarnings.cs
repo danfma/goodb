@@ -27,7 +27,7 @@ internal static class KeyColumnWarnings
     {
         var references = EntityColumns
             .ToOne(entity)
-            .Where(x => x.Shared.Count > 0)
+            .Where(x => x.HasSharedParts)
             .GroupBy(x => x.Name)
             .ToDictionary(x => x.Key, x => targets.ColumnsOf(entity, x.First(), convention));
 
@@ -83,7 +83,16 @@ internal static class KeyColumnWarnings
         IReadOnlyList<ReferenceColumn> columns
     )
     {
-        var parts = columns.Own().Select(x => PartName.Of(reference, x.Path[0])).Distinct();
+        var ownParts = columns
+            .Own()
+            .Select(x => PartName.Of(reference, x.Path[0]))
+            .Distinct()
+            .ToList();
+
+        var suggested =
+            ownParts.Count > 0
+                ? Quoted(ownParts)
+                : Quoted(unnamed.Select(x => x.Holder!).Distinct());
 
         return new DiagnosticInfo(
             DiagnosticDescriptors.UnnamedKeyColumn,
@@ -94,7 +103,7 @@ internal static class KeyColumnWarnings
                 reference,
                 Quoted(unnamed.Select(x => x.Column)),
                 Quoted(unnamed.Select(x => x.Holder!).Distinct()),
-                Quoted(parts),
+                suggested,
             ])
         );
     }

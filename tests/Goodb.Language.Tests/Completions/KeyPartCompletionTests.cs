@@ -16,7 +16,7 @@ public sealed class KeyPartCompletionTests
             tenant_id: Uuid;
             student_id: Uuid;
             sheet_date: Date;
-            enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+            enrollment: Enrollment by (tenant_id shared, id, student_id shared);
         }
         """;
 
@@ -63,7 +63,7 @@ public sealed class KeyPartCompletionTests
             entity Student {
               tenant_id: Int;
               id: Int;
-              school: School(tenant_id: tenant_id);
+              school: School by (tenant_id shared, id);
 
               rules {
                 unique(tenant_id, school, id);
@@ -74,8 +74,8 @@ public sealed class KeyPartCompletionTests
             entity Seat {
               id: Int @primary;
               tenant_id: Int;
-              school: School(tenant_id: tenant_id);
-              student: Student(school: school);
+              school: School by (tenant_id shared, id);
+              student: Student by (school shared, id);
 
               rules {
                 unique(tenant_id, |);
@@ -100,8 +100,8 @@ public sealed class KeyPartCompletionTests
             entity Seat {
               id: Int @primary;
               tenant_id: Int;
-              missing: Missing(tenant_id: tenant_id);
-              keyless: Keyless(code: code);
+              missing: Missing by (tenant_id shared, id);
+              keyless: Keyless by (code shared);
 
               rules {
                 unique(tenant_id, |);

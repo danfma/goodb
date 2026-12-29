@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -15,8 +16,9 @@ internal static class AssignmentListValidator
 {
     public static IReadOnlyList<DiagnosticInfo> Problems(
         CommandModel command,
-        EntityModel entity,
-        IReadOnlyList<ListPosition> positions
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
     )
     {
         if (command.Kind == CommandKind.Delete)
@@ -48,13 +50,13 @@ internal static class AssignmentListValidator
 
         IEnumerable<string> unwritten = command.LeavesAssignmentsOut
             ? []
-            : InsertOmissions.Of(command, entity, positions).ByNobody;
+            : InsertOmissions.Of(command, root, entities, convention).ByNobody;
 
         var missing = unwritten.Select(x =>
             Report(
                 DiagnosticDescriptors.MissingRequiredMember,
                 command.RootLocation!,
-                entity.Name,
+                root.Model.Name,
                 x
             )
         );

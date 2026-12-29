@@ -203,8 +203,11 @@ internal static class SchemaValidator
         NamingConvention convention
     ) =>
         entities
-            .SelectMany(EntityColumns.ToOne)
-            .SelectMany(x => Unholdable(x, referred, convention))
+            .SelectMany(entity =>
+                EntityColumns
+                    .ToOne(entity)
+                    .SelectMany(x => Unholdable(entity, x, referred, convention))
+            )
             .Distinct();
 
     // A template has no members to hold the parts with until it is extended. One that is inherited is reported once.
@@ -219,44 +222,72 @@ internal static class SchemaValidator
                 (entity, reference) => (Entity: entity, Reference: reference)
             )
             .Select(x =>
-                referred.SharedProblemOf(x.Entity, x.Reference, convention) is { } problem
-                    ? new DiagnosticInfo(
-                        DescriptorOf(problem.Kind),
-                        problem.Location,
-                        SaidOf(x.Reference, problem)
-                    )
-                    : (DiagnosticInfo?)null
+                RemovedReferenceForm.Diagnose(x.Reference, referred.Target(x.Reference))
+                ?? (
+                    referred.SharedProblemOf(x.Entity, x.Reference, convention) is { } problem
+                        ? new DiagnosticInfo(
+                            DescriptorOf(problem.Kind),
+                            problem.Location,
+                            SaidOf(x.Reference, problem)
+                        )
+                        : null
+                )
             )
             .OfType<DiagnosticInfo>()
             .Distinct();
 
-    // What is said of a collection option names the member alone.
+    // What is said of a column type conflict or all-shared @column needs no reference/target prefix.
     private static EquatableArray<string> SaidOf(ReferenceModel reference, SharedProblem problem) =>
-        problem.Kind is SharedProblemKind.CollectionOption or SharedProblemKind.TwoColumnTypes
-            ? problem.Said
-            : new EquatableArray<string>([reference.Name, reference.TypeName, .. problem.Said]);
+        problem.Kind == SharedProblemKind.TwoColumnTypes ? problem.Said
+        : problem.Kind == SharedProblemKind.ColumnOnAllShared
+            ? new EquatableArray<string>([reference.Name])
+        : new EquatableArray<string>([reference.Name, reference.TypeName, .. problem.Said]);
 
     private static DiagnosticDescriptor DescriptorOf(SharedProblemKind kind) =>
         kind switch
         {
             SharedProblemKind.UnknownPart => DiagnosticDescriptors.UnknownSharedPart,
+            SharedProblemKind.UnusablePart => DiagnosticDescriptors.UnusableReferenceKeyPart,
             SharedProblemKind.UnfitMember => DiagnosticDescriptors.UnfitSharedMember,
             SharedProblemKind.NoUnique => DiagnosticDescriptors.SharedPartWithoutUnique,
-            SharedProblemKind.NothingLeft => DiagnosticDescriptors.NoColumnOfItsOwn,
-            SharedProblemKind.CollectionOption => DiagnosticDescriptors.InvalidCollectionOption,
+            SharedProblemKind.AllSharedOptionality =>
+                DiagnosticDescriptors.AllSharedReferenceOptionality,
+            SharedProblemKind.ColumnOnAllShared => DiagnosticDescriptors.ColumnOnAllSharedReference,
             SharedProblemKind.TwoColumnTypes => DiagnosticDescriptors.ConflictingColumnTypes,
-            _ => DiagnosticDescriptors.UnreadableSharedParts,
+            _ => DiagnosticDescriptors.InvalidReferenceKeyClause,
         };
 
     // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
     private static IEnumerable<DiagnosticInfo> Unholdable(
+        EntityModel owner,
         ReferenceModel reference,
         ReferenceTargets referred,
         NamingConvention convention
     )
     {
-        if (referred.Target(reference) is not { } target)
+        if (reference.HasRemovedSharedForm || referred.Target(reference) is not { } target)
         {
+            yield break;
+        }
+
+        if (reference.HasExplicitKey)
+        {
+            if (reference.NameOverride is not null && !owner.IsTemplate)
+            {
+                var ownCount = referred.ColumnsOf(owner, reference, convention).Own().Count;
+
+                if (ownCount > 1)
+                {
+                    yield return Refused(
+                        DiagnosticDescriptors.ColumnOfSeveralColumns,
+                        reference,
+                        reference.Name,
+                        ownCount.ToString(CultureInfo.InvariantCulture),
+                        reference.TypeName
+                    );
+                }
+            }
+
             yield break;
         }
 
@@ -545,14 +576,24 @@ internal static class SchemaValidator
             .Named(name, referred.ColumnsOf(entity, reference, NamingConvention.Verbatim))
             .ToList();
 
-        var whole = members.First(x => x.Name == reference.Name);
-
-        return columns.Count switch
+        if (
+            columns.Count == 0
+            || members.FirstOrDefault(x => x.Name == reference.Name) is not { } whole
+        )
         {
-            0 => null,
-            1 => whole with { Name = name, DslType = columns[0].DslType },
-            _ => whole with { Name = name },
-        };
+            return null;
+        }
+
+        return columns.Count == 1
+            ? whole with
+            {
+                Name = name,
+                DslType = columns[0].DslType,
+            }
+            : whole with
+            {
+                Name = name,
+            };
     }
 
     // A constraint speaks of one value, and a collection of values is none, whether it is named in the members of a

@@ -383,6 +383,24 @@ internal static class EntityRulePlacement
 
     private static bool ReadUnprefixedRuleInBlock(TokenStream tokens, List<Annotation> rules)
     {
+        if (
+            tokens.IsKeyword("foreign")
+            && tokens.Peek.Kind == TokenKind.Identifier
+            && tokens.Peek.Text == "key"
+        )
+        {
+            tokens.Report(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                tokens.LocationOf(tokens.Current),
+                "'foreign key' in 'rules'",
+                "a reference member with 'by (…)' instead"
+            );
+
+            tokens.SkipStatement();
+
+            return true;
+        }
+
         var read = AnnotationReader.ReadRule(tokens);
 
         if (read is null)

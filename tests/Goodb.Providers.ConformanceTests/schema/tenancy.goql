@@ -32,16 +32,16 @@ entity Course {
 entity Enrollment {
   id: Int @primary;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
-  mentor: Student(tenant_id: tenant_id)?;
-  course: Course(tenant_id: tenant_id)?;
+  student: Student by (tenant_id shared, id);
+  mentor: Student? by (tenant_id shared, id);
+  course: Course? by (tenant_id shared, id);
 }
 
 # The position of a note is counted for each student of each tenant.
 entity Note {
   id: Long @primary @generated;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
   position: Int;
   text: String;
 }
@@ -50,14 +50,14 @@ entity Note {
 entity Errand {
   id: Long @primary @generated;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id)?;
+  student: Student? by (tenant_id shared, id);
   position: Int;
 }
 
 entity Attendance {
   id: Int @primary;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
   day: Int;
   note: String;
 
@@ -69,7 +69,7 @@ entity Attendance {
 # A key that holds a reference which shares a part.
 entity Visit {
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
   code: Int;
   marks: Set<String>(table: "visit_marks");
 
@@ -82,8 +82,8 @@ entity Visit {
 entity Stamp {
   id: Int @primary;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
-  visit: Visit(student: student);
+  student: Student by (tenant_id shared, id);
+  visit: Visit by (student shared, code);
 }
 
 # The tenant is a reference, which the reference that shares it holds as its column does.
@@ -106,7 +106,7 @@ entity Desk {
 entity Booking {
   id: Int @primary;
   tenant_id: Int;
-  desk: Desk(tenant_id: tenant_id)?;
+  desk: Desk? by (tenant_id shared, floor, number);
   spare: Desk?;
 }
 
@@ -115,10 +115,10 @@ entity Transfer {
   id: Int @primary;
   tenant_id: Int;
   origin_tenant: Int;
-  student: Student(tenant_id: tenant_id)?;
-  origin: Student(tenant_id: origin_tenant)?;
-  course: Course(tenant_id: tenant_id)?;
-  origin_course: Course(tenant_id: origin_tenant)?;
+  student: Student? by (tenant_id shared, id);
+  origin: Student? by (tenant_id shared with origin_tenant, id);
+  course: Course? by (tenant_id shared, id);
+  origin_course: Course? by (tenant_id shared with origin_tenant, id);
 }
 
 entity Club {
@@ -135,7 +135,7 @@ entity Club {
 entity Membership {
   id: Int @primary;
   holder: Tenant;
-  club: Club(holder: holder);
+  club: Club by (holder shared, id);
 }
 
 mutation add_tenant(id: Int) { insert Tenant t { t.id = id } returning t }
@@ -547,7 +547,7 @@ mutation move_either(id: Int, tenant: Int, student: Student) {
 entity Lanyard {
   id: Int;
   tenant_id: Int;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
 
   rules {
     primary(tenant_id, id);
@@ -579,7 +579,7 @@ entity Locker {
 entity Keyring {
   id: Int @primary;
   holder: Tenant;
-  locker: Locker(holder: holder)?;
+  locker: Locker? by (holder shared, id);
 }
 
 mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder = holder, l.id = id } returning l }

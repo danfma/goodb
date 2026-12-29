@@ -135,7 +135,7 @@ public sealed class ColumnTypeAnnotationTests
         var schema = Read(
             $"module d; entity Student {{ tenant: Uuid {ofPart}; id: Int; rules {{ primary(tenant, id); }} }} "
                 + $"entity Enrollment {{ id: Int @primary; tenant: Uuid {ofMember}; "
-                + "student: Student(tenant: tenant); }"
+                + "student: Student by (tenant shared, id); }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo(ids);

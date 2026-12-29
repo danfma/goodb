@@ -54,7 +54,7 @@ public sealed class ChainedSharedKeyTests
             .Replace(
                 "entity L0 { t: Int; i: Int; rules { primary(t, i); } }",
                 "entity E { i: Int @primary; p: E; rules { unique(p, i); } }\n"
-                    + "entity L0 { t: Int; i: Int; x: E(p: y); y: E(p: x); rules { primary(x, i); unique(t, x, i); } }",
+                    + "entity L0 { t: Int; i: Int; x: E by (p shared with y, i); y: E by (p shared with x, i); rules { primary(x, i); unique(t, x, i); } }",
                 StringComparison.Ordinal
             );
 
@@ -71,7 +71,7 @@ public sealed class ChainedSharedKeyTests
         var result = await Run(
                 """
                 module app;
-                entity A { x: Int; m: A; r: B(p: m); rules { primary(r, x); } }
+                entity A { x: Int; m: A; r: B by (p shared with m, id); rules { primary(r, x); } }
                 entity B { id: Int @primary; p: A; rules { unique(p, id); } }
                 """
             )
@@ -117,10 +117,12 @@ public sealed class ChainedSharedKeyTests
 
         for (var level = 1; level <= levels; level++)
         {
+            var prevKey = level == 1 ? "t shared, i" : "t shared, p, i";
+
             schema.Append(
                 CultureInfo.InvariantCulture,
                 $"entity L{level} "
-                    + $"{{ t: Int; p: L{level - 1}(t: t); i: Int; rules {{ primary(p, i); unique(t, p, i); }} }}\n"
+                    + $"{{ t: Int; p: L{level - 1} by ({prevKey}); i: Int; rules {{ primary(p, i); unique(t, p, i); }} }}\n"
             );
         }
 

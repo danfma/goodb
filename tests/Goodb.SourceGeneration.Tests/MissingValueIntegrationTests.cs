@@ -23,7 +23,7 @@ public sealed class MissingValueIntegrationTests
 
         entity Strict { id: Int @primary; owner: Int @default(session::member); }
 
-        entity Enrolment { id: Int @primary; tenant: Uuid; student: Student(tenant: tenant)?; }
+        entity Enrolment { id: Int @primary; tenant: Uuid; student: Student? by (tenant shared, id); }
 
         entity Account { id: Int @primary; email: Email?; tags: Set<String>; }
 

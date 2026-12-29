@@ -52,6 +52,11 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
+        if (ReportsUnwritableReference(assignment))
+        {
+            return [];
+        }
+
         if (ReportsMissingWhereNoneIsTaken(assignment))
         {
             return [];
@@ -152,6 +157,26 @@ internal sealed class AssignmentTranslator(
         return true;
     }
 
+    private bool ReportsUnwritableReference(Assignment assignment)
+    {
+        if (
+            ReferenceAssignmentShape.UnwritableProblem(
+                root,
+                entities,
+                convention,
+                assignment.Column
+            )
+            is not { } problem
+        )
+        {
+            return false;
+        }
+
+        scope.Invalid(assignment.Location, problem);
+
+        return true;
+    }
+
     // 'null' is assigned with '=' alone, and neither it nor a parameter that may be missing is taken by what a row
     // cannot be without (052). A key of an item is refused where the collection is written.
     private bool ReportsMissingWhereNoneIsTaken(Assignment assignment)
@@ -227,18 +252,41 @@ internal sealed class AssignmentTranslator(
         );
 
         return reference is null
-            ? [TargetOf(name).Column]
+            ? TargetOf(name) is { } found
+                ? [found.Column]
+                : []
             : entities.ColumnsOf(root, reference, convention).Own().Select(x => x.Column);
     }
 
     // A reference to a composite key takes a whole key. One to a key of one member takes its value, unless it shares
     // parts and is given another reference, whose key has those parts too.
-    private bool TakesAKey(Assignment assignment, ReferenceModel reference) =>
-        entities.Target(root, reference) is { HasCompositeKey: true }
-        || reference.Shared.Count > 0
+    private bool TakesAKey(Assignment assignment, ReferenceModel reference)
+    {
+        if (entities.Target(root, reference) is not { } target)
+        {
+            return false;
+        }
+
+        var all = entities.ColumnsOf(root, reference, convention);
+
+        if (
+            ReferenceAssignmentShape.MatchesCompositePrimaryKey(
+                reference,
+                target,
+                all,
+                entities,
+                convention
+            )
+        )
+        {
+            return true;
+        }
+
+        return reference.HasSharedParts
             && assignment.Value.Tree?.Unwrapped is { } value
             && scope.IsKey(value)
             && assignment.Value.Kind == CommandValueKind.Computed;
+    }
 
     // A composite reference takes a whole key: of a parameter, of a binding, or of another reference of the row.
     private IReadOnlyList<SqlAssignment> Keys(Assignment assignment, ReferenceModel reference)
@@ -256,6 +304,12 @@ internal sealed class AssignmentTranslator(
         // The columns that it shares are assigned by their own members.
         var all = entities.ColumnsOf(root, reference, convention);
         var columns = all.Own();
+
+        if (columns.Count == 0)
+        {
+            return [];
+        }
+
         var shared = all.Where(x => x.IsShared).ToList();
 
         // A name is not an entity: another module may have one of the same name, with a key of its own.
@@ -422,6 +476,8 @@ internal sealed class AssignmentTranslator(
                 ? "a computed value reads members of the row being changed, not through a reference"
             : operand.Key is not { } key || key.Entity != target
                 ? $"'{assignment.Column}' takes a key of '{target.Model.Name}'"
+            : columns.Any(x => key.Part(x.Referenced) is null)
+                ? $"'{assignment.Column}' uses a different key of '{target.Model.Name}' than this value holds"
             : operand.CanBeNull && reference.IsRequired
                 ? $"'{assignment.Column}' is required and this value can be null"
             : null;
@@ -458,7 +514,10 @@ internal sealed class AssignmentTranslator(
 
     private SqlAssignment? One(Assignment assignment)
     {
-        var target = TargetOf(assignment.Column);
+        if (TargetOf(assignment.Column) is not { } target)
+        {
+            return null;
+        }
 
         if (ValueCollectionType.Of(target.Type.Name) is { } collection)
         {
@@ -550,7 +609,7 @@ internal sealed class AssignmentTranslator(
             _ => false,
         };
 
-    private Target TargetOf(string name)
+    private Target? TargetOf(string name)
     {
         var property = root.Model.Properties.FirstOrDefault(x => x.Name == name);
 
@@ -573,26 +632,32 @@ internal sealed class AssignmentTranslator(
             };
         }
 
-        // `alias.author = value` writes the `author_id` column with the key of the target.
+        // `alias.author = value` writes the own column of the reference.
         var reference = root.Model.References.First(x =>
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
-        var keyType = GoodbType.From(entities.KeyTypeOf(root, reference));
-        // The column written is that of the reference: a shared one may come before it, with a type of its own.
-        var own = entities.ColumnsOf(root, reference, convention).Own()[0];
+        var own = entities.ColumnsOf(root, reference, convention).Own();
+
+        if (own.Count != 1)
+        {
+            return null;
+        }
+
+        var column = own[0];
+        var keyType = GoodbType.From(column.DslType);
 
         return new Target(
-            EntityColumns.ForeignKeyColumn(reference, convention),
+            column.Column,
             keyType.Name,
-            new StoredType(keyType, own.ColumnType),
+            new StoredType(keyType, column.ColumnType),
             CastType: null,
             !reference.IsRequired,
             IsReference: true
         )
         {
             // SQLite has the foreign key, which holds it to a key that is there.
-            Limit = DecimalLimit.Of($"{root.Model.Name}.{name}", own.Stored, size: null),
+            Limit = DecimalLimit.Of($"{root.Model.Name}.{name}", column.Stored, size: null),
         };
     }
 
@@ -753,9 +818,21 @@ internal sealed class AssignmentTranslator(
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
-        return reference is not null && entities.Target(root, reference) is { } target
-            ? EntityColumns.SingleKey(target.Model)
-            : null;
+        if (reference is null || entities.Target(root, reference) is not { } target)
+        {
+            return null;
+        }
+
+        if (reference.HasExplicitKey)
+        {
+            var own = entities.ColumnsOf(root, reference, convention).Own();
+
+            return own.Count == 1 && own[0].Path.Count == 1
+                ? target.Model.Properties.FirstOrDefault(x => x.Name == own[0].Path[0])
+                : null;
+        }
+
+        return EntityColumns.SingleKey(target.Model);
     }
 
     private Operand? Converted(Operand? value, Assignment assignment, Target target)

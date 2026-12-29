@@ -23,19 +23,19 @@ internal static class CollectionOptionsReader
         string? element = null,
         ReferenceKind? kind = null,
         ReadValues? read = null
-    ) => ReadParentheses(tokens, shared: null, element, kind, read);
+    ) => ReadParentheses(tokens, isRemovedShared: false, element, kind, read);
 
     /// <summary>
-    /// As <see cref="Read"/>, for what a reference shares with its owner (040): each pair is a member of the target and
-    /// one of the owner.
+    /// Reads removed <c>(part: member, …)</c> syntax on a reference so the parser can report <c>ORM105</c> or
+    /// <c>ORM300</c> cleanly.
     /// </summary>
-    public static IReadOnlyList<WrittenOption>? ReadShared(TokenStream tokens, SharedNames names) =>
-        ReadParentheses(tokens, names, names.Owner, kind: null, read: null);
+    public static IReadOnlyList<WrittenOption>? ReadShared(TokenStream tokens) =>
+        ReadParentheses(tokens, isRemovedShared: true, element: null, kind: null, read: null);
 
-    // The name of a pair is a member of the target of a shared reference, or the word of an option of a collection.
+    // The name of a pair is the word of an option of a collection, or a removed shared-part pair.
     private static List<WrittenOption>? ReadParentheses(
         TokenStream tokens,
-        SharedNames? shared,
+        bool isRemovedShared,
         string? element,
         ReferenceKind? kind,
         ReadValues? read
@@ -51,7 +51,7 @@ internal static class CollectionOptionsReader
                 tokens,
                 TokenKind.RightParen,
                 "')' to close the options",
-                () => TryReadOption(tokens, options, shared, element, kind, read)
+                () => TryReadOption(tokens, options, isRemovedShared, element, kind, read)
             )
         )
         {
@@ -90,17 +90,12 @@ internal static class CollectionOptionsReader
     private static bool TryReadOption(
         TokenStream tokens,
         List<WrittenOption> options,
-        SharedNames? shared,
+        bool isRemovedShared,
         string? element,
         ReferenceKind? kind,
         ReadValues? read
     )
     {
-        if (tokens.IsAtCursor && shared is not null)
-        {
-            tokens.Asked?.Takes(shared.Expected(options, part: null));
-        }
-
         if (tokens.IsAtCursor && kind is { } collection)
         {
             tokens.Asked?.Takes(
@@ -122,13 +117,9 @@ internal static class CollectionOptionsReader
 
         var name = tokens.Advance();
 
-        if (shared is null)
+        if (!isRemovedShared)
         {
             tokens.Said?.Word(name, NameKind.CollectionOption);
-        }
-        else
-        {
-            tokens.Said?.MemberOf(shared.Target, tokens.LocationOf(name), name.Text);
         }
 
         if (!tokens.Expect(TokenKind.Colon, $"':' after '{name.Text}'"))
@@ -154,8 +145,7 @@ internal static class CollectionOptionsReader
 
         // Made only at the cursor, which a build never reaches.
         Expectation? ValueExpected() =>
-            !tokens.IsAtCursor ? null
-            : shared is not null ? shared.Expected(options, name.Text)
+            !tokens.IsAtCursor || isRemovedShared ? null
             : read is not null && name.Text == CollectionOptions.From ? new ExpectedReadSource()
             : element is not null && read is not null && ReadTypeOf(name.Text) is { } type
                 ? new ExpectedReadValue(element, type)
@@ -236,26 +226,4 @@ internal static class CollectionOptionsReader
 
         tokens.Said?.MemberOf(element, tokens.LocationOf(tokens.Current), tokens.Current.Text);
     }
-}
-
-/// <summary>The entities whose members the shared parts of a reference name (040).</summary>
-/// <param name="Target">The one that the reference refers to, which has the first of each pair.</param>
-/// <param name="Owner">The one that has the reference, and the second.</param>
-/// <param name="Reference">The name of the reference.</param>
-internal sealed record SharedNames(string Target, string Owner, string Reference)
-{
-    /// <summary>What a completion takes in the parentheses, after the pairs that are read.</summary>
-    public ExpectedSharedPart Expected(IReadOnlyList<WrittenOption> written, string? part) =>
-        new(
-            new WrittenMember(Owner, Reference),
-            Target,
-            [
-                .. written
-                    .Where(x => x.Values is [_])
-                    .Select(x => new SharedPart(x.Name, x.Values[0].Text, x.Location)),
-            ]
-        )
-        {
-            Part = part,
-        };
 }

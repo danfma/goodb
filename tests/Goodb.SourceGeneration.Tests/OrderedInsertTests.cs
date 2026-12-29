@@ -19,7 +19,7 @@ public sealed class OrderedInsertTests
         entity Shift {
           id: Int @primary;
           tenant_id: Int;
-          venue: Venue(tenant_id: tenant_id)?;
+          venue: Venue? by (tenant_id shared, id);
           code: String @unique;
           name: String;
           optional_code: String? @unique;

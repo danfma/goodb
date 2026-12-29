@@ -15,7 +15,7 @@ entity Venue {
 entity Shift {
   id: Int @primary;
   buffet: Uuid;
-  venue: Venue(buffet: buffet);
+  venue: Venue by (buffet shared, id);
   name: String;
   note: String;
 
@@ -29,8 +29,8 @@ entity Shift {
 entity Booking {
   id: Int @primary;
   buffet: Uuid;
-  venue: Venue(buffet: buffet);
-  shift: Shift(venue: venue);
+  venue: Venue by (buffet shared, id);
+  shift: Shift by (venue shared, id);
 }
 
 mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } returning v }

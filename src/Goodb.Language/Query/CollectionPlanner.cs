@@ -675,7 +675,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 isRoot: row.IsRoot && alias == row.SqlAlias
             );
 
-            if (!EntityColumns.HasIdentity(target.Model))
+            if (!reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model))
             {
                 context.Report(
                     DiagnosticDescriptors.JoinWithoutSingleKey,

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -31,18 +32,23 @@ internal sealed record InsertOmissions(
 
     /// <summary>What a command leaves out: nothing, unless it is an insert.</summary>
     /// <param name="command">The command.</param>
-    /// <param name="entity">The entity it writes.</param>
-    /// <param name="positions">The members of the entity that a list keeps the position of its elements in.</param>
+    /// <param name="root">The entity it writes.</param>
+    /// <param name="entities">The catalog of entities, to resolve shared-part references.</param>
+    /// <param name="convention">The naming convention.</param>
     public static InsertOmissions Of(
         CommandModel command,
-        EntityModel entity,
-        IReadOnlyList<ListPosition> positions
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
     )
     {
         if (command.Kind != CommandKind.Insert)
         {
             return None;
         }
+
+        var entity = root.Model;
+        var positions = entities.PositionsOf(root);
 
         var assigned = new HashSet<string>(
             command.Assignments.Select(x => x.Column),
@@ -64,7 +70,11 @@ internal sealed record InsertOmissions(
             .Concat(
                 EntityColumns
                     .ToOne(entity)
-                    .Where(x => x.IsRequired && !assigned.Contains(x.Name))
+                    .Where(x =>
+                        x.IsRequired
+                        && !ReferenceAssignmentShape.HasNoOwnColumns(root, x, entities, convention)
+                        && !assigned.Contains(x.Name)
+                    )
                     .Select(x => x.Name)
             )
             .Except(positioned.Select(x => x.Member.Name), System.StringComparer.Ordinal)

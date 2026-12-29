@@ -154,7 +154,7 @@ function written_length(value: Uuid? @postgres::column_type("varchar(36)")): Int
 
 entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
 
-entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack(tenant: tenant)?; rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
+entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
 
 mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } returning r }
 

@@ -7,7 +7,7 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// Semantic rules for <c>@when_deleted(delete | null)</c> on to-one references (084): external entities own no
+/// Semantic rules for <c>@when_deleted(delete | null | restrict)</c> on to-one references (084, 086): external entities own no
 /// managed foreign key (<c>ORM595</c>), <c>null</c> requires an optional reference with none of its own columns in
 /// the primary key (<c>ORM596</c>), and <c>null</c> with shared parts requires PostgreSQL alone (<c>ORM597</c>).
 /// <c>ORM597</c> is told only of a reference that <c>ORM596</c> has nothing against, by an entity that is not abstract:
@@ -93,7 +93,7 @@ internal static class DeleteRuleRules
         TargetDatabase database
     )
     {
-        var isInKey = OwnColumnInPrimaryKey(
+        var isInKey = ClearedColumnInPrimaryKey(
             entity,
             reference,
             keyMembers,
@@ -123,7 +123,7 @@ internal static class DeleteRuleRules
                 new EquatableArray<string>([
                     entity.Name,
                     reference.Name,
-                    "none of its own columns may be in the primary key",
+                    "none of the columns cleared on delete may be in the primary key",
                 ])
             );
         }
@@ -133,15 +133,17 @@ internal static class DeleteRuleRules
         if (
             !isRefused
             && !entity.IsTemplate
-            && reference.Shared.Count > 0
+            && reference.HasSharedParts
             && !database.IsPostgreSqlAlone()
+            && HasValidTarget(reference, referred, convention)
+            && SharedNullOnSqlite(entity, reference, location, referred, convention) is { } problem
         )
         {
-            yield return SharedNullOnSqlite(entity, reference, location, referred, convention);
+            yield return problem;
         }
     }
 
-    private static DiagnosticInfo SharedNullOnSqlite(
+    private static DiagnosticInfo? SharedNullOnSqlite(
         EntityModel entity,
         ReferenceModel reference,
         LocationInfo location,
@@ -149,13 +151,20 @@ internal static class DeleteRuleRules
         NamingConvention convention
     )
     {
-        var own = OwnColumnList(entity, reference, referred, convention);
+        var columns = referred.ColumnsOf(entity, reference, convention);
+        var setNullColumns = ForeignKeys.SetNullColumnsOf(ForeignKeyDeleteRule.Null, columns);
 
-        return new DiagnosticInfo(
-            DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
-            location,
-            new EquatableArray<string>([entity.Name, reference.Name, own])
-        );
+        return setNullColumns.Count == 0
+            ? null
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
+                location,
+                new EquatableArray<string>([
+                    entity.Name,
+                    reference.Name,
+                    string.Join(", ", setNullColumns),
+                ])
+            );
     }
 
     private static HashSet<string> PrimaryKeyColumns(
@@ -176,7 +185,7 @@ internal static class DeleteRuleRules
             : new HashSet<string>(System.StringComparer.Ordinal);
     }
 
-    private static bool OwnColumnInPrimaryKey(
+    private static bool ClearedColumnInPrimaryKey(
         EntityModel entity,
         ReferenceModel reference,
         IReadOnlyList<string> keyMembers,
@@ -191,7 +200,7 @@ internal static class DeleteRuleRules
         }
 
         var sharedParts = new HashSet<string>(
-            reference.Shared.Select(x => x.Part),
+            reference.SharedParts.Select(x => x.Part),
             System.StringComparer.Ordinal
         );
 
@@ -212,31 +221,9 @@ internal static class DeleteRuleRules
             return false;
         }
 
-        return referred
-            .ColumnsOf(entity, reference, convention)
-            .Own()
+        return ForeignKeys
+            .ClearedColumnsOf(referred.ColumnsOf(entity, reference, convention))
             .Any(x => keyColumns.Contains(x.Column));
-    }
-
-    private static string OwnColumnList(
-        EntityModel entity,
-        ReferenceModel reference,
-        ReferenceTargets referred,
-        NamingConvention convention
-    )
-    {
-        if (!HasValidTarget(reference, referred, convention))
-        {
-            return reference.Name;
-        }
-
-        var own = referred
-            .ColumnsOf(entity, reference, convention)
-            .Own()
-            .Select(x => x.Column)
-            .ToList();
-
-        return own.Count > 0 ? string.Join(", ", own) : reference.Name;
     }
 
     private static bool HasValidTarget(
@@ -245,5 +232,8 @@ internal static class DeleteRuleRules
         NamingConvention convention
     ) =>
         referred.Target(reference) is { } target
-        && referred.KeyOf(target, convention).Problem == KeyProblem.None;
+        && (
+            reference.HasExplicitKey
+            || referred.KeyOf(target, convention).Problem == KeyProblem.None
+        );
 }

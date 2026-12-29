@@ -12,5 +12,5 @@ entity Student {
 entity Enrollment {
   id: Uuid @primary;
   tenant_id: Uuid;
-  student: Student(school_id: tenant_id);
+  student: Student by (school_id shared with tenant_id, id);
 }

@@ -43,8 +43,8 @@ public sealed class MissingUserTypeTests
           at: Visit;
           holder: TokenId;
           due: Deadline;
-          slot: Slot(owner: owner, at: at)?;
-          seat: Seat(holder: holder, due: due)?;
+          slot: Slot? by (owner shared, at shared, number);
+          seat: Seat? by (holder shared, due shared, code);
           spare: Slot?;
           sheet: Sheet?;
         }

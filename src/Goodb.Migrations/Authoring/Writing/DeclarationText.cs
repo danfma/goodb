@@ -256,13 +256,13 @@ internal static class DeclarationText
 
             var optional = isNullable ?? !reference.IsRequired;
 
-            var shared =
-                reference.Shared.Count == 0
+            var byClause =
+                reference.KeyParts.Count == 0
                     ? string.Empty
-                    : $"({string.Join(", ", reference.Shared.Select(x => $"{x.Part}: {x.Member}"))})";
+                    : $" by ({string.Join(", ", reference.KeyParts.Select(x => x.Written))})";
 
             return new MemberText(
-                $"{member}: {reference.TargetWrittenIn(entity.Module)}{shared}{Mark(optional)}",
+                $"{member}: {reference.TargetWrittenIn(entity.Module)}{Mark(optional)}{byClause}",
                 referenceAnnotations
             );
         }

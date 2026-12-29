@@ -22,15 +22,14 @@ internal readonly record struct KeyMember(int Entity, string Member);
 /// </summary>
 internal static class KeyParts
 {
-    /// <summary>What the parts of the key of an entity are called now; none while it has no key that can be held.</summary>
+    /// <summary>What the parts of the keys of an entity are called now; none while it has no key that can be held.</summary>
     public static IReadOnlyDictionary<EquatableArray<KeyMember>, KeyPartName> NamesOf(
         ReplayedEntity entity,
         IReferenceBindings references,
         NamingConvention convention
     )
     {
-        var key = KeyColumns.Of(
-            entity,
+        var resolution = new KeyResolution<ReplayedEntity>(
             x => x.Model,
             (owner, reference) => references.TargetOf(owner, reference.Name),
             convention
@@ -38,15 +37,30 @@ internal static class KeyParts
 
         var names = new Dictionary<EquatableArray<KeyMember>, KeyPartName>();
 
-        foreach (var column in key.Columns)
+        Add(resolution.KeyOf(entity));
+
+        foreach (var unique in UniqueKeys.UniquesOf(entity.Model))
         {
-            names[PathOf(entity, column.Path, references)] = new KeyPartName(
-                column.Column,
-                column.Suffix(convention)
-            );
+            var uniqueKey = resolution.KeyOfMembers(entity, unique);
+
+            if (uniqueKey.IsComposite)
+            {
+                Add(uniqueKey);
+            }
         }
 
         return names;
+
+        void Add(EntityKey key)
+        {
+            foreach (var column in key.Columns)
+            {
+                names[PathOf(entity, column.Path, references)] = new KeyPartName(
+                    column.Column,
+                    column.Suffix(convention)
+                );
+            }
+        }
     }
 
     /// <summary>The members named by <paramref name="path"/>, from <paramref name="entity"/> on.</summary>

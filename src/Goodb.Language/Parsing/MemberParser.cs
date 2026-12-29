@@ -3,12 +3,13 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>The <c>name: Type[(…)][?]</c> of a member, before what ends it.</summary>
+/// <summary>The <c>name: Type[?][ by (…)]</c> of a member, before what ends it.</summary>
 /// <param name="Name">The token that names the member.</param>
 /// <param name="Type">The token of its type.</param>
 /// <param name="IsNullable">Whether <c>?</c> follows the type.</param>
@@ -25,8 +26,17 @@ internal sealed record MemberSignature(
     /// <summary>The size that the member, its alias or its scalar says of the column (079).</summary>
     public TypeSize? Size { get; init; }
 
-    /// <summary>The members of the target that members of the owner hold (040).</summary>
-    public EquatableArray<SharedPart> Shared { get; init; }
+    /// <summary>The parts of the target key named in <c>by (…)</c> (086).</summary>
+    public EquatableArray<ReferenceByPart> KeyParts { get; init; }
+
+    /// <summary>Where <c>by</c> was written, or null when no <c>by (…)</c> clause is present (086).</summary>
+    public LocationInfo? ByLocation { get; init; }
+
+    /// <summary>Removed <c>(option: value)</c> pairs whose names are all collection options, resolved later.</summary>
+    public EquatableArray<SharedPart> AmbiguousCollectionOptions { get; init; }
+
+    /// <summary>Whether removed <c>Target(a: b)</c> syntax was already reported as <c>ORM105</c>.</summary>
+    public bool HasRemovedSharedForm { get; init; }
 
     /// <summary>The type the member has, whatever it is written with.</summary>
     public string ResolvedType => Alias?.Type ?? Type.Text;
@@ -148,27 +158,69 @@ internal sealed class MemberParser
         var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
         var resolved = alias?.Type ?? type.Text;
         var scalar = _scalars.TryGetValue(resolved, out var found) ? found : null;
+        var isReference = MemberSignature.Refers(resolved, scalar);
 
         var size = ReadSize(name, type, isNullable, alias, scalar, resolved);
         var isMarked = isNullable || (size.IsRead && _tokens.Accept(TokenKind.Question));
+        var resolvedSize = size.Value ?? alias?.Size ?? scalar?.Size;
 
-        // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
-        // what a collection takes, which the caller refuses.
-        var sharesParts =
-            _tokens.Current.Kind == TokenKind.LeftParen && MemberSignature.Refers(resolved, scalar);
-
-        var shared = sharesParts
-            ? ReadSharedParts(name, type, isMarked, new SharedNames(resolved, owner, name.Text))
-            : default;
-
-        // The '?' of a reference that shares parts follows its parentheses.
-        var isOptional = isMarked || (sharesParts && _tokens.Accept(TokenKind.Question));
-
-        return new MemberSignature(name, type, isOptional, scalar, alias)
+        if (
+            _tokens.IsAtCursor
+            && !AnnotationReader.StartsAnnotation(_tokens.Current)
+            && isReference
+        )
         {
-            Shared = shared,
-            Size = size.Value ?? alias?.Size ?? scalar?.Size,
-        };
+            _tokens.Asked?.Takes(new ExpectedWords(["by"]));
+        }
+
+        if (_tokens.IsKeyword("by"))
+        {
+            var byLocation = _tokens.LocationOf(_tokens.Current);
+            var clause = new ReferenceKeyClauseReader(_tokens);
+
+            if (!isReference)
+            {
+                clause.RefuseByOnNonReference(name.Text, type.Text);
+
+                return new MemberSignature(name, type, isMarked, scalar, alias)
+                {
+                    Size = resolvedSize,
+                };
+            }
+
+            var (keyParts, trailingQuestion) = clause.ReadByClause(
+                name,
+                type,
+                resolved,
+                owner,
+                isMarked
+            );
+
+            return new MemberSignature(name, type, isMarked || trailingQuestion, scalar, alias)
+            {
+                Size = resolvedSize,
+                KeyParts = keyParts,
+                ByLocation = byLocation,
+            };
+        }
+
+        // Old shared-part syntax `Target(a: b)[?]` is removed (ORM105), except collection options on a non-collection
+        // whose target has no member of that name (ORM300).
+        if (_tokens.Current.Kind == TokenKind.LeftParen && isReference)
+        {
+            var (ambiguous, trailingQuestion, reportedRemoved) = new ReferenceKeyClauseReader(
+                _tokens
+            ).ReadRemovedSharedParts(name.Text, type, isMarked);
+
+            return new MemberSignature(name, type, isMarked || trailingQuestion, scalar, alias)
+            {
+                Size = resolvedSize,
+                AmbiguousCollectionOptions = ambiguous,
+                HasRemovedSharedForm = reportedRemoved,
+            };
+        }
+
+        return new MemberSignature(name, type, isMarked, scalar, alias) { Size = resolvedSize };
     }
 
     // The size written after the type of a member (079). The '?' of such a member follows its parentheses.
@@ -218,63 +270,6 @@ internal sealed class MemberParser
         }
 
         return (true, TypeSizeSyntax.Read(_tokens, valueType, holder));
-    }
-
-    // '(' member ':' member { ',' member ':' member } ')', the first of the target and the second of the owner.
-    private EquatableArray<SharedPart> ReadSharedParts(
-        Token name,
-        Token type,
-        bool isNullable,
-        SharedNames names
-    )
-    {
-        var location = _tokens.LocationOf(_tokens.Current);
-
-        if (isNullable)
-        {
-            Unreadable(location, "'?' follows the parentheses");
-        }
-
-        if (CollectionOptionsReader.ReadShared(_tokens, names) is not { } written)
-        {
-            return default;
-        }
-
-        if (written.Count == 0)
-        {
-            Unreadable(location, "no member stands between the parentheses");
-        }
-
-        var parts = new List<SharedPart>();
-
-        foreach (var pair in written)
-        {
-            if (
-                pair.IsBracketed
-                || pair.Values is not [{ Kind: TokenKind.Identifier, IsDescending: false } member]
-            )
-            {
-                Unreadable(
-                    pair.Location,
-                    $"'{pair.Name}' takes one member of the owner, as in '{pair.Name}: {pair.Name}'"
-                );
-            }
-            else
-            {
-                parts.Add(new SharedPart(pair.Name, member.Text, pair.Location));
-            }
-        }
-
-        return new EquatableArray<SharedPart>([.. parts]);
-
-        void Unreadable(LocationInfo at, string why) =>
-            _tokens.Report(
-                DiagnosticDescriptors.UnreadableSharedParts,
-                at,
-                name.Text,
-                type.Text,
-                why
-            );
     }
 
     /// <summary>
@@ -398,7 +393,10 @@ internal sealed class MemberParser
         )
         {
             Alias = signature.Alias?.Alias,
-            Shared = signature.Shared,
+            KeyParts = signature.KeyParts,
+            ByLocation = signature.ByLocation,
+            AmbiguousCollectionOptions = signature.AmbiguousCollectionOptions,
+            HasRemovedSharedForm = signature.HasRemovedSharedForm,
             DeleteRule = onReference.DeleteRule?.Rule ?? ForeignKeyDeleteRule.None,
             DeleteRuleLocation = onReference.DeleteRule?.Location,
         };

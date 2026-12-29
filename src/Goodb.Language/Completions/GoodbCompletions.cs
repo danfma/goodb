@@ -236,7 +236,7 @@ internal static class GoodbCompletions
             ExpectedReadSource => SchemaItems.ReadSources(subject),
             ExpectedReadValue value => SchemaItems.ReadValueMembers(value, subject),
             ExpectedSessionValue session => SessionItems.Of(session, subject),
-            ExpectedSharedPart shared => SharedPartItems.Of(shared, subject),
+            ExpectedReferenceKeyPart keyPart => ReferenceKeyPartItems.Of(keyPart, subject),
             ExpectedMemberName member => SchemaItems.MemberNames(member, subject),
             ExpectedSource source => UnitItems.Sources(source, subject),
             ExpectedMember member => MembersOf(member, subject),

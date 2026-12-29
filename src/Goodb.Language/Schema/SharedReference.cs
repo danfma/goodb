@@ -4,14 +4,13 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// The columns of a reference that shares members of its owner (040): what is referred to is the key of the target and
-/// the members named, in the order of the constraint that holds them, and the members named are held by those of the
-/// owner. Of what is wrong, the first thing is said, and the reference has the columns it would have without them.
+/// Resolves the columns of a reference with an explicit <c>by (…)</c> key clause (040, 086): the named parts must
+/// match the primary key or an unconditional <c>unique</c> of the target (in any order), shared parts are held by
+/// compatible members of the owner, and non-shared parts become own columns of the reference.
 /// </summary>
 internal sealed class SharedReference<TEntity>(
     KeyResolution<TEntity> resolution,
@@ -21,6 +20,8 @@ internal sealed class SharedReference<TEntity>(
 )
     where TEntity : class
 {
+    private readonly TargetKeyMatcher<TEntity> _matcher = new(resolution, target, convention);
+
     public ResolvedReference Resolve(
         TEntity owner,
         ReferenceModel reference,
@@ -30,237 +31,443 @@ internal sealed class SharedReference<TEntity>(
     {
         var referredModel = model(referred);
         var held = new Dictionary<string, ReferenceColumn>(StringComparer.Ordinal);
+        var own = new Dictionary<string, KeyColumn>(StringComparer.Ordinal);
         var parts = new HashSet<string>(StringComparer.Ordinal);
 
+        var (failure, partProblem) = ResolveParts(
+            owner,
+            reference,
+            referred,
+            key,
+            parts,
+            held,
+            own
+        );
+
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var (members, keyProblem) = MatchTargetKey(
+            referred,
+            referredModel,
+            reference,
+            key,
+            parts,
+            held,
+            own
+        );
+
+        var columns = Columns(referred, referredModel, reference, key, members, held, own);
+
+        if (columns.Count > KeyColumns.MaxColumns)
+        {
+            return new ResolvedReference(
+                FallbackColumns(reference, key),
+                ProblemOf(
+                    SharedProblemKind.Unreadable,
+                    reference.ByLocation ?? reference.KeyParts[0].Location,
+                    $"it comes to more than {KeyColumns.MaxColumns} columns"
+                )
+            );
+        }
+
+        var allSharedProblem =
+            columns.Count > 0 && columns.All(x => x.IsShared)
+                ? AllSharedProblem(reference, columns)
+                : null;
+
+        return new ResolvedReference(columns, partProblem ?? keyProblem ?? allSharedProblem);
+    }
+
+    private (ResolvedReference? Failure, SharedProblem? Deferred) ResolveParts(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        EntityKey key,
+        HashSet<string> parts,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
+    )
+    {
+        var isAllShared = reference.IsAllShared;
         var deferred = (SharedProblem?)null;
 
-        foreach (var pair in reference.Shared)
+        foreach (var item in reference.KeyParts)
         {
-            if (!parts.Add(pair.Part))
+            if (!parts.Add(item.Part))
             {
-                return Without(
-                    SharedProblemKind.Unreadable,
-                    pair.Location,
-                    $"'{pair.Part}' is named twice"
+                return (
+                    new ResolvedReference(
+                        FallbackColumns(reference, key),
+                        ProblemOf(
+                            SharedProblemKind.Unreadable,
+                            item.Location,
+                            $"'{item.Part}' is named twice"
+                        )
+                    ),
+                    null
                 );
             }
 
-            var problem = Hold(owner, reference, referred, pair, held);
+            var problem = ResolvePart(owner, reference, referred, item, isAllShared, held, own);
 
             if (problem is { HoldsColumns: false })
             {
-                return new ResolvedReference(resolution.Plain(reference, key), problem);
+                return (new ResolvedReference(FallbackColumns(reference, key), problem), null);
             }
 
             deferred ??= problem;
         }
 
-        var members = ReferredMembers(referred, referredModel, parts);
-
-        if (members is null)
-        {
-            // The owner holds the same columns with the constraint or without it: only the foreign key needs it.
-            deferred = ProblemOf(
-                SharedProblemKind.NoUnique,
-                reference.Shared[0].Location,
-                UniqueToAdd(referred, referredModel, reference)
-            ) with
-            {
-                HoldsColumns = true,
-            };
-
-            members =
-            [
-                .. EntityColumns
-                    .KeyNames(referredModel)
-                    .Union(reference.Shared.Select(x => x.Part)),
-            ];
-        }
-
-        var columns = Columns(referred, referredModel, reference, key, members, held);
-
-        if (columns.All(x => x.IsShared))
-        {
-            return deferred is { Kind: SharedProblemKind.NoUnique }
-                ? new ResolvedReference(resolution.Plain(reference, key), deferred)
-                : Without(SharedProblemKind.NothingLeft, reference.Shared[0].Location);
-        }
-
-        return columns.Count > KeyColumns.MaxColumns
-            ? Without(
-                SharedProblemKind.Unreadable,
-                reference.Shared[0].Location,
-                $"it comes to more than {KeyColumns.MaxColumns} columns"
-            )
-            : new ResolvedReference(columns, deferred);
-
-        ResolvedReference Without(
-            SharedProblemKind kind,
-            LocationInfo location,
-            params string[] said
-        ) => new(resolution.Plain(reference, key), ProblemOf(kind, location, said));
+        return (null, deferred);
     }
 
-    // The members of the primary key, or those of the 'unique' over them and the parts; null without one. One that
-    // names them as they are named comes first, and else one that gives their columns, which a composite reference may
-    // give in place of the member of a shared part.
-    private IReadOnlyList<string>? ReferredMembers(
+    private (IReadOnlyList<string> Members, SharedProblem? Problem) MatchTargetKey(
         TEntity referred,
         EntityModel referredModel,
-        HashSet<string> parts
+        ReferenceModel reference,
+        EntityKey key,
+        HashSet<string> parts,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
     )
     {
-        var key = EntityColumns.KeyNames(referredModel);
+        var wantedColumns = new HashSet<string>(held.Keys.Concat(own.Keys), StringComparer.Ordinal);
+        var matched = _matcher.Match(referred, referredModel, parts, wantedColumns, key);
 
-        if (SharedTargets.WantedUnique(key, parts) is not { } named)
+        if (matched is not null)
         {
-            return key;
+            return (matched, null);
         }
 
-        var uniques = SharedTargets.Uniques(referredModel).Select(x => x.Targets.ToList()).ToList();
+        var isPartial = _matcher.MatchesPartialUnique(referred, referredModel, wantedColumns);
+        var rawSuggested = _matcher.SuggestUnique(referred, referredModel, reference);
 
-        if (uniques.FirstOrDefault(named.SetEquals) is { } asNamed)
+        var suggested = isPartial
+            ? $"{rawSuggested} (a partial 'unique' with 'where:' cannot be referenced)"
+            : rawSuggested;
+
+        // The owner holds the same columns with the constraint or without it: only the foreign key needs it.
+        var problem = ProblemOf(
+            SharedProblemKind.NoUnique,
+            reference.ByLocation ?? reference.KeyParts[0].Location,
+            suggested
+        ) with
         {
-            return asNamed;
-        }
+            HoldsColumns = true,
+        };
 
-        var wanted = ColumnsOf(named)!;
-
-        return wanted.SetEquals(ColumnsOf(key)!)
-            ? key
-            : uniques.FirstOrDefault(x => wanted.SetEquals(ColumnsOf(x)!));
-
-        // A name that is no member gives no column here: it is reported where it is written.
-        HashSet<string>? ColumnsOf(IEnumerable<string> members) =>
-            UniqueKeys.Columns(members, x => ColumnsOfMember(referred, referredModel, x));
+        return ([.. reference.KeyParts.Select(x => x.Part)], problem);
     }
 
-    private string UniqueToAdd(
-        TEntity referred,
-        EntityModel referredModel,
-        ReferenceModel reference
-    )
-    {
-        var key = EntityColumns.KeyNames(referredModel);
-        var added = reference.Shared.Select(x => x.Part).Where(x => !key.Contains(x)).ToList();
+    private IReadOnlyList<ReferenceColumn> FallbackColumns(
+        ReferenceModel reference,
+        EntityKey key
+    ) => key.Problem == KeyProblem.None ? resolution.Plain(reference, key) : [];
 
-        // A member that is added may have the column of a part that the key names, which no key says twice.
-        var named = added.Concat(key).ToList();
-
-        var columns = TableShapeRules.ColumnNames(
-            referredModel,
-            named,
-            x => resolution.ColumnsOf(referred, x, target(referred, x)).Columns
-        );
-
-        var members = named
-            .Zip(columns, (name, column) => (name, column))
-            .GroupBy(x => x.column, StringComparer.Ordinal)
-            .Select(x => x.First().name);
-
-        return $"unique({string.Join(", ", members)})";
-    }
-
-    // Puts, for each column of the part, the column of the owner that holds it.
-    private SharedProblem? Hold(
+    // Validates one part in `by (…)`, either holding it via an owner member (shared) or recording its own target column(s).
+    private SharedProblem? ResolvePart(
         TEntity owner,
         ReferenceModel reference,
         TEntity referred,
-        SharedPart pair,
-        Dictionary<string, ReferenceColumn> held
+        ReferenceByPart item,
+        bool isAllShared,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
     )
     {
         var referredModel = model(referred);
 
-        if (pair.Member == reference.Name)
+        if (item.IsShared && item.SharedWith == reference.Name)
         {
-            return UnfitMember(pair, "it is the reference itself");
+            return UnfitMember(item, "it is the reference itself");
         }
 
-        if (referredModel.Properties.FirstOrDefault(x => x.Name == pair.Part) is { } part)
+        if (PartName.PartOf(item.Part) is not null)
         {
-            return HoldValue(owner, part, pair, held);
+            return ResolveDottedPart(owner, referred, referredModel, item, isAllShared, held, own);
         }
 
-        return
-            EntityColumns.ToOne(referredModel).FirstOrDefault(x => x.Name == pair.Part)
-                is { } partReference
-            ? HoldReference(owner, referred, partReference, pair, held)
-            : NoSuchPart(reference, pair);
+        if (referredModel.Properties.FirstOrDefault(x => x.Name == item.Part) is { } property)
+        {
+            return ResolveValuePart(owner, property, item, isAllShared, held, own);
+        }
+
+        if (
+            EntityColumns.ToOne(referredModel).FirstOrDefault(x => x.Name == item.Part) is
+            { } partReference
+        )
+        {
+            return ResolveReferencePart(
+                owner,
+                referred,
+                partReference,
+                item,
+                isAllShared,
+                held,
+                own
+            );
+        }
+
+        return ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part);
     }
 
-    // A part that is a value is held by a value member of the same type, which every row has.
-    private SharedProblem? HoldValue(
+    private SharedProblem? ResolveDottedPart(
+        TEntity owner,
+        TEntity referred,
+        EntityModel referredModel,
+        ReferenceByPart item,
+        bool isAllShared,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
+    )
+    {
+        var memberName = PartName.MemberOf(item.Part);
+
+        var partReference = EntityColumns
+            .ToOne(referredModel)
+            .FirstOrDefault(x => x.Name == memberName);
+
+        if (partReference is null)
+        {
+            return ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part);
+        }
+
+        var next = target(referred, partReference);
+
+        if (next is null || !partReference.IsRequired)
+        {
+            return UnusablePart(item, "it belongs to an optional or unresolved reference");
+        }
+
+        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
+        {
+            return UnfitOrUnusableCircular(item);
+        }
+
+        var resolved = resolution.ColumnsOf(referred, partReference, next);
+
+        if (resolved.Problem is { IsCircular: true })
+        {
+            return UnfitOrUnusableCircular(item);
+        }
+
+        var named = PartName.Named(item.Part, resolved.Columns).ToList();
+
+        if (named.Count == 0)
+        {
+            return ProblemOf(SharedProblemKind.UnknownPart, item.Location, item.Part);
+        }
+
+        foreach (var column in named)
+        {
+            if (!GoodbType.From(column.DslType).CanIdentify)
+            {
+                return UnusablePart(item, $"it is a {column.DslType}, which identifies no row");
+            }
+        }
+
+        if (item.IsShared)
+        {
+            if (named.Count != 1)
+            {
+                return UnfitMember(item, $"'{item.Part}' spans more than one column");
+            }
+
+            var targetColumn = named[0];
+
+            return HoldValueColumn(
+                owner,
+                new TargetColumn(
+                    targetColumn.Column,
+                    targetColumn.DslType,
+                    targetColumn.DslType,
+                    targetColumn.ColumnType,
+                    targetColumn.Size,
+                    targetColumn.CSharp,
+                    new EquatableArray<string>([memberName, .. targetColumn.Path])
+                ),
+                item,
+                isAllShared,
+                held
+            );
+        }
+
+        RecordOwnColumns(partReference.Name, named, own);
+
+        return null;
+    }
+
+    private SharedProblem? ResolveValuePart(
         TEntity owner,
         PropertyModel part,
-        SharedPart pair,
-        Dictionary<string, ReferenceColumn> held
+        ReferenceByPart item,
+        bool isAllShared,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
     )
     {
         if (part.IsNullable || part.IsValueCollection)
         {
-            return Unfit($"'{pair.Part}' is optional or a collection, which identifies no row");
+            return UnusablePart(item, "it is optional or a collection, which identifies no row");
         }
 
-        // The part would enter the key of an entity that names the reference in its own.
         if (!GoodbType.From(part.DslType).CanIdentify)
         {
-            return Unfit($"'{pair.Part}' is a {part.TypeName}, which identifies no row");
-        }
-
-        var member = model(owner).Properties.FirstOrDefault(x => x.Name == pair.Member);
-
-        if (member is null)
-        {
-            return Unfit($"'{pair.Member}' is no value member of the owner");
-        }
-
-        if (member.IsGenerated || member.IsConcurrency)
-        {
-            return Unfit($"'{pair.Member}' is written by the database or by the schema alone");
-        }
-
-        if (member.IsNullable)
-        {
-            return Unfit(
-                $"'{pair.Member}' is optional, and a row without it would refer to anything"
-            );
+            return UnusablePart(item, $"it is a {part.TypeName}, which identifies no row");
         }
 
         var column = EntityColumns.ValueColumn(part, convention);
 
-        var holding = new ReferenceColumn(
-            EntityColumns.ValueColumn(member, convention),
+        if (item.IsShared)
+        {
+            return HoldValueColumn(
+                owner,
+                new TargetColumn(
+                    column,
+                    part.DslType,
+                    part.TypeName,
+                    part.ColumnType,
+                    part.Size,
+                    part.CSharp,
+                    new EquatableArray<string>([item.Part])
+                ),
+                item,
+                isAllShared,
+                held
+            );
+        }
+
+        own[column] = new KeyColumn(
             column,
             part.DslType,
-            new EquatableArray<string>([pair.Part]),
-            new EquatableArray<string>([pair.Member])
+            new EquatableArray<string>([part.Name]),
+            new EquatableArray<string>([part.Name])
+        )
+        {
+            ColumnType = part.ColumnType,
+            Size = part.Size,
+            CSharp = part.CSharp,
+        };
+
+        return null;
+    }
+
+    private SharedProblem? ResolveReferencePart(
+        TEntity owner,
+        TEntity referred,
+        ReferenceModel part,
+        ReferenceByPart item,
+        bool isAllShared,
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
+    )
+    {
+        var next = target(referred, part);
+
+        if (next is null || !part.IsRequired)
+        {
+            return UnusablePart(item, "it is optional or refers to nothing");
+        }
+
+        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
+        {
+            return UnfitOrUnusableCircular(item);
+        }
+
+        if (item.IsShared)
+        {
+            return HoldReference(owner, referred, part, next, item, isAllShared, held);
+        }
+
+        var partColumns = resolution.ColumnsOf(referred, part, next);
+
+        if (partColumns.Problem is { IsCircular: true })
+        {
+            return UnfitOrUnusableCircular(item);
+        }
+
+        RecordOwnColumns(part.Name, partColumns.Columns, own);
+
+        return null;
+    }
+
+    // A single-column value part (direct property or dotted reference part) is held by a compatible value member of the owner.
+    private SharedProblem? HoldValueColumn(
+        TEntity owner,
+        TargetColumn targetColumn,
+        ReferenceByPart item,
+        bool isAllShared,
+        Dictionary<string, ReferenceColumn> held
+    )
+    {
+        var holderName = item.SharedWith!;
+        var member = model(owner).Properties.FirstOrDefault(x => x.Name == holderName);
+
+        if (member is null)
+        {
+            return UnfitMember(item, $"'{holderName}' is no value member of the owner");
+        }
+
+        if (member.IsGenerated || member.IsConcurrency)
+        {
+            return UnfitMember(
+                item,
+                $"'{holderName}' is written by the database or by the schema alone"
+            );
+        }
+
+        if (member.IsNullable && !isAllShared)
+        {
+            return UnfitMember(
+                item,
+                $"'{holderName}' is optional, and a row without it would refer to anything"
+            );
+        }
+
+        var holding = new ReferenceColumn(
+            EntityColumns.ValueColumn(member, convention),
+            targetColumn.Column,
+            targetColumn.DslType,
+            targetColumn.Path,
+            new EquatableArray<string>([holderName])
         )
         {
             ColumnType = member.ColumnType,
+            Size = member.Size,
             CSharp = member.CSharp,
-            Holder = pair.Member,
-            HolderPath = new EquatableArray<string>([pair.Member]),
+            Holder = holderName,
+            HolderPath = new EquatableArray<string>([holderName]),
+            HolderIsNullable = member.IsNullable,
         };
 
-        if (Put(held, pair, holding) is { } taken)
+        if (Put(held, item, holding) is { } taken)
         {
             return taken;
         }
 
-        if (member.DslType != part.DslType || !CSharpType.AreSame(member.CSharp, part.CSharp))
+        if (
+            member.DslType != targetColumn.DslType
+            || !CSharpType.AreSame(member.CSharp, targetColumn.CSharp)
+        )
         {
-            return Unfit(
-                $"'{pair.Member}' is a {member.TypeName} and '{pair.Part}' a {part.TypeName}"
+            return UnfitMember(
+                item,
+                $"'{holderName}' is a {member.TypeName} and '{item.Part}' a {targetColumn.DisplayType}"
             ) with
             {
                 HoldsColumns = true,
             };
         }
 
-        return TwoColumnTypes(pair, part.DslType, member.ColumnType, part.ColumnType);
-
-        SharedProblem Unfit(string why) => UnfitMember(pair, why);
+        return TwoColumnTypes(
+            item,
+            targetColumn.DslType,
+            member.ColumnType,
+            targetColumn.ColumnType
+        );
     }
 
     // A part that is a reference is held by a reference to the same entity, column by column of its key.
@@ -268,45 +475,29 @@ internal sealed class SharedReference<TEntity>(
         TEntity owner,
         TEntity referred,
         ReferenceModel part,
-        SharedPart pair,
+        TEntity next,
+        ReferenceByPart item,
+        bool isAllShared,
         Dictionary<string, ReferenceColumn> held
     )
     {
-        var next = target(referred, part);
-
-        if (next is null || !part.IsRequired)
-        {
-            return UnfitMember(pair, $"'{pair.Part}' is optional or refers to nothing");
-        }
-
-        var member = EntityColumns.ToOne(model(owner)).FirstOrDefault(x => x.Name == pair.Member);
+        var holderName = item.SharedWith!;
+        var member = EntityColumns.ToOne(model(owner)).FirstOrDefault(x => x.Name == holderName);
 
         if (member is null || target(owner, member) != next)
         {
             return UnfitMember(
-                pair,
-                $"'{pair.Member}' is no reference of the owner to the entity that '{pair.Part}' refers to"
+                item,
+                $"'{holderName}' is no reference of the owner to the entity that '{item.Part}' refers to"
             );
         }
 
-        if (!member.IsRequired)
+        if (!member.IsRequired && !isAllShared)
         {
             return UnfitMember(
-                pair,
-                $"'{pair.Member}' is optional, and a row without it would refer to anything"
+                item,
+                $"'{holderName}' is optional, and a row without it would refer to anything"
             );
-        }
-
-        // Without this the part and the member would both have the column of a plain reference, and seem to agree.
-        if (resolution.KeyOf(next).Problem == KeyProblem.Cycle)
-        {
-            return UnfitMember(
-                pair,
-                $"the key of what '{pair.Member}' refers to is made of itself"
-            ) with
-            {
-                IsCircular = true,
-            };
         }
 
         var partColumns = resolution.ColumnsOf(referred, part, next);
@@ -315,11 +506,13 @@ internal sealed class SharedReference<TEntity>(
         // What is wrong with the member is said of it, under its own name.
         if (memberColumns.Problem is { HoldsColumns: false } unheld)
         {
-            return UnfitMember(pair, $"the shared parts of '{pair.Member}' cannot be held") with
+            return UnfitMember(item, $"the shared parts of '{holderName}' cannot be held") with
             {
                 IsCircular = unheld.IsCircular,
             };
         }
+
+        var columnTypeProblem = (SharedProblem?)null;
 
         foreach (var column in partColumns.Columns)
         {
@@ -330,59 +523,63 @@ internal sealed class SharedReference<TEntity>(
             if (holding is null)
             {
                 return UnfitMember(
-                    pair,
-                    $"'{pair.Member}' does not hold what '{pair.Part}' refers to"
+                    item,
+                    $"'{holderName}' does not hold what '{item.Part}' refers to"
                 );
             }
 
-            // The column of the part in the table of the target, and that of the member in the table of the owner.
             var shared = new ReferenceColumn(
                 holding.Column,
                 column.Column,
                 holding.DslType,
-                new EquatableArray<string>([pair.Part, .. column.Path]),
+                new EquatableArray<string>([item.Part, .. column.Path]),
                 holding.Names
             )
             {
                 ColumnType = holding.ColumnType,
+                Size = holding.Size,
                 CSharp = holding.CSharp,
                 PartHolder = column.Holder,
-                Holder = holding.Holder ?? pair.Member,
+                Holder = holding.Holder ?? holderName,
                 HolderPath = holding.IsShared
                     ? holding.HolderPath
-                    : new EquatableArray<string>([pair.Member, .. holding.Path]),
+                    : new EquatableArray<string>([holderName, .. holding.Path]),
+                HolderIsNullable = holding.IsShared ? holding.HolderIsNullable : !member.IsRequired,
             };
 
-            if (Put(held, pair, shared) is { } taken)
+            if (Put(held, item, shared) is { } taken)
             {
                 return taken;
             }
 
-            if (
-                TwoColumnTypes(pair, column.DslType, holding.ColumnType, column.ColumnType) is
-                { } problem
-            )
-            {
-                return problem;
-            }
+            columnTypeProblem ??= TwoColumnTypes(
+                item,
+                column.DslType,
+                holding.ColumnType,
+                column.ColumnType
+            );
         }
 
-        return null;
+        return columnTypeProblem;
     }
 
-    // The columns of what is referred to, in its order, each held by the owner or else by the reference.
+    // The columns of what is referred to, in the target key's order, each held by the owner or else by the reference.
     private IReadOnlyList<ReferenceColumn> Columns(
         TEntity referred,
         EntityModel referredModel,
         ReferenceModel reference,
         EntityKey key,
         IReadOnlyList<string> members,
-        Dictionary<string, ReferenceColumn> held
+        Dictionary<string, ReferenceColumn> held,
+        Dictionary<string, KeyColumn> own
     )
     {
         var referredColumns = members
-            .SelectMany(x => ColumnsOfMember(referred, referredModel, x))
-            .Distinct();
+            .SelectMany(x => _matcher.ColumnsOfMember(referred, referredModel, x))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var ownCount = referredColumns.Count(column => !held.ContainsKey(column));
 
         return
         [
@@ -391,30 +588,94 @@ internal sealed class SharedReference<TEntity>(
             ),
         ];
 
-        // What no part names is of the primary key.
         ReferenceColumn Own(string column)
         {
-            var part = key.Columns.First(x => x.Column == column);
+            var part = own.TryGetValue(column, out var fromBy)
+                ? fromBy
+                : key.Columns.First(x => x.Column == column);
 
-            return key.IsComposite
-                ? resolution.OfPart(reference, part)
-                : resolution.Plain(reference, key)[0];
+            var built = resolution.OfPart(reference, part);
+
+            return ownCount == 1 && reference.NameOverride is not null
+                ? built with
+                {
+                    Column = EntityColumns.ForeignKeyColumn(reference, convention),
+                }
+                : built;
         }
     }
 
-    private IEnumerable<string> ColumnsOfMember(
-        TEntity entity,
-        EntityModel declared,
-        string member
-    ) =>
-        declared.Properties.FirstOrDefault(x => x.Name == member) is { } property
-            ? [EntityColumns.ValueColumn(property, convention)]
-        : EntityColumns.ToOne(declared).FirstOrDefault(x => x.Name == PartName.MemberOf(member))
-            is { } part
-            ? PartName
-                .Named(member, resolution.ColumnsOf(entity, part, target(entity, part)).Columns)
-                .Select(x => x.Column)
-        : [];
+    private static void RecordOwnColumns(
+        string referenceName,
+        IReadOnlyList<ReferenceColumn> sourceColumns,
+        Dictionary<string, KeyColumn> own
+    )
+    {
+        foreach (var column in sourceColumns)
+        {
+            if (!own.ContainsKey(column.Column))
+            {
+                own[column.Column] = new KeyColumn(
+                    column.Column,
+                    column.DslType,
+                    column.IsShared
+                        ? column.HolderPath
+                        : new EquatableArray<string>([referenceName, .. column.Path]),
+                    column.Names
+                )
+                {
+                    ColumnType = column.ColumnType,
+                    Size = column.Size,
+                    CSharp = column.CSharp,
+                };
+            }
+        }
+    }
+
+    private static SharedProblem? AllSharedProblem(
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var anyOptionalHolder = columns.Any(x => x.HolderIsNullable);
+
+        if (anyOptionalHolder && reference.IsRequired)
+        {
+            return ProblemOf(
+                SharedProblemKind.AllSharedOptionality,
+                reference.TargetLocation,
+                $"a shared member is optional, so '{reference.Name}' must be optional ('{reference.TypeName}? by (…)'): with any part missing there is no relation"
+            ) with
+            {
+                HoldsColumns = true,
+            };
+        }
+
+        if (!anyOptionalHolder && !reference.IsRequired)
+        {
+            return ProblemOf(
+                SharedProblemKind.AllSharedOptionality,
+                reference.TargetLocation,
+                $"every part is shared with a required member, so '{reference.Name}' cannot be optional; remove '?' or make a shared member optional"
+            ) with
+            {
+                HoldsColumns = true,
+            };
+        }
+
+        if (reference.NameOverride is not null)
+        {
+            return ProblemOf(
+                SharedProblemKind.ColumnOnAllShared,
+                reference.NameLocation ?? reference.TargetLocation
+            ) with
+            {
+                HoldsColumns = true,
+            };
+        }
+
+        return null;
+    }
 
     private static SharedProblem ProblemOf(
         SharedProblemKind kind,
@@ -422,31 +683,38 @@ internal sealed class SharedReference<TEntity>(
         params string[] said
     ) => new(kind, location, new EquatableArray<string>(said));
 
-    // 'owner:' and the like on a reference are options of a collection, unless the target has such a member.
-    private static SharedProblem NoSuchPart(ReferenceModel reference, SharedPart pair) =>
-        CollectionOptions.IsOption(pair.Part)
-            ? new SharedProblem(
-                SharedProblemKind.CollectionOption,
-                pair.Location,
-                new EquatableArray<string>([CollectionOptions.RefusalOf(reference.Name)])
-            )
-            : new SharedProblem(
-                SharedProblemKind.UnknownPart,
-                pair.Location,
-                new EquatableArray<string>([pair.Part])
-            );
+    private static SharedProblem UnusablePart(ReferenceByPart item, string why) =>
+        new(
+            SharedProblemKind.UnusablePart,
+            item.Location,
+            new EquatableArray<string>([item.Part, why])
+        );
+
+    private static SharedProblem UnfitOrUnusableCircular(ReferenceByPart item) =>
+        item.IsShared
+            ? UnfitMember(
+                item,
+                $"the key of what '{item.SharedWith}' refers to is made of itself"
+            ) with
+            {
+                IsCircular = true,
+            }
+            : UnusablePart(item, "its target key leads back to itself") with
+            {
+                IsCircular = true,
+            };
 
     // One column of the target is held by one column of the owner, however many parts lead to it.
     private static SharedProblem? Put(
         Dictionary<string, ReferenceColumn> held,
-        SharedPart pair,
+        ReferenceByPart item,
         ReferenceColumn holding
     )
     {
         if (held.TryGetValue(holding.Referenced, out var there) && there.Column != holding.Column)
         {
             return UnfitMember(
-                pair,
+                item,
                 $"'{holding.Referenced}' of the target is held by '{there.Column}' already"
             );
         }
@@ -458,7 +726,7 @@ internal sealed class SharedReference<TEntity>(
 
     // One column of the owner holds the part, so both have to be of one type (044).
     private static SharedProblem? TwoColumnTypes(
-        SharedPart pair,
+        ReferenceByPart item,
         string dslType,
         DatabaseColumnType? ofMember,
         DatabaseColumnType? ofPart
@@ -467,8 +735,8 @@ internal sealed class SharedReference<TEntity>(
             ? null
             : ProblemOf(
                 SharedProblemKind.TwoColumnTypes,
-                pair.Location,
-                $"The column of '{pair.Member}', shared as '{pair.Part}',",
+                item.SharedLocation ?? item.Location,
+                $"The column of '{item.SharedWith}', shared as '{item.Part}',",
                 ofMember?.Sql ?? dslType,
                 ofPart?.Sql ?? dslType
             ) with
@@ -476,60 +744,20 @@ internal sealed class SharedReference<TEntity>(
                 HoldsColumns = true,
             };
 
-    private static SharedProblem UnfitMember(SharedPart pair, string why) =>
+    private static SharedProblem UnfitMember(ReferenceByPart item, string why) =>
         new(
             SharedProblemKind.UnfitMember,
-            pair.Location,
-            new EquatableArray<string>([pair.Part, pair.Member, why])
-        );
-}
-
-/// <summary>What shared parts that are not all written yet may still refer to.</summary>
-internal static class SharedTargets
-{
-    /// <summary>
-    /// The members that a 'unique' has to be over for a foreign key to refer to them; null when the key has every part.
-    /// </summary>
-    public static HashSet<string>? WantedUnique(
-        IReadOnlyList<string> key,
-        IReadOnlyCollection<string> parts
-    ) => parts.All(key.Contains) ? null : new(key.Concat(parts), StringComparer.Ordinal);
-
-    public static IEnumerable<ConstraintModel> Uniques(EntityModel referred) =>
-        referred.Constraints.Where(x => x.Kind == ConstraintKind.Unique);
-
-    /// <summary>
-    /// The target as the foreign key would refer to it. While some parts of a wider 'unique' are not written yet, it
-    /// stands with one over those that are. Without a 'unique' that names them all it is as it was written, as another
-    /// may give their columns, which is for the rule of the keys to say.
-    /// </summary>
-    public static EntityModel WithUniqueOver(EntityModel referred, IReadOnlyList<string> parts)
-    {
-        var key = EntityColumns.KeyNames(referred);
-
-        if (WantedUnique(key, parts) is not { } wanted)
-        {
-            return referred;
-        }
-
-        // Some of the parts that a wider one is over may still come.
-        if (!Uniques(referred).Any(x => wanted.All(x.Targets.Contains)))
-        {
-            return referred;
-        }
-
-        var narrowed = new ConstraintModel(
-            ConstraintKind.Unique,
-            default,
-            new EquatableArray<string>([.. wanted]),
-            Check: null,
-            SqlName: null,
-            referred.NameLocation!
+            item.SharedLocation ?? item.Location,
+            new EquatableArray<string>([item.Part, item.SharedWith ?? item.Part, why])
         );
 
-        return referred with
-        {
-            Constraints = new EquatableArray<ConstraintModel>([narrowed, .. referred.Constraints]),
-        };
-    }
+    private readonly record struct TargetColumn(
+        string Column,
+        string DslType,
+        string DisplayType,
+        DatabaseColumnType? ColumnType,
+        TypeSize? Size,
+        CSharpType? CSharp,
+        EquatableArray<string> Path
+    );
 }

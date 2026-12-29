@@ -251,9 +251,9 @@ internal static class MemberDeclarations
                     x with
                     {
                         Name = x.Name == from ? to : x.Name,
-                        Shared = new EquatableArray<SharedPart>([
-                            .. x.Shared.Select(pair =>
-                                pair.Member == from ? pair with { Member = to } : pair
+                        KeyParts = new EquatableArray<ReferenceByPart>([
+                            .. x.KeyParts.Select(part =>
+                                part.SharedWith == from ? part with { SharedWith = to } : part
                             ),
                         ]),
                     }
@@ -291,9 +291,15 @@ internal static class MemberDeclarations
                         ? x
                         : x with
                         {
-                            Shared = new EquatableArray<SharedPart>([
-                                .. x.Shared.Select(pair =>
-                                    pair.Part == from ? pair with { Part = to } : pair
+                            KeyParts = new EquatableArray<ReferenceByPart>([
+                                .. x.KeyParts.Select(part =>
+                                    part.Part == from ? part with { Part = to }
+                                    : PartName.MemberOf(part.Part) == from
+                                        ? part with
+                                        {
+                                            Part = PartName.WithMemberRenamed(part.Part, from, to),
+                                        }
+                                    : part
                                 ),
                             ]),
                         }

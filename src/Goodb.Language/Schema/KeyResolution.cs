@@ -7,29 +7,32 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>Which rule of shared parts a reference breaks (040).</summary>
+/// <summary>Which rule of <c>by (…)</c> or shared parts a reference breaks (040, 086).</summary>
 internal enum SharedProblemKind
 {
-    /// <summary>A part that is no member of the target with a column.</summary>
+    /// <summary>A part that is no member of the target with a column (<c>ORM350</c>).</summary>
     UnknownPart,
 
-    /// <summary>A member of the owner that cannot hold the part.</summary>
+    /// <summary>A target part that cannot be part of a referenced key (<c>ORM629</c>).</summary>
+    UnusablePart,
+
+    /// <summary>A member of the owner that cannot hold the part (<c>ORM351</c>).</summary>
     UnfitMember,
 
-    /// <summary>The target has no <c>@unique</c> over its key and the parts.</summary>
+    /// <summary>The target has neither a primary key nor an unconditional <c>unique</c> over the parts (<c>ORM352</c>).</summary>
     NoUnique,
 
-    /// <summary>Every member of the key is shared, so the reference has no column of its own.</summary>
-    NothingLeft,
+    /// <summary>Optionality mismatch on an all-shared reference (<c>ORM630</c>).</summary>
+    AllSharedOptionality,
 
-    /// <summary>A part and the member that holds it have two column types (044).</summary>
+    /// <summary><c>@column</c> on an all-shared reference that owns no column (<c>ORM631</c>).</summary>
+    ColumnOnAllShared,
+
+    /// <summary>A part and the member that holds it have two column types (<c>ORM394</c>).</summary>
     TwoColumnTypes,
 
-    /// <summary>Parts that are written in a way that says nothing.</summary>
+    /// <summary>Parts written in a way that cannot be held (<c>ORM628</c>).</summary>
     Unreadable,
-
-    /// <summary>A collection option written on a reference: no member of the target has that name.</summary>
-    CollectionOption,
 }
 
 /// <summary>Why the shared parts of a reference cannot be held.</summary>
@@ -130,6 +133,33 @@ internal sealed class KeyResolution<TEntity>(
         return key;
     }
 
+    /// <summary>The columns of an explicit member list (such as a composite <c>unique</c>) on <paramref name="entity"/>.</summary>
+    public EntityKey KeyOfMembers(TEntity entity, IReadOnlyList<string> members)
+    {
+        if (members.Count == 0)
+        {
+            return EntityKey.Without(KeyProblem.Missing);
+        }
+
+        if (_keys.TryGetValue(entity, out var entered))
+        {
+            Cut(entered);
+
+            return EntityKey.Without(KeyProblem.Cycle);
+        }
+
+        _keys.Add(entity, Depth);
+
+        try
+        {
+            return CompositeKey(entity, model(entity), members);
+        }
+        finally
+        {
+            _keys.Remove(entity);
+        }
+    }
+
     public ResolvedReference ColumnsOf(
         TEntity owner,
         ReferenceModel reference,
@@ -150,7 +180,7 @@ internal sealed class KeyResolution<TEntity>(
         EntityKey key
     )
     {
-        if (reference.Shared.Count == 0 || referred is null || key.Problem != KeyProblem.None)
+        if (referred is null || !reference.HasExplicitKey)
         {
             return new ResolvedReference(Plain(reference, key));
         }
@@ -171,16 +201,22 @@ internal sealed class KeyResolution<TEntity>(
         {
             Cut(entered);
 
-            var first = reference.Shared[0];
+            var first =
+                reference.KeyParts.FirstOrDefault(x => x.IsShared)
+                ?? (reference.KeyParts.Count > 0 ? reference.KeyParts[0] : null);
+
+            var location = first?.Location ?? reference.TargetLocation;
+            var part = first?.Part ?? reference.Name;
+            var member = first?.SharedWith ?? part;
 
             return new ResolvedReference(
                 Plain(reference, key),
                 new SharedProblem(
                     SharedProblemKind.UnfitMember,
-                    first.Location,
+                    location,
                     new EquatableArray<string>([
-                        first.Part,
-                        first.Member,
+                        part,
+                        member,
                         "it is held through this reference itself",
                     ])
                 )
@@ -286,6 +322,7 @@ internal sealed class KeyResolution<TEntity>(
                 )
                 {
                     ColumnType = single?.ColumnType,
+                    Size = single?.Size,
                     CSharp = single?.CSharp,
                 },
             ];
@@ -309,6 +346,7 @@ internal sealed class KeyResolution<TEntity>(
         )
         {
             ColumnType = part.ColumnType,
+            Size = part.Size,
             CSharp = part.CSharp,
         };
 
@@ -327,6 +365,7 @@ internal sealed class KeyResolution<TEntity>(
                 )
                 {
                     ColumnType = single.ColumnType,
+                    Size = single.Size,
                     CSharp = single.CSharp,
                 },
             ]);
@@ -382,6 +421,7 @@ internal sealed class KeyResolution<TEntity>(
                     )
                     {
                         ColumnType = property.ColumnType,
+                        Size = property.Size,
                         CSharp = property.CSharp,
                     }
                 );
@@ -409,7 +449,10 @@ internal sealed class KeyResolution<TEntity>(
 
                 var key = KeyOf(next);
 
-                if (key.Problem != KeyProblem.None)
+                if (
+                    key.Problem != KeyProblem.None
+                    && !(reference.HasExplicitKey && key.Problem == KeyProblem.Missing)
+                )
                 {
                     return key.Problem == KeyProblem.Missing
                         ? EntityKey.Without(KeyProblem.Unreachable)
@@ -427,7 +470,11 @@ internal sealed class KeyResolution<TEntity>(
 
                 if (named.Count == 0)
                 {
-                    return EntityKey.Without(KeyProblem.Missing);
+                    return EntityKey.Without(
+                        key.Problem == KeyProblem.Missing
+                            ? KeyProblem.Unreachable
+                            : KeyProblem.Missing
+                    );
                 }
 
                 foreach (var column in named)
@@ -445,6 +492,7 @@ internal sealed class KeyResolution<TEntity>(
                         )
                         {
                             ColumnType = column.ColumnType,
+                            Size = column.Size,
                             CSharp = column.CSharp,
                         }
                     );

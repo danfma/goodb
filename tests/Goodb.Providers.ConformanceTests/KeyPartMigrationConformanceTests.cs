@@ -26,7 +26,7 @@ public sealed class KeyPartMigrationConformanceTests
 
     private const string Members =
         "id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; "
-        + "enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); ";
+        + "enrollment: Enrollment by (tenant_id shared, id, student_id shared); ";
 
     private const string Key = "unique(tenant_id, enrollment.id, sheet_date)";
 
@@ -195,11 +195,11 @@ public sealed class KeyPartMigrationConformanceTests
     [Arguments("unique(enrollment.id);", "Enrollment", "")]
     [Arguments(
         "unique(enrollment.id);",
-        "Enrollment(tenant_id: tenant_id)",
+        "Enrollment by (tenant_id shared, id)",
         "UNIQUE (enrollment_id)"
     )]
-    [Arguments("unique(enrollment.tenant_id);", "Enrollment(tenant_id: tenant_id)", "")]
-    [Arguments("@unique", "Enrollment(tenant_id: tenant_id)", "")]
+    [Arguments("unique(enrollment.tenant_id);", "Enrollment by (tenant_id shared, id)", "")]
+    [Arguments("@unique", "Enrollment by (tenant_id shared, id)", "")]
     public async Task A_reference_that_is_kept_keeps_no_other_unique_than_its_own(
         string unique,
         string type,

@@ -436,8 +436,8 @@ public sealed class MissingValueTests
               id: Int @primary;
               tenant: Int;
               at: Int;
-              pupil: Pupil(tenant: tenant)?;
-              slot: Slot(at: at)?;
+              pupil: Pupil? by (tenant shared, id);
+              slot: Slot? by (at shared, id);
             }
             """;
         const string units = """

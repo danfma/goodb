@@ -200,15 +200,46 @@ module.exports = grammar({
     // A name of a type or of an entity, with the module where the name alone does not say which (049).
     _type_name: $ => seq(optional(seq(field('module', $.identifier), '.')), $.identifier),
 
-    // `name: TypeExpr[?] @annotation;`. `rules` stays free as a member name (085).
+    // `name: TypeExpr[?] [by (…)] @annotation;`. `rules`, `by`, `with` stay free as member names (085, 086).
     member_declaration: $ => seq(
-      field('name', choice($.identifier, alias('rules', $.identifier))),
+      field('name', $._member_name),
       ':',
       $.type_expression,
       optional($.collection_options),
       optional('?'),
+      optional($.reference_by_clause),
       optional($._annotations),
       ';',
+    ),
+
+    // A key that a reference refers to (086): `by (tenant_id shared, code)`, `by (tenant_id shared with org_id, id)`.
+    // `shared` is read as a name so that members and variables called `shared` stay free; the highlight query tells it
+    // apart.
+    reference_by_clause: $ => seq(
+      'by',
+      '(',
+      optional(seq($.reference_by_part, repeat(seq(',', $.reference_by_part)))),
+      ')',
+    ),
+
+    reference_by_part: $ => seq(
+      field('part', $.reference_by_name),
+      optional(seq(
+        field('shared', $.identifier),
+        optional(seq('with', field('holder', $._member_name))),
+      )),
+    ),
+
+    reference_by_name: $ => seq(
+      field('member', $._member_name),
+      optional(seq('.', field('subpart', $._member_name))),
+    ),
+
+    _member_name: $ => choice(
+      $.identifier,
+      alias('rules', $.identifier),
+      alias('by', $.identifier),
+      alias('with', $.identifier),
     ),
 
     // The options of a collection, in parentheses after its type (034): `(order: [a desc, b])`, `(key: code)`,

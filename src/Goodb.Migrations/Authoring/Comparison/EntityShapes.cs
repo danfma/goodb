@@ -50,6 +50,7 @@ internal static class EntityShapes
             .Columns.Where(x => x.Member is not null)
             .GroupBy(x => x.Member!)
             .Select(x => MemberOf(entity, module, [.. x], targets, convention))
+            .Concat(AllSharedReferences(entity, targets, convention))
             .ToList();
 
         var byColumn = table
@@ -57,6 +58,8 @@ internal static class EntityShapes
             .ToDictionary(x => x.Name, x => x.Member!);
 
         var constraints = Constraints(entity, table, byColumn, targets, convention).ToList();
+
+        var ownColumns = OwnColumnsOf(entity, targets, convention);
 
         return new EntityShape(
             module,
@@ -68,6 +71,7 @@ internal static class EntityShapes
             targets
         )
         {
+            OwnColumns = ownColumns,
             CollectionTables =
             [
                 .. SourceGeneration
@@ -83,6 +87,31 @@ internal static class EntityShapes
             ),
             Database = target,
         };
+    }
+
+    private static Dictionary<string, ReferenceOwnColumn> OwnColumnsOf(
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        var result = new Dictionary<string, ReferenceOwnColumn>(System.StringComparer.Ordinal);
+
+        foreach (var reference in EntityColumns.ToOne(entity))
+        {
+            var own = targets.ColumnsOf(entity, reference, convention).Own();
+
+            if (own.Count == 1)
+            {
+                result[reference.Name] = new ReferenceOwnColumn(
+                    own[0].DslType,
+                    own[0].ColumnType,
+                    own[0].Size
+                );
+            }
+        }
+
+        return result;
     }
 
     // Each declaration by itself, so that what it lowers to is told from what another does.
@@ -131,6 +160,30 @@ internal static class EntityShapes
                 + Relabelled(SqliteRenderer.Instance.IndexCondition(condition), byColumn);
     }
 
+    // All-shared references own no column in table.Columns yet still declare a foreign key (086).
+    private static IEnumerable<MemberShape> AllSharedReferences(
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention
+    ) =>
+        EntityColumns
+            .ToOne(entity)
+            .Where(x => targets.ColumnsOf(entity, x, convention).Own().Count == 0)
+            .Select(reference => new MemberShape(
+                reference.Name,
+                Column: null,
+                reference.TargetWrittenIn(entity.Module),
+                IsReference: true,
+                IsNullable: !reference.IsRequired,
+                Default: null,
+                IsGenerated: false,
+                IsConcurrency: false
+            )
+            {
+                KeyParts = KeyPartsOf(reference),
+                DeleteRule = reference.DeleteRule,
+            });
+
     // A reference to a key of several is one member over all of its columns.
     private static MemberShape MemberOf(
         EntityModel entity,
@@ -144,10 +197,10 @@ internal static class EntityShapes
         var name = column.Member!;
         var reference = entity.References.FirstOrDefault(x => x.Name == name);
 
-        var isOfSeveral =
-            reference is not null
-            && targets.Target(reference) is { } referred
-            && EntityColumns.HasCompositeKey(referred);
+        var all = reference is not null ? targets.ColumnsOf(entity, reference, convention) : [];
+
+        var own = all.Own();
+        var isOfSeveral = reference is not null && all.Count > 1;
 
         var property = entity.Properties.FirstOrDefault(x => x.Name == name);
 
@@ -170,29 +223,30 @@ internal static class EntityShapes
             Size = property?.Size,
             Parts = isOfSeveral
                 ? new EquatableArray<KeptPart>([
-                    .. targets
-                        .ColumnsOf(entity, reference!, convention)
-                        .Own()
-                        .Select(x => new KeptPart(
-                            x.Column,
-                            x.Referenced,
-                            x.DslType,
-                            x.Suffix(convention)
-                        )
-                        {
-                            ColumnType = x.ColumnType,
-                        }),
+                    .. own.Select(x => new KeptPart(
+                        x.Column,
+                        x.Referenced,
+                        x.DslType,
+                        x.Suffix(convention)
+                    )
+                    {
+                        ColumnType = x.ColumnType,
+                    }),
                 ])
                 : new EquatableArray<KeptPart>([]),
-            // In the order of their parts: the order of the key is that of a constraint of the target.
-            Shared = new EquatableArray<string>([
-                .. (reference?.Shared ?? [])
-                    .Select(x => $"{x.Part}: {x.Member}")
-                    .OrderBy(x => x, System.StringComparer.Ordinal),
-            ]),
+            KeyParts = KeyPartsOf(reference),
+            OwnReferenced = new EquatableArray<string>([.. own.Select(x => x.Referenced)]),
             DeleteRule = reference?.DeleteRule ?? ForeignKeyDeleteRule.None,
         };
     }
+
+    // In canonical order: the order written in `by (…)` changes neither the foreign key nor the schema.
+    private static EquatableArray<string> KeyPartsOf(ReferenceModel? reference) =>
+        new([
+            .. (reference?.KeyParts ?? [])
+                .Select(x => x.Written)
+                .OrderBy(x => x, System.StringComparer.Ordinal),
+        ]);
 
     private static IEnumerable<ComparedConstraint> Constraints(
         EntityModel entity,

@@ -42,12 +42,12 @@ create entity Note { id: Uuid @primary; number: Int; text: String; }
 create module bins;
 create entity Bin { aisle: Int; level: Int; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; rules { primary(aisle, level); } }
 create entity Picker { id: Int @primary; aisle: Int; rules { unique(aisle, id); } }
-create entity Parcel { id: Int @primary; aisle: Int; bin: Bin(aisle: aisle); picker: Picker(aisle: aisle)?; tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
+create entity Parcel { id: Int @primary; aisle: Int; bin: Bin by (aisle shared, level); picker: Picker? by (aisle shared, id); tags: Set<String>; steps: List<String>; marks: Bag<Int>; prices: Map<String, Decimal>; }
 create module atomics;
 create entity Entry { id: Int @primary @generated; label: String @unique; }
 create entity Tally { id: Uuid @primary; total: Int; }
 create entity Shelf { owner: String; id: Int; rules { primary(owner, id); } }
-create entity Volume { id: Int @primary; owner: String; shelf: Shelf(owner: owner); }
+create entity Volume { id: Int @primary; owner: String; shelf: Shelf by (owner shared, id); }
 
 create module attachments;
 create entity Folder { id: Int @primary; seal: Bytes?; }
@@ -523,11 +523,11 @@ create entity Holder {
   status: String? @default("open");
   owner: Owner?;
   seat: Seat?;
-  student: Student(tenant: tenant)?;
+  student: Student? by (tenant shared, id);
 }
 create entity Pupil { tenant: Int; id: Int; rules { primary(tenant, id); } }
 create entity Slot { at: DateTime; id: Int; rules { primary(at, id); } }
-create entity Booking { id: Int @primary; tenant: Int; at: DateTime; pupil: Pupil(tenant: tenant)?; slot: Slot(at: at)?; }
+create entity Booking { id: Int @primary; tenant: Int; at: DateTime; pupil: Pupil? by (tenant shared, id); slot: Slot? by (at shared, id); }
 
 create module moments;
 
@@ -1027,21 +1027,21 @@ create entity Printout { id: Long @primary @generated; revision: Int @concurrenc
 create module tenancy;
 create entity Student { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id); } }
 create entity Course { id: Int @primary; tenant_id: Int; title: String; rules { unique(tenant_id, id); } }
-create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); mentor: Student(tenant_id: tenant_id)?; course: Course(tenant_id: tenant_id)?; }
-create entity Note { id: Long @primary @generated; tenant_id: Int; student: Student(tenant_id: tenant_id); position: Int; text: String; }
-create entity Errand { id: Long @primary @generated; tenant_id: Int; student: Student(tenant_id: tenant_id)?; position: Int; }
-create entity Attendance { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); day: Int; note: String; rules { unique(student, day); } }
-create entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; marks: Set<String>(table: "visit_marks"); rules { primary(student, code); } }
-create entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); visit: Visit(student: student); }
+create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); mentor: Student? by (tenant_id shared, id); course: Course? by (tenant_id shared, id); }
+create entity Note { id: Long @primary @generated; tenant_id: Int; student: Student by (tenant_id shared, id); position: Int; text: String; }
+create entity Errand { id: Long @primary @generated; tenant_id: Int; student: Student? by (tenant_id shared, id); position: Int; }
+create entity Attendance { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); day: Int; note: String; rules { unique(student, day); } }
+create entity Visit { tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; marks: Set<String>(table: "visit_marks"); rules { primary(student, code); } }
+create entity Stamp { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); visit: Visit by (student shared, code); }
 create entity Desk { floor: Int; number: Int; tenant_id: Int; rules { primary(floor, number); unique(tenant_id, floor, number); } }
-create entity Booking { id: Int @primary; tenant_id: Int; desk: Desk(tenant_id: tenant_id)?; spare: Desk?; }
-create entity Transfer { id: Int @primary; tenant_id: Int; origin_tenant: Int; student: Student(tenant_id: tenant_id)?; origin: Student(tenant_id: origin_tenant)?; course: Course(tenant_id: tenant_id)?; origin_course: Course(tenant_id: origin_tenant)?; }
+create entity Booking { id: Int @primary; tenant_id: Int; desk: Desk? by (tenant_id shared, floor, number); spare: Desk?; }
+create entity Transfer { id: Int @primary; tenant_id: Int; origin_tenant: Int; student: Student? by (tenant_id shared, id); origin: Student? by (tenant_id shared with origin_tenant, id); course: Course? by (tenant_id shared, id); origin_course: Course? by (tenant_id shared with origin_tenant, id); }
 create entity Tenant { id: Int @primary; }
 create entity Club { id: Int @primary; holder: Tenant; name: String; rules { unique(holder, id); } }
-create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }
-create entity Lanyard { id: Int; tenant_id: Int; student: Student(tenant_id: tenant_id); rules { primary(tenant_id, id); } }
+create entity Membership { id: Int @primary; holder: Tenant; club: Club by (holder shared, id); }
+create entity Lanyard { id: Int; tenant_id: Int; student: Student by (tenant_id shared, id); rules { primary(tenant_id, id); } }
 create entity Locker { holder: Tenant; id: Int; rules { primary(holder, id); } }
-create entity Keyring { id: Int @primary; holder: Tenant; locker: Locker(holder: holder)?; }
+create entity Keyring { id: Int @primary; holder: Tenant; locker: Locker? by (holder shared, id); }
 
 create module seeded;
 
@@ -1096,7 +1096,7 @@ entity Lesson { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; 
 create
 entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; name: String; credits: Int; rules { postgres::policy(tenant_id == session::tenant_id); unique(tenant_id, id); } }
 create
-entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; pupil: Pupil(tenant_id: tenant_id); lesson: Lesson(tenant_id: tenant_id); grade: Int; rules { postgres::policy(tenant_id == session::tenant_id); } }
+entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; pupil: Pupil by (tenant_id shared, id); lesson: Lesson by (tenant_id shared, id); grade: Int; rules { postgres::policy(tenant_id == session::tenant_id); } }
 create
 entity Secret { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; level: Int; text: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(level <= session::clearance); } }
 create
@@ -1104,15 +1104,15 @@ entity Ledger { tenant_id: Uuid @postgres::column_type("varchar(36)") @default(s
 create
 entity Crate { tenant_id: Uuid; aisle: Int; level: Int; label: String; stock: Int; tags: Set<String>; prices: Map<String, Decimal>; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, aisle, level); } }
 create
-entity Parcel { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; aisle: Int; crate: Crate(tenant_id: tenant_id, aisle: aisle); note: String; rules { postgres::policy(tenant_id == session::tenant_id); } }
+entity Parcel { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; aisle: Int; crate: Crate by (tenant_id shared, aisle shared, level); note: String; rules { postgres::policy(tenant_id == session::tenant_id); } }
 create
 entity Operation { tenant_id: Uuid @default(session::tenant_id); id: Int; name: String; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, id); } }
 create
-entity Step { tenant_id: Uuid @default(session::tenant_id); id: Int; operation: Operation(tenant_id: tenant_id); title: String; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, id); } }
+entity Step { tenant_id: Uuid @default(session::tenant_id); id: Int; operation: Operation by (tenant_id shared, id); title: String; rules { postgres::policy(tenant_id == session::tenant_id); primary(tenant_id, id); } }
 create
 entity Folder { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; tags: Set<String>(table: "folder_tags"); steps: List<String>(table: "folder_steps"); rules { postgres::policy(tenant_id == session::tenant_id); } }
 create
-entity Shift { tenant_id: Uuid @default(session::tenant_id); operation: Operation(tenant_id: tenant_id); code: Int; tags: Set<String>(table: "shift_tags"); rules { postgres::policy(tenant_id == session::tenant_id); primary(operation, code); } }
+entity Shift { tenant_id: Uuid @default(session::tenant_id); operation: Operation by (tenant_id shared, id); code: Int; tags: Set<String>(table: "shift_tags"); rules { postgres::policy(tenant_id == session::tenant_id); primary(operation, code); } }
 create
 entity Guest {
   tenant_id: Uuid @default(session::tenant_id);
@@ -1192,7 +1192,7 @@ create @table("column_seats")
 entity Seating {
   id: Int @primary;
   tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil(tenant: tenant)?;
+  pupil: Pupil? by (tenant shared, id);
 }
 create @table("column_badges")
 entity Badge {
@@ -1207,7 +1207,7 @@ create @table("column_desks")
 entity Desk {
   tenant: Uuid @postgres::column_type("varchar(36)");
   id: Int;
-  pupil: Pupil(tenant: tenant);
+  pupil: Pupil by (tenant shared, id);
 
   rules {
     primary(tenant, id);
@@ -1220,7 +1220,7 @@ entity Token {
 create @table("column_lockers")
 entity Locker {
   tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil(tenant: tenant);
+  pupil: Pupil by (tenant shared, id);
   label: String;
 
   rules {
@@ -1356,7 +1356,7 @@ entity Student { tenant_id: Uuid @default(session::tenant); id: Int @primary; na
 create
 entity Cohort { tenant_id: Uuid; id: Int; rules { postgres::policy(tenant_id == session::tenant); primary(tenant_id, id); } }
 create
-entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session::tenant); student: Student(tenant_id: tenant_id)?; cohort: Cohort(tenant_id: tenant_id)?; rules { postgres::policy(tenant_id == session::tenant); } }
+entity Enrolment { id: Int @primary; tenant_id: Uuid @default(session::tenant); student: Student? by (tenant_id shared, id); cohort: Cohort? by (tenant_id shared, id); rules { postgres::policy(tenant_id == session::tenant); } }
 create
 entity Label { id: Int @primary; box: Box; locale: String; text: String; rules { unique(box, locale); } }
 create entity Box { id: Int @primary; words: Map<String, String>; chosen: Keeper?; text: String?; }
@@ -1386,7 +1386,7 @@ create session audit_tenant: Uuid;
 create
 entity Folder { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); title: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "purge_select", for: "select"); unique(tenant_id, id); } }
 create
-entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); folder: Folder(tenant_id: tenant_id); body: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "purge_select", for: "select"); postgres::policy(true, to: "purge_insert", for: "insert"); postgres::policy(true, to: "purge_update", for: "update"); postgres::policy(true, to: "purge_delete", for: "delete"); postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read"); postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete"); postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select"); } }
+entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); folder: Folder by (tenant_id shared, id); body: String; rules { postgres::policy(tenant_id == session::tenant_id); postgres::policy(true, to: "purge_select", for: "select"); postgres::policy(true, to: "purge_insert", for: "insert"); postgres::policy(true, to: "purge_update", for: "update"); postgres::policy(true, to: "purge_delete", for: "delete"); postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read"); postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete"); postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select"); } }
 create entity Log { id: Int @primary; }
 
 create module completed_keys;
@@ -1401,7 +1401,7 @@ create entity Venue {
 create entity Shift {
   id: Int @primary;
   buffet: Uuid;
-  venue: Venue(buffet: buffet);
+  venue: Venue by (buffet shared, id);
   name: String;
   note: String;
 
@@ -1413,8 +1413,8 @@ create entity Shift {
 create entity Booking {
   id: Int @primary;
   buffet: Uuid;
-  venue: Venue(buffet: buffet);
-  shift: Shift(venue: venue);
+  venue: Venue by (buffet shared, id);
+  shift: Shift by (venue shared, id);
 }
 create module shared_parts;
 create entity Student {
@@ -1429,7 +1429,7 @@ create entity Student {
 create entity Enrolment {
   id: Int @primary;
   tenant: Uuid @postgres::column_type("varchar(36)");
-  student: Student(tenant: tenant)?;
+  student: Student? by (tenant shared, id);
 }
 create module whole_keys;
 create entity Booking {
@@ -1475,7 +1475,7 @@ create entity Note {
 create entity Enrollment {
   id: Int @primary;
   tenant_id: Int @default(positive(-7));
-  school: School(tenant_id: tenant_id);
+  school: School by (tenant_id shared, id);
 }
 
 create module academic;
@@ -1551,10 +1551,10 @@ create entity Label {
 
 create module key_parts;
 create entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
-create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; marks: Int; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); rules { unique(tenant_id, enrollment.id, sheet_date); } }
-create entity Wide { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); rules { unique(tenant_id, enrollment, sheet_date); } }
-create entity Grade { tenant_id: Int; student_id: Int; score: Int; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); rules { primary(tenant_id, enrollment.id); } }
-create entity Remark { id: Int @primary; tenant_id: Int; grade: Grade(tenant_id: tenant_id); }
+create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; marks: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { unique(tenant_id, enrollment.id, sheet_date); } }
+create entity Wide { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { unique(tenant_id, enrollment, sheet_date); } }
+create entity Grade { tenant_id: Int; student_id: Int; score: Int; enrollment: Enrollment by (tenant_id shared, id, student_id shared); rules { primary(tenant_id, enrollment.id); } }
+create entity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id); }
 
 create module larder;
 create session crock_id: Int;
@@ -1569,9 +1569,9 @@ create entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; servings:
 create
 entity Shelf { buffet: Buffet; number: Int; label: String; rules { primary(buffet, number); } }
 create entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
-create entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffet)?; }
+create entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf? by (buffet shared, number); }
 create
-entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; rules { primary(buffet, shelf); } }
+entity Slot { buffet: Buffet; shelf: Shelf by (buffet shared, number); note: String; rules { primary(buffet, shelf); } }
 create entity Pin { id: Int @primary; slot: Slot; }
 
 create module quota;
@@ -1634,7 +1634,7 @@ create entity Venue { tenant_id: Int; id: Int; name: String; rules { primary(ten
 create entity Shift {
   id: Int @primary;
   tenant_id: Int;
-  venue: Venue(tenant_id: tenant_id)?;
+  venue: Venue? by (tenant_id shared, id);
   name: String;
   starts_at: Time;
   ends_at: Time?;
@@ -1844,8 +1844,8 @@ create
 entity Stay {
   id: Int @primary;
   tenant_id: Int;
-  child: Child(tenant_id: tenant_id);
-  room: Room(tenant_id: tenant_id);
+  child: Child by (tenant_id shared, id);
+  room: Room by (tenant_id shared, id);
   live: Bool;
 
   rules {
@@ -1923,7 +1923,7 @@ entity Venue {
 create entity Shift {
   id: Int @primary;
   tenant_id: Int;
-  venue: Venue(tenant_id: tenant_id)?;
+  venue: Venue? by (tenant_id shared, id);
   code: String @unique;
   name: String;
   position: Int;
@@ -2041,7 +2041,7 @@ create
 entity Booking {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
-  venue: Venue(tenant_id: tenant_id);
+  venue: Venue by (tenant_id shared, id);
 
   rules {
     postgres::policy(tenant_id == session::tenant_id, force: true);
@@ -2197,7 +2197,7 @@ create entity TenantOwner { id: Int @primary; tenant_id: Int; rules { unique(ten
 create entity TenantItem {
   id: Int @primary;
   tenant_id: Int;
-  owner: TenantOwner(tenant_id: tenant_id) @when_deleted(delete);
+  owner: TenantOwner by (tenant_id shared, id) @when_deleted(delete);
 }
 create entity TaggedDeal {
   id: Int @primary;
@@ -2386,4 +2386,61 @@ create entity JsonChild {
 create entity JsonCustomer {
   code: String @primary;
   name: String;
+}
+create module reference_keys;
+create entity Room {
+  id: Int @primary;
+  tenant_id: Int;
+  code: String;
+  global_code: String @unique;
+  name: String;
+
+  rules {
+    unique(tenant_id, code);
+  }
+}
+create entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  org_id: Int;
+  room: Room by (tenant_id shared, code);
+  aliased_room: Room by (tenant_id shared with org_id, code);
+  optional_room: Room? by (tenant_id shared, code);
+  global_room: Room by (global_code) @when_deleted(restrict);
+}
+create entity Stay {
+  id: Int @primary;
+  room_code: String;
+  room: Room by (global_code shared with room_code) @when_deleted(restrict);
+  backup_code: String?;
+  backup: Room? by (global_code shared with backup_code) @when_deleted(null);
+}
+create entity Parent {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+
+  rules {
+    primary(tenant_id, id);
+  }
+}
+create entity Child {
+  parent_id: Int @primary;
+  tenant_id: Int;
+  note: String;
+  parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);
+}
+create entity KeylessRoom {
+  code: String @unique;
+  name: String;
+}
+create entity KeylessNote {
+  id: Int @primary;
+  room: KeylessRoom? by (code);
+}
+create entity OptionalPairOwner {
+  id: Int @primary;
+  tenant_id: Int?;
+  code: String?;
+  room: Room? by (tenant_id shared, code shared);
 }

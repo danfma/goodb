@@ -66,9 +66,11 @@ internal static class DeclarationRules
 
     private static bool IsOfSharedParts(DiagnosticDescriptor rule) =>
         rule == DiagnosticDescriptors.UnknownSharedPart
+        || rule == DiagnosticDescriptors.UnusableReferenceKeyPart
         || rule == DiagnosticDescriptors.UnfitSharedMember
         || rule == DiagnosticDescriptors.SharedPartWithoutUnique
-        || rule == DiagnosticDescriptors.NoColumnOfItsOwn;
+        || rule == DiagnosticDescriptors.AllSharedReferenceOptionality
+        || rule == DiagnosticDescriptors.ColumnOnAllSharedReference;
 
     /// <summary>
     /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it and
@@ -137,8 +139,8 @@ internal static class DeclarationRules
         var named = referrers
             .SelectMany(x => x.References)
             .Where(x => x.Means(target))
-            .SelectMany(x => x.Shared)
-            .Select(x => x.Part);
+            .SelectMany(x => x.KeyParts)
+            .Select(x => PartName.MemberOf(x.Part));
 
         key.UnionWith(named);
         KeepWhatHoldsShared(target, key);
@@ -174,8 +176,8 @@ internal static class DeclarationRules
 
             var holders = target
                 .References.Where(x => kept.Contains(x.Name))
-                .SelectMany(x => x.Shared)
-                .Select(x => x.Member)
+                .SelectMany(x => x.SharedParts)
+                .Select(x => x.SharedWith!)
                 .ToList();
 
             kept.UnionWith(holders);

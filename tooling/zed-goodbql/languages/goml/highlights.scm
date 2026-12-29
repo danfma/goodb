@@ -174,3 +174,14 @@
 (argument ["asc" "desc"] @keyword)
 (argument ["where" "include"] @property)
 (argument "include" (identifier) @property)
+; 084, 086: `@when_deleted(restrict)` — read as a name so `restrict` stays free everywhere else.
+((annotation name: (identifier) @attribute (argument_list (argument (expression (identifier) @keyword))))
+  (#eq? @attribute "when_deleted")
+  (#eq? @keyword "restrict"))
+; 086: reference key clause `by (tenant_id shared with org_id, code)`
+(reference_by_name member: (identifier) @property)
+(reference_by_name subpart: (identifier) @property)
+((reference_by_part shared: (identifier) @keyword)
+  (#eq? @keyword "shared"))
+(reference_by_part "with" @keyword)
+(reference_by_part holder: (identifier) @property)

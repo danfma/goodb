@@ -1,8 +1,10 @@
 // Rewrites the schema forms that annotations replaced (GoodbQL 028): `{ constraint …; annotation …; }`, `db(…)` and
 // `constraint … on (…)` of an entity, `primary` and the like after a type (012); `@order_by` and `@key`, which the
-// options of a collection replaced (034); and moves the annotations of a member, a scalar and a module after its type
-// or name (038), in schemas and migrations; and writes the database of a `sql` block before it: `sql(postgres) {` is
-// `postgres::sql {`. The body of a `sql` block is never touched.
+// options of a collection replaced (034); moves the annotations of a member, a scalar and a module after its type
+// or name (038), in schemas and migrations; writes the database of a `sql` block before it (`postgres::sql {`);
+// rewrites `on conflict` to `matched by … else` (083); moves multi-member rules into `rules { … }` (085); rewrites
+// shared-part references `Target(a: b)` to `Target by (a shared, …)` (086); and rewrites removed aggregate methods
+// to aggregate functions (087). The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
@@ -36,6 +38,7 @@ if (targets.Length == 0)
 }
 
 var left = 0;
+var goqlCatalogCache = new Dictionary<string, EntityKeyCatalog>(StringComparer.Ordinal);
 
 foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
 {
@@ -62,8 +65,18 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
         ".cs" => mode.ConvertCSharp(text, notes, naming),
         ".md" or ".txt" => MarkdownFile.Convert(text, notes, mode),
         // A recorded migration keeps what it says, which still replays (079).
-        ".goml" => mode.ConvertGoml(text, notes, naming),
-        _ => mode.ConvertGoql(text, notes, naming),
+        ".goml" => mode.ConvertGoml(
+            text,
+            notes,
+            naming,
+            mode.IncludesMigrations ? MigrationCatalogBefore(path) : null
+        ),
+        _ => mode.ConvertGoql(
+            text,
+            notes,
+            naming,
+            mode.IncludesMigrations ? SchemaDirectoryCatalog(path, goqlCatalogCache) : null
+        ),
     };
 
     if (converted != text)
@@ -103,6 +116,98 @@ static string? Utf8TextOf(ReadOnlySpan<byte> bytes)
     }
 }
 
+static EntityKeyCatalog? MigrationCatalogBefore(string path)
+{
+    var fullPath = Path.GetFullPath(path);
+    var dir = Path.GetDirectoryName(fullPath);
+
+    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+    {
+        return null;
+    }
+
+    var catalog = new EntityKeyCatalog();
+
+    foreach (
+        var sibling in Directory
+            .EnumerateFiles(dir, "*.goml", SearchOption.TopDirectoryOnly)
+            .Order(StringComparer.Ordinal)
+    )
+    {
+        if (string.Equals(Path.GetFullPath(sibling), fullPath, StringComparison.Ordinal))
+        {
+            break;
+        }
+
+        if (TryReadUtf8(sibling) is { } siblingText)
+        {
+            catalog.AddFrom(SqlBlocks.Blanked(siblingText));
+        }
+    }
+
+    return catalog;
+}
+
+static EntityKeyCatalog? SchemaDirectoryCatalog(
+    string path,
+    Dictionary<string, EntityKeyCatalog> cache
+)
+{
+    var extension = Path.GetExtension(path).ToLowerInvariant();
+
+    if (extension is not (".goql" or ".dql" or ".dqls"))
+    {
+        return null;
+    }
+
+    var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+
+    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+    {
+        return null;
+    }
+
+    if (cache.TryGetValue(dir, out var cached))
+    {
+        return cached;
+    }
+
+    var dirCatalog = new EntityKeyCatalog();
+
+    foreach (
+        var sibling in Directory
+            .EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly)
+            .Where(x => Path.GetExtension(x).ToLowerInvariant() is ".goql" or ".dql" or ".dqls")
+            .Order(StringComparer.Ordinal)
+    )
+    {
+        if (TryReadUtf8(sibling) is { } siblingText)
+        {
+            dirCatalog.AddFrom(SqlBlocks.Blanked(siblingText));
+        }
+    }
+
+    cache[dir] = dirCatalog;
+
+    return dirCatalog;
+}
+
+static string? TryReadUtf8(string path)
+{
+    try
+    {
+        var bytes = File.ReadAllBytes(path);
+        var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
+
+        return Utf8TextOf(bytes.AsSpan(hasMark ? 3 : 0));
+    }
+    catch (Exception ex)
+        when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+    {
+        return null;
+    }
+}
+
 static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
     Directory.Exists(path)
         ? Directory
@@ -123,8 +228,8 @@ static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
 
 internal sealed record ConversionMode(
     bool IncludesMigrations,
-    Func<string, List<Note>, NamingMode, string> ConvertGoql,
-    Func<string, List<Note>, NamingMode, string> ConvertGoml,
+    Func<string, List<Note>, NamingMode, EntityKeyCatalog?, string> ConvertGoql,
+    Func<string, List<Note>, NamingMode, EntityKeyCatalog?, string> ConvertGoml,
     Func<string, List<Note>, string> ConvertUncertainGoql,
     Func<string, List<Note>, string> ConvertFragment,
     Func<string, List<Note>, NamingMode, string> ConvertCSharp
@@ -133,14 +238,16 @@ internal sealed record ConversionMode(
     public static ConversionMode Annotations { get; } =
         new(
             IncludesMigrations: true,
-            (text, notes, naming) => GoqlFile.Convert(text, notes, naming: naming),
-            (text, notes, naming) =>
+            (text, notes, naming, external) =>
+                GoqlFile.Convert(text, notes, naming: naming, external: external),
+            (text, notes, naming, external) =>
                 GoqlFile.Convert(
                     text,
                     notes,
                     rewritesLengths: false,
                     naming: naming,
-                    isMigration: true
+                    isMigration: true,
+                    external: external
                 ),
             GoqlFile.ConvertUncertain,
             (text, notes) => GoqlFile.ConvertFragment(text, notes),
@@ -150,8 +257,8 @@ internal sealed record ConversionMode(
     public static ConversionMode ExplicitStreams { get; } =
         new(
             IncludesMigrations: false,
-            (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
-            (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
+            (text, notes, _, _) => GoqlFile.ConvertExplicitStreams(text, notes),
+            (text, notes, _, _) => GoqlFile.ConvertExplicitStreams(text, notes),
             GoqlFile.ConvertExplicitStreamsBlock,
             GoqlFile.ConvertExplicitStreamsFragment,
             (text, notes, _) => CSharpFile.ConvertExplicitStreams(text, notes)
@@ -616,6 +723,195 @@ internal sealed class GoqlCode
         }
 
         return _code.Count - 1;
+    }
+
+    /// <summary>The <c>}</c> that closes the <c>{</c> at <paramref name="open"/>, or <c>-1</c>.</summary>
+    public int ClosingBraceOf(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            depth +=
+                Is(i, "{") ? 1
+                : Is(i, "}") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public bool IsModuleDirective(int i) =>
+        Is(i, "module")
+        && Word(i + 1)
+        && (
+            i == 0
+            || (
+                !Is(i - 1, "alter")
+                && !Is(i - 1, "rename")
+                && !Is(i - 1, "keep")
+                && !Is(i - 1, "restore")
+                && !Is(i - 1, "drop")
+            )
+        );
+
+    /// <summary>Skips an <c>@annotation[(…)]</c> starting at <paramref name="atIndex"/> and returns the next token index.</summary>
+    public int SkipAnnotation(int atIndex)
+    {
+        var i = atIndex + 1;
+
+        if (!Word(i))
+        {
+            return i;
+        }
+
+        i += Is(i + 1, "::") && Word(i + 2) ? 3 : 1;
+
+        return i < _code.Count && Is(i, "(") ? ClosingOf(i) + 1 : i;
+    }
+
+    /// <summary>Reads an optionally module-qualified type name at <paramref name="i"/>.</summary>
+    public (string Module, string? Name, int Next) ReadQualifiedName(int i, string? defaultModule)
+    {
+        if (!Word(i))
+        {
+            return (defaultModule ?? string.Empty, null, i);
+        }
+
+        if (Is(i + 1, ".") && Word(i + 2))
+        {
+            return (_code[i].Value, _code[i + 2].Value, i + 3);
+        }
+
+        return (defaultModule ?? string.Empty, _code[i].Value, i + 1);
+    }
+
+    /// <summary>
+    /// Reads an <c>alter [@…] entity Name {</c> header starting at <paramref name="start"/>, returning its target
+    /// name and opening brace index, or <see langword="null"/>.
+    /// </summary>
+    public (string Module, string Name, int OpenBrace)? TryReadAlterEntityHeader(
+        int start,
+        string currentModule
+    )
+    {
+        if (!Is(start, "alter"))
+        {
+            return null;
+        }
+
+        var i = start + 1;
+
+        while (i < _code.Count && Is(i, "@") && Word(i + 1))
+        {
+            i = SkipAnnotation(i);
+        }
+
+        if (!Is(i, "entity"))
+        {
+            return null;
+        }
+
+        var (module, name, next) = ReadQualifiedName(i + 1, currentModule);
+
+        return name is not null && Is(next, "{") ? (module, name, next) : null;
+    }
+
+    /// <summary>
+    /// Reads an entity or trait declaration header starting at <paramref name="start"/>, returning its name, base
+    /// list, leading annotation token indices, and opening brace index, or <see langword="null"/>.
+    /// </summary>
+    public (
+        string Module,
+        string Name,
+        List<string> Extends,
+        List<int> AnnotationStarts,
+        int OpenBrace
+    )? TryReadEntityHeader(int start, string currentModule)
+    {
+        var i = start;
+        var annotationStarts = new List<int>();
+
+        if (Is(i, "create") || Is(i, "adopt") || Is(i, "abstract") || Is(i, "external"))
+        {
+            i++;
+        }
+
+        while (i < _code.Count && Is(i, "@") && Word(i + 1))
+        {
+            annotationStarts.Add(i);
+            var next = SkipAnnotation(i);
+
+            if (next <= i)
+            {
+                break;
+            }
+
+            i = next;
+        }
+
+        if (Is(i, "abstract") || Is(i, "external"))
+        {
+            i++;
+        }
+
+        if (!Is(i, "entity") && !Is(i, "trait"))
+        {
+            return null;
+        }
+
+        var (entityModule, entityName, afterName) = ReadQualifiedName(i + 1, currentModule);
+
+        if (entityName is null)
+        {
+            return null;
+        }
+
+        var (extends, braceIndex) = ReadExtendsList(afterName);
+
+        return Is(braceIndex, "{")
+            ? (entityModule, entityName, extends, annotationStarts, braceIndex)
+            : null;
+    }
+
+    private (List<string> Extends, int Next) ReadExtendsList(int start)
+    {
+        var extends = new List<string>();
+        var i = start;
+
+        if (!Is(i, "extending"))
+        {
+            return (extends, i);
+        }
+
+        i++;
+
+        while (i < _code.Count && Word(i))
+        {
+            var (baseQual, baseName, afterBase) = ReadQualifiedName(i, null);
+
+            if (baseName is null)
+            {
+                break;
+            }
+
+            extends.Add(baseQual.Length > 0 ? $"{baseQual}.{baseName}" : baseName);
+            i = afterBase;
+
+            if (!Is(i, ","))
+            {
+                break;
+            }
+
+            i++;
+        }
+
+        return (extends, i);
     }
 
     public int EndOfType(int type)
@@ -1675,10 +1971,10 @@ internal sealed class AfterType
                 return null;
             }
 
-            var end = _code.EndOfType(target + 2) - 1;
-            var closing = _code.Is(end + 1, "(") ? _code.ClosingOf(end + 1) : end;
+            var typeEnd = _code.EndOfType(target + 2) - 1;
+            var end = EndOfTypeClause(typeEnd);
 
-            return _code.Is(closing + 1, "?") ? closing + 1 : closing;
+            return _code.Is(end + 1, "?") ? end + 1 : end;
         }
 
         if (_code.Is(target, "module") && _code.Word(target + 1))
@@ -1696,6 +1992,21 @@ internal sealed class AfterType
         }
 
         return null;
+    }
+
+    private int EndOfTypeClause(int typeEnd)
+    {
+        if (_code.Is(typeEnd + 1, "("))
+        {
+            return _code.ClosingOf(typeEnd + 1);
+        }
+
+        if (_code.Is(typeEnd + 1, "by") && _code.Is(typeEnd + 2, "("))
+        {
+            return _code.ClosingOf(typeEnd + 2);
+        }
+
+        return typeEnd;
     }
 
     // Whether what is before 'at' is a member with its type, a scalar with its base or a module with its name.
@@ -1721,6 +2032,21 @@ internal sealed class AfterType
             }
 
             i--;
+        }
+
+        if (_code.Is(i, "by"))
+        {
+            i--;
+
+            if (_code.Is(i, "?"))
+            {
+                i--;
+            }
+        }
+
+        while (i > 1 && _code.Word(i) && _code.Is(i - 1, ".") && _code.Word(i - 2))
+        {
+            i -= 2;
         }
 
         return _code.Word(i)
@@ -5710,6 +6036,12 @@ internal sealed class EntityRulesRewriter
             cursor = _code.ClosingOf(cursor) + 1;
         }
 
+        // Optional 'by (...)' key clause (086)
+        if (cursor + 1 < limit && _code.Is(cursor, "by") && _code.Is(cursor + 1, "("))
+        {
+            cursor = _code.ClosingOf(cursor + 1) + 1;
+        }
+
         if (cursor < limit && _code.Is(cursor, "?"))
         {
             cursor++;
@@ -8022,6 +8354,1525 @@ internal static class AggregateScope
                 or "into";
 }
 
+/// <summary>
+/// Entity keys, members, aliases and inheritance collected from one or more GoodbQL/GOML files so
+/// <see cref="SharedReferencesRewriter"/> can rewrite <c>Target(a: b)</c> into <c>Target by (…)</c> (086).
+/// </summary>
+internal sealed class EntityKeyCatalog
+{
+    private readonly Dictionary<(string Module, string Name), DeclaredEntityKeys> _entities = new();
+    private readonly Dictionary<(string Module, string Name), AliasTarget> _aliases = new();
+
+    public EntityKeyCatalog Clone()
+    {
+        var copy = new EntityKeyCatalog();
+
+        foreach (var (key, value) in _entities)
+        {
+            copy._entities[key] = value.Clone();
+        }
+
+        foreach (var (key, target) in _aliases)
+        {
+            copy._aliases[key] = target;
+        }
+
+        return copy;
+    }
+
+    public void AddFrom(string text) => EntityKeyCatalogReader.ReadInto(this, text);
+
+    public void SetEntity(string module, string name, DeclaredEntityKeys keys) =>
+        _entities[(module, name)] = keys;
+
+    public bool TryGetEntity(string module, string name, out DeclaredEntityKeys keys) =>
+        _entities.TryGetValue((module, name), out keys!);
+
+    public void SetAlias(string module, string name, string targetType, bool isGeneric) =>
+        _aliases[(module, name)] = new AliasTarget(targetType, isGeneric);
+
+    /// <summary>
+    /// Whether <paramref name="writtenType"/> resolves to an alias whose target is a generic collection or non-entity
+    /// type (as opposed to an alias for an entity, which still accepts shared-part conversion).
+    /// </summary>
+    public bool IsNonEntityAlias(string currentModule, string writtenType) =>
+        ResolveAliasTarget(currentModule, writtenType).IsNonEntity;
+
+    public ResolvedEntityKey? Resolve(string currentModule, string writtenType)
+    {
+        var entry = Find(currentModule, writtenType);
+
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var accumulator = new KeyAccumulator();
+        CollectEntity(entry.Value.Key, entry.Value.Keys, accumulator);
+
+        return accumulator.Build();
+    }
+
+    private void CollectEntity(
+        (string Module, string Name) key,
+        DeclaredEntityKeys keys,
+        KeyAccumulator accumulator
+    )
+    {
+        if (!accumulator.Visited.Add(key))
+        {
+            return;
+        }
+
+        foreach (var baseName in keys.Extends)
+        {
+            if (Find(key.Module, baseName) is { } parent)
+            {
+                CollectEntity(parent.Key, parent.Keys, accumulator);
+            }
+        }
+
+        accumulator.Merge(keys);
+    }
+
+    private (string Module, string Written, bool IsNonEntity) ResolveAliasTarget(
+        string currentModule,
+        string writtenType
+    )
+    {
+        var seen = new HashSet<(string Module, string Name)>();
+        var module = currentModule;
+        var current = writtenType;
+
+        while (FindAlias(module, current) is { } found)
+        {
+            if (!seen.Add(found.Key) || found.Target.IsGeneric)
+            {
+                return (module, current, IsNonEntity: true);
+            }
+
+            var (qualifier, name) = SplitQualified(found.Target.TypeName);
+            module = qualifier ?? found.Key.Module;
+            current = name;
+        }
+
+        return (module, current, IsNonEntity: false);
+    }
+
+    private ((string Module, string Name) Key, AliasTarget Target)? FindAlias(
+        string currentModule,
+        string writtenType
+    )
+    {
+        var (qualifier, name) = SplitQualified(writtenType);
+
+        if (qualifier is not null)
+        {
+            return _aliases.TryGetValue((qualifier, name), out var qualified)
+                ? ((qualifier, name), qualified)
+                : null;
+        }
+
+        if (_aliases.TryGetValue((currentModule, name), out var local))
+        {
+            return ((currentModule, name), local);
+        }
+
+        var matches = _aliases
+            .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
+            .ToList();
+
+        return matches.Count == 1 ? (matches[0].Key, matches[0].Value) : null;
+    }
+
+    private ((string Module, string Name) Key, DeclaredEntityKeys Keys)? Find(
+        string currentModule,
+        string writtenType
+    )
+    {
+        var (module, current, isNonEntity) = ResolveAliasTarget(currentModule, writtenType);
+
+        if (isNonEntity)
+        {
+            return null;
+        }
+
+        var (qualifier, name) = SplitQualified(current);
+
+        if (qualifier is not null)
+        {
+            return _entities.TryGetValue((qualifier, name), out var qualified)
+                ? ((qualifier, name), qualified)
+                : null;
+        }
+
+        if (_entities.TryGetValue((module, name), out var local))
+        {
+            return ((module, name), local);
+        }
+
+        var matches = _entities
+            .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
+            .ToList();
+
+        return matches.Count == 1 ? (matches[0].Key, matches[0].Value) : null;
+    }
+
+    private static (string? Qualifier, string Name) SplitQualified(string written)
+    {
+        var dot = written.IndexOf('.');
+
+        return dot < 0 ? (null, written) : (written[..dot], written[(dot + 1)..]);
+    }
+
+    private readonly record struct AliasTarget(string TypeName, bool IsGeneric);
+
+    private sealed class KeyAccumulator
+    {
+        public HashSet<(string Module, string Name)> Visited { get; } = [];
+        public HashSet<string> Members { get; } = new(StringComparer.Ordinal);
+        public List<string> Primary { get; } = [];
+        public List<List<string>> Uniques { get; } = [];
+
+        public Dictionary<string, HashSet<string>> SharedByRef { get; } =
+            new(StringComparer.Ordinal);
+
+        public void Merge(DeclaredEntityKeys keys)
+        {
+            foreach (var member in keys.Members)
+            {
+                Members.Add(member);
+            }
+
+            foreach (var (refName, sharedParts) in keys.SharedByRef)
+            {
+                if (!SharedByRef.TryGetValue(refName, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.Ordinal);
+                    SharedByRef[refName] = set;
+                }
+
+                foreach (var part in sharedParts)
+                {
+                    set.Add(part);
+                }
+            }
+
+            if (keys.ExplicitPrimary.Count > 0)
+            {
+                Primary.Clear();
+                Primary.AddRange(keys.ExplicitPrimary);
+            }
+            else if (keys.MarkedPrimary.Count > 0)
+            {
+                foreach (var part in keys.MarkedPrimary)
+                {
+                    if (!Primary.Contains(part, StringComparer.Ordinal))
+                    {
+                        Primary.Add(part);
+                    }
+                }
+            }
+
+            foreach (var unique in keys.Uniques)
+            {
+                Uniques.Add(unique);
+            }
+        }
+
+        public ResolvedEntityKey Build() => new(Members, Primary, Uniques, SharedByRef);
+    }
+
+    internal sealed record ResolvedEntityKey(
+        HashSet<string> Members,
+        List<string> Primary,
+        List<List<string>> Uniques,
+        Dictionary<string, HashSet<string>> SharedByRef
+    );
+}
+
+/// <summary>Key declarations accumulated for one entity or trait while scanning GoodbQL/GOML files (086).</summary>
+internal sealed class DeclaredEntityKeys
+{
+    public List<string> Extends { get; } = [];
+    public HashSet<string> Members { get; } = new(StringComparer.Ordinal);
+    public List<string> MarkedPrimary { get; } = [];
+    public List<string> ExplicitPrimary { get; } = [];
+    public List<List<string>> Uniques { get; } = [];
+
+    public Dictionary<string, HashSet<string>> SharedByRef { get; } = new(StringComparer.Ordinal);
+
+    public void AddSharedPart(string refName, string holder)
+    {
+        if (!SharedByRef.TryGetValue(refName, out var set))
+        {
+            set = new HashSet<string>(StringComparer.Ordinal);
+            SharedByRef[refName] = set;
+        }
+
+        set.Add(holder);
+    }
+
+    public void RenameMember(string from, string to)
+    {
+        if (Members.Remove(from))
+        {
+            Members.Add(to);
+        }
+
+        RenameInList(MarkedPrimary, from, to);
+        RenameInList(ExplicitPrimary, from, to);
+
+        foreach (var unique in Uniques)
+        {
+            RenameInList(unique, from, to);
+        }
+    }
+
+    public void RemoveMember(string member)
+    {
+        Members.Remove(member);
+        MarkedPrimary.Remove(member);
+        ExplicitPrimary.Remove(member);
+
+        Uniques.RemoveAll(u =>
+            u.Any(x => x == member || x.StartsWith(member + ".", StringComparison.Ordinal))
+        );
+    }
+
+    public DeclaredEntityKeys Clone()
+    {
+        var copy = new DeclaredEntityKeys();
+        copy.Extends.AddRange(Extends);
+
+        foreach (var member in Members)
+        {
+            copy.Members.Add(member);
+        }
+
+        copy.MarkedPrimary.AddRange(MarkedPrimary);
+        copy.ExplicitPrimary.AddRange(ExplicitPrimary);
+
+        foreach (var unique in Uniques)
+        {
+            copy.Uniques.Add([.. unique]);
+        }
+
+        foreach (var (k, v) in SharedByRef)
+        {
+            copy.SharedByRef[k] = new HashSet<string>(v, StringComparer.Ordinal);
+        }
+
+        return copy;
+    }
+
+    private static void RenameInList(List<string> list, string from, string to)
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i] == from)
+            {
+                list[i] = to;
+            }
+            else if (list[i].StartsWith(from + ".", StringComparison.Ordinal))
+            {
+                list[i] = to + list[i][from.Length..];
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Scans GoodbQL and GOML declarations (modules, aliases, entities, traits, and <c>alter entity</c> blocks) into an
+/// <see cref="EntityKeyCatalog"/> (086).
+/// </summary>
+internal static class EntityKeyCatalogReader
+{
+    public static void ReadInto(EntityKeyCatalog catalog, string text, bool applyAlters = true)
+    {
+        var code = new GoqlCode(text);
+        var module = string.Empty;
+
+        for (var i = 0; i < code.Count; i++)
+        {
+            if (code.IsModuleDirective(i))
+            {
+                module = code[i + 1].Value;
+                i++;
+
+                continue;
+            }
+
+            if (code.Is(i, "alias") && code.Word(i + 1) && code.Is(i + 2, "="))
+            {
+                i = ReadAlias(catalog, code, i, module);
+
+                continue;
+            }
+
+            if (TryReadEntityOrTrait(catalog, code, i, module, out var next))
+            {
+                i = next;
+
+                continue;
+            }
+
+            if (TryReadAlterEntity(catalog, code, i, module, applyAlters, out var afterAlter))
+            {
+                i = afterAlter;
+            }
+        }
+    }
+
+    public static void ApplyAlter(EntityKeyCatalog catalog, GoqlCode code, int start, string module)
+    {
+        TryReadAlterEntity(catalog, code, start, module, applyBody: true, out _);
+    }
+
+    private static int ReadAlias(EntityKeyCatalog catalog, GoqlCode code, int start, string module)
+    {
+        var aliasName = code[start + 1].Value;
+        var (targetMod, targetName, next) = code.ReadQualifiedName(start + 3, null);
+
+        if (targetName is null)
+        {
+            return start + 2;
+        }
+
+        var isGeneric = code.Is(next, "<");
+        var writtenTarget = targetMod.Length > 0 ? $"{targetMod}.{targetName}" : targetName;
+        catalog.SetAlias(module, aliasName, writtenTarget, isGeneric);
+
+        return next - 1;
+    }
+
+    private static bool TryReadEntityOrTrait(
+        EntityKeyCatalog catalog,
+        GoqlCode code,
+        int start,
+        string currentModule,
+        out int after
+    )
+    {
+        after = start;
+
+        if (
+            code.TryReadEntityHeader(start, currentModule)
+            is not var (module, name, extends, annotationStarts, openBrace)
+        )
+        {
+            return false;
+        }
+
+        var close = code.ClosingBraceOf(openBrace);
+
+        if (close < 0)
+        {
+            return false;
+        }
+
+        var keys = new DeclaredEntityKeys();
+        keys.Extends.AddRange(extends);
+        ApplyHeaderAnnotations(code, annotationStarts, keys);
+        ParseEntityBody(code, openBrace + 1, close, keys);
+        catalog.SetEntity(module, name, keys);
+        after = close;
+
+        return true;
+    }
+
+    private static bool TryReadAlterEntity(
+        EntityKeyCatalog catalog,
+        GoqlCode code,
+        int start,
+        string currentModule,
+        bool applyBody,
+        out int after
+    )
+    {
+        after = start;
+
+        if (
+            code.TryReadAlterEntityHeader(start, currentModule)
+            is not var (entityModule, entityName, openBrace)
+        )
+        {
+            return false;
+        }
+
+        var close = code.ClosingBraceOf(openBrace);
+
+        if (close < 0)
+        {
+            return false;
+        }
+
+        if (applyBody && catalog.TryGetEntity(entityModule, entityName, out var keys))
+        {
+            ApplyAlterBody(code, openBrace + 1, close, keys);
+        }
+
+        after = close;
+
+        return true;
+    }
+
+    private static void ApplyHeaderAnnotations(
+        GoqlCode code,
+        List<int> annotationStarts,
+        DeclaredEntityKeys keys
+    )
+    {
+        foreach (var annStart in annotationStarts)
+        {
+            ReadAnnotation(code, annStart, out var annName, out var annArgs);
+
+            if (annName == "primary" && annArgs is not null)
+            {
+                keys.ExplicitPrimary.Clear();
+                keys.ExplicitPrimary.AddRange(annArgs);
+            }
+            else if (annName == "unique" && annArgs is not null)
+            {
+                keys.Uniques.Add(annArgs);
+            }
+        }
+    }
+
+    private static void ParseEntityBody(
+        GoqlCode code,
+        int first,
+        int close,
+        DeclaredEntityKeys keys
+    )
+    {
+        for (var i = first; i < close; )
+        {
+            if (code.Is(i, "rules") && code.Is(i + 1, "{"))
+            {
+                var rulesClose = code.ClosingBraceOf(i + 1);
+
+                if (rulesClose < 0 || rulesClose >= close)
+                {
+                    break;
+                }
+
+                ParseRulesBlock(code, i + 2, rulesClose, keys);
+                i = rulesClose + 1;
+
+                continue;
+            }
+
+            if (code.Word(i) && code.Is(i + 1, ":"))
+            {
+                i = ReadMember(code, i, close, keys);
+
+                continue;
+            }
+
+            if (code.Is(i, "{"))
+            {
+                var nested = code.ClosingBraceOf(i);
+                i = nested < 0 ? close : nested + 1;
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private static void ApplyAlterBody(GoqlCode code, int first, int close, DeclaredEntityKeys keys)
+    {
+        for (var i = first; i < close; )
+        {
+            if (code.Is(i, "add") || code.Is(i, "alter") || code.Is(i, "restore"))
+            {
+                if (code.Word(i + 1) && code.Is(i + 2, ":"))
+                {
+                    i = ReadMember(code, i + 1, close, keys);
+
+                    continue;
+                }
+
+                if (code.Is(i, "add") && TryApplyAddedRule(code, i + 1, keys, out var afterRule))
+                {
+                    i = afterRule;
+
+                    continue;
+                }
+            }
+            else if (
+                code.Is(i, "remove") && TryApplyRemovedRule(code, i + 1, keys, out var afterRemove)
+            )
+            {
+                i = afterRemove;
+
+                continue;
+            }
+            else if (
+                code.Is(i, "rename")
+                && code.Word(i + 1)
+                && code.Is(i + 2, "to")
+                && code.Word(i + 3)
+            )
+            {
+                keys.RenameMember(code[i + 1].Value, code[i + 3].Value);
+                i += 4;
+
+                continue;
+            }
+            else if ((code.Is(i, "drop") || code.Is(i, "keep")) && code.Word(i + 1))
+            {
+                keys.RemoveMember(code[i + 1].Value);
+                i += 2;
+
+                continue;
+            }
+
+            if (code.Is(i, "{"))
+            {
+                var nested = code.ClosingBraceOf(i);
+                i = nested < 0 ? close : nested + 1;
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private static bool TryApplyAddedRule(
+        GoqlCode code,
+        int start,
+        DeclaredEntityKeys keys,
+        out int after
+    )
+    {
+        after = start;
+        var ruleIndex = code.Is(start, "@") ? start + 1 : start;
+
+        if (
+            (!code.Is(ruleIndex, "primary") && !code.Is(ruleIndex, "unique"))
+            || !code.Is(ruleIndex + 1, "(")
+        )
+        {
+            return false;
+        }
+
+        var ruleEnd = code.ClosingOf(ruleIndex + 1);
+        var args = ReadRuleTargets(code, ruleIndex + 1, ruleEnd);
+
+        if (args is not null)
+        {
+            if (code.Is(ruleIndex, "primary"))
+            {
+                keys.ExplicitPrimary.Clear();
+                keys.ExplicitPrimary.AddRange(args);
+            }
+            else
+            {
+                keys.Uniques.Add(args);
+            }
+        }
+
+        after = ruleEnd + 1;
+
+        return true;
+    }
+
+    private static bool TryApplyRemovedRule(
+        GoqlCode code,
+        int start,
+        DeclaredEntityKeys keys,
+        out int after
+    )
+    {
+        after = start;
+        var ruleIndex = code.Is(start, "@") ? start + 1 : start;
+
+        if (code.Is(ruleIndex, "primary") && code.Is(ruleIndex + 1, "("))
+        {
+            keys.ExplicitPrimary.Clear();
+            keys.MarkedPrimary.Clear();
+            after = code.ClosingOf(ruleIndex + 1) + 1;
+
+            return true;
+        }
+
+        if (code.Is(ruleIndex, "unique") && code.Is(ruleIndex + 1, "("))
+        {
+            var ruleEnd = code.ClosingOf(ruleIndex + 1);
+            var args = ReadRuleTargets(code, ruleIndex + 1, ruleEnd);
+
+            if (args is not null)
+            {
+                var targetSet = new HashSet<string>(args, StringComparer.Ordinal);
+                keys.Uniques.RemoveAll(u => targetSet.SetEquals(u));
+            }
+
+            after = ruleEnd + 1;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int ReadMember(GoqlCode code, int nameIndex, int limit, DeclaredEntityKeys keys)
+    {
+        var memberName = code[nameIndex].Value;
+        keys.Members.Add(memberName);
+        var cursor = nameIndex + 2;
+
+        if (cursor >= limit)
+        {
+            return limit;
+        }
+
+        cursor = SkipTypeAndGenerics(code, cursor, limit);
+        cursor = ReadMemberSharedClause(code, cursor, limit, memberName, keys);
+
+        return ReadMemberAnnotations(code, cursor, limit, memberName, keys);
+    }
+
+    private static int SkipTypeAndGenerics(GoqlCode code, int cursor, int limit)
+    {
+        while (cursor < limit && code.Word(cursor))
+        {
+            cursor++;
+
+            if (cursor < limit && code.Is(cursor, "."))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        if (cursor < limit && code.Is(cursor, "<"))
+        {
+            var depth = 1;
+            cursor++;
+
+            while (cursor < limit && depth > 0)
+            {
+                if (code.Is(cursor, "<"))
+                {
+                    depth++;
+                }
+                else if (code.Is(cursor, ">"))
+                {
+                    depth--;
+                }
+                else if (code.Is(cursor, "{"))
+                {
+                    var nested = code.ClosingBraceOf(cursor);
+                    cursor = nested < 0 ? limit - 1 : nested;
+                }
+
+                cursor++;
+            }
+        }
+
+        return cursor < limit && code.Is(cursor, "?") ? cursor + 1 : cursor;
+    }
+
+    private static int ReadMemberSharedClause(
+        GoqlCode code,
+        int cursor,
+        int limit,
+        string memberName,
+        DeclaredEntityKeys keys
+    )
+    {
+        if (cursor < limit && code.Is(cursor, "("))
+        {
+            var closeParen = code.ClosingOf(cursor);
+            CollectOldSharedParts(code, cursor + 1, closeParen, memberName, keys);
+            cursor = closeParen + 1;
+        }
+        else if (cursor + 1 < limit && code.Is(cursor, "by") && code.Is(cursor + 1, "("))
+        {
+            var closeParen = code.ClosingOf(cursor + 1);
+            CollectNewSharedParts(code, cursor + 2, closeParen, memberName, keys);
+            cursor = closeParen + 1;
+        }
+
+        return cursor < limit && code.Is(cursor, "?") ? cursor + 1 : cursor;
+    }
+
+    private static int ReadMemberAnnotations(
+        GoqlCode code,
+        int cursor,
+        int limit,
+        string memberName,
+        DeclaredEntityKeys keys
+    )
+    {
+        while (cursor < limit && !code.Is(cursor, ";"))
+        {
+            if (code.Is(cursor, "@") && code.Word(cursor + 1))
+            {
+                var next = ReadAnnotation(code, cursor, out var annName, out var annArgs);
+
+                if (annName == "primary" && (annArgs is null || annArgs.Count == 0))
+                {
+                    if (!keys.MarkedPrimary.Contains(memberName, StringComparer.Ordinal))
+                    {
+                        keys.MarkedPrimary.Add(memberName);
+                    }
+                }
+                else if (annName == "unique" && (annArgs is null || annArgs.Count == 0))
+                {
+                    keys.Uniques.Add([memberName]);
+                }
+
+                cursor = next;
+
+                continue;
+            }
+
+            if (code.Is(cursor, "{"))
+            {
+                var nested = code.ClosingBraceOf(cursor);
+                cursor = nested < 0 ? limit : nested + 1;
+
+                continue;
+            }
+
+            cursor++;
+        }
+
+        return cursor < limit && code.Is(cursor, ";") ? cursor + 1 : cursor;
+    }
+
+    private static void CollectOldSharedParts(
+        GoqlCode code,
+        int first,
+        int closeParen,
+        string memberName,
+        DeclaredEntityKeys keys
+    )
+    {
+        for (var i = first; i < closeParen; i++)
+        {
+            if (code.Word(i) && code.Is(i + 1, ":") && code.Word(i + 2))
+            {
+                keys.AddSharedPart(memberName, code[i + 2].Value);
+                i += 2;
+            }
+        }
+    }
+
+    private static void CollectNewSharedParts(
+        GoqlCode code,
+        int first,
+        int closeParen,
+        string memberName,
+        DeclaredEntityKeys keys
+    )
+    {
+        for (var i = first; i < closeParen; )
+        {
+            if (!code.Word(i))
+            {
+                i++;
+
+                continue;
+            }
+
+            var part = code[i].Value;
+            i++;
+
+            if (i + 1 < closeParen && code.Is(i, ".") && code.Word(i + 1))
+            {
+                part = $"{part}.{code[i + 1].Value}";
+                i += 2;
+            }
+
+            if (i < closeParen && code.Is(i, "shared"))
+            {
+                i++;
+
+                if (i + 1 < closeParen && code.Is(i, "with") && code.Word(i + 1))
+                {
+                    keys.AddSharedPart(memberName, code[i + 1].Value);
+                    i += 2;
+                }
+                else
+                {
+                    keys.AddSharedPart(memberName, part);
+                }
+            }
+
+            while (i < closeParen && !code.Is(i, ","))
+            {
+                i++;
+            }
+
+            if (i < closeParen && code.Is(i, ","))
+            {
+                i++;
+            }
+        }
+    }
+
+    private static void ParseRulesBlock(
+        GoqlCode code,
+        int first,
+        int close,
+        DeclaredEntityKeys keys
+    )
+    {
+        for (var i = first; i < close; )
+        {
+            if (code.Is(i, "@"))
+            {
+                i++;
+            }
+
+            if ((code.Is(i, "primary") || code.Is(i, "unique")) && code.Is(i + 1, "("))
+            {
+                var closeParen = code.ClosingOf(i + 1);
+                var targets = ReadRuleTargets(code, i + 1, closeParen);
+
+                if (targets is not null)
+                {
+                    if (code.Is(i, "primary"))
+                    {
+                        keys.ExplicitPrimary.Clear();
+                        keys.ExplicitPrimary.AddRange(targets);
+                    }
+                    else
+                    {
+                        keys.Uniques.Add(targets);
+                    }
+                }
+
+                i = closeParen + 1;
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    // Reads positional target names from `primary(...)` or `unique(...)`; returns null for partial uniques (`where:`).
+    private static List<string>? ReadRuleTargets(GoqlCode code, int openParen, int closeParen)
+    {
+        var targets = new List<string>();
+
+        for (var i = openParen + 1; i < closeParen; )
+        {
+            if (code.Is(i, ","))
+            {
+                i++;
+
+                continue;
+            }
+
+            if (code.Word(i) && code.Is(i + 1, ":"))
+            {
+                if (code.Is(i, "where"))
+                {
+                    return null;
+                }
+
+                // Skip named option like `name: "…"`
+                i += 2;
+
+                while (i < closeParen && !code.Is(i, ","))
+                {
+                    if (code.Is(i, "("))
+                    {
+                        i = code.ClosingOf(i) + 1;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+
+                continue;
+            }
+
+            if (code.Word(i))
+            {
+                var name = code[i].Value;
+                i++;
+
+                while (i + 1 < closeParen && code.Is(i, ".") && code.Word(i + 1))
+                {
+                    name = $"{name}.{code[i + 1].Value}";
+                    i += 2;
+                }
+
+                targets.Add(name);
+
+                continue;
+            }
+
+            i++;
+        }
+
+        return targets.Count > 0 ? targets : null;
+    }
+
+    private static int ReadAnnotation(
+        GoqlCode code,
+        int atIndex,
+        out string? name,
+        out List<string>? targets
+    )
+    {
+        name = null;
+        targets = null;
+        var i = atIndex + 1;
+
+        if (!code.Word(i))
+        {
+            return i;
+        }
+
+        if (code.Is(i + 1, "::") && code.Word(i + 2))
+        {
+            i += 3;
+        }
+        else
+        {
+            name = code[i].Value;
+            i++;
+        }
+
+        if (i < code.Count && code.Is(i, "("))
+        {
+            var closeParen = code.ClosingOf(i);
+
+            if (name is "primary" or "unique")
+            {
+                targets = ReadRuleTargets(code, i, closeParen);
+            }
+
+            return closeParen + 1;
+        }
+
+        return i;
+    }
+}
+
+/// <summary>
+/// Rewrites removed shared-part references <c>Target(a: b)</c> and <c>Target(a: b)?</c> into
+/// <c>Target by (a shared with b, …)</c> and <c>Target? by (…)</c> (086).
+/// </summary>
+internal sealed class SharedReferencesRewriter
+{
+    private static readonly HashSet<string> CollectionOptionNames = new(StringComparer.Ordinal)
+    {
+        "order",
+        "key",
+        "owner",
+        "index",
+        "start",
+        "from",
+        "value",
+        "table",
+        "schema",
+    };
+
+    private static readonly HashSet<string> ValueTypes = new(StringComparer.Ordinal)
+    {
+        "String",
+        "Char",
+        "Byte",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Bool",
+        "Uuid",
+        "DateTime",
+        "LocalDateTime",
+        "Date",
+        "Time",
+        "Json",
+        "JsonText",
+        "Bytes",
+    };
+
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly EntityKeyCatalog _catalog;
+    private readonly List<Note> _notes;
+    private readonly List<Edit> _edits = [];
+    private string _module = string.Empty;
+
+    private SharedReferencesRewriter(string text, EntityKeyCatalog? external, List<Note> notes)
+    {
+        _text = text;
+        _code = new GoqlCode(text);
+        _catalog = external?.Clone() ?? new EntityKeyCatalog();
+        EntityKeyCatalogReader.ReadInto(_catalog, text, applyAlters: false);
+        _notes = notes;
+    }
+
+    private void Scan()
+    {
+        for (var i = 0; i < _code.Count; i++)
+        {
+            if (_code.IsModuleDirective(i))
+            {
+                _module = _code[i + 1].Value;
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "alter"))
+            {
+                if (TryScanAlterEntity(i, out var next))
+                {
+                    EntityKeyCatalogReader.ApplyAlter(_catalog, _code, i, _module);
+                    i = next;
+                }
+
+                continue;
+            }
+
+            if (TryScanEntityOrTrait(i, out var after))
+            {
+                i = after;
+            }
+        }
+    }
+
+    private bool TryScanAlterEntity(int start, out int after)
+    {
+        after = start;
+
+        if (_code.TryReadAlterEntityHeader(start, _module) is not var (_, _, openBrace))
+        {
+            return false;
+        }
+
+        var close = _code.ClosingBraceOf(openBrace);
+
+        if (close < 0)
+        {
+            return false;
+        }
+
+        for (var j = openBrace + 1; j < close; )
+        {
+            if (
+                (_code.Is(j, "add") || _code.Is(j, "alter") || _code.Is(j, "restore"))
+                && _code.Word(j + 1)
+                && _code.Is(j + 2, ":")
+            )
+            {
+                j = ScanMember(j + 1, close);
+
+                continue;
+            }
+
+            if (_code.Is(j, "{"))
+            {
+                var nested = _code.ClosingBraceOf(j);
+                j = nested < 0 ? close : nested + 1;
+
+                continue;
+            }
+
+            j++;
+        }
+
+        after = close;
+
+        return true;
+    }
+
+    private bool TryScanEntityOrTrait(int start, out int after)
+    {
+        after = start;
+
+        if (_code.TryReadEntityHeader(start, _module) is not var (_, _, _, _, openBrace))
+        {
+            return false;
+        }
+
+        var close = _code.ClosingBraceOf(openBrace);
+
+        if (close < 0)
+        {
+            return false;
+        }
+
+        for (var j = openBrace + 1; j < close; )
+        {
+            if (_code.Is(j, "rules") && _code.Is(j + 1, "{"))
+            {
+                var rulesClose = _code.ClosingBraceOf(j + 1);
+                j = rulesClose < 0 ? close : rulesClose + 1;
+
+                continue;
+            }
+
+            if (_code.Word(j) && _code.Is(j + 1, ":"))
+            {
+                j = ScanMember(j, close);
+
+                continue;
+            }
+
+            if (_code.Is(j, "{"))
+            {
+                var nested = _code.ClosingBraceOf(j);
+                j = nested < 0 ? close : nested + 1;
+
+                continue;
+            }
+
+            j++;
+        }
+
+        after = close;
+
+        return true;
+    }
+
+    private int ScanMember(int nameIndex, int limit)
+    {
+        var typeStart = nameIndex + 2;
+
+        if (typeStart >= limit || !_code.Word(typeStart))
+        {
+            return SkipToSemicolon(typeStart, limit);
+        }
+
+        var (typeText, cursor) = ReadWrittenType(typeStart, limit);
+
+        if (
+            cursor >= limit
+            || !_code.Is(cursor, "(")
+            || ValueTypes.Contains(typeText)
+            || _catalog.IsNonEntityAlias(_module, typeText)
+        )
+        {
+            return SkipToSemicolon(cursor, limit);
+        }
+
+        var openParen = cursor;
+        var closeParen = _code.ClosingOf(openParen);
+
+        if (closeParen >= limit)
+        {
+            return SkipToSemicolon(cursor, limit);
+        }
+
+        var pairs = TryReadPairs(openParen, closeParen);
+
+        if (pairs is null || pairs.Count == 0)
+        {
+            return SkipToSemicolon(closeParen + 1, limit);
+        }
+
+        var hasQuestion = closeParen + 1 < limit && _code.Is(closeParen + 1, "?");
+        var nextIndex = hasQuestion ? closeParen + 2 : closeParen + 1;
+
+        if (TryBuildReplacement(typeText, openParen, pairs, hasQuestion) is { } replacement)
+        {
+            var replaceEnd = hasQuestion ? _code[closeParen + 1].End : _code[closeParen].End;
+            _edits.Add(new Edit(_code[openParen].Start, replaceEnd, replacement));
+        }
+
+        return SkipToSemicolon(nextIndex, limit);
+    }
+
+    private (string TypeText, int Next) ReadWrittenType(int start, int limit)
+    {
+        var name = _code[start].Value;
+
+        return start + 2 < limit && _code.Is(start + 1, ".") && _code.Word(start + 2)
+            ? ($"{name}.{_code[start + 2].Value}", start + 3)
+            : (name, start + 1);
+    }
+
+    private string? TryBuildReplacement(
+        string typeText,
+        int openParen,
+        List<(string Part, string Holder)> pairs,
+        bool hasQuestion
+    )
+    {
+        var target = _catalog.Resolve(_module, typeText);
+
+        if (target is null)
+        {
+            if (!pairs.All(x => CollectionOptionNames.Contains(x.Part)))
+            {
+                AddNote(
+                    openParen,
+                    $"shared-part reference '{typeText}(…)' left as it is: target entity '{typeText}' is not declared here"
+                );
+            }
+
+            return null;
+        }
+
+        // Collection options on a non-collection target without any matching target member stay untouched (ORM300).
+        if (
+            pairs.All(x => CollectionOptionNames.Contains(x.Part))
+            && !pairs.Any(x => target.Members.Contains(x.Part))
+        )
+        {
+            return null;
+        }
+
+        var sharedMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (part, holder) in pairs)
+        {
+            if (!sharedMap.TryAdd(part, holder))
+            {
+                AddNote(
+                    openParen,
+                    $"shared-part reference '{typeText}(…)' repeats '{part}' and was left as it is"
+                );
+
+                return null;
+            }
+        }
+
+        var keyParts = ChooseKeyParts(target, pairs);
+
+        if (keyParts is null)
+        {
+            AddNote(
+                openParen,
+                $"shared-part reference '{typeText}(…)' left as it is: key of '{typeText}' could not be determined"
+            );
+
+            return null;
+        }
+
+        return FormatByClause(keyParts, sharedMap, hasQuestion);
+    }
+
+    private void AddNote(int tokenIndex, string message) =>
+        _notes.Add(new Note(Lines.NumberOf(_text, _code[tokenIndex].Start), message));
+
+    private List<(string Part, string Holder)>? TryReadPairs(int openParen, int closeParen)
+    {
+        var pairs = new List<(string Part, string Holder)>();
+        var i = openParen + 1;
+
+        if (i >= closeParen)
+        {
+            return null;
+        }
+
+        while (i < closeParen)
+        {
+            var (part, afterPart) = ReadDottedName(i, closeParen);
+
+            if (
+                part is null
+                || afterPart + 1 >= closeParen
+                || !_code.Is(afterPart, ":")
+                || !_code.Word(afterPart + 1)
+            )
+            {
+                return null;
+            }
+
+            var value = _code[afterPart + 1].Value;
+
+            if (value is "true" or "false" or "null")
+            {
+                return null;
+            }
+
+            pairs.Add((part, value));
+            i = afterPart + 2;
+
+            if (i == closeParen)
+            {
+                break;
+            }
+
+            if (!_code.Is(i, ","))
+            {
+                return null;
+            }
+
+            i++;
+
+            if (i == closeParen)
+            {
+                return null;
+            }
+        }
+
+        return pairs;
+    }
+
+    private (string? Name, int Next) ReadDottedName(int start, int limit)
+    {
+        if (start >= limit || !_code.Word(start))
+        {
+            return (null, start);
+        }
+
+        var parts = new List<string> { _code[start].Value };
+        var i = start + 1;
+
+        while (i + 1 < limit && _code.Is(i, ".") && _code.Word(i + 1))
+        {
+            parts.Add(_code[i + 1].Value);
+            i += 2;
+        }
+
+        return (string.Join(".", parts), i);
+    }
+
+    private int SkipToSemicolon(int start, int limit)
+    {
+        var i = start;
+
+        while (i < limit && !_code.Is(i, ";"))
+        {
+            if (_code.Is(i, "{"))
+            {
+                var nested = _code.ClosingBraceOf(i);
+                i = nested < 0 ? limit : nested + 1;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return i < limit && _code.Is(i, ";") ? i + 1 : i;
+    }
+
+    public static List<Edit> Edits(string text, List<Note> notes, EntityKeyCatalog? external = null)
+    {
+        var rewriter = new SharedReferencesRewriter(text, external, notes);
+        rewriter.Scan();
+
+        return rewriter._edits;
+    }
+
+    private static string FormatByClause(
+        List<string> keyParts,
+        Dictionary<string, string> sharedMap,
+        bool hasQuestion
+    )
+    {
+        var formatted = keyParts.Select(part =>
+            sharedMap.TryGetValue(part, out var holder)
+                ? holder == part
+                    ? $"{part} shared"
+                    : $"{part} shared with {holder}"
+                : part
+        );
+
+        var joined = string.Join(", ", formatted);
+
+        return hasQuestion ? $"? by ({joined})" : $" by ({joined})";
+    }
+
+    private static List<string>? ChooseKeyParts(
+        EntityKeyCatalog.ResolvedEntityKey target,
+        List<(string Part, string Holder)> pairs
+    )
+    {
+        var sharedNames = pairs.Select(x => x.Part).ToList();
+
+        return target.Primary.Count > 0
+            ? ChooseKeyPartsWithPrimary(target, sharedNames)
+            : ChooseKeyPartsFromUniques(target, sharedNames);
+    }
+
+    private static List<string>? ChooseKeyPartsWithPrimary(
+        EntityKeyCatalog.ResolvedEntityKey target,
+        List<string> sharedNames
+    )
+    {
+        if (sharedNames.All(x => target.Primary.Contains(x, StringComparer.Ordinal)))
+        {
+            return target.Primary;
+        }
+
+        var wanted = new HashSet<string>(target.Primary, StringComparer.Ordinal);
+        wanted.UnionWith(sharedNames);
+
+        if (target.Uniques.FirstOrDefault(u => wanted.SetEquals(u)) is { } exactUnique)
+        {
+            return exactUnique;
+        }
+
+        if (MatchUniqueCoveredByReferences(target, wanted) is { } covered)
+        {
+            return covered;
+        }
+
+        return sharedNames.All(target.Members.Contains)
+            ?
+            [
+                .. sharedNames,
+                .. target.Primary.Where(x => !sharedNames.Contains(x, StringComparer.Ordinal)),
+            ]
+            : null;
+    }
+
+    // A composite reference in `wanted` (like `venue` in `Shift`) may cover an extra shared member in `unique`.
+    private static List<string>? MatchUniqueCoveredByReferences(
+        EntityKeyCatalog.ResolvedEntityKey target,
+        HashSet<string> wanted
+    )
+    {
+        var coveredByRefs = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var name in wanted)
+        {
+            if (target.SharedByRef.TryGetValue(name, out var covered))
+            {
+                coveredByRefs.UnionWith(covered);
+            }
+        }
+
+        if (coveredByRefs.Count == 0)
+        {
+            return null;
+        }
+
+        var matching = target.Uniques.FirstOrDefault(u =>
+            wanted.IsSubsetOf(u) && u.All(x => wanted.Contains(x) || coveredByRefs.Contains(x))
+        );
+
+        return matching is null ? null : [.. matching.Where(wanted.Contains)];
+    }
+
+    // Target has no primary key: match an unambiguous unique containing all shared parts.
+    private static List<string>? ChooseKeyPartsFromUniques(
+        EntityKeyCatalog.ResolvedEntityKey target,
+        List<string> sharedNames
+    )
+    {
+        var candidates = target
+            .Uniques.Where(u => sharedNames.All(x => u.Contains(x, StringComparer.Ordinal)))
+            .ToList();
+
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+}
+
 internal static class GoqlFile
 {
     public static string Convert(
@@ -8029,12 +9880,20 @@ internal static class GoqlFile
         List<Note> notes,
         bool rewritesLengths = true,
         NamingMode naming = NamingMode.SnakeCase,
-        bool isMigration = false
+        bool isMigration = false,
+        EntityKeyCatalog? external = null
     )
     {
         NoteUnclosedComment(text, notes);
 
-        var converted = ConvertWithoutAggregates(text, notes, rewritesLengths, naming, isMigration);
+        var converted = ConvertWithoutAggregates(
+            text,
+            notes,
+            rewritesLengths,
+            naming,
+            isMigration,
+            external
+        );
 
         return AggregateRewriter.Convert(converted, notes, isWholeFile: true);
     }
@@ -8078,7 +9937,8 @@ internal static class GoqlFile
         List<Note> notes,
         bool rewritesLengths = true,
         NamingMode naming = NamingMode.SnakeCase,
-        bool isMigration = false
+        bool isMigration = false,
+        EntityKeyCatalog? external = null
     )
     {
         var headed = Edit.Apply(text, SqlBlocks.Edits(text, inline: false, notes));
@@ -8105,7 +9965,7 @@ internal static class GoqlFile
             )
             : matched;
 
-        return Edit.Apply(
+        var ruled = Edit.Apply(
             sized,
             EntityRulesRewriter.Edits(
                 SqlBlocks.Blanked(sized),
@@ -8114,6 +9974,11 @@ internal static class GoqlFile
                 naming,
                 isMigration
             )
+        );
+
+        return Edit.Apply(
+            ruled,
+            SharedReferencesRewriter.Edits(SqlBlocks.Blanked(ruled), notes, external)
         );
     }
 
@@ -8437,10 +10302,17 @@ internal static class CSharpFile
 
         var sized = Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
 
-        return Apply(
+        var ruled = Apply(
             sized,
             notes,
             OverBlanked((s, inline, found) => EntityRulesRewriter.Edits(s, inline, found, naming)),
+            saysUnread: false
+        );
+
+        return Apply(
+            ruled,
+            notes,
+            OverBlanked((t, _, n) => SharedReferencesRewriter.Edits(t, n)),
             saysUnread: false
         );
     }
@@ -8992,12 +10864,14 @@ internal static class MarkdownFile
             "goodbql" or "goql" or "dql" or "dqls" => mode.ConvertGoql(
                 content,
                 found,
-                NamingMode.SnakeCase
+                NamingMode.SnakeCase,
+                null
             ),
             "goml" when mode.IncludesMigrations => mode.ConvertGoml(
                 content,
                 found,
-                NamingMode.SnakeCase
+                NamingMode.SnakeCase,
+                null
             ),
             "text" or "" => mode.ConvertUncertainGoql(content, found),
             "csharp" or "cs" or "c#" => mode.ConvertCSharp(content, found, NamingMode.SnakeCase),

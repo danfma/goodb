@@ -94,7 +94,10 @@ internal sealed class SqlRewriter(
             CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
             CoalesceExpr c => c with { Value = Next(c.Value), Fallback = Next(c.Fallback) },
             DatabaseCallExpr c => c with { Arguments = [.. c.Arguments.Select(Next)] },
-            GuardedExpr g => new GuardedExpr(Next(g.Guard), Next(g.Value)),
+            GuardedExpr g => new GuardedExpr(
+                new EquatableArray<SqlExpr>([.. g.Guards.Select(Next)]),
+                Next(g.Value)
+            ),
             ScalarExpr x => x with { Block = Rewrite(x.Block, own) },
             ExistsBlockExpr x => x with { Block = Rewrite(x.Block, own) },
             AggregateExpr a => a with { Value = a.Value is null ? null : Next(a.Value) },

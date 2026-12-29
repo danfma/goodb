@@ -347,7 +347,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
             create module school;
             create entity Tenant { id: Int @primary; }
             create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id); } }
-            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
+            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id); }
             """;
 
         const string adopted = "module school; alter entity Enrollment { adopt index(student); }";

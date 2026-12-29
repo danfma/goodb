@@ -76,7 +76,7 @@ internal static class KeptColumns
             return null;
         }
 
-        if (!EntityColumns.HasIdentity(target.Model))
+        if (!reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model))
         {
             migration.Refuse(
                 location,
@@ -90,10 +90,19 @@ internal static class KeptColumns
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
         // A column that the reference shares stays with the member that holds it.
         var parts = PartsOf(entity.Model, reference, targets, convention);
-        var held = targets.ColumnsOf(entity.Model, reference, convention);
 
-        var paths = held.Own()
-            .Select(x => KeyParts.PathOf(target, x.Path, migration.Database.References))
+        if (parts.Count == 0)
+        {
+            migration.Refuse(location, NoOwnColumnsToKeepMessage(entity.Name, reference.Name));
+
+            return null;
+        }
+
+        var held = targets.ColumnsOf(entity.Model, reference, convention);
+        var own = held.Own();
+        var size = own.Count == 1 ? own[0].Size : null;
+
+        var paths = own.Select(x => KeyParts.PathOf(target, x.Path, migration.Database.References))
             .ToList();
 
         return new KeptColumn(
@@ -116,7 +125,7 @@ internal static class KeptColumns
         )
         {
             ColumnType = parts[0].ColumnType,
-            Size = EntityColumns.SingleKey(target.Model)?.Size,
+            Size = size,
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
             Path = paths[0],
@@ -135,23 +144,21 @@ internal static class KeptColumns
         NamingConvention convention
     )
     {
-        var isComposite =
-            targets.Target(reference) is { } target && EntityColumns.HasCompositeKey(target);
+        var all = targets.ColumnsOf(owner, reference, convention);
+        var own = all.Own();
+        var isComposite = all.Count > 1;
 
         return
         [
-            .. targets
-                .ColumnsOf(owner, reference, convention)
-                .Own()
-                .Select(x => new KeptPart(
-                    x.Column,
-                    isComposite ? x.Referenced : string.Empty,
-                    x.DslType,
-                    isComposite ? x.Suffix(convention) : string.Empty
-                )
-                {
-                    ColumnType = x.ColumnType,
-                }),
+            .. own.Select(x => new KeptPart(
+                x.Column,
+                isComposite ? x.Referenced : string.Empty,
+                x.DslType,
+                isComposite ? x.Suffix(convention) : string.Empty
+            )
+            {
+                ColumnType = x.ColumnType,
+            }),
         ];
     }
 
@@ -197,6 +204,11 @@ internal static class KeptColumns
         IReadOnlyList<EntityModel> entities,
         IEnumerable<KeptColumn> references
     ) => ReferenceTargets.OfKept(entities, references.ToDictionary(x => x.Member, x => x.Held));
+
+    /// <summary>The refusal message when <c>keep</c> targets an all-shared reference with no own columns (086).</summary>
+    public static string NoOwnColumnsToKeepMessage(string entity, string member) =>
+        $"{entity}.{member} shares every part of its key and has no column of its own to keep; "
+        + $"write 'drop {member};' to remove the foreign key.";
 
     // The names of each 'unique' over the member alone, which stay with its column. One over some of the columns of the
     // reference, or over a column that it shares, does not: a kept member has nothing but its own columns (040).

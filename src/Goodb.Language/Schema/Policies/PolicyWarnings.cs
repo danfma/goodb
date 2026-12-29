@@ -81,7 +81,11 @@ internal static class PolicyWarnings
                         && theirColumns[pair.Other].Contains(x.Referenced)
                     )
                 )
-                .Select(pair => $"'{pair.Other}: {pair.Mine}'")
+                .Select(pair =>
+                    pair.Other == pair.Mine
+                        ? $"'{pair.Other} shared'"
+                        : $"'{pair.Other} shared with {pair.Mine}'"
+                )
                 .ToList();
 
             if (shared.Count > 0 && missing.Count == 0)
@@ -94,7 +98,7 @@ internal static class PolicyWarnings
                     ? $"the policies of '{entity.Name}' and '{target.Name}' compare no session value in common, "
                         + "and the database checks a foreign key without policies"
                     : $"the database checks a foreign key without policies; share {string.Join(", ", missing)} "
-                        + $"so that a row cannot refer to a '{target.Name}' of another value";
+                        + $"in 'by (...)' so that a row cannot refer to a '{target.Name}' of another value";
 
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.ReferenceOutsidePolicy,

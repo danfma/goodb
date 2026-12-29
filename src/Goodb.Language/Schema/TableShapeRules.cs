@@ -119,7 +119,7 @@ internal static class TableShapeRules
             return name;
         }
 
-        var direct = reference.Shared.FirstOrDefault(x => x.Part == part)?.Member;
+        var direct = reference.SharedParts.FirstOrDefault(x => x.Part == part)?.SharedWith;
 
         if (direct is not null)
         {

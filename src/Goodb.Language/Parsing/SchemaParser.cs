@@ -1427,6 +1427,16 @@ internal sealed class SchemaParser
         }
 
         var options = _collections.ReadOptions(member);
+
+        if (_tokens.IsKeyword("by"))
+        {
+            new ReferenceKeyClauseReader(_tokens).RefuseByOnNonReference(
+                name,
+                reference.TargetEntity,
+                "'by (…)' is only valid on a to-one reference, not a collection"
+            );
+        }
+
         var type = _tokens.TextFrom(first);
         List<Annotation> all = [.. annotations, .. AnnotationReader.Read(_tokens)];
         MemberNamesInAnnotations.Say(_tokens.Said, all, entity, isOfEntity: false);

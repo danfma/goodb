@@ -1081,6 +1081,10 @@
           "named": true
         },
         {
+          "type": "reference_by_clause",
+          "named": true
+        },
+        {
           "type": "type_expression",
           "named": true
         }
@@ -1551,6 +1555,83 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "reference_by_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "reference_by_part",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "reference_by_name",
+    "named": true,
+    "fields": {
+      "member": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "subpart": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "reference_by_part",
+    "named": true,
+    "fields": {
+      "holder": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "part": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "reference_by_name",
+            "named": true
+          }
+        ]
+      },
+      "shared": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {

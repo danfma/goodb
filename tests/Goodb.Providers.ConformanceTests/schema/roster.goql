@@ -15,7 +15,7 @@ entity Venue {
 entity Shift {
   id: Int @primary;
   tenant_id: Int;
-  venue: Venue(tenant_id: tenant_id)?;
+  venue: Venue? by (tenant_id shared, id);
   name: String;
   starts_at: Time;
   ends_at: Time?;

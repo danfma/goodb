@@ -23,11 +23,17 @@ public sealed class CompositeKeyNameTests
         entity Enrollment {
             id: Int @primary;
             tenant_id: Int;
-            student: Student(tenant_id: tenant_id);
+            student: Student by (tenant_id shared, id);
 
             rules {
               unique(student.id, id);
             }
+        }
+
+        entity Transfer {
+            id: Int @primary;
+            org_id: Int;
+            other: Student by (tenant_id shared with org_id, id);
         }
 
         entity Badge {
@@ -80,21 +86,21 @@ public sealed class CompositeKeyNameTests
     }
 
     [Test]
-    public async Task The_name_before_the_colon_is_a_member_of_the_target()
+    public async Task A_part_name_in_by_is_a_member_of_the_target()
     {
         await Assert
-            .That(DeclaredAt(Schema, "Student(tenant_id:", "tenant_id"))
+            .That(DeclaredAt(Schema, "Student by (tenant_id shared, id)", "tenant_id"))
             .IsEqualTo(Schema.IndexOf("tenant_id: Int", StringComparison.Ordinal));
     }
 
     [Test]
-    public async Task The_name_after_the_colon_is_a_member_of_the_owner()
+    public async Task The_name_after_with_is_a_member_of_the_owner()
     {
-        var ofEnrollment = Schema.IndexOf("entity Enrollment", StringComparison.Ordinal);
+        var ofTransfer = Schema.IndexOf("entity Transfer", StringComparison.Ordinal);
 
         await Assert
-            .That(DeclaredAt(Schema, "Student(tenant_id: tenant_id)", ": tenant_id", skip: 2))
-            .IsEqualTo(Schema.IndexOf("tenant_id: Int", ofEnrollment, StringComparison.Ordinal));
+            .That(DeclaredAt(Schema, "shared with org_id, id)", "org_id"))
+            .IsEqualTo(Schema.IndexOf("org_id: Int", ofTransfer, StringComparison.Ordinal));
     }
 
     [Test]

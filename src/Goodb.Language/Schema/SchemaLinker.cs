@@ -383,8 +383,23 @@ internal sealed class SchemaLinker
                         Start = x.Start is { } start ? start with { Location = nowhere } : null,
                         Key = x.Key is { } key ? key with { Location = nowhere } : null,
                         Owner = x.Owner is { } owner ? owner with { Location = nowhere } : null,
-                        Shared = new EquatableArray<SharedPart>([
-                            .. x.Shared.Select(p => p with { Location = nowhere }),
+                        KeyParts = new EquatableArray<ReferenceByPart>([
+                            .. x.KeyParts.Select(p =>
+                                p with
+                                {
+                                    Location = nowhere,
+                                    SharedLocation = null,
+                                }
+                            ),
+                        ]),
+                        ByLocation = null,
+                        AmbiguousCollectionOptions = new EquatableArray<SharedPart>([
+                            .. x.AmbiguousCollectionOptions.Select(p =>
+                                p with
+                                {
+                                    Location = nowhere,
+                                }
+                            ),
                         ]),
                     }
                 ),

@@ -27,8 +27,8 @@ public sealed class CompositeKeyCollectionConformanceTests
         create entity Parcel {
           id: Int @primary;
           aisle: Int;
-          bin: Bin(aisle: aisle);
-          picker: Picker(aisle: aisle)?;
+          bin: Bin by (aisle shared, level);
+          picker: Picker? by (aisle shared, id);
         }
         """;
 

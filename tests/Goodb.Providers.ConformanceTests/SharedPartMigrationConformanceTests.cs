@@ -26,7 +26,7 @@ public sealed class SharedPartMigrationConformanceTests
     private const string Created =
         "create module school; "
         + Student
-        + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+        + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); }";
 
     // The student 7 is of the tenant 1, and the student 8 of the tenant 2.
     private const string Rows = """
@@ -40,7 +40,7 @@ public sealed class SharedPartMigrationConformanceTests
     private const string Hall = """
         create module hall;
         create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column); } }
-        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat(SHARED); }
+        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat by (SHARED); }
         """;
 
     private const string Exchange =
@@ -69,7 +69,7 @@ public sealed class SharedPartMigrationConformanceTests
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (8, 2); "
                 + "INSERT INTO school.enrollment (id, tenant_id) VALUES (10, 1) }",
-            "alter entity Enrollment { add student: Student(tenant_id: tenant_id)?; }"
+            "alter entity Enrollment { add student: Student? by (tenant_id shared, id); }"
         );
 
         await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
@@ -84,7 +84,7 @@ public sealed class SharedPartMigrationConformanceTests
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (8, 2); "
                 + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (12, 1, 8) }",
-            "alter entity Enrollment { alter student: Student(tenant_id: tenant_id); }"
+            "alter entity Enrollment { alter student: Student by (tenant_id shared, id); }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -121,7 +121,7 @@ public sealed class SharedPartMigrationConformanceTests
                 + Student
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }",
             Rows,
-            "alter entity Enrollment { alter student: Student(tenant_id: tenant_id); }"
+            "alter entity Enrollment { alter student: Student by (tenant_id shared, id); }"
         );
 
         await Assert.That(async () => await database.ExecuteAsync(AcrossTenants)).ThrowsException();
@@ -178,7 +178,7 @@ public sealed class SharedPartMigrationConformanceTests
             Rows,
             "alter entity Enrollment { keep student; }",
             "sql { INSERT INTO school.enrollment (id, tenant_id) VALUES (12, 1) }",
-            "alter entity Enrollment { restore student: Student(tenant_id: tenant_id)?; }"
+            "alter entity Enrollment { restore student: Student? by (tenant_id shared, id); }"
         );
 
         await Assert
@@ -216,7 +216,7 @@ public sealed class SharedPartMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             $"create module school; create entity Student {{ {part}: Int; tenant_id: Int; rules {{ primary(tenant_id, {part}); }} }} "
-                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
+                + $"create entity Enrollment {{ id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, {part}); }}",
             $"sql {{ INSERT INTO school.student ({part}, tenant_id) VALUES (7, 1), (7, 2); "
                 + $"INSERT INTO school.enrollment (id, tenant_id, student_{part}) VALUES (10, 1, 7), (11, 2, 7) }}",
             "keep entity Enrollment;",
@@ -235,17 +235,17 @@ public sealed class SharedPartMigrationConformanceTests
     // The reference shares the hall, or the hall and the row: what is left of it, two columns or one, is told by names.
     [Test]
     [Arguments(
-        "hall: hall",
+        "hall shared, row, column",
         "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat(hall: hall); }"
+        "alter entity Ticket { restore seat: Seat by (hall shared, row, column); }"
     )]
-    [Arguments("hall: hall", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row, column", "keep entity Ticket;", "restore entity Ticket;")]
     [Arguments(
-        "hall: hall, row: row",
+        "hall shared, row shared, column",
         "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat(hall: hall, row: row); }"
+        "alter entity Ticket { restore seat: Seat by (hall shared, row shared, column); }"
     )]
-    [Arguments("hall: hall, row: row", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row shared, column", "keep entity Ticket;", "restore entity Ticket;")]
     public async Task A_kept_reference_that_shares_parts_is_held_back_until_they_have_their_names(
         string shared,
         string keep,
@@ -273,7 +273,7 @@ public sealed class SharedPartMigrationConformanceTests
             .That(
                 await database.RowsAsync(
                     "SELECT t.id, s.hall, s.\"row\", s.\"column\" FROM hall.ticket t JOIN hall.seat s ON s.hall = t.hall "
-                        + $"AND s.\"row\" = t.{(shared.Contains("row") ? "\"row\"" : "seat_row")} "
+                        + $"AND s.\"row\" = t.{(shared.Contains("row shared") ? "\"row\"" : "seat_row")} "
                         + "AND s.\"column\" = t.seat_column ORDER BY t.id"
                 )
             )
@@ -284,7 +284,7 @@ public sealed class SharedPartMigrationConformanceTests
     [Test]
     public async Task A_kept_entity_comes_back_when_only_a_part_that_it_shares_has_another_name()
     {
-        const string Shared = "hall: hall";
+        const string Shared = "hall shared, row, column";
         var hall = Hall.Replace("SHARED", Shared);
 
         await using var database = await AppliesAsync(
@@ -306,7 +306,7 @@ public sealed class SharedPartMigrationConformanceTests
     }
 
     private static string SeatsAndTickets(string shared) =>
-        shared.Contains("row")
+        shared.Contains("row shared")
             ? """
                 INSERT INTO hall.seat (hall, "row", "column") VALUES (5, 1, 2), (5, 2, 1);
                 INSERT INTO hall.ticket (id, hall, "row", seat_column) VALUES (10, 5, 1, 2), (11, 5, 2, 1);
@@ -334,7 +334,7 @@ public sealed class SharedPartMigrationConformanceTests
         await using var database = await AppliesAsync(
             "create module school; "
                 + "create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } } "
-                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
+                + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (7, 2); "
                 + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7), (11, 2, 7) }",
             "alter entity Student { rename tenant_id to school_id; }",
@@ -367,14 +367,14 @@ public sealed class SharedPartMigrationConformanceTests
 
         var texts = Authored(
             Target + Owner + "}",
-            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student? by (tenant_id shared, id); }",
             Target + Owner + "student: Student?; }",
-            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student? by (tenant_id shared, id); }",
             Target + Owner + "}"
         );
 
         await Assert.That(texts[2]).Contains("alter student: Student?;");
-        await Assert.That(texts[3]).Contains("alter student: Student(tenant_id: tenant_id)?;");
+        await Assert.That(texts[3]).Contains("alter student: Student? by (tenant_id shared, id);");
 
         await using var database = await AppliesAsync(texts);
     }
@@ -388,9 +388,9 @@ public sealed class SharedPartMigrationConformanceTests
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
         var texts = Authored(
-            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student? by (tenant_id shared, id); }",
             Target + Owner + "}",
-            Target + Owner + "student: Student(tenant_id: tenant_id)?; }"
+            Target + Owner + "student: Student? by (tenant_id shared, id); }"
         );
 
         await Assert.That(texts[2]).Contains("\"tenant_id\", \"student_id\"");
@@ -407,7 +407,7 @@ public sealed class SharedPartMigrationConformanceTests
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
         var texts = Authored(
-            Target + Owner + "student: Student(tenant_id: tenant_id)?; }",
+            Target + Owner + "student: Student? by (tenant_id shared, id); }",
             Target + Owner + "student: Student?; }"
         );
 
@@ -421,7 +421,7 @@ public sealed class SharedPartMigrationConformanceTests
     {
         const string Keyed =
             "create module school; create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } } "
-            + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+            + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); }";
 
         await using var database = await AppliesAsync(
             Keyed,
@@ -445,7 +445,7 @@ public sealed class SharedPartMigrationConformanceTests
     [Test]
     [Arguments("visit: Visit;")]
     [Arguments(
-        "tenant_id: Int; student: Student(tenant_id: tenant_id); visit: Visit(student: student);"
+        "tenant_id: Int; student: Student by (tenant_id shared, id); visit: Visit by (student shared, code);"
     )]
     [Arguments("owner: Student; visit: Visit;")]
     public async Task A_key_of_a_target_that_holds_a_shared_reference_is_referred_to(string members)
@@ -454,7 +454,7 @@ public sealed class SharedPartMigrationConformanceTests
             "create module school; "
                 + Student
                 + "create entity Visit "
-                + "{ tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; rules { primary(student, code); } } "
+                + "{ tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; rules { primary(student, code); } } "
                 + "create entity Stamp { id: Int @primary; "
                 + members
                 + " }"
@@ -472,7 +472,7 @@ public sealed class SharedPartMigrationConformanceTests
     {
         const string School =
             "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } } "
-            + "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
+            + "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); }";
 
         var written = Authored(School, student);
         await using var database = await AppliesAsync(written[0], Rows, written[1]);
@@ -497,7 +497,7 @@ public sealed class SharedPartMigrationConformanceTests
         var written = Authored(
             KeyedPupil
                 + "entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; "
-                + "student: Student(tenant_id: tenant_id, code: code); rules { unique(student, id); } }",
+                + "student: Student by (tenant_id shared, id, code shared); rules { unique(student, id); } }",
             Pupil + enrollment
         );
 

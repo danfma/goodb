@@ -256,7 +256,7 @@ internal static class MutationPlanner
                 assignments
             );
 
-            var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
+            var omitted = InsertOmissions.Of(command, root, entities, convention);
 
             var fromSession = SchemaFill.OfSession(omitted, root, convention, scope);
             var fromCalls = SchemaFill.OfCalls(omitted, root, entities, convention, scope);

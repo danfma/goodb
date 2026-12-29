@@ -159,9 +159,7 @@ ORM343  | GoodbQL | Error    | Entity named as the key type of another
 ORM345  | GoodbQL | Warning  | Column that a key does not name
 ORM350  | GoodbQL | Error    | Shared part that the target does not have
 ORM351  | GoodbQL | Error    | Member that cannot hold a shared part
-ORM352  | GoodbQL | Error    | Shared parts without a unique constraint
-ORM353  | GoodbQL | Error    | Reference without a column of its own
-ORM354  | GoodbQL | Error    | Shared parts that cannot be read
+ORM352  | GoodbQL | Error    | Reference key without a primary or unique constraint
 ORM370  | GoodbQL | Error    | Invalid function declaration
 ORM371  | GoodbQL | Error    | Function name taken
 ORM372  | GoodbQL | Error    | Unknown function
@@ -287,6 +285,10 @@ ORM621  | GoodbQL | Error    | Second 'rules' block
 ORM622  | GoodbQL | Error    | Empty 'rules' block
 ORM623  | GoodbQL | Error    | Rule belongs on its member
 ORM624  | GoodbQL | Error    | Annotation option belongs in 'rules'
+ORM628  | GoodbQL | Error    | Invalid 'by' key clause
+ORM629  | GoodbQL | Error    | Member cannot be part of a referenced key
+ORM630  | GoodbQL | Error    | All-shared reference optionality mismatch
+ORM631  | GoodbQL | Error    | '@column' on a reference with no column of its own
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table

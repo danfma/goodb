@@ -135,7 +135,7 @@ internal sealed class ConflictClauseValidator(
         }
 
         var leftOut = InsertOmissions
-            .Of(command, _entity, entities.PositionsOf(root))
+            .Of(command, root, entities, convention)
             .ByPosition.Select(x => x.Position.Member);
 
         // Without a target every unique key counts, and a row that two inserts compute alike would be left out.
@@ -207,7 +207,7 @@ internal sealed class ConflictClauseValidator(
             var singleKey = EntityColumns.SingleKey(_entity)?.Name;
 
             var computedDefault = InsertOmissions
-                .Of(command, _entity, entities.PositionsOf(root))
+                .Of(command, root, entities, convention)
                 .BySchema.Where(x => x.Default?.Call is not null && x.Name != singleKey)
                 .Select(x => x.Name)
                 .FirstOrDefault(conflict.Key.Contains);

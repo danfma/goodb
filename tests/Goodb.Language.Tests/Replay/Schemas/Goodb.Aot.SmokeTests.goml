@@ -63,7 +63,7 @@ create entity Sticker {
 create entity Seat { row: Int; column: Int; at: DateTime; rules { primary(row, column); } }
 create entity Booking { id: Int @primary; seat: Seat; }
 create entity Locker { number: Int; tenant: Int; label: String; rules { primary(tenant, number); } }
-create entity Loan { id: Int @primary; tenant: Int; locker: Locker(tenant: tenant)?; }
+create entity Loan { id: Int @primary; tenant: Int; locker: Locker? by (tenant shared, number); }
 create entity Parcel { id: Int @primary; tracking: String @unique; speed: String?; }
 create entity Receipt { id: Long @primary @generated; parcel: Parcel; }
 create entity Folder { id: Int @primary; }

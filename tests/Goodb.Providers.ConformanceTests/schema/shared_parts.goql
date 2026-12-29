@@ -14,7 +14,7 @@ entity Student {
 entity Enrolment {
   id: Int @primary;
   tenant: Uuid @postgres::column_type("varchar(36)");
-  student: Student(tenant: tenant)?;
+  student: Student? by (tenant shared, id);
 }
 
 mutation add_student(tenant: Uuid, id: Int, name: String) {

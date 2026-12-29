@@ -94,11 +94,11 @@ internal static class EntityColumns
 
         if (PartName.PartOf(name) is { } part)
         {
-            return reference.Shared.Any(y => y.Part == part && y.Member == member)
+            return reference.SharedParts.Any(y => y.Part == part && y.SharedWith == member)
                 || PartName.Named(name, columnsOf(reference)).Any(x => x.Holder == member);
         }
 
-        return reference.Shared.Any(y => y.Member == member)
+        return reference.SharedParts.Any(y => y.SharedWith == member)
             || columnsOf(reference).Any(x => x.Holder == member);
     }
 
@@ -142,9 +142,11 @@ internal static class EntityColumns
     )
     {
         var references = ToOne(entity)
-            .Select(x =>
+            .Select(x => (Reference: x, Columns: columnsOf(x)))
+            .Where(x => x.Columns.Count > 0)
+            .Select(pair =>
             {
-                var columns = columnsOf(x);
+                var (x, columns) = pair;
                 var type = columns.Count > 1 ? x.TargetEntity : columns[0].DslType;
 
                 return new PropertyModel(

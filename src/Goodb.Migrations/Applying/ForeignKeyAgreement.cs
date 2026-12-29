@@ -38,9 +38,23 @@ internal static class ForeignKeyAgreement
 
             if (definition.DeleteRule != ForeignKeyDeleteRule.None)
             {
-                CompareDeclared(tableLabel, definition, matched, dialect, mismatched);
+                var wrongKey = matched is null
+                    ? MatchDifferentKey(table, definition, expectedTarget, actual, dialect)
+                    : null;
+
+                CompareDeclared(tableLabel, definition, matched, wrongKey, dialect, mismatched);
             }
-            else if (matched is { Action: not DatabaseDeleteAction.NoAction })
+            else if (matched is null)
+            {
+                if (
+                    MatchDifferentKey(table, definition, expectedTarget, actual, dialect) is
+                    { } wrongKey
+                )
+                {
+                    CompareReferencedKey(tableLabel, definition, wrongKey, dialect, mismatched);
+                }
+            }
+            else if (matched.Action != DatabaseDeleteAction.NoAction)
             {
                 var actualClause = FormatAction(matched.Action, matched.SetNullColumns);
 
@@ -58,6 +72,7 @@ internal static class ForeignKeyAgreement
         string tableLabel,
         ForeignKeyDef definition,
         FoundForeignKey? matched,
+        FoundForeignKey? wrongKey,
         ForeignKeyDialect dialect,
         List<string> mismatched
     )
@@ -72,6 +87,13 @@ internal static class ForeignKeyAgreement
 
         if (matched is null)
         {
+            if (wrongKey is not null)
+            {
+                CompareReferencedKey(tableLabel, definition, wrongKey, dialect, mismatched);
+
+                return;
+            }
+
             mismatched.Add(
                 $"{tableLabel} has no foreign key over {cols} to {target} with {expectedClause}. "
                     + dialect.FormatRemedy(definition, null)
@@ -94,8 +116,107 @@ internal static class ForeignKeyAgreement
         );
     }
 
+    private static void CompareReferencedKey(
+        string tableLabel,
+        ForeignKeyDef definition,
+        FoundForeignKey wrongKey,
+        ForeignKeyDialect dialect,
+        List<string> mismatched
+    )
+    {
+        var actualCols = FormatColumns(wrongKey.Columns.Select(x => x.Column));
+        var actualTarget = dialect.FormatTarget(wrongKey.Target);
+        var actualReferenced = FormatColumns(wrongKey.Columns.Select(x => x.Referenced));
+        var expectedCols = FormatColumns(definition);
+        var expectedTarget = dialect.FormatTarget(definition.References);
+        var expectedReferenced = FormatColumns(definition.Columns.Select(x => x.Referenced));
+
+        mismatched.Add(
+            $"{tableLabel} {KeyLabel(wrongKey, actualCols, actualTarget)} references ({actualReferenced}), "
+                + $"and the schema declares over {expectedCols} to {expectedTarget} ({expectedReferenced}). "
+                + dialect.FormatRemedy(definition, wrongKey)
+        );
+    }
+
     private static string FormatColumns(ForeignKeyDef definition) =>
-        string.Join(", ", definition.Columns.Select(x => $"\"{x.Column}\""));
+        FormatColumns(definition.Columns.Select(x => x.Column));
+
+    private static string FormatColumns(IEnumerable<string> columns) =>
+        string.Join(", ", columns.Select(x => $"\"{x}\""));
+
+    private static FoundForeignKey? MatchDifferentKey(
+        PhysicalTable table,
+        ForeignKeyDef definition,
+        TableRef expectedTarget,
+        IReadOnlyList<FoundForeignKey> actual,
+        ForeignKeyDialect dialect
+    )
+    {
+        var unmatched = actual
+            .Where(candidate => !MatchedByAnyExpected(table, candidate, dialect))
+            .ToList();
+
+        if (
+            unmatched.FirstOrDefault(x =>
+                LocalColumnsMatch(definition.Columns, x.Columns, dialect.NameComparer)
+            ) is
+            { } sameLocal
+        )
+        {
+            return sameLocal;
+        }
+
+        return unmatched.FirstOrDefault(x =>
+            TargetsMatch(x.Target, expectedTarget, dialect.NameComparer)
+            && (
+                (
+                    definition.Columns.Count > 1
+                    && x.Columns.Count > 0
+                    && IsLocalColumnSubset(x.Columns, definition.Columns, dialect.NameComparer)
+                )
+                || (
+                    x.Columns.Count > 1
+                    && definition.Columns.Count > 0
+                    && IsLocalColumnSubset(definition.Columns, x.Columns, dialect.NameComparer)
+                )
+            )
+        );
+    }
+
+    private static bool MatchedByAnyExpected(
+        PhysicalTable table,
+        FoundForeignKey candidate,
+        ForeignKeyDialect dialect
+    ) =>
+        table.ForeignKeys.Any(x =>
+            TargetsMatch(
+                candidate.Target,
+                dialect.NormalizeExpectedTarget(x.Definition.References),
+                dialect.NameComparer
+            ) && ColumnsMatch(x.Definition.Columns, candidate.Columns, dialect.NameComparer)
+        );
+
+    private static bool LocalColumnsMatch(
+        EquatableArray<ForeignKeyColumn> expected,
+        IReadOnlyList<ForeignKeyColumn> actual,
+        IEqualityComparer<string> comparer
+    ) =>
+        expected.Count == actual.Count
+        && expected
+            .Select(x => x.Column)
+            .ToHashSet(comparer)
+            .SetEquals(actual.Select(x => x.Column));
+
+    private static bool IsLocalColumnSubset(
+        IEnumerable<ForeignKeyColumn> subset,
+        IEnumerable<ForeignKeyColumn> superset,
+        IEqualityComparer<string> comparer
+    )
+    {
+        var supersetColumns = superset.Select(x => x.Column).ToHashSet(comparer);
+
+        return subset.All(x => supersetColumns.Contains(x.Column));
+    }
 
     private static FoundForeignKey? Match(
         ForeignKeyDef definition,
@@ -133,6 +254,7 @@ internal static class ForeignKeyAgreement
         {
             ForeignKeyDeleteRule.Delete => DatabaseDeleteAction.Cascade,
             ForeignKeyDeleteRule.Null => DatabaseDeleteAction.SetNull,
+            ForeignKeyDeleteRule.Restrict => DatabaseDeleteAction.Restrict,
             _ => DatabaseDeleteAction.NoAction,
         };
 

@@ -9,7 +9,7 @@ entity Sheet {
   student_id: Int;
   sheet_date: Date;
   marks: Int;
-  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
 
   rules {
     unique(tenant_id, enrollment.id, sheet_date);
@@ -22,7 +22,7 @@ entity Wide {
   tenant_id: Int;
   student_id: Int;
   sheet_date: Date;
-  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
 
   rules {
     unique(tenant_id, enrollment, sheet_date);
@@ -33,7 +33,7 @@ entity Grade {
   tenant_id: Int;
   student_id: Int;
   score: Int;
-  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
 
   rules {
     primary(tenant_id, enrollment.id);
@@ -43,7 +43,7 @@ entity Grade {
 entity Remark {
   id: Int @primary;
   tenant_id: Int;
-  grade: Grade(tenant_id: tenant_id);
+  grade: Grade by (tenant_id shared, enrollment.id);
 }
 
 record NewSheet {

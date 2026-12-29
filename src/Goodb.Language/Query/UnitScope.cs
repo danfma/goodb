@@ -550,7 +550,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 return true;
             }
 
-            if (reference.Shared.Count > 0)
+            if (reference.HasSharedParts)
             {
                 return under.Any(x => x.Path.Count == path.Count)
                     || under.Count
@@ -589,11 +589,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             || !held.Reference.IsRequired
             || held.Hops.Any(x => !x.Reference.IsRequired);
 
-        // A shared column holds a value whether the reference is there or not, which a column of its own says.
-        var guard =
+        // A shared column holds a value whether the reference is there or not, which the guard columns say.
+        var guards =
             !held.Reference.IsRequired && held.Columns.Any(x => x.IsShared)
-                ? OwnColumnOf(held, qualifier)
-                : null;
+                ? GuardColumnsOf(held, qualifier)
+                : new EquatableArray<SqlExpr>([]);
 
         var parts = held
             .Columns.Select(x =>
@@ -608,7 +608,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                     );
 
                 return new Operand(
-                    x.IsShared && guard is not null ? new GuardedExpr(guard, column) : column,
+                    x.IsShared && guards.Count > 0 ? new GuardedExpr(guards, column) : column,
                     x.Stored.Value,
                     held.Member
                 )
@@ -653,12 +653,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return referred;
     }
 
-    private ColumnExpr OwnColumnOf(HeldColumns held, string? qualifier)
-    {
-        var own = unit.Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention).Own()[0];
-
-        return new ColumnExpr(qualifier, own.Column, own.Stored);
-    }
+    private EquatableArray<SqlExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>
+        new([
+            .. unit
+                .Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention)
+                .GuardColumns()
+                .Select(x => (SqlExpr)new ColumnExpr(qualifier, x.Column, x.Stored)),
+        ]);
 
     // The parts of a key that a parameter or a binding holds, each bound by itself. None for a key without a column,
     // which names no member of the entity: the schema has that error.
@@ -802,12 +803,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             if (
                 reference is { IsRequired: true, Kind: ReferenceKind.Ref }
                 && unit.Entities.Target(entity, reference) is { } target
-                && EntityColumns.HasIdentity(target.Model)
+                && (reference.HasExplicitKey || EntityColumns.HasIdentity(target.Model))
             )
             {
-                var first = unit.Entities.ColumnsOf(entity, reference, unit.Convention).Own()[0];
+                var own = unit.Entities.ColumnsOf(entity, reference, unit.Convention).Own();
 
-                return (first.Column, first.Stored);
+                if (own.Count > 0)
+                {
+                    return (own[0].Column, own[0].Stored);
+                }
             }
         }
 

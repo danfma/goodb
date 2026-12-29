@@ -260,7 +260,7 @@ entity Pupil {
 entity Seating {
   id: Int @primary;
   tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil(tenant: tenant)?;
+  pupil: Pupil? by (tenant shared, id);
 }
 
 mutation add_pupil(tenant: Uuid, id: Uuid, name: String) {
@@ -348,7 +348,7 @@ entity Badge {
 entity Desk {
   tenant: Uuid @postgres::column_type("varchar(36)");
   id: Int;
-  pupil: Pupil(tenant: tenant);
+  pupil: Pupil by (tenant shared, id);
 
   rules {
     primary(tenant, id);
@@ -382,7 +382,7 @@ stream query tokens_of_memberships() {
 @table("column_lockers")
 entity Locker {
   tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil(tenant: tenant);
+  pupil: Pupil by (tenant shared, id);
   label: String;
 
   rules {

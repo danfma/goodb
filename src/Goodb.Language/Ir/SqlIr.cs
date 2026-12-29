@@ -787,8 +787,12 @@ internal sealed record NextPositionExpr(NextPositionValue Next) : SqlExpr;
 /// <summary>What the schema fills a column with, where a condition compares that column with it.</summary>
 internal sealed record FilledExpr(string Literal) : SqlExpr;
 
-/// <summary>A value where another is there, and NULL where that one is.</summary>
-internal sealed record GuardedExpr(SqlExpr Guard, SqlExpr Value) : SqlExpr;
+/// <summary>A value where every guard column is present, and NULL where any guard is missing.</summary>
+internal sealed record GuardedExpr(EquatableArray<SqlExpr> Guards, SqlExpr Value) : SqlExpr
+{
+    public GuardedExpr(SqlExpr guard, SqlExpr value)
+        : this(new EquatableArray<SqlExpr>([guard]), value) { }
+}
 
 /// <summary>What is added, in order, to the rows of the source of a block.</summary>
 internal abstract record SqlJoinClause;

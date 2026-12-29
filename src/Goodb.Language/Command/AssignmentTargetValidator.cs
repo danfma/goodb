@@ -53,6 +53,25 @@ internal sealed class AssignmentTargetValidator(
             yield break;
         }
 
+        if (
+            ReferenceAssignmentShape.UnwritableProblem(
+                root,
+                entities,
+                entities.Naming,
+                assignment.Column
+            ) is
+            { } unwritableProblem
+        )
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidOperand,
+                assignment.ColumnLocation ?? assignment.Location,
+                unwritableProblem
+            );
+
+            yield break;
+        }
+
         var isMember =
             _entity.Properties.Any(x => x.Name == assignment.Column)
             || IsSingleReference(assignment.Column)

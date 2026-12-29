@@ -1070,14 +1070,14 @@ public class CreateTests
     [Test]
     [Arguments(
         "alter entity Pass { keep seat; }",
-        "seat: Seat(hall: hall, row: row)?",
+        "seat: Seat? by (hall shared, row shared, column)",
         "drop column; rename id to column;",
         "primary(hall, row, column)",
         "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
     )]
     [Arguments(
         "keep entity Pass;",
-        "seat: Seat(hall: hall, row: row)?",
+        "seat: Seat? by (hall shared, row shared, column)",
         "drop column; rename id to column;",
         "primary(hall, row, column)",
         "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
@@ -1108,7 +1108,7 @@ public class CreateTests
             [
                 "create module m; create entity Seat { hall: Int; row: Int; column: Int; "
                     + "id: Int; rules { primary(hall, row, column); } } create entity Pass { id: Int @primary; hall: Int; row: Int; "
-                    + "seat: Seat(hall: hall, row: row)?; }",
+                    + "seat: Seat? by (hall shared, row shared, column); }",
                 $"module m; {keep}",
                 "module m; declare { alter entity Seat { remove primary(hall, row, column); "
                     + $"{changes} add {key}; }} }} run {{ sql {{ SELECT 1 }} }}",

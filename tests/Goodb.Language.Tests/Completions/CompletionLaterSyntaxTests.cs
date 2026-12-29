@@ -133,20 +133,24 @@ public sealed class CompletionLaterSyntaxTests
         await Assert.That(ofShape).Contains("into");
     }
 
-    // Sharing the whole key of the target would leave the reference without a column of its own (ORM353).
+    // Every part of the target's primary key or unconditional uniques is offered in `by (…)` (086).
     [Test]
     public async Task A_shared_part_is_a_member_of_the_target_that_may_be_shared()
     {
-        var unique = Asked.Labels(School + Enrollment("Student(|)"));
-        var composite = Asked.Labels(School + Enrollment("Desk(|)"));
-        var second = Asked.Labels(School + Enrollment("Desk(row: tenant_row, |)"));
+        var unique = Asked.Labels(School + Enrollment("Student by (|)"));
+        var composite = Asked.Labels(School + Enrollment("Desk by (|)"));
+        var second = Asked.Labels(School + Enrollment("Desk by (row shared with tenant_row, |)"));
+        var afterPart = Asked.Labels(School + Enrollment("Student by (tenant_id |)"));
+        var afterShared = Asked.Labels(School + Enrollment("Student by (tenant_id shared |)"));
 
-        await Assert.That(unique).IsEquivalentTo(["tenant_id"]);
+        await Assert.That(unique).IsEquivalentTo(["id", "tenant_id"]);
         await Assert.That(composite).IsEquivalentTo(["row", "seat"]);
-        await Assert.That(second).IsEmpty();
+        await Assert.That(second).IsEquivalentTo(["seat"]);
+        await Assert.That(afterPart).IsEquivalentTo(["shared"]);
+        await Assert.That(afterShared).IsEquivalentTo(["with"]);
     }
 
-    // '(venue, id)' names no 'buffet', whose column the reference to a venue gives.
+    // '(venue, id)' offers the remaining part 'id' after 'venue shared'.
     [Test]
     public async Task A_shared_part_is_offered_where_the_unique_gives_its_column_by_a_reference()
     {
@@ -155,25 +159,50 @@ public sealed class CompletionLaterSyntaxTests
 
             entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id); } }
 
-            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); name: String; rules { unique(venue, id); } }
+            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); name: String; rules { unique(venue, id); } }
 
             """;
 
         var labels = Asked.Labels(
             Venues
-                + "entity Booking { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); "
-                + "shift: Shift(venue: venue, |); }"
+                + "entity Booking { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); "
+                + "shift: Shift by (venue shared, |); }"
         );
 
-        await Assert.That(labels).IsEquivalentTo(["buffet"]);
+        await Assert.That(labels).IsEquivalentTo(["id"]);
     }
 
     [Test]
     public async Task A_shared_part_is_held_by_a_member_of_the_owner_that_may_hold_it()
     {
-        var labels = Asked.Labels(School + Enrollment("Student(tenant_id: |)"));
+        var required = Asked.Labels(School + Enrollment("Student by (tenant_id shared with |)"));
+        var optional = Asked.Labels(School + Enrollment("Student? by (tenant_id shared with |)"));
 
-        await Assert.That(labels).IsEquivalentTo(["id", "tenant_id"]);
+        await Assert.That(required).IsEquivalentTo(["id", "tenant_id"]);
+        await Assert.That(optional).IsEquivalentTo(["id", "note", "tenant_id"]);
+    }
+
+    [Test]
+    public async Task Optional_reference_offers_shared_when_only_an_optional_owner_member_matches()
+    {
+        const string schema = """
+            module shop;
+
+            entity Room {
+                id: Int @primary;
+                code: String @unique;
+            }
+
+            entity Stay {
+                id: Int @primary;
+                room_code: String?;
+                room: Room? by (code |);
+            }
+            """;
+
+        var labels = Asked.Labels(schema);
+
+        await Assert.That(labels).IsEquivalentTo(["shared"]);
     }
 
     [Test]

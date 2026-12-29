@@ -66,19 +66,20 @@ public sealed class InsertOmissionsTests
 
     private static InsertOmissions Of(string mutation)
     {
-        var file = ProjectCheck
-            .Run(
-                [new ProjectFile("schema/shop.goql", Text)],
-                new ProjectSettings("", "", NamingConvention.SnakeCase, default)
-            )
-            .Files[0];
+        var checkedProject = ProjectCheck.Run(
+            [new ProjectFile("schema/shop.goql", Text)],
+            new ProjectSettings("", "", NamingConvention.SnakeCase, default)
+        );
 
-        var entity = file.Schema.Entities.Single(x => x.Name == "Track");
+        var file = checkedProject.Files[0];
+        var catalog = new EntityCatalog(checkedProject.Entities, string.Empty);
+        var entity = catalog.Find("Track", "shop")!;
 
         return InsertOmissions.Of(
             file.Units.Commands.Single(x => x.Name == mutation),
             entity,
-            ListPosition.ByElement(file.Schema.Entities)[(entity.Module, "Track")]
+            catalog,
+            NamingConvention.SnakeCase
         );
     }
 }

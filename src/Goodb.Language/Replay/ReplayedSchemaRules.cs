@@ -161,15 +161,13 @@ internal sealed class ReplayedSchemaRules
         );
     }
 
-    // What a reference that shares parts reads of its target beyond the columns of the key: the members of the key, and
-    // those of each 'unique', with what each of them holds.
+    // What a reference with 'by (…)' reads of its target beyond the primary key: the primary key and every
+    // unconditional 'unique' (member-level and entity-level), with what each of them holds.
     private string SharedParts(ReplayedEntity entity) =>
         string.Join(
             ";",
-            entity
-                .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
-                .Select(x => x.Targets.AsEnumerable())
-                .Prepend(EntityColumns.KeyNames(entity.Model))
+            UniqueKeys
+                .Of(entity.Model)
                 .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
         );
 
@@ -290,10 +288,28 @@ internal sealed class ReplayedSchemaRules
         foreach (var fill in migration.ReferenceFills.OrderBy(x => x.Value.Location.TextSpan.Start))
         {
             var (owner, member) = fill.Key;
-
+            var reference = owner.Model.References.FirstOrDefault(x => x.Name == member);
             var target = _database.References.TargetOf(owner, member);
 
-            if (target is not null && EntityColumns.HasCompositeKey(target.Model))
+            if (reference is null || target is null)
+            {
+                continue;
+            }
+
+            var own = _database
+                .References.TargetsOf(owner, owner.Model)
+                .ColumnsOf(owner.Model, reference, _database.Convention)
+                .Own();
+
+            if (own.Count == 0)
+            {
+                migration.Refuse(
+                    fill.Value.Location,
+                    $"{owner.Name}.{member} shares every part of its key and has no column of its own to fill; "
+                        + "remove '= …'."
+                );
+            }
+            else if (own.Count > 1)
             {
                 migration.Report(
                     new DiagnosticInfo(
@@ -306,14 +322,21 @@ internal sealed class ReplayedSchemaRules
                     )
                 );
             }
-            else if (
-                target is not null
-                && EntityColumns.SingleKey(target.Model) is { } key
-                && ExistingRowFills.ProblemOf(owner.Name, key with { Name = member }, fill.Value)
-                    is { } problem
-            )
+            else
             {
-                migration.Report(problem);
+                var key = new PropertyModel(
+                    member,
+                    own[0].DslType,
+                    EntityKeyProperties.ClrType(own[0].DslType),
+                    IsNullable: !reference.IsRequired,
+                    IsPrimary: false,
+                    IsConcurrency: false
+                );
+
+                if (ExistingRowFills.ProblemOf(owner.Name, key, fill.Value) is { } problem)
+                {
+                    migration.Report(problem);
+                }
             }
         }
     }

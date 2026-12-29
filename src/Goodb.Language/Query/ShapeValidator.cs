@@ -173,7 +173,7 @@ internal sealed class ShapeValidator(
                 );
             }
 
-            return !EntityColumns.HasIdentity(target.Model)
+            return !reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model)
                 ? ReportMissingKey(node, target.Model)
                 : Validate(node.Children, target, nestedType, isElement);
         }

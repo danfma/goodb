@@ -127,7 +127,7 @@ entity Operation {
 
 An `insert` writes `id` and `name`; the tenant is that of the session, and one that the unit writes wins. What the
 mutation returns, and a `with` binding of it, hold the whole key. `matched by o.tenant_id, o.id` finds the row of the
-tenant, and a reference that shares the part (`operation: Operation(tenant_id: tenant_id)`) compares its key with the
+tenant, and a reference that shares the part (`operation: Operation by (tenant_id shared, id)`) compares its key with the
 session. `GetAsync` takes the whole key from the caller: `new OperationKey(tenant, id)`. A key of one member takes no
 session value (`ORM156`), since every row of a session would have it.
 
@@ -412,7 +412,7 @@ entity Student extending TenantOwned {
 
 entity Mark extending TenantOwned {
   id: Uuid @primary;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
 }
 ```
 

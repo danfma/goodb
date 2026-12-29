@@ -234,7 +234,7 @@ public sealed class NameIndexTests
         await Assert.That(conflict).Contains("e:RowAlias a:Member e:RowAlias a:Member");
     }
 
-    // 040: the first of a pair is of the target, also through an alias of it, and the second of the owner.
+    // 040, 086: part names in `by (…)` are of the target (also through an alias), and what follows `with` is of the owner.
     [Test]
     public async Task The_parts_that_a_reference_shares_are_named()
     {
@@ -242,7 +242,7 @@ public sealed class NameIndexTests
             """
             alias Pupil = Student;
             entity Student { id: Int; school: Int; rules { primary(school, id); } }
-            entity Enrollment { id: Int @primary; tenant: Int; student: Pupil(school: tenant)?; }
+            entity Enrollment { id: Int @primary; tenant: Int; student: Pupil? by (school shared with tenant, id); }
             """
         );
 
@@ -253,7 +253,7 @@ public sealed class NameIndexTests
                     + "Student:Entity id:Member Int:ValueType school:Member Int:ValueType "
                     + "rules:Rules primary:Rule school:Member id:Member "
                     + "Enrollment:Entity id:Member Int:ValueType primary:Annotation tenant:Member Int:ValueType "
-                    + "student:Member Pupil:Alias school:Member tenant:Member"
+                    + "student:Member Pupil:Alias school:Member tenant:Member id:Member"
             );
     }
 

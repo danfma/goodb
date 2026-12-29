@@ -24,16 +24,17 @@ internal static class UniqueKeys
 
         keys.AddRange(Declared(entity, ConstraintKind.Primary));
 
-        keys.AddRange(
-            entity
-                .Properties.Where(x => x.Constraints.Any(c => c.Kind == ConstraintKind.Unique))
-                .Select(x => new[] { x.Name })
-        );
-
-        keys.AddRange(Declared(entity, ConstraintKind.Unique));
+        keys.AddRange(UniquesOf(entity));
 
         return keys;
     }
+
+    /// <summary>Each unconditional <c>unique</c> constraint of <paramref name="entity"/> (member or <c>rules</c>), in declaration order.</summary>
+    public static IEnumerable<IReadOnlyList<string>> UniquesOf(EntityModel entity) =>
+        entity
+            .Properties.Where(x => x.Constraints.Any(c => c.Kind == ConstraintKind.Unique))
+            .Select(x => (IReadOnlyList<string>)[x.Name])
+            .Concat(Declared(entity, ConstraintKind.Unique));
 
     /// <summary>
     /// The columns that <paramref name="members"/> give, by which a key is known: a composite reference gives several,

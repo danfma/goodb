@@ -1384,6 +1384,39 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    [Arguments(
+        "entity Student { id: Uuid @primary; tenant_id: Uuid; rules { unique(tenant_id, id); } }\nentity Enrollment { id: Uuid @primary; tenant_id: Uuid; org_id: Uuid; student: Student(tenant_id: tenant_id) @when_deleted(delete); other: Student(tenant_id: org_id)?; }\n",
+        "entity Student { id: Uuid @primary; tenant_id: Uuid; rules { unique(tenant_id, id); } }\nentity Enrollment { id: Uuid @primary; tenant_id: Uuid; org_id: Uuid; student: Student by (tenant_id shared, id) @when_deleted(delete); other: Student? by (tenant_id shared with org_id, id); }\n"
+    )]
+    [Arguments(
+        "entity Grade { tenant_id: Int; enrollment: Enrollment; rules { primary(tenant_id, enrollment.id); } }\nentity Remark { id: Int @primary; tenant_id: Int; grade: Grade(tenant_id: tenant_id); }\n",
+        "entity Grade { tenant_id: Int; enrollment: Enrollment; rules { primary(tenant_id, enrollment.id); } }\nentity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id); }\n"
+    )]
+    [Arguments(
+        "alias Titles = Map<String, Title>;\nentity Title { id: Int @primary; locale: String; }\nentity Order { id: Int @primary; }\nentity Shelf { owner: Int; id: Int; rules { primary(owner, id); } }\nentity Book { id: Int @primary; owner: Int; titles: Titles(key: locale); bad: Order(owner: id); shelf: Shelf(owner: owner); }\n",
+        "alias Titles = Map<String, Title>;\nentity Title { id: Int @primary; locale: String; }\nentity Order { id: Int @primary; }\nentity Shelf { owner: Int; id: Int; rules { primary(owner, id); } }\nentity Book { id: Int @primary; owner: Int; titles: Titles(key: locale); bad: Order(owner: id); shelf: Shelf by (owner shared, id); }\n"
+    )]
+    [Arguments(
+        "create module school;\ncreate entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\ncreate entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id)?; }\nalter entity Enrollment { alter student: Student(tenant_id: tenant_id); }\n",
+        "create module school;\ncreate entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\ncreate entity Enrollment { id: Int @primary; tenant_id: Int; student: Student? by (tenant_id shared, id); }\nalter entity Enrollment { alter student: Student by (tenant_id shared, id); }\n"
+    )]
+    public async Task Rewrites_shared_part_references_to_086_form_idempotently(
+        string old,
+        string expected
+    )
+    {
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+
+        var (secondExit, again) = Convert("schema.goql", converted);
+
+        await Assert.That(secondExit).IsEqualTo(0);
+        await Assert.That(again).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Truncates_and_hashes_long_table_name_like_ConstraintNames_when_moving_check()
     {
         var longTable = new string('a', 60);
@@ -1783,6 +1816,238 @@ public sealed class AnnotationConverterTests
         }
 
         return (process.ExitCode, output);
+    }
+
+    [Test]
+    public async Task Leaves_shared_part_reference_whose_target_is_not_visible_with_a_note()
+    {
+        const string input =
+            "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }\n";
+
+        var (exitCode, converted) = Convert("schema.goql", input);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(input);
+    }
+
+    [Test]
+    public async Task Rewrites_shared_part_reference_through_entity_alias_and_leaves_collection_aliases()
+    {
+        const string input = """
+            module school;
+
+            entity Student {
+              id: Uuid @primary;
+              school: Uuid;
+
+              rules {
+                unique(school, id);
+              }
+            }
+
+            entity Tag {
+              id: Uuid @primary;
+              name: String;
+            }
+
+            alias Pupil = Student;
+            alias Tags = Set<Tag>;
+
+            entity Enrollment {
+              id: Uuid @primary;
+              tenant: Uuid;
+              student: Pupil(school: tenant)?;
+              tags: Tags(order: name);
+            }
+            """;
+
+        const string expected = """
+            module school;
+
+            entity Student {
+              id: Uuid @primary;
+              school: Uuid;
+
+              rules {
+                unique(school, id);
+              }
+            }
+
+            entity Tag {
+              id: Uuid @primary;
+              name: String;
+            }
+
+            alias Pupil = Student;
+            alias Tags = Set<Tag>;
+
+            entity Enrollment {
+              id: Uuid @primary;
+              tenant: Uuid;
+              student: Pupil? by (school shared with tenant, id);
+              tags: Tags(order: name);
+            }
+            """;
+
+        var (exitCode, converted) = Convert("schema.goql", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Shared_reference_before_alter_in_same_migration_uses_pre_alter_target_key()
+    {
+        const string input = """
+            create module school;
+
+            create entity Student {
+              id: Int @primary;
+              tenant_id: Int;
+
+              rules {
+                unique(tenant_id, id);
+              }
+            }
+
+            create entity Enrollment {
+              id: Int @primary;
+              tenant_id: Int;
+              student: Student(tenant_id: tenant_id);
+            }
+
+            alter entity Student {
+              rename id to student_id;
+            }
+
+            create entity LaterEnrollment {
+              id: Int @primary;
+              tenant_id: Int;
+              student: Student(tenant_id: tenant_id);
+            }
+            """;
+
+        const string expected = """
+            create module school;
+
+            create entity Student {
+              id: Int @primary;
+              tenant_id: Int;
+
+              rules {
+                unique(tenant_id, id);
+              }
+            }
+
+            create entity Enrollment {
+              id: Int @primary;
+              tenant_id: Int;
+              student: Student by (tenant_id shared, id);
+            }
+
+            alter entity Student {
+              rename id to student_id;
+            }
+
+            create entity LaterEnrollment {
+              id: Int @primary;
+              tenant_id: Int;
+              student: Student by (tenant_id shared, student_id);
+            }
+            """;
+
+        var (exitCode, converted) = Convert("0001_init.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Dotted_shared_part_in_removed_form_is_rewritten_when_key_matches_and_noted_otherwise()
+    {
+        const string matchingInput = """
+            module app;
+
+            entity Parent {
+              id: Int @primary;
+            }
+
+            entity Mid {
+              parent: Parent;
+              code: String;
+
+              rules {
+                primary(parent.id, code);
+              }
+            }
+
+            entity Leaf {
+              id: Int @primary;
+              parent_id: Int;
+              mid: Mid(parent.id: parent_id);
+            }
+            """;
+
+        const string matchingExpected = """
+            module app;
+
+            entity Parent {
+              id: Int @primary;
+            }
+
+            entity Mid {
+              parent: Parent;
+              code: String;
+
+              rules {
+                primary(parent.id, code);
+              }
+            }
+
+            entity Leaf {
+              id: Int @primary;
+              parent_id: Int;
+              mid: Mid by (parent.id shared with parent_id, code);
+            }
+            """;
+
+        var (matchExit, matchConverted) = Convert("app.goql", matchingInput);
+
+        await Assert.That(matchExit).IsEqualTo(0);
+        await Assert.That(matchConverted).IsEqualTo(matchingExpected);
+
+        const string unknownKeyInput = """
+            module app;
+
+            entity Parent {
+              tenant_id: Int;
+              id: Int;
+
+              rules {
+                primary(tenant_id, id);
+              }
+            }
+
+            entity Mid {
+              parent: Parent;
+              code: String;
+
+              rules {
+                primary(parent, code);
+              }
+            }
+
+            entity Leaf {
+              id: Int @primary;
+              parent_id: Int;
+              mid: Mid(parent.id: parent_id);
+            }
+            """;
+
+        var (noteExit, noteConverted) = Convert("unknown.goql", unknownKeyInput);
+
+        await Assert.That(noteExit).IsEqualTo(1);
+        await Assert.That(noteConverted).IsEqualTo(unknownKeyInput);
     }
 
     private static string SqlBlockCases([CallerFilePath] string here = "") =>

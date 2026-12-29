@@ -18,7 +18,7 @@ public sealed class ReferenceComparisonTests
 
         entity Seat { user: User; number: Int; rules { primary(user, number); } }
         entity Ticket { id: Long @primary; seat: Seat; }
-        entity Visit { id: Long @primary; visitor: User; seat: Seat(user: visitor); }
+        entity Visit { id: Long @primary; visitor: User; seat: Seat by (user shared with visitor, number); }
         """;
 
     [Test]

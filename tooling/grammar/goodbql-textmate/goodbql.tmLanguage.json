@@ -243,7 +243,7 @@
         {
           "include": "#word-operators"
         },
-        { "match": "\\b(?:asc|desc|delete)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
+        { "match": "\\b(?:asc|desc|delete|restrict)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
           "name": "variable.other.property.goodbql"
@@ -513,6 +513,9 @@
           "include": "#comment"
         },
         {
+          "include": "#reference-by"
+        },
+        {
           "include": "#collection-options"
         },
         {
@@ -520,6 +523,39 @@
         },
         {
           "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "reference-by": {
+      "comment": "A key that a reference refers to (086): `by (tenant_id shared with org_id, code)`.",
+      "begin": "\\b(by)\\s*\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_]\\s)\\s*(shared)\\b(?:\\s+(with)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.property.goodbql"
         },
         {
           "include": "#operator"

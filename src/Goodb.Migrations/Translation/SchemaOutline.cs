@@ -96,7 +96,13 @@ internal static class SchemaOutline
             var column = string.Join(", ", pairs.Select(x => x.Column));
             var referenced = string.Join(", ", pairs.Select(x => x.Referenced));
 
-            yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
+            var onDelete =
+                key.Definition.DeleteRule != ForeignKeyDeleteRule.None
+                    ? $", on delete {key.Definition.DeleteRule}"
+                    : "";
+
+            yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}"
+                + onDelete;
         }
 
         foreach (var index in table.Declared.Indexes)

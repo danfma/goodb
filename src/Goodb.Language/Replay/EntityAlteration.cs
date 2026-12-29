@@ -371,12 +371,25 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        var columns = restored.References.FirstOrDefault(x => x.Name == name) is { } reference
+        var reference = EntityColumns.ToOne(restored).FirstOrDefault(x => x.Name == name);
+
+        var columns = reference is not null
             ? Database
                 .References.TargetsOf(_entity, restored)
                 .ColumnsOf(restored, reference, Database.Convention)
                 .Own()
             : [];
+
+        if (reference is not null && (reference.IsAllShared || columns.Count == 0))
+        {
+            Refuse(
+                location,
+                $"{_entity.Name}.{name} shares every part of its key and has no column of its own to restore; "
+                    + "drop the member and add it."
+            );
+
+            return true;
+        }
 
         var parts = kept.Parts.ToList();
 
@@ -497,8 +510,18 @@ internal sealed class EntityAlteration
     {
         var from = Database.References.TargetOf(_entity, name);
         var to = WrittenTarget(model, name);
+        var fromRef = Model.References.FirstOrDefault(x => x.Name == name);
+        var toRef = model.References.FirstOrDefault(x => x.Name == name);
 
-        if (_migration.IsDeclared || !HasCompositeKey(from) && !HasCompositeKey(to))
+        if (
+            _migration.IsDeclared
+            || (
+                !HasCompositeKey(from)
+                && !HasCompositeKey(to)
+                && fromRef?.HasExplicitKey != true
+                && toRef?.HasExplicitKey != true
+            )
+        )
         {
             return false;
         }
@@ -580,33 +603,33 @@ internal sealed class EntityAlteration
     private static bool IsReference(EntityModel model, string name) =>
         model.References.Any(x => x.Name == name);
 
-    // The type of the column that a member of the entity has now: of a reference, that of the key it refers to.
-    private string? TypeOfColumn(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.DslType
-            : TypeOfColumn(Model, name);
+    // The type of the column that a member of the entity has now: of a reference, that of its own column.
+    private string? TypeOfColumn(string name) => TypeOfColumn(Model, name);
 
-    private DatabaseColumnType? ColumnTypeOf(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.ColumnType
-            : Model.Properties.FirstOrDefault(x => x.Name == name)?.ColumnType;
+    private DatabaseColumnType? ColumnTypeOf(string name) => ColumnTypeOf(Model, name);
 
-    // That of a reference is the size of the key it holds.
-    private TypeSize? SizeOf(string name) =>
-        Database.References.TargetOf(_entity, name) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.Size
-            : Model.Properties.FirstOrDefault(x => x.Name == name)?.Size;
+    // That of a reference is the size of its own column in the key it holds.
+    private TypeSize? SizeOf(string name) => SizeOf(Model, name);
 
-    private TypeSize? SizeOf(EntityModel model, string name) =>
-        model.Properties.FirstOrDefault(x => x.Name == name) is { } property ? property.Size
-        : WrittenTarget(model, name) is { } target ? EntityColumns.SingleKey(target.Model)?.Size
-        : null;
+    private TypeSize? SizeOf(EntityModel model, string name)
+    {
+        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.Size;
+        }
 
-    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name) =>
-        model.Properties.FirstOrDefault(x => x.Name == name) is { } property ? property.ColumnType
-        : WrittenTarget(model, name) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.ColumnType
-        : null;
+        return SingleOwnColumn(model, name)?.Size;
+    }
+
+    private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name)
+    {
+        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.ColumnType;
+        }
+
+        return SingleOwnColumn(model, name)?.ColumnType;
+    }
 
     // And of a member as it is written, which means the entity of the name it has.
     private string? TypeOfColumn(EntityModel model, string name)
@@ -616,9 +639,25 @@ internal sealed class EntityAlteration
             return property.DslType;
         }
 
-        return WrittenTarget(model, name) is { } target
-            ? EntityColumns.SingleKey(target.Model)?.DslType
-            : null;
+        return SingleOwnColumn(model, name)?.DslType;
+    }
+
+    private ReferenceColumn? SingleOwnColumn(EntityModel model, string name)
+    {
+        if (
+            model.References.FirstOrDefault(x => x.Name == name) is not { } reference
+            || WrittenTarget(model, name) is null
+        )
+        {
+            return null;
+        }
+
+        var own = Database
+            .References.TargetsOf(_entity, model)
+            .ColumnsOf(model, reference, Database.Convention)
+            .Own();
+
+        return own.Count == 1 ? own[0] : null;
     }
 
     // The entity that a reference means as it is written: that of the name in the module, else the one it meant.
@@ -695,6 +734,21 @@ internal sealed class EntityAlteration
         if (!Model.Has(name))
         {
             return RefuseMissing(name, location);
+        }
+
+        if (
+            EntityColumns.ToOne(Model).FirstOrDefault(x => x.Name == name) is { } keptReference
+            && (
+                keptReference.IsAllShared
+                || Database
+                    .References.TargetsOf(_entity, Model)
+                    .ColumnsOf(Model, keptReference, Database.Convention)
+                    .Own()
+                    .Count == 0
+            )
+        )
+        {
+            return Refuse(location, KeptColumns.NoOwnColumnsToKeepMessage(_entity.Name, name));
         }
 
         if (IsOfTheKey(name))

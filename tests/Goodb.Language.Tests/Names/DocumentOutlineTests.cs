@@ -132,7 +132,7 @@ public sealed class DocumentOutlineTests
 
             entity Sheet {
               tenant_id: Int;
-              enrollment: Enrollment(tenant_id: tenant_id);
+              enrollment: Enrollment by (tenant_id shared, id);
               day: Int;
               prefix: String;
               code: String;

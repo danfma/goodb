@@ -1,0 +1,141 @@
+# Feature 086 (Part 1): reference keys via by (...), every part shared (including PK shared member), and @when_deleted(restrict).
+module reference_keys;
+
+entity Room {
+  id: Int @primary;
+  tenant_id: Int;
+  code: String;
+  global_code: String @unique;
+  name: String;
+
+  rules {
+    unique(tenant_id, code);
+  }
+}
+
+entity Booking {
+  id: Int @primary;
+  tenant_id: Int;
+  org_id: Int;
+  room: Room by (tenant_id shared, code);
+  aliased_room: Room by (tenant_id shared with org_id, code);
+  optional_room: Room? by (tenant_id shared, code);
+  global_room: Room by (global_code) @when_deleted(restrict);
+}
+
+entity Stay {
+  id: Int @primary;
+  room_code: String;
+  room: Room by (global_code shared with room_code) @when_deleted(restrict);
+  backup_code: String?;
+  backup: Room? by (global_code shared with backup_code) @when_deleted(null);
+}
+
+entity Parent {
+  tenant_id: Int;
+  id: Int;
+  name: String;
+
+  rules {
+    primary(tenant_id, id);
+  }
+}
+
+entity Child {
+  parent_id: Int @primary;
+  tenant_id: Int;
+  note: String;
+  parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);
+}
+
+entity KeylessRoom {
+  code: String @unique;
+  name: String;
+}
+
+entity KeylessNote {
+  id: Int @primary;
+  room: KeylessRoom? by (code);
+}
+
+entity OptionalPairOwner {
+  id: Int @primary;
+  tenant_id: Int?;
+  code: String?;
+  room: Room? by (tenant_id shared, code shared);
+}
+
+mutation add_room(id: Int, tenant_id: Int, code: String, global_code: String, name: String) {
+  insert Room r { r.id = id, r.tenant_id = tenant_id, r.code = code, r.global_code = global_code, r.name = name }
+  returning r
+}
+
+mutation remove_room(id: Int) {
+  delete Room r where r.id == id
+}
+
+mutation add_stay(id: Int, room_code: String, backup_code: String?) {
+  insert Stay s { s.id = id, s.room_code = room_code, s.backup_code = backup_code }
+  returning s
+}
+
+mutation remove_stay(id: Int) {
+  delete Stay s where s.id == id
+}
+
+stream query all_stays() {
+  from s in Stay
+  order by s.id
+  select s
+}
+
+mutation add_parent(tenant_id: Int, id: Int, name: String) {
+  insert Parent p { p.tenant_id = tenant_id, p.id = id, p.name = name }
+  returning p
+}
+
+mutation remove_parent(tenant_id: Int, id: Int) {
+  delete Parent p where p.tenant_id == tenant_id && p.id == id
+}
+
+mutation add_child(parent_id: Int, tenant_id: Int, note: String) {
+  insert Child c { c.parent_id = parent_id, c.tenant_id = tenant_id, c.note = note }
+  returning c
+}
+
+stream query all_children() {
+  from c in Child
+  order by c.parent_id
+  select c
+}
+
+mutation add_keyless_room(code: String, name: String) {
+  insert KeylessRoom r { r.code = code, r.name = name }
+}
+
+mutation add_keyless_note(id: Int, room_code: String?) {
+  insert KeylessNote n { n.id = id, n.room = room_code }
+}
+
+stream query keyless_notes() {
+  from n in KeylessNote
+  order by n.id
+  select n {
+    id,
+    room: { name }
+  }
+}
+
+mutation add_optional_pair_owner(id: Int, tenant_id: Int?, code: String?) {
+  insert OptionalPairOwner o { o.id = id, o.tenant_id = tenant_id, o.code = code }
+}
+
+stream query optional_pair_reads() {
+  from o in OptionalPairOwner
+  order by o.id
+  select o {
+    id,
+    room_tenant = o.room.tenant_id,
+    room: { tenant_id, code }
+  }
+}

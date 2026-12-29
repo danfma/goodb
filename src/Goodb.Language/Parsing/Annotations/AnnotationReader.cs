@@ -395,6 +395,24 @@ internal static class AnnotationReader
             }
         }
 
+        // Consume the '-> Target(…)' tail of a removed '@foreign_key' so only ORM105 is reported (086).
+        if (
+            !isRule
+            && name.Text == RemovedAnnotationNames.ForeignKey
+            && tokens.Accept(TokenKind.Arrow)
+        )
+        {
+            if (tokens.Current.Kind == TokenKind.Identifier)
+            {
+                tokens.AdvanceTypeName();
+            }
+
+            if (tokens.Accept(TokenKind.LeftParen))
+            {
+                tokens.SkipPastClosingParenthesis(tokens.Position);
+            }
+        }
+
         var annotation = new Annotation(
             name.Text,
             new EquatableArray<AnnotationArgument>([.. arguments]),

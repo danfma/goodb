@@ -233,18 +233,19 @@ as the type under it. A member with `@postgres::column_type` takes that type alo
 `character varying` on PostgreSQL. SQLite is compared by the affinity of the declared type. A table that a
 pending migration of this project makes, and a later one declares external, is not looked for.
 
-## References That Share Members
+## References By Key And Shared Parts
 
-A migration writes a reference that shares members as the schema does, `student: Student(tenant_id: tenant_id)`. A rename
-of the member of the owner or of the target takes the foreign key with it, and `keep` and `restore` leave the shared column
-where it is, since it belongs to its own member.
+A migration writes a reference by key and its shared parts as the schema does,
+`student: Student by (tenant_id shared, id)` or `room: Room by (tenant_id shared, code)`. A rename of the member of the
+owner or of the target takes the foreign key with it, and `keep` and `restore` leave shared columns where they are, since
+they belong to their own members. An all-shared reference (owning no column of its own) is added with `add`, altered with
+`alter` (e.g. changing `@when_deleted`), and removed with `drop` (since there is no own column to `keep`).
 
-- When the key of the target has one member (with a `@unique` over it and the shared ones), making a reference start or
-  stop sharing only replaces the foreign key. Starting to share is refused (`ORM244`) over rows that point at another
-  tenant.
-- When the primary key of the target holds the shared member, a reference that stops sharing gets a column of its own for
-  it, which has to be filled from the shared one, and one that starts to share leaves that column. `create` writes a
-  `declare` block for you to complete.
+- When the own columns of the reference stay the same (for example adding or removing `tenant_id shared` beside a single
+  primary key `id` with `unique(tenant_id, id)`), `alter` replaces the foreign key directly. Starting to share is refused
+  (`ORM244`) over rows that point at another tenant.
+- When changing the key adds, removes, or replaces own columns of the reference, `create` writes a `declare` block for
+  you to complete.
 
 ## Collections With A Table Of Their Own
 

@@ -9,11 +9,11 @@ internal static class AnnotationTelling
         annotationName switch
         {
             AnnotationCatalog.WhenDeleted => (
-                "@when_deleted(delete | null)",
+                "@when_deleted(delete | null | restrict)",
                 "Sets the foreign key ON DELETE action: delete emits ON DELETE CASCADE; "
-                    + "null emits ON DELETE SET NULL (or ON DELETE SET NULL (own_columns) on PostgreSQL 15+ "
-                    + "when sharing columns of the owner). Database-level actions bypass row-level security "
-                    + "policies and do not increment @concurrency."
+                    + "null emits ON DELETE SET NULL (or ON DELETE SET NULL (cleared_columns) on PostgreSQL 15+ "
+                    + "when some foreign key columns are required shared members); restrict emits ON DELETE RESTRICT. "
+                    + "Database-level actions bypass row-level security policies and do not increment @concurrency."
             ),
             _ => null,
         };

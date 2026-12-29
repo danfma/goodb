@@ -93,15 +93,30 @@ alter entity Order {
   fax;
 }
 create entity Enrollment {
-  student: Student(tenant_id: tenant_id)?;
+  student: Student? by (tenant_id shared, id);
 //^ variable.other.property
 //         ^ entity.name.type
-//                 ^ variable.other.property
-//                            ^ variable.other.property
-//                                      ^ keyword.operator
+//                ^ keyword.operator
+//                  ^ keyword.control
+//                      ^ variable.other.property
+//                                ^ keyword.control
+//                                        ^ variable.other.property
+  room: Room by (tenant_id shared with org_id, code) @when_deleted(restrict);
+//^ variable.other.property
+//      ^ entity.name.type
+//           ^ keyword.control
+//               ^ variable.other.property
+//                         ^ keyword.control
+//                                ^ keyword.control
+//                                     ^ variable.other.property
+//                                             ^ variable.other.property
+//                                                   ^ punctuation.definition.annotation
+//                                                    ^ entity.name.function.decorator
+//                                                                 ^ keyword.control
   tenant_id: Uuid;
 //^ variable.other.property
 //           ^ storage.type
+  org_id: Uuid;
   account: Account @when_deleted(delete);
 //^ variable.other.property
 //         ^ entity.name.type

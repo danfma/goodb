@@ -7,8 +7,8 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 /// <summary>
-/// A reference that shares members of its owner, as <c>Student(tenant_id: tenant_id)</c> (040): what is accepted, and
-/// what is a build error.
+/// A reference with a <c>by (…)</c> key clause and shared parts, as <c>Student by (tenant_id shared, id)</c> (040, 086):
+/// what is accepted, and what is a build error.
 /// </summary>
 public sealed class SharedPartReferenceTests
 {
@@ -19,13 +19,17 @@ public sealed class SharedPartReferenceTests
         + "entity Owned { id: Int @primary; owner: Tenant; rules { unique(owner, id); } }\n";
 
     [Test]
-    [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id);")]
-    [Arguments("school: Int; p: Pair(tenant_id: school);")]
-    [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id)?;")]
-    [Arguments("tenant_id: Int; s: Single(tenant_id: tenant_id);")]
-    [Arguments("tenant_id: Int; a: Pair(tenant_id: tenant_id); b: Single(tenant_id: tenant_id)?;")]
-    [Arguments("owner: Tenant; o: Owned(owner: owner);")]
-    [Arguments("tenant_id: Int; s: Single(tenant_id: tenant_id) @column(\"its_single\");")]
+    [Arguments("tenant_id: Int; p: Pair by (tenant_id shared, id);")]
+    [Arguments("school: Int; p: Pair by (tenant_id shared with school, id);")]
+    [Arguments("tenant_id: Int; p: Pair? by (tenant_id shared, id);")]
+    [Arguments("tenant_id: Int; s: Single by (tenant_id shared, id);")]
+    [Arguments(
+        "tenant_id: Int; a: Pair by (tenant_id shared, id); b: Single? by (tenant_id shared, id);"
+    )]
+    [Arguments("owner: Tenant; o: Owned by (owner shared, id);")]
+    [Arguments("tenant_id: Int; s: Single by (tenant_id shared, id) @column(\"its_single\");")]
+    [Arguments("tenant_id: Int; n: Int; p: Pair by (tenant_id shared, id shared with n);")]
+    [Arguments("tenant_id: Int; n: Int; s: Single by (id shared with n);")]
     public async Task A_shared_part_is_accepted(string members)
     {
         var result = Run($"{Targets}entity U {{ id: Int @primary; {members} }}");
@@ -40,7 +44,7 @@ public sealed class SharedPartReferenceTests
         var result = Run(
             Targets
                 + "trait Tenanted { tenant_id: Int; }\n"
-                + "abstract entity Row { p: Pair(tenant_id: tenant_id); }\n"
+                + "abstract entity Row { p: Pair by (tenant_id shared, id); }\n"
                 + "entity U extending Row, Tenanted { id: Int @primary; }"
         );
 
@@ -49,25 +53,25 @@ public sealed class SharedPartReferenceTests
     }
 
     [Test]
-    [Arguments("tenant_id: Int; p: Pair(nothing: tenant_id);", "ORM350")]
-    [Arguments("tenant_id: Int; p: Pair(tenant_id: nothing);", "ORM351")]
-    [Arguments("tenant_id: Long; p: Pair(tenant_id: tenant_id);", "ORM351")]
-    [Arguments("tenant_id: Int?; p: Pair(tenant_id: tenant_id);", "ORM351")]
-    [Arguments("tenant_id: Int @concurrency; p: Pair(tenant_id: tenant_id);", "ORM351")]
-    [Arguments("tenant_id: Tenant; p: Pair(tenant_id: tenant_id);", "ORM351")]
-    [Arguments("p: Pair(tenant_id: p);", "ORM351")]
-    [Arguments("owner: Int; o: Owned(owner: owner);", "ORM351")]
-    [Arguments("tenant_id: Int; s: Single(other: tenant_id);", "ORM352")]
+    [Arguments("tenant_id: Int; p: Pair by (nothing shared with tenant_id, id);", "ORM350")]
+    [Arguments("tenant_id: Int; p: Pair by (tenant_id shared with nothing, id);", "ORM351")]
+    [Arguments("tenant_id: Long; p: Pair by (tenant_id shared, id);", "ORM351")]
+    [Arguments("tenant_id: Int?; p: Pair by (tenant_id shared, id);", "ORM351")]
+    [Arguments("tenant_id: Int @concurrency; p: Pair by (tenant_id shared, id);", "ORM351")]
+    [Arguments("tenant_id: Tenant; p: Pair by (tenant_id shared, id);", "ORM351")]
+    [Arguments("p: Pair by (tenant_id shared with p, id);", "ORM351")]
+    [Arguments("owner: Int; o: Owned by (owner shared, id);", "ORM351")]
+    [Arguments("tenant_id: Int; s: Single by (other shared with tenant_id, id);", "ORM352")]
     [Arguments(
-        "tenant_id: Int; other: Int; s: Single(tenant_id: tenant_id, other: other);",
+        "tenant_id: Int; other: Int; s: Single by (tenant_id shared, other shared, id);",
         "ORM352"
     )]
-    [Arguments("tenant_id: Int; n: Int; p: Pair(tenant_id: tenant_id, id: n);", "ORM353")]
-    [Arguments("tenant_id: Int; n: Int; s: Single(id: n);", "ORM353")]
-    [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id, tenant_id: tenant_id);", "ORM354")]
-    [Arguments("tenant_id: Int; p: Pair();", "ORM354")]
-    [Arguments("tenant_id: Int; p: Pair(tenant_id: [tenant_id]);", "ORM354")]
-    [Arguments("tenant_id: Int; p: Pair?(tenant_id: tenant_id);", "ORM354")]
+    [Arguments("tenant_id: Int; p: Pair by (tenant_id shared, tenant_id shared);", "ORM628")]
+    [Arguments("tenant_id: Int; p: Pair by ();", "ORM628")]
+    [Arguments("tenant_id: Int; p: Pair by tenant_id;", "ORM628")]
+    [Arguments("tenant_id: Int; p: Pair by (tenant_id shared, id)?;", "ORM628")]
+    [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id);", "ORM105")]
+    [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id)?;", "ORM105")]
     public async Task A_shared_part_that_cannot_be_held_is_a_build_error(
         string members,
         string code
@@ -82,7 +86,9 @@ public sealed class SharedPartReferenceTests
     [Test]
     public async Task The_unique_to_add_is_written()
     {
-        var result = Run($"{Targets}entity U {{ id: Int @primary; o: Int; s: Single(other: o); }}");
+        var result = Run(
+            $"{Targets}entity U {{ id: Int @primary; o: Int; s: Single by (other shared with o, id); }}"
+        );
 
         var message = result
             .Diagnostics[0]
@@ -98,7 +104,7 @@ public sealed class SharedPartReferenceTests
             "entity A { t: Int; id: Int; rules { primary(t, id); } }\n"
                 + "entity B { t: Int; id: Int; rules { primary(t, id); } }\n"
                 + "entity C { id: Int @primary; a: A; rules { unique(a, id); } }\n"
-                + "entity U { id: Int @primary; x: C(a: y); y: C(a: x); }"
+                + "entity U { id: Int @primary; x: C by (a shared with y, id); y: C by (a shared with x, id); }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -171,16 +177,16 @@ public sealed class SharedPartReferenceTests
 
     private const string Referring =
         Targets
-        + "entity U { id: Int @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); "
-        + "q: Pair(tenant_id: tenant_id)?; s: Single(tenant_id: tenant_id); "
-        + "t: Single(tenant_id: tenant_id)?; }\n";
+        + "entity U { id: Int @primary; tenant_id: Int; p: Pair by (tenant_id shared, id); "
+        + "q: Pair? by (tenant_id shared, id); s: Single by (tenant_id shared, id); "
+        + "t: Single? by (tenant_id shared, id); }\n";
 
     // The key of 'Visit' holds a reference that shares a part, which each way of reaching it names the same.
     private const string Keyed =
         "entity Student { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
-        + "entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; rules { primary(student, code); } }\n"
-        + "entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); "
-        + "visit: Visit(student: student); loose: Visit; }\n";
+        + "entity Visit { tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; rules { primary(student, code); } }\n"
+        + "entity Stamp { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); "
+        + "visit: Visit by (student shared, code); loose: Visit; }\n";
 
     [Test]
     [Arguments("mutation m() { update Stamp p where p.id == 1 set { p.loose = p.visit } }")]
@@ -203,9 +209,9 @@ public sealed class SharedPartReferenceTests
         var result = Run(
             "entity School { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\n"
                 + "entity Student { id: Int @primary; tenant_id: Int; "
-                + "school: School(tenant_id: tenant_id); rules { unique(tenant_id, school, id); } }\n"
+                + "school: School by (tenant_id shared, id); rules { unique(tenant_id, school, id); } }\n"
                 + "entity U { id: Int @primary; tenant_id: Int; a: Int; "
-                + "school: School(tenant_id: tenant_id); s: Student(tenant_id: a, school: school); }"
+                + "school: School by (tenant_id shared, id); s: Student by (tenant_id shared with a, school shared, id); }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -218,8 +224,8 @@ public sealed class SharedPartReferenceTests
         var result = Run(
             "entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
                 + "entity Seat { id: Int @primary; tenant_id: Int; "
-                + "room: Room(tenant_id: tenant_id); rules { unique(room, id); } }\n"
-                + "entity U { id: Int @primary; room: Room(nothing: id); seat: Seat(room: room); }"
+                + "room: Room by (tenant_id shared, id); rules { unique(room, id); } }\n"
+                + "entity U { id: Int @primary; room: Room by (nothing shared with id, id); seat: Seat by (room shared, id); }"
         );
 
         var said = result

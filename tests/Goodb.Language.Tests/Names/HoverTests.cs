@@ -589,6 +589,41 @@ public sealed class HoverTests
         await Assert.That(resultHover.Kind).IsEqualTo(NameKind.ResultMember);
     }
 
+    [Test]
+    public async Task When_deleted_restrict_and_all_shared_reference_show_their_rule_and_columns()
+    {
+        const string schema = """
+            module shop;
+
+            entity Room {
+              id: Int @primary;
+              code: String @unique;
+            }
+
+            entity Stay {
+              id: Int @primary;
+              room_code: String;
+              room: Room by (code shared with room_code) @when_deleted(restrict);
+              backup_code: String?;
+              backup: Room? by (code shared with backup_code) @when_deleted(null);
+            }
+            """;
+
+        var restrictAnnotationHover = HoverOn(schema, "when_deleted(restrict)");
+        var roomHover = HoverOn(schema, "room: Room");
+        var backupHover = HoverOn(schema, "backup: Room?");
+
+        await Assert
+            .That(restrictAnnotationHover.Declaration)
+            .IsEqualTo("@when_deleted(delete | null | restrict)");
+
+        await Assert.That(restrictAnnotationHover.Comment).Contains("ON DELETE RESTRICT");
+        await Assert.That(Told(roomHover.Places)).IsEqualTo("Stay shop.stay.room_code");
+        await Assert.That(roomHover.Places[0].DeleteAction).IsEqualTo("ON DELETE RESTRICT");
+        await Assert.That(Told(backupHover.Places)).IsEqualTo("Stay shop.stay.backup_code");
+        await Assert.That(backupHover.Places[0].DeleteAction).IsEqualTo("ON DELETE SET NULL");
+    }
+
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)
         ?? throw new InvalidOperationException($"Nothing at {marker}");

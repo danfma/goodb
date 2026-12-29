@@ -21,6 +21,9 @@ internal sealed record KeyColumn(
     /// <summary>The PostgreSQL type of the column, or null for that of its value type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    /// <summary>The size that the type of the column declares (079), or null.</summary>
+    public TypeSize? Size { get; init; }
+
     public StoredType Stored => StoredType.Of(DslType, ColumnType);
 
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
@@ -59,6 +62,9 @@ internal sealed record ReferenceColumn(
     /// <summary>The PostgreSQL type of the column, which is that of the key it holds (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    /// <summary>The size that the type of the column declares (079), or null.</summary>
+    public TypeSize? Size { get; init; }
+
     public StoredType Stored => StoredType.Of(DslType, ColumnType);
 
     /// <summary>
@@ -84,6 +90,12 @@ internal sealed record ReferenceColumn(
 
     /// <summary>The members from the owner to the value of a shared column; none for a column of the reference.</summary>
     public EquatableArray<string> HolderPath { get; init; }
+
+    /// <summary>
+    /// Whether the owner member that holds this shared column is optional (086); only allowed when every part of the
+    /// reference is shared.
+    /// </summary>
+    public bool HolderIsNullable { get; init; }
 
     /// <summary>Whether a member of the owner holds the column, which the reference then neither declares nor writes.</summary>
     public bool IsShared => Holder is not null;
@@ -133,6 +145,44 @@ internal static class ReferenceColumnLists
     /// <summary>Without those that members of the owner hold: what the reference declares and writes.</summary>
     public static IReadOnlyList<ReferenceColumn> Own(this IReadOnlyList<ReferenceColumn> columns) =>
         columns.Any(x => x.IsShared) ? [.. columns.Where(x => !x.IsShared)] : columns;
+
+    /// <summary>
+    /// The columns that are null when an optional reference is absent: its own columns, or, when every part is shared,
+    /// the optional shared members among them (084, 086).
+    /// </summary>
+    public static IReadOnlyList<ReferenceColumn> NullableColumns(
+        this IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var own = columns.Own();
+
+        return own.Count > 0 ? own : [.. columns.Where(x => x.HolderIsNullable)];
+    }
+
+    /// <summary>
+    /// The columns whose non-null presence proves an optional reference is present: the first own column when the
+    /// reference owns columns (held together by an all-or-none check), or every distinct optional shared column when
+    /// every part is shared (no all-or-none check).
+    /// </summary>
+    public static IReadOnlyList<ReferenceColumn> GuardColumns(
+        this IReadOnlyList<ReferenceColumn> columns
+    )
+    {
+        var own = columns.Own();
+
+        if (own.Count > 0)
+        {
+            return [own[0]];
+        }
+
+        return
+        [
+            .. columns
+                .Where(x => x.HolderIsNullable)
+                .GroupBy(x => x.Column, StringComparer.Ordinal)
+                .Select(x => x.First()),
+        ];
+    }
 }
 
 /// <summary>

@@ -14,7 +14,7 @@ public sealed class KeyPartReplayTests
     private const string School = """
         create module school;
         create entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
-        create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); }
+        create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment by (tenant_id shared, id, student_id shared); }
         """;
 
     private const string Keyed =

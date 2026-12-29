@@ -355,7 +355,7 @@ public sealed class CSharpTypeTests
 
             entity Locker { tenant: Held; number: Int; rules { primary(tenant, number); } }
 
-            entity Loan { id: Int @primary; tenant: Owned; locker: Locker(tenant: tenant); }
+            entity Loan { id: Int @primary; tenant: Owned; locker: Locker by (tenant shared, number); }
             """
         );
 
@@ -855,7 +855,7 @@ public sealed class CSharpTypeTests
 
             entity Room { part: Part; number: Int; rules { primary(part, number); } }
 
-            entity Booking { id: Int @primary; part: Part; room: Room(part: part)?; label: String?; }
+            entity Booking { id: Int @primary; part: Part; room: Room? by (part shared, number); label: String?; }
 
             mutation book(id: Int, room: Room) {
               with old = (update Booking b where b.id == 0 set { b.label = "a" } returning b.part)

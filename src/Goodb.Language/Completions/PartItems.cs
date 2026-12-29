@@ -29,10 +29,13 @@ internal static class PartItems
 
         return EntityColumns
             .ToOne(entity.Model)
-            .Where(x => x.Shared.Count > 0)
+            .Where(x => x.HasSharedParts)
             .SelectMany(reference =>
                 subject.Catalog.Target(entity, reference) is { } target
-                && subject.Catalog.KeyOf(target, naming).Problem == KeyProblem.None
+                && (
+                    reference.HasExplicitKey
+                    || subject.Catalog.KeyOf(target, naming).Problem == KeyProblem.None
+                )
                     ? subject
                         .Catalog.ColumnsOf(entity, reference, naming)
                         .Own()

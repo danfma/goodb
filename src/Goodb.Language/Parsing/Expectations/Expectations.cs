@@ -96,7 +96,7 @@ internal sealed record ExpectedPolicyCommand : Expectation;
 /// <summary>What <c>force:</c> of a policy takes (082).</summary>
 internal sealed record ExpectedPolicyForce : Expectation;
 
-/// <summary>What <c>@when_deleted(…)</c> takes (084): <c>delete</c> or <c>null</c>.</summary>
+/// <summary>What <c>@when_deleted(…)</c> takes (084, 086): <c>delete</c>, <c>null</c> or <c>restrict</c>.</summary>
 internal sealed record ExpectedWhenDeleted : Expectation;
 
 /// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
@@ -125,21 +125,42 @@ internal sealed record ExpectedMemberName(string Entity) : Expectation
     public bool IsDefaultNullable { get; init; }
 }
 
+/// <summary>What position inside <c>by (…)</c> completion is asked at (086).</summary>
+internal enum ReferenceKeyPartPosition
+{
+    /// <summary>A member of the target key, as in <c>by (|)</c> or <c>by (tenant_id shared, |)</c>.</summary>
+    TargetPart,
+
+    /// <summary>After a target part, where <c>shared</c> may follow: <c>by (tenant_id |)</c>.</summary>
+    AfterPart,
+
+    /// <summary>After <c>shared</c>, where <c>with</c> may follow: <c>by (tenant_id shared |)</c>.</summary>
+    AfterShared,
+
+    /// <summary>After <c>shared with</c>, where a compatible member of the owner stands: <c>by (tenant_id shared with |)</c>.</summary>
+    OwnerMember,
+}
+
 /// <summary>
-/// One side of a pair that a reference shares with its owner (040): the member of the target, or once that is written
-/// the member of the owner that holds it.
+/// What stands inside <c>by (…)</c> on a reference (086): a target key part, <c>shared</c>, <c>with</c>, or the owner
+/// member that holds a shared part.
 /// </summary>
 /// <param name="Reference">The reference, and the entity that declares it.</param>
 /// <param name="Target">The entity that it refers to, as it is written.</param>
-/// <param name="Written">The pairs written before.</param>
-internal sealed record ExpectedSharedPart(
+/// <param name="Written">The parts written before the cursor.</param>
+/// <param name="Position">Which position inside <c>by (…)</c> the cursor is at.</param>
+internal sealed record ExpectedReferenceKeyPart(
     WrittenMember Reference,
     string Target,
-    IReadOnlyList<SharedPart> Written
+    IReadOnlyList<ReferenceByPart> Written,
+    ReferenceKeyPartPosition Position
 ) : Expectation
 {
-    /// <summary>The member of the target that is to be held; null where its own name is expected.</summary>
+    /// <summary>The target part before the cursor when <see cref="Position"/> is <see cref="ReferenceKeyPartPosition.OwnerMember"/>.</summary>
     public string? Part { get; init; }
+
+    /// <summary>Whether the reference is declared optional (<c>Target? by (…)</c>).</summary>
+    public bool IsOptional { get; init; }
 }
 
 /// <summary>The name of an option of a collection.</summary>

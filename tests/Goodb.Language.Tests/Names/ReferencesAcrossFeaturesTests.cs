@@ -411,7 +411,7 @@ public sealed class ReferencesAcrossFeaturesTests
 
             entity Sheet {
               tenant_id: Int;
-              enrollment: Enrollment(tenant_id: tenant_id);
+              enrollment: Enrollment by (tenant_id shared, id);
               day: Int;
               note: String?;
 
@@ -453,6 +453,7 @@ public sealed class ReferencesAcrossFeaturesTests
                 """
                 school.goql: [id]: Int;
                 school.goql: primary(tenant_id, [id]);
+                school.goql: enrollment: Enrollment by (tenant_id shared, [id]);
                 school.goql: primary(tenant_id, enrollment.[id]);
                 school.goql: unique(tenant_id, enrollment.[id], day);
                 school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.[id], s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
@@ -475,7 +476,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(refRefs)
             .IsEqualTo(
                 """
-                school.goql: [enrollment]: Enrollment(tenant_id: tenant_id);
+                school.goql: [enrollment]: Enrollment by (tenant_id shared, id);
                 school.goql: primary(tenant_id, [enrollment].id);
                 school.goql: unique(tenant_id, [enrollment].id, day);
                 school.goql: insert Sheet s matched by s.tenant_id, s.[enrollment].id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }

@@ -43,7 +43,7 @@ of a composite key), such as `article_writer_id_fkey` (a name over 63 bytes, the
 and ends in a hash). The column has the type of the key. Without `@when_deleted`, a write that refers to a row that does
 not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`).
 
-`@when_deleted(delete)` and `@when_deleted(null)` choose the `ON DELETE` rule of the foreign key:
+`@when_deleted(delete)`, `@when_deleted(null)`, and `@when_deleted(restrict)` choose the `ON DELETE` rule of the foreign key:
 
 <!-- example:goql
 entity Account {
@@ -53,26 +53,33 @@ entity Account {
 entity Lead {
   id: Uuid @primary;
 }
+
+entity Plan {
+  id: Uuid @primary;
+}
 -->
 ```goql
 entity Contract {
   id: Uuid @primary;
   account: Account @when_deleted(delete);   # ON DELETE CASCADE: deleting the account deletes its contracts
   lead: Lead? @when_deleted(null);          # ON DELETE SET NULL: deleting the lead clears lead_id
+  plan: Plan @when_deleted(restrict);       # ON DELETE RESTRICT: deleting the plan is refused immediately
 }
 ```
 
 - **Where it goes.** Only on a to-one reference that produces a foreign key (including in an `abstract entity`, in a
   `trait`, and pointing to an `external entity`). It is refused on value members, collections, `external entity` members,
-  and with any word other than `delete` or `null` (`ORM595`). It takes no database prefix and cannot be repeated (`ORM107`).
-- **`null` requirements.** `@when_deleted(null)` requires an optional reference (`Target?`), and none of its own columns
+  and with any word other than `delete`, `null`, or `restrict` (`ORM595`). It takes no database prefix and cannot be repeated (`ORM107`).
+- **`null` requirements.** `@when_deleted(null)` requires an optional reference (`Target?`), and none of the columns cleared on delete
   may be part of the primary key (`ORM596`).
 - **Shared columns.** For a [reference that shares columns of its owner](#references-that-share-members-of-the-owner)
-  (`Lead(tenant_id: tenant_id)?`):
+  (`Lead? by (tenant_id shared, id)`):
   - `@when_deleted(delete)` emits `ON DELETE CASCADE` on both PostgreSQL and SQLite with no restriction.
+  - `@when_deleted(restrict)` emits `ON DELETE RESTRICT` on both PostgreSQL and SQLite with no restriction.
   - `@when_deleted(null)` emits `ON DELETE SET NULL ("lead_id")` (PostgreSQL 15+), clearing only the reference's own columns
-    while keeping the shared owner columns intact. Because SQLite has no column-scoped `SET NULL`, it is `ORM597` unless the
-    project sets `<GoodbDatabase>PostgreSql</GoodbDatabase>`.
+    (or, when every part is shared, the optional shared owner columns) while keeping required shared owner columns intact.
+    Because SQLite has no column-scoped `SET NULL`, it is `ORM597` unless the project sets `<GoodbDatabase>PostgreSql</GoodbDatabase>`
+    (plain `ON DELETE SET NULL` works on both databases when every column of the foreign key is cleared).
 - **What the database does by itself.** Cascade and set-null actions are executed by the database engine, outside Goodb's
   generated queries and mutations:
   - **Row-level security policies do not hold it.** On PostgreSQL, `ON DELETE CASCADE` and `ON DELETE SET NULL` bypass
@@ -198,10 +205,22 @@ members into one.
 
 ### References That Share Members Of The Owner
 
-Parentheses after the type of a reference say which of its values members of the owner already hold. Before the colon
-stands a member of the target, after it the member of the owner:
+`by (…)` after the type of a reference names the exact key of the target entity that the reference points to (its primary
+key or any unconditional `unique` constraint, even on a keyless entity). Inside `by (…)`, every part is a member of the target;
+add `shared` when an owner member of the same name holds that part, or `shared with x` when owner member `x` holds it:
 
 ```goql
+entity Room {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  code: String;
+  name: String;
+
+  rules {
+    unique(tenant_id, code);
+  }
+}
+
 entity Student {
   id: Uuid @primary;
   tenant_id: Uuid;
@@ -211,28 +230,39 @@ entity Student {
   }
 }
 
-entity Enrollment {
+entity Booking {
   id: Uuid @primary;
   tenant_id: Uuid;
-  student: Student(tenant_id: tenant_id);   # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+  student: Student by (tenant_id shared, id) @when_deleted(delete);  # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id) ON DELETE CASCADE
+  room: Room by (tenant_id shared, code);                             # FOREIGN KEY (tenant_id, room_code) REFERENCES room (tenant_id, code)
 }
 ```
 
-This matters for row level security: PostgreSQL does not apply it when it checks a foreign key, so only a key that
-includes the tenant stops a row from pointing at a row of another tenant.
+This matters both for referencing alternate unique keys and for row level security: PostgreSQL does not apply RLS when checking
+a foreign key, so including `tenant_id` in the referenced key prevents cross-tenant references.
 
-- **What is referred to** is the primary key of the target and the members named. When the names are all in the primary
-  key, the foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any
-  order, and the foreign key follows the order of that constraint. Without it, `ORM352` writes the `@unique` to add.
-- **Columns.** The members not named get a column each, named as for any reference (`student_id`); the named ones use the
-  column of the member of the owner. At least one column has to be the reference's own (`ORM353`).
-- **The member of the owner** has the type of the part, which is no `Bytes`, `Json` or `JsonText`, is required, and is neither
-  `@generated` nor `@concurrency` (`ORM351`). It may come from a trait or an `abstract entity`, several references may share it,
-  and it may be a required reference when the part is a reference to the same entity. A part that is optional cannot be shared.
-- **Optional.** The `?` follows the parentheses (`Student(tenant_id: tenant_id)?`; before them it is `ORM354`). Only the
-  columns of the reference are optional. With them null there is no reference, whatever the shared member holds: what is
-  read of it is null, and `is null` is true.
-- A name that the target does not have is `ORM350`.
+- **What is referred to.** Every part of the target key is listed inside `by (…)` (in any order). It must match the target's
+  primary key or an unconditional `unique` constraint (a partial `unique` with `where:` cannot be referenced). Without one,
+  `ORM352` suggests the `unique` to add. The foreign key follows the column order of the matched target constraint.
+- **Columns.** Non-shared parts become own columns of the reference (`room_code`, `student_id`); shared parts reuse the
+  owner member's column (`tenant_id`).
+- **The member of the owner.** A shared part must be held by a compatible member of the owner with the same type, which is
+  not `Bytes`, `Json`, `JsonText`, `@generated`, or `@concurrency` (`ORM351`). It may come from a trait or an `abstract entity`,
+  several references may share it, and it may be a reference to the same entity when the target part is a reference.
+  Target key parts themselves must be required (`ORM629`).
+- **Every part shared.** A reference may share every part of its key with members that exist on the owner for their own
+  reason (such as `room: Room by (code shared with room_code);`, or a child whose primary key is shared:
+  `parent_id: Uuid @primary; tenant_id: Uuid; parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);`).
+  It owns no column of its own (`@column` is `ORM631`) and is written through its shared owner members. Here alone a shared
+  member may be optional, in which case the reference must also be optional (`?`, `ORM630`): when any shared part is null,
+  there is no relation. If every shared member is required, `?` is refused (`ORM630`).
+- **Optional.** The `?` stands on the type, before `by`: `room: Room? by (tenant_id shared, code);` (putting `?` after `by (…)`
+  or writing an invalid `by` clause is `ORM628`). When the reference owns columns, only its own columns are optional; with them
+  null there is no reference, whatever the shared member holds.
+- **Contextual keywords.** `by`, `shared`, and `with` remain free as entity and member names.
+- **Removed forms.** `Student(tenant_id: tenant_id)` and `foreign key` are removed (`ORM105`); `tooling/convert-annotations`
+  rewrites `Target(a: b)` into `Target by (…)` automatically.
+- **Unknown part.** A name that the target does not have is `ORM350`.
 - **Writing.** A key given to such a reference has to have the shared values of the row, or the write fails and writes
   nothing: see [a key of another owner](shapes-joins-and-subqueries.md#a-key-of-another-owner).
 
@@ -242,7 +272,7 @@ reference is in [references that share members](shapes-joins-and-subqueries.md#r
 #### A Key Names Every Column It Has
 
 A key that names a reference has all its columns, the shared ones too. With
-`enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id)`, `@unique(tenant_id, enrollment, sheet_date)` is
+`enrollment: Enrollment by (tenant_id shared, student_id shared, id)`, `unique(tenant_id, enrollment, sheet_date)` is
 `UNIQUE (tenant_id, enrollment_id, student_id, sheet_date)`. A table made by hand with a unique constraint over
 `(tenant_id, enrollment_id, sheet_date)` does not have that constraint, so write the part alone:
 
@@ -263,7 +293,7 @@ entity Sheet {
   tenant_id: Uuid;
   student_id: Uuid;
   sheet_date: Date;
-  enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+  enrollment: Enrollment by (tenant_id shared, student_id shared, id);
 
   rules {
     unique(tenant_id, enrollment.id, sheet_date);

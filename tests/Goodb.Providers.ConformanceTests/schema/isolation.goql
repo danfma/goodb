@@ -35,8 +35,8 @@ entity Pupil extending TenantOwned {
 
 entity Mark extending TenantOwned {
   id: Int @primary;
-  pupil: Pupil(tenant_id: tenant_id);
-  lesson: Lesson(tenant_id: tenant_id);
+  pupil: Pupil by (tenant_id shared, id);
+  lesson: Lesson by (tenant_id shared, id);
   grade: Int;
 }
 
@@ -287,7 +287,7 @@ entity Crate {
 entity Parcel extending TenantOwned {
   id: Int @primary;
   aisle: Int;
-  crate: Crate(tenant_id: tenant_id, aisle: aisle);
+  crate: Crate by (tenant_id shared, aisle shared, level);
   note: String;
 }
 
@@ -547,7 +547,7 @@ entity Operation extending TenantOwned {
 entity Step {
   tenant_id: Uuid @default(session::tenant_id);
   id: Int;
-  operation: Operation(tenant_id: tenant_id);
+  operation: Operation by (tenant_id shared, id);
   title: String;
 
   rules {
@@ -619,7 +619,7 @@ stream query tenant_key_steps() {
 
 # Features 040 and 048: the key holds a reference that shares the tenant, so the table of the items holds it too.
 entity Shift extending TenantOwned {
-  operation: Operation(tenant_id: tenant_id);
+  operation: Operation by (tenant_id shared, id);
   code: Int;
   tags: Set<String>(table: "shift_tags");
 

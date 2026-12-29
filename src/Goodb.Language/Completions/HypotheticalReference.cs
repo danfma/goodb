@@ -14,7 +14,8 @@ internal static class HypotheticalReference
         CatalogEntity owner,
         string name,
         string target,
-        IReadOnlyList<SharedPart> shared
+        IReadOnlyList<ReferenceByPart> keyParts,
+        bool isRequired = true
     )
     {
         var location = owner.Model.NameLocation!;
@@ -24,12 +25,12 @@ internal static class HypotheticalReference
             target,
             ReferenceKind.Ref,
             KeyType: null,
-            IsRequired: true,
+            IsRequired: isRequired,
             location,
             NameLocation: location
         )
         {
-            Shared = new EquatableArray<SharedPart>([.. shared]),
+            KeyParts = new EquatableArray<ReferenceByPart>([.. keyParts]),
         };
 
         return owner with

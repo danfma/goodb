@@ -1,0 +1,12 @@
+module app;
+
+entity Room {
+  id: Uuid @primary;
+  code: String @unique;
+}
+
+entity Booking {
+  id: Uuid @primary;
+  room_code: String?;
+  room: Room by (code shared with room_code);
+}

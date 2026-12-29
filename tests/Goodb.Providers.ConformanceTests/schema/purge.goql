@@ -8,7 +8,7 @@ session audit_tenant: Uuid;
 entity Note {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
-  folder: Folder(tenant_id: tenant_id);
+  folder: Folder by (tenant_id shared, id);
   body: String;
 
   rules {

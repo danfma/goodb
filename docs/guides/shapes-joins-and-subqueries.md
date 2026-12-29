@@ -326,7 +326,7 @@ entity Student {
 entity Enrollment {
   id: Uuid @primary;
   tenant_id: Uuid;
-  student: Student(tenant_id: tenant_id);
+  student: Student by (tenant_id shared, id);
 }
 -->
 ```goql

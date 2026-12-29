@@ -537,10 +537,35 @@ internal sealed record ReferenceModel(
     public bool IsOptionRefused { get; init; }
 
     /// <summary>
-    /// The members of the target that members of the owner hold, as <c>Student(tenant_id: tenant_id)</c> says; none for
-    /// a reference that has columns of its own alone.
+    /// The parts of the target key named in <c>by (…)</c>, each optionally shared with a member of the owner (086);
+    /// empty when referring to the target's primary key with own columns alone.
     /// </summary>
-    public EquatableArray<SharedPart> Shared { get; init; }
+    public EquatableArray<ReferenceByPart> KeyParts { get; init; }
+
+    /// <summary>Whether an explicit <c>by (…)</c> key clause was written (086).</summary>
+    public bool HasExplicitKey => KeyParts.Count > 0;
+
+    /// <summary>Where <c>by</c> was written, or null when no <c>by (…)</c> clause is present (086).</summary>
+    public LocationInfo? ByLocation { get; init; }
+
+    /// <summary>The parts of <see cref="KeyParts"/> that are held by members of the owner (040, 086).</summary>
+    public IEnumerable<ReferenceByPart> SharedParts => KeyParts.Where(x => x.IsShared);
+
+    /// <summary>Whether at least one part of the key is shared with a member of the owner.</summary>
+    public bool HasSharedParts => KeyParts.Any(x => x.IsShared);
+
+    /// <summary>Whether every part of an explicit <c>by (…)</c> key is shared with a member of the owner (086).</summary>
+    public bool IsAllShared => KeyParts.Count > 0 && KeyParts.All(x => x.IsShared);
+
+    /// <summary>
+    /// Parenthesized <c>(name: value)</c> pairs whose names are all collection options, kept for
+    /// <c>SchemaValidator</c> to distinguish a misplaced collection option (<c>ORM300</c>) from removed shared-part
+    /// syntax (<c>ORM105</c>) once the target entity is known.
+    /// </summary>
+    public EquatableArray<SharedPart> AmbiguousCollectionOptions { get; init; }
+
+    /// <summary>Whether removed <c>Target(a: b)</c> syntax was already reported as <c>ORM105</c>.</summary>
+    public bool HasRemovedSharedForm { get; init; }
 
     /// <summary>
     /// Where the values of a collection of values are kept when that is not a column, in which case
@@ -559,16 +584,40 @@ internal sealed record ReferenceModel(
         : CollectionTable is null ? CollectionStorage.Entity
         : CollectionStorage.Table;
 
-    /// <summary>What the database does when the row referred to is deleted (084).</summary>
+    /// <summary>What the database does when the row referred to is deleted (084, 086).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
     /// <summary>Where <c>@when_deleted(…)</c> is written, or null when using the default rule (084).</summary>
     public LocationInfo? DeleteRuleLocation { get; init; }
 }
 
-/// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>
-/// <param name="Part">The member of the target.</param>
-/// <param name="Member">The member of the owner.</param>
+/// <summary>One part of the target key named in <c>by (…)</c> on a reference (086).</summary>
+/// <param name="Part">The member (or <c>ref.part</c>) of the target.</param>
+/// <param name="SharedWith">
+/// The member of the owner that holds this part (<c>a shared</c> sets <c>SharedWith = a</c>;
+/// <c>a shared with x</c> sets <c>SharedWith = x</c>); <see langword="null"/> when held in a column of the reference.
+/// </param>
+/// <param name="Location">Where the part is written.</param>
+/// <param name="SharedLocation">Where <c>shared</c> (or the owner member after <c>with</c>) is written, or null.</param>
+internal sealed record ReferenceByPart(
+    string Part,
+    string? SharedWith,
+    LocationInfo Location,
+    LocationInfo? SharedLocation = null
+)
+{
+    public bool IsShared => SharedWith is not null;
+
+    /// <summary>Canonical written form of this part inside <c>by (…)</c>.</summary>
+    public string Written =>
+        !IsShared ? Part
+        : SharedWith == Part ? $"{Part} shared"
+        : $"{Part} shared with {SharedWith}";
+}
+
+/// <summary>A removed <c>(part: member)</c> pair kept only for disambiguating <c>ORM300</c> vs <c>ORM105</c>.</summary>
+/// <param name="Part">The name before <c>:</c>.</param>
+/// <param name="Member">The name after <c>:</c>.</param>
 /// <param name="Location">Where the pair is written.</param>
 internal sealed record SharedPart(string Part, string Member, LocationInfo Location);
 

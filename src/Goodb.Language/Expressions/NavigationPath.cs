@@ -68,8 +68,8 @@ internal sealed record NavigationPath(
                 return null;
             }
 
-            // Following a reference joins the target on its key.
-            if (!EntityColumns.HasIdentity(target.Model))
+            // Following a reference joins the target on its key, or on its explicit unique key.
+            if (!reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model))
             {
                 failure = new NavigationFailure(i, owner.Model, reference.Kind, target.Model);
                 return null;

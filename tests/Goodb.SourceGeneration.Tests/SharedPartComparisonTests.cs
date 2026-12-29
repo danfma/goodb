@@ -16,11 +16,11 @@ public sealed class SharedPartComparisonTests
         + "entity Pair { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
         + "entity Slot { at: DateTime; id: Int; rules { primary(at, id); } }\n"
         + "entity Odd { local: LocalDateTime; ratio: Double; time: Time; id: Int; rules { primary(local, ratio, time, id); } }\n"
-        + "entity U { id: Int @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); "
-        + "q: Pair(tenant_id: tenant_id)?; }\n"
-        + "entity V { id: Int @primary; at: DateTime; slot: Slot(at: at); }\n"
+        + "entity U { id: Int @primary; tenant_id: Int; p: Pair by (tenant_id shared, id); "
+        + "q: Pair? by (tenant_id shared, id); }\n"
+        + "entity V { id: Int @primary; at: DateTime; slot: Slot by (at shared, id); }\n"
         + "entity W { id: Int @primary; local: LocalDateTime; ratio: Double; time: Time; "
-        + "odd: Odd(local: local, ratio: ratio, time: time); }\n";
+        + "odd: Odd by (local shared, ratio shared, time shared, id); }\n";
 
     private const string Check =
         "throw new global::Goodb.Abstractions.Sessions.SharedPartMismatchException(";
@@ -115,7 +115,7 @@ public sealed class SharedPartComparisonTests
         var generated = Generated(
             "entity Tenant { id: Int @primary; }\n"
                 + "entity Locker { holder: Tenant; id: Int; rules { primary(holder, id); } }\n"
-                + "entity K { id: Int @primary; holder: Tenant; locker: Locker(holder: holder); }\n"
+                + "entity K { id: Int @primary; holder: Tenant; locker: Locker by (holder shared, id); }\n"
                 + "mutation m(t: Int, l: Locker) { update K k where k.holder.id == t && k.id == 1 set { k.locker = l } }"
         );
 
@@ -160,7 +160,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "entity Shelf { code: String @postgres::column_type(\"public.citext\"); id: Int; rules { primary(code, id); } }\n"
-                + "entity Item { id: Int @primary; code: String @postgres::column_type(\"public.citext\"); shelf: Shelf(code: code); }\n"
+                + "entity Item { id: Int @primary; code: String @postgres::column_type(\"public.citext\"); shelf: Shelf by (code shared, id); }\n"
                 + "mutation m(c: String, s: Shelf) { update Item i where i.code == c set { i.shelf = s } }"
         );
 
@@ -174,7 +174,7 @@ public sealed class SharedPartComparisonTests
         var generated = Generated(
             "entity Shelf { code: String; id: Int; rules { primary(code, id); } }\n"
                 + "entity Label { id: Int @primary; code: String @postgres::column_type(\"public.citext\"); }\n"
-                + "entity Item { id: Int @primary; code: String; shelf: Shelf(code: code); label: Label; }\n"
+                + "entity Item { id: Int @primary; code: String; shelf: Shelf by (code shared, id); label: Label; }\n"
                 + "mutation m(c: String, s: Shelf) { update Item i "
                 + "where i.code == i.label.code && i.label.code == c set { i.shelf = s } }"
         );
@@ -187,7 +187,7 @@ public sealed class SharedPartComparisonTests
     public async Task A_shared_part_in_the_conflict_key_is_compared_before_the_statement()
     {
         var generated = Generated(
-            "entity A { id: String @primary; tenant_id: Int; p: Pair(tenant_id: tenant_id); rules { unique(tenant_id, id); } }\n"
+            "entity A { id: String @primary; tenant_id: Int; p: Pair by (tenant_id shared, id); rules { unique(tenant_id, id); } }\n"
                 + "mutation m(t: Int, p: Pair, other: Pair) { insert A a matched by a.tenant_id, a.id { a.id = \"1\", a.tenant_id = t, a.p = p } "
                 + "else update { a.p = other } }"
         );
@@ -334,7 +334,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "entity Desk { a: Int; b: Int; tenant_id: Int; rules { primary(a, b); unique(tenant_id, a, b); } }\n"
-                + "entity B { id: Int @primary; tenant_id: Int; desk: Desk(tenant_id: tenant_id)?; spare: Desk?; }\n"
+                + "entity B { id: Int @primary; tenant_id: Int; desk: Desk? by (tenant_id shared, a, b); spare: Desk?; }\n"
                 + unit
         );
 
@@ -346,7 +346,7 @@ public sealed class SharedPartComparisonTests
     public async Task A_shared_member_that_an_insert_positions_is_compared_with_the_position()
     {
         var generated = Generated(
-            "entity Line { id: Int @primary; box: Box; tenant_id: Int; p: Pair(tenant_id: tenant_id); }\n"
+            "entity Line { id: Int @primary; box: Box; tenant_id: Int; p: Pair by (tenant_id shared, id); }\n"
                 + "entity Box { id: Int @primary; lines: List<Line>(index: tenant_id); }\n"
                 + "mutation m(p: Pair) { insert Line l { l.id = 1, l.box = 1, l.p = p } }"
         );
@@ -362,7 +362,7 @@ public sealed class SharedPartComparisonTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     Schema
-                        + "entity D { id: Int @primary; tenant_id: Int @default(\"x\"); p: Pair(tenant_id: tenant_id); }\n"
+                        + "entity D { id: Int @primary; tenant_id: Int @default(\"x\"); p: Pair by (tenant_id shared, id); }\n"
                         + "mutation m(p: Pair) { insert D d { d.id = 1, d.p = p } }"
                 )
             )
@@ -423,7 +423,7 @@ public sealed class SharedPartComparisonTests
     )
     {
         var generated = Generated(
-            "entity C { tenant_id: Int; id: Int; p: Pair(tenant_id: tenant_id); rules { primary(tenant_id, id); } }\n"
+            "entity C { tenant_id: Int; id: Int; p: Pair by (tenant_id shared, id); rules { primary(tenant_id, id); } }\n"
                 + "record R { t: Int; small: Short; p: Pair; other: Pair; q: Pair?; }\n"
                 + unit
         );
@@ -457,7 +457,7 @@ public sealed class SharedPartComparisonTests
     {
         var generated = Generated(
             "session tenant: Int;\n"
-                + "entity S { id: Int @primary; tenant_id: Int @default(session::tenant); p: Pair(tenant_id: tenant_id); }\n"
+                + "entity S { id: Int @primary; tenant_id: Int @default(session::tenant); p: Pair by (tenant_id shared, id); }\n"
                 + "record R { t: Int; p: Pair; }\n"
                 + unit
         );
@@ -504,7 +504,7 @@ public sealed class SharedPartComparisonTests
             Schema
             + "scalar Tenant extending Int @csharp(\"Domain.Tenant\", converter: \"Domain.TenantConverter\");\n"
             + "entity Held { tenant: Tenant; id: Int; rules { primary(tenant, id); } }\n"
-            + "entity X { id: Int @primary; tenant: Tenant; held: Held(tenant: tenant)?; }\n"
+            + "entity X { id: Int @primary; tenant: Tenant; held: Held? by (tenant shared, id); }\n"
             + "record R { tenant: Tenant; held: Held?; at: DateTime; slot: Slot; "
             + "local: LocalDateTime; ratio: Float; time: Time; odd: Odd; }\n"
             + unit;

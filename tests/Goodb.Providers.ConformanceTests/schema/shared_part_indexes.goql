@@ -22,8 +22,8 @@ entity Room {
 entity Stay {
   id: Int @primary;
   tenant_id: Int;
-  child: Child(tenant_id: tenant_id);
-  room: Room(tenant_id: tenant_id);
+  child: Child by (tenant_id shared, id);
+  room: Room by (tenant_id shared, id);
   live: Bool;
 
   rules {

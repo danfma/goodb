@@ -53,7 +53,7 @@ entity Holder {
   status: String? @default("open");
   owner: Owner?;
   seat: Seat?;
-  student: Student(tenant: tenant)?;
+  student: Student? by (tenant shared, id);
 }
 
 mutation add_owner(id: Int) { insert Owner o { o.id = id } returning o }
@@ -173,8 +173,8 @@ entity Booking {
   id: Int @primary;
   tenant: Int;
   at: DateTime;
-  pupil: Pupil(tenant: tenant)?;
-  slot: Slot(at: at)?;
+  pupil: Pupil? by (tenant shared, id);
+  slot: Slot? by (at shared, id);
 }
 
 mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant p.id = id } returning p }

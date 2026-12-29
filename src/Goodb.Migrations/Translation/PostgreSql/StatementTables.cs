@@ -383,7 +383,11 @@ internal static class StatementTables
                 break;
 
             case GuardedExpr g:
-                VisitExpr(g.Guard, tables);
+                foreach (var guard in g.Guards)
+                {
+                    VisitExpr(guard, tables);
+                }
+
                 VisitExpr(g.Value, tables);
                 break;
 

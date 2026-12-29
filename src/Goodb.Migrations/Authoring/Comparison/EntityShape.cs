@@ -63,6 +63,10 @@ internal sealed record EntityShape(
     /// <summary>The size of that key; null for none, or without such a key.</summary>
     public TypeSize? SingleKeySize => HasKeyOfOneName ? Member(Key[0])!.Size : null;
 
+    /// <summary>The value type, column type, and size of each single-own-column reference member (086).</summary>
+    public IReadOnlyDictionary<string, ReferenceOwnColumn> OwnColumns { get; init; } =
+        new Dictionary<string, ReferenceOwnColumn>(System.StringComparer.Ordinal);
+
     /// <summary>The constraints that are not over one member alone: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
@@ -76,6 +80,10 @@ internal sealed record EntityShape(
         && (PrimaryKey?.PartLayout ?? new([])).Equals(other.PrimaryKey?.PartLayout ?? new([]));
 
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
+
+    /// <summary>The single own column of <paramref name="member"/> when it is a single-column reference; else null.</summary>
+    public ReferenceOwnColumn? SingleOwnColumnOf(MemberShape member) =>
+        OwnColumns.TryGetValue(member.Name, out var own) ? own : null;
 
     /// <summary>The entity that a reference of this one goes to, of this module or of another (049).</summary>
     public QualifiedEntityName TargetOf(MemberShape reference) =>
@@ -121,7 +129,7 @@ internal sealed record EntityShape(
 
 /// <summary>A member as the column that it is.</summary>
 /// <param name="Name">Its name.</param>
-/// <param name="Column">The name of its column.</param>
+/// <param name="Column">The name of its column, or <see langword="null"/> for an all-shared reference with no column of its own.</param>
 /// <param name="Type">The value type, or the name of the entity that a reference refers to.</param>
 /// <param name="IsReference">Whether it refers to an entity.</param>
 /// <param name="IsNullable">Whether the column may be missing.</param>
@@ -130,7 +138,7 @@ internal sealed record EntityShape(
 /// <param name="IsConcurrency">Whether it counts the writes of its row.</param>
 internal sealed record MemberShape(
     string Name,
-    string Column,
+    string? Column,
     string Type,
     bool IsReference,
     bool IsNullable,
@@ -154,8 +162,11 @@ internal sealed record MemberShape(
     /// <summary>The size that the type of the member says (079), or null.</summary>
     public TypeSize? Size { get; init; }
 
-    /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
-    public EquatableArray<string> Shared { get; init; } = new([]);
+    /// <summary>The key parts written in <c>by (…)</c>, normalized; empty when referring by the primary key alone (086).</summary>
+    public EquatableArray<string> KeyParts { get; init; } = new([]);
+
+    /// <summary>The referenced target column names of this reference's own columns, in order (086).</summary>
+    public EquatableArray<string> OwnReferenced { get; init; } = new([]);
 
     /// <summary>The session value that gives the column its default (041), or none.</summary>
     public string? SessionDefault { get; init; }
@@ -163,11 +174,24 @@ internal sealed record MemberShape(
     /// <summary>The call of its <c>@default</c> (066), as it is written in one way, or null.</summary>
     public string? CallDefault { get; init; }
 
-    /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084).</summary>
+    /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084, 086).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
-    public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
+    /// <summary>Whether every part of this reference is shared with members of its owner (owns no column, 086).</summary>
+    public bool IsAllShared => IsReference && Column is null;
+
+    public IEnumerable<string> Columns =>
+        Parts.Count > 0 ? Parts.Select(x => x.Column)
+        : Column is null ? []
+        : [Column];
 }
+
+/// <summary>The value type, column type, and size of a single-own-column reference (086).</summary>
+internal sealed record ReferenceOwnColumn(
+    string DslType,
+    DatabaseColumnType? ColumnType,
+    TypeSize? Size
+);
 
 internal enum ConstraintRole
 {

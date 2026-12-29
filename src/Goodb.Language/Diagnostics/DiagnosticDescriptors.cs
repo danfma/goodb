@@ -1346,31 +1346,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>Parts outside the primary key that no @unique holds with it (040).</summary>
+    /// <summary>Parts in <c>by (…)</c> that match neither the primary key nor an unconditional <c>unique</c> (040, 086).</summary>
     public static readonly DiagnosticDescriptor SharedPartWithoutUnique = new(
         id: "ORM352",
-        title: "Shared parts without a unique constraint",
-        messageFormat: "Reference '{0}' refers to '{1}' by more than its primary key; add {2} to '{1}'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>Every member of the key is shared (040).</summary>
-    public static readonly DiagnosticDescriptor NoColumnOfItsOwn = new(
-        id: "ORM353",
-        title: "Reference without a column of its own",
-        messageFormat: "Reference '{0}' names every member of the key of '{1}', so no column is left for it to hold; leave one out",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>Shared parts that say nothing (040).</summary>
-    public static readonly DiagnosticDescriptor UnreadableSharedParts = new(
-        id: "ORM354",
-        title: "Shared parts that cannot be read",
-        messageFormat: "Reference '{0}' to '{1}': {2}",
+        title: "Reference key without a primary or unique constraint",
+        messageFormat: "Reference '{0}' refers to '{1}' by a key that is neither its primary key nor an unconditional 'unique'; add {2} to '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -3022,6 +3002,46 @@ internal static class DiagnosticDescriptors
         id: "ORM624",
         title: "Annotation option belongs in 'rules'",
         messageFormat: "'{0}' on '{1}.{2}' uses '{3}:'; write '{4}' in the 'rules' block of '{1}' instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM628 — invalid <c>by (…)</c> key clause on a reference or non-reference member (086).</summary>
+    public static readonly DiagnosticDescriptor InvalidReferenceKeyClause = new(
+        id: "ORM628",
+        title: "Invalid 'by' key clause",
+        messageFormat: "Reference '{0}' to '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM629 — target member named in <c>by (…)</c> cannot be part of a referenced key (086).</summary>
+    public static readonly DiagnosticDescriptor UnusableReferenceKeyPart = new(
+        id: "ORM629",
+        title: "Member cannot be part of a referenced key",
+        messageFormat: "Reference '{0}' targets '{1}', whose member '{2}' cannot be part of a referenced key: {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM630 — optionality mismatch on a reference whose every part is shared (086).</summary>
+    public static readonly DiagnosticDescriptor AllSharedReferenceOptionality = new(
+        id: "ORM630",
+        title: "All-shared reference optionality mismatch",
+        messageFormat: "Reference '{0}' to '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM631 — <c>@column</c> on a reference whose every part is shared and owns no column (086).</summary>
+    public static readonly DiagnosticDescriptor ColumnOnAllSharedReference = new(
+        id: "ORM631",
+        title: "'@column' on a reference with no column of its own",
+        messageFormat: "Reference '{0}' shares every part of its key and has no column of its own for '@column' to name",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

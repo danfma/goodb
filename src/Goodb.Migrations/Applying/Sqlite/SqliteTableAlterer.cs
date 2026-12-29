@@ -266,12 +266,32 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
             _ => SqliteStepKind.Other,
         };
 
-    private static bool IsTheKey(SqliteRule rule, SqliteStep step) =>
-        rule.Kind == SqliteRuleKind.ForeignKey
-        && rule.Columns.Count == step.KeyColumns!.Count
-        && step.KeyColumns.All(x => rule.Columns.Contains(x, SqliteNameComparer.Instance))
-        && rule.Target!.StartsWith(
-            SqliteNameComparer.Fold(step.Target!) + " (",
-            StringComparison.Ordinal
-        );
+    private static bool IsTheKey(SqliteRule rule, SqliteStep step)
+    {
+        if (
+            rule.Kind != SqliteRuleKind.ForeignKey
+            || rule.Columns.Count != step.KeyColumns!.Count
+            || rule.TargetColumns is null
+            || rule.TargetColumns.Count != step.TargetColumns!.Count
+            || !string.Equals(
+                rule.TargetTable,
+                SqliteNameComparer.Fold(step.Target!),
+                StringComparison.Ordinal
+            )
+        )
+        {
+            return false;
+        }
+
+        var actualPairs = rule.Columns.Zip(rule.TargetColumns, static (c, r) => (c, r)).ToHashSet();
+
+        var expectedPairs = step
+            .KeyColumns.Zip(
+                step.TargetColumns,
+                static (c, r) => (SqliteNameComparer.Fold(c), SqliteNameComparer.Fold(r))
+            )
+            .ToHashSet();
+
+        return actualPairs.SetEquals(expectedPairs);
+    }
 }

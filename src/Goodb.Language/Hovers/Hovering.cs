@@ -292,7 +292,7 @@ internal static class Hovering
         IReadOnlyList<ReferenceColumn> columns
     )
     {
-        var setNullColumns = ForeignKeys.SetNullColumnsOf(reference.DeleteRule, reference, columns);
+        var setNullColumns = ForeignKeys.SetNullColumnsOf(reference.DeleteRule, columns);
 
         return reference.DeleteRule switch
         {
@@ -300,6 +300,7 @@ internal static class Hovering
             ForeignKeyDeleteRule.Null when setNullColumns.Count > 0 =>
                 $"ON DELETE SET NULL ({string.Join(", ", setNullColumns)})",
             ForeignKeyDeleteRule.Null => "ON DELETE SET NULL",
+            ForeignKeyDeleteRule.Restrict => "ON DELETE RESTRICT",
             _ => null,
         };
     }

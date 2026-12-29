@@ -31,7 +31,10 @@ internal static class ForeignKeys
                     $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table."
                 );
 
-            if (targets.KeyOf(target, convention).Problem != KeyProblem.None)
+            if (
+                !reference.HasExplicitKey
+                && targets.KeyOf(target, convention).Problem != KeyProblem.None
+            )
             {
                 throw new System.InvalidOperationException(
                     $"'{entity.Name}.{reference.Name}' refers to '{target.Name}', which has no key that it can hold."
@@ -55,7 +58,7 @@ internal static class ForeignKeys
         return result;
     }
 
-    /// <summary>Builds the physical foreign key definition for a to-one reference (024, 084).</summary>
+    /// <summary>Builds the physical foreign key definition for a to-one reference (024, 084, 086).</summary>
     public static ForeignKeyDef DefinitionOf(
         EntityModel entity,
         string table,
@@ -77,22 +80,46 @@ internal static class ForeignKeys
         )
         {
             DeleteRule = deleteRule,
-            SetNullColumns = SetNullColumnsOf(deleteRule, reference, columns),
+            SetNullColumns = SetNullColumnsOf(deleteRule, columns),
         };
     }
 
     /// <summary>
-    /// The reference's own columns for <c>ON DELETE SET NULL (cols)</c> when sharing columns of the owner (084),
-    /// or empty when the whole foreign key is nulled or the rule is not <c>null</c>.
+    /// The columns cleared by <c>@when_deleted(null)</c>: the reference's own columns, or, when every part is shared,
+    /// the optional shared members among them (084, 086).
+    /// </summary>
+    public static IReadOnlyList<ReferenceColumn> ClearedColumnsOf(
+        IReadOnlyList<ReferenceColumn> columns
+    ) => columns.NullableColumns();
+
+    /// <summary>
+    /// The subset of foreign key columns for <c>ON DELETE SET NULL (cols)</c> on PostgreSQL 15+ (084, 086), or empty
+    /// when every column of the foreign key is cleared (plain <c>ON DELETE SET NULL</c>) or the rule is not <c>null</c>.
     /// </summary>
     public static EquatableArray<string> SetNullColumnsOf(
         ForeignKeyDeleteRule deleteRule,
-        ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns
-    ) =>
-        deleteRule == ForeignKeyDeleteRule.Null && reference.Shared.Count > 0
-            ? new EquatableArray<string>([.. columns.Own().Select(x => x.Column)])
+    )
+    {
+        if (deleteRule != ForeignKeyDeleteRule.Null)
+        {
+            return default;
+        }
+
+        var distinctAll = columns
+            .Select(x => x.Column)
+            .Distinct(System.StringComparer.Ordinal)
+            .Count();
+
+        var distinctCleared = ClearedColumnsOf(columns)
+            .Select(x => x.Column)
+            .Distinct(System.StringComparer.Ordinal)
+            .ToList();
+
+        return distinctCleared.Count > 0 && distinctCleared.Count < distinctAll
+            ? new EquatableArray<string>([.. distinctCleared])
             : default;
+    }
 
     /// <summary>The name of the foreign key of each to-one reference of an entity, with the member.</summary>
     public static IEnumerable<(string Name, string Member)> Named(

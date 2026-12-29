@@ -380,7 +380,7 @@ public sealed class WhenDeletedConformanceTests
             create entity Contract {
                 id: Int;
                 tenant_id: Int;
-                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
 
                 rules {
                   primary(tenant_id, id);

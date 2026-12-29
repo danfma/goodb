@@ -123,9 +123,7 @@ internal static class RowMemberItems
             Returning: null
         );
 
-        return InsertOmissions
-            .Of(insert, entity.Model, subject.Catalog.PositionsOf(entity))
-            .ByNobody;
+        return InsertOmissions.Of(insert, entity, subject.Catalog, subject.Catalog.Naming).ByNobody;
     }
 
     // What an assignment may write: neither what the database or Goodb fills nor a collection of entities.

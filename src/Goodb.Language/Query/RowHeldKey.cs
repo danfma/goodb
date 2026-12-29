@@ -14,10 +14,10 @@ namespace Goodb.SourceGeneration.Query;
 internal sealed record RowHeldKey(CatalogEntity Row, IReadOnlyList<ReferenceColumn> Columns)
 {
     /// <summary>
-    /// The column that says whether an optional reference is there, which one that it shares does not. Null for a
-    /// required one.
+    /// The columns that say whether an optional reference is there, which a required shared column does not. Empty for a
+    /// required reference.
     /// </summary>
-    public ReferenceColumn? Guard { get; init; }
+    public IReadOnlyList<ReferenceColumn> Guards { get; init; } = [];
 
     /// <summary>The column that holds a member of the key.</summary>
     public ReferenceColumn Of(PropertyModel member) => Columns.First(x => IsOf(x, member.Name));

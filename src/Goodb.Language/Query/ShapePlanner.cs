@@ -808,7 +808,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         var absences = readsRowAlone
             ? AbsencesInRow(held, child.Alias, columns)
-            : [IsAbsentAsRow(target, child.Alias, columns)];
+            : [IsAbsentAsRow(target, held, child.Alias, columns)];
 
         var construct = Construct(type, node.Children, child, columns, joins, node.Into);
 
@@ -833,12 +833,12 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         return new RowHeldKey(row, columns)
         {
-            Guard = reference.IsRequired ? null : columns.Own()[0],
+            Guards = reference.IsRequired ? [] : columns.GuardColumns(),
         };
     }
 
-    // A reference that is not there has no value in the columns of its own. One that has a value in some of them points
-    // at no row, which only a table without the check of the reference holds (027).
+    // A reference that is not there has no value in its own columns, or in its optional shared columns when every part
+    // is shared. One that has a value in some of them points at no row, which only a table without the check holds (027).
     private static IReadOnlyList<ResultValue> AbsencesInRow(
         RowHeldKey held,
         string alias,
@@ -846,7 +846,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
     ) =>
         [
             .. held
-                .Columns.Own()
+                .Columns.NullableColumns()
                 .Select(x =>
                     columns.IsAbsent(
                         new ColumnExpr(alias, x.Column, x.Stored),
@@ -856,15 +856,40 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 ),
         ];
 
-    // A row that is not there has no first column of its key.
-    private ResultValue IsAbsentAsRow(CatalogEntity target, string alias, IShapeColumns columns)
+    // A row that is not there has no first column of its key, or of the referenced unique key when the target has none.
+    private ResultValue IsAbsentAsRow(
+        CatalogEntity target,
+        RowHeldKey held,
+        string alias,
+        IShapeColumns columns
+    )
     {
-        var key = Entities.KeyOf(target, Convention).Columns[0];
+        var key = Entities.KeyOf(target, Convention).Columns;
 
-        return columns.IsAbsent(
-            new ColumnExpr(alias, key.Column, key.Stored),
-            key.Stored.Value,
-            EntityKeyProperties.ClrType(key.DslType)
+        if (key.Count > 0)
+        {
+            var first = key[0];
+
+            return columns.IsAbsent(
+                new ColumnExpr(alias, first.Column, first.Stored),
+                first.Stored.Value,
+                EntityKeyProperties.ClrType(first.DslType)
+            );
+        }
+
+        if (held.Columns.Count > 0)
+        {
+            var referenced = held.Columns[0];
+
+            return columns.IsAbsent(
+                new ColumnExpr(alias, referenced.Referenced, referenced.Stored),
+                referenced.Stored.Value,
+                EntityKeyProperties.ClrType(referenced.DslType)
+            );
+        }
+
+        throw new System.InvalidOperationException(
+            $"'{target.Model.Name}' has neither a primary key nor resolved reference columns to test row absence."
         );
     }
 
@@ -1060,8 +1085,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var held = key.Of(property);
         var column = Entities.ColumnOf(key.Row, held.Column, held.Stored, alias, Convention);
 
-        return held.IsShared && key.Guard is { } guard
-            ? new GuardedExpr(new ColumnExpr(alias, guard.Column, guard.Stored), column)
+        return held.IsShared && key.Guards.Count > 0
+            ? new GuardedExpr(
+                new EquatableArray<SqlExpr>([
+                    .. key.Guards.Select(g => (SqlExpr)new ColumnExpr(alias, g.Column, g.Stored)),
+                ]),
+                column
+            )
             : column;
     }
 
