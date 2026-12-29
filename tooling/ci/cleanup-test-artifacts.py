@@ -5,8 +5,9 @@ Used as the final step of the `ci` job in `.github/workflows/ci.yml` (under
 `if: success() && steps.gate.outputs.skipped != 'true'`). Inter-job artifacts
 (`expected-tests`, `test-trx-*`) must be uploaded during the run so the coverage
 gate can verify all shards and so failed runs can be rerun; once the run turns
-green, removing them leaves zero test-result artifacts behind while preserving
-non-test artifacts such as `docs-site`.
+green, removing them — along with any `test-reports-*` left by an earlier failed
+attempt before a green rerun — leaves zero test-result artifacts behind while
+preserving non-test artifacts such as `docs-site`.
 
 Best-effort: on fork pull requests (read-only GITHUB_TOKEN, HTTP 403) or
 transient GitHub API errors, logs a `::warning::` and exits 0 so cleanup never
@@ -26,7 +27,7 @@ import urllib.request
 from typing import Any
 
 PER_PAGE = 100
-REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+REPO_SEGMENT_PATTERN = re.compile(r"\A[A-Za-z0-9_.-]+\Z")
 
 
 def parse_args() -> argparse.Namespace:
@@ -34,11 +35,31 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repo", default=os.environ.get("REPO", ""), help="owner/repo")
     parser.add_argument(
         "--run-id",
-        type=int,
-        default=int(os.environ.get("RUN_ID") or "0"),
+        default=os.environ.get("RUN_ID", ""),
         help="Workflow run ID whose test artifacts should be removed",
     )
     return parser.parse_args()
+
+
+def is_valid_repo(repo: str) -> bool:
+    parts = repo.split("/")
+    if len(parts) != 2:
+        return False
+    return all(
+        REPO_SEGMENT_PATTERN.fullmatch(part) is not None and part not in {".", ".."}
+        for part in parts
+    )
+
+
+def parse_positive_int(raw: str) -> int | None:
+    if not raw or not raw.isdigit():
+        return None
+    value = int(raw)
+    return value if value > 0 else None
+
+
+def is_exact_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def is_test_artifact(name: str) -> bool:
@@ -88,33 +109,38 @@ def list_run_artifacts(repo: str, run_id: int, token: str) -> list[dict[str, Any
         total_count = data.get("total_count")
         if len(batch) < PER_PAGE:
             break
-        if isinstance(total_count, int) and len(collected) >= total_count:
+        if is_exact_int(total_count) and len(collected) >= total_count:
             break
         page += 1
     return collected
 
 
-def cleanup_artifacts(repo: str, run_id: int, token: str) -> tuple[int, int]:
+def cleanup_artifacts(repo: str, run_id: int, token: str) -> tuple[int, int, int]:
     """Delete matching non-expired test artifacts for a run.
 
-    Returns `(deleted_count, skipped_count)`.
+    Returns `(deleted_count, kept_non_test_count, skipped_count)`.
     """
     artifacts = list_run_artifacts(repo, run_id, token)
     deleted = 0
+    kept = 0
     skipped = 0
 
     for artifact in artifacts:
         if not isinstance(artifact, dict):
+            skipped += 1
             continue
         name = artifact.get("name")
         artifact_id = artifact.get("id")
         if (
             not isinstance(name, str)
-            or not isinstance(artifact_id, int)
+            or not is_exact_int(artifact_id)
+            or artifact_id <= 0
             or artifact.get("expired") is True
-            or not is_test_artifact(name)
         ):
             skipped += 1
+            continue
+        if not is_test_artifact(name):
+            kept += 1
             continue
 
         try:
@@ -122,10 +148,11 @@ def cleanup_artifacts(repo: str, run_id: int, token: str) -> tuple[int, int]:
             deleted += 1
         except urllib.error.HTTPError as error:
             if error.code == 404:
+                error.close()
                 continue
             raise
 
-    return deleted, skipped
+    return deleted, kept, skipped
 
 
 def format_error(error: Exception) -> str:
@@ -138,7 +165,9 @@ def main() -> int:
     if not token:
         print("::warning::Skipping test artifact cleanup: GH_TOKEN or GITHUB_TOKEN is not set.")
         return 0
-    if not REPO_PATTERN.match(args.repo) or args.run_id <= 0:
+
+    run_id = parse_positive_int(args.run_id)
+    if not is_valid_repo(args.repo) or run_id is None:
         print(
             "ERROR: valid --repo (owner/repo) and positive --run-id are required.",
             file=sys.stderr,
@@ -146,19 +175,22 @@ def main() -> int:
         return 1
 
     try:
-        deleted, skipped = cleanup_artifacts(args.repo, args.run_id, token)
+        deleted, kept, skipped = cleanup_artifacts(args.repo, run_id, token)
     except urllib.error.HTTPError as error:
-        if error.code == 403:
+        try:
+            if error.code == 403:
+                print(
+                    "::warning::Could not delete test artifacts (HTTP 403, likely a fork pull request "
+                    "with a read-only token); artifacts will expire automatically."
+                )
+                return 0
             print(
-                "::warning::Could not delete test artifacts (HTTP 403, likely a fork pull request "
-                "with a read-only token); artifacts will expire automatically."
+                f"::warning::Could not delete test artifacts ({format_error(error)}); "
+                "artifacts will expire automatically."
             )
             return 0
-        print(
-            f"::warning::Could not delete test artifacts ({format_error(error)}); "
-            "artifacts will expire automatically."
-        )
-        return 0
+        finally:
+            error.close()
     except Exception as error:
         print(
             f"::warning::Could not delete test artifacts ({format_error(error)}); "
@@ -167,8 +199,8 @@ def main() -> int:
         return 0
 
     print(
-        f"Deleted {deleted} test artifact(s) from run #{args.run_id} "
-        f"(kept {skipped} non-test artifact(s))."
+        f"Deleted {deleted} test artifact(s) from run #{run_id} "
+        f"(kept {kept} non-test, skipped {skipped} expired/invalid)."
     )
     return 0
 

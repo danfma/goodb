@@ -86,13 +86,15 @@ class CleanupTestArtifactsTests(unittest.TestCase):
 
     def test_deletes_only_non_expired_test_artifacts_and_keeps_docs_site(self) -> None:
         listing = {
-            "total_count": 5,
+            "total_count": 7,
             "artifacts": [
                 {"id": 10, "name": "expected-tests", "expired": False},
                 {"id": 11, "name": "test-trx-build", "expired": False},
                 {"id": 12, "name": "test-reports-unit", "expired": False},
                 {"id": 13, "name": "docs-site", "expired": False},
                 {"id": 14, "name": "test-trx-language", "expired": True},
+                {"id": True, "name": "test-trx-bool", "expired": False},
+                {"id": 0, "name": "test-trx-zero", "expired": False},
             ],
         }
         code, stdout, stderr, requests = self.run_main(
@@ -105,7 +107,10 @@ class CleanupTestArtifactsTests(unittest.TestCase):
         )
         self.assertEqual(0, code)
         self.assertEqual("", stderr)
-        self.assertIn("Deleted 3 test artifact(s) from run #42 (kept 2 non-test artifact(s)).", stdout)
+        self.assertIn(
+            "Deleted 3 test artifact(s) from run #42 (kept 1 non-test, skipped 3 expired/invalid).",
+            stdout,
+        )
         self.assertEqual(
             [
                 ("GET", "https://api.github.com/repos/danfma/goodb/actions/runs/42/artifacts?per_page=100&page=1"),
@@ -182,24 +187,40 @@ class CleanupTestArtifactsTests(unittest.TestCase):
         self.assertIn("::warning::", stdout)
         self.assertEqual([], requests)
 
-    def test_invalid_arguments_return_non_zero(self) -> None:
-        for argv in (
+    def test_invalid_arguments_and_traversal_return_non_zero(self) -> None:
+        cases = [
             ["cleanup", "--repo", "invalid", "--run-id", "42"],
+            ["cleanup", "--repo", "../..", "--run-id", "42"],
+            ["cleanup", "--repo", "danfma/..", "--run-id", "42"],
+            ["cleanup", "--repo", "danfma/goodb\n", "--run-id", "42"],
             ["cleanup", "--repo", "danfma/goodb", "--run-id", "0"],
-        ):
+            ["cleanup", "--repo", "danfma/goodb", "--run-id", "not-a-number"],
+        ]
+        for argv in cases:
             with self.subTest(argv=argv):
-                code, _, stderr, _ = self.run_main(argv=argv)
+                code, _, stderr, requests = self.run_main(argv=argv)
                 self.assertEqual(1, code)
                 self.assertIn("ERROR:", stderr)
+                self.assertEqual([], requests)
+
+    def test_non_numeric_env_run_id_is_overridden_by_cli_arg(self) -> None:
+        listing = {"total_count": 0, "artifacts": []}
+        code, _, stderr, _ = self.run_main(
+            argv=["cleanup", "--repo", "danfma/goodb", "--run-id", "42"],
+            env={"GH_TOKEN": "tok", "RUN_ID": "bad"},
+            side_effect=[make_response(listing)],
+        )
+        self.assertEqual(0, code)
+        self.assertEqual("", stderr)
 
 
 class CiWorkflowArtifactPolicyTests(unittest.TestCase):
-    def parse_upload_steps(self) -> list[dict[str, str]]:
-        lines = CI_WORKFLOW.read_text(encoding="utf-8").splitlines()
-        uploads: list[dict[str, str]] = []
+    def parse_step_blocks(self, text: str) -> list[str]:
+        lines = text.splitlines()
+        blocks: list[str] = []
         i = 0
         while i < len(lines):
-            if re.match(r"^\s*-\s+name:\s*", lines[i]):
+            if re.match(r"^\s*-\s+(name|uses|run|id|if):", lines[i]):
                 block_indent = len(lines[i]) - len(lines[i].lstrip())
                 j = i + 1
                 while j < len(lines):
@@ -208,44 +229,64 @@ class CiWorkflowArtifactPolicyTests(unittest.TestCase):
                     if stripped and not stripped.startswith("#") and indent <= block_indent:
                         break
                     j += 1
-                block = "\n".join(lines[i:j])
-                if "actions/upload-artifact@" in block:
-                    entry: dict[str, str] = {}
-                    for field in ("if", "name", "retention-days"):
-                        match = re.search(rf"^\s+{field}:\s*(.+)$", block, re.MULTILINE)
-                        if match:
-                            entry[field] = match.group(1).strip()
-                    # Capture artifact `name:` inside `with:`, not step `- name:`.
-                    with_match = re.search(r"^\s+with:\s*\n((?:.|\n)+)$", block, re.MULTILINE)
-                    if with_match:
-                        name_match = re.search(r"^\s+name:\s*(.+)$", with_match.group(1), re.MULTILINE)
-                        if name_match:
-                            entry["artifact-name"] = name_match.group(1).strip()
-                    uploads.append(entry)
+                blocks.append("\n".join(lines[i:j]))
                 i = j
             else:
                 i += 1
-        return uploads
+        return blocks
+
+    def parse_job_block(self, text: str, job_name: str) -> str:
+        lines = text.splitlines()
+        start = None
+        for idx, line in enumerate(lines):
+            if line == f"  {job_name}:":
+                start = idx
+                break
+        self.assertIsNotNone(start, f"Job '{job_name}' not found in ci.yml")
+        end = len(lines)
+        for idx in range(start + 1, len(lines)):
+            if re.match(r"^  [A-Za-z0-9_-]+:\s*$", lines[idx]):
+                end = idx
+                break
+        return "\n".join(lines[start:end])
 
     def test_every_upload_sets_explicit_retention_and_matches_policy(self) -> None:
-        uploads = self.parse_upload_steps()
-        self.assertGreaterEqual(len(uploads), 12)
+        text = CI_WORKFLOW.read_text(encoding="utf-8")
+        step_blocks = self.parse_step_blocks(text)
+        upload_blocks = [b for b in step_blocks if "actions/upload-artifact@" in b]
+
+        self.assertEqual(
+            text.count("actions/upload-artifact@"),
+            len(upload_blocks),
+            "Every actions/upload-artifact step must be parsed by the policy test",
+        )
+        self.assertGreaterEqual(len(upload_blocks), 12)
 
         docs_uploads = []
-        for upload in uploads:
-            artifact_name = upload.get("artifact-name", "")
-            retention = upload.get("retention-days")
+        for block in upload_blocks:
+            with_match = re.search(r"^\s+with:\s*\n((?:.|\n)+)$", block, re.MULTILINE)
+            self.assertIsNotNone(with_match, f"Missing with: block:\n{block}")
+            with_body = with_match.group(1)
+
+            name_match = re.search(r"^\s+name:\s*(.+)$", with_body, re.MULTILINE)
+            self.assertIsNotNone(name_match, f"Missing artifact name:\n{block}")
+            artifact_name = name_match.group(1).strip()
+
+            retention_match = re.search(r"^\s+retention-days:\s*(\d+)\s*$", with_body, re.MULTILINE)
+            if_match = re.search(r"^\s+if:\s*(.+)$", block, re.MULTILINE)
+
             with self.subTest(artifact=artifact_name):
-                self.assertIsNotNone(retention, f"{artifact_name} is missing retention-days")
-                retention_days = int(retention)
+                self.assertIsNotNone(retention_match, f"{artifact_name} is missing retention-days")
+                retention_days = int(retention_match.group(1))
                 self.assertLessEqual(retention_days, 7)
 
                 if artifact_name == "docs-site":
-                    docs_uploads.append(upload)
+                    docs_uploads.append(block)
                     self.assertEqual(7, retention_days)
                     self.assertFalse(cleanup.is_test_artifact(artifact_name))
                 elif artifact_name.startswith("test-reports-"):
-                    self.assertEqual("failure()", upload.get("if"))
+                    self.assertIsNotNone(if_match)
+                    self.assertEqual("failure()", if_match.group(1).strip())
                     self.assertEqual(7, retention_days)
                     self.assertTrue(cleanup.is_test_artifact(artifact_name))
                 else:
@@ -258,9 +299,20 @@ class CiWorkflowArtifactPolicyTests(unittest.TestCase):
 
     def test_ci_job_runs_cleanup_only_on_green_non_skipped_run(self) -> None:
         text = CI_WORKFLOW.read_text(encoding="utf-8")
+        ci_block = self.parse_job_block(text, "ci")
+
+        # Only the `ci` job has `actions: write`.
         self.assertEqual(1, len(re.findall(r"^\s+actions:\s*write\b", text, re.MULTILINE)))
-        self.assertIn("if: success() && steps.gate.outputs.skipped != 'true'", text)
-        self.assertIn("python3 tooling/ci/cleanup-test-artifacts.py", text)
+        self.assertRegex(ci_block, r"(?m)^\s+actions:\s*write\b")
+
+        ci_steps = self.parse_step_blocks(ci_block)
+        checkout_steps = [s for s in ci_steps if "actions/checkout@" in s]
+        self.assertEqual(1, len(checkout_steps))
+        self.assertIn("persist-credentials: false", checkout_steps[0])
+
+        cleanup_steps = [s for s in ci_steps if "tooling/ci/cleanup-test-artifacts.py" in s]
+        self.assertEqual(1, len(cleanup_steps))
+        self.assertIn("if: success() && steps.gate.outputs.skipped != 'true'", cleanup_steps[0])
 
 
 if __name__ == "__main__":

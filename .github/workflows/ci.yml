@@ -719,6 +719,8 @@ jobs:
       - name: Checkout repository
         if: steps.gate.outputs.skipped != 'true'
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Download expected test manifest
         if: steps.gate.outputs.skipped != 'true'
