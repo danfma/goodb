@@ -134,8 +134,7 @@ public sealed partial class DiagnosticExamplesTests
         var id = Path.GetFileNameWithoutExtension(filePath);
         var parsed = ParseExampleFile(File.ReadAllText(filePath));
 
-        var exampleSettings = SectionSettings(parsed.Settings, "example_");
-        var exampleRun = RunSection(parsed.ExampleBlocks, exampleSettings);
+        var exampleRun = RunSection(parsed.ExampleBlocks, parsed.ExampleSettings);
 
         if (!exampleRun.HasSources)
         {
@@ -163,8 +162,7 @@ public sealed partial class DiagnosticExamplesTests
             }
         }
 
-        var fixSettings = SectionSettings(parsed.Settings, "fix_");
-        var fixRun = RunSection(parsed.FixBlocks, fixSettings);
+        var fixRun = RunSection(parsed.FixBlocks, parsed.FixSettings);
 
         if (!fixRun.HasSources)
         {
@@ -183,12 +181,12 @@ public sealed partial class DiagnosticExamplesTests
 
         if (fixCSharp.Length > 0)
         {
-            var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, fixSettings);
+            var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, parsed.FixSettings);
 
             var csharpErrors = GeneratedCodeCompilation.Errors(
                 fixFiles,
                 fixCSharp,
-                BuildProperties(fixSettings)
+                BuildProperties(parsed.FixSettings)
             );
 
             if (csharpErrors.Count > 0)
@@ -350,12 +348,13 @@ public sealed partial class DiagnosticExamplesTests
     private static string NormalizePath(string path) =>
         path.StartsWith('/') ? path : $"/work/Example/{path}";
 
-    private static Dictionary<string, string> SectionSettings(
-        Dictionary<string, string> settings,
-        string prefix
-    )
+    private static (
+        Dictionary<string, string> ExampleSettings,
+        Dictionary<string, string> FixSettings
+    ) SplitSectionSettings(Dictionary<string, string> settings)
     {
-        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+        var exampleSettings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var fixSettings = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var (key, value) in settings)
         {
@@ -364,19 +363,24 @@ public sealed partial class DiagnosticExamplesTests
                 && !key.StartsWith("fix_", StringComparison.Ordinal)
             )
             {
-                merged[key] = value;
+                exampleSettings[key] = value;
+                fixSettings[key] = value;
             }
         }
 
         foreach (var (key, value) in settings)
         {
-            if (key.StartsWith(prefix, StringComparison.Ordinal))
+            if (key.StartsWith("example_", StringComparison.Ordinal))
             {
-                merged[key[prefix.Length..]] = value;
+                exampleSettings[key["example_".Length..]] = value;
+            }
+            else if (key.StartsWith("fix_", StringComparison.Ordinal))
+            {
+                fixSettings[key["fix_".Length..]] = value;
             }
         }
 
-        return merged;
+        return (exampleSettings, fixSettings);
     }
 
     private static MetadataReference[] BuildProviderReferences(Dictionary<string, string> settings)
@@ -477,9 +481,11 @@ public sealed partial class DiagnosticExamplesTests
 
         var exampleSection = body[(exampleMatch.Index + exampleMatch.Length)..fixMatch.Index];
         var fixSection = body[(fixMatch.Index + fixMatch.Length)..];
+        var (exampleSettings, fixSettings) = SplitSectionSettings(settings);
 
         return new ParsedExample(
-            settings,
+            exampleSettings,
+            fixSettings,
             ExtractFences(exampleSection),
             ExtractFences(fixSection)
         );
@@ -582,7 +588,8 @@ public sealed partial class DiagnosticExamplesTests
     private sealed record SectionRun(bool HasSources, IReadOnlyList<Diagnostic> Diagnostics);
 
     private sealed record ParsedExample(
-        Dictionary<string, string> Settings,
+        Dictionary<string, string> ExampleSettings,
+        Dictionary<string, string> FixSettings,
         IReadOnlyList<CodeFence> ExampleBlocks,
         IReadOnlyList<CodeFence> FixBlocks
     );
