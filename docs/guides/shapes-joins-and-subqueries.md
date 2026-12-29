@@ -591,9 +591,10 @@ After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each a
 - **What PostgreSQL does.** Goodb selects the primary keys of the chosen rows in a `WITH … AS MATERIALIZED` CTE with
   `FOR UPDATE` (and `SKIP LOCKED` when written) and joins the `UPDATE` back on the full primary key, so PostgreSQL never updates
   more than `take` rows. No transaction is needed. Without `skip locked`, the statement waits for a row held by another
-  transaction; PostgreSQL then re-evaluates `where` on that row and leaves it out if it no longer matches, so the result may have
-  fewer rows than `take` even when other matching rows exist. The rows are chosen under the table's row-level security policies
-  (requiring both `SELECT` and `UPDATE`), and `@concurrency` members increment as in any `update`.
+  transaction; PostgreSQL then re-evaluates `where` on that row, and one that no longer matches is left out for the next that
+  does. The rows are ordered before they are locked, so a row whose `order by` value changed while the statement waited keeps
+  the place that it had. The rows are chosen under the table's row-level security policies (requiring both `SELECT` and
+  `UPDATE`), and `@concurrency` members increment as in any `update`.
 - **SQLite.** `take` (with or without `order by`) works in one statement. `skip locked` throws `NotSupportedException` on a
   SQLite session before anything is sent, and is a build error (`ORM654`) only in a project referencing the SQLite provider alone.
 - **Not with** `matched by … else insert` (`ORM651`), an assignment to a collection with `table:` (`ORM652`), or an entity

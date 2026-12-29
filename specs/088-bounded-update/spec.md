@@ -25,7 +25,7 @@ mutation claim_jobs(count: Int, worker: String) {
 ## PostgreSQL
 
 - **FR-006**: Emits a materialized CTE (`WITH "__chosen" AS MATERIALIZED (SELECT … FROM … WHERE … ORDER BY … LIMIT … FOR UPDATE OF "<alias>" [SKIP LOCKED]) UPDATE … FROM "__chosen" WHERE … [RETURNING …]`), joined by every primary key column with internal `"__k0"`, `"__k1"`, … aliases so `SET` and `RETURNING` stay unambiguous.
-- **FR-007**: Without `skip locked`, PostgreSQL emits `FOR UPDATE OF "<alias>"` and waits for locked rows; under `READ COMMITTED`, PostgreSQL re-evaluates `WHERE` after waiting and omits rows that no longer match, which may yield fewer than `take` rows even when other rows match.
+- **FR-007**: Without `skip locked`, PostgreSQL emits `FOR UPDATE OF "<alias>"` and waits for locked rows; under `READ COMMITTED`, PostgreSQL re-evaluates `WHERE` after waiting and leaves out a row that no longer matches for the next one that does. Rows are ordered before they are locked, so a row whose `order by` value changed while the statement waited keeps the place that it had.
 - **FR-008**: No explicit transaction is required (`PreparedStatement.LocksRows` is `false`), because the lock and update occur in one statement.
 - **FR-009**: Runs under the table's row-level security policies and declares `Select` and `Update` in `StatementCommands` for the target table (and `Select` for any table read in `where`/`order by`).
 - **FR-010**: Counted `@concurrency` members increment as in any `update`.
