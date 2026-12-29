@@ -527,14 +527,14 @@ public class NoteTests
 
         await using (var session = await sessions.OpenSessionAsync(school))
         {
-            var bodies = await session.Notes().Select(x => x.Body).ToListAsync();
+            var bodies = (await session.Notes()).Select(x => x.Body);
 
             await Assert.That(string.Join(",", bodies)).IsEqualTo("ours");
         }
 
         await using (var session = await sessions.OpenSessionAsync(other))
         {
-            var bodies = await session.Notes().Select(x => x.Body).ToListAsync();
+            var bodies = (await session.Notes()).Select(x => x.Body);
 
             await Assert.That(string.Join(",", bodies)).IsEqualTo("theirs");
         }

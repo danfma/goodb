@@ -212,7 +212,7 @@ await GoodbSqlite.EnsureCreatedAsync(Database);
 await using var session = await factory.OpenSessionAsync();
 await session.CreateUser(Guid.NewGuid(), "ada@example.com");
 
-await foreach (var user in session.UsersByEmail("ada@example.com"))
+foreach (var user in await session.UsersByEmail("ada@example.com"))
 {
     Console.WriteLine($"found {user.Email}");
 }
