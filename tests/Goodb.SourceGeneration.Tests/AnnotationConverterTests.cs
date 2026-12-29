@@ -1393,6 +1393,7 @@ public sealed class AnnotationConverterTests
         var (exitCode, converted, _) = Run("schema.goql", old);
 
         await Assert.That(exitCode).IsEqualTo(0);
+
         await Assert
             .That(converted)
             .Contains($"price: Int @check(price > 0, name: \"{expectedName}\");");
@@ -1459,6 +1460,7 @@ public sealed class AnnotationConverterTests
 
             await Assert.That(gomlExit).IsEqualTo(0);
             await Assert.That(gomlOutput).DoesNotContain("left");
+
             await Assert
                 .That(File.ReadAllText(goml))
                 .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
@@ -1480,6 +1482,7 @@ public sealed class AnnotationConverterTests
             var (goqlExit, _) = RunPath(goql);
 
             await Assert.That(goqlExit).IsEqualTo(0);
+
             await Assert
                 .That(File.ReadAllText(goql))
                 .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
@@ -1494,6 +1497,7 @@ public sealed class AnnotationConverterTests
             );
 
             var uncertainGoql = Path.Combine(uncertainDir.FullName, "app.goql");
+
             const string uncertainText =
                 "@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n";
 
@@ -1515,9 +1519,108 @@ public sealed class AnnotationConverterTests
             var (explicitExit, _) = RunPath(explicitTableGoql);
 
             await Assert.That(explicitExit).IsEqualTo(0);
+
             await Assert
                 .That(File.ReadAllText(explicitTableGoql))
                 .Contains("price: Int @check(price > 0, name: \"goods_check\");");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Reads_verbatim_convention_from_Directory_Build_props_of_a_parent_folder()
+    {
+        var (exitCode, converted, _) = RunUnderDirectoryBuildProps(
+            "<GoodbNamingConvention>verbatim</GoodbNamingConvention>",
+            "<Project />"
+        );
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert
+            .That(converted)
+            .Contains("price: Int @check(price > 0, name: \"Item_check\");");
+    }
+
+    [Test]
+    public async Task Leaves_check_when_Directory_Build_props_and_csproj_disagree()
+    {
+        var (exitCode, converted, output) = RunUnderDirectoryBuildProps(
+            "<GoodbNamingConvention>verbatim</GoodbNamingConvention>",
+            "<Project><PropertyGroup><GoodbNamingConvention>snake_case</GoodbNamingConvention></PropertyGroup></Project>"
+        );
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(UnnamedCheckEntity);
+        await Assert.That(output).Contains("@check(price > 0)");
+    }
+
+    [Test]
+    public async Task Keeps_snake_case_when_Directory_Build_props_has_no_naming_convention()
+    {
+        var (exitCode, converted, _) = RunUnderDirectoryBuildProps(
+            "<Nullable>enable</Nullable>",
+            "<Project />"
+        );
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert
+            .That(converted)
+            .Contains("price: Int @check(price > 0, name: \"item_check\");");
+    }
+
+    [Test]
+    [Arguments(
+        "<Project><PropertyGroup Condition=\"'$(Configuration)' != ''\"><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>"
+    )]
+    [Arguments(
+        "<Project><Choose><When Condition=\"'$(Configuration)' != ''\"><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></When></Choose></Project>"
+    )]
+    public async Task Leaves_check_when_the_naming_convention_is_under_a_condition(string project)
+    {
+        var (exitCode, converted, output) = RunUnderDirectoryBuildProps(
+            "<Nullable>enable</Nullable>",
+            project
+        );
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(UnnamedCheckEntity);
+        await Assert.That(output).Contains("@check(price > 0)");
+    }
+
+    private const string UnnamedCheckEntity =
+        "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n";
+
+    private static (int ExitCode, string Converted, string Output) RunUnderDirectoryBuildProps(
+        string property,
+        string project
+    )
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-props-");
+
+        try
+        {
+            // The search for the file stops here, whatever stands above the temporary folder.
+            Directory.CreateDirectory(Path.Combine(directory.FullName, ".git"));
+
+            File.WriteAllText(
+                Path.Combine(directory.FullName, "Directory.Build.props"),
+                $"<Project><PropertyGroup>{property}</PropertyGroup></Project>"
+            );
+
+            var projectDir = Directory.CreateDirectory(Path.Combine(directory.FullName, "src/App"));
+
+            File.WriteAllText(Path.Combine(projectDir.FullName, "App.csproj"), project);
+
+            var goql = Path.Combine(projectDir.FullName, "app.goql");
+
+            File.WriteAllText(goql, UnnamedCheckEntity);
+
+            var (exitCode, output) = RunPath(goql);
+
+            return (exitCode, File.ReadAllText(goql), output);
         }
         finally
         {

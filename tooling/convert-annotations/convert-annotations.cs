@@ -174,6 +174,27 @@ internal static class ProjectNaming
         RegexOptions.Compiled | RegexOptions.IgnoreCase
     );
 
+    private static readonly Regex ImportPattern = new(
+        @"<Import[\s/>]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    // An attribute of an opening tag, or a part of its name: what is in quotes may hold '>'.
+    private const string TagPart = """(?:[^>"'/]|"[^"]*"|'[^']*'|/(?!>))""";
+
+    // The property under a conditional <PropertyGroup>, or in a <Choose>.
+    private static readonly Regex ConditionalGroupPattern = new(
+        $@"<PropertyGroup\b{TagPart}*?\sCondition\s*={TagPart}*>(?:(?!</PropertyGroup>)[\s\S])*?<GoodbNamingConvention\b"
+            + @"|<Choose[\s>](?:(?!</Choose>)[\s\S])*?<GoodbNamingConvention\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    private static readonly string[] DirectoryBuildNames =
+    [
+        "Directory.Build.props",
+        "Directory.Build.targets",
+    ];
+
     public static NamingMode Of(string path, string extension)
     {
         if (extension is ".cs" or ".md")
@@ -239,10 +260,7 @@ internal static class ProjectNaming
                 return FromProjects(projects);
             }
 
-            if (
-                Directory.Exists(Path.Combine(current.FullName, ".git"))
-                || File.Exists(Path.Combine(current.FullName, ".git"))
-            )
+            if (IsRepositoryRoot(current))
             {
                 break;
             }
@@ -255,84 +273,109 @@ internal static class ProjectNaming
 
     private static NamingMode FromProjects(FileInfo[] projects)
     {
-        NamingMode? agreed = null;
+        var directoryBuildFiles = DirectoryBuildFiles(projects[0].Directory!);
+        var modes = projects.Select(x => FromEvaluation(x.FullName, directoryBuildFiles));
 
-        foreach (var project in projects)
-        {
-            var mode = FromProjectFile(project.FullName);
-
-            if (mode == NamingMode.Uncertain)
-            {
-                return NamingMode.Uncertain;
-            }
-
-            if (agreed is null)
-            {
-                agreed = mode;
-            }
-            else if (agreed != mode)
-            {
-                return NamingMode.Uncertain;
-            }
-        }
-
-        return agreed ?? NamingMode.SnakeCase;
+        return Agreement(modes) ?? NamingMode.SnakeCase;
     }
 
-    private static NamingMode FromProjectFile(string projectPath)
+    /// <summary>What the project and the files MSBuild imports around it say together.</summary>
+    private static NamingMode FromEvaluation(string projectPath, string[] directoryBuildFiles)
     {
-        string content;
+        var declared = directoryBuildFiles
+            .Prepend(projectPath)
+            .Select(FromProjectFile)
+            .OfType<NamingMode>();
 
+        // An imported file is not followed, so it may be the one that sets the property.
+        return Agreement(declared)
+            ?? (directoryBuildFiles.Any(HasImport) ? NamingMode.Uncertain : NamingMode.SnakeCase);
+    }
+
+    // The one mode they all say, Uncertain when they differ, and null when there is none.
+    private static NamingMode? Agreement(IEnumerable<NamingMode> modes) =>
+        modes.Distinct().ToArray() switch
+        {
+            [] => null,
+            [var only] => only,
+            _ => NamingMode.Uncertain,
+        };
+
+    // The nearest file of each name, from the folder of the project up to the root of the repository.
+    private static string[] DirectoryBuildFiles(DirectoryInfo projectDirectory) =>
+        [
+            .. DirectoryBuildNames
+                .Select(name => NearestUpward(projectDirectory, name))
+                .OfType<string>(),
+        ];
+
+    private static string? NearestUpward(DirectoryInfo start, string fileName)
+    {
+        var current = start;
+
+        while (current is not null)
+        {
+            var path = Path.Combine(current.FullName, fileName);
+
+            if (File.Exists(path))
+            {
+                return path;
+            }
+
+            if (IsRepositoryRoot(current))
+            {
+                break;
+            }
+
+            current = current.Parent;
+        }
+
+        return null;
+    }
+
+    private static bool IsRepositoryRoot(DirectoryInfo directory) =>
+        Directory.Exists(Path.Combine(directory.FullName, ".git"))
+        || File.Exists(Path.Combine(directory.FullName, ".git"));
+
+    private static bool HasImport(string path) =>
+        ReadUncommented(path) is { } content && ImportPattern.IsMatch(content);
+
+    // Null when the file cannot be read.
+    private static string? ReadUncommented(string path)
+    {
         try
         {
-            content = File.ReadAllText(projectPath);
+            return CommentPattern.Replace(File.ReadAllText(path), string.Empty);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Null when the file does not set the property.
+    private static NamingMode? FromProjectFile(string projectPath)
+    {
+        var content = ReadUncommented(projectPath);
+
+        if (content is null || ConditionalGroupPattern.IsMatch(content))
         {
             return NamingMode.Uncertain;
         }
 
-        var stripped = CommentPattern.Replace(content, string.Empty);
-        var matches = PropertyPattern.Matches(stripped);
+        return Agreement(PropertyPattern.Matches(content).Select(ModeOf));
+    }
 
-        if (matches.Count == 0)
-        {
-            return NamingMode.SnakeCase;
-        }
+    private static NamingMode ModeOf(Match property)
+    {
+        var attributes = property.Groups[1].Value;
+        var raw = property.Groups[2].Value.Trim();
 
-        NamingMode? agreed = null;
+        var isConditional =
+            attributes.Contains("Condition", StringComparison.OrdinalIgnoreCase)
+            || raw.Contains("$(", StringComparison.Ordinal);
 
-        foreach (Match match in matches)
-        {
-            var attributes = match.Groups[1].Value;
-            var raw = match.Groups[2].Value.Trim();
-
-            if (
-                attributes.Contains("Condition", StringComparison.OrdinalIgnoreCase)
-                || raw.Contains("$(", StringComparison.Ordinal)
-            )
-            {
-                return NamingMode.Uncertain;
-            }
-
-            var mode = Parse(raw);
-
-            if (mode == NamingMode.Uncertain)
-            {
-                return NamingMode.Uncertain;
-            }
-
-            if (agreed is null)
-            {
-                agreed = mode;
-            }
-            else if (agreed != mode)
-            {
-                return NamingMode.Uncertain;
-            }
-        }
-
-        return agreed ?? NamingMode.SnakeCase;
+        return isConditional ? NamingMode.Uncertain : Parse(raw);
     }
 
     private static NamingMode Parse(string raw) =>
