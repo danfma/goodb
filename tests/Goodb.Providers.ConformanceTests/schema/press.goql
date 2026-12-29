@@ -15,13 +15,16 @@ entity Desk {
 }
 
 @table("press_posts")
-@unique(writer, title)
-@check(writer != desk)
 entity Post {
   id: Int @primary;
   title: String;
   writer: Author @column("author_ref");
   desk: Desk? @column("DeskKey");
+
+  rules {
+    unique(writer, title);
+    check(writer != desk);
+  }
 }
 
 mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } returning a }

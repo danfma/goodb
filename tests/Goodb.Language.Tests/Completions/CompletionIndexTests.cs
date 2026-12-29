@@ -49,8 +49,8 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
-    [Arguments("@index(|)", "where,name,language")]
-    [Arguments("@unique(|)", "where,name")]
+    [Arguments("@index(|)", "name")]
+    [Arguments("@unique(|)", "name")]
     [Arguments("@primary(|)", "name")]
     [Arguments("@concurrency(|)", "name")]
     [Arguments("@max_length(10, |)", "name")]
@@ -127,8 +127,8 @@ public sealed class CompletionIndexTests
     )
     {
         var labels = Asked.Labels(
-            "module shop;\n@unique(venue, name, where: n > 0)\n"
-                + "entity P { id: Int @primary; n: Int; venue: String; name: String; }\n"
+            "module shop;\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; name: String; rules { unique(venue, name, where: n > 0); } }\n"
                 + $"mutation put() {{ insert P t matched by {written} {{ t.id = 1 }} else discard }}"
         );
 
@@ -141,8 +141,8 @@ public sealed class CompletionIndexTests
     {
         var labels = Asked
             .At(
-                "module shop;\n@unique(id, venue, where: n > 0)\n"
-                    + "entity P { id: Int @primary; n: Int; venue: String; }\n"
+                "module shop;\n"
+                    + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0); } }\n"
                     + "mutation put() { insert P t matched by t.id, t.| { t.id = 1 } else discard }",
                 RepositoryProjects.Settings with
                 {
@@ -159,8 +159,8 @@ public sealed class CompletionIndexTests
     public async Task A_conflict_target_is_not_offered_the_key_of_the_row_for_a_partial_unique_index()
     {
         var labels = Asked.Labels(
-            "module shop;\n@unique(id, venue, where: n > 0)\n"
-                + "entity P { id: Int @primary; n: Int; venue: String; }\n"
+            "module shop;\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0); } }\n"
                 + "mutation put() { insert P t matched by t.| { t.id = 1 } else discard }"
         );
 
@@ -171,7 +171,9 @@ public sealed class CompletionIndexTests
     [Test]
     public async Task An_index_is_offered_again_after_one_is_written()
     {
-        var labels = Asked.Labels($"module shop;\n@index(n)\n@|\n{Members}");
+        var labels = Asked.Labels(
+            "module shop;\nentity P { id: Int @primary; n: Int; s: String; rules { index(n, s);\n|\n} }"
+        );
 
         await Assert.That(labels).Contains("index");
     }
@@ -190,8 +192,7 @@ public sealed class CompletionIndexTests
             module shop;
             session tenant: Uuid;
             entity Account { id: Uuid @primary; }
-            @primary(code, number)
-            entity Ticket { code: String; number: Int; }
+            entity Ticket { code: String; number: Int; rules { primary(code, number); } }
             entity Document { id: Int @primary; title: String; folder: Folder; }
             {{annotation}}
             entity Folder {
@@ -223,8 +224,7 @@ public sealed class CompletionIndexTests
         var schema = $$"""
             module shop;
             entity Account { id: Uuid @primary; }
-            @primary(code, number)
-            entity Ticket { code: String; number: Int; }
+            entity Ticket { code: String; number: Int; rules { primary(code, number); } }
             entity Document { id: Int @primary; title: String; folder: Folder; }
             {{annotation}}
             entity Folder {

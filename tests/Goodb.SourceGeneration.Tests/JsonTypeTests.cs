@@ -42,19 +42,19 @@ public sealed class JsonTypeTests
     [Test]
     [Arguments("", "raw: JsonText @unique;")]
     [Arguments("", "raw: JsonText @one_of(\"1\", \"2\");")]
-    [Arguments("@unique(id, raw)", "raw: JsonText;")]
+    [Arguments("unique(id, raw);", "raw: JsonText;")]
     [Arguments("", "raw: JsonText @check(raw != \"\");")]
-    [Arguments("@check(raw != \"\")", "raw: JsonText;")]
-    [Arguments("@check((data) < \"{}\")", "data: Json;")]
-    [Arguments("@check(\"{}\" >= data)", "data: Json;")]
+    [Arguments("", "data: Json @check((data) < \"{}\");")]
+    [Arguments("", "data: Json @check(\"{}\" >= data);")]
     [Arguments("", "data: Json @primary;")]
     [Arguments("", "data: Json @concurrency;")]
     public async Task Constraint_the_type_does_not_support_reports_ORM030(
-        string ofTheEntity,
+        string rules,
         string members
     )
     {
-        var ids = DiagnosticIds($"{ofTheEntity} entity Bad {{ id: Uuid @primary; {members} }}");
+        var block = string.IsNullOrEmpty(rules) ? "" : $" rules {{ {rules} }}";
+        var ids = DiagnosticIds($"entity Bad {{ id: Uuid @primary; {members}{block} }}");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -72,11 +72,14 @@ public sealed class JsonTypeTests
     {
         var ids = DiagnosticIds(
             """
-            @check(size > 0 && data != "{}")
             entity Good {
               id: Uuid @primary;
               size: Int;
               data: Json @unique;
+
+              rules {
+                check(size > 0 && data != "{}");
+              }
             }
             """
         );

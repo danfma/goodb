@@ -11,12 +11,12 @@ public sealed class InheritedConstraintErrorTests
     [Arguments("abstract entity A { v: Int @max_length(1); }", "ORM030")]
     [Arguments("abstract entity A { v: Int @min(\"x\"); }", "ORM058")]
     [Arguments("abstract entity A { v: Int @range(1); }", "ORM118")]
-    [Arguments("@unique(w) abstract entity A { v: Int; }", "ORM031")]
-    [Arguments("@check(w > 0) abstract entity A { v: Int; }", "ORM031")]
-    [Arguments("@check(v > \"x\") abstract entity A { v: Int; }", null)]
-    [Arguments("@primary(v) abstract entity A { v: Int?; }", "ORM036")]
+    [Arguments("abstract entity A { v: Int; rules { unique(w); } }", "ORM031")]
+    [Arguments("abstract entity A { v: Int; rules { check(w > 0); } }", "ORM031")]
+    [Arguments("abstract entity A { v: Int @check(v > \"x\"); }", null)]
     [Arguments("abstract entity A { v: Int? @primary; }", "ORM036")]
-    [Arguments("@unique(v, v) abstract entity A { v: Int; }", "ORM036")]
+    [Arguments("abstract entity A { v: Int? @primary; }", "ORM036")]
+    [Arguments("abstract entity A { v: Int; rules { unique(v, v); } }", "ORM036")]
     public async Task It_is_told_once(string abstractEntity, string? id)
     {
         var diagnostics = Filled.Diagnostics(
@@ -37,7 +37,7 @@ public sealed class InheritedConstraintErrorTests
     public async Task It_is_told_of_the_entity_that_writes_it()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @unique(w) abstract entity A { v: Int; } "
+            "module d; abstract entity A { v: Int; rules { unique(w); } } "
                 + "entity E extending A { own: Int; } entity F extending A { other: Int; }"
         );
 
@@ -55,7 +55,7 @@ public sealed class InheritedConstraintErrorTests
     )
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @check(x > 0) abstract entity A { v: Int; } "
+            "module d; abstract entity A { v: Int; rules { check(x > 0); } } "
                 + $"entity E extending A {{ x: {first}; }} entity F extending A {{ x: {second}; }}"
         );
 
@@ -79,7 +79,7 @@ public sealed class InheritedConstraintErrorTests
     public async Task Two_heirs_with_second_keys_of_their_own_are_each_told()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @primary(v) abstract entity A { v: Int; } "
+            "module d; abstract entity A { v: Int @primary; } "
                 + "entity E extending A { x: Int @primary; } entity F extending A { y: Int @primary; }"
         );
 

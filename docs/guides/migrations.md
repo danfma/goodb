@@ -328,8 +328,8 @@ module app;
 ```goml
 alter entity Item {
   rename code to sku;
-  remove @check(name: "code_length");
-  add @check("length(sku) = 3", language: "sql", name: "code_length");
+  remove check(name: "code_length");
+  add check("length(sku) = 3", language: "sql", name: "code_length");
 }
 ```
 
@@ -454,24 +454,30 @@ module app;
 /* block */
 -->
 ```goml
-create @index(status, where: status == "open", name: "ix_ticket_open")
-entity Ticket {
+create entity Ticket {
   id: Long @primary;
   status: String;
   tenant_id: Long;
   created_at: DateTime;
+
+  rules {
+    index(status, where: status == "open", name: "ix_ticket_open");
+  }
 }
 ```
 
 <!-- example:goml
 create module app;
 
-create @index(status, where: status == "open", name: "ix_ticket_open")
-entity Ticket {
+create entity Ticket {
   id: Long @primary;
   status: String;
   tenant_id: Long;
   created_at: DateTime;
+
+  rules {
+    index(status, where: status == "open", name: "ix_ticket_open");
+  }
 }
 -->
 <!-- example:wrap
@@ -481,8 +487,8 @@ module app;
 -->
 ```goml
 alter entity Ticket {
-  add @index(tenant_id, created_at desc);
-  remove @index(name: "ix_ticket_open");
+  add index(tenant_id, created_at desc);
+  remove index(name: "ix_ticket_open");
 }
 ```
 
@@ -524,7 +530,7 @@ module app;
 -->
 ```goml
 alter entity Ticket {
-  adopt @index(tenant_id, created_at desc);
+  adopt index(tenant_id, created_at desc);
 }
 ```
 
@@ -573,8 +579,8 @@ module app;
 ```goml
 create session tenant_id: Uuid;
 
-create @postgres::policy(tenant_id == session::tenant_id)
-entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }
+create
+entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id); } }
 ```
 
 | Statement | Does |
@@ -582,8 +588,8 @@ entity Note { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }
 | `create session x: T @setting("a.b");` | Declares the value; without `@setting`, the setting takes the name of the module and of the value |
 | `alter session x: T @setting("a.b");` | States the value again, whole; what reads it is written again |
 | `drop session x;` | Removes it, once nothing reads it |
-| `alter entity E { add @postgres::policy(…); }` | Joins the condition to the policy of the table with `AND` |
-| `alter entity E { remove @postgres::policy(…); }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
+| `alter entity E { add postgres::policy(…); }` | Joins the condition to the policy of the table with `AND` |
+| `alter entity E { remove postgres::policy(…); }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
 
 `create` writes by itself only what narrows — including gaining `force: true` on an existing policy (`remove` + `add`). A
 policy that leaves the schema, changes, or loses `force: true` is a comment in the file for you to decide, and applying

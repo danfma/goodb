@@ -117,8 +117,8 @@ public sealed class ExternalEntityFeatureConformanceTests
     {
         const string migration =
             "create module platform; "
-            + "external @check(\"length(name) > 0\", language: \"sql\", name: \"label_name\") "
-            + "entity platform.Label { id: Int @primary; name: String; }";
+            + "external "
+            + "entity platform.Label { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"label_name\"); } }";
 
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -145,12 +145,12 @@ public sealed class ExternalEntityFeatureConformanceTests
     // A policy is made by a migration, which makes nothing of an external table.
     [Test]
     [Arguments(
-        "external @postgres::policy(tenant_id == session::tenant_id) "
-            + "entity Op { id: Int @primary; tenant_id: Uuid; }"
+        "external "
+            + "entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }"
     )]
     [Arguments(
         "external entity Op { id: Int @primary; tenant_id: Uuid; } "
-            + "alter entity Op { add @postgres::policy(tenant_id == session::tenant_id); }"
+            + "alter entity Op { add postgres::policy(tenant_id == session::tenant_id); }"
     )]
     public async Task A_migration_gives_no_policy_to_an_external_entity(string written)
     {

@@ -13,7 +13,7 @@ public sealed class StatementRunTests
         + "entity Owner { id: Uuid @primary; name: String; at: DateTime; code: Code; "
         + "raw: String @postgres::column_type(\"citext\"); }\n"
         + "entity Numbered { id: Int @primary @generated; name: String; }\n"
-        + "@primary(a, b) entity Pair { a: Int; b: Uuid; }\n"
+        + "entity Pair { a: Int; b: Uuid; rules { primary(a, b); } }\n"
         + "entity Item { id: Uuid @primary; owner: Owner; at: DateTime; text: String; }\n"
         + "entity Line { id: Uuid @primary; number: Int; }\n"
         + "entity Slot { id: Uuid @primary; pair: Pair; }\n"

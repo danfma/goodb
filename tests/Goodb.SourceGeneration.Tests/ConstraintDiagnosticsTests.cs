@@ -258,20 +258,15 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
-    [Arguments("", "n: Double @max(1e3);")]
-    [Arguments("", "n: Double @range(-1.5E+3, 2.5e-3);")]
-    [Arguments("", "n: Double @one_of(-1e1, 2E2);")]
-    [Arguments("@check(n > -1e-3 && n < 1E3)", "n: Float;")]
+    [Arguments("n: Double @max(1e3);")]
+    [Arguments("n: Double @range(-1.5E+3, 2.5e-3);")]
+    [Arguments("n: Double @one_of(-1e1, 2E2);")]
+    [Arguments("n: Float @check(n > -1e-3 && n < 1E3);")]
     // As in C#, a double, which a whole number is computed with.
-    [Arguments("@check(n * 1e3 > 0)", "n: Int;")]
-    public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(
-        string annotation,
-        string member
-    )
+    [Arguments("n: Int @check(n * 1e3 > 0);")]
+    public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(string member)
     {
-        var ids = DiagnosticIds(
-            $"module d;\n{annotation} entity E {{ id: Int @primary; {member} }}"
-        );
+        var ids = DiagnosticIds($"module d;\nentity E {{ id: Int @primary; {member} }}");
 
         await Assert.That(ids).IsEmpty();
     }

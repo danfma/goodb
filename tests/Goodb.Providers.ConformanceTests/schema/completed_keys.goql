@@ -1,22 +1,28 @@
 # Keys that a composite reference completes: 'venue' gives the columns of 'buffet' and 'venue_id' (030, 023, 040).
 module completed_keys;
 
-@primary(buffet, id)
 entity Venue {
   buffet: Uuid;
   id: Int;
   shifts: Map<String, Shift>(key: name);
   roster: Set<Shift>(key: name);
+
+  rules {
+    primary(buffet, id);
+  }
 }
 
-@unique(buffet, venue, name)
-@unique(buffet, venue, id)
 entity Shift {
   id: Int @primary;
   buffet: Uuid;
   venue: Venue(buffet: buffet);
   name: String;
   note: String;
+
+  rules {
+    unique(buffet, venue, name);
+    unique(buffet, venue, id);
+  }
 }
 
 # Shares 'venue' with the shift it refers to, so it is held to a 'unique' of the venue and the id of that shift.

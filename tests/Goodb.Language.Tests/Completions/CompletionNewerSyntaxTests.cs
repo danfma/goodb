@@ -252,7 +252,7 @@ public sealed class CompletionNewerSyntaxTests
         );
 
         var ofEntity = Asked.Labels(
-            $"module shop;\n@postgres::check({written})\nentity P {{ id: Int @primary; n: Int; }}"
+            $"module shop;\nentity P {{ id: Int @primary; n: Int; rules {{ postgres::check({written}); }} }}"
         );
 
         var names = expected.Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -267,7 +267,7 @@ public sealed class CompletionNewerSyntaxTests
     public async Task The_condition_of_a_check_is_offered_the_members_alone(string written)
     {
         var labels = Asked.Labels(
-            $"module shop;\n@check({written})\nentity P {{ id: Int @primary; n: Int; }}"
+            $"module shop;\nentity P {{ id: Int @primary; n: Int; rules {{ check({written}); }} }}"
         );
 
         await Assert.That(labels).Contains("n");
@@ -611,7 +611,7 @@ public sealed class CompletionNewerSyntaxTests
     {
         var labels = Asked.Labels(
             "module app; session member: Int; "
-                + $"@postgres::policy({condition}) entity A {{ id: Int @primary; owner: Int?; }}"
+                + $"entity A {{ id: Int @primary; owner: Int?; rules {{ postgres::policy({condition}); }} }}"
         );
 
         await Assert.That(labels.Contains("session::member")).IsEqualTo(isOffered);

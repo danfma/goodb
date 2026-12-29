@@ -9,14 +9,17 @@ record Stop {
   place: String;
 }
 
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
-@postgres::policy(tenant_id == session::audit_tenant, to: "outbox_auditor")
 entity Parcel {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   labels: Set<String>(table: "parcel_labels");
   stops: List<Stop>(table: "parcel_stops");
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all");
+    postgres::policy(tenant_id == session::audit_tenant, to: "outbox_auditor");
+  }
 }
 
 stream query parcels_all() {

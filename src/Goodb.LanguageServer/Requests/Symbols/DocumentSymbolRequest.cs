@@ -26,7 +26,7 @@ internal sealed class DocumentSymbolRequest : ILanguageRequest
         kind switch
         {
             NameKind.Module => 2,
-            NameKind.Group => 3,
+            NameKind.Group or NameKind.Rules => 3,
             NameKind.Entity => 5,
             NameKind.Query or NameKind.Mutation => 6,
             NameKind.Member => 8,

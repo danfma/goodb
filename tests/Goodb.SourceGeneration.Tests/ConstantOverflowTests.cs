@@ -149,10 +149,15 @@ public sealed class ConstantOverflowTests
     private static string[] Check(string expression) =>
         Diagnose(
             $$"""
-            @check({{expression}})
-            entity Sample {
+            abstract entity Base {
               id: Int @primary;
               b: Byte; s: Short; n: Int; big: Long; d: Double; price: Decimal;
+            }
+
+            entity Sample extending Base {
+              rules {
+                check({{expression}});
+              }
             }
             """
         );

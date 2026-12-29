@@ -77,7 +77,7 @@ public sealed class SqliteMigrationGuardTests
             "ORM244",
             Shop,
             "sql { PRAGMA ignore_check_constraints = 1 } "
-                + "alter entity Order { alter total: Int @default(0); add @check(total < 6, name: \"cap\"); }"
+                + "alter entity Order { alter total: Int @default(0); add check(total < 6, name: \"cap\"); }"
         );
     }
 
@@ -91,7 +91,7 @@ public sealed class SqliteMigrationGuardTests
             .Write(
                 SqliteDirectory(
                     Shop,
-                    "alter entity Order { add @check(total < 100, name: \"cap\"); }",
+                    "alter entity Order { add check(total < 100, name: \"cap\"); }",
                     "sql { PRAGMA ignore_check_constraints = 1 }",
                     "sql { UPDATE \"shop.order\" SET total = 500 }"
                 ).Sequence,
@@ -146,7 +146,7 @@ public sealed class SqliteMigrationGuardTests
     [Test]
     public async Task A_check_with_the_name_of_a_not_null_is_removed_without_it()
     {
-        const string Add = "alter entity Order { add @check(total < 100, name: \"cap\"); }";
+        const string Add = "alter entity Order { add check(total < 100, name: \"cap\"); }";
         const string Remove = "alter entity Order { remove constraint \"cap\"; }";
 
         await using var database = await WithRowsAsync();

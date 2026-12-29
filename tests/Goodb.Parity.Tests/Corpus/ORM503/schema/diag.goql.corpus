@@ -1,2 +1,2 @@
 module d;
-@check("a > 0);", language: "sql", name: "c") entity E { id: Int @primary; a: Int; }
+entity E { id: Int @primary; a: Int; rules { check("a > 0);", language: "sql", name: "c"); } }

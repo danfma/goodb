@@ -29,13 +29,16 @@ public sealed class ReferencesTests
           owner_name: String @max_length(10);
         }
 
-        @unique(owner_name, number)
         entity Menu extending Owned {
           id: Int @primary;
           number: Int @default(session::tenant);
           code: platform.Code;
           operator: platform.Operator;
           dishes: List<Dish>(order: price, owner: menu);
+
+          rules {
+            unique(owner_name, number);
+          }
         }
 
         entity Dish extending Owned {
@@ -80,7 +83,7 @@ public sealed class ReferencesTests
             .IsEqualTo(
                 """
                 app.goql: [owner_name]: String @max_length(10);
-                app.goql: @unique([owner_name], number)
+                app.goql: unique([owner_name], number);
                 units.goql: where m.[owner_name] == wanted && who == platform.slug(wanted) && m.number == session::tenant
                 units.goql: select m { [owner_name], dishes: { owner_name, price } }
                 units.goql: select m { owner_name, dishes: { [owner_name], price } }

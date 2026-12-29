@@ -2,13 +2,10 @@
 # key said twice.
 module twice;
 
-@unique(code)
-@check(guests > 0)
-@check(guests < 10, name: "small_party")
 entity Booking {
   id: Int @primary;
   nights: Int @check(nights > 0) @check(nights < 30, name: "short_stay");
-  guests: Int;
+  guests: Int @check(guests > 0) @check(guests < 10, name: "small_party");
   code: Int @unique;
 }
 
@@ -29,26 +26,22 @@ entity Ticket {
 }
 
 # A name written as the generator would give it, and a name written for a unique constraint that repeats the key.
-@check(row > 0, name: "seat_row")
-@check(row < 9, name: "seat_check")
 entity Seat {
   id: Int @primary @unique(name: "seat_identity");
-  row: Int;
+  row: Int @check(row > 0, name: "seat_row") @check(row < 9, name: "seat_check");
 }
 
 mutation add_seat(id: Int, row: Int) { insert Seat s { s.id = id s.row = row } returning s }
 
 # A check is a name of its table alone.
-@check(amount > 0, name: "positive")
 entity Purchase {
   id: Int @primary;
-  amount: Int;
+  amount: Int @check(amount > 0, name: "positive");
 }
 
-@check(amount > 0, name: "positive")
 entity Refund {
   id: Int @primary;
-  amount: Int;
+  amount: Int @check(amount > 0, name: "positive");
 }
 
 mutation add_purchase(id: Int, amount: Int) { insert Purchase p { p.id = id p.amount = amount } returning p }

@@ -56,9 +56,11 @@ same() {
   cmp -s "$1" "$2" || fail "$2 is not a copy of $1"
 }
 
-same goodbql-tree-sitter/src/highlights.scm ../zed-goodbql/languages/goodbql/highlights.scm
+for query in highlights outline indents; do
+  same "goodbql-tree-sitter/src/$query.scm" "../zed-goodbql/languages/goodbql/$query.scm"
+done
 
-for query in highlights injections; do
+for query in highlights injections outline indents; do
   same "goml-tree-sitter/src/$query.scm" "../zed-goodbql/languages/goml/$query.scm"
 done
 
@@ -192,11 +194,13 @@ if command -v tree-sitter >/dev/null 2>&1; then
     && echo "  ✓ parsed large generated file (2000 entities) without errors" \
     || fail "parse errors in large generated file"
 
-  # Highlight query must stay valid against the grammar.
-  ( cd goodbql-tree-sitter && tree-sitter query src/highlights.scm \
-      "$GRAMMAR_DIR/fixtures/edge-cases.goql" >/dev/null 2>&1 ) \
-    && echo "  ✓ highlights.scm query is valid against the grammar" \
-    || fail "highlights.scm query failed to compile against the grammar"
+  # Highlight, outline, and indent queries must stay valid against the grammar.
+  for query in highlights outline indents; do
+    ( cd goodbql-tree-sitter && tree-sitter query "src/$query.scm" \
+        "$GRAMMAR_DIR/fixtures/edge-cases.goql" >/dev/null 2>&1 ) \
+      && echo "  ✓ $query.scm query is valid against the grammar" \
+      || fail "$query.scm query failed to compile against the grammar"
+  done
 
   # Migrations (031). The grammar extends that of schemas and has a scanner of its own for the body of 'sql'.
   # A change of the grammar of schemas changes its parser too.
@@ -238,10 +242,12 @@ if command -v tree-sitter >/dev/null 2>&1; then
     && echo "  ✓ parsed large generated migration (2000 entities and sql blocks) without errors" \
     || fail "parse errors in large generated migration"
 
-  ( cd goml-tree-sitter && tree-sitter query src/injections.scm \
-      "$GRAMMAR_DIR/fixtures/quoting.goml" >/dev/null 2>&1 ) \
-    && echo "  ✓ injections.scm query is valid against the grammar" \
-    || fail "injections.scm query failed to compile against the grammar"
+  for query in highlights injections outline indents; do
+    ( cd goml-tree-sitter && tree-sitter query "src/$query.scm" \
+        "$GRAMMAR_DIR/fixtures/quoting.goml" >/dev/null 2>&1 ) \
+      && echo "  ✓ goml $query.scm query is valid against the grammar" \
+      || fail "goml $query.scm query failed to compile against the grammar"
+  done
 
   # The two kinds of grammar agree on what each word of every .goql and .goml file is.
   if "$has_node"; then

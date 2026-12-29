@@ -75,20 +75,21 @@ public sealed class ConstraintArgumentTests
     }
 
     [Test]
-    [Arguments("@min(5, n)", "ORM036")]
-    [Arguments("@min(5)", "ORM036")]
-    [Arguments("@max_length(5, n)", "ORM036")]
-    [Arguments("@one_of(1, n)", "ORM036")]
-    [Arguments("@concurrency(n)", "ORM036")]
-    [Arguments("@unique", "ORM036")]
-    [Arguments("@primary", "ORM036")]
-    [Arguments("@unique(1, n)", "ORM109")]
+    [Arguments("min(5, n);", "ORM036")]
+    [Arguments("min(5);", "ORM036")]
+    [Arguments("max_length(5, n);", "ORM036")]
+    [Arguments("one_of(1, n);", "ORM036")]
+    [Arguments("concurrency(n);", "ORM036")]
+    [Arguments("unique;", "ORM036")]
+    [Arguments("primary;", "ORM036")]
+    [Arguments("unique(1, n);", "ORM109")]
     public async Task Constraint_of_the_entity_that_would_be_ignored_is_refused(
         string constraint,
         string id
     )
     {
-        var goql = $"module app;\n{constraint}\nentity A {{ id: Int @primary; n: Int; }}";
+        var goql =
+            $"module app;\nentity A {{ id: Int @primary; n: Int; rules {{ {constraint} }} }}";
 
         await AssertRefused(goql, id);
     }

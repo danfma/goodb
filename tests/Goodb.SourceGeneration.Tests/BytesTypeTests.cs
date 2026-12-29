@@ -126,8 +126,8 @@ public sealed class BytesTypeTests
     public async Task A_collection_read_from_an_entity_does_not_hold_it(string member)
     {
         var ids = DiagnosticIds(
-            "@unique(book, number) @unique(book, data) "
-                + "entity Page { id: Uuid @primary; book: Book; number: Int; data: Bytes; } "
+            ""
+                + "entity Page { id: Uuid @primary; book: Book; number: Int; data: Bytes; rules { unique(book, number); unique(book, data); } } "
                 + $"entity Book {{ id: Uuid @primary; {member} }}"
         );
 
@@ -144,11 +144,9 @@ public sealed class BytesTypeTests
     {
         var ids = DiagnosticIds(
             $$"""
-            @unique(id, digest)
-            entity Bucket { id: Uuid @primary; digest: {{type}}; }
+            entity Bucket { id: Uuid @primary; digest: {{type}}; rules { unique(id, digest); } }
 
-            @primary(bucket, code)
-            entity Entry { digest: {{type}}; bucket: Bucket(digest: digest); code: String; }
+            entity Entry { digest: {{type}}; bucket: Bucket(digest: digest); code: String; rules { primary(bucket, code); } }
             """
         );
 
@@ -162,8 +160,7 @@ public sealed class BytesTypeTests
             """
             scalar Digest extending Bytes @max_length(32);
             alias Content = Bytes;
-            @unique(id, other)
-            entity Good { id: Uuid @primary; digest: Digest @unique; other: Content?; }
+            entity Good { id: Uuid @primary; digest: Digest @unique; other: Content?; rules { unique(id, other); } }
             """
         );
 

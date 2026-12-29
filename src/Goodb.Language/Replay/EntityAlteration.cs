@@ -846,7 +846,7 @@ internal sealed class EntityAlteration
 
         Refuse(
             location,
-            $"An index is added by 'add @index(…);', and '{member.Name}' is restated without it."
+            $"An index is added by 'add index(…);', and '{member.Name}' is restated without it."
         );
 
         return true;

@@ -32,11 +32,14 @@ entity Page {
 }
 
 # Its first required member is no value to ask whether an item is there with.
-@primary(page, code)
 entity Scan {
   page: Page;
   image: Bytes;
   code: String;
+
+  rules {
+    primary(page, code);
+  }
 }
 
 mutation add_folder(id: Int) { insert Folder f { f.id = id } returning f }

@@ -14,7 +14,6 @@ public sealed class AliasTests
 
         scalar Locale extending String @max_length(5);
 
-        @unique(page, locale)
         entity Title {
           id: Uuid @primary;
           page: Page;
@@ -23,6 +22,10 @@ public sealed class AliasTests
           price: Decimal;
           discount: Decimal?;
           siblings: Map<Locale, Title>(key: locale);
+
+          rules {
+            unique(page, locale);
+          }
         }
 
         entity Page {
@@ -48,7 +51,6 @@ public sealed class AliasTests
 
         scalar Locale extending Text @max_length(5);
 
-        @unique(page, locale)
         entity Title {
           id: Key @primary;
           page: Sheet;
@@ -57,6 +59,10 @@ public sealed class AliasTests
           price: Money;
           discount: Money?;
           siblings: Siblings(key: locale);
+
+          rules {
+            unique(page, locale);
+          }
         }
 
         entity Page {
@@ -325,7 +331,7 @@ public sealed class AliasTests
             """
             module app;
             alias Pair = Two;
-            @primary(a, b) entity Two { a: Int; b: Int; }
+            entity Two { a: Int; b: Int; rules { primary(a, b); } }
             entity C { id: Int @primary; pair: Pair @column("x"); }
             """
         );

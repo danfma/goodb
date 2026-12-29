@@ -157,7 +157,7 @@ public sealed class NestingLimitTests
     {
         var expression = string.Join(" && ", Enumerable.Repeat("id > 0", 500));
 
-        var result = Run($"module app;\n@check({expression}) entity B {{ id: Int @primary; }}");
+        var result = Run($"module app;\nentity B {{ id: Int @primary @check({expression}); }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics).IsEmpty();

@@ -16,10 +16,13 @@ public sealed class StatusStrictUseCases
 
         session tenant_id: Uuid;
 
-        @postgres::policy(tenant_id == session::tenant_id)
         entity Note {
           id: Int @primary;
           tenant_id: Uuid;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id);
+          }
         }
         """;
 
@@ -102,10 +105,13 @@ public sealed class StatusStrictUseCases
 
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """;
 
@@ -310,13 +316,13 @@ public sealed class StatusStrictUseCases
 
         var external =
             "create module app;\n"
-            + "external @table(\"brand\") @primary(tenant_id, id) entity Brand { tenant_id: Uuid; id: Uuid; }\n";
+            + "external @table(\"brand\") entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } }\n";
 
         var adopted =
             "module app;\n"
             + "create session tenant_id: Uuid;\n"
-            + "adopt @table(\"brand\") @primary(tenant_id, id) @policy(tenant_id == session::tenant_id) "
-            + "entity Brand { tenant_id: Uuid; id: Uuid; }\n";
+            + "adopt @table(\"brand\") "
+            + "entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); policy(tenant_id == session::tenant_id); } }\n";
 
         WriteMigrations(solution, ("0001_ext.goml", external), ("0002_adopt.goml", adopted));
 

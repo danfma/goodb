@@ -118,15 +118,15 @@ public sealed class StatementRefusalTests
         "(1,25): Customer.id is part of the primary key; a change of key is written with 'declare'."
     )]
     [Arguments(
-        "alter entity Customer { remove @unique(mail); }",
+        "alter entity Customer { remove unique(mail); }",
         "(1,25): Customer has no '@unique(mail)'."
     )]
     [Arguments(
-        "alter entity Customer { remove @primary(mail); }",
+        "alter entity Customer { remove primary(mail); }",
         "(1,25): Customer has no '@primary(mail)'."
     )]
     [Arguments(
-        "alter entity Customer { remove @check(name: \"x\"); }",
+        "alter entity Customer { remove check(name: \"x\"); }",
         "(1,25): Customer has no '@check' named \"x\"."
     )]
     [Arguments(
@@ -241,9 +241,11 @@ public sealed class StatementRefusalTests
     // The SQL of a statement runs, whatever a later one of its file takes away again.
     [Test]
     [Arguments(
-        "alter entity Customer { add @unique(mail, mail); }\nalter entity Customer { keep mail; }"
+        "alter entity Customer { add unique(mail, mail); }\nalter entity Customer { keep mail; }"
     )]
-    [Arguments("create @unique(a, a) entity X { id: Int @primary; a: Int; }\ndrop entity X;")]
+    [Arguments(
+        "create entity X { id: Int @primary; a: Int; rules { unique(a, a); } }\ndrop entity X;"
+    )]
     public async Task A_member_named_twice_is_refused_at_its_statement(string migration)
     {
         var said = Replayed.Said(Replayed.Run(Shop, migration));

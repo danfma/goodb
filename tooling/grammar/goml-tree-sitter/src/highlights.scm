@@ -82,6 +82,9 @@
 
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
+(rules_block "rules" @keyword)
+(rule_declaration name: (identifier) @keyword)
+(rule_statement name: (identifier) @keyword)
 (argument name: (identifier) @property)
 
 ; Operators

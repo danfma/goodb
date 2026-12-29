@@ -9,12 +9,6 @@ entity Person {
   id: Int @primary;
 }
 
-@index(tenant_id, opened_on desc)
-@index(status, where: status == "open", name: "ix_ticket_open")
-@unique(venue, name, where: deleted_at is null)
-@index(owner)
-@postgres::index(tags, using: "gin")
-@postgres::index(venue, include: (status, name))
 entity Ticket extending Dated {
   id: Int @primary;
   tenant_id: Int;
@@ -23,9 +17,17 @@ entity Ticket extending Dated {
   name: String;
   deleted_at: Int?;
   email: String @index;
-  code: String @unique(where: code != "");
-  owner: Person?;
-  tags: List<String>;
+  code: String;
+  owner: Person? @index;
+  tags: List<String> @postgres::index(using: "gin");
+
+  rules {
+    index(tenant_id, opened_on desc);
+    index(status, where: status == "open", name: "ix_ticket_open");
+    unique(venue, name, where: deleted_at is null);
+    postgres::index(venue, include: (status, name));
+    unique(code, where: code != "");
+  }
 }
 
 mutation open_ticket(id: Int, venue: String, name: String, code: String) {

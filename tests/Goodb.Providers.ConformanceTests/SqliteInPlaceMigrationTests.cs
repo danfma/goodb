@@ -108,7 +108,7 @@ public sealed class SqliteInPlaceMigrationTests
     {
         const string Change = """
             alter entity Customer { alter notes: String = "none"; alter fax: String? @max_length(40); }
-            alter entity Order { alter total: Int?; add @check(total < 100, name: "cap"); }
+            alter entity Order { alter total: Int?; add check(total < 100, name: "cap"); }
             """;
 
         await using var database = await WithRowsAsync();
@@ -236,7 +236,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_rule_that_rows_break_refuses_the_migration_and_leaves_the_rows()
     {
-        const string Change = "alter entity Order { add @check(total < 6, name: \"cap\"); }";
+        const string Change = "alter entity Order { add check(total < 6, name: \"cap\"); }";
 
         await using var database = await WithRowsAsync();
         var orders = await database.DataAsync("shop.order");

@@ -368,15 +368,23 @@ public sealed class WhenDeletedConformanceTests
         const string migration = """
             create module shared_null;
 
-            create @unique(tenant_id, id) entity Lead {
+            create entity Lead {
                 id: Int @primary;
                 tenant_id: Int;
+
+                rules {
+                  unique(tenant_id, id);
+                }
             }
 
-            create @primary(tenant_id, id) entity Contract {
+            create entity Contract {
                 id: Int;
                 tenant_id: Int;
                 lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+
+                rules {
+                  primary(tenant_id, id);
+                }
             }
             """;
 
@@ -429,12 +437,16 @@ public sealed class WhenDeletedConformanceTests
             create entity Account { id: Int @primary; }
             create entity Lead { id: Int @primary; }
 
-            create @postgres::policy(secret == session::secret, force: true)
+            create
             entity Contract {
                 id: Int @primary;
                 secret: String;
                 account: Account @when_deleted(delete);
                 lead: Lead? @when_deleted(null);
+
+                rules {
+                  postgres::policy(secret == session::secret, force: true);
+                }
             }
             """
         );

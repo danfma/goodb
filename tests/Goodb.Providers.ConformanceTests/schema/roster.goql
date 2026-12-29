@@ -1,12 +1,15 @@
 module roster;
 
 // Records as parameters, and inserts from lists of them (055).
-@primary(tenant_id, id)
 entity Venue {
   tenant_id: Int;
   id: Int;
   name: String;
   shifts: List<Shift>(owner: venue, index: position);
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 entity Shift {

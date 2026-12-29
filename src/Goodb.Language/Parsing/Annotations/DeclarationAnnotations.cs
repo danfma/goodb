@@ -208,7 +208,8 @@ internal static class DeclarationAnnotations
     }
 
     /// <summary>
-    /// Whether an annotation may be written over <paramref name="target"/> beside those that it has.
+    /// Whether an annotation (or rule inside <c>rules</c>) may be written over <paramref name="target"/> beside those
+    /// that it has.
     /// </summary>
     public static bool Offers(
         AnnotationDefinition definition,
@@ -216,6 +217,7 @@ internal static class DeclarationAnnotations
         IReadOnlyCollection<string> written
     ) =>
         !(IsOfOneValue(definition) && target.Kind == DeclarationKind.ValueCollection)
+        && (!target.IsEntity || target.IsRuleBlock || definition.Name == AnnotationCatalog.Table)
         && AnnotationPlacement.Refusal(definition, Unwritten(definition, target), target) is null
         && (MayRepeat(definition, target) || !written.Contains(definition.Name));
 
@@ -317,7 +319,7 @@ internal static class DeclarationAnnotations
                     :
                     [
                         .. AnnotationArguments
-                            .NamedArgumentsOf(definition, annotation)
+                            .NamedArgumentsOf(definition, annotation, target)
                             .Where(x => written.All(a => a.Name != x))
                             .Where(x => IsStillOffered(x, annotation, written)),
                     ],
@@ -376,6 +378,9 @@ internal static class DeclarationAnnotations
                     [.. annotations.Where(x => x != asked).Select(x => x.Name)],
                     asked.DatabaseWritten
                 )
+                {
+                    IsRule = target.IsRuleBlock || asked.IsRule,
+                }
         );
     }
 
@@ -432,6 +437,11 @@ internal static class DeclarationAnnotations
                 target.Name
             );
 
+            return null;
+        }
+
+        if (EntityRulePlacement.RefuseMemberOptionsInRules(tokens, definition, annotation, target))
+        {
             return null;
         }
 
@@ -801,19 +811,28 @@ internal static class DeclarationAnnotations
         var namesMembers =
             target.IsEntity && kind is ConstraintKind.Primary or ConstraintKind.Unique;
 
-        var arguments = namesMembers
-            ? []
-            : positional
-                .Select(x => new ConstraintArg(
-                    TextLiteral.DecodeSchema(x.Value),
-                    x.Kind == TokenKind.String
-                ))
-                .ToArray();
+        var isReferenceUnique =
+            target.Kind == DeclarationKind.Reference && kind == ConstraintKind.Unique;
+
+        var arguments =
+            namesMembers || isReferenceUnique
+                ? []
+                : positional
+                    .Select(x => new ConstraintArg(
+                        TextLiteral.DecodeSchema(x.Value),
+                        x.Kind == TokenKind.String
+                    ))
+                    .ToArray();
+
+        string[] targets =
+            namesMembers ? [.. positional.Select(x => x.Value)]
+            : isReferenceUnique ? [target.Name]
+            : [];
 
         return new ConstraintModel(
             kind,
             new EquatableArray<ConstraintArg>(arguments),
-            new EquatableArray<string>(namesMembers ? [.. positional.Select(x => x.Value)] : []),
+            new EquatableArray<string>(targets),
             annotation.Check,
             Named(annotation, "name"),
             annotation.Location

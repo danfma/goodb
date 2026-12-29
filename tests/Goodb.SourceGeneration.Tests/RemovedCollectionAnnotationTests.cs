@@ -8,13 +8,16 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class RemovedCollectionAnnotationTests
 {
     private const string Line = """
-        @unique(order, code)
         entity Line {
           id: Long @primary;
           order: Order;
           group: Int;
           position: Int;
           code: String;
+
+          rules {
+            unique(order, code);
+          }
         }
         """;
 

@@ -140,9 +140,7 @@ public sealed class TypedCheckMigrationConformanceTests
         const string Schema = """
             module moved;
             session tenant_id: Int;
-            @postgres::policy(tenant_id == session::tenant_id)
-            @check("level > 0", language: "sql", name: "item_level")
-            entity Item { id: Int @primary; tenant_id: Int @default(session::tenant_id); level: Int; }
+            entity Item { id: Int @primary; tenant_id: Int @default(session::tenant_id); level: Int; rules { postgres::policy(tenant_id == session::tenant_id); check("level > 0", language: "sql", name: "item_level"); } }
             """;
 
         using var project = new AuthoredProject();

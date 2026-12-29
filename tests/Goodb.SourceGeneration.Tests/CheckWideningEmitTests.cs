@@ -109,10 +109,15 @@ public sealed class CheckWideningEmitTests
         var source = $$"""
             module app;
 
-            @check({{expression}})
-            entity Sample {
+            abstract entity Base {
               id: Int @primary;
               b: Byte; s: Short; n: Int; big: Long; f: Float; d: Double; price: Decimal;
+            }
+
+            entity Sample extending Base {
+              rules {
+                check({{expression}});
+              }
             }
             """;
 

@@ -25,16 +25,18 @@ entity Member {
   mails: Set<String>(from: Badge, value: mail);
 }
 
-@primary(code, number)
 entity Ticket {
   code: Code;
   number: Number;
   owner: Member;
   state: State;
   title: String;
+
+  rules {
+    primary(code, number);
+  }
 }
 
-@unique(member, state)
 entity Badge {
   id: BadgeId @primary;
   member: Member;
@@ -42,6 +44,10 @@ entity Badge {
   mail: Email;
   author: BadgeId @default(session::viewer);
   replaces: Badge?;
+
+  rules {
+    unique(member, state);
+  }
 }
 
 entity Note {

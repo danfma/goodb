@@ -110,7 +110,7 @@ public sealed class DefaultCallTests
         var reported = Filled.Diagnostics(
             $$"""
             {{Functions}}
-            @primary(a, b) entity T { a: Uuid @default(new_id()); b: Int; }
+            entity T { a: Uuid @default(new_id()); b: Int; rules { primary(a, b); } }
             """
         );
 

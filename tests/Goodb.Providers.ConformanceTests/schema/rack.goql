@@ -11,12 +11,15 @@ entity Product {
   seen: List<DateTime>(table: "product_seen");
 }
 
-@primary(shop, code)
 entity Bay {
   shop: Int;
   code: String;
   labels: Set<String>(table: "bay_labels");
   log: List<Int>(table: "bay_log");
+
+  rules {
+    primary(shop, code);
+  }
 }
 
 entity Diary {

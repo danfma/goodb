@@ -21,7 +21,7 @@ public sealed class CoalesceAssignmentTests
 
         entity Owner { id: Uuid @primary; name: String; }
 
-        @primary(tenant, id) entity Shop { tenant: Int; id: Int; name: String; }
+        entity Shop { tenant: Int; id: Int; name: String; rules { primary(tenant, id); } }
 
         entity Lease {
           id: Uuid @primary;

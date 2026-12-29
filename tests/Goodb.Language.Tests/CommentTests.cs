@@ -24,13 +24,15 @@ public sealed class CommentTests
 
         scalar Code extending String @max_length(3);
 
-        @check(total >= 0)
-        @unique(code, buyer)
         entity Order {
           id: Uuid @primary;
-          total: Decimal;
+          total: Decimal @check(total >= 0);
           code: Code?;
           buyer: Customer;
+
+          rules {
+            unique(code, buyer);
+          }
         }
 
         entity Customer {

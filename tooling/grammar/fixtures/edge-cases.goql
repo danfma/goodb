@@ -6,13 +6,15 @@ module edge @schema("public");
 
 scalar Username extending String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
 
-@check(created_at <= updated_at)
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
+
+  rules {
+    check(created_at <= updated_at);
+  }
 }
 
-@unique(author, body, name: "note_author_body")
 entity Note extending Timestamped {
   id: Uuid @primary;
   title: String? @column("note_title");
@@ -20,6 +22,10 @@ entity Note extending Timestamped {
   author: Username;
   tags: Set<Tag>(key: name);
   version: Int @concurrency;
+
+  rules {
+    unique(author, body, name: "note_author_body");
+  }
 }
 
 entity Tag {
@@ -197,13 +203,16 @@ entity Ledger {
   index: List<LedgerLine>(index: position, start: -1, owner: ledger);
 }
 
-@unique(ledger, code)
 entity LedgerLine {
   id: Long @primary;
   ledger: Ledger;
   group: Int;
   position: Int;
   code: String;
+
+  rules {
+    unique(ledger, code);
+  }
 }
 
 stream query ledger_codes(owner: Long) {

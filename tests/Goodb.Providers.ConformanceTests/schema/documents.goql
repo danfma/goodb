@@ -1,10 +1,9 @@
 module documents;
 
 # A text that is a JSON document, compared as a parameter of the same text is.
-@check(body != "{\"banned\": true, \"why\": \"it's a test\"}")
 entity Paper {
   id: Int @primary;
-  body: Json;
+  body: Json @check(body != "{\"banned\": true, \"why\": \"it's a test\"}");
   spare: Json?;
   stamp: Json @default("{\"kind\": \"it's new\"}");
 }

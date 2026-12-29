@@ -32,7 +32,7 @@ public sealed class IntoShapeTests
 
         entity Note { id: Int @primary; text: String; order: Order; }
 
-        @unique(order, name) entity Label { id: Int @primary; name: String; order: Order; }
+        entity Label { id: Int @primary; name: String; order: Order; rules { unique(order, name); } }
         """;
 
     private const string UserTypes = """
@@ -385,8 +385,7 @@ public sealed class IntoShapeTests
 
             entity Box { id: Int @primary; tags: Set<Tag>; }
 
-            @primary(owner, code)
-            entity Tag { code: String; owner: Owner; box: Box; }
+            entity Tag { code: String; owner: Owner; box: Box; rules { primary(owner, code); } }
             """;
 
         const string units = """
@@ -413,8 +412,7 @@ public sealed class IntoShapeTests
 
             entity Box { id: Int @primary; tags: Set<Tag>(key: code); }
 
-            @unique(box, code)
-            entity Tag { id: Int @primary; code: String; box: Box; }
+            entity Tag { id: Int @primary; code: String; box: Box; rules { unique(box, code); } }
             """;
 
         var units = """

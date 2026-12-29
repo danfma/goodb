@@ -10,17 +10,23 @@ public sealed class CompletionLaterSyntaxTests
     private const string School = """
         module shop;
 
-        @unique(tenant_id, id)
         entity Student {
             id: Uuid @primary;
             tenant_id: Uuid;
             name: String;
+
+            rules {
+              unique(tenant_id, id);
+            }
         }
 
-        @primary(row, seat)
         entity Desk {
             row: Int;
             seat: Int;
+
+            rules {
+              primary(row, seat);
+            }
         }
 
         """;
@@ -147,11 +153,9 @@ public sealed class CompletionLaterSyntaxTests
         const string Venues = """
             module shop;
 
-            @primary(buffet, id)
-            entity Venue { buffet: Uuid; id: Int; }
+            entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id); } }
 
-            @unique(venue, id)
-            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); name: String; }
+            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); name: String; rules { unique(venue, id); } }
 
             """;
 
@@ -177,19 +181,22 @@ public sealed class CompletionLaterSyntaxTests
     {
         const string Booking = """
 
-            @primary(seat, day)
             entity Booking {
                 seat: Seat;
                 day: Int;
+
+                rules {
+                  primary(seat, day);
+                }
             }
             """;
 
         var inKey = Asked.Labels(
-            "module shop;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: |;\n}"
+            "module shop;\nentity Seat {\n    row: Int;\n    column: |;\n\n    rules {\n      primary(row, column);\n    }\n}"
                 + Booking
         );
         var beside = Asked.Labels(
-            "module shop;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: Int;\n    last: |;\n}"
+            "module shop;\nentity Seat {\n    row: Int;\n    column: Int;\n    last: |;\n\n    rules {\n      primary(row, column);\n    }\n}"
                 + Booking
         );
 
@@ -223,8 +230,8 @@ public sealed class CompletionLaterSyntaxTests
     public async Task An_alias_of_an_entity_that_leads_back_is_not_offered_either()
     {
         var labels = Asked.Labels(
-            "module shop;\nalias Held = Booking;\n@primary(row, column)\nentity Seat {\n    row: Int;\n    column: |;\n}\n"
-                + "@primary(seat, day)\nentity Booking {\n    seat: Seat;\n    day: Int;\n}"
+            "module shop;\nalias Held = Booking;\nentity Seat {\n    row: Int;\n    column: |;\n\n    rules {\n      primary(row, column);\n    }\n}\n"
+                + "entity Booking {\n    seat: Seat;\n    day: Int;\n\n    rules {\n      primary(seat, day);\n    }\n}"
         );
 
         await Assert.That(labels).DoesNotContain("Held");

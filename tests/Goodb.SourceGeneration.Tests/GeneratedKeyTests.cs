@@ -53,7 +53,7 @@ public sealed class GeneratedKeyTests
     public async Task A_part_of_a_key_is_refused()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @primary(a, b) entity E { a: Int @generated; b: Int; }"
+            "module d; entity E { a: Int @generated; b: Int; rules { primary(a, b); } }"
         );
 
         await Assert

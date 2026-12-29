@@ -57,12 +57,14 @@ public sealed class LocalDateTimeTests
         await AssertReports(Run(Schema + unit), "ORM048");
 
     [Test]
-    [Arguments("@check(a == b)")]
-    [Arguments("@check(a > (b))")]
-    [Arguments("@check(a > \"2024-01-01T00:00:00\" && b >= a)")]
+    [Arguments("check(a == b);")]
+    [Arguments("check(a > (b));")]
+    [Arguments("check(a > \"2024-01-01T00:00:00\" && b >= a);")]
     public async Task Check_that_compares_the_two_types_reports_ORM048(string constraint) =>
         await AssertReports(
-            Run(constraint + " entity E { id: Int @primary; a: LocalDateTime; b: DateTime; }"),
+            Run(
+                $"entity E {{ id: Int @primary; a: LocalDateTime; b: DateTime; rules {{ {constraint} }} }}"
+            ),
             "ORM048"
         );
 
@@ -70,7 +72,7 @@ public sealed class LocalDateTimeTests
     public async Task Check_that_bounds_each_type_on_its_own_is_accepted()
     {
         var result = Run(
-            "@check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\") entity E { id: Int @primary; a: LocalDateTime; b: DateTime; }"
+            "entity E { id: Int @primary; a: LocalDateTime; b: DateTime; rules { check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\"); } }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -143,7 +145,7 @@ public sealed class LocalDateTimeTests
     public async Task Constraint_literal_is_rendered_without_a_zone_for_each_dialect()
     {
         var result = Run(
-            "@check(at > \"2024-01-01T09:30\") entity Event { id: Int @primary; at: LocalDateTime; }"
+            "entity Event { id: Int @primary; at: LocalDateTime @check(at > \"2024-01-01T09:30\"); }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -156,8 +158,8 @@ public sealed class LocalDateTimeTests
 
     private static GeneratorDriverRunResult RunCheck(string check) =>
         Run(
-            $"@check({check}) entity E {{ id: Int @primary; flag: Bool; i: DateTime; j: DateTime; "
-                + "l: LocalDateTime; m: LocalDateTime; }"
+            "entity E { id: Int @primary; flag: Bool; i: DateTime; j: DateTime; "
+                + $"l: LocalDateTime; m: LocalDateTime; rules {{ check({check}); }} }}"
         );
 
     private static async Task AssertReports(GeneratorDriverRunResult result, string id) =>

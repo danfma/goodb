@@ -84,12 +84,12 @@ public sealed class NumberLiteralTests
     [Arguments("query q() {\n from t in T select { x = 5. } }", "5.")]
     [Arguments("entity K { id: Int @primary;\n g: Double @min(5.); }", "5.")]
     [Arguments(
-        "entity K { id: Int @primary; g: Double; }\n@check(g > 5.) entity L { id: Int @primary; g: Double; }",
+        "entity K { id: Int @primary; g: Double; }\nentity L { id: Int @primary; g: Double @check(g > 5.); }",
         "5."
     )]
     [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = \u0663.5 } }", "\u0663.5")]
     [Arguments(
-        "entity K { id: Int @primary; n: Int; }\n@check(n > ٣) entity L { id: Int @primary; n: Int; }",
+        "entity K { id: Int @primary; n: Int; }\nentity L { id: Int @primary; n: Int @check(n > ٣); }",
         "\u0663"
     )]
     public async Task Malformed_number_is_refused_once_wherever_it_is_written(

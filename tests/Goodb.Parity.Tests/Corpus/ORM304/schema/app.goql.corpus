@@ -8,7 +8,6 @@ entity Owner {
   codes: Set<Line>(key: code);
   spot: Owner?;
 }
-@unique(owner, code)
 entity Line {
   id: Long @primary;
   owner: Owner;
@@ -18,6 +17,10 @@ entity Line {
   amount: Decimal;
   text: String?;
   count: Int?;
+
+  rules {
+    unique(owner, code);
+  }
 }
 entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product); }
 query read() { from o in Owner select o { id: text } }

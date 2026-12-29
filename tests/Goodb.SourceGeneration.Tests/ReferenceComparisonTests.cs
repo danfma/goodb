@@ -16,8 +16,7 @@ public sealed class ReferenceComparisonTests
         entity Badge { id: Long @primary; owner: User; holder: User?; }
         entity Stamp { id: Long @primary; badge: Badge; }
 
-        @primary(user, number)
-        entity Seat { user: User; number: Int; }
+        entity Seat { user: User; number: Int; rules { primary(user, number); } }
         entity Ticket { id: Long @primary; seat: Seat; }
         entity Visit { id: Long @primary; visitor: User; seat: Seat(user: visitor); }
         """;

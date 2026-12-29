@@ -14,7 +14,7 @@ public sealed class MigrationAnnotationPlaceTests
     [Arguments("alter module sales @schema(\"shop\");")]
     [Arguments("create entity Customer { id: Int @primary; }")]
     [Arguments(
-        "alter @table(\"tb_customer\") entity Customer { add mobile: String @column(\"cel\") = \"none\"; add @unique(mobile); }"
+        "alter @table(\"tb_customer\") entity Customer { add mobile: String @column(\"cel\") = \"none\"; add unique(mobile); }"
     )]
     [Arguments("alter entity E { alter a: Int @unique; restore b: Int @column(\"c\") = 1; }")]
     [Arguments(

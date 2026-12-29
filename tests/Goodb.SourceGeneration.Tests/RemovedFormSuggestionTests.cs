@@ -230,8 +230,11 @@ public sealed class RemovedFormSuggestionTests
     }
 
     [Test]
-    [Arguments("a: Int; constraint check (a > 1);", "'@check(a > 1)' before 'entity E'")]
-    [Arguments("a: Int; o: F; constraint unique on (a, o);", "'@unique(a, o)' before 'entity E'")]
+    [Arguments("a: Int; constraint check (a > 1);", "'check(a > 1);' in 'rules' of 'entity E'")]
+    [Arguments(
+        "a: Int; o: F; constraint unique on (a, o);",
+        "'unique(a, o);' in 'rules' of 'entity E'"
+    )]
     [Arguments("a: Int { constraint check (a > 1); }", "'a: Int @check(a > 1);'")]
     public async Task What_the_entity_takes_is_suggested(string members, string newText)
     {
@@ -270,7 +273,7 @@ public sealed class RemovedFormSuggestionTests
             .Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
             .ToList();
 
-        await Assert.That(removed.Count(x => x.Contains("'@primary(a)'"))).IsEqualTo(1);
+        await Assert.That(removed.Count(x => x.Contains("'primary(a);'"))).IsEqualTo(1);
         await Assert.That(removed.Count(x => x.Contains("'@primary' does not take"))).IsEqualTo(1);
     }
 
@@ -301,10 +304,10 @@ public sealed class RemovedFormSuggestionTests
 
     // The annotation of a key has no place for the values that the old form took.
     [Test]
-    [Arguments("constraint unique(\"x\") on (a, b);", "'@unique(a, b)'", true)]
-    [Arguments("constraint primary(\"x\") on (a, b);", "'@primary(a, b)'", true)]
-    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "'@unique(a, b)'", true)]
-    [Arguments("c: Int { constraint unique(\"x\") on (a, nope); }", "@unique(a, nope)", false)]
+    [Arguments("constraint unique(\"x\") on (a, b);", "unique(a, b);", true)]
+    [Arguments("constraint primary(\"x\") on (a, b);", "primary(a, b);", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "unique(a, b);", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, nope); }", "unique(a, nope)", false)]
     public async Task A_key_is_judged_as_its_annotation_is_written(
         string statement,
         string annotation,
@@ -336,8 +339,8 @@ public sealed class RemovedFormSuggestionTests
             diagnostics.Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
         );
 
-        await Assert.That(removed).Contains("'@primary(a, b)'");
-        await Assert.That(removed).DoesNotContain("@primary(a, c)");
+        await Assert.That(removed).Contains("primary(a, b);");
+        await Assert.That(removed).DoesNotContain("primary(a, c)");
     }
 
     // The suggested text writes the declaration again, so what is wrong with it would be refused as well.

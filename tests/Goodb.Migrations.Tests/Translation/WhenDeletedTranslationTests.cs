@@ -94,7 +94,7 @@ public sealed class WhenDeletedTranslationTests
     {
         const string pgOnly = """
             create module app;
-            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
@@ -128,7 +128,7 @@ public sealed class WhenDeletedTranslationTests
     {
         const string first = """
             create module app;
-            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
@@ -159,7 +159,7 @@ public sealed class WhenDeletedTranslationTests
     {
         const string first = """
             create module app;
-            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;

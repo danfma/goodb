@@ -27,31 +27,34 @@ public sealed class AdoptedPolicyConformanceTests
     private const string Mine = "11111111-1111-1111-1111-111111111111";
     private const string Other = "22222222-2222-2222-2222-222222222222";
 
-    private const string Members = "{ tenant_id: Uuid; id: Uuid; color: String; }";
+    private const string Members = "tenant_id: Uuid; id: Uuid; color: String;";
 
     private const string External =
-        "create module app; external @table(\"brand\") @primary(tenant_id, id) entity Brand "
-        + Members;
+        "create module app; external @table(\"brand\") entity Brand { "
+        + Members
+        + " rules { primary(tenant_id, id); } }";
 
-    private const string Policy = "@postgres::policy(tenant_id == session::tenant_id)";
+    private const string Policy = "postgres::policy(tenant_id == session::tenant_id);";
 
     private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\");";
 
     private const string Adopted =
         "module app; create "
         + Session
-        + " adopt @table(\"brand\") @primary(tenant_id, id) "
+        + " adopt @table(\"brand\") entity Brand { "
+        + Members
+        + " rules { primary(tenant_id, id); "
         + Policy
-        + " entity Brand "
-        + Members;
+        + " } }";
 
     private const string Managed =
         "module app; "
         + Session
-        + " @table(\"brand\") @primary(tenant_id, id) "
+        + " @table(\"brand\") entity Brand { "
+        + Members
+        + " rules { primary(tenant_id, id); "
         + Policy
-        + " entity Brand "
-        + Members;
+        + " } }";
 
     private const string Table =
         "CREATE SCHEMA app; CREATE TABLE app.brand (tenant_id uuid NOT NULL, id uuid NOT NULL, "
@@ -156,8 +159,8 @@ public sealed class AdoptedPolicyConformanceTests
         [
             External,
             Adopted.Replace("session::tenant_id)", "session::tenant_id, name: \"own\")"),
-            "module app; create @postgres::policy(tenant_id == session::tenant_id) "
-                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; }",
+            "module app; create "
+                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; rules { postgres::policy(tenant_id == session::tenant_id); } }",
             "module app; declare { alter @table(\"label\") entity Brand; } "
                 + "run { postgres::sql { ALTER TABLE app.brand RENAME TO label; } }",
         ];

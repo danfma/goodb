@@ -88,11 +88,14 @@ public sealed class HoverTests
 
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id)
-            @postgres::policy(true, to: "janitor", for: "delete")
             entity Note {
                 id: Uuid @primary;
                 tenant_id: Uuid;
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id);
+                  postgres::policy(true, to: "janitor", for: "delete");
+                }
             }
             """;
 

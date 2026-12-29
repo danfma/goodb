@@ -173,7 +173,7 @@ public sealed class AliasReadingTests
     )]
     [Arguments(
         "trait Coded { code: Text; constraint unique on (code); }",
-        "'@unique(code)' before 'trait Coded'"
+        "'unique(code);' in 'rules' of 'trait Coded'"
     )]
     public async Task An_old_form_with_an_alias_shows_its_new_text(string declaration, string shown)
     {

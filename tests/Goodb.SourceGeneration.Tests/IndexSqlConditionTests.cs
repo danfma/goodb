@@ -15,22 +15,22 @@ public sealed class IndexSqlConditionTests
     private const string Sql = "language: \"sql\", name: \"n\"";
 
     [Test]
-    [Arguments("@index(b, where: \"b > 0\", language: \"sql\")", "ORM502", "an index")]
-    [Arguments("@unique(b, where: \"b > 0\", language: \"sql\")", "ORM502", "an index")]
-    [Arguments("@index(b, where: b > 0, language: \"sql\", name: \"n\")", "ORM501", "@index(")]
-    [Arguments("@index(b, where: \"b > 0\", language: \"tsql\", name: \"n\")", "ORM500", "tsql")]
-    [Arguments("@index(b, where: \"b > 0)\", language: \"sql\", name: \"n\")", "ORM503", "index")]
+    [Arguments("index(b, where: \"b > 0\", language: \"sql\");", "ORM502", "an index")]
+    [Arguments("unique(b, where: \"b > 0\", language: \"sql\");", "ORM502", "an index")]
+    [Arguments("index(b, where: b > 0, language: \"sql\", name: \"n\");", "ORM501", "index(")]
+    [Arguments("index(b, where: \"b > 0\", language: \"tsql\", name: \"n\");", "ORM500", "tsql")]
+    [Arguments("index(b, where: \"b > 0)\", language: \"sql\", name: \"n\");", "ORM503", "index")]
     [Arguments(
-        "@unique(b, where: \"b > 0; DROP TABLE e\", language: \"sql\", name: \"n\")",
+        "unique(b, where: \"b > 0; DROP TABLE e\", language: \"sql\", name: \"n\");",
         "ORM503",
         "';'"
     )]
-    [Arguments("@index(b, where: \"s <> $$)$$\", language: \"sql\", name: \"n\")", "ORM503", "')'")]
-    [Arguments("@index(b, language: \"sql\")", "ORM109", "'where:'")]
-    [Arguments("@unique(b, language: \"sql\")", "ORM109", "language")]
-    [Arguments("@index(b, where: \"missing > 0\")", "ORM031", "missing")]
-    [Arguments("@index(b, where: \"std::now() == std::now()\")", "ORM509", "function")]
-    [Arguments("@index(b, where: \"length(s) > 0\")", "ORM374", "language: \"sql\"")]
+    [Arguments("index(b, where: \"s <> $$)$$\", language: \"sql\", name: \"n\");", "ORM503", "')'")]
+    [Arguments("index(b, language: \"sql\");", "ORM109", "'where:'")]
+    [Arguments("unique(b, language: \"sql\");", "ORM109", "language")]
+    [Arguments("index(b, where: \"missing > 0\");", "ORM031", "missing")]
+    [Arguments("index(b, where: \"std::now() == std::now()\");", "ORM509", "function")]
+    [Arguments("index(b, where: \"length(s) > 0\");", "ORM374", "language: \"sql\"")]
     public async Task What_an_index_cannot_take_is_refused(
         string annotations,
         string id,
@@ -47,8 +47,8 @@ public sealed class IndexSqlConditionTests
     }
 
     [Test]
-    [Arguments("@postgres::index(b, where: \"s <> $$)$$\", language: \"sql\", name: \"n\")")]
-    [Arguments("@index(b, language: \"sql\", name: \"n\", where: \"length(s) > 0\")")]
+    [Arguments("postgres::index(b, where: \"s <> $$)$$\", language: \"sql\", name: \"n\");")]
+    [Arguments("index(b, language: \"sql\", name: \"n\", where: \"length(s) > 0\");")]
     public async Task SQL_that_stays_in_its_parentheses_is_accepted(string annotations)
     {
         var diagnostics = Diagnostics(annotations, "");
@@ -59,8 +59,8 @@ public sealed class IndexSqlConditionTests
     [Test]
     public async Task A_text_without_a_language_is_the_condition_that_it_writes()
     {
-        var quoted = IndexStatements("@index(b, where: \"b > 0\")");
-        var plain = IndexStatements("@index(b, where: b > 0)");
+        var quoted = IndexStatements("index(b, where: \"b > 0\");");
+        var plain = IndexStatements("index(b, where: b > 0);");
 
         await Assert.That(quoted).Contains("CREATE INDEX IF NOT EXISTS");
         await Assert.That(quoted).IsEqualTo(plain);
@@ -69,7 +69,7 @@ public sealed class IndexSqlConditionTests
     [Test]
     public async Task The_statement_of_a_conflict_repeats_the_SQL_of_the_index()
     {
-        var generated = Generated($"@unique(b, where: \"s = 'x' OR s = 'y'\", {Sql})", Unit("e.b"));
+        var generated = Generated($"unique(b, where: \"s = 'x' OR s = 'y'\", {Sql});", Unit("e.b"));
 
         await Assert.That(generated).Contains("ON CONFLICT (\"b\") WHERE (s = 'x' OR s = 'y')");
     }
@@ -80,8 +80,8 @@ public sealed class IndexSqlConditionTests
     public async Task Where_cannot_pick_a_condition_in_SQL(string target, string id, string message)
     {
         var diagnostics = Diagnostics(
-            $"@unique(b, where: \"s = 'x'\", {Sql}) "
-                + "@unique(b, where: \"s = 'y'\", language: \"sql\", name: \"m\")",
+            $"unique(b, where: \"s = 'x'\", {Sql}); "
+                + "unique(b, where: \"s = 'y'\", language: \"sql\", name: \"m\");",
             Unit(target)
         );
 
@@ -96,7 +96,7 @@ public sealed class IndexSqlConditionTests
     public async Task Where_picks_the_condition_of_GoodbQL_beside_one_in_SQL()
     {
         var diagnostics = Diagnostics(
-            $"@unique(b, where: \"s = 'x'\", {Sql}) @unique(b, where: s == \"y\", name: \"m\")",
+            $"unique(b, where: \"s = 'x'\", {Sql}); unique(b, where: s == \"y\", name: \"m\");",
             Unit("e.b where e.s == \"y\"")
         );
 
@@ -105,8 +105,8 @@ public sealed class IndexSqlConditionTests
 
     // SQLite reads an integer key as the number of the row, which no index of it holds under that name.
     [Test]
-    [Arguments("e.id, e.b", "@unique(id, b, where: b > 0)")]
-    [Arguments("e.id, e.b", "@unique(id, b, where: \"b > 0\", language: \"sql\", name: \"n\")")]
+    [Arguments("e.id, e.b", "unique(id, b, where: b > 0);")]
+    [Arguments("e.id, e.b", "unique(id, b, where: \"b > 0\", language: \"sql\", name: \"n\");")]
     public async Task A_partial_index_over_the_key_of_the_row_is_no_conflict_target(
         string target,
         string annotations
@@ -122,8 +122,8 @@ public sealed class IndexSqlConditionTests
     }
 
     [Test]
-    [Arguments("@check(at < std::now(), name: \"c\")", "")]
-    [Arguments("@check(\"at < std::now()\", name: \"c\")", "")]
+    [Arguments("check(at < std::now(), name: \"c\");", "")]
+    [Arguments("check(\"at < std::now()\", name: \"c\");", "")]
     [Arguments("", "@check(at < std::now())")]
     public async Task A_check_that_calls_a_function_is_told_so(string annotations, string member)
     {
@@ -175,7 +175,7 @@ public sealed class IndexSqlConditionTests
     ) => Run(annotations, units, member, declarations, type).Diagnostics;
 
     private static GeneratorDriverRunResult Run(
-        string annotations,
+        string rules,
         string units,
         string member,
         string declarations,
@@ -188,12 +188,14 @@ public sealed class IndexSqlConditionTests
                     $$"""
                     module app;
                     {{declarations}}
-                    {{annotations}}
-                    entity E {
-                      id: Int @primary;
+                    abstract entity Base {
                       b: Int;
                       s: String;
                       at: {{type}} {{member}};
+                    }
+                    entity E extending Base {
+                      id: Int @primary;
+                      {{(string.IsNullOrWhiteSpace(rules) ? "" : $"rules {{ {rules} }}")}}
                     }
                     {{units}}
                     """

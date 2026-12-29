@@ -20,13 +20,17 @@ public sealed class PolicySuspensionTests
         create module app;
         create session tenant_id: Uuid;
         create function make_id(): Uuid = "public.make_id";
-        create @postgres::policy(tenant_id == session::tenant_id)
+        create
         entity Note {
           id: Uuid @primary @default(make_id());
           tenant_id: Uuid;
           rank: Byte;
           title: String?;
           body: String @default("none");
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id);
+          }
         }
         """;
 
@@ -86,7 +90,7 @@ public sealed class PolicySuspensionTests
     {
         var statements = StatementsOfTheLast(
             "create module app;\ncreate session level: Int;\n"
-                + "create @postgres::policy(rank <= session::level) entity Note { id: Int @primary; rank: Int; }",
+                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level); } }",
             "module app;\nalter entity Note { alter rank: Long; }"
         );
 
@@ -100,7 +104,7 @@ public sealed class PolicySuspensionTests
     {
         var statements = StatementsOfTheLast(
             Created,
-            "module app;\nalter entity Note { add @postgres::policy(true, to: \"dispatcher\"); }"
+            "module app;\nalter entity Note { add postgres::policy(true, to: \"dispatcher\"); }"
         );
 
         await Assert.That(statements).DoesNotContain("DROP POLICY");
@@ -115,8 +119,8 @@ public sealed class PolicySuspensionTests
     {
         var statements = StatementsOfTheLast(
             Created,
-            "module app;\nalter entity Note { remove @postgres::policy(tenant_id == session::tenant_id); "
-                + "drop tenant_id; add tenant_id: Uuid?; add @postgres::policy(tenant_id == session::tenant_id); }"
+            "module app;\nalter entity Note { remove postgres::policy(tenant_id == session::tenant_id); "
+                + "drop tenant_id; add tenant_id: Uuid?; add postgres::policy(tenant_id == session::tenant_id); }"
         );
 
         await Assert.That(statements).StartsWith("DROP POLICY IF EXISTS \"note_policy\"");

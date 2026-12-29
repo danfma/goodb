@@ -5,12 +5,12 @@ module app;
 create module app;
 create module sales @schema("public");
 
-create @table("tb_customer", schema: "shop") @unique(name, code) @check(limit > 0, name: "positive") entity Customer {
+create @table("tb_customer", schema: "shop") entity Customer {
   id: Long @primary @generated;
   email: String @column("e_mail") @unique;
   status: String @default("open");
   name: String @max_length(80) @min_length(1, name: "short");
-  limit: Decimal @min(0) @min(10, name: "floor") = -1.5;
+  limit: Decimal @min(0) @min(10, name: "floor") @check(limit > 0, name: "positive") = -1.5;
   code: Int = 0;
   phone: String?;
   since: DateTime = std::now();
@@ -20,6 +20,10 @@ create @table("tb_customer", schema: "shop") @unique(name, code) @check(limit > 
   referrer: Customer?;
   author: User @column("author_ref");
   version: Int @concurrency;
+
+  rules {
+    unique(name, code);
+  }
 };
 
 create entity app.User { id: Int @primary; }
@@ -37,14 +41,14 @@ alter entity Customer {
   rename mail to email;
   keep notes;
   drop fax;
-  add @primary(id);
-  add @unique(customer, number);
-  add @check(issued_at <= due_at, name: "invoice_dates");
-  adopt @index(customer, number);
-  adopt @unique(number, where: number > 0, name: "live_number");
-  remove @unique(customer, number, name: "u");
-  remove @primary(id);
-  remove @check(name: "invoice_dates");
+  add primary(id);
+  add unique(customer, number);
+  add check(issued_at <= due_at, name: "invoice_dates");
+  adopt index(customer, number);
+  adopt unique(number, where: number > 0, name: "live_number");
+  remove unique(customer, number, name: "u");
+  remove primary(id);
+  remove check(name: "invoice_dates");
   remove @table;
   remove constraint "invoice_old_key";
 }

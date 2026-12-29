@@ -37,8 +37,7 @@ public sealed class CSharpTypeTests
           tickets: Set<Ticket>;
         }
 
-        @primary(code, number)
-        entity Ticket { code: Code; number: Int; owner: User; title: String; }
+        entity Ticket { code: Code; number: Int; owner: User; title: String; rules { primary(code, number); } }
 
         entity Note { id: Int @primary; ticket: Ticket; }
         """;
@@ -354,8 +353,7 @@ public sealed class CSharpTypeTests
             scalar Owned extending Int @csharp("Domain.Tenant", converter: "App.OwnedConverter");
             scalar Held extending Int @csharp("Domain.Tenant", converter: "App.HeldConverter");
 
-            @primary(tenant, number)
-            entity Locker { tenant: Held; number: Int; }
+            entity Locker { tenant: Held; number: Int; rules { primary(tenant, number); } }
 
             entity Loan { id: Int @primary; tenant: Owned; locker: Locker(tenant: tenant); }
             """
@@ -501,7 +499,6 @@ public sealed class CSharpTypeTests
           emails: Set<String>(from: Contact, value: email);
         }
 
-        @unique(shop, code)
         entity Contact {
           id: UserId @primary;
           shop: Shop;
@@ -510,6 +507,10 @@ public sealed class CSharpTypeTests
           level: Level;
           backup: Level?;
           boss: User?;
+
+          rules {
+            unique(shop, code);
+          }
         }
 
         stream query items(code: Code) {
@@ -618,8 +619,7 @@ public sealed class CSharpTypeTests
             module app;
             scalar Email extending String @csharp("Domain.Email");
             entity Shop { id: Int @primary; read: {{type}}; }
-            @unique(shop, email)
-            entity Contact { id: Int @primary; shop: Shop; email: Email; name: String; }
+            entity Contact { id: Int @primary; shop: Shop; email: Email; name: String; rules { unique(shop, email); } }
             """
         );
 
@@ -640,8 +640,7 @@ public sealed class CSharpTypeTests
         session wall: Local;
         session plain: Uuid;
 
-        @postgres::policy(tenant == session::tenant)
-        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; }
+        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; rules { postgres::policy(tenant == session::tenant); } }
 
         stream query mine() {
           from n in Note
@@ -718,8 +717,7 @@ public sealed class CSharpTypeTests
 
         entity User { id: UserId @primary; email: Email @unique; boss: User?; notes: Map<Int, Note>(key: number); }
 
-        @unique(owner, number)
-        entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; }
+        entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; rules { unique(owner, number); } }
 
         stream query by_email(email: Email, ids: List<UserId>) {
           from u in User where u.email == email && u.id in ids select u
@@ -855,8 +853,7 @@ public sealed class CSharpTypeTests
 
             scalar Part extending {{type}} @csharp("Domain.{{scalar}}", converter: "App.{{scalar}}Converter");
 
-            @primary(part, number)
-            entity Room { part: Part; number: Int; }
+            entity Room { part: Part; number: Int; rules { primary(part, number); } }
 
             entity Booking { id: Int @primary; part: Part; room: Room(part: part)?; label: String?; }
 
@@ -985,8 +982,7 @@ public sealed class CSharpTypeTests
 
             scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
 
-            @primary(at, number)
-            entity Slot { at: Local; number: Int; }
+            entity Slot { at: Local; number: Int; rules { primary(at, number); } }
 
             entity Booking { id: Int @primary; slot: Slot; label: String?; }
 
@@ -1259,10 +1255,8 @@ public sealed class CSharpTypeTests
         scalar Code extending String @csharp("Domain.Code");
 
         entity Owner { id: Int @primary; badges: Set<Badge>; marks: Set<Mark>; }
-        @primary(status, number)
-        entity Badge { status: Status; number: Int; owner: Owner; }
-        @primary(badge, place)
-        entity Mark { badge: Badge; place: Int; owner: Owner; }
+        entity Badge { status: Status; number: Int; owner: Owner; rules { primary(status, number); } }
+        entity Mark { badge: Badge; place: Int; owner: Owner; rules { primary(badge, place); } }
         """;
 
     [Test]
@@ -1364,8 +1358,7 @@ public sealed class CSharpTypeTests
             scalar Tenant extending Uuid @csharp("Domain.class");
             session tenant: Tenant;
 
-            @postgres::policy(tenant == session::tenant)
-            entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); }
+            entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); rules { postgres::policy(tenant == session::tenant); } }
 
             stream query mine() { from n in Note where n.tenant == session::tenant select n }
             """

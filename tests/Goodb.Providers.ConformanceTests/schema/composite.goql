@@ -7,21 +7,27 @@ entity Shelf {
 }
 
 # Elements with a composite key are read through their reference to an entity with a key of one column.
-@primary(row, column)
-@unique(shelf, label)
 entity Slot {
   row: Int;
   column: Int;
   shelf: Shelf;
   label: String;
+
+  rules {
+    primary(row, column);
+    unique(shelf, label);
+  }
 }
 
 # Holds the key of a slot as values, since no reference can.
-@unique(slot_row, slot_column)
 entity Reservation {
   id: Int @primary;
   slot_row: Int;
   slot_column: Int;
+
+  rules {
+    unique(slot_row, slot_column);
+  }
 }
 
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }

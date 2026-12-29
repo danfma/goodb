@@ -23,8 +23,8 @@ public sealed class IndexReplayTests
     {
         var text =
             Created
-            + "alter entity E { add @index(b, name: \"x\"); } "
-            + $"alter entity E {{ {clauses} remove @index(name: \"x\"); }}";
+            + "alter entity E { add index(b, name: \"x\"); } "
+            + $"alter entity E {{ {clauses} remove index(name: \"x\"); }}";
 
         var file = MigrationParser.Parse("migrations/0001_m.goml", text);
 
@@ -35,8 +35,11 @@ public sealed class IndexReplayTests
 
     // The rules of a schema hold in a migration: the table of an external entity is not made by it (049).
     [Test]
-    [Arguments("external @index(a) entity E { id: Int @primary; a: Int; }", "ORM551")]
-    [Arguments("external @unique(a, where: a > 0) entity E { id: Int @primary; a: Int; }", "")]
+    [Arguments("external entity E { id: Int @primary; a: Int @index; }", "ORM551")]
+    [Arguments(
+        "external entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0); } }",
+        ""
+    )]
     public async Task An_external_entity_of_a_migration_takes_a_partial_unique_index_alone(
         string statement,
         string expected
@@ -63,13 +66,13 @@ public sealed class IndexReplayTests
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
             Created
-                + "alter entity E { add @unique(a); } "
-                + $"alter entity E {{ remove @unique(a, {condition}); }}"
+                + "alter entity E { add unique(a); } "
+                + $"alter entity E {{ remove unique(a, {condition}); }}"
         );
 
         var said = file.Diagnostics.Single();
 
-        await Assert.That(said.Message).Contains("@index(name:");
+        await Assert.That(said.Message).Contains("index(name:");
     }
 
     [Test]

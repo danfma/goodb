@@ -22,8 +22,8 @@ public sealed class CompositeKeyCollectionConformanceTests
     private const string Created = """
         create module bins;
         module bins;
-        create @primary(aisle, level) entity Bin { aisle: Int; level: Int; }
-        create @unique(aisle, id) entity Picker { id: Int @primary; aisle: Int; }
+        create entity Bin { aisle: Int; level: Int; rules { primary(aisle, level); } }
+        create entity Picker { id: Int @primary; aisle: Int; rules { unique(aisle, id); } }
         create entity Parcel {
           id: Int @primary;
           aisle: Int;

@@ -15,7 +15,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
 {
     private const string Hall = """
         create module hall;
-        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
         create entity Ticket { id: Int @primary; seat: Seat; }
         """;
 
@@ -124,7 +124,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
         const string Admissions = """
             create module hall;
             create entity Admission { id: Int @primary; seat: Seat; }
-            create @primary(row, column) entity Seat { row: Int; column: Int; }
+            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
             """;
 
         var change = $"alter entity Seat {{ {changes} }}";
@@ -195,7 +195,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
     {
         const string Tree = """
             create module hall;
-            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
             """;
 
         const string Change =
@@ -228,8 +228,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
     {
         const string Deep = """
             create module hall;
-            create @primary(row, column) entity Seat { row: Int; column: Int; }
-            create @primary(seat, day) entity Booking { seat: Seat; day: Int; level: Int @default(1); }
+            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
+            create entity Booking { seat: Seat; day: Int; level: Int @default(1); rules { primary(seat, day); } }
             create entity CheckIn { id: Int @primary; booking: Booking?; }
             """;
 

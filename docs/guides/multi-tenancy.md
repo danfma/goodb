@@ -11,9 +11,12 @@ module school;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
 trait TenantOwned {
   tenant_id: Uuid @default(session::tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
 entity Student extending TenantOwned {
@@ -54,10 +57,13 @@ trait TenantOwned {
 ```goql
 session clearance: Int;
 
-@postgres::policy(level <= session::clearance)
 entity Secret extending TenantOwned {   // its own tenant, and no higher than its clearance
   id: Int @primary;
   level: Int;
+
+  rules {
+    postgres::policy(level <= session::clearance);
+  }
 }
 ```
 
@@ -104,12 +110,15 @@ The tenant may lead a key of several members, and still be left to the session:
 
 <!-- example:uses tenant_session -->
 ```goql
-@postgres::policy(tenant_id == session::tenant_id)
-@primary(tenant_id, id)
 entity Operation {
   tenant_id: Uuid @default(session::tenant_id);
   id: Uuid;
   name: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    primary(tenant_id, id);
+  }
 }
 ```
 
@@ -215,11 +224,14 @@ depth requires the owner to be held by the policy too, add `force: true` to a ge
 
 <!-- example:uses tenant_session -->
 ```goql
-@postgres::policy(tenant_id == session::tenant_id, force: true)
 entity Venue {
   id: Uuid @primary;
   tenant_id: Uuid @default(session::tenant_id);
   name: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true);
+  }
 }
 ```
 
@@ -258,13 +270,16 @@ module school;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(true, to: "dispatcher", name: "dispatcher_all")
 entity Message {
   id: Uuid @primary;
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
   sent: Bool;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(true, to: "dispatcher", name: "dispatcher_all");
+  }
 }
 
 query pending_messages(count: Int) {
@@ -326,13 +341,16 @@ module school;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
-@postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
 entity Message {
   id: Uuid @primary;
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(true, to: "janitor", for: "select", name: "janitor_read");
+    postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete");
+  }
 }
 
 mutation forget_message(id: Uuid) {
@@ -381,9 +399,12 @@ point at a row of another. Put the tenant in the reference and in the key that i
 
 <!-- example:uses tenant_owned -->
 ```goql
-@unique(tenant_id, id)
 entity Student extending TenantOwned {
   id: Uuid @primary;
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
 entity Mark extending TenantOwned {
@@ -403,11 +424,14 @@ entity Shop {
 }
 -->
 ```goql
-@postgres::policy(shop == session::shop_id)
-@primary(shop, id)
 entity Shelf {
   shop: Shop;
   id: Uuid;
+
+  rules {
+    postgres::policy(shop == session::shop_id);
+    primary(shop, id);
+  }
 }
 ```
 

@@ -9,9 +9,7 @@ public sealed class ListInsertTests
 {
     private const string Schema = """
         module app;
-        @primary(tenant_id, id)
-        entity Venue { tenant_id: Uuid; id: Uuid; name: String; }
-        @primary(tenant_id, id)
+        entity Venue { tenant_id: Uuid; id: Uuid; name: String; rules { primary(tenant_id, id); } }
         entity Shift {
           tenant_id: Uuid;
           id: Uuid;
@@ -22,6 +20,10 @@ public sealed class ListInsertTests
           note: String?;
           seen: DateTime?;
           wall: LocalDateTime?;
+
+          rules {
+            primary(tenant_id, id);
+          }
         }
         entity Step {
           id: Long @primary @generated;

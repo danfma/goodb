@@ -29,14 +29,17 @@ public sealed class AccessibilityTests
           town: String;
         }
 
-        @postgres::policy(tenant_id == session::tenant)
-        @primary(shelf, number)
         entity Book {
           shelf: Int;
           number: Int;
           tenant_id: Int;
           title: String;
           writer: Writer;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant);
+            primary(shelf, number);
+          }
         }
 
         query books() {

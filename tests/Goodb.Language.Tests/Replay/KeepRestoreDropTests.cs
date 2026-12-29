@@ -77,11 +77,15 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             """
             create module shop;
-            create @unique(phone, mail) @check(phone is not null || mail is not null) @check(id > 0, name: "kept_one")
-            entity Customer {
-              id: Int @primary;
+            create             entity Customer {
+              id: Int @primary @check(id > 0, name: "kept_one");
               mail: String? @check(phone != mail);
               phone: String? @min_length(3);
+
+              rules {
+                unique(phone, mail);
+                check(phone is not null || mail is not null);
+              }
             }
             """,
             "alter entity Customer { keep phone; }"
@@ -159,8 +163,8 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             Shop,
             """
-            create @primary(order, line)
-            entity Item { order: Order; line: Int; }
+            create
+            entity Item { order: Order; line: Int; rules { primary(order, line); } }
             """,
             "keep entity Item;"
         );
@@ -540,7 +544,7 @@ public sealed class KeepRestoreDropTests
     // 049: a target with the name of the entity, in another module, is not the entity itself.
     [Test]
     [Arguments("entity Person { name: String; parent: b.Person; }")]
-    [Arguments("@primary(id, parent) entity Person { id: Int; parent: b.Person; }")]
+    [Arguments("entity Person { id: Int; parent: b.Person; rules { primary(id, parent); } }")]
     public async Task An_entity_that_refers_to_another_of_its_name_is_kept(string person)
     {
         var said = Replayed.Said(

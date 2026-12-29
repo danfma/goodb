@@ -41,6 +41,8 @@ internal static class AnnotationArguments
         Include,
     ];
 
+    private static readonly string[] OfMemberIndex = [Name, Using];
+
     /// <summary><see langword="null"/> when the arguments are those the annotation takes there.</summary>
     public static string? Fault(
         AnnotationDefinition definition,
@@ -55,17 +57,22 @@ internal static class AnnotationArguments
     /// <summary>The names that the arguments of the annotation may have.</summary>
     public static IReadOnlyList<string> NamedArgumentsOf(
         AnnotationDefinition definition,
-        Annotation annotation
-    ) =>
-        IsIndex(definition, annotation) ? OfIndex
-        : definition.Constraint == ConstraintKind.Unique ? OfUnique
-        : definition.Constraint == ConstraintKind.Check ? OfCheck
-        : definition.Name == AnnotationCatalog.Policy ? OfPolicy
-        : definition.Constraint is not null ? NameOnly
-        : definition.Name == AnnotationCatalog.Table ? OfTable
-        : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
-        : definition.Name == AnnotationCatalog.ColumnType ? OfColumnType
-        : [];
+        Annotation annotation,
+        AnnotationTarget? target = null
+    )
+    {
+        var isMember = target is { IsEntity: false };
+
+        return IsIndex(definition, annotation) ? (isMember ? OfMemberIndex : OfIndex)
+            : definition.Constraint == ConstraintKind.Unique ? (isMember ? NameOnly : OfUnique)
+            : definition.Constraint == ConstraintKind.Check ? OfCheck
+            : definition.Name == AnnotationCatalog.Policy ? OfPolicy
+            : definition.Constraint is not null ? NameOnly
+            : definition.Name == AnnotationCatalog.Table ? OfTable
+            : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
+            : definition.Name == AnnotationCatalog.ColumnType ? OfColumnType
+            : [];
+    }
 
     /// <summary>Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>.</summary>
     public static bool IsIndex(AnnotationDefinition definition, Annotation annotation) =>

@@ -16,12 +16,15 @@ entity Warehouse {
 }
 
 # A key made of a reference and a member.
-@unique(warehouse, code)
 entity Shelf {
   id: Int @primary;
   warehouse: Warehouse;
   code: String;
   quantity: Int;
+
+  rules {
+    unique(warehouse, code);
+  }
 }
 
 entity Tally {

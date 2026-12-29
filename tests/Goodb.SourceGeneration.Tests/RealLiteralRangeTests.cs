@@ -52,7 +52,8 @@ public sealed class RealLiteralRangeTests
     public async Task A_check_refuses_it_too()
     {
         var source =
-            Schema + $"@check(v < {BeyondFloat}) entity Limit {{ id: Int @primary; v: Float; }}";
+            Schema
+            + $"entity Limit {{ id: Int @primary; v: Float; rules {{ check(v < {BeyondFloat}); }} }}";
 
         await Assert.That(Diagnostics(source)).Contains("ORM132");
     }

@@ -126,7 +126,7 @@ public sealed class DefaultValueTests
     public async Task A_part_of_a_key_takes_none()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; @primary(a, b) entity E { a: Int @default(1); b: Int; }"
+            "module d; entity E { a: Int @default(1); b: Int; rules { primary(a, b); } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
@@ -135,13 +135,13 @@ public sealed class DefaultValueTests
     // Feature 062: the tenant is a part of the key, and every row of a session has it.
     [Test]
     [Arguments(
-        "@primary(tenant, id) entity E { tenant: Uuid @default(session::tenant); id: Int; }"
+        "entity E { tenant: Uuid @default(session::tenant); id: Int; rules { primary(tenant, id); } }"
     )]
     [Arguments(
-        "trait T { tenant: Uuid @default(session::tenant); } @primary(tenant, id) entity E extending T { id: Int; }"
+        "trait T { tenant: Uuid @default(session::tenant); } entity E extending T { id: Int; rules { primary(tenant, id); } }"
     )]
     [Arguments(
-        "abstract entity A { tenant: Uuid @default(session::tenant); } @primary(tenant, id) entity E extending A { id: Int; }"
+        "abstract entity A { tenant: Uuid @default(session::tenant); } entity E extending A { id: Int; rules { primary(tenant, id); } }"
     )]
     public async Task A_part_of_a_key_of_several_takes_a_session_value(string declarations)
     {
@@ -155,9 +155,9 @@ public sealed class DefaultValueTests
 
     [Test]
     [Arguments("entity E { id: Uuid @primary @default(session::tenant); }")]
-    [Arguments("@primary(id) entity E { id: Uuid @default(session::tenant); }")]
+    [Arguments("entity E { id: Uuid @default(session::tenant) @primary; }")]
     [Arguments(
-        "trait T { id: Uuid @default(session::tenant); } @primary(id) entity E extending T { }"
+        "trait T { id: Uuid @default(session::tenant); } entity E extending T { rules { primary(id); } }"
     )]
     public async Task A_key_of_one_member_takes_no_session_value(string declarations)
     {
@@ -176,7 +176,7 @@ public sealed class DefaultValueTests
     public async Task A_key_of_several_parts_takes_no_value_of_the_schema(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; @primary(a, b) entity E {{ {member} b: Int; }}"
+            $"module d; entity E {{ {member} b: Int; rules {{ primary(a, b); }} }}"
         );
 
         await Assert
@@ -192,7 +192,7 @@ public sealed class DefaultValueTests
     {
         var diagnostics = Filled.Diagnostics(
             "module d; session shop: Uuid; entity Shop { id: Uuid @primary; } "
-                + "@primary(shop, id) entity E { shop: Shop @default(session::shop); id: Int; }"
+                + "entity E { shop: Shop @default(session::shop); id: Int; rules { primary(shop, id); } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");

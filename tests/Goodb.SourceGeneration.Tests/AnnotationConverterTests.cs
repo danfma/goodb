@@ -50,11 +50,11 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  # both\n  constraint unique on (a, b) as ab; # why\n  b: Int;\n}\n",
-        "# both\n@unique(a, b, name: \"ab\") # why\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+        "# both\n# why\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b, name: \"ab\");\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  // both\n  constraint unique on (a, b) as ab; // why\n  b: Int;\n}\n",
-        "// both\n@unique(a, b, name: \"ab\") // why\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+        "// both\n// why\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b, name: \"ab\");\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  sku: String? {\n    constraint unique; // once\n  }\n}\n",
@@ -62,7 +62,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  constraint check (a > 0 && a < 9);\n}\n",
-        "@check(a > 0 && a < 9)\nentity E {\n  a: Int;\n}\n"
+        "entity E {\n  a: Int @check(a > 0 && a < 9);\n}\n"
     )]
     [Arguments(
         "module m db(\"s\");\n\nentity E db(\"x\", \"t\") {\n  n: Int { constraint range(max = 9, min = 1); }\n}\n",
@@ -99,7 +99,7 @@ public sealed class AnnotationConverterTests
     // A mark of comment inside a text is no comment: what holds it stays on the line of its entity.
     [Arguments(
         "entity E { u: String; constraint check (u != \"http://a#b\"); }",
-        "@check(u != \"http://a#b\") entity E { u: String; }"
+        "entity E { u: String @check(u != \"http://a#b\"); }"
     )]
     // A comma after the last one was read by the compiler of those forms.
     [Arguments(
@@ -108,24 +108,24 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E { a: Int; b: Int; constraint unique on (a, b,); }",
-        "@unique(a, b) entity E { a: Int; b: Int; }"
+        "entity E { a: Int; b: Int; rules { unique(a, b); } }"
     )]
     // A block comment is about what a line comment would be, and may span lines.
     [Arguments(
         "entity E {\n  a: Int;\n\n  /* both */\n  constraint unique on (a, b); /* why */\n  b: Int;\n}\n",
-        "/* both */\n@unique(a, b) /* why */\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+        "/* both */\n/* why */\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  /* one\n\n     two */ /* more */\n  constraint unique on (a); /* three\n  four */\n  b: Int;\n}\n",
-        "/* one\n\n     two */ /* more */\n@unique(a) /* three\n  four */\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+        "/* one\n\n     two */ /* more */\n/* three\n  four */\nentity E {\n  a: Int @unique;\n  b: Int;\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  constraint unique on (a); /* x */ // y\n  b: Int;\n}\n",
-        "@unique(a) /* x */ // y\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+        "/* x */ // y\nentity E {\n  a: Int @unique;\n  b: Int;\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int; /* of a,\n  still */\n  constraint unique on (a);\n}\n",
-        "@unique(a)\nentity E {\n  a: Int; /* of a,\n  still */\n}\n"
+        "entity E {\n  a: Int @unique; /* of a,\n  still */\n}\n"
     )]
     [Arguments(
         "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int { constraint max(2); } }",
@@ -137,7 +137,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E { u: String; constraint check (u != \"/*\"); }",
-        "@check(u != \"/*\") entity E { u: String; }"
+        "entity E { u: String @check(u != \"/*\"); }"
     )]
     // A line comment ends where C# ends a line.
     [Arguments(
@@ -154,11 +154,11 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  /* why */ constraint unique on (a);\n}\n",
-        "/* why */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+        "/* why */\nentity E {\n  a: Int @unique;\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  # first\n  /* why,\n  */ /* too */ constraint unique on (a);\n}\n",
-        "# first\n/* why,\n  */ /* too */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+        "# first\n/* why,\n  */ /* too */\nentity E {\n  a: Int @unique;\n}\n"
     )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
@@ -180,11 +180,11 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "@table(\"t\")\n@unique(a, b)\nentity E {\n  @column(\"o\")\n  owner: U?;\n  @unique a: Int @max(9);\n}\n",
-        "@table(\"t\")\n@unique(a, b)\nentity E {\n  owner: U? @column(\"o\");\n  a: Int @unique @max(9);\n}\n"
+        "@table(\"t\")\nentity E {\n  owner: U? @column(\"o\");\n  a: Int @unique @max(9);\n\n  rules {\n    unique(a, b);\n  }\n}\n"
     )]
     [Arguments(
         "create @schema(\"public\") module s;\nalter @table(\"t\") entity C {\n  add @column(\"cel\") mobile: String = \"none\";\n  add @unique(mobile);\n  remove @table;\n}\n",
-        "create module s @schema(\"public\");\nalter @table(\"t\") entity C {\n  add mobile: String @column(\"cel\") = \"none\";\n  add @unique(mobile);\n  remove @table;\n}\n"
+        "create module s @schema(\"public\");\nalter @table(\"t\") entity C {\n  add mobile: String @column(\"cel\") = \"none\";\n  add unique(mobile);\n  remove @table;\n}\n"
     )]
     // A comment between an annotation and its member goes before the member.
     [Arguments(
@@ -499,7 +499,7 @@ public sealed class AnnotationConverterTests
     [Arguments(
         "entity E { id: Int @primary; db: String; }\nquery q(id: Int) { from E e select e { a: { b } } }\n"
     )]
-    [Arguments("module m @schema(\"s\");\n@unique(a, b)\nentity E { a: Int; b: Int; }\n")]
+    [Arguments("module m @schema(\"s\");\nentity E { a: Int; b: Int; rules { unique(a, b); } }\n")]
     public async Task Leaves_a_converted_file_as_it_is(string text)
     {
         var (exitCode, converted) = Convert("schema.goql", text);
@@ -539,7 +539,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "var a = $$\"\"\"\n    entity E { {{Id}} n: Int { constraint min(0); } constraint unique on (n, m); }\n    \"\"\";",
-        "var a = $$\"\"\"\n    @unique(n, m)\n    entity E { {{Id}} n: Int @min(0); }\n    \"\"\";"
+        "var a = $$\"\"\"\n    entity E { {{Id}} n: Int @min(0); rules { unique(n, m); } }\n    \"\"\";"
     )]
     [Arguments(
         "var a = $\"entity E {{ id: Int {{ constraint primary; }} {members} }}\"; // id: Int { constraint primary; }",
@@ -551,7 +551,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "var a = \"entity E { a: Int; \"\n    + \"constraint check (a > 0); }\";",
-        "var a = \"@check(a > 0) entity E { a: Int; \"\n    + \"}\";"
+        "var a = \"entity E { a: Int @check(a > 0); \"\n    + \"}\";"
     )]
     public async Task Rewrites_the_GoodbQL_of_C_sharp_strings(string old, string expected)
     {
@@ -583,14 +583,16 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .IsEqualTo("# first\n@unique(a, b)\nentity E {\n  a: Int;\n  b: Int;\n}\n");
+            .IsEqualTo(
+                "# first\nentity E {\n  a: Int;\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\n"
+            );
     }
 
     // A comment inside an expression goes with the expression, and is not written again.
     [Test]
     [Arguments(
         "entity E {\n  n: Int;\n  constraint check (n > 0 # why\n    && n < 9);\n}\n",
-        "@check(n > 0 # why\n    && n < 9)\nentity E {\n  n: Int;\n}\n"
+        "entity E {\n  n: Int @check(n > 0 # why\n    && n < 9);\n}\n"
     )]
     [Arguments(
         "entity E {\n  n: Int {\n    constraint check (n > 0 # why\n      && n < 9);\n  }\n}\n",
@@ -976,7 +978,7 @@ public sealed class AnnotationConverterTests
 
         var (exitCode, converted) = Convert("schema.goql", old);
 
-        await Assert.That(converted).StartsWith("@unique(a)\nentity E {");
+        await Assert.That(converted).StartsWith("entity E {\n  a: Int @unique;");
         await Assert.That(converted).Contains("\u2028  # of b\n  b: Int;");
         await Assert.That(exitCode).IsEqualTo(0);
     }

@@ -1,0 +1,95 @@
+==================
+Entity rules block and unprefixed alter rules (085)
+==================
+
+create @table("bookings") entity Booking {
+  id: Uuid @primary;
+  room_code: String;
+  starts_at: DateTime;
+  rules: String;
+
+  rules {
+    unique(room_code, starts_at);
+  }
+}
+
+alter entity Booking {
+  add unique(room_code, starts_at);
+  remove unique(room_code, starts_at);
+  adopt index(room_code);
+  remove @table;
+}
+
+---
+
+(source_file
+  (create_entity
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (entity_name
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))))))
+  (alter_entity
+    (entity_name
+      (identifier))
+    (add_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier))))))
+    (remove_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier))))))
+    (adopt_change
+      (rule_statement
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier))))))
+    (remove_change
+      (annotation
+        (identifier)))))

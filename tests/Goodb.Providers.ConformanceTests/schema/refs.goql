@@ -17,9 +17,8 @@ entity Node {
 }
 
 # The key is declared on the entity, and it is not a Uuid.
-@primary(code)
 entity Country {
-  code: Int;
+  code: Int @primary;
   name: String?;
   cities: Set<City>;
 }

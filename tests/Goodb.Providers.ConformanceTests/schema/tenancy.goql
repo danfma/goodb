@@ -2,7 +2,6 @@
 # ids, so that a statement that leaves the tenant out reads or writes the row of the other one.
 module tenancy;
 
-@primary(tenant_id, id)
 entity Student {
   tenant_id: Int;
   id: Int;
@@ -12,15 +11,22 @@ entity Student {
   notes: List<Note>(index: position);
   loose: List<Errand>(index: position);
   visits: Set<Visit>;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 # The key is one member; the tenant is referred to through a 'unique' beside it.
-@unique(tenant_id, id)
 entity Course {
   id: Int @primary;
   tenant_id: Int;
   title: String;
   enrollments: Set<Enrollment>;
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
 entity Enrollment {
@@ -48,22 +54,28 @@ entity Errand {
   position: Int;
 }
 
-@unique(student, day)
 entity Attendance {
   id: Int @primary;
   tenant_id: Int;
   student: Student(tenant_id: tenant_id);
   day: Int;
   note: String;
+
+  rules {
+    unique(student, day);
+  }
 }
 
 # A key that holds a reference which shares a part.
-@primary(student, code)
 entity Visit {
   tenant_id: Int;
   student: Student(tenant_id: tenant_id);
   code: Int;
   marks: Set<String>(table: "visit_marks");
+
+  rules {
+    primary(student, code);
+  }
 }
 
 # The part is a reference, which a reference of the owner holds, with the tenant that it shares.
@@ -80,12 +92,15 @@ entity Tenant {
 }
 
 # The tenant is beside the key, not in it: a key of a desk does not carry it, and the foreign key alone compares it.
-@primary(floor, number)
-@unique(tenant_id, floor, number)
 entity Desk {
   floor: Int;
   number: Int;
   tenant_id: Int;
+
+  rules {
+    primary(floor, number);
+    unique(tenant_id, floor, number);
+  }
 }
 
 entity Booking {
@@ -106,12 +121,15 @@ entity Transfer {
   origin_course: Course(tenant_id: origin_tenant)?;
 }
 
-@unique(holder, id)
 entity Club {
   id: Int @primary;
   holder: Tenant;
   name: String;
   members: Set<Membership>;
+
+  rules {
+    unique(holder, id);
+  }
 }
 
 entity Membership {
@@ -526,11 +544,14 @@ mutation move_either(id: Int, tenant: Int, student: Student) {
 }
 
 # The conflict is on a key that holds the tenant, so the row that conflicts is of the tenant that the insert gives.
-@primary(tenant_id, id)
 entity Lanyard {
   id: Int;
   tenant_id: Int;
   student: Student(tenant_id: tenant_id);
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 mutation give_lanyard(id: Int, tenant: Int, student: Student, other: Student) {
@@ -546,10 +567,13 @@ stream query lanyards() {
 }
 
 # The tenant is a reference, which the 'where' reads by its key.
-@primary(holder, id)
 entity Locker {
   holder: Tenant;
   id: Int;
+
+  rules {
+    primary(holder, id);
+  }
 }
 
 entity Keyring {

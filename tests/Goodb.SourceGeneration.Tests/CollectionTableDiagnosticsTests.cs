@@ -19,11 +19,14 @@ public sealed class CollectionTableDiagnosticsTests
           titles: Map<String, String>(table: "product_titles");
           marks: Set<LocalDateTime>(table: "product_marks");
         }
-        @primary(shop, code)
         entity Bay {
           shop: Int;
           code: String;
           labels: Set<String>(table: "bay_labels");
+
+          rules {
+            primary(shop, code);
+          }
         }
         entity Box {
           id: Long @primary;

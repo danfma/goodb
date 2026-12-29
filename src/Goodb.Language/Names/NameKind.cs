@@ -66,4 +66,10 @@ internal enum NameKind
 
     /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
     SessionValue,
+
+    /// <summary>The <c>rules</c> block at the end of an entity or trait body (085).</summary>
+    Rules,
+
+    /// <summary>The keyword of a rule inside a <c>rules</c> block (085).</summary>
+    Rule,
 }

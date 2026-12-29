@@ -3,38 +3,53 @@ module forced;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id, force: true)
 abstract entity OwnedVenue {
   tenant_id: Uuid @default(session::tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true);
+  }
 }
 
-@unique(tenant_id, id)
 entity Venue extending OwnedVenue {
   id: Int @primary;
   name: String;
   tags: Set<String>(table: "venue_tags");
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
-@postgres::policy(tenant_id == session::tenant_id, force: true)
 entity Booking {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   venue: Venue(tenant_id: tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true);
+  }
 }
 
-@postgres::policy(tenant_id == session::tenant_id)
 entity UnforcedNote {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
-@postgres::policy(tenant_id == session::tenant_id, force: true)
-@postgres::policy(true, to: "purge_select", for: "select", name: "forced_dispatch_read")
 entity ForcedDispatch {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id, force: true);
+    postgres::policy(true, to: "purge_select", for: "select", name: "forced_dispatch_read");
+  }
 }
 
 stream query forced_venues() {

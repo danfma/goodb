@@ -31,7 +31,7 @@ internal sealed class MigrationText
     }
 
     /// <summary>Adds <paramref name="head"/> and a block of <paramref name="changes"/>.</summary>
-    public void AddBlock(string module, string head, IReadOnlyList<ChangeLine> changes) =>
+    public void AddBlock(string module, string head, IReadOnlyList<IWrittenLines> changes) =>
         AddVerbatim(module, new IndentedBlock(head + " {", changes).Lines(0));
 
     /// <summary>Adds lines that are written as they are, over entities of <paramref name="module"/>.</summary>

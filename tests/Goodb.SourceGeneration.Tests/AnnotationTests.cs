@@ -30,8 +30,6 @@ public sealed class AnnotationTests
         }
 
         @table("tb_notas", schema: "fiscal")
-        @unique(customer, number)
-        @check(issued_at <= due_at, name: "notas_datas")
         entity Invoice {
           id: Long @primary;
           number: Int;
@@ -39,10 +37,22 @@ public sealed class AnnotationTests
           due_at: Date;
           customer: Customer @column("cliente_ref");
           total: Money;
+
+          rules {
+            unique(customer, number);
+            check(issued_at <= due_at, name: "notas_datas");
+          }
         }
 
-        @primary(invoice, position)
-        entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+        entity InvoiceLine {
+          invoice: Invoice;
+          position: Int;
+          description: String;
+
+          rules {
+            primary(invoice, position);
+          }
+        }
         """;
 
     [Test]
@@ -83,24 +93,27 @@ public sealed class AnnotationTests
         await Refused(Entity(member), "ORM106", closest);
 
     [Test]
-    [Arguments("a: Int @unique(a, b); b: Int;", "'@unique(a, b)' before 'entity E'")]
-    [Arguments("a: Int @primary(a);", "before 'entity E'")]
+    [Arguments(
+        "a: Int @unique(a, b); b: Int;",
+        "'unique(a, b);' in the 'rules' block of 'entity E'"
+    )]
+    [Arguments("a: Int @primary(a);", "in the 'rules' block of 'entity E'")]
     [Arguments("a: Int @table(\"t\");", "@table")]
     [Arguments("a: Int @schema(\"s\");", "@schema")]
     [Arguments("a: Set<E> @column(\"x\");", "collection")]
-    [Arguments("a: E @unique;", "reference")]
+    [Arguments("a: E @min(1);", "reference")]
     public async Task A_member_refuses_what_is_not_about_it(string member, string message) =>
         await Refused(Entity(member), "ORM036", message);
 
     [Test]
-    [Arguments("@unique", "@unique(")]
-    [Arguments("@primary", "@primary(")]
-    [Arguments("@column(\"x\")", "@column")]
-    [Arguments("@schema(\"s\")", "@schema")]
-    [Arguments("@min(0)", "member")]
-    [Arguments("@concurrency", "member")]
-    public async Task An_entity_refuses_what_is_not_about_it(string annotation, string message) =>
-        await Refused($"{annotation} entity E {{ {Id} }}", "ORM036", message);
+    [Arguments("unique;", "unique(")]
+    [Arguments("primary;", "primary(")]
+    [Arguments("column(\"x\");", "column")]
+    [Arguments("schema(\"s\");", "schema")]
+    [Arguments("min(0);", "member")]
+    [Arguments("concurrency;", "member")]
+    public async Task An_entity_refuses_what_is_not_about_it(string rule, string message) =>
+        await Refused($"entity E {{ {Id} rules {{ {rule} }} }}", "ORM036", message);
 
     [Test]
     public async Task A_table_of_an_abstract_entity_means_nothing() =>
@@ -132,14 +145,18 @@ public sealed class AnnotationTests
         await Refused(Entity(member), "ORM107", "");
 
     [Test]
-    [Arguments("@primary(a) @primary(b)")]
-    [Arguments("@table(\"x\") @table(\"y\")")]
-    public async Task An_entity_has_one_key_and_one_table(string annotations) =>
-        await Refused($"{annotations} entity E {{ a: Int; b: Int; }}", "ORM107", "");
+    [Arguments("entity E { a: Int; b: Int; c: Int; rules { primary(a, b); primary(b, c); } }")]
+    [Arguments("@table(\"x\") @table(\"y\") entity E { a: Int @primary; b: Int; }")]
+    public async Task An_entity_has_one_key_and_one_table(string declaration) =>
+        await Refused(declaration, "ORM107", "");
 
     [Test]
-    [Arguments("@check(a > 0) @check(a < 9, name: \"low\") entity E { a: Int @primary; }")]
-    [Arguments("@unique(a) @unique(b) entity E { a: Int @primary; b: Int; }")]
+    [Arguments(
+        "entity E { a: Int @primary; b: Int; rules { check(a > b); check(a < b, name: \"low\"); } }"
+    )]
+    [Arguments(
+        "entity E { a: Int @primary; b: Int; c: Int; rules { unique(a, b); unique(b, c); } }"
+    )]
     [Arguments("entity E { id: Int @primary; a: Int @check(a > 0) @check(a < 9, name: \"low\"); }")]
     public async Task Check_and_unique_of_an_entity_may_repeat(string entity)
     {
@@ -177,34 +194,34 @@ public sealed class AnnotationTests
         await Refused(Entity(member), "ORM118", "");
 
     [Test]
-    [Arguments("@unique(\"a\")")]
-    [Arguments("@table")]
-    [Arguments("@table(\"\")")]
-    [Arguments("@table(\"t\", \"s\")")]
-    public async Task Wrong_arguments_of_an_entity_are_refused(string annotation) =>
-        await Refused($"{annotation} entity E {{ a: Int @primary; }}", "ORM109", "");
+    [Arguments("entity E { a: Int @primary; rules { unique(\"a\"); } }")]
+    [Arguments("@table entity E { a: Int @primary; }")]
+    [Arguments("@table(\"\") entity E { a: Int @primary; }")]
+    [Arguments("@table(\"t\", \"s\") entity E { a: Int @primary; }")]
+    public async Task Wrong_arguments_of_an_entity_are_refused(string declaration) =>
+        await Refused(declaration, "ORM109", "");
 
     [Test]
-    [Arguments("@unique(a, ghost)", "ghost")]
-    [Arguments("@primary(ghost, a)", "ghost")]
-    [Arguments("@unique(ownr, a)", "ownr")]
-    [Arguments("@check(ghost > 0)", "ghost")]
-    public async Task Every_member_named_is_checked(string annotation, string member) =>
+    [Arguments("unique(a, ghost);", "ghost")]
+    [Arguments("primary(ghost, a);", "ghost")]
+    [Arguments("unique(ownr, a);", "ownr")]
+    [Arguments("check(ghost > 0);", "ghost")]
+    public async Task Every_member_named_is_checked(string rule, string member) =>
         await Refused(
-            $"entity O {{ {Id} }} {annotation} entity E {{ a: Int; owner: O; }}",
+            $"entity O {{ {Id} }} entity E {{ a: Int; owner: O; rules {{ {rule} }} }}",
             "ORM031",
             member
         );
 
     [Test]
-    [Arguments("@primary(owner, a)", "owner: O?;")]
-    [Arguments("@primary(owner)", "owner: O;")]
+    [Arguments("primary(owner, a);", "owner: O?;")]
+    [Arguments("primary(owner);", "owner: O;")]
     public async Task A_key_takes_no_optional_reference_and_not_one_alone(
-        string annotation,
+        string rule,
         string reference
     ) =>
         await Refused(
-            $"entity O {{ {Id} }} {annotation} entity E {{ a: Int; {reference} }}",
+            $"entity O {{ {Id} }} entity E {{ a: Int; {reference} rules {{ {rule} }} }}",
             "ORM036",
             "key"
         );
@@ -216,8 +233,14 @@ public sealed class AnnotationTests
             """
             module app;
             scalar Code extending String @max_length(3);
-            @unique(code, n)
-            abstract entity Coded { code: Code @column("cd"); n: Int; }
+            abstract entity Coded {
+              code: Code @column("cd");
+              n: Int;
+
+              rules {
+                unique(code, n);
+              }
+            }
             entity E extending Coded { id: Int @primary; }
             """
         );
@@ -259,12 +282,15 @@ public sealed class AnnotationTests
         await Refused($"entity E {{ {members} }}", "ORM105", newText);
 
     [Test]
-    [Arguments("constraint unique on (a, b);", "'@unique(a, b)' before 'entity E'")]
+    [Arguments("constraint unique on (a, b);", "'unique(a, b);' in 'rules' of 'entity E'")]
     [Arguments(
         "constraint primary on (a, b) as k;",
-        "'@primary(a, b, name: \"k\")' before 'entity E'"
+        "'primary(a, b, name: \"k\");' in 'rules' of 'entity E'"
     )]
-    [Arguments("constraint check (a < b) as o;", "'@check(a < b, name: \"o\")' before 'entity E'")]
+    [Arguments(
+        "constraint check (a < b) as o;",
+        "'check(a < b, name: \"o\");' in 'rules' of 'entity E'"
+    )]
     [Arguments("constraint min(0) on (a);", "'@min(0)' after the type of the member")]
     public async Task An_old_constraint_of_an_entity_shows_the_new_text(
         string statement,
@@ -386,7 +412,7 @@ public sealed class AnnotationTests
     [Test]
     public async Task One_reference_named_twice_is_not_a_key_of_two() =>
         await Refused(
-            $"entity O {{ {Id} }} @primary(owner, owner) entity E {{ a: Int; owner: O; }}",
+            $"entity O {{ {Id} }} entity E {{ a: Int; owner: O; rules {{ primary(owner, owner); }} }}",
             "ORM036",
             "more than once"
         );
@@ -405,16 +431,16 @@ public sealed class AnnotationTests
         await Refused(
             Entity("b: Int; n: String { constraint max_length(5); constraint unique on (n, b); }"),
             "ORM105",
-            "'n: String @max_length(5);' and '@unique(n, b)' before 'entity E'"
+            "'n: String @max_length(5);' and 'rules { unique(n, b); }' in 'entity E'"
         );
 
-    // The text shown must build: a reference takes no constraint.
+    // The text shown must build: a reference takes no value constraint such as @min.
     [Test]
     public async Task An_old_constraint_of_a_reference_is_to_be_removed() =>
         await Refused(
-            $"entity O {{ {Id} }} entity E {{ {Id} owner: O {{ constraint unique; annotation column(\"o\"); }} }}",
+            $"entity O {{ {Id} }} entity E {{ {Id} owner: O {{ constraint min(0); annotation column(\"o\"); }} }}",
             "ORM105",
-            "'owner: O @column(\"o\");', without '@unique', which a reference does not take"
+            "'owner: O @column(\"o\");', without '@min(0)', which a reference does not take"
         );
 
     [Test]
@@ -436,14 +462,14 @@ public sealed class AnnotationTests
 
     // The expression ends where it can go on no further, and only ',' and 'name:' may follow it.
     [Test]
-    [Arguments("@check(a <= name name: \"n\")")]
-    [Arguments("@check(a > 0 name: \"n\")")]
-    [Arguments("@check(a :: int > 0)")]
-    public async Task A_check_takes_nothing_after_its_expression_but_its_name(string annotation) =>
+    [Arguments("check(a <= name name: \"n\");")]
+    [Arguments("check(a > 0 name: \"n\");")]
+    [Arguments("check(a :: int > 0);")]
+    public async Task A_check_takes_nothing_after_its_expression_but_its_name(string rule) =>
         await Refused(
-            $"{annotation} entity E {{ a: Int @primary; name: Int; }}",
+            $"entity E {{ a: Int @primary; name: Int; rules {{ {rule} }} }}",
             "ORM001",
-            "@check("
+            "check("
         );
 
     [Test]
@@ -461,8 +487,8 @@ public sealed class AnnotationTests
     }
 
     [Test]
-    [Arguments("@unique(a, b,) entity E { a: Int @primary; b: Int; }")]
-    [Arguments("@check(a > 0,) entity E { a: Int @primary; }")]
+    [Arguments("entity E { a: Int @primary; b: Int; rules { unique(a, b,); } }")]
+    [Arguments("entity E { a: Int @primary; b: Int; rules { check(a > b,); } }")]
     [Arguments("entity E { id: Int @primary; a: Int @one_of(1, 2,); }")]
     public async Task No_comma_ends_the_arguments(string declarations) =>
         await Refused(declarations, "ORM109", "','");

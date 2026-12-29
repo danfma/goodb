@@ -12,11 +12,10 @@ public sealed class PostgreSqlAloneUseCases
     private const string OnlyOnPostgreSql = """
         module app;
 
-        @check(price * 2 <= 100)
         @table("app_item")
         entity Item {
           id: Int @primary;
-          price: Decimal;
+          price: Decimal @check(price * 2 <= 100);
         }
         """;
 
@@ -183,22 +182,24 @@ public sealed class PostgreSqlAloneUseCases
         const string billing = """
             module billing;
 
-            @index(code, where: (price ?? 0) > 0 && prefix + "-" + code != "", name: "ix_live")
             entity Invoice {
               id: Int @primary;
               prefix: String;
               code: String;
               price: Decimal?;
+
+              rules {
+                index(code, where: (price ?? 0) > 0 && prefix + "-" + code != "", name: "ix_live");
+              }
             }
             """;
 
         const string sales = """
             module sales;
 
-            @index(code, name: "ix_live")
             entity Quote {
               id: Int @primary;
-              code: String;
+              code: String @index(name: "ix_live");
             }
             """;
 

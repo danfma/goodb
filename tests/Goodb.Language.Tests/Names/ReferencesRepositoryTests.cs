@@ -17,6 +17,7 @@ public sealed class ReferencesRepositoryTests
         NameKind.Function,
         NameKind.Database,
         NameKind.Annotation,
+        NameKind.Rule,
         NameKind.ArgumentName,
         NameKind.RecordType,
     ];

@@ -45,8 +45,8 @@ public sealed class InstantLiteralTests
     public async Task Constraint_literal_is_rendered_in_UTC_for_each_dialect()
     {
         var result = Run(
-            "@check(at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\") entity Event { id: Int @primary; at: DateTime; name: String; "
-                + "}"
+            "entity Event { id: Int @primary; at: DateTime; name: String; "
+                + "rules { check(at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\"); } }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();

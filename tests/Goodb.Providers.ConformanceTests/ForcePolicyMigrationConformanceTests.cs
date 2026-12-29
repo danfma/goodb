@@ -25,7 +25,7 @@ public sealed class ForcePolicyMigrationConformanceTests
     private const string ForcedWithCollection = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
@@ -33,48 +33,68 @@ public sealed class ForcePolicyMigrationConformanceTests
           label: String?;
           note: String?;
           tags: Set<String>(table: "venue_tags");
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id, force: true);
+          }
         }
         """;
 
     private const string UnforcedWithCollection = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           score: Int;
           tags: Set<String>(table: "venue_tags");
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id);
+          }
         }
         """;
 
     private const string TwoForcedWithRegion = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        create
         entity Region {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           code: String;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id, force: true);
+          }
         }
-        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           region: Region;
           score: Int;
           note: String?;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id, force: true);
+          }
         }
         """;
 
     private const string TwoForcedChange = """
         module app;
-        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        create
         entity Audit {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           venue: Venue;
           region: Region;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id, force: true);
+          }
         }
         alter entity Venue { alter note: String? = "filled"; }
         update Venue v where v.score == 0 && v.region.code != "" set { v.score = 10 }
@@ -93,13 +113,17 @@ public sealed class ForcePolicyMigrationConformanceTests
     private const string UnforcedWithNote = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           score: Int;
           label: String?;
           note: String?;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id);
+          }
         }
         """;
 
@@ -263,14 +287,18 @@ public sealed class ForcePolicyMigrationConformanceTests
         var schema = $$"""
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            @postgres::policy(true, to: "{{owner.Role}}", name: "owner_all")
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
               label: String?;
               note: String?;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(true, to: "{{owner.Role}}", name: "owner_all");
+              }
             }
             """;
 
@@ -397,14 +425,18 @@ public sealed class ForcePolicyMigrationConformanceTests
         var scriptedSchema = $$"""
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            @postgres::policy(true, to: "{{scripted.Role}}", name: "owner_all")
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
               label: String?;
               note: String?;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(true, to: "{{scripted.Role}}", name: "owner_all");
+              }
             }
             """;
 
@@ -460,12 +492,16 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string schema = """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
               note: String?;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id);
+              }
             }
             create entity Plain {
               id: Int @primary;
@@ -627,13 +663,17 @@ public sealed class ForcePolicyMigrationConformanceTests
             create session tenant_id: Uuid;
             create function count_venues(): Int = postgres::"app.count_venues";
             create function fixed_number(): Int = postgres::"app.fixed_number";
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
               label: String?;
               note: String?;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             create entity Report {
               id: Int @primary;
@@ -675,7 +715,7 @@ public sealed class ForcePolicyMigrationConformanceTests
                 """
                 module app;
                 alter entity Report {
-                  add @postgres::check("app.has_venues(code)", language: "sql", name: "report_has_venues");
+                  add postgres::check("app.has_venues(code)", language: "sql", name: "report_has_venues");
                 }
                 """
             )
@@ -693,7 +733,7 @@ public sealed class ForcePolicyMigrationConformanceTests
                 module app;
                 alter entity Venue {
                   add magic: Int @default(fixed_number());
-                  add @postgres::check("score >= 0", language: "sql", name: "venue_score_non_negative");
+                  add postgres::check("score >= 0", language: "sql", name: "venue_score_non_negative");
                 }
                 """
             )
@@ -727,8 +767,8 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string gainForce = """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id);
-              add @postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id);
+              add postgres::policy(tenant_id == session::tenant_id, force: true);
             }
             """;
 
@@ -753,8 +793,8 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string loseForce = """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id, force: true);
-              add @postgres::policy(tenant_id == session::tenant_id);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true);
+              add postgres::policy(tenant_id == session::tenant_id);
             }
             """;
 
@@ -836,12 +876,16 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string schema = """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               tags: Set<String>(table: "venue_tags");
               notes: List<String>(table: "venue_notes");
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """;
 
@@ -974,18 +1018,25 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string schema = """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
-            @unique(code)
+            create
             entity Parent {
               id: Int @primary;
               tenant_id: Uuid;
-              code: String;
+              code: String @unique;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Child {
               id: Int @primary;
               tenant_id: Uuid;
               parent: Parent;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """;
 
@@ -1102,13 +1153,17 @@ public sealed class ForcePolicyMigrationConformanceTests
         const string initial = """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
               label: String?;
               note: String?;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """;
 
@@ -1428,8 +1483,8 @@ public sealed class ForcePolicyMigrationConformanceTests
             """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id);
-              add @postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id);
+              add postgres::policy(tenant_id == session::tenant_id, force: true);
             }
             """
         );

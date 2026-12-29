@@ -8,11 +8,11 @@
       "required": true,
       "types": [
         {
-          "type": "annotation",
+          "type": "member_declaration",
           "named": true
         },
         {
-          "type": "member_declaration",
+          "type": "rule_statement",
           "named": true
         }
       ]
@@ -27,7 +27,7 @@
       "required": true,
       "types": [
         {
-          "type": "annotation",
+          "type": "rule_statement",
           "named": true
         }
       ]
@@ -420,6 +420,10 @@
         },
         {
           "type": "member_declaration",
+          "named": true
+        },
+        {
+          "type": "rules_block",
           "named": true
         }
       ]
@@ -1493,6 +1497,10 @@
           "named": true
         },
         {
+          "type": "rule_statement",
+          "named": true
+        },
+        {
           "type": "string_literal",
           "named": true
         }
@@ -1605,6 +1613,81 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "rule_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "dialect",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "rule_statement",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "dialect",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "rules_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "rule_declaration",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -2294,6 +2377,10 @@
   },
   {
     "type": "restore",
+    "named": false
+  },
+  {
+    "type": "rules",
     "named": false
   },
   {

@@ -7,9 +7,12 @@ alias Day = Date;
 
 session branch: Int;
 
-@postgres::policy(branch_id == session::branch)
 trait Branched {
   branch_id: Int @default(session::branch);
+
+  rules {
+    postgres::policy(branch_id == session::branch);
+  }
 }
 
 entity Person {
@@ -18,10 +21,13 @@ entity Person {
   born: Day;
 }
 
-@unique(page, locale)
 entity Label {
   code: Code36 @primary;
   locale: String;
   content: Bytes;
   page: downstream.Page;
+
+  rules {
+    unique(page, locale);
+  }
 }

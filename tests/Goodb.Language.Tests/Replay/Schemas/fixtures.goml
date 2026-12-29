@@ -1,7 +1,6 @@
 create module edge @schema("public");
 
-create @check(created_at <= updated_at)
-@unique(author, body, name: "note_author_body")
+create
 entity Note {
   created_at: DateTime;
   updated_at: DateTime;
@@ -10,17 +9,26 @@ entity Note {
   body: String @max_length(4000);
   author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
   version: Int @concurrency;
+
+  rules {
+    check(created_at <= updated_at);
+    unique(author, body, name: "note_author_body");
+  }
 }
 create entity Tag { id: Uuid @primary; name: String @unique; }
 create entity Link { id: Uuid @primary; url: String @default("https://example.com/#top"); }
 create @table("tb_buyers", schema: "legacy") entity Buyer { id: Int @primary; }
-create @table("tb_purchases") @check(created_at <= updated_at)
+create @table("tb_purchases")
 entity Purchase {
   created_at: DateTime;
   updated_at: DateTime;
   id: Int @primary;
   buyer: Buyer @column("buyer_ref");
   db: String;
+
+  rules {
+    check(created_at <= updated_at);
+  }
 }
 create entity Order {
   id: Long @primary @generated;
@@ -33,5 +41,5 @@ create entity Order {
 }
 create entity Invoice { stamped_at: DateTime?; cents: Long; id: Uuid @primary; }
 create entity Ledger { id: Long @primary; }
-create @unique(ledger, code)
-entity LedgerLine { id: Long @primary; ledger: Ledger; group: Int; position: Int; code: String; }
+create
+entity LedgerLine { id: Long @primary; ledger: Ledger; group: Int; position: Int; code: String; rules { unique(ledger, code); } }

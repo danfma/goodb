@@ -12,10 +12,13 @@ scalar Feeling extending String @postgres::column_type("mood");
 
 entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); }
 
-@primary(tenant, account)
 entity Membership {
   tenant: Uuid @postgres::column_type("text");
   account: Account;
+
+  rules {
+    primary(tenant, account);
+  }
 }
 
 entity Typed {
@@ -76,26 +79,35 @@ mutation fill_typed(id: Int, new_email: String?, new_legacy: Uuid?) {
 stream query typed() { from t in Typed order by t.id select t }
 
 # A policy that compares a member which may hold nothing: the database refuses the row that it would not give.
-@postgres::policy(owner == session::member)
 entity Owned {
   id: Int @primary;
   owner: Int? @default(session::member);
   note: String?;
+
+  rules {
+    postgres::policy(owner == session::member);
+  }
 }
 
 entity Keeper { id: Int @primary; }
 
 # One that takes a missing value, as a member and as a reference.
-@postgres::policy(reviewer == session::member || reviewer is null)
 entity Reviewed {
   id: Int @primary;
   reviewer: Int? @default(session::member);
+
+  rules {
+    postgres::policy(reviewer == session::member || reviewer is null);
+  }
 }
 
-@postgres::policy(keeper == session::member || keeper is null)
 entity Kept {
   id: Int @primary;
   keeper: Keeper?;
+
+  rules {
+    postgres::policy(keeper == session::member || keeper is null);
+  }
 }
 
 mutation add_keeper(id: Int) { insert Keeper k { k.id = id } returning k }
@@ -125,28 +137,37 @@ mutation hand_over(id: Int, keeper: Int?) { update Kept k where k.id == id set {
 stream query kept() { from k in Kept order by k.id select k }
 
 # A shared member (040) that a policy compares, beside a reference that may be missing.
-@postgres::policy(tenant_id == session::tenant)
-@unique(tenant_id, id)
 entity Student {
   tenant_id: Uuid @default(session::tenant);
   id: Int @primary;
   name: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant);
+    unique(tenant_id, id);
+  }
 }
 
 # The tenant is in the key, so the generated method compares it with the one the session gives the row.
-@postgres::policy(tenant_id == session::tenant)
-@primary(tenant_id, id)
 entity Cohort {
   tenant_id: Uuid;
   id: Int;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant);
+    primary(tenant_id, id);
+  }
 }
 
-@postgres::policy(tenant_id == session::tenant)
 entity Enrolment {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant);
   student: Student(tenant_id: tenant_id)?;
   cohort: Cohort(tenant_id: tenant_id)?;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant);
+  }
 }
 
 mutation add_cohort(tenant: Uuid, id: Int) { insert Cohort c { c.tenant_id = tenant c.id = id } returning c }
@@ -166,12 +187,15 @@ mutation withdraw(id: Int) { update Enrolment e where e.id == id set { e.student
 stream query enrolments() { from e in Enrolment order by e.id select e { id, tenant_id, student: { name } } }
 
 # The optional values of 047, over columns and rows that a mutation left without a value.
-@unique(box, locale)
 entity Label {
   id: Int @primary;
   box: Box;
   locale: String;
   text: String;
+
+  rules {
+    unique(box, locale);
+  }
 }
 
 entity Box {

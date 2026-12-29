@@ -1,0 +1,7 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  email: String @unique(where: active);
+  active: Bool;
+}

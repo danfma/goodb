@@ -7,20 +7,25 @@ public class CreatePolicyTests
 
     private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
 
-    private const string Tenant = "@postgres::policy(tenant_id == session::tenant_id)";
+    private const string Tenant = "postgres::policy(tenant_id == session::tenant_id)";
 
-    private static string Schema(string annotations, string members = Member) =>
-        $"{Session} {annotations} entity Note {{ id: Int @primary; level: Int; {members} }}";
+    private static string Schema(string rules, string members = Member)
+    {
+        var block = string.IsNullOrWhiteSpace(rules) ? string.Empty : $" rules {{ {rules} }}";
 
-    private static string First(string annotations) => Schemas.Created([], Schema(annotations));
+        return $"{Session} entity Note {{ id: Int @primary; level: Int; {members}{block} }}";
+    }
+
+    private static string First(string rules) => Schemas.Created([], Schema(rules));
 
     [Test]
     public async Task The_first_migration_declares_the_value_and_the_policy()
     {
-        var text = First(Tenant);
+        var text = First($"{Tenant};");
 
         await Assert.That(text).Contains("create session tenant_id: Uuid;");
-        await Assert.That(text).Contains($"create {Tenant} entity Note {{");
+        await Assert.That(text).Contains("create entity Note {");
+        await Assert.That(text).Contains($"{Tenant};");
         await Assert.That(text).Contains("@default(session::tenant_id)");
     }
 
@@ -30,7 +35,7 @@ public class CreatePolicyTests
         var text = Schemas.Created(
             [],
             "module app; session tenant_id: Uuid @setting(\"legacy.tenant\"); "
-                + $"{Tenant} entity Note {{ id: Int @primary; {Member} }}"
+                + $"entity Note {{ id: Int @primary; {Member} rules {{ {Tenant}; }} }}"
         );
 
         await Assert
@@ -46,8 +51,8 @@ public class CreatePolicyTests
 
         var text = Schemas.Created(
             [],
-            $"module app; {setting} {Tenant} entity Note {{ id: Int @primary; {Member} }}",
-            $"module shop; {setting} {Tenant} entity Item {{ id: Int @primary; {Member} }}"
+            $"module app; {setting} entity Note {{ id: Int @primary; {Member} rules {{ {Tenant}; }} }}",
+            $"module shop; {setting} entity Item {{ id: Int @primary; {Member} rules {{ {Tenant}; }} }}"
         );
 
         await Assert
@@ -74,23 +79,23 @@ public class CreatePolicyTests
     public async Task A_policy_that_is_added_runs()
     {
         var text = Schemas.Created(
-            [First(Tenant)],
-            Schema($"{Tenant} @postgres::policy(level <= 3 && tenant_id == session::tenant_id)")
+            [First($"{Tenant};")],
+            Schema($"{Tenant}; postgres::policy(level <= 3 && tenant_id == session::tenant_id);")
         );
 
         await Assert
             .That(Lines(text))
-            .Contains("add @postgres::policy(level <= 3 && tenant_id == session::tenant_id);");
+            .Contains("add postgres::policy(level <= 3 && tenant_id == session::tenant_id);");
     }
 
     [Test]
     public async Task A_policy_that_is_gone_is_left_to_be_decided()
     {
-        var text = Schemas.Created([First(Tenant)], Schema(string.Empty));
+        var text = Schemas.Created([First($"{Tenant};")], Schema(string.Empty));
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove @postgres::policy(tenant_id == session::tenant_id);");
+            .Contains("// remove postgres::policy(tenant_id == session::tenant_id);");
 
         await Assert.That(Running(text).Any(x => x.Contains("remove"))).IsFalse();
     }
@@ -99,36 +104,39 @@ public class CreatePolicyTests
     public async Task A_policy_that_changes_is_added_and_the_old_one_is_left_to_be_decided()
     {
         var text = Schemas.Created(
-            [First(Tenant)],
-            Schema("@postgres::policy(tenant_id == session::tenant_id || level == 0)")
+            [First($"{Tenant};")],
+            Schema("postgres::policy(tenant_id == session::tenant_id || level == 0);")
         );
 
         await Assert
             .That(Lines(text))
-            .Contains("add @postgres::policy(tenant_id == session::tenant_id || level == 0);");
+            .Contains("add postgres::policy(tenant_id == session::tenant_id || level == 0);");
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove @postgres::policy(tenant_id == session::tenant_id);");
+            .Contains("// remove postgres::policy(tenant_id == session::tenant_id);");
     }
 
     [Test]
     public async Task A_policy_that_holds_on_fewer_databases_keeps_the_stricter_one()
     {
         var text = Schemas.Created(
-            [First("@policy(tenant_id == session::tenant_id)")],
-            Schema(Tenant)
+            [First("policy(tenant_id == session::tenant_id);")],
+            Schema($"{Tenant};")
         );
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove @policy(tenant_id == session::tenant_id);");
+            .Contains("// remove policy(tenant_id == session::tenant_id);");
     }
 
     [Test]
     public async Task A_member_that_a_staying_policy_reads_stays_too()
     {
-        var text = Schemas.Created([First(Tenant)], Schema(string.Empty, members: string.Empty));
+        var text = Schemas.Created(
+            [First($"{Tenant};")],
+            Schema(string.Empty, members: string.Empty)
+        );
 
         await Assert.That(Running(text).Any(x => x.Contains("keep"))).IsFalse();
         await Assert.That(Lines(text)).Contains("// keep tenant_id;");
@@ -138,13 +146,13 @@ public class CreatePolicyTests
     public async Task A_value_that_is_gone_or_changes_while_it_is_read_is_left_to_be_decided()
     {
         var changed = Schemas.Created(
-            [First(Tenant)],
+            [First($"{Tenant};")],
             "module app; session tenant_id: Uuid @setting(\"legacy.tenant\"); "
-                + $"{Tenant} entity Note {{ id: Int @primary; level: Int; {Member} }}"
+                + $"entity Note {{ id: Int @primary; level: Int; {Member} rules {{ {Tenant}; }} }}"
         );
 
         var gone = Schemas.Created(
-            [First(Tenant)],
+            [First($"{Tenant};")],
             "module app; entity Note { id: Int @primary; level: Int; tenant_id: Uuid; }"
         );
 

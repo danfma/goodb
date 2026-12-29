@@ -22,8 +22,7 @@ public sealed class TraitTests
             module app;
             entity User { id: Uuid @primary; }
             trait Stamped { created_at: DateTime @column("made_at"); }
-            @check(created_at <= updated_at)
-            trait Audited extending Stamped { updated_at: DateTime?; }
+            trait Audited extending Stamped { updated_at: DateTime?; rules { check(created_at <= updated_at); } }
             trait Owned { owner: User; }
             abstract entity Party { id: Uuid @primary; name: String; }
             entity Person extending Party, Audited, Owned { birth: Date; }
@@ -34,13 +33,16 @@ public sealed class TraitTests
             $$"""
             module app;
             entity User { id: Uuid @primary; }
-            @check(created_at <= updated_at)
             entity Person {
               id: Uuid @primary; name: String;
               created_at: DateTime @column("made_at");
               updated_at: DateTime?;
               owner: User;
               birth: Date;
+
+              rules {
+                check(created_at <= updated_at);
+              }
             }
             {{Units}}
             """
@@ -59,8 +61,7 @@ public sealed class TraitTests
         var composed = GeneratedOutput.Run(
             """
             module app;
-            @unique(a, b)
-            trait Pair { a: Int; b: Int; }
+            trait Pair { a: Int; b: Int; rules { unique(a, b); } }
             trait Left extending Pair { l: Int; }
             abstract entity Right extending Pair { r: Int; }
             entity E extending Left, Right, Pair, Pair { id: Int @primary; }
@@ -69,8 +70,7 @@ public sealed class TraitTests
         var written = GeneratedOutput.Run(
             """
             module app;
-            @unique(a, b)
-            entity E { a: Int; b: Int; l: Int; r: Int; id: Int @primary; }
+            entity E { a: Int; b: Int; l: Int; r: Int; id: Int @primary; rules { unique(a, b); } }
             """
         );
 

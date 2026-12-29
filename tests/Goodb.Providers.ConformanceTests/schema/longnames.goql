@@ -19,10 +19,13 @@ entity OrganizationMembershipInvitationRevocation {
 }
 
 # A composite key of a table whose name leaves no room for `_pkey`.
-@primary(invitation, attempt)
 entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
   invitation: Int;
   attempt: Int;
+
+  rules {
+    primary(invitation, attempt);
+  }
 }
 
 mutation add_record(invitation: Int, attempt: Int) {

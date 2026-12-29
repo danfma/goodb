@@ -401,8 +401,8 @@ public sealed class ParityTests
     // 049, 055: records referring to types in other files and modules say the same in the build and ProjectCheck.Run.
     [Test]
     [Arguments(
-        "module app; @primary(t, id) entity Venue { t: Int; id: Int; }",
-        "module other; @primary(t, id) entity Room { t: Int; id: Int; }",
+        "module app; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
+        "module other; entity Room { t: Int; id: Int; rules { primary(t, id); } }",
         "module app; record R { venue: Venue; room: other.Room; }",
         ""
     )]
@@ -419,8 +419,8 @@ public sealed class ParityTests
         "ORM413"
     )]
     [Arguments(
-        "module one; @primary(t, id) entity Venue { t: Int; id: Int; }",
-        "module two; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
+        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
         "module app; record R { v: Venue; }",
         "ORM043"
     )]

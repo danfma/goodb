@@ -44,6 +44,12 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// <summary>Whether the member is optional (<c>?</c>).</summary>
     public bool IsNullable { get; init; }
 
+    /// <summary>Whether these are rules inside a <c>rules</c> block or <c>alter entity</c> (085), rather than annotations before <c>entity</c>.</summary>
+    public bool IsRuleBlock { get; init; }
+
+    /// <summary>Whether this member belongs to a <c>record</c> (048), which has no <c>rules</c> block.</summary>
+    public bool IsRecordMember { get; init; }
+
     public bool IsEntity =>
         Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait;
 }

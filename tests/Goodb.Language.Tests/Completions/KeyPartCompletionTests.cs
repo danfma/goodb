@@ -6,9 +6,7 @@ public sealed class KeyPartCompletionTests
     private const string School = """
         module school;
 
-        @unique(tenant_id, id, student_id)
-        @primary(tenant_id, id)
-        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; }
+        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
 
         """;
 
@@ -60,23 +58,28 @@ public sealed class KeyPartCompletionTests
         const string transitive = """
             module school;
 
-            @primary(tenant_id, id)
-            entity School { tenant_id: Int; id: Int; }
+            entity School { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
-            @unique(tenant_id, school, id)
-            @primary(tenant_id, id)
             entity Student {
               tenant_id: Int;
               id: Int;
               school: School(tenant_id: tenant_id);
+
+              rules {
+                unique(tenant_id, school, id);
+                primary(tenant_id, id);
+              }
             }
 
-            @unique(tenant_id, |)
             entity Seat {
               id: Int @primary;
               tenant_id: Int;
               school: School(tenant_id: tenant_id);
               student: Student(school: school);
+
+              rules {
+                unique(tenant_id, |);
+              }
             }
             """;
 
@@ -94,12 +97,15 @@ public sealed class KeyPartCompletionTests
 
             entity Keyless { code: String; }
 
-            @unique(tenant_id, |)
             entity Seat {
               id: Int @primary;
               tenant_id: Int;
               missing: Missing(tenant_id: tenant_id);
               keyless: Keyless(code: code);
+
+              rules {
+                unique(tenant_id, |);
+              }
             }
             """;
 

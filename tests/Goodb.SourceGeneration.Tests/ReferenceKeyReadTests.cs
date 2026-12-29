@@ -17,17 +17,14 @@ public sealed class ReferenceKeyReadTests
 
         session buffet_id: Int;
 
-        @postgres::policy(id == session::buffet_id)
-        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); }
+        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); rules { postgres::policy(id == session::buffet_id); } }
         entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; n: Int; }
 
-        @primary(buffet, number)
-        entity Shelf { buffet: Buffet; number: Int; label: String; }
+        entity Shelf { buffet: Buffet; number: Int; label: String; rules { primary(buffet, number); } }
         entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
         entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf(buffet: buffet)?; }
 
-        @primary(buffet, shelf)
-        entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; }
+        entity Slot { buffet: Buffet; shelf: Shelf(buffet: buffet); note: String; rules { primary(buffet, shelf); } }
         entity Pin { id: Int @primary; slot: Slot; }
         """;
 

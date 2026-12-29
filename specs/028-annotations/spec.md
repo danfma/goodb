@@ -11,6 +11,10 @@
 
 > **Amended by 038.** The annotations of what declares one thing in a line (a member, a `scalar`, a `module`) follow its
 > type or name; those of an `entity`, an `abstract entity` and a `trait` stay in front. The text below shows that place.
+>
+> **Amended by 085.** Before an `entity` only `@table` remains; entity-level `primary`, `unique`, `check`, `index`, and
+> `policy` move into a `rules { ... }` block at the end of the body, without `@`. Single-own-member rules belong on the
+> member (including `@unique` on a to-one reference); `where:` and `include:` belong only in `rules`.
 
 ## Context
 

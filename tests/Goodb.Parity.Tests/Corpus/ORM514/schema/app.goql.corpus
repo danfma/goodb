@@ -1,9 +1,8 @@
 module app;
 
-@unique(b)
 entity E {
   id: Int @primary;
-  b: Int;
+  b: Int @unique;
   s: String;
   j: JsonText?;
 }

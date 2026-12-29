@@ -41,7 +41,7 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a: A @unique;", "ORM036")]
+    [Arguments("a: A @min(1);", "ORM036")]
     [Arguments("a: A @other(\"x\");", "ORM106")]
     [Arguments("a: A @column(1);", "ORM109")]
     public async Task A_reference_takes_nothing_else(string reference, string id)
@@ -79,16 +79,15 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@unique(a, n)")]
-    [Arguments("@check(a != n)")]
-    [Arguments("@check(a > 0)")]
+    [Arguments("unique(a, n);")]
+    [Arguments("check(a != n);")]
+    [Arguments("check(a > 0);")]
     public async Task A_constraint_of_the_entity_may_name_a_reference(string constraint)
     {
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            {{constraint}}
-            entity B { {{Id}} a: A @column("owner"); n: Int; }
+            entity B { {{Id}} a: A @column("owner"); n: Int; rules { {{constraint}} } }
             """
         );
 
@@ -104,16 +103,15 @@ public sealed class ReferenceColumnDiagnosticsTests
 
     // A composite key over references is another feature; a collection has no column.
     [Test]
-    [Arguments("@primary(a)", "ORM036")]
-    [Arguments("@unique(others)", "ORM031")]
+    [Arguments("primary(a);", "ORM036")]
+    [Arguments("unique(others);", "ORM031")]
     public async Task A_constraint_may_not_name_these(string constraint, string id)
     {
         var result = Run(
             $$"""
             entity A { {{Id}} }
             entity C { {{Id}} b: B; }
-            {{constraint}}
-            entity B { n: Int; a: A; others: Set<C>; }
+            entity B { n: Int; a: A; others: Set<C>; rules { {{constraint}} } }
             """
         );
 

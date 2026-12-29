@@ -34,10 +34,15 @@ public sealed class DataStatementReplayTests
     {
         const string item = """
             create module shop;
-            create @unique(code, where: price * 2 > 10) @unique(id, code, where: price > 10) entity Item {
+            create entity Item {
               id: Int @primary;
               code: String;
               price: Decimal;
+
+              rules {
+                unique(code, where: price * 2 > 10);
+                unique(id, code, where: price > 10);
+              }
             }
             """;
 

@@ -61,7 +61,7 @@ public sealed class SetCollectionTests
     [Test]
     public async Task The_key_named_is_the_one_that_compares()
     {
-        var schema = Schema("notes: Set<Note>(key: code);", "@unique(owner, code)");
+        var schema = Schema("notes: Set<Note>(key: code);", "unique(owner, code);");
         var generated = Filled.Generated(schema, Read("code"));
 
         await Assert.That(Filled.Diagnostics(schema, Read("code"))).IsEmpty();
@@ -93,7 +93,7 @@ public sealed class SetCollectionTests
     [Arguments("owner", "ORM178 ", "is a reference")]
     [Arguments("optional_code", "ORM178 ", "optional")]
     [Arguments("data", "ORM180 ", "Json")]
-    [Arguments("position", "ORM179 ", "@unique(owner, position)")]
+    [Arguments("position", "ORM179 ", "unique(owner, position);")]
     public async Task A_member_that_cannot_be_the_key_is_refused(
         string key,
         string number,
@@ -133,8 +133,7 @@ public sealed class SetCollectionTests
         const string Schema = """
             module app;
             entity Owner { id: Long @primary; lines: Set<Line>; }
-            @primary(owner, number)
-            entity Line { owner: Owner; number: Int; text: String; }
+            entity Line { owner: Owner; number: Int; text: String; rules { primary(owner, number); } }
             """;
 
         const string Whole =
@@ -163,8 +162,7 @@ public sealed class SetCollectionTests
         const string Schema = """
             module app;
             entity Owner { id: Long @primary; lines: Set<Line>; }
-            @primary(owner, part)
-            entity Line { owner: Owner; part: Part; number: Int; }
+            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part); } }
             entity Part { a: Int; }
             """;
 
@@ -188,10 +186,8 @@ public sealed class SetCollectionTests
         const string Schema = """
             module app;
             entity Owner { id: Long @primary; lines: Set<Line>; }
-            @primary(owner, part)
-            entity Line { owner: Owner; part: Part; number: Int; }
-            @primary(a, b)
-            entity Part { a: Int; b: Int; }
+            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part); } }
+            entity Part { a: Int; b: Int; rules { primary(a, b); } }
             """;
 
         const string Whole =
@@ -218,8 +214,13 @@ public sealed class SetCollectionTests
         await Assert.That(diagnostics[0]).StartsWith("ORM300 ");
     }
 
-    private static string Schema(string member, string annotation = "") =>
-        $"module app;\nentity Owner {{ id: Long @primary; {member} }}\n{annotation} {Others}";
+    private static string Schema(string member, string rules = "") =>
+        $"module app;\nentity Owner {{ id: Long @primary; {member} }}\n"
+        + (
+            string.IsNullOrEmpty(rules)
+                ? Others
+                : Others.Replace("  data: Json;\n}", $"  data: Json;\n  rules {{ {rules} }}\n}}")
+        );
 
     private static string Read(string members) =>
         $"query read() {{ from o in Owner select o {{ notes: {{ {members} }} }} }}";

@@ -2,17 +2,13 @@
 module twin;
 
 @table("tb_former", schema: "twin_former")
-@primary(id, name: "twin_key")
-@unique(code, name: "twin_code")
 entity Former {
-  id: Int;
-  code: String;
+  id: Int @primary(name: "twin_key");
+  code: String @unique(name: "twin_code");
 }
 
 @table("tb_latter", schema: "twin_latter")
-@primary(id, name: "twin_key")
-@unique(code, name: "twin_code")
 entity Latter {
-  id: Int;
-  code: String;
+  id: Int @primary(name: "twin_key");
+  code: String @unique(name: "twin_code");
 }

@@ -529,7 +529,7 @@ internal sealed class SchemaParser
         }
 
         var members = new EntityMembers { Declaration = $"record {name}" };
-        ParseEntityBody(name, members);
+        ParseEntityBody(name, members, entityTarget: null);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the record body");
         _tokens.Covered(nameToken, _declarationStart);
 
@@ -713,10 +713,14 @@ internal sealed class SchemaParser
         afterName.AddRange(AnnotationReader.ReadAfterName(_tokens, written));
         MemberNamesInAnnotations.Say(_tokens.Said, afterName, name, isOfEntity: true);
 
+        var entityTarget = new AnnotationTarget(kind.Declaration(), name);
+
+        EntityRulePlacement.ReportOldEntityAnnotations(_tokens, annotations, written);
+
         var declared = DeclarationAnnotations.Read(
             _tokens,
             [.. annotations, .. afterName],
-            new AnnotationTarget(kind.Declaration(), name)
+            entityTarget
         );
 
         // A trait is as new as annotations, so it never had a 'db(…)'.
@@ -738,7 +742,7 @@ internal sealed class SchemaParser
         members.Constraints.AddRange(declared.Constraints);
         members.Policies.AddRange(declared.Policies);
         members.Indexes.AddRange(declared.Indexes);
-        ParseEntityBody(name, members);
+        ParseEntityBody(name, members, entityTarget);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
         _tokens.Covered(nameToken, _declarationStart);
 
@@ -871,8 +875,15 @@ internal sealed class SchemaParser
         return (table, schema);
     }
 
-    private void ParseEntityBody(string entity, EntityMembers members)
+    private void ParseEntityBody(
+        string entity,
+        EntityMembers members,
+        AnnotationTarget? entityTarget
+    )
     {
+        var hasRules = false;
+        var rules = new List<Annotation>();
+
         while (true)
         {
             var first = _tokens.Current;
@@ -882,10 +893,16 @@ internal sealed class SchemaParser
             {
                 RefuseDangling(annotations);
 
-                return;
+                break;
             }
 
-            if (RemovedStatement.StartsAt(_tokens))
+            if (EntityRulePlacement.StartsRulesBlock(_tokens))
+            {
+                RefuseDangling(annotations);
+                EntityRulePlacement.ReadRulesBlock(_tokens, entity, hasRules, rules);
+                hasRules = true;
+            }
+            else if (RemovedStatement.StartsAt(_tokens))
             {
                 RefuseDangling(annotations);
                 ParseRemovedEntityStatement(members);
@@ -893,6 +910,17 @@ internal sealed class SchemaParser
             else if (_tokens.Current.Kind == TokenKind.Identifier)
             {
                 var name = _tokens.Current;
+
+                if (hasRules)
+                {
+                    _tokens.Report(
+                        DiagnosticDescriptors.MemberAfterRulesBlock,
+                        _tokens.LocationOf(name),
+                        name.Text,
+                        entity
+                    );
+                }
+
                 ParseMember(entity, annotations, members);
                 _tokens.Covered(name, first);
             }
@@ -904,6 +932,34 @@ internal sealed class SchemaParser
 
                 _tokens.SkipStatement();
             }
+        }
+
+        if (rules.Count == 0)
+        {
+            return;
+        }
+
+        MemberNamesInAnnotations.Say(_tokens.Said, rules, entity, isOfEntity: true);
+
+        var ruleTarget = (entityTarget ?? new AnnotationTarget(DeclarationKind.Entity, entity)) with
+        {
+            IsRuleBlock = true,
+        };
+
+        var declared = DeclarationAnnotations.Read(_tokens, rules, ruleTarget);
+        members.Constraints.AddRange(declared.Constraints);
+        members.Policies.AddRange(declared.Policies);
+        members.Indexes.AddRange(declared.Indexes);
+
+        if (entityTarget is not null)
+        {
+            EntityRulePlacement.RefuseSingleOwnMemberRules(
+                _tokens,
+                entity,
+                rules,
+                members.Properties,
+                members.References
+            );
         }
     }
 
@@ -1216,6 +1272,10 @@ internal sealed class SchemaParser
         {
             ValueType = signature.IsReference ? null : signature.ValueType,
             IsNullable = signature.IsNullable,
+            IsRecordMember = members.Declaration.StartsWith(
+                "record ",
+                System.StringComparison.Ordinal
+            ),
         };
 
         switch (_members.Declare(signature, declared.All, block, target))
@@ -1226,6 +1286,7 @@ internal sealed class SchemaParser
                 break;
             case ReferenceMember reference:
                 members.References.Add(reference.Reference);
+                members.Constraints.AddRange(reference.Constraints);
                 members.Indexes.AddRange(reference.Indexes);
                 break;
         }

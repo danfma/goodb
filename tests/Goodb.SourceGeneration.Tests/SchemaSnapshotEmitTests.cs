@@ -60,9 +60,7 @@ public sealed class SchemaSnapshotEmitTests
             """
             module app;
 
-            @postgres::check("code ~ 'a'", language: "sql", name: "item_pg")
-            @sqlite::check("code GLOB 'a'", language: "sql", name: "item_lite")
-            entity Item { id: Int @primary; code: String; }
+            entity Item { id: Int @primary; code: String; rules { postgres::check("code ~ 'a'", language: "sql", name: "item_pg"); sqlite::check("code GLOB 'a'", language: "sql", name: "item_lite"); } }
             """
         );
 
@@ -79,7 +77,7 @@ public sealed class SchemaSnapshotEmitTests
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText(
                 "schema/app.goql",
-                "module app; @check(\"length(code) == 1\", name: \"c\") entity E { id: Int @primary; code: String; }"
+                "module app; entity E { id: Int @primary; code: String; rules { check(\"length(code) == 1\", name: \"c\"); } }"
             )
         );
 

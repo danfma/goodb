@@ -1,3 +1,3 @@
 module app;
-@primary(a, b) entity Slot { a: Int; b: Int; }
+entity Slot { a: Int; b: Int; rules { primary(a, b); } }
 entity SlotKey { id: Int @primary; }

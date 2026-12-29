@@ -1,0 +1,8 @@
+module app;
+
+entity Booking {
+  id: Int @primary;
+
+  rules {
+  }
+}

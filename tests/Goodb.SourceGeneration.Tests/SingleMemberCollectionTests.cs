@@ -18,7 +18,6 @@ public sealed class SingleMemberCollectionTests
           codes: Set<Line>(key: code);
           spot: Owner?;
         }
-        @unique(owner, code)
         entity Line {
           id: Long @primary;
           owner: Owner;
@@ -28,6 +27,10 @@ public sealed class SingleMemberCollectionTests
           amount: Decimal;
           text: String?;
           count: Int?;
+
+          rules {
+            unique(owner, code);
+          }
         }
         entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product); }
         """;

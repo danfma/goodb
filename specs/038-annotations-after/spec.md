@@ -2,6 +2,11 @@
 
 **Status**: Implemented
 
+> **Amended by 085.** Before an `entity` only `@table` remains; entity-level `primary`, `unique`, `check`, `index`, and
+> `policy` move into a `rules { ... }` block at the end of the body without `@`, and `.goml` `alter entity` uses
+> unprefixed `add`/`remove`/`adopt` rule lines. Single-own-member rules belong on the member; `where:` and `include:`
+> belong only in `rules`.
+
 ## Context
 
 An annotation in front of a member puts the least important word first: the names of the members of an entity do not line

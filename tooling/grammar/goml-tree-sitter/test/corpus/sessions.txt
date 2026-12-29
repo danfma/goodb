@@ -31,8 +31,8 @@ A policy of a role for one command is added and removed (069)
 ==================
 
 alter entity Message {
-  add @postgres::policy(true, to: "janitor", for: "delete");
-  remove @postgres::policy(true, to: "janitor", for: "delete");
+  add postgres::policy(true, to: "janitor", for: "delete");
+  remove postgres::policy(true, to: "janitor", for: "delete");
 }
 
 ---
@@ -42,7 +42,7 @@ alter entity Message {
     (entity_name
       (identifier))
     (add_change
-      (annotation
+      (rule_statement
         (dialect)
         (identifier)
         (argument_list
@@ -56,7 +56,7 @@ alter entity Message {
             (identifier)
             (string_literal)))))
     (remove_change
-      (annotation
+      (rule_statement
         (dialect)
         (identifier)
         (argument_list
@@ -75,8 +75,8 @@ A forced policy is added and removed (082)
 ==================
 
 alter entity Venue {
-  remove @postgres::policy(tenant_id == session::tenant_id);
-  add @postgres::policy(tenant_id == session::tenant_id, force: true);
+  remove postgres::policy(tenant_id == session::tenant_id);
+  add postgres::policy(tenant_id == session::tenant_id, force: true);
 }
 
 ---
@@ -86,7 +86,7 @@ alter entity Venue {
     (entity_name
       (identifier))
     (remove_change
-      (annotation
+      (rule_statement
         (dialect)
         (identifier)
         (argument_list
@@ -100,7 +100,7 @@ alter entity Venue {
                   (session_value
                     (identifier)))))))))
     (add_change
-      (annotation
+      (rule_statement
         (dialect)
         (identifier)
         (argument_list

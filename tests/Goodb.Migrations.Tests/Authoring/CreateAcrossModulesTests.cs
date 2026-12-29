@@ -164,7 +164,7 @@ public sealed class CreateAcrossModulesTests(string of)
     public async Task A_session_value_is_read_in_its_own_module_alone()
     {
         const string read =
-            "@postgres::policy(tenant == session::tenant) entity Item { id: Int @primary; tenant: Int; }";
+            "entity Item { id: Int @primary; tenant: Int; rules { postgres::policy(tenant == session::tenant); } }";
 
         var before = Created(
             [],
@@ -205,15 +205,17 @@ public sealed class CreateAcrossModulesTests(string of)
     [Test]
     public async Task A_record_referring_to_entities_of_other_files_creates_and_replays_cleanly()
     {
-        var remote = $"module {of}; @primary(t, id) entity Venue {{ t: Int; id: Int; }}";
-        var local = "module m; @primary(t, id) entity Room { t: Int; id: Int; }";
+        var remote =
+            $"module {of}; entity Venue {{ t: Int; id: Int; rules {{ primary(t, id); }} }}";
+        var local = "module m; entity Room { t: Int; id: Int; rules { primary(t, id); } }";
         var records = $"module m; record Booking {{ room: Room; venue: {of}.Venue?; }}";
 
         var created = Created([], remote, local, records);
 
         await Assert.That(created).Contains($"create module {of};");
-        await Assert.That(created).Contains("create @primary(t, id) entity Venue");
-        await Assert.That(created).Contains("create @primary(t, id) entity Room");
+        await Assert.That(created).Contains("create entity Venue {");
+        await Assert.That(created).Contains("create entity Room {");
+        await Assert.That(created).Contains("primary(t, id);");
 
         // Replaying the created migration against the same three files produces no further changes.
         var after = Created([created], remote, local, records);

@@ -158,7 +158,7 @@ public sealed class CheckConditionTests
                     "schema/app.goql",
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"module app;\n@check({check}) entity A {{ {Members} }}"
+                        $"module app;\nabstract entity Base {{ {Members} }}\nentity A extending Base {{ rules {{ check({check}); }} }}"
                     )
                 )
             )

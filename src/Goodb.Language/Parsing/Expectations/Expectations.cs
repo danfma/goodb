@@ -73,15 +73,19 @@ internal sealed record ExpectedBase(IReadOnlyList<string> Bases, IReadOnlyList<s
     public string? Module { get; init; }
 }
 
-/// <summary>The name of an annotation.</summary>
+/// <summary>The name of an annotation or of a rule inside <c>rules</c>.</summary>
 /// <param name="Target">What it annotates; null where no declaration follows yet.</param>
-/// <param name="Written">The annotations that the declaration already has.</param>
+/// <param name="Written">The annotations or rules that the declaration already has.</param>
 /// <param name="Database">The word before the <c>::</c> that it follows, if it follows one.</param>
 internal sealed record ExpectedAnnotation(
     AnnotationTarget? Target,
     IReadOnlyList<string> Written,
     string? Database
-) : Expectation;
+) : Expectation
+{
+    /// <summary>Whether completion is asked inside a <c>rules { ... }</c> block (without <c>@</c>).</summary>
+    public bool IsRule { get; init; }
+}
 
 /// <summary>What <c>for:</c> of a policy takes (069).</summary>
 internal sealed record ExpectedPolicyCommand : Expectation;

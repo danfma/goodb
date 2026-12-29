@@ -50,21 +50,27 @@ entity Shelf {
   slots: Set<Slot>;
 }
 
-@unique(shelf, code)
 entity Label {
   id: Int @primary;
   shelf: Shelf;
   code: String;
   text: String;
   note: String?;
+
+  rules {
+    unique(shelf, code);
+  }
 }
 
 # A Set of elements whose key has several members, the reference to the owner among them.
-@primary(shelf, number)
 entity Slot {
   shelf: Shelf;
   number: Int;
   text: String;
+
+  rules {
+    primary(shelf, number);
+  }
 }
 
 mutation add_user(id: Int, name: String) { insert User u { u.id = id u.name = name } returning u }

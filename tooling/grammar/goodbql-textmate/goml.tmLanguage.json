@@ -648,10 +648,53 @@
         }
       ]
     },
+    "rules-block": {
+      "begin": "\\b(rules)\\s*(\\{)",
+      "end": "\\}",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#rule-statement"
+        },
+        {
+          "include": "#annotation"
+        }
+      ]
+    },
+    "rule-statement": {
+      "begin": "(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+      "end": "\\)",
+      "patterns": [
+        {
+          "include": "#arguments"
+        }
+      ],
+      "beginCaptures": {
+        "1": {
+          "name": "support.constant.dialect.goodbql"
+        },
+        "2": {
+          "name": "punctuation.separator.dialect.goodbql"
+        },
+        "3": {
+          "name": "keyword.control.goodbql"
+        }
+      }
+    },
     "changes": {
       "patterns": [
         {
           "include": "#comment"
+        },
+        {
+          "include": "#rules-block"
         },
         {
           "include": "#annotation"
@@ -662,6 +705,29 @@
           "patterns": [
             {
               "include": "#changes"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(add|adopt|remove)\\s+(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(::)\\s*)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+          "end": "\\)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "support.constant.dialect.goodbql"
+            },
+            "3": {
+              "name": "punctuation.separator.dialect.goodbql"
+            },
+            "4": {
+              "name": "keyword.control.goodbql"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#arguments"
             }
           ]
         },

@@ -15,7 +15,7 @@ public sealed class SharedPartReplayTests
         create module school;
         create entity Tenant { id: Int @primary; }
         create entity Region { id: Int @primary; }
-        create @unique(tenant, id) entity Student { id: Int @primary; tenant: Tenant; }
+        create entity Student { id: Int @primary; tenant: Tenant; rules { unique(tenant, id); } }
         create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
         """;
 
@@ -23,7 +23,7 @@ public sealed class SharedPartReplayTests
         create module school;
         create entity Tenant { id: Int @primary; }
         create entity Region { id: Int @primary; }
-        create @primary(tenant, id) entity Student { id: Int; tenant: Tenant; }
+        create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id); } }
         create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student(tenant: tenant); }
         """;
 

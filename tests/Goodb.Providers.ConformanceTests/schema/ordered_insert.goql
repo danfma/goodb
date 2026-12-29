@@ -5,12 +5,15 @@ session tenant: Int;
 
 function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_next_uuid";
 
-@primary(tenant_id, id)
 entity Venue {
   tenant_id: Int;
   id: Int;
   name: String;
   shifts: List<Shift>(owner: venue, index: position);
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 entity Shift {
@@ -33,12 +36,15 @@ entity VolatileItem {
   label: String;
 }
 
-@postgres::policy(tenant_id == session::tenant)
-@primary(tenant_id, id)
 entity TenantNote {
   tenant_id: Int @default(session::tenant);
   id: Int;
   label: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant);
+    primary(tenant_id, id);
+  }
 }
 
 entity CaseTag {
@@ -47,19 +53,25 @@ entity CaseTag {
   label: String;
 }
 
-@unique(code, where: active)
 entity Tagged {
   id: Int @primary;
   code: String;
   active: Bool;
+
+  rules {
+    unique(code, where: active);
+  }
 }
 
-@unique(code, where: closed is null)
 entity Ticket {
   id: Int @primary;
   nick: String? @unique;
   code: String;
   closed: Int?;
+
+  rules {
+    unique(code, where: closed is null);
+  }
 }
 
 record NewShift {

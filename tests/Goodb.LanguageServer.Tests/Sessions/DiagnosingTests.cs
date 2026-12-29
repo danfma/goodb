@@ -60,13 +60,13 @@ public sealed class DiagnosingTests
         await using var session = await EditorSession.Open(new SampleProject());
 
         const string text =
-            "module shop;\n@check(\"nam != \\\"x\\\"\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
+            "module shop;\nentity A { id: Int @primary; name: String; rules { check(\"nam != \\\"x\\\"\", name: \"c\"); } }\n";
 
         var found = await session.OpenDocument("shop.goql", text);
 
         var diagnostic = found.Single()!;
         await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM031");
-        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("1:8-1:11");
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("1:58-1:61");
     }
 
     [Test]
@@ -75,7 +75,7 @@ public sealed class DiagnosingTests
         await using var session = await EditorSession.Open(new SampleProject());
 
         const string text =
-            "module shop;\n@check(\"length(name) == 1\", name: \"c\")\nentity A { id: Int @primary; name: String; }\n";
+            "module shop;\nentity A { id: Int @primary; name: String; rules { check(\"length(name) == 1\", name: \"c\"); } }\n";
 
         var found = await session.OpenDocument("shop.goql", text);
 

@@ -1,9 +1,12 @@
 module app;
 
-@primary(n, parent)
 entity Node {
   n: Int;
   parent: Node;
+
+  rules {
+    primary(n, parent);
+  }
 }
 
 entity Leaf {

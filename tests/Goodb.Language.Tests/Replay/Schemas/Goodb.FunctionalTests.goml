@@ -1,16 +1,18 @@
 create module scheduling;
 
-create @check(created_at <= updated_at)
+create
 entity Resource {
   created_at: DateTime;
   updated_at: DateTime;
   id: Uuid @primary;
   name: String @unique;
+
+  rules {
+    check(created_at <= updated_at);
+  }
 }
 
-create @check(created_at <= updated_at)
-@unique(day, slot, name: "bookings_day_slot_key")
-@check(start_at <= end_at, name: "booking_interval_check")
+create
 entity Booking {
   created_at: DateTime;
   updated_at: DateTime;
@@ -20,6 +22,12 @@ entity Booking {
   slot: Int;
   start_at: DateTime;
   end_at: DateTime;
+
+  rules {
+    check(created_at <= updated_at);
+    unique(day, slot, name: "bookings_day_slot_key");
+    check(start_at <= end_at, name: "booking_interval_check");
+  }
 }
 create entity Participant { id: Uuid @primary; booking: Booking; name: String; }
 
@@ -41,9 +49,13 @@ create module notebook;
 
 create session tenant_id: Uuid;
 
-create @postgres::policy(tenant_id == session::tenant_id)
+create
 entity Note {
   id: Uuid @primary;
   tenant_id: Uuid;
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }

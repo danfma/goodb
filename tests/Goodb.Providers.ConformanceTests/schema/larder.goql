@@ -3,10 +3,13 @@ module larder;
 
 session crock_id: Int;
 
-@postgres::policy(id == session::crock_id)
 entity Crock {
   id: Int @primary;
   name: String;
+
+  rules {
+    postgres::policy(id == session::crock_id);
+  }
 }
 
 entity Label {

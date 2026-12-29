@@ -9,12 +9,15 @@ entity Depositor {
 }
 
 @table("tb_crates")
-@unique(owner, code)
 entity Crate {
   id: Int @primary;
   code: String;
   stock: Int @column("qty_on_hand");
   owner: Depositor @column("holder_ref");
+
+  rules {
+    unique(owner, code);
+  }
 }
 
 mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } returning d }

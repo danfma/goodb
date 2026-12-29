@@ -63,7 +63,7 @@ public sealed class DatabaseLoweringTests
     public async Task Reads_an_escaped_quote_in_every_database_name()
     {
         var database = LoweredSchemas.Lower(
-            """module sales @schema("s\"1"); @table("t\"2") @unique(a, name: "u\"3") entity Order { id: Int @primary; a: Int @column("c\"4"); } @table("l", schema: "s\"5") entity Line { id: Int @primary; }"""
+            """module sales @schema("s\"1"); @table("t\"2") entity Order { id: Int @primary; a: Int @column("c\"4") @unique(name: "u\"3"); } @table("l", schema: "s\"5") entity Line { id: Int @primary; }"""
         );
 
         var order = database.Tables[0];
@@ -125,7 +125,7 @@ public sealed class DatabaseLoweringTests
     public async Task Refuses_a_constraint_over_a_member_that_is_not_there()
     {
         var read = LoweredSchemas.Read(
-            "module sales; @unique(a, b) entity Order { id: Int @primary; a: Int; b: Int; }"
+            "module sales; entity Order { id: Int @primary; a: Int; b: Int; rules { unique(a, b); } }"
         );
 
         var order = read.Entities[0];

@@ -94,7 +94,7 @@ public sealed class SqliteRebuildMigrationTests
     [Arguments("alter entity Customer { alter level: Int; }")]
     [Arguments("alter entity Customer { alter mail: String; }")]
     [Arguments("alter entity Customer { alter code: String? @unique; }")]
-    [Arguments("alter entity Order { add @unique(customer, total); }")]
+    [Arguments("alter entity Order { add unique(customer, total); }")]
     [Arguments("alter entity Customer { drop mail; }")]
     [Arguments(
         "alter entity Customer { alter level: Int @default(2); rename mail to email; drop code; }"
@@ -183,10 +183,10 @@ public sealed class SqliteRebuildMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Order { add @unique(total); }", "UPDATE \"shop.order\" SET total = 5")]
-    [Arguments("alter entity Order { alter note: String; add @unique(total); }", "SELECT 1")]
+    [Arguments("alter entity Order { add unique(total); }", "UPDATE \"shop.order\" SET total = 5")]
+    [Arguments("alter entity Order { alter note: String; add unique(total); }", "SELECT 1")]
     [Arguments(
-        "alter entity Order { add @unique(customer); add @check(total < 6, name: \"cap\"); }",
+        "alter entity Order { add unique(customer); add check(total < 6, name: \"cap\"); }",
         "SELECT 1"
     )]
     public async Task Rows_that_the_new_table_refuses_leave_the_old_one(
@@ -362,7 +362,7 @@ public sealed class SqliteRebuildMigrationTests
     {
         const string Change =
             "alter entity Customer { alter level: Int @default(2); } "
-            + "alter entity Order { add @unique(total); }";
+            + "alter entity Order { add unique(total); }";
 
         await using var database = await WithRowsAsync();
         await database.RewriteAsync(table, x => x + option);
@@ -485,7 +485,7 @@ public sealed class SqliteRebuildMigrationTests
         await using var database = SqliteAppliedDatabase.Create();
 
         await database.AppliesAsync(
-            "create module app; create @check(price >= count + 1) entity Above { id: Int @primary; count: Int; price: Decimal; }"
+            "create module app; create entity Above { id: Int @primary; count: Int; price: Decimal; rules { check(price >= count + 1); } }"
         );
 
         await using var session = await database.DataSource.OpenAsync();

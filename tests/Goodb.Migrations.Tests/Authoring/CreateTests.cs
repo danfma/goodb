@@ -99,7 +99,7 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create @unique(a, b) @check(a != b, name: \"apart\") entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; }",
+                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b); check(a != b, name: \"apart\"); } }",
                     ],
                     Head + "a: Int; b: Int; c: Int; }"
                 )
@@ -109,8 +109,8 @@ public class CreateTests
                 module m;
 
                 alter entity Item {
-                  remove @unique(a, b);
-                  remove @check(name: "apart");
+                  remove unique(a, b);
+                  remove check(name: "apart");
                   alter c: Int;
                 }
 
@@ -351,7 +351,7 @@ public class CreateTests
             .That(
                 Created(
                     From("a: Int; b: Int; c: String @max_length(20); d: Int;"),
-                    "module m; @unique(a, b) @check(a < b) entity Item { id: Int @primary; a: Int; b: Int; c: String @max_length(10); d: Int @unique; }"
+                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: String @max_length(10); d: Int @unique; rules { unique(a, b); check(a < b); } }"
                 )
             )
             .IsEqualTo(
@@ -364,9 +364,9 @@ public class CreateTests
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
                   alter d: Int @unique;
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add @unique(a, b);
+                  add unique(a, b);
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add @check(a < b);
+                  add check(a < b);
                 }
 
                 """
@@ -508,9 +508,9 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create @unique(a, b) entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; }",
+                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b); } }",
                     ],
-                    "module m; @unique(a, b, name: \"pair\") entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique(name: \"one\"); }"
+                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique(name: \"one\"); rules { unique(a, b, name: \"pair\"); } }"
                 )
             )
             .IsEqualTo(
@@ -518,9 +518,9 @@ public class CreateTests
                 module m;
 
                 alter entity Item {
-                  remove @unique(a, b);
+                  remove unique(a, b);
                   alter c: Int @unique(name: "one");
-                  add @unique(a, b, name: "pair");
+                  add unique(a, b, name: "pair");
                 }
 
                 """
@@ -613,7 +613,7 @@ public class CreateTests
                     [
                         "create module m; create entity Item { id: Int @primary; } create entity Person { id: Int @primary; }",
                     ],
-                    "module m; @unique(owner) entity Item { id: Int @primary; code: String @unique; owner: Person; } entity Person { id: Int @primary; }"
+                    "module m; entity Item { id: Int @primary; code: String @unique; owner: Person @unique; } entity Person { id: Int @primary; }"
                 )
             )
             .IsEqualTo(
@@ -622,9 +622,7 @@ public class CreateTests
 
                 alter entity Item {
                   add code: String? @unique;
-                  add owner: Person?;
-                  // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add @unique(owner);
+                  add owner: Person? @unique;
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -632,8 +630,7 @@ public class CreateTests
 
                 alter entity Item {
                   alter code: String @unique;
-                  alter owner: Person;
-                  add @unique(owner);
+                  alter owner: Person @unique;
                 }
 
                 """
@@ -953,7 +950,7 @@ public class CreateTests
         "entity Seat { id: Uuid @primary; }"
     )]
     [Arguments(
-        "declare { alter entity Seat { remove @primary(row, column); } } run { }",
+        "declare { alter entity Seat { remove primary(row, column); } } run { }",
         "entity Seat { row: Int; column: Int; }"
     )]
     public async Task A_kept_reference_to_a_key_that_reaches_no_other_is_todo(
@@ -963,8 +960,8 @@ public class CreateTests
     {
         string[] migrations =
         [
-            "create module m; create @primary(row, column) entity Seat { row: Int; column: Int; } "
-                + "create @primary(seat, day) entity Spot { seat: Seat; day: Int; } "
+            "create module m; create entity Seat { row: Int; column: Int; rules { primary(row, column); } } "
+                + "create entity Spot { seat: Seat; day: Int; rules { primary(seat, day); } } "
                 + "create entity Pass { id: Int @primary; spot: Spot?; }",
             $"module m; keep entity Pass; keep entity Spot; {change}",
         ];
@@ -1014,12 +1011,12 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; } "
+                "create module m; create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } } "
                     + $"create {PassOfSeat}",
                 $"module m; {change}",
             ],
-            "module m; @primary(row, column) entity Seat { row: Int @column(\"column\"); column: Int @column(\"row\"); "
-                + $"{beside} }} {pass}"
+            "module m; entity Seat { row: Int @column(\"column\"); column: Int @column(\"row\"); "
+                + $"{beside} rules {{ primary(row, column); }} }} {pass}"
         );
 
         await Assert.That(text.Contains("declare {")).IsEqualTo(isDeclared);
@@ -1036,14 +1033,14 @@ public class CreateTests
     {
         const string First =
             "create module m; "
-            + "create @primary(row, column) entity Seat { row: Int @column(\"r\"); column: Int @column(\"c\"); } "
+            + "create entity Seat { row: Int @column(\"r\"); column: Int @column(\"c\"); rules { primary(row, column); } } "
             + "create entity Pass { id: Int @primary; seat: Seat?; }";
 
         const string Exchange =
             "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
 
         const string Project =
-            "module m; @primary(column, row) entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); } "
+            "module m; entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); rules { primary(column, row); } } "
             + "entity Pass { id: Int @primary; seat: Seat?; }";
 
         var crossed = Created([First, $"module m; {keep} {Exchange}"], Project);
@@ -1057,7 +1054,7 @@ public class CreateTests
         var kept = Created(
             [First, $"module m; {keep} {Exchange} {Exchange}"],
             Project
-                .Replace("@primary(column, row)", "@primary(row, column)")
+                .Replace("primary(column, row)", "primary(row, column)")
                 .Replace(
                     "column: Int @column(\"r\"); row: Int",
                     "row: Int @column(\"r\"); column: Int"
@@ -1075,29 +1072,29 @@ public class CreateTests
         "alter entity Pass { keep seat; }",
         "seat: Seat(hall: hall, row: row)?",
         "drop column; rename id to column;",
-        "@primary(hall, row, column)",
-        "hall: Int; row: Int; column: Int;"
+        "primary(hall, row, column)",
+        "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
     )]
     [Arguments(
         "keep entity Pass;",
         "seat: Seat(hall: hall, row: row)?",
         "drop column; rename id to column;",
-        "@primary(hall, row, column)",
-        "hall: Int; row: Int; column: Int;"
+        "primary(hall, row, column)",
+        "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
     )]
     [Arguments(
         "alter entity Pass { keep seat; }",
         "seat: Seat?",
         "",
-        "@primary(id)",
-        "hall: Int; row: Int; column: Int; id: Int;"
+        "primary(id)",
+        "hall: Int; row: Int; column: Int; id: Int @primary;"
     )]
     [Arguments(
         "keep entity Pass;",
         "seat: Seat?",
         "",
-        "@primary(id)",
-        "hall: Int; row: Int; column: Int; id: Int;"
+        "primary(id)",
+        "hall: Int; row: Int; column: Int; id: Int @primary;"
     )]
     public async Task A_kept_reference_comes_back_in_a_declare_to_a_key_of_other_parts(
         string keep,
@@ -1109,14 +1106,14 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create @primary(hall, row, column) entity Seat { hall: Int; row: Int; column: Int; "
-                    + "id: Int; } create entity Pass { id: Int @primary; hall: Int; row: Int; "
+                "create module m; create entity Seat { hall: Int; row: Int; column: Int; "
+                    + "id: Int; rules { primary(hall, row, column); } } create entity Pass { id: Int @primary; hall: Int; row: Int; "
                     + "seat: Seat(hall: hall, row: row)?; }",
                 $"module m; {keep}",
-                "module m; declare { alter entity Seat { remove @primary(hall, row, column); "
+                "module m; declare { alter entity Seat { remove primary(hall, row, column); "
                     + $"{changes} add {key}; }} }} run {{ sql {{ SELECT 1 }} }}",
             ],
-            $"module m; {key} entity Seat {{ {members} }} "
+            $"module m; entity Seat {{ {members} }} "
                 + $"entity Pass {{ id: Int @primary; hall: Int; row: Int; {seat}; }}"
         );
 
@@ -1128,16 +1125,13 @@ public class CreateTests
     public async Task Entities_whose_key_went_with_another_come_back_once_their_columns_are_gone()
     {
         const string Entities =
-            "@primary(row, column) entity Seat { row: Int; column: Int; } "
-            + "@primary(seat, day) entity Spot { seat: Seat; day: Int; } "
+            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } "
+            + "entity Spot { seat: Seat; day: Int; rules { primary(seat, day); } } "
             + "entity Pass { id: Int @primary; spot: Spot?; }";
 
         var text = Created(
             [
-                "create module m; "
-                    + Entities
-                        .Replace("@primary(", "create @primary(")
-                        .Replace("entity Pass", "create entity Pass"),
+                "create module m; " + Entities.Replace("entity ", "create entity "),
                 "module m; keep entity Pass; keep entity Spot; drop entity Seat;",
             ],
             "module m; " + Entities

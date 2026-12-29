@@ -25,10 +25,9 @@ public sealed class SchemaReadingTests
           nickname: String?;
         }
 
-        @check(total >= 0)
         entity Order {
           id: Uuid @primary;
-          total: Decimal;
+          total: Decimal @check(total >= 0);
           buyer: Customer;
         }
         """;
@@ -58,7 +57,7 @@ public sealed class SchemaReadingTests
                 CREATE SCHEMA IF NOT EXISTS "shop"
                 CREATE TABLE IF NOT EXISTS "shop"."customer" ("id" uuid NOT NULL PRIMARY KEY, "email" text NOT NULL, "nickname" text, CONSTRAINT "customer_email_key" UNIQUE ("email"), CONSTRAINT "customer_email_maxlen" CHECK (length("email") <= 120))
                 CREATE SCHEMA IF NOT EXISTS "shop"
-                CREATE TABLE IF NOT EXISTS "shop"."order" ("id" uuid NOT NULL PRIMARY KEY, "total" numeric NOT NULL, "buyer_id" uuid NOT NULL, CONSTRAINT "order_check" CHECK ("total" >= 0))
+                CREATE TABLE IF NOT EXISTS "shop"."order" ("id" uuid NOT NULL PRIMARY KEY, "total" numeric NOT NULL, "buyer_id" uuid NOT NULL, CONSTRAINT "order_total_check" CHECK ("total" >= 0))
                 ALTER TABLE "shop"."order" ADD CONSTRAINT "order_buyer_id_fkey" FOREIGN KEY ("buyer_id") REFERENCES "shop"."customer" ("id")
                 """
             );
@@ -74,7 +73,7 @@ public sealed class SchemaReadingTests
             .IsEqualTo(
                 """
                 CREATE TABLE IF NOT EXISTS "shop.customer" ("id" TEXT NOT NULL PRIMARY KEY, "email" TEXT NOT NULL, "nickname" TEXT, CONSTRAINT "customer_email_key" UNIQUE ("email"), CONSTRAINT "customer_email_maxlen" CHECK (length("email") <= 120))
-                CREATE TABLE IF NOT EXISTS "shop.order" ("id" TEXT NOT NULL PRIMARY KEY, "total" TEXT COLLATE goodb_decimal NOT NULL, "buyer_id" TEXT NOT NULL, CONSTRAINT "order_check" CHECK ("total" >= 0), CONSTRAINT "order_buyer_id_fkey" FOREIGN KEY ("buyer_id") REFERENCES "shop.customer" ("id"))
+                CREATE TABLE IF NOT EXISTS "shop.order" ("id" TEXT NOT NULL PRIMARY KEY, "total" TEXT COLLATE goodb_decimal NOT NULL, "buyer_id" TEXT NOT NULL, CONSTRAINT "order_total_check" CHECK ("total" >= 0), CONSTRAINT "order_buyer_id_fkey" FOREIGN KEY ("buyer_id") REFERENCES "shop.customer" ("id"))
                 """
             );
     }

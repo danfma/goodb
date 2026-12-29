@@ -46,6 +46,7 @@ public sealed class CompletionTenantAndValuesTests
             "module shop;\nsession tenant_id: Uuid @|;",
             "module shop;\nscalar Sku extending String @|;",
             "module shop;\n@|\nentity Product { id: Int @primary; }",
+            "module shop;\nentity Product { id: Int @primary; rules { | } }",
             "module shop;\nentity Product { id: Int @|; }",
             "module shop;\nentity Owner { id: Int @primary; }\nentity Product { id: Int @primary; owner: Owner @|; }",
         ];
@@ -65,11 +66,13 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task A_policy_is_offered_with_and_without_its_database()
     {
-        var bare = Asked.Labels("module shop;\n@|\nentity Product { id: Int @primary; }");
+        var bare = Asked.Labels("module shop;\nentity Product { id: Int @primary; rules { | } }");
         var prefixed = Asked.Labels(
-            "module shop;\n@postgres::|\nentity Product { id: Int @primary; }"
+            "module shop;\nentity Product { id: Int @primary; rules { postgres::| } }"
         );
-        var sqlite = Asked.Labels("module shop;\n@sqlite::|\nentity Product { id: Int @primary; }");
+        var sqlite = Asked.Labels(
+            "module shop;\nentity Product { id: Int @primary; rules { sqlite::| } }"
+        );
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
         await Assert.That(prefixed).IsEquivalentTo(["policy", "check", "index"]);
@@ -95,7 +98,8 @@ public sealed class CompletionTenantAndValuesTests
                 + "query q() { from p in Product where p.tenant == | select p }"
         );
         var inPolicy = Asked.Labels(
-            Tenant + "@policy(tenant == |)\nentity Product { id: Int @primary; tenant: Uuid; }"
+            Tenant
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == |); } }"
         );
         var inDefault = Asked.Labels(
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(|); }"
@@ -141,7 +145,7 @@ public sealed class CompletionTenantAndValuesTests
         );
         var inPolicy = Asked.Labels(
             Tenant
-                + "@policy(tenant == session::ten|)\nentity Product { id: Int @primary; tenant: Uuid; }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::ten|); } }"
         );
         var inDefault = Asked.Labels(
             Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session::|); }"
@@ -329,8 +333,8 @@ public sealed class CompletionTenantAndValuesTests
         // Of a policy, only the condition reads it: 'name:' is a text.
         var inPolicyName = Asked.Labels(
             Tenant
-                + "@policy(tenant == session::tenant_id, name: session::|)\n"
-                + "entity Product { id: Int @primary; tenant: Uuid; }"
+                + ""
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::tenant_id, name: session::|); } }"
         );
 
         await Assert.That(inPolicyName).IsEmpty();

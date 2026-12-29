@@ -1,13 +1,6 @@
 # Checks of every shape the build takes (ORM132 refuses the others), and a literal over two lines.
 module guards;
 
-@check(n > 1 && (m < 2 || !b), name: "guarded_flag")
-@check((!(!b)) == b && b == (n > 1) && (n > 1) == (m > -100), name: "guarded_bool")
-@check(n + m * 2 - 1 > n / 2 % 3 && -n < 1 + n * 2 && +n > 0, name: "guarded_sum")
-@check((n & 1) >= 0 && (n | 1) > ~m && d * 2 > n + m, name: "guarded_bits")
-@check((day) > "2000-01-01" && price < 500 && "a" == "a", name: "guarded_text")
-@check(~m + big == 0 && ~m + d > 97.0, name: "guarded_complement")
-@check(+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price, name: "guarded_plus")
 entity Guarded {
   id: Int @primary;
   n: Int;
@@ -20,6 +13,16 @@ b", "c");
   b: Bool;
   day: Date;
   version: Char;
+
+  rules {
+    check(n > 1 && (m < 2 || !b), name: "guarded_flag");
+    check((!(!b)) == b && b == (n > 1) && (n > 1) == (m > -100), name: "guarded_bool");
+    check(n + m * 2 - 1 > n / 2 % 3 && -n < 1 + n * 2 && +n > 0, name: "guarded_sum");
+    check((n & 1) >= 0 && (n | 1) > ~m && d * 2 > n + m, name: "guarded_bits");
+    check((day) > "2000-01-01" && price < 500 && "a" == "a", name: "guarded_text");
+    check(~m + big == 0 && ~m + d > 97.0, name: "guarded_complement");
+    check(+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price, name: "guarded_plus");
+  }
 }
 
 mutation add_guarded(id: Int, n: Int, s: String, b: Bool) {

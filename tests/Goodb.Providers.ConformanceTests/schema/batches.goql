@@ -16,10 +16,9 @@ entity Child {
   made: DateTime @default(std::now());
 }
 
-@unique(label)
 entity Toy {
   id: Uuid @primary;
-  label: String;
+  label: String @unique;
   owner: Child;
 }
 

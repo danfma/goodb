@@ -10,18 +10,24 @@ public sealed class CompositeKeyNameTests
     private const string Schema = """
         module school;
 
-        @primary(tenant_id, id)
         entity Student {
             tenant_id: Int;
             id: Int;
             enrollments: Set<Enrollment>(owner: student);
+
+            rules {
+              primary(tenant_id, id);
+            }
         }
 
-        @unique(student.id, id)
         entity Enrollment {
             id: Int @primary;
             tenant_id: Int;
             student: Student(tenant_id: tenant_id);
+
+            rules {
+              unique(student.id, id);
+            }
         }
 
         entity Badge {
@@ -95,7 +101,7 @@ public sealed class CompositeKeyNameTests
     public async Task The_reference_of_a_part_in_a_key_is_the_member()
     {
         await Assert
-            .That(DeclaredAt(Schema, "@unique(student.id", "student"))
+            .That(DeclaredAt(Schema, "unique(student.id", "student"))
             .IsEqualTo(Schema.IndexOf("student: Student", StringComparison.Ordinal));
     }
 

@@ -2,7 +2,7 @@ using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Hovers;
 
-/// <summary>What a schema annotation does, as a hover says it.</summary>
+/// <summary>What a schema annotation or entity rule does, as a hover says it.</summary>
 internal static class AnnotationTelling
 {
     public static (string Declaration, string Comment)? Of(string annotationName) =>
@@ -14,6 +14,32 @@ internal static class AnnotationTelling
                     + "null emits ON DELETE SET NULL (or ON DELETE SET NULL (own_columns) on PostgreSQL 15+ "
                     + "when sharing columns of the owner). Database-level actions bypass row-level security "
                     + "policies and do not increment @concurrency."
+            ),
+            _ => null,
+        };
+
+    public static (string Declaration, string Comment)? OfRule(string ruleName) =>
+        ruleName switch
+        {
+            "primary" => (
+                "primary(member, ... [, name: \"...\"])",
+                "Declares a composite primary key of the entity over the named members."
+            ),
+            AnnotationCatalog.Unique => (
+                "unique(member, ... [, where: condition] [, name: \"...\"])",
+                "Declares a unique constraint (or a partial unique index when 'where:' is given) over the named members."
+            ),
+            "check" => (
+                "check(condition [, name: \"...\"])",
+                "Declares a CHECK constraint on the entity's table."
+            ),
+            AnnotationCatalog.Index => (
+                "index(member [desc], ... [, where: condition] [, name: \"...\"])",
+                "Declares an index on the entity's table. Use 'postgres::index' for PostgreSQL-only options such as 'using:' or 'include:'."
+            ),
+            AnnotationCatalog.Policy => (
+                "policy(condition [, name: \"...\"])",
+                "Declares a row-level security policy on the entity's table. Use 'postgres::policy' for PostgreSQL-only policies or options ('to:', 'for:', 'force:')."
             ),
             _ => null,
         };

@@ -83,15 +83,15 @@ public sealed class SpecificationExampleTests
     [Arguments(
         """
             alter entity Invoice {
-              add @unique(customer, number);
-              add @check(issued_at <= due_at, name: "invoice_dates");
-              remove @unique(customer, number);
-              remove @check(name: "invoice_dates");
+              add unique(customer, number);
+              add check(issued_at <= due_at, name: "invoice_dates");
+              remove unique(customer, number);
+              remove check(name: "invoice_dates");
               remove constraint "invoice_old_key";     # by database name: for what the model no longer holds
             }
             alter entity Invoice {
-              remove @check(name: "invoice_check");
-              add @check(issued_at <= due_at, name: "invoice_dates");   # ALTER TABLE … RENAME CONSTRAINT …
+              remove check(name: "invoice_check");
+              add check(issued_at <= due_at, name: "invoice_dates");   # ALTER TABLE … RENAME CONSTRAINT …
             }
             """
     )]

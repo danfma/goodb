@@ -1,9 +1,8 @@
 module app;
 
-@index(b, using: "gin")
 entity E {
   id: Int @primary;
-  b: Int;
+  b: Int @index(using: "gin");
   s: String;
   j: JsonText?;
 }

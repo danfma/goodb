@@ -71,12 +71,17 @@ internal sealed class ConstraintChanges
             )
         );
 
-    /// <summary>Whether restating the member says the constraint: that of a reference says none.</summary>
+    /// <summary>Whether restating the member says the constraint: a reference restates its whole-reference <c>@unique</c>.</summary>
     public static bool IsRestated(
         ComparedConstraint constraint,
         EntityShape entity,
         string member
-    ) => entity.Member(member) is { IsReference: false } && IsTakenBy(constraint, entity, member);
+    ) =>
+        entity.Member(member) is { IsReference: false }
+            ? IsTakenBy(constraint, entity, member)
+            : constraint.Role == ConstraintRole.Unique
+                && constraint.Declaration is { Targets: [var target] }
+                && target == member;
 
     /// <param name="pair">The entity.</param>
     /// <param name="altered">The members that are restated by <c>alter</c>.</param>
@@ -160,17 +165,19 @@ internal sealed class ConstraintChanges
 
         return constraint.Role switch
         {
-            ConstraintRole.PrimaryKey => $"@primary({members})",
+            ConstraintRole.PrimaryKey => $"primary({members})",
             ConstraintRole.Unique => HasTwin(constraint)
-                ? $"@unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
-                : $"@unique({members})",
+                ? $"unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
+                : $"unique({members})",
             _ => $"{CheckOf(constraint)}(name: {GoodbqlText.Quoted(NameOf(constraint))})",
         };
     }
 
     // That of one database is removed for that one alone (061).
     private static string CheckOf(ComparedConstraint constraint) =>
-        constraint.Declaration is { } declaration ? DeclarationText.NameOf(declaration) : "@check";
+        constraint.Declaration is { } declaration
+            ? DeclarationText.RuleNameOf(declaration)
+            : "check";
 
     // A derived name follows the table, which is renamed before the block.
     private string NameOf(ComparedConstraint constraint)
@@ -206,9 +213,9 @@ internal sealed class ConstraintChanges
 
         return constraint switch
         {
-            { Kind: ConstraintKind.Primary } => $"@primary({members})",
-            { SqlName: { } name } => $"@unique({members}, name: {GoodbqlText.Quoted(name)})",
-            _ => $"@unique({members})",
+            { Kind: ConstraintKind.Primary } => $"primary({members})",
+            { SqlName: { } name } => $"unique({members}, name: {GoodbqlText.Quoted(name)})",
+            _ => $"unique({members})",
         };
     }
 }

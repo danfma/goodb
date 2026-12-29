@@ -431,6 +431,10 @@
         {
           "type": "member_declaration",
           "named": true
+        },
+        {
+          "type": "rules_block",
+          "named": true
         }
       ]
     }
@@ -1587,6 +1591,51 @@
     }
   },
   {
+    "type": "rule_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "dialect",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "rules_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "rule_declaration",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "scalar_definition",
     "named": true,
     "fields": {
@@ -1909,6 +1958,10 @@
         },
         {
           "type": "member_declaration",
+          "named": true
+        },
+        {
+          "type": "rules_block",
           "named": true
         }
       ]
@@ -2499,6 +2552,10 @@
   },
   {
     "type": "returning",
+    "named": false
+  },
+  {
+    "type": "rules",
     "named": false
   },
   {

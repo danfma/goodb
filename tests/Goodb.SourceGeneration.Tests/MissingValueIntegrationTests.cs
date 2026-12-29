@@ -17,11 +17,9 @@ public sealed class MissingValueIntegrationTests
 
         scalar Email extending String @postgres::column_type("public.citext");
 
-        @unique(tenant, id)
-        entity Student { id: Int @primary; tenant: Uuid; }
+        entity Student { id: Int @primary; tenant: Uuid; rules { unique(tenant, id); } }
 
-        @postgres::policy(owner == session::member)
-        entity Owned { id: Int @primary; owner: Int? @default(session::member); }
+        entity Owned { id: Int @primary; owner: Int? @default(session::member); rules { postgres::policy(owner == session::member); } }
 
         entity Strict { id: Int @primary; owner: Int @default(session::member); }
 
@@ -29,8 +27,7 @@ public sealed class MissingValueIntegrationTests
 
         entity Account { id: Int @primary; email: Email?; tags: Set<String>; }
 
-        @unique(box, locale)
-        entity Label { id: Int @primary; box: Box; locale: String; text: String; }
+        entity Label { id: Int @primary; box: Box; locale: String; text: String; rules { unique(box, locale); } }
 
         entity Box {
           id: Int @primary;
@@ -139,7 +136,7 @@ public sealed class MissingValueIntegrationTests
     {
         var diagnostics = Filled.Diagnostics(
             "module app;\nsession member: Int;\n"
-                + "@postgres::policy(owner == null)\nentity Owned { id: Int @primary; owner: Int?; }"
+                + "entity Owned { id: Int @primary; owner: Int?; rules { postgres::policy(owner == null); } }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

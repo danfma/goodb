@@ -1,9 +1,12 @@
 module app;
 
-@primary(tenant_id, id)
 entity Student {
   id: Uuid;
   tenant_id: Uuid;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 entity Enrollment {

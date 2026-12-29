@@ -13,12 +13,12 @@ public sealed class KeyPartReplayTests
 {
     private const string School = """
         create module school;
-        create @unique(tenant_id, id, student_id) @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; student_id: Int; }
+        create entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
         create entity Sheet { id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); }
         """;
 
     private const string Keyed =
-        "module school; alter entity Sheet { add @unique(tenant_id, enrollment.id, sheet_date); }";
+        "module school; alter entity Sheet { add unique(tenant_id, enrollment.id, sheet_date); }";
 
     [Test]
     public async Task A_key_of_a_part_has_the_column_of_that_part_alone()
@@ -53,7 +53,7 @@ public sealed class KeyPartReplayTests
                     School,
                     Keyed,
                     renamed,
-                    $"module school; alter entity Sheet {{ remove @unique(tenant_id, {named}, sheet_date); }}"
+                    $"module school; alter entity Sheet {{ remove unique(tenant_id, {named}, sheet_date); }}"
                 )
             )
             .IsEmpty();
@@ -61,9 +61,9 @@ public sealed class KeyPartReplayTests
 
     // A migration written by hand is held to it as the schema is.
     [Test]
-    [Arguments("alter entity Sheet { add @unique(tenant_id, enrollment.tenant_id); }", "tenant_id")]
+    [Arguments("alter entity Sheet { add unique(tenant_id, enrollment.tenant_id); }", "tenant_id")]
     [Arguments(
-        "create @unique(enrollment, enrollment.id) entity Note { id: Int @primary; enrollment: Enrollment; }",
+        "create entity Note { id: Int @primary; enrollment: Enrollment; rules { unique(enrollment, enrollment.id); } }",
         "enrollment"
     )]
     public async Task A_column_named_by_two_names_is_refused(string statement, string named)
@@ -80,7 +80,7 @@ public sealed class KeyPartReplayTests
     {
         var said = Replayed.Said(
             School,
-            $"module school; alter entity Sheet {{ add @unique(tenant_id, {named}); }}"
+            $"module school; alter entity Sheet {{ add unique(tenant_id, {named}); }}"
         );
 
         await Assert.That(said).Contains(named);

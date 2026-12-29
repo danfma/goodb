@@ -4,10 +4,13 @@ entity Keyless {
   n: Int;
 }
 
-@primary(a, k)
 entity Pair {
   a: Int;
   k: Keyless;
+
+  rules {
+    primary(a, k);
+  }
 }
 
 entity Use {

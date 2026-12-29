@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class RecordDeclarationTests
 {
     private const string Venue =
-        "@primary(tenant_id, id) entity Venue { tenant_id: Uuid; id: Uuid; } "
+        "entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } } "
         + "entity Person { id: Uuid @primary; } ";
 
     [Test]
@@ -97,11 +97,11 @@ public sealed class RecordDeclarationTests
         [
             (
                 "schema/a.goql",
-                "module a; @primary(t, id) entity Venue { t: Int; id: Int; } record Booking { venue: Venue; }"
+                "module a; entity Venue { t: Int; id: Int; rules { primary(t, id); } } record Booking { venue: Venue; }"
             ),
             (
                 "schema/b.goql",
-                "module b; @primary(x, y) entity Venue { x: Int; y: Int; } "
+                "module b; entity Venue { x: Int; y: Int; rules { primary(x, y); } } "
                     + "entity Slot { id: Int @primary; venue: a.Venue; } "
                     + "mutation m(one: Booking) { insert Slot s { s.id = 1 s.venue = one.venue } }"
             ),
@@ -187,7 +187,7 @@ public sealed class RecordDeclarationTests
 
         var b = (
             "schema/b.goql",
-            "module app; @primary(tenant_id, id) entity Venue { tenant_id: Uuid; id: Uuid; }"
+            "module app; entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } }"
         );
 
         (string, string)[] files = reversed ? [b, a] : [a, b];
@@ -209,7 +209,7 @@ public sealed class RecordDeclarationTests
             ("schema/records/a.goql", "module app; record NewShift { venue: Venue; }"),
             (
                 "schema/venues/b.goql",
-                "module app; @primary(t, id) entity Venue { t: Int; id: Int; }"
+                "module app; entity Venue { t: Int; id: Int; rules { primary(t, id); } }"
             ),
         ];
 
@@ -231,7 +231,7 @@ public sealed class RecordDeclarationTests
         [
             (
                 "schema/other.goql",
-                "module other; @primary(tenant_id, id) entity Venue { tenant_id: Int; id: Int; }"
+                "module other; entity Venue { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }"
             ),
             (
                 "schema/app.goql",
@@ -266,7 +266,7 @@ public sealed class RecordDeclarationTests
             ),
             (
                 "schema/venues.goql",
-                "module app; @primary(tenant_id, id) entity Venue extending shared.Scoped { id: Int; }"
+                "module app; entity Venue extending shared.Scoped { id: Int; rules { primary(tenant_id, id); } }"
             ),
             (
                 "schema/records.goql",
@@ -289,8 +289,8 @@ public sealed class RecordDeclarationTests
     // 049: an ambiguous entity or scalar of two other modules is ORM043, never ORM002.
     [Test]
     [Arguments(
-        "module one; @primary(t, id) entity Venue { t: Int; id: Int; }",
-        "module two; @primary(t, id) entity Venue { t: Int; id: Int; }",
+        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
+        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
         "venue: Venue;",
         "venue: two.Venue;"
     )]
@@ -365,7 +365,10 @@ public sealed class RecordDeclarationTests
     public async Task A_record_of_the_same_module_shadows_an_entity_of_another_module()
     {
         var problems = Filled.DiagnosticsOfSchemas(
-            ("schema/other.goql", "module other; @primary(t, id) entity Note { t: Int; id: Int; }"),
+            (
+                "schema/other.goql",
+                "module other; entity Note { t: Int; id: Int; rules { primary(t, id); } }"
+            ),
             ("schema/a.goql", "module app; record Note { text: String; }"),
             ("schema/b.goql", "module app; record Holder { note: Note; }")
         );
@@ -383,7 +386,7 @@ public sealed class RecordDeclarationTests
         var problems = Filled.DiagnosticsOfSchemas(
             (
                 "schema/other.goql",
-                "module other; @primary(t, id) entity Venue { t: Int; id: Int; }"
+                "module other; entity Venue { t: Int; id: Int; rules { primary(t, id); } }"
             ),
             ("schema/app.goql", $"module app; record R {{ item: {missing}; }}")
         );
@@ -401,14 +404,14 @@ public sealed class RecordDeclarationTests
         var alpha = (
             "schema/alpha.goql",
             "module alpha; "
-                + "@primary(t, id) entity A { t: Int; id: Int; b: beta.B?; } "
+                + "entity A { t: Int; id: Int; b: beta.B?; rules { primary(t, id); } } "
                 + "record ForB { b: beta.B; }"
         );
 
         var beta = (
             "schema/beta.goql",
             "module beta; "
-                + "@primary(t, id) entity B { t: Int; id: Int; a: alpha.A?; } "
+                + "entity B { t: Int; id: Int; a: alpha.A?; rules { primary(t, id); } } "
                 + "record ForA { a: alpha.A; }"
         );
 

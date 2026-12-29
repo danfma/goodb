@@ -14,8 +14,7 @@ public sealed class OrderedInsertTests
 
         function next_code(): Uuid = postgres::"pg_catalog.gen_random_uuid";
 
-        @primary(tenant_id, id)
-        entity Venue { tenant_id: Int; id: Int; name: String; }
+        entity Venue { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id); } }
 
         entity Shift {
           id: Int @primary;
@@ -28,11 +27,14 @@ public sealed class OrderedInsertTests
           version: Int @concurrency;
         }
 
-        @unique(code, where: active)
         entity Tagged {
           id: Int @primary;
           code: String;
           active: Bool;
+
+          rules {
+            unique(code, where: active);
+          }
         }
 
         entity Step {
@@ -45,11 +47,14 @@ public sealed class OrderedInsertTests
           name: String;
         }
 
-        @primary(tenant_id, id)
         entity TenantScoped {
           tenant_id: Int @default(session::tenant);
           id: Int;
           name: String;
+
+          rules {
+            primary(tenant_id, id);
+          }
         }
 
         entity Keyless {

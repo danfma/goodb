@@ -1,11 +1,14 @@
 # A shared part that has a column type, beside an own column of the reference that has none (040, 044).
 module shared_parts;
 
-@unique(tenant, id)
 entity Student {
   tenant: Uuid @postgres::column_type("varchar(36)");
   id: Int @primary;
   name: String;
+
+  rules {
+    unique(tenant, id);
+  }
 }
 
 entity Enrolment {

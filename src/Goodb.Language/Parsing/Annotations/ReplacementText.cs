@@ -77,7 +77,7 @@ internal static class ReplacementText
 
         return isOfOneMember
             ? $"'{removed.NewText}' after the type of the member"
-            : $"'{removed.NewText}' before '{declaration}'";
+            : $"'{WithoutAt(removed.NewText)};' in 'rules' of '{declaration}'";
     }
 
     // A scalar has no column and no members, so what named either is left out of the text to write.
@@ -145,11 +145,17 @@ internal static class ReplacementText
 
         var moved = string.Join(
             " ",
-            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
+            block
+                .OfTheEntity()
+                .Select(x => x.NewText)
+                .Where(x => x.Length > 0)
+                .Select(x => WithoutAt(x) + ";")
         );
 
         var text =
-            moved.Length == 0 ? annotated : $"{annotated} and '{moved}' before '{declaration}'";
+            moved.Length == 0
+                ? annotated
+                : $"{annotated} and 'rules {{ {moved} }}' in '{declaration}'";
 
         return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
     }
@@ -208,6 +214,9 @@ internal static class ReplacementText
 
         return repeated is null ? null : $"one '@{repeated.Key}', as the declaration takes it once";
     }
+
+    private static string WithoutAt(string text) =>
+        text.StartsWith("@", System.StringComparison.Ordinal) ? text.Substring(1) : text;
 
     // The annotations already written, then those that the old block says, each after a space.
     private static string Joined(IReadOnlyList<Annotation> annotations, RemovedBlock block) =>

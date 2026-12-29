@@ -12,25 +12,26 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public sealed class SqlWrittenAgainConformanceTests
 {
-    private const string Columns = "id: Int @primary; code: Int; label: Int; other: Int; } ";
+    private const string Columns = "id: Int @primary; code: Int; label: Int; other: Int; ";
 
     private const string Check =
-        "create module shop; create @check(\"code > 0\", language: \"sql\", name: \"positive\") entity Item { "
-        + Columns;
+        "create module shop; create entity Item { "
+        + Columns
+        + "rules { check(\"code > 0\", language: \"sql\", name: \"positive\"); } } ";
 
     private const string Index =
-        "create module shop; create @unique(label, where: \"code > 0\", language: \"sql\", name: \"live\") "
-        + "entity Item { "
-        + Columns;
+        "create module shop; create entity Item { "
+        + Columns
+        + "rules { unique(label, where: \"code > 0\", language: \"sql\", name: \"live\"); } } ";
 
     private const string Rename = "alter entity Item { rename code to sku; add code: Int?; ";
 
     private const string CheckAgain =
-        "remove @check(name: \"positive\"); add @check(\"code > 0\", language: \"sql\", name: \"positive\"); }";
+        "remove check(name: \"positive\"); add check(\"code > 0\", language: \"sql\", name: \"positive\"); }";
 
     private const string IndexAgain =
-        "remove @index(name: \"live\"); "
-        + "add @unique(label, where: \"code > 0\", language: \"sql\", name: \"live\"); }";
+        "remove index(name: \"live\"); "
+        + "add unique(label, where: \"code > 0\", language: \"sql\", name: \"live\"); }";
 
     // The removal and the addition in a statement of their own, after that of the columns.
     private const string Apart = "} alter entity Item { ";

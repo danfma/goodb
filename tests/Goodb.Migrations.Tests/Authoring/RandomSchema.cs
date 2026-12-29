@@ -248,9 +248,15 @@ internal sealed record RandomSchema(
 
         var first = names[random.Next(names.Count)];
         var second = names[random.Next(names.Count)];
+
+        if (first == second)
+        {
+            return [];
+        }
+
         var name = random.Next(4) == 0 ? ", name: \"pair\"" : "";
 
-        return first == second ? [first + name] : [$"{first}, {second}{name}"];
+        return [$"{first}, {second}{name}"];
     }
 }
 
@@ -365,13 +371,15 @@ internal sealed record RandomEntity(
             text.Append($"@table(\"{Table}\") ");
         }
 
+        var rules = new List<string>();
+
         foreach (
             var unique in Uniques.Where(x =>
                 x.Split(", ").All(y => y.StartsWith("name:") || names.Contains(y))
             )
         )
         {
-            text.Append($"@unique({unique}) ");
+            rules.Add($"unique({unique});");
         }
 
         var compared = members
@@ -382,12 +390,12 @@ internal sealed record RandomEntity(
 
         if (Check && compared is not null)
         {
-            text.Append($"@check({compared[0]} != {compared[1]}) ");
+            rules.Add($"check({compared[0]} != {compared[1]});");
         }
 
         if (Key == RandomKey.Composite)
         {
-            text.Append("@primary(id, part) ");
+            rules.Add("primary(id, part);");
         }
 
         text.Append($"entity {Name} {{ ").Append(KeyText());
@@ -395,6 +403,11 @@ internal sealed record RandomEntity(
         foreach (var (_, line) in members)
         {
             text.Append(line).Append(' ');
+        }
+
+        if (rules.Count > 0)
+        {
+            text.Append("rules { ").Append(string.Join(" ", rules)).Append(" } ");
         }
 
         return text.Append('}').ToString();

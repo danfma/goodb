@@ -17,8 +17,8 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class TranslationPortTests
 {
     private const string TwiceUnique =
-        "create module m;\ncreate @unique(code, name: \"one\") @unique(code, name: \"two\") entity E "
-        + "{ id: Int @primary; code: Int; }\n";
+        "create module m;\ncreate entity E "
+        + "{ id: Int @primary; code: Int @unique(name: \"one\") @unique(name: \"two\"); }\n";
 
     [Test]
     public async Task A_table_has_every_constraint_it_is_declared_with()

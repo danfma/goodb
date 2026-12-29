@@ -33,20 +33,14 @@ entity Customer extending Party, Stamped {
   orders: List<Order>(order: [placed_at desc, id], owner: customer);
 }
 
-@check(pages > 0, name: "book_has_pages")
-@unique(author, title)
 # An index changes nothing of the model. Its members may be 'desc', and 'where:' says which rows are in it.
-@index(author, pages desc)
-@index(status, where: status == "published", name: "ix_book_published")
 # A partial unique index is no constraint: nothing relies on it as a key.
-@unique(title, where: status == "published")
-@postgres::index(title, include: (status))
 entity Book extending Versioned {
   id: Uuid @primary;
   isbn: Isbn @unique;
   title: String @column("book_title") @min_length(1) @max_length(200);
   status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000);
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
   price: Money;
   author: Author;
   translator: Author?;
@@ -55,13 +49,24 @@ entity Book extending Versioned {
   editions: Map<String, Edition>(key: language);
   # 'index' keeps the position of each element: an insert that leaves it out computes the next one, from 'start'.
   illustrations: List<Illustration>(index: position, start: 1);
+
+  rules {
+    unique(author, title);
+    index(author, pages desc);
+    index(status, where: status == "published", name: "ix_book_published");
+    unique(title, where: status == "published");
+    postgres::index(title, include: (status));
+  }
 }
 
-@primary(book, number)
 entity Chapter {
   book: Book;
   number: Int;
   heading: String;
+
+  rules {
+    primary(book, number);
+  }
 }
 
 entity Review {
@@ -71,7 +76,6 @@ entity Review {
   body: String? @max_length(2000);
 }
 
-@unique(book, language)
 entity Edition {
   id: Uuid @primary;
   book: Book;
@@ -87,6 +91,10 @@ entity Edition {
   announced: LocalDateTime?;
   details: Json?;
   source: JsonText?;
+
+  rules {
+    unique(book, language);
+  }
 }
 
 entity Illustration {
@@ -96,7 +104,6 @@ entity Illustration {
   caption: String;
 }
 
-@unique(customer, placed_at)
 entity Order {
   id: Uuid @primary;
   customer: Customer;
@@ -104,6 +111,10 @@ entity Order {
   quantity: Int @min(1) @max_exclusive(1000);
   total: Money @min_exclusive(0);
   placed_at: DateTime;
+
+  rules {
+    unique(customer, placed_at);
+  }
 }
 
 entity Coupon {
@@ -115,15 +126,17 @@ entity Coupon {
 session shop_id: Uuid;
 session reader_level: Int @setting("legacy.reader_level");
 
-@postgres::policy(shop_id == session::shop_id)
-trait ShopOwned { shop_id: Uuid @default(session::shop_id); }
+trait ShopOwned { shop_id: Uuid @default(session::shop_id); rules { postgres::policy(shop_id == session::shop_id); } }
 
 # A second policy narrows the one of the trait.
-@postgres::policy(level <= session::reader_level, name: "shop_note_policy")
 entity ShopNote extending ShopOwned {
   id: Uuid @primary;
   level: Int;
   text: String;
+
+  rules {
+    postgres::policy(level <= session::reader_level, name: "shop_note_policy");
+  }
 }
 
 # What a mutation takes to write many reviews at once.

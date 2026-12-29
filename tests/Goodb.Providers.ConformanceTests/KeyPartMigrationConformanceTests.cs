@@ -21,16 +21,17 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class KeyPartMigrationConformanceTests
 {
     private const string Enrollment =
-        "@unique(tenant_id, id, student_id) @primary(tenant_id, id) "
-        + "entity Enrollment { tenant_id: Int; id: Int; student_id: Int; } ";
+        ""
+        + "entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } } ";
 
     private const string Members =
         "id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; "
         + "enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id); ";
 
-    private const string Key = "@unique(tenant_id, enrollment.id, sheet_date)";
+    private const string Key = "unique(tenant_id, enrollment.id, sheet_date)";
 
-    private const string Sheet = Enrollment + Key + " entity Sheet { " + Members + "}";
+    private const string Sheet =
+        Enrollment + "entity Sheet { " + Members + "rules { " + Key + "; } }";
 
     private const string Created =
         "create module school; "
@@ -51,8 +52,8 @@ public sealed class KeyPartMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             Created,
-            "alter entity Sheet { add " + Key + "; add @unique(enrollment.id, student_id); }",
-            "alter entity Sheet { remove @unique(enrollment.id, student_id); }"
+            "alter entity Sheet { add " + Key + "; add unique(enrollment.id, student_id); }",
+            "alter entity Sheet { remove unique(enrollment.id, student_id); }"
         );
 
         await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([Exact]);
@@ -64,15 +65,15 @@ public sealed class KeyPartMigrationConformanceTests
         await using var database = await AppliesAsync(
             "create module school; create "
                 + Enrollment
-                + "create "
-                + Key
-                + " entity Sheet { "
+                + "create entity Sheet { "
                 + Members
-                + "}",
+                + "rules { "
+                + Key
+                + "; } }",
             "alter entity Sheet { rename enrollment to course; }",
             "alter entity Enrollment { rename id to number; }",
-            "alter entity Sheet { remove @unique(tenant_id, course.number, sheet_date); "
-                + "add @unique(tenant_id, course.number, sheet_date); }"
+            "alter entity Sheet { remove unique(tenant_id, course.number, sheet_date); "
+                + "add unique(tenant_id, course.number, sheet_date); }"
         );
 
         await Assert
@@ -82,13 +83,13 @@ public sealed class KeyPartMigrationConformanceTests
 
     [Test]
     [Arguments(Key)]
-    [Arguments("@unique(tenant_id, enrollment, sheet_date)")]
+    [Arguments("unique(tenant_id, enrollment, sheet_date)")]
     public async Task What_create_removes_is_written_as_it_was_declared(string key)
     {
         var bare = Enrollment + "entity Sheet { " + Members + "}";
         var keyed = Authored(
             SchemaState.Empty,
-            Enrollment + key + " entity Sheet { " + Members + "}"
+            Enrollment + "entity Sheet { " + Members + "rules { " + key + "; } }"
         );
         var removed = Authored(Replayed(keyed), bare);
 
@@ -116,18 +117,18 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         const string Referred =
-            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } ";
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } ";
 
         string Keyed(string named) =>
             Referred
-            + $"@unique({named}, sheet_date) "
-            + "entity Sheet { id: Int @primary; enrollment: Enrollment; sheet_date: Date; }";
+            + "entity Sheet { id: Int @primary; enrollment: Enrollment; sheet_date: Date; "
+            + $"rules {{ unique({named}, sheet_date); }} }}";
 
         var first = Authored(SchemaState.Empty, Keyed(before));
         var changed = Authored(Replayed(first), Keyed(after));
 
-        await Assert.That(changed).Contains($"remove @unique({before}, sheet_date)");
-        await Assert.That(changed).Contains($"add @unique({after}, sheet_date)");
+        await Assert.That(changed).Contains($"remove unique({before}, sheet_date)");
+        await Assert.That(changed).Contains($"add unique({after}, sheet_date)");
         await using var database = await AppliesAsync(first, changed);
         await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([catalogue]);
     }
@@ -148,8 +149,8 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         string Keyed(string named) =>
-            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
-            + $"@primary({named}) entity Grade {{ enrollment: Enrollment; seat: Int; }} "
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
+            + $"entity Grade {{ enrollment: Enrollment; seat: Int; rules {{ primary({named}); }} }} "
             + "entity Remark { id: Int @primary; grade: Grade; }";
 
         var first = Authored(SchemaState.Empty, Keyed(before));
@@ -157,7 +158,7 @@ public sealed class KeyPartMigrationConformanceTests
 
         var declared = changed[..changed.IndexOf("} run {", System.StringComparison.Ordinal)];
         await Assert.That(declared).StartsWith("module school;");
-        await Assert.That(declared).Contains($"add @primary({after});");
+        await Assert.That(declared).Contains($"add primary({after});");
     }
 
     [Test]
@@ -190,15 +191,15 @@ public sealed class KeyPartMigrationConformanceTests
 
     // What stays is a rule over all the columns that the reference has of its own, or it is another rule.
     [Test]
-    [Arguments("@unique(enrollment)", "Enrollment", "UNIQUE (enrollment_tenant_id, enrollment_id)")]
-    [Arguments("@unique(enrollment.id)", "Enrollment", "")]
+    [Arguments("@unique", "Enrollment", "UNIQUE (enrollment_tenant_id, enrollment_id)")]
+    [Arguments("unique(enrollment.id);", "Enrollment", "")]
     [Arguments(
-        "@unique(enrollment.id)",
+        "unique(enrollment.id);",
         "Enrollment(tenant_id: tenant_id)",
         "UNIQUE (enrollment_id)"
     )]
-    [Arguments("@unique(enrollment.tenant_id)", "Enrollment(tenant_id: tenant_id)", "")]
-    [Arguments("@unique(enrollment)", "Enrollment(tenant_id: tenant_id)", "")]
+    [Arguments("unique(enrollment.tenant_id);", "Enrollment(tenant_id: tenant_id)", "")]
+    [Arguments("@unique", "Enrollment(tenant_id: tenant_id)", "")]
     public async Task A_reference_that_is_kept_keeps_no_other_unique_than_its_own(
         string unique,
         string type,
@@ -206,11 +207,16 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         const string Referred =
-            "@primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } ";
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } ";
 
         const string Own = "entity Sheet { id: Int @primary; tenant_id: Int; ";
 
-        var first = Authored(SchemaState.Empty, $"{Referred}{unique} {Own}enrollment: {type}; }}");
+        var declaration =
+            unique == "@unique"
+                ? $"{Referred}{Own}enrollment: {type} @unique; }}"
+                : $"{Referred}{Own}enrollment: {type}; rules {{ {unique} }} }}";
+
+        var first = Authored(SchemaState.Empty, declaration);
 
         var kept = Authored(Replayed(first), Referred + Own + "}");
 
@@ -249,7 +255,7 @@ public sealed class KeyPartMigrationConformanceTests
             Sheet
         );
 
-        await Assert.That(added).Contains("add @unique(tenant_id, enrollment.id, sheet_date)");
+        await Assert.That(added).Contains("add unique(tenant_id, enrollment.id, sheet_date)");
         await Assert.That(Authored(Replayed(first), Sheet)).IsEmpty();
 
         await using var database = await AppliesAsync(first);

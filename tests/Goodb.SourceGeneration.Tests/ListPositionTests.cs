@@ -245,7 +245,7 @@ public sealed class ListPositionTests
             + $"{action} }}";
 
         var diagnostics = Filled.Diagnostics(
-            Schema("lines: List<Line>(index: position);", "@unique(owner, position)"),
+            Schema("lines: List<Line>(index: position);", "unique(owner, position);"),
             units
         );
 
@@ -255,8 +255,8 @@ public sealed class ListPositionTests
 
     // A key over the position would make the row of a concurrent insert be left out, and not fail.
     [Test]
-    [Arguments("@unique(owner, position)")]
-    [Arguments("@unique(owner, position, where: text != \"\")")]
+    [Arguments("unique(owner, position);")]
+    [Arguments("unique(owner, position, where: text != \"\");")]
     public async Task Ignore_of_any_key_is_refused_where_a_key_is_over_a_position_left_out(
         string key
     )
@@ -350,11 +350,10 @@ public sealed class ListPositionTests
             .IsEqualTo(1);
     }
 
-    private static string Schema(string member, string annotation = "") =>
+    private static string Schema(string member, string rules = "") =>
         $$"""
             module app;
             entity Owner { id: Long @primary; {{member}} }
-            {{annotation}}
             entity Line {
               id: Long @primary;
               owner: Owner;
@@ -364,6 +363,7 @@ public sealed class ListPositionTests
               optional: Int?;
               defaulted: Int @default(1);
               versioned: Int @concurrency;
+              {{(string.IsNullOrEmpty(rules) ? "" : $"rules {{ {rules} }}")}}
             }
             """;
 }

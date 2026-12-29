@@ -13,9 +13,8 @@ entity Remark {
   body: String;
 }
 
-@primary(number, name: "badge_key")
 entity Badge {
-  number: Short @generated;
+  number: Short @generated @primary(name: "badge_key");
   holder: String;
 }
 

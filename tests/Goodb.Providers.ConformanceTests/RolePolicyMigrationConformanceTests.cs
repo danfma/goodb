@@ -9,15 +9,15 @@ public sealed class RolePolicyMigrationConformanceTests
 {
     private const string North = "11111111-1111-1111-1111-111111111111";
 
-    private const string General = "@postgres::policy(tenant_id == session::tenant_id)";
+    private const string General = "postgres::policy(tenant_id == session::tenant_id)";
 
-    private const string Dispatcher = "@postgres::policy(true, to: \"outbox_dispatcher\")";
+    private const string Dispatcher = "postgres::policy(true, to: \"outbox_dispatcher\")";
 
     private const string Reads =
-        "@postgres::policy(true, to: \"outbox_dispatcher\", for: \"select\", name: \"reads\")";
+        "postgres::policy(true, to: \"outbox_dispatcher\", for: \"select\", name: \"reads\")";
 
     private const string Removes =
-        "@postgres::policy(true, to: \"outbox_dispatcher\", for: \"delete\", name: \"removes\")";
+        "postgres::policy(true, to: \"outbox_dispatcher\", for: \"delete\", name: \"removes\")";
 
     private const string Commands =
         "SELECT p.polname || ' ' || p.polcmd::text FROM pg_policy p "
@@ -26,9 +26,16 @@ public sealed class RolePolicyMigrationConformanceTests
     private const string Created = $$"""
         create module app;
         create session tenant_id: Uuid;
-        create {{General}}
-        {{Dispatcher}}
-        entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); level: Int; }
+        create entity Note {
+          id: Int @primary;
+          tenant_id: Uuid @default(session::tenant_id);
+          level: Int;
+
+          rules {
+            {{General}};
+            {{Dispatcher}};
+          }
+        }
         """;
 
     private const string Rows =
@@ -61,7 +68,7 @@ public sealed class RolePolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: false,
-            Created.Replace(Dispatcher, ""),
+            Created.Replace($"{Dispatcher};", ""),
             Rows,
             $"module app; alter entity Note {{ add {Dispatcher}; }}"
         );
@@ -73,7 +80,7 @@ public sealed class RolePolicyMigrationConformanceTests
             Created,
             Rows,
             $"module app; alter entity Note {{ remove {Dispatcher}; "
-                + "add @postgres::policy(level > 2, to: (\"outbox_relay\", \"outbox_dispatcher\"), name: \"relay\"); }"
+                + "add postgres::policy(level > 2, to: (\"outbox_relay\", \"outbox_dispatcher\"), name: \"relay\"); }"
         );
 
         var policies = await changed.RowsAsync(Catalog);
@@ -95,7 +102,7 @@ public sealed class RolePolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: false,
-            Created.Replace(Dispatcher, "@postgres::policy(level > 2, to: \"outbox_dispatcher\")"),
+            Created.Replace(Dispatcher, "postgres::policy(level > 2, to: \"outbox_dispatcher\")"),
             Rows,
             "module app; alter entity Note { rename level to rank; }",
             "module app; alter @table(\"memo\") entity Note;"
@@ -113,7 +120,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     [Arguments("module app; alter entity Note { remove " + General + "; }")]
     [Arguments(
-        "module app; alter entity Note { add @postgres::policy(true, to: \"outbox_dispatcher\"); }"
+        "module app; alter entity Note { add postgres::policy(true, to: \"outbox_dispatcher\"); }"
     )]
     public async Task A_statement_that_would_leave_the_policies_wrong_is_refused(string change)
     {
@@ -128,8 +135,8 @@ public sealed class RolePolicyMigrationConformanceTests
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
-                Created.Replace(Dispatcher, ""),
-                "module app; alter entity Note { add @postgres::policy(true, to: \"nobody_at_all\"); }"
+                Created.Replace($"{Dispatcher};", ""),
+                "module app; alter entity Note { add postgres::policy(true, to: \"nobody_at_all\"); }"
             ),
             allowDestructive: false
         );
@@ -204,7 +211,7 @@ public sealed class RolePolicyMigrationConformanceTests
 
         await using var removed = await AppliedAsync(
             allowDestructive: true,
-            Created.Replace(Dispatcher, $"{Reads} {Removes}"),
+            Created.Replace(Dispatcher, $"{Reads}; {Removes}"),
             $"module app; alter entity Note {{ remove {Reads}; }}"
         );
 
@@ -215,9 +222,9 @@ public sealed class RolePolicyMigrationConformanceTests
 
     // The statement of 'remove' names the command: without it, or with another, there is no such policy.
     [Test]
-    [Arguments("@postgres::policy(true, to: \"outbox_dispatcher\", name: \"reads\")")]
+    [Arguments("postgres::policy(true, to: \"outbox_dispatcher\", name: \"reads\")")]
     [Arguments(
-        "@postgres::policy(true, to: \"outbox_dispatcher\", for: \"delete\", name: \"reads\")"
+        "postgres::policy(true, to: \"outbox_dispatcher\", for: \"delete\", name: \"reads\")"
     )]
     public async Task A_remove_of_another_command_is_refused(string policy)
     {
@@ -235,7 +242,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     public async Task A_renamed_table_keeps_the_names_and_commands()
     {
-        var policy = "@postgres::policy(level > 2, to: \"outbox_dispatcher\", for: \"update\")";
+        var policy = "postgres::policy(level > 2, to: \"outbox_dispatcher\", for: \"update\")";
 
         await using var database = await AppliedAsync(
             allowDestructive: false,
@@ -252,7 +259,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     public async Task A_baseline_accepts_policies_of_one_command()
     {
-        var created = Created.Replace(Dispatcher, $"{Reads} {Removes}");
+        var created = Created.Replace(Dispatcher, $"{Reads}; {Removes}");
         await using var database = await AppliedAsync(allowDestructive: false, created);
         await database.ExecuteAsync("DROP SCHEMA goodb CASCADE");
 

@@ -17,8 +17,7 @@ public sealed class RowLockFeatureEmitTests
 
             session tenant: Uuid;
 
-            @postgres::policy(tenant == session::tenant)
-            entity Job { id: Int @primary; tenant: Uuid; }
+            entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session::tenant); } }
 
             query take_jobs() {
               from j in Job where j.tenant == session::tenant order by j.id for update skip locked select j
@@ -75,8 +74,7 @@ public sealed class RowLockFeatureEmitTests
               titles: Map<String, Title>(key: locale);
               texts: Set<String>(from: Title, value: text);
             }
-            @unique(ware, locale)
-            entity Title { id: Int @primary; ware: Ware; locale: String; text: String; }
+            entity Title { id: Int @primary; ware: Ware; locale: String; text: String; rules { unique(ware, locale); } }
 
             query page(locale: String, count: Int) {
               from w in Ware

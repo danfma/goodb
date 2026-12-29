@@ -121,9 +121,9 @@ public sealed class CollectionOwnerTests
 
         await Assert.That(refused).Count().IsEqualTo(1);
         await Assert.That(refused[0]).StartsWith("ORM179 ");
-        await Assert.That(refused[0]).Contains("@unique(writer, title)");
+        await Assert.That(refused[0]).Contains("unique(writer, title);");
         await Assert
-            .That(Filled.Diagnostics(Schema(Member, "@unique(writer, title)"), Query))
+            .That(Filled.Diagnostics(Schema(Member, "unique(writer, title);"), Query))
             .IsEmpty();
     }
 
@@ -141,6 +141,14 @@ public sealed class CollectionOwnerTests
             .Contains("'written: List<Post>(order: id, owner: writer);'");
     }
 
-    private static string Schema(string member, string annotation = "") =>
-        $"module app;\nentity User {{ id: Long @primary; {member} }}\n{annotation} {Others}";
+    private static string Schema(string member, string rules = "") =>
+        $"module app;\nentity User {{ id: Long @primary; {member} }}\n"
+        + (
+            string.IsNullOrEmpty(rules)
+                ? Others
+                : Others.Replace(
+                    "  title: String;\n}",
+                    $"  title: String;\n  rules {{ {rules} }}\n}}"
+                )
+        );
 }

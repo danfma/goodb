@@ -49,7 +49,7 @@ public sealed class ReplayRuleTests
     {
         var composite = Replayed.Said(
             Module
-                + "create @primary(a, b) entity Item { a: Int; b: Int; }\ncreate entity B { id: Int @primary; owner: Item @column(\"x\"); }"
+                + "create entity Item { a: Int; b: Int; rules { primary(a, b); } }\ncreate entity B { id: Int @primary; owner: Item @column(\"x\"); }"
         );
 
         await Assert.That(composite).StartsWith("ORM341 0001(3,1): ");
@@ -67,7 +67,7 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module + "create entity Item { id: Int @primary; name: String; }",
-            "alter entity Item {\n  add @unique(missing);\n}"
+            "alter entity Item {\n  add unique(missing);\n}"
         );
 
         await Assert.That(said).StartsWith("ORM031 0002(2,3): ");
@@ -77,8 +77,9 @@ public sealed class ReplayRuleTests
     public async Task Refuses_two_constraints_of_one_name_that_say_different_things()
     {
         var said = Replayed.Said(
-            Module + "create @check(a > 0) entity Item { id: Int @primary; a: Int; }",
-            "alter entity Item { add @check(a < 10); }"
+            Module
+                + "create entity Item { id: Int @primary; a: Int; b: Int; rules { check(a > b); } }",
+            "alter entity Item { add check(a < b); }"
         );
 
         await Assert.That(said).StartsWith("ORM032 0002(1,21): ");
@@ -88,8 +89,9 @@ public sealed class ReplayRuleTests
     public async Task Folds_two_constraints_of_one_name_that_say_the_same()
     {
         var state = Replayed.State(
-            Module + "create @check(a > 0) entity Item { id: Int @primary; a: Int; }",
-            "alter entity Item { add @check(a > 0); }"
+            Module
+                + "create entity Item { id: Int @primary; a: Int; b: Int; rules { check(a > b); } }",
+            "alter entity Item { add check(a > b); }"
         );
 
         await Assert.That(state.Modules.Single().Entities.Single().Constraints.Count).IsEqualTo(2);
@@ -101,7 +103,7 @@ public sealed class ReplayRuleTests
         var said = Replayed.Said(
             Module + "create entity Item { id: Int @primary; code: Int @unique; other: Int; }",
             "alter entity Item { keep code; }",
-            "alter @table(\"item\") entity Item { add @check(other > 0, name: \"item_code_key\"); }"
+            "alter @table(\"item\") entity Item { add check(other > 0, name: \"item_code_key\"); }"
         );
 
         await Assert.That(said).StartsWith("ORM032 0003(1,36): ");
@@ -112,7 +114,7 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module
-                + "create @check(a > 0, name: \"positive\") entity Item { id: Int @primary; a: Int; }",
+                + "create entity Item { id: Int @primary; a: Int @check(a > 0, name: \"positive\"); }",
             "keep entity Item;",
             "create entity Other { id: Int @primary; code: Int @unique(name: \"item_pkey\"); }"
         );
@@ -206,7 +208,7 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module
-                + "create @unique(a, b) @check(a < b) entity Item { id: Int @primary; a: Int @check(a > 0); b: Int; }",
+                + "create entity Item { id: Int @primary; a: Int @check(a > 0); b: Int; rules { unique(a, b); check(a < b); } }",
             "alter entity Item { rename a to total; }"
         );
 
@@ -223,9 +225,9 @@ public sealed class ReplayRuleTests
     {
         var state = Replayed.State(
             Module
-                + "create @unique(a, b) @unique(a, name: \"one\") @check(a < b) entity Item { id: Int @primary; a: Int @unique; b: Int @min(0); }",
-            "alter entity Item { remove @unique(a, b); remove @unique(a, name: \"one\"); remove @unique(a); "
-                + "remove @check(name: \"item_check\"); remove constraint \"item_b_min\"; remove constraint \"never\"; }"
+                + "create entity Item { id: Int @primary; a: Int @unique @unique(name: \"one\"); b: Int @min(0); rules { unique(a, b); check(a < b); } }",
+            "alter entity Item { remove unique(a, b); remove unique(a, name: \"one\"); remove unique(a); "
+                + "remove check(name: \"item_check\"); remove constraint \"item_b_min\"; remove constraint \"never\"; }"
         );
 
         var sql = Replayed.Sql(state);
@@ -239,8 +241,8 @@ public sealed class ReplayRuleTests
     {
         var said = Replayed.Said(
             Module
-                + "create @unique(a, name: \"one\") entity Item { id: Int @primary; a: Int @unique; }",
-            "alter entity Item { remove @unique(a); }"
+                + "create entity Item { id: Int @primary; a: Int @unique @unique(name: \"one\"); }",
+            "alter entity Item { remove unique(a); }"
         );
 
         await Assert.That(said).StartsWith("ORM236 0002(1,21): Item has two '@unique(a)'");
@@ -250,7 +252,7 @@ public sealed class ReplayRuleTests
     public async Task Restates_a_member_with_the_unique_and_the_key_over_it_alone()
     {
         var state = Replayed.State(
-            Module + "create @primary(id) @unique(a) entity Item { id: Int; a: Int; }",
+            Module + "create entity Item { id: Int @primary; a: Int @unique; }",
             "alter entity Item { alter a: Int; }\ndeclare { alter entity Item { alter id: Long @primary; } } run { }"
         );
 

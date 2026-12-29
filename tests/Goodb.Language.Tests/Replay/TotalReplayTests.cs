@@ -61,7 +61,7 @@ public sealed class TotalReplayTests
             "constraints",
             PerTouched,
             A,
-            i => $"alter entity A {{ add a{i}: Int; add @unique(a{i}, id); }}"
+            i => $"alter entity A {{ add a{i}: Int; add unique(a{i}, id); }}"
         ),
         new(
             "entity renames",

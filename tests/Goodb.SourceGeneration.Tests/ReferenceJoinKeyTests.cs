@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceJoinKeyTests
 {
     private const string SeveralColumns =
-        "@primary(a, b) entity Target { a: Int; b: Int; name: String; }";
+        "entity Target { a: Int; b: Int; name: String; rules { primary(a, b); } }";
 
     private const string NoKey = "entity Target { name: String; }";
 
@@ -55,7 +55,7 @@ public sealed class ReferenceJoinKeyTests
     public async Task A_collection_needs_a_single_column_key_of_its_owner()
     {
         var diagnostics = Diagnose(
-            "@primary(a, b) entity Target { a: Int; b: Int; owners: Set<Owner>; }",
+            "entity Target { a: Int; b: Int; owners: Set<Owner>; rules { primary(a, b); } }",
             "query q() { from t in Target select t { a, owners: { id } } }"
         );
 

@@ -4,10 +4,13 @@ module scheduling;
 # flattened into each concrete table that extends it.
 # Unnamed: each concrete extender auto-names it per-table (resource_check / booking_check), so the
 # inherited check must NOT carry an explicit name (that would collide across extenders — ORM032).
-@check(created_at <= updated_at)
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
+
+  rules {
+    check(created_at <= updated_at);
+  }
 }
 
 entity Resource extending Timestamped {
@@ -19,10 +22,8 @@ entity Resource extending Timestamped {
 # Multi-member constraint (spans two value members): one booking per day + slot.
 # (Multi-member `on (…)` targets value columns; the `resource` relationship is exercised by the
 #  to-one / nested shapes and the backlink instead.)
-@unique(day, slot, name: "bookings_day_slot_key")
 # Entity-level check on the concrete entity (in addition to the inherited Timestamped check);
 # named explicitly so it does not collide with the flattened ts_order_check on the same table.
-@check(start_at <= end_at, name: "booking_interval_check")
 entity Booking extending Timestamped {
   id: Uuid @primary;
   resource: Resource;
@@ -32,6 +33,11 @@ entity Booking extending Timestamped {
   end_at: DateTime;
   participants: Set<Participant>;
 
+
+  rules {
+    unique(day, slot, name: "bookings_day_slot_key");
+    check(start_at <= end_at, name: "booking_interval_check");
+  }
 }
 
 entity Participant {

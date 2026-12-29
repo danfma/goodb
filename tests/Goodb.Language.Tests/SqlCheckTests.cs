@@ -27,8 +27,8 @@ public sealed class SqlCheckTests
         string unquoted
     )
     {
-        var text = Read(Entity($"@check({quoted}, name: \"c\")"));
-        var plain = Read(Entity($"@check({unquoted}, name: \"c\")"));
+        var text = Read(Entity($"check({quoted}, name: \"c\");"));
+        var plain = Read(Entity($"check({unquoted}, name: \"c\");"));
 
         await Assert.That(Ids(text)).IsEqualTo(string.Empty);
 
@@ -42,9 +42,9 @@ public sealed class SqlCheckTests
     }
 
     [Test]
-    [Arguments("@check(\"amont > 0\")", "amont")]
-    [Arguments("@check(\"code != \\\"x\\\" && amont > 0\")", "amont")]
-    [Arguments("@check(\"amount > 0 &&\n    amont > 0\")", "amont")]
+    [Arguments("check(\"amont > 0\");", "amont")]
+    [Arguments("check(\"code != \\\"x\\\" && amont > 0\");", "amont")]
+    [Arguments("check(\"amount > 0 &&\n    amont > 0\");", "amont")]
     public async Task An_error_inside_a_text_stands_at_its_place_in_the_file(
         string annotation,
         string at
@@ -75,15 +75,15 @@ public sealed class SqlCheckTests
     [Arguments("")]
     public async Task SQL_that_was_meant_is_told_to_say_so(string sql)
     {
-        var schema = Read(Entity($"@check(\"{sql}\", name: \"c\")"));
+        var schema = Read(Entity($"check(\"{sql}\", name: \"c\");"));
 
         await Assert.That(schema.Diagnostics).IsNotEmpty();
         await Assert.That(schema.Diagnostics[0].Message).Contains("language: \"sql\"");
     }
 
     [Test]
-    [Arguments("@check(\"length(code) == 11\", language: \"goql\", name: \"c\")")]
-    [Arguments("@check(length(code) == 11, name: \"c\")")]
+    [Arguments("check(\"length(code) == 11\", language: \"goql\", name: \"c\");")]
+    [Arguments("check(length(code) == 11, name: \"c\");")]
     public async Task What_is_said_to_be_GoodbQL_is_not_told_of_SQL(string annotation)
     {
         var schema = Read(Entity(annotation));
@@ -93,25 +93,27 @@ public sealed class SqlCheckTests
     }
 
     [Test]
-    [Arguments("@check(\"a\", language: \"tsql\", name: \"c\")", "ORM500")]
-    [Arguments("@check(amount > 0, language: \"SQL\", name: \"c\")", "ORM500")]
-    [Arguments("@check(\"amount > 0\", language: sql, name: \"c\")", "ORM500")]
-    [Arguments("@check(amount > 0, language: \"sql\", name: \"c\")", "ORM501")]
-    [Arguments("@check(length(code) = 11, language: \"sql\", name: \"c\")", "ORM501")]
-    [Arguments("@check(\"a\" == code, language: \"sql\", name: \"c\")", "ORM501")]
-    [Arguments("@check(\"amount > 0\", language: \"sql\")", "ORM502")]
+    [Arguments("check(\"a\", language: \"tsql\", name: \"c\");", "ORM500")]
+    [Arguments("check(amount > 0, language: \"SQL\", name: \"c\");", "ORM500")]
+    [Arguments("check(\"amount > 0\", language: sql, name: \"c\");", "ORM500")]
+    [Arguments("check(amount > 0, language: \"sql\", name: \"c\");", "ORM501")]
+    [Arguments("check(length(code) = 11, language: \"sql\", name: \"c\");", "ORM501")]
+    [Arguments("check(\"a\" == code, language: \"sql\", name: \"c\");", "ORM501")]
+    [Arguments("check(\"amount > 0\", language: \"sql\");", "ORM502")]
     public async Task The_arguments_of_a_check_are_judged(string annotation, string id)
     {
         var schema = Read(Entity(annotation));
 
         await Assert.That(Ids(schema)).IsEqualTo(id);
-        await Assert.That(schema.Entities.Single().Constraints.Count).IsEqualTo(0);
+        await Assert
+            .That(schema.Entities.Single(x => x.Name == "E").Constraints.Count)
+            .IsEqualTo(0);
     }
 
     [Test]
     public async Task Another_language_is_told_both()
     {
-        var problem = Read(Entity("@check(\"a\", language: \"tsql\", name: \"c\")"))
+        var problem = Read(Entity("check(\"a\", language: \"tsql\", name: \"c\");"))
             .Diagnostics.Single();
 
         await Assert.That(problem.Message).Contains("\"goql\"");
@@ -187,10 +189,10 @@ public sealed class SqlCheckTests
     {
         var schema = Read(
             Entity(
-                "@check(amount > 0, name: \"both\")\n"
-                    + "@check(\"length(code) = 11\", language: \"sql\", name: \"sql_both\")\n"
-                    + "@postgres::check(amount > 1, name: \"pg\")\n"
-                    + "@sqlite::check(\"code GLOB '9*'\", language: \"sql\", name: \"lite\")"
+                "check(amount > 0, name: \"both\");\n"
+                    + "check(\"length(code) = 11\", language: \"sql\", name: \"sql_both\");\n"
+                    + "postgres::check(amount > 1, name: \"pg\");\n"
+                    + "sqlite::check(\"code GLOB '9*'\", language: \"sql\", name: \"lite\");"
             )
         );
 
@@ -216,12 +218,9 @@ public sealed class SqlCheckTests
     [Arguments("trait B { code: String; @BASE } entity E extending B { id: Int @primary; }")]
     public async Task SQL_of_a_base_is_inherited(string module)
     {
-        var check = "@check(\"code <> ''\", language: \"sql\", name: \"c\")";
+        const string check = "rules { check(\"code <> ''\", language: \"sql\", name: \"c\"); }";
 
-        var declared = module
-            .Replace("abstract entity B", check + " abstract entity B")
-            .Replace("trait B", check + " trait B")
-            .Replace("@BASE", string.Empty);
+        var declared = module.Replace("@BASE", check);
 
         var schema = Read("module d; " + declared);
 
@@ -348,13 +347,13 @@ public sealed class SqlCheckTests
         ddl[ddl.IndexOf("CONSTRAINT", StringComparison.Ordinal)..];
 
     private static string Named(string database) =>
-        $"@{(database.Length == 0 ? "" : database + "::")}check(amount > 0, name: \"c\")";
+        $"{(database.Length == 0 ? "" : database + "::")}check(amount > 0, name: \"c\");";
 
     private static string SqlCheck(string prefix, string sql) =>
-        $"@{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\")";
+        $"{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\");";
 
-    private static string Entity(string annotations) =>
-        $"module d;\n{annotations}\nentity E {{ {Members} }}";
+    private static string Entity(string rules) =>
+        $"module d;\nabstract entity Base {{ code: String; amount: Int; at: Int; }}\nentity E extending Base {{\n  id: Int @primary;\n  rules {{\n{rules}\n  }}\n}}";
 
     private static SchemaModel Read(string text) =>
         SchemaReader.Read("schema/app.goql", text, NamingConvention.SnakeCase);

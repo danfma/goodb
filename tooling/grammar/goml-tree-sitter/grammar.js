@@ -114,7 +114,7 @@ module.exports = grammar(goodbql, {
 
     drop_function: $ => seq('drop', 'function', field('name', $.identifier), $._end),
 
-    // `create`, or `external` and `adopt` of a table that the migrations do not make (049).
+    // `create`, or `external` and `adopt` of a table that the migrations do not make (049, 085).
     create_entity: $ => seq(
       choice('create', 'external', 'adopt'),
       optional($._annotations),
@@ -122,6 +122,7 @@ module.exports = grammar(goodbql, {
       $.entity_name,
       '{',
       repeat($.member_declaration),
+      optional($.rules_block),
       '}',
       optional(';'),
     ),
@@ -203,9 +204,20 @@ module.exports = grammar(goodbql, {
       $.remove_change,
     ),
 
-    add_change: $ => seq('add', choice($.member_declaration, seq($.annotation, $._end))),
+    // Unprefixed rule in `alter entity` (085): `unique(a, b)`, `postgres::policy(…)`.
+    rule_statement: $ => choice(
+      seq(field('name', $.identifier), $.argument_list),
+      seq(
+        alias($.identifier, $.dialect),
+        '::',
+        field('name', $.identifier),
+        optional($.argument_list),
+      ),
+    ),
+
+    add_change: $ => seq('add', choice($.member_declaration, seq($.rule_statement, $._end))),
     // An index that the database has already (063).
-    adopt_change: $ => seq('adopt', $.annotation, $._end),
+    adopt_change: $ => seq('adopt', $.rule_statement, $._end),
     alter_change: $ => seq('alter', $.member_declaration),
     restore_change: $ => seq('restore', $.member_declaration),
     rename_change: $ => seq(
@@ -214,14 +226,14 @@ module.exports = grammar(goodbql, {
     ending_change: $ => seq(choice('keep', 'drop'), field('name', $.identifier), $._end),
     remove_change: $ => seq(
       'remove',
-      choice($.annotation, seq('constraint', $.string_literal)),
+      choice($.rule_statement, $.annotation, seq('constraint', $.string_literal)),
       $._end,
     ),
 
     // `name: Type[?] {@annotation} [= value];`. A collection of values is a column (037); one of entities has none,
     // and is not written. What stands in parentheses is what a reference shares with its owner (040).
     member_declaration: $ => seq(
-      field('name', $.identifier),
+      field('name', choice($.identifier, alias('rules', $.identifier))),
       ':',
       $.type_expression,
       optional($.collection_options),

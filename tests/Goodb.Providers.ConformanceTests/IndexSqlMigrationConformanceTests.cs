@@ -10,22 +10,20 @@ public sealed class IndexSqlMigrationConformanceTests
 {
     private const string Schema = """
         module moved;
-        @unique(code, where: "n > 0", language: "sql", name: "item_code")
-        entity Item { id: Int @primary; code: String; n: Int; other: Int; }
+        entity Item { id: Int @primary; code: String; n: Int; other: Int; rules { unique(code, where: "n > 0", language: "sql", name: "item_code"); } }
         """;
 
     private const string Coded = """
         create module moved;
         create
-        @unique(n, where: "code <> ''", language: "sql", name: "item_code")
-        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; }
+        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; rules { unique(n, where: "code <> ''", language: "sql", name: "item_code"); } }
         """;
 
     private const string RenameCode = "rename code to sku;";
 
     private const string SayTheNewName = """
-        remove @index(name: "item_code");
-        add @unique(n, where: "sku <> ''", language: "sql", name: "item_code");
+        remove index(name: "item_code");
+        add unique(n, where: "sku <> ''", language: "sql", name: "item_code");
         """;
 
     private const string MakeOtherUnique = "alter other: Int @unique;";
@@ -52,7 +50,7 @@ public sealed class IndexSqlMigrationConformanceTests
         var changed = Schema.Replace("n > 0", "n > 5", StringComparison.Ordinal);
         written = project.Create(changed);
 
-        await Assert.That(written).Contains("remove @index(name: \"item_code\")");
+        await Assert.That(written).Contains("remove index(name: \"item_code\")");
         await Assert.That(written).Contains("n > 5");
         await Assert.That(project.Create(changed)).IsEqualTo(string.Empty);
 

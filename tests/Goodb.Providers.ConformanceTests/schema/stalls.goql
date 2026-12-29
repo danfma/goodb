@@ -3,11 +3,14 @@ module stalls;
 
 session branch: String;
 
-@postgres::policy(branch == session::branch)
 entity Stall {
   id: Int @primary;
   branch: String @default(session::branch);
   name: String;
+
+  rules {
+    postgres::policy(branch == session::branch);
+  }
 }
 
 stream query stall_list() {

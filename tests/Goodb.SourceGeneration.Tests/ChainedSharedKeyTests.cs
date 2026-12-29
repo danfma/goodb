@@ -35,8 +35,8 @@ public sealed class ChainedSharedKeyTests
     {
         var schema = Chain(Levels)
             .Replace(
-                "@primary(t, i) entity L0 { t: Int; i: Int; }",
-                $"@primary(t, p) @unique(t, i) entity L0 {{ t: Int; p: L{Levels}; i: Int; }}",
+                "entity L0 { t: Int; i: Int; rules { primary(t, i); } }",
+                $"entity L0 {{ t: Int; p: L{Levels}; i: Int; rules {{ primary(t, p); unique(t, i); }} }}",
                 StringComparison.Ordinal
             );
 
@@ -52,9 +52,9 @@ public sealed class ChainedSharedKeyTests
     {
         var schema = Chain(Levels)
             .Replace(
-                "@primary(t, i) entity L0 { t: Int; i: Int; }",
-                "@unique(p, i) entity E { i: Int @primary; p: E; }\n"
-                    + "@primary(x, i) @unique(t, x, i) entity L0 { t: Int; i: Int; x: E(p: y); y: E(p: x); }",
+                "entity L0 { t: Int; i: Int; rules { primary(t, i); } }",
+                "entity E { i: Int @primary; p: E; rules { unique(p, i); } }\n"
+                    + "entity L0 { t: Int; i: Int; x: E(p: y); y: E(p: x); rules { primary(x, i); unique(t, x, i); } }",
                 StringComparison.Ordinal
             );
 
@@ -71,8 +71,8 @@ public sealed class ChainedSharedKeyTests
         var result = await Run(
                 """
                 module app;
-                @primary(r, x) entity A { x: Int; m: A; r: B(p: m); }
-                @unique(p, id) entity B { id: Int @primary; p: A; }
+                entity A { x: Int; m: A; r: B(p: m); rules { primary(r, x); } }
+                entity B { id: Int @primary; p: A; rules { unique(p, id); } }
                 """
             )
             .WaitAsync(Limit);
@@ -112,15 +112,15 @@ public sealed class ChainedSharedKeyTests
     private static string Chain(int levels)
     {
         var schema = new StringBuilder(
-            "module app;\n@primary(t, i) entity L0 { t: Int; i: Int; }\n"
+            "module app;\nentity L0 { t: Int; i: Int; rules { primary(t, i); } }\n"
         );
 
         for (var level = 1; level <= levels; level++)
         {
             schema.Append(
                 CultureInfo.InvariantCulture,
-                $"@primary(p, i) @unique(t, p, i) entity L{level} "
-                    + $"{{ t: Int; p: L{level - 1}(t: t); i: Int; }}\n"
+                $"entity L{level} "
+                    + $"{{ t: Int; p: L{level - 1}(t: t); i: Int; rules {{ primary(p, i); unique(t, p, i); }} }}\n"
             );
         }
 

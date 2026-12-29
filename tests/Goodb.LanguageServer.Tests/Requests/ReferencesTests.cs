@@ -170,24 +170,29 @@ public sealed class ReferencesTests
         const string schema = """
             module billing;
 
-            @primary(tenant_id, id)
             entity Enrollment {
               tenant_id: Int;
               id: Int;
+
+              rules {
+                primary(tenant_id, id);
+              }
             }
 
-            @primary(tenant_id, enrollment.id)
-            @unique(tenant_id, enrollment.id, day)
-            @check((price ?? 0) * 2 <= 100, name: "doubled")
-            @check(prefix + "-" + code != "", name: "composed")
-            @unique(day, where: (price ?? 0) >= 0, name: "active_day")
             entity Sheet {
               tenant_id: Int;
               enrollment: Enrollment(tenant_id: tenant_id);
               day: Int;
               prefix: String;
               code: String;
-              price: Decimal?;
+              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled");
+
+              rules {
+                primary(tenant_id, enrollment.id);
+                unique(tenant_id, enrollment.id, day);
+                check(prefix + "-" + code != "", name: "composed");
+                unique(day, where: (price ?? 0) >= 0, name: "active_day");
+              }
             }
             """;
 
@@ -250,7 +255,7 @@ public sealed class ReferencesTests
         await Assert
             .That(partRefs)
             .IsEqualTo(
-                "schema.goql 8:20-8:30, schema.goql 9:19-9:29, schema.goql 15:2-15:12, "
+                "schema.goql 13:2-13:12, schema.goql 20:23-20:33, schema.goql 21:22-21:32, "
                     + "units.goql 5:47-5:57, units.goql 5:96-5:106"
             );
 
@@ -279,8 +284,8 @@ public sealed class ReferencesTests
         await Assert
             .That(idRefs)
             .IsEqualTo(
-                "schema.goql 2:20-2:22, schema.goql 5:2-5:4, schema.goql 8:31-8:33, "
-                    + "schema.goql 9:30-9:32, units.goql 5:58-5:60"
+                "schema.goql 4:2-4:4, schema.goql 7:23-7:25, schema.goql 20:34-20:36, "
+                    + "schema.goql 21:33-21:35, units.goql 5:58-5:60"
             );
 
         var symbols = await session.Client.Request(

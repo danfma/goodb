@@ -69,8 +69,6 @@ mutation close_shifts(tenant_id: Int, venue: Venue, closes: Bool, shifts: List<N
 }
 
 # Partial unique indexes (063), whose rows alone conflict: items outside one may repeat its key.
-@unique(code, where: active == true && retired_at is null)
-@unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key")
 entity Card {
   id: Int @primary;
   code: String;
@@ -78,6 +76,11 @@ entity Card {
   note: String;
   retired_at: Int?;
   active: Bool @default(true);
+
+  rules {
+    unique(code, where: active == true && retired_at is null);
+    unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key");
+  }
 }
 
 record NewCard {
@@ -121,11 +124,6 @@ stream query cards() {
 }
 
 # Conditions that depend on how the column compares, and on the precedence of what they are written with.
-@unique(code, where: price < 10, name: "offer_cheap_key")
-@unique(tag, where: price > 10, name: "offer_dear_key")
-@unique(slot, where: is_open == true || price is null, name: "offer_open_key")
-@unique(shelf, where: !(is_open == true), name: "offer_shut_key")
-@unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key")
 entity Offer {
   id: Int @primary;
   code: String;
@@ -136,6 +134,14 @@ entity Offer {
   note: String;
   price: Decimal?;
   is_open: Bool?;
+
+  rules {
+    unique(code, where: price < 10, name: "offer_cheap_key");
+    unique(tag, where: price > 10, name: "offer_dear_key");
+    unique(slot, where: is_open == true || price is null, name: "offer_open_key");
+    unique(shelf, where: !(is_open == true), name: "offer_shut_key");
+    unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key");
+  }
 }
 
 record NewOffer {

@@ -39,10 +39,13 @@ public sealed class CompletionPlaceTests
             lines: Set<Line>(owner: order);
         }
 
-        @primary(row, column)
         entity Seat {
             row: Int;
             column: Int;
+
+            rules {
+              primary(row, column);
+            }
         }
 
         function folded(value: String): String = "lower";

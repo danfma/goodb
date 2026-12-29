@@ -12,8 +12,8 @@ public sealed class UnknownKeyMemberTests
 {
     private const string Entities =
         "module m;\n"
-        + "@primary(row, id)\n"
-        + "entity Seat { row_number: Int; id: Int; }\n"
+        + ""
+        + "entity Seat { row_number: Int; id: Int; rules { primary(row, id); } }\n"
         + "entity Booking { id: Int @primary; seat: Seat; }\n";
 
     [Test]

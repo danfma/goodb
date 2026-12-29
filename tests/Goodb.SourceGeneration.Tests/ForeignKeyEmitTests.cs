@@ -11,7 +11,7 @@ public sealed class ForeignKeyEmitTests
 {
     [Test]
     [Arguments("entity Target { id: Int @primary; }", "id")]
-    [Arguments("@primary(code) entity Target { code: Int; }", "code")]
+    [Arguments("entity Target { code: Int @primary; }", "code")]
     [Arguments("entity Target { id: Int @primary @column(\"target_key\"); }", "target_key")]
     public async Task Reference_to_a_single_column_key_is_a_foreign_key(
         string target,

@@ -9,16 +9,22 @@ entity Owner {
   id: Int @primary;
 }
 
-@primary(row, column)
 entity Seat {
   row: Int;
   column: Int;
+
+  rules {
+    primary(row, column);
+  }
 }
 
-@unique(tenant, id)
 entity Student {
   id: Int @primary;
   tenant: Int;
+
+  rules {
+    unique(tenant, id);
+  }
 }
 
 entity Holder {
@@ -145,16 +151,22 @@ stream query echoes(word: String?, number: Int?, when_seen: DateTime?) {
 
 
 # The shared parts of a key that may be missing (040).
-@primary(tenant, id)
 entity Pupil {
   tenant: Int;
   id: Int;
+
+  rules {
+    primary(tenant, id);
+  }
 }
 
-@primary(at, id)
 entity Slot {
   at: DateTime;
   id: Int;
+
+  rules {
+    primary(at, id);
+  }
 }
 
 entity Booking {

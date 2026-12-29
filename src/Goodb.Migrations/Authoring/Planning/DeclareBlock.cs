@@ -32,7 +32,7 @@ internal sealed class DeclareBlock
     public void Create(
         QualifiedEntityName entity,
         Func<string, string> head,
-        IReadOnlyList<ChangeLine> members
+        IReadOnlyList<IWrittenLines> members
     )
     {
         _created.Add(entity);
@@ -46,7 +46,7 @@ internal sealed class DeclareBlock
     private void Block(
         QualifiedEntityName entity,
         Func<string, string> head,
-        IReadOnlyList<ChangeLine> changes
+        IReadOnlyList<IWrittenLines> changes
     ) =>
         _statements.Add(
             new Statement(entity, name => new IndentedBlock(head(name) + " {", changes))

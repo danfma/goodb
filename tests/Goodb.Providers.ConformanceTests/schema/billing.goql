@@ -13,8 +13,6 @@ entity Customer {
 }
 
 @table("tb_notas", schema: "fiscal")
-@unique(customer, number)
-@check(issued_at <= due_at, name: "notas_datas")
 entity Invoice {
   id: Long @primary;
   number: Int;
@@ -22,10 +20,14 @@ entity Invoice {
   due_at: Date;
   customer: Customer @column("cliente_ref");
   total: Money;
+
+  rules {
+    unique(customer, number);
+    check(issued_at <= due_at, name: "notas_datas");
+  }
 }
 
-@primary(invoice, position)
-entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules { primary(invoice, position); } }
 
 mutation add_customer(id: Long, name: String, email: String) {
   insert Customer c {

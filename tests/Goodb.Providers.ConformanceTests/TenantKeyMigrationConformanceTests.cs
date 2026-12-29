@@ -10,8 +10,8 @@ public sealed class TenantKeyMigrationConformanceTests
     private const string Created = """
         create module app;
         create session tenant_id: Uuid;
-        create @primary(tenant_id, id)
-        entity Note { tenant_id: Uuid; id: Int; text: String; }
+        create
+        entity Note { tenant_id: Uuid; id: Int; text: String; rules { primary(tenant_id, id); } }
         """;
 
     private const string Rows =

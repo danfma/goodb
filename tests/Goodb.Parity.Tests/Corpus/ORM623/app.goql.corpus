@@ -1,0 +1,10 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  email: String;
+
+  rules {
+    unique(email);
+  }
+}

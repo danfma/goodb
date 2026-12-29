@@ -21,11 +21,14 @@ public sealed class ReferencesAcrossFeaturesTests
           amount: Int?;
         }
 
-        @index(note, where: amount == 1)
         entity Line extending platform.Audited {
           id: Int @primary @generated;
           code: String @unique;
           amount: Int?;
+
+          rules {
+            index(note, where: amount == 1);
+          }
         }
 
         entity Other extending platform.Audited {
@@ -38,12 +41,15 @@ public sealed class ReferencesAcrossFeaturesTests
           codes: Set<String>(from: WareTitle, value: text);
         }
 
-        @unique(ware, locale)
         entity WareTitle {
           id: Int @primary;
           ware: Ware;
           locale: String;
           text: String;
+
+          rules {
+            unique(ware, locale);
+          }
         }
         """;
 
@@ -101,7 +107,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(Asked("platform.goql", "note"))
             .IsEqualTo(
                 """
-                app.goql: @index([note], where: amount == 1)
+                app.goql: index([note], where: amount == 1);
                 platform.goql: [note]: String?;
                 units.goql: update Line l where l.[note] == note set { l.note ??= note }
                 units.goql: update Line l where l.note == note set { l.[note] ??= note }
@@ -128,7 +134,7 @@ public sealed class ReferencesAcrossFeaturesTests
     public async Task A_member_of_a_record_is_not_the_member_of_an_entity_of_its_name()
     {
         await Assert
-            .That(Asked("app.goql", "amount: Int?;\n}\n\n@index"))
+            .That(Asked("app.goql", "amount: Int?;\n}\n\nentity Line"))
             .IsEqualTo(
                 """
                 app.goql: [amount]: Int?;
@@ -266,7 +272,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(found)
             .IsEqualTo(
                 """
-                app.goql: @index([note], where: amount == 1)
+                app.goql: index([note], where: amount == 1);
                 platform.goql: [note]: String?;
                 units.goql: update Line note where note.id == id set { note.[note] ??= "x" }
                 """
@@ -394,19 +400,25 @@ public sealed class ReferencesAcrossFeaturesTests
         const string schema = """
             module school;
 
-            @primary(tenant_id, id)
             entity Enrollment {
               tenant_id: Int;
               id: Int;
+
+              rules {
+                primary(tenant_id, id);
+              }
             }
 
-            @primary(tenant_id, enrollment.id)
-            @unique(tenant_id, enrollment.id, day)
             entity Sheet {
               tenant_id: Int;
               enrollment: Enrollment(tenant_id: tenant_id);
               day: Int;
               note: String?;
+
+              rules {
+                primary(tenant_id, enrollment.id);
+                unique(tenant_id, enrollment.id, day);
+              }
             }
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, note: String?) {
@@ -439,10 +451,10 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(idRefs)
             .IsEqualTo(
                 """
-                school.goql: @primary(tenant_id, [id])
                 school.goql: [id]: Int;
-                school.goql: @primary(tenant_id, enrollment.[id])
-                school.goql: @unique(tenant_id, enrollment.[id], day)
+                school.goql: primary(tenant_id, [id]);
+                school.goql: primary(tenant_id, enrollment.[id]);
+                school.goql: unique(tenant_id, enrollment.[id], day);
                 school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.[id], s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
                 """
             );
@@ -463,9 +475,9 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(refRefs)
             .IsEqualTo(
                 """
-                school.goql: @primary(tenant_id, [enrollment].id)
-                school.goql: @unique(tenant_id, [enrollment].id, day)
                 school.goql: [enrollment]: Enrollment(tenant_id: tenant_id);
+                school.goql: primary(tenant_id, [enrollment].id);
+                school.goql: unique(tenant_id, [enrollment].id, day);
                 school.goql: insert Sheet s matched by s.tenant_id, s.[enrollment].id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
                 school.goql: insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.[enrollment] = enrollment s.day = day s.note = note }
                 """
@@ -478,16 +490,18 @@ public sealed class ReferencesAcrossFeaturesTests
         const string pgSchema = """
             module billing;
 
-            @check((price ?? 0) * 2 <= 100, name: "doubled")
-            @check(prefix + "-" + code != "", name: "composed")
-            @unique(id, where: active && (price ?? 0) >= 0, name: "active_item")
             @table("items")
             entity Item {
               id: Int @primary;
               prefix: String;
               code: String;
-              price: Decimal?;
+              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled");
               active: Bool;
+
+              rules {
+                check(prefix + "-" + code != "", name: "composed");
+                unique(id, where: active && (price ?? 0) >= 0, name: "active_item");
+              }
             }
 
             mutation upsert_item(id: Int, prefix: String, code: String, price: Decimal?) {
@@ -523,7 +537,7 @@ public sealed class ReferencesAcrossFeaturesTests
 
         var priceDecl = names.At(
             "/sample/billing.goql",
-            pgSchema.IndexOf("price: Decimal?;", StringComparison.Ordinal)
+            pgSchema.IndexOf("price: Decimal?", StringComparison.Ordinal)
         )!;
 
         var priceRefs = string.Join(
@@ -537,9 +551,9 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(priceRefs)
             .IsEqualTo(
                 """
-                billing.goql: @check(([price] ?? 0) * 2 <= 100, name: "doubled")
-                billing.goql: @unique(id, where: active && ([price] ?? 0) >= 0, name: "active_item")
-                billing.goql: [price]: Decimal?;
+                billing.goql: [price]: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled");
+                billing.goql: price: Decimal? @check(([price] ?? 0) * 2 <= 100, name: "doubled");
+                billing.goql: unique(id, where: active && ([price] ?? 0) >= 0, name: "active_item");
                 billing.goql: insert Item i matched by i.id where i.active && (i.[price] ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
                 billing.goql: insert Item i matched by i.id where i.active && (i.price ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.[price] = price i.active = true }
                 billing.goql: else update { i.[price] ??= price }

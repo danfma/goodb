@@ -1,0 +1,78 @@
+==================
+Entity rules block and contextual member name (085)
+==================
+
+@table("bookings")
+entity Booking {
+  id: Uuid @primary;
+  room_code: String;
+  starts_at: DateTime;
+  rules: String;
+
+  rules {
+    unique(room_code, starts_at);
+    index(room_code, starts_at desc);
+    postgres::policy(room_code != "");
+  }
+}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (rules_block
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))
+          (argument
+            (expression
+              (identifier)))))
+      (rule_declaration
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (binary_expression
+                (expression
+                  (identifier))
+                (binary_operator)
+                (expression
+                  (string_literal))))))))))

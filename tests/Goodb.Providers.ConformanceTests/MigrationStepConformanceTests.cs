@@ -22,10 +22,15 @@ public sealed class MigrationStepConformanceTests
           notes: String? @max_length(20);
           fax: String?;
         }
-        create @unique(customer, total) @check(total < 1000 || customer != id) entity Order {
+        create entity Order {
           id: Int @primary;
           customer: Customer;
           total: Int @min(0);
+
+          rules {
+            unique(customer, total);
+            check(total < 1000 || customer != id);
+          }
         }
         """;
 
@@ -130,11 +135,11 @@ public sealed class MigrationStepConformanceTests
 
     // 'AppliesAsync' holds the catalog to the schema: a rule that only the replay still has would be told there.
     [Test]
-    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(a, b, name: \"u\");")]
+    [Arguments("add unique(a, b, name: \"u\");", "add unique(a, b, name: \"u\");")]
     [Arguments("alter a: Int @unique(name: \"u\");", "alter a: Int @unique(name: \"u\");")]
-    [Arguments("add @check(a < b, name: \"u\");", "add @check(a < b, name: \"u\");")]
-    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(b, a, name: \"u\");")]
-    [Arguments("add @unique(a, b, name: \"u\");", "add @unique(a, b, name: \"w\");")]
+    [Arguments("add check(a < b, name: \"u\");", "add check(a < b, name: \"u\");")]
+    [Arguments("add unique(a, b, name: \"u\");", "add unique(b, a, name: \"u\");")]
+    [Arguments("add unique(a, b, name: \"u\");", "add unique(a, b, name: \"w\");")]
     public async Task A_constraint_removed_by_its_name_and_said_again_is_there(
         string first,
         string again
@@ -341,15 +346,15 @@ public sealed class MigrationStepConformanceTests
             Rows,
             """
             alter entity Order {
-              remove @unique(customer, total);
-              add @unique(total, name: "one_total");
-              add @check(total >= 0, name: "positive");
+              remove unique(customer, total);
+              add unique(total, name: "one_total");
+              add check(total >= 0, name: "positive");
             }
             """,
             """
             alter entity Order {
-              remove @check(name: "positive");
-              add @check(total >= 0, name: "not_negative");
+              remove check(name: "positive");
+              add check(total >= 0, name: "not_negative");
               remove constraint "one_total";
               remove constraint "was_never_there";
               remove constraint "order_check";
@@ -364,9 +369,9 @@ public sealed class MigrationStepConformanceTests
     {
         await AppliesAsync(
             "create module app; create entity A { id: Int @primary; x: Int @unique(name: \"first\") @unique(name: \"second\"); }",
-            "alter entity A { remove @unique(x, name: \"second\"); add @unique(x, name: \"third\"); }",
-            "alter entity A { remove @unique(x, name: \"first\"); }",
-            "alter entity A { remove @unique(x, name: \"third\"); }"
+            "alter entity A { remove unique(x, name: \"second\"); add unique(x, name: \"third\"); }",
+            "alter entity A { remove unique(x, name: \"first\"); }",
+            "alter entity A { remove unique(x, name: \"third\"); }"
         );
     }
 
@@ -412,7 +417,7 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(
             "create module app; create entity A { id: Int @primary @generated; x: Int; }",
             "alter entity A { alter id: Int @primary; }",
-            "alter entity A { add @unique(x); }\nalter entity A { remove @primary(id); add @primary(x); }",
+            "alter entity A { add unique(x); }\nalter entity A { remove primary(id); add primary(x); }",
             "declare { alter entity A { alter x: Int; } } run { sqlite::sql { SELECT 1 } }"
         );
 
@@ -430,7 +435,7 @@ public sealed class MigrationStepConformanceTests
     {
         var directory = Directory(
             "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity A { add @unique(x); }\nalter entity A { remove @primary(id); add @primary(x); }"
+            "alter entity A { add unique(x); }\nalter entity A { remove primary(id); add primary(x); }"
         );
 
         await Assert.That(directory.InFileOrder.Migrations[1].Unwritable!.Code).IsEqualTo("ORM243");
@@ -487,7 +492,7 @@ public sealed class MigrationStepConformanceTests
         // Bit operations are of whole numbers, so the check does not type once the column is a Decimal.
         await using var database = await AppliesAsync(
             "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity app.A { add @check((x & 1) == 0, name: \"y\"); }",
+            "alter entity app.A { add check((x & 1) == 0, name: \"y\"); }",
             "alter entity app.A { alter x: Decimal; }\ndrop entity app.A;"
         );
     }
@@ -553,9 +558,9 @@ public sealed class MigrationStepConformanceTests
     // drops, is not to run.
     [Test]
     [Arguments("create entity app.X { id: Int @primary; a: Int @primary; }")]
-    [Arguments("create @primary(id, a) entity app.X { id: Int @primary; a: Int; }")]
+    [Arguments("create entity app.X { id: Int @primary; a: Int; rules { primary(id, a); } }")]
     [Arguments(
-        "create @unique(a, name: \"u\") @unique(b, name: \"u\") entity app.X { id: Int @primary; a: Int; b: Int; }"
+        "create entity app.X { id: Int @primary; a: Int @unique(name: \"u\"); b: Int @unique(name: \"u\"); }"
     )]
     public async Task A_table_that_no_database_takes_and_is_dropped_runs_nothing(string created)
     {

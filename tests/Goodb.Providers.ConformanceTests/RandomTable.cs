@@ -103,15 +103,26 @@ internal sealed record RandomTable(IReadOnlyList<RandomMember> Members)
     {
         get
         {
-            var annotations =
-                (Table is null ? "" : $"@table(\"{Table}\") ")
-                + (HasPairUnique ? "@unique(id, extra) " : "")
-                + (Check is { } pair ? $"@check({pair.Low} <= {pair.High}) " : "");
+            var table = Table is null ? "" : $"@table(\"{Table}\") ";
+
+            var rules = new List<string>();
+
+            if (HasPairUnique)
+            {
+                rules.Add("unique(id, extra);");
+            }
+
+            if (Check is { } pair)
+            {
+                rules.Add($"check({pair.Low} <= {pair.High});");
+            }
+
+            var block = rules.Count == 0 ? "" : $" rules {{ {string.Join(' ', rules)} }}";
 
             return "module app; entity Other { id: Int @primary; } "
-                + $"{annotations}entity Item {{ id: Int @primary; extra: Int; "
+                + $"{table}entity Item {{ id: Int @primary; extra: Int; "
                 + string.Join(' ', Members.Select(x => x.Declaration))
-                + " }";
+                + $"{block} }}";
         }
     }
 

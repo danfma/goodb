@@ -8,12 +8,15 @@ entity Shop {
   visits: Set<Visit>;
 }
 
-@check(at < ends && at <= "2030-01-01T00:00:00")
 entity Visit {
   id: Int @primary;
   at: LocalDateTime;
   ends: LocalDateTime?;
   shop: Shop;
+
+  rules {
+    check(at < ends && at <= "2030-01-01T00:00:00");
+  }
 }
 
 # A wall-clock time as a key, and a reference that holds it.

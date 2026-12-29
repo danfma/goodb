@@ -21,7 +21,7 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SharedPartMigrationConformanceTests
 {
     private const string Student =
-        "create @unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+        "create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } } ";
 
     private const string Created =
         "create module school; "
@@ -39,7 +39,7 @@ public sealed class SharedPartMigrationConformanceTests
     // The seat 1-2 and the seat 2-1 are of one hall, so that crossed parts lead to the other one.
     private const string Hall = """
         create module hall;
-        create @primary(hall, row, column) entity Seat { hall: Int; row: Int; column: Int; }
+        create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column); } }
         create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat(SHARED); }
         """;
 
@@ -215,7 +215,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task A_kept_entity_keeps_the_column_of_a_part_of_the_key(string part)
     {
         await using var database = await AppliesAsync(
-            $"create module school; create @primary(tenant_id, {part}) entity Student {{ {part}: Int; tenant_id: Int; }} "
+            $"create module school; create entity Student {{ {part}: Int; tenant_id: Int; rules {{ primary(tenant_id, {part}); }} }} "
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
             $"sql {{ INSERT INTO school.student ({part}, tenant_id) VALUES (7, 1), (7, 2); "
                 + $"INSERT INTO school.enrollment (id, tenant_id, student_{part}) VALUES (10, 1, 7), (11, 2, 7) }}",
@@ -333,7 +333,7 @@ public sealed class SharedPartMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             "create module school; "
-                + "create @primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } "
+                + "create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } } "
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (7, 2); "
                 + "INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7), (11, 2, 7) }",
@@ -362,7 +362,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task What_create_writes_as_a_reference_starts_and_stops_sharing_gives_the_schema()
     {
         const string Target =
-            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+            "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } } ";
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
         var texts = Authored(
@@ -384,7 +384,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task What_create_says_of_a_reference_that_comes_back_takes_every_pair()
     {
         const string Target =
-            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } ";
+            "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } } ";
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
         var texts = Authored(
@@ -403,7 +403,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task What_create_cannot_write_is_left_to_whoever_writes_the_migration()
     {
         const string Target =
-            "@primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } ";
+            "entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } } ";
         const string Owner = "entity Enrollment { id: Int @primary; tenant_id: Int; ";
 
         var texts = Authored(
@@ -420,7 +420,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task The_type_of_a_shared_member_changes_with_that_of_the_target()
     {
         const string Keyed =
-            "create module school; create @primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; } "
+            "create module school; create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } } "
             + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
 
         await using var database = await AppliesAsync(
@@ -453,8 +453,8 @@ public sealed class SharedPartMigrationConformanceTests
         await using var database = await AppliesAsync(
             "create module school; "
                 + Student
-                + "create @primary(student, code) entity Visit "
-                + "{ tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; } "
+                + "create entity Visit "
+                + "{ tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; rules { primary(student, code); } } "
                 + "create entity Stamp { id: Int @primary; "
                 + members
                 + " }"
@@ -464,12 +464,14 @@ public sealed class SharedPartMigrationConformanceTests
     // The project lets go of both ends at once, and 'create' writes what changes in the target first.
     [Test]
     [Arguments("entity Student { id: Int @primary; tenant_id: Int; }")]
-    [Arguments("@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Long; }")]
+    [Arguments(
+        "entity Student { id: Int @primary; tenant_id: Long; rules { unique(tenant_id, id); } }"
+    )]
     [Arguments("entity Student { id: Int @primary; }")]
     public async Task An_entity_is_kept_after_its_target_lets_go_of_what_it_shares(string student)
     {
         const string School =
-            "@unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; } "
+            "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } } "
             + "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); }";
 
         var written = Authored(School, student);
@@ -486,16 +488,17 @@ public sealed class SharedPartMigrationConformanceTests
     [Arguments("entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; }")]
     public async Task A_reference_is_kept_after_a_constraint_beside_the_key_goes(string enrollment)
     {
-        const string Key = "@primary(tenant_id, id) ";
-        const string Pupil = "entity Student { id: Int; tenant_id: Int; code: Int; } ";
+        const string Pupil =
+            "entity Student { id: Int; tenant_id: Int; code: Int; rules { primary(tenant_id, id); } } ";
+
+        const string KeyedPupil =
+            "entity Student { id: Int; tenant_id: Int; code: Int; rules { primary(tenant_id, id); unique(tenant_id, id, code); } } ";
 
         var written = Authored(
-            Key
-                + "@unique(tenant_id, id, code) "
-                + Pupil
-                + "@unique(student, id) entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; "
-                + "student: Student(tenant_id: tenant_id, code: code); }",
-            Key + Pupil + enrollment
+            KeyedPupil
+                + "entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; "
+                + "student: Student(tenant_id: tenant_id, code: code); rules { unique(student, id); } }",
+            Pupil + enrollment
         );
 
         await using var database = await AppliesAsync(

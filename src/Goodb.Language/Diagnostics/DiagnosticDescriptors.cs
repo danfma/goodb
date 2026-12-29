@@ -914,7 +914,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM105 — a form that annotations replaced, or an annotation where it stood before 038.</summary>
+    /// <summary>ORM105 — a form that annotations replaced, or an annotation where it stood before 038 or 085.</summary>
     public static readonly DiagnosticDescriptor RemovedDeclarationSyntax = new(
         id: "ORM105",
         title: "Removed declaration syntax",
@@ -922,7 +922,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Constraints and database names are annotations: in front of an entity or a trait, after the type of anything else. tooling/convert-annotations rewrites a file."
+        description: "Entity rules belong in a 'rules { ... }' block at the end of the body without '@'; only '@table' stands before an entity. tooling/convert-annotations rewrites a file."
     );
 
     /// <summary>ORM106 — no annotation has that name.</summary>
@@ -1129,7 +1129,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SharedMapKey = new(
         id: "ORM179",
         title: "Key that two elements can share",
-        messageFormat: "Two elements of '{0}' could have the same '{1}': write '@unique({2}, {1})' before 'entity {3}'",
+        messageFormat: "Two elements of '{0}' could have the same '{1}': write 'unique({2}, {1});' in 'rules' of 'entity {3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -2920,6 +2920,56 @@ internal static class DiagnosticDescriptors
         id: "ORM598",
         title: "Foreign key delete rule of the database differs",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM620 — a member declared after the <c>rules</c> block of an entity or trait (085).</summary>
+    public static readonly DiagnosticDescriptor MemberAfterRulesBlock = new(
+        id: "ORM620",
+        title: "Member declared after 'rules'",
+        messageFormat: "Member '{0}' cannot follow the 'rules' block of '{1}'; move it above 'rules'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM621 — a second <c>rules</c> block on the same entity or trait (085).</summary>
+    public static readonly DiagnosticDescriptor DuplicateRulesBlock = new(
+        id: "ORM621",
+        title: "Second 'rules' block",
+        messageFormat: "'{0}' already has a 'rules' block; put every rule in one 'rules {{ ... }}' block at the end of the body",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM622 — an empty <c>rules</c> block (085).</summary>
+    public static readonly DiagnosticDescriptor EmptyRulesBlock = new(
+        id: "ORM622",
+        title: "Empty 'rules' block",
+        messageFormat: "The 'rules' block of '{0}' has no rules; remove the empty block",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM623 — a rule in <c>rules</c> that names one own member alone and belongs on that member (085).</summary>
+    public static readonly DiagnosticDescriptor RuleBelongsOnMember = new(
+        id: "ORM623",
+        title: "Rule belongs on its member",
+        messageFormat: "'{0}' names one member of '{1}' alone; write '{2}' on '{3}' instead",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM624 — <c>where:</c> or <c>include:</c> written on a member annotation instead of in <c>rules</c> (085).</summary>
+    public static readonly DiagnosticDescriptor MemberAnnotationBelongsInRules = new(
+        id: "ORM624",
+        title: "Annotation option belongs in 'rules'",
+        messageFormat: "'{0}' on '{1}.{2}' uses '{3}:'; write '{4}' in the 'rules' block of '{1}' instead",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

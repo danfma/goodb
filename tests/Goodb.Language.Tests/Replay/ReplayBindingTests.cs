@@ -288,7 +288,7 @@ public sealed class ReplayBindingTests
             """
             create module m;
             create entity U { id: Int @primary; }
-            create @unique(u, name: "one_u") entity O { id: Int @primary; u: U; }
+            create entity O { id: Int @primary; u: U @unique(name: "one_u"); }
             """,
             "keep entity O;",
             "alter entity O { remove constraint \"one_u\"; }",
@@ -394,7 +394,7 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
-    [Arguments("ORM031", "alter entity E { add @unique(id, z); }\nkeep entity E;")]
+    [Arguments("ORM031", "alter entity E { add unique(id, z); }\nkeep entity E;")]
     [Arguments("ORM116", "alter entity E { add xmin: Int?; }\nkeep entity E;")]
     [Arguments("ORM116", "alter entity E { add xmin: Int?; keep xmin; }")]
     public async Task What_is_kept_is_held_to_the_rules_of_a_schema(string code, string migration)
@@ -406,10 +406,10 @@ public sealed class ReplayBindingTests
 
     [Test]
     [Arguments(
-        "alter entity E { add @unique(a, name: \"x\"); add @unique(b, name: \"x\"); }\nkeep entity E;"
+        "alter entity E { add unique(a, name: \"x\"); add unique(b, name: \"x\"); }\nkeep entity E;"
     )]
     [Arguments(
-        "alter entity E { add @unique(a, name: \"x\"); add @check(id > 0, name: \"x\"); }\nkeep entity E;"
+        "alter entity E { add unique(a, name: \"x\"); add check(id > 0, name: \"x\"); }\nkeep entity E;"
     )]
     [Arguments(
         "alter entity E { alter a: String? @unique(name: \"x\"); alter b: String? @unique(name: \"x\"); "
@@ -460,7 +460,7 @@ public sealed class ReplayBindingTests
 
     [Test]
     [Arguments(
-        "create module m;\ncreate @check(id > 0, name: \"o\") entity O { id: Int @primary; }"
+        "create module m;\ncreate entity O { id: Int @primary @check(id > 0, name: \"o\"); }"
     )]
     [Arguments(
         "create module m;\ncreate entity O { id: Int @primary; n: Int? @check(n > 0, name: \"o\"); }"

@@ -1,0 +1,13 @@
+module app;
+
+entity Booking {
+  id: Int @primary;
+  room_code: String;
+  starts_at: Int;
+
+  rules {
+    unique(room_code, starts_at);
+  }
+
+  extra: String;
+}

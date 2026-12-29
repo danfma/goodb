@@ -21,14 +21,14 @@ public sealed class ExternalCollectionTableTests
     // Feature 069: by whichever of the two the other is joined.
     [Test]
     [Arguments(
-        "@postgres::policy(true, to: \"janitor\", for: \"select\")",
+        "postgres::policy(true, to: \"janitor\", for: \"select\");",
         "",
         "add tags: Set<String>(table: \"t\");"
     )]
     [Arguments(
         "",
         "tags: Set<String>(table: \"t\");",
-        "add @postgres::policy(true, to: \"janitor\", for: \"select\");"
+        "add postgres::policy(true, to: \"janitor\", for: \"select\");"
     )]
     public async Task A_migration_gives_no_collection_with_a_table_to_an_owner_with_a_policy_of_one_command(
         string policy,
@@ -38,8 +38,7 @@ public sealed class ExternalCollectionTableTests
     {
         var said = Replayed.Said(
             "create module shop; create session tenant: Int; "
-                + $"create @postgres::policy(tenant == session::tenant) {policy} "
-                + $"entity Customer {{ id: Int @primary; tenant: Int; {member} }}",
+                + $"create entity Customer {{ id: Int @primary; tenant: Int; {member} rules {{ postgres::policy(tenant == session::tenant); {policy} }} }}",
             $"module shop; alter entity Customer {{ {change} }}"
         );
 

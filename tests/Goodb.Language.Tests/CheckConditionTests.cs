@@ -99,7 +99,7 @@ public sealed class CheckConditionTests
     {
         var constraint = LoweredSchemas
             .TableOf(
-                $"module app; @check({expression}) entity E {{ id: Int @primary; a: Int; b: Int; n: Long; x: Double; f: Float; d: Decimal; }}"
+                $"module app; entity E {{ id: Int @primary; a: Int; b: Int; n: Long; x: Double; f: Float; d: Decimal; rules {{ check({expression}); }} }}"
             )
             .TableConstraints!.Single();
 

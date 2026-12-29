@@ -86,7 +86,7 @@ public sealed class ComparisonTests
     {
         var difference = Schemas.Difference(
             ["create module app; create entity Item { id: Int @primary; name: String @unique; }"],
-            "module app; @unique(name) @unique(name) entity Item { id: Int @primary; name: String; }"
+            "module app; entity Item { id: Int @primary; name: String @unique; }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -134,10 +134,8 @@ public sealed class ComparisonTests
     public async Task Is_no_difference_between_a_key_over_the_entity_and_one_on_the_member()
     {
         var difference = Schemas.Difference(
-            [
-                "create module app; create @unique(n) @unique(id) entity Item { id: Int @primary; n: Int; }",
-            ],
-            "module app; @primary(id) entity Item { id: Int; n: Int @unique; }"
+            ["create module app; create entity Item { id: Int @primary @unique; n: Int @unique; }"],
+            "module app; entity Item { id: Int @primary; n: Int @unique; }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();

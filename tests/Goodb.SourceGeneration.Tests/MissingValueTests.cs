@@ -175,7 +175,7 @@ public sealed class MissingValueTests
     public async Task Only_what_says_that_a_key_is_missing_is_bound()
     {
         var generated = UnitRun.Generated(
-            "@primary(row, column) entity Seat { row: Int; column: Int; }\n"
+            "entity Seat { row: Int; column: Int; rules { primary(row, column); } }\n"
                 + "mutation m(id: Uuid, seat: Seat?) "
                 + "{ update Author a where a.id == id && (seat is null || a.nick is null) set { a.name = \"x\" } }"
         );
@@ -274,7 +274,7 @@ public sealed class MissingValueTests
     public async Task A_key_of_several_columns_is_asked_whether_it_is_missing()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "@primary(row, column) entity Seat { row: Int; column: Int; }\n"
+            "entity Seat { row: Int; column: Int; rules { primary(row, column); } }\n"
                 + "query q(seat: Seat?) { from a in Author where a.name == \"a\" || seat is null select a }"
         );
 
@@ -429,8 +429,8 @@ public sealed class MissingValueTests
         const string schema = """
             module app;
 
-            @primary(tenant, id) entity Pupil { tenant: Int; id: Int; }
-            @primary(at, id) entity Slot { at: Int; id: Int; }
+            entity Pupil { tenant: Int; id: Int; rules { primary(tenant, id); } }
+            entity Slot { at: Int; id: Int; rules { primary(at, id); } }
             entity Owner { id: Int @primary; }
             entity Booking {
               id: Int @primary;

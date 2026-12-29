@@ -16,20 +16,26 @@ public sealed class CommandPolicyEmitTests
 
         session tenant_id: Uuid;
 
-        @postgres::policy(tenant_id == session::tenant_id)
-        @postgres::policy(true, to: "janitor", for: "select")
-        @postgres::policy(true, to: "janitor", for: "insert", name: "janitor_insert")
         entity Student {
             id: Uuid @primary;
             tenant_id: Uuid @default(session::tenant_id);
             name: String;
+
+            rules {
+              postgres::policy(tenant_id == session::tenant_id);
+              postgres::policy(true, to: "janitor", for: "select");
+              postgres::policy(true, to: "janitor", for: "insert", name: "janitor_insert");
+            }
         }
 
-        @postgres::policy(tenant_id == session::tenant_id)
-        @postgres::policy(true, to: "janitor")
         entity Course {
             id: Uuid @primary;
             tenant_id: Uuid @default(session::tenant_id);
+
+            rules {
+              postgres::policy(tenant_id == session::tenant_id);
+              postgres::policy(true, to: "janitor");
+            }
         }
 
         query students() {

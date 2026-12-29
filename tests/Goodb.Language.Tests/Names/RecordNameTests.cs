@@ -46,10 +46,13 @@ public sealed class RecordNameTests
         const string venues = """
             module app;
 
-            @primary(tenant, id)
             entity Venue {
               tenant: Int;
               id: Int;
+
+              rules {
+                primary(tenant, id);
+              }
             }
             """;
 
@@ -58,10 +61,13 @@ public sealed class RecordNameTests
 
             scalar Code extending String;
 
-            @primary(tenant, id)
             entity Room {
               tenant: Int;
               id: Int;
+
+              rules {
+                primary(tenant, id);
+              }
             }
             """;
 

@@ -232,7 +232,7 @@ public sealed class NowExpressionTests
     public async Task A_check_does_not_read_the_clock()
     {
         var diagnostics = Diagnostics(
-            "module app; @check(at < std::now()) entity E { id: Int @primary; at: DateTime; }"
+            "module app; entity E { id: Int @primary; at: DateTime @check(at < std::now()); }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

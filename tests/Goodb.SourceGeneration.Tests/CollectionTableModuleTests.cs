@@ -253,10 +253,10 @@ public sealed class CollectionTableModuleTests
     {
         var generated = Filled.Generated(
             "module app; session tenant: Int; "
-                + "@postgres::policy(tenant == session::tenant) "
-                + "@postgres::policy(true, to: \"a_b\", name: \"one\") "
-                + "@postgres::policy(true, to: (\"a\", \"b\"), name: \"two\") "
-                + "entity E { id: Int @primary; tenant: Int; x: Set<String>(table: \"t\"); }",
+                + ""
+                + ""
+                + ""
+                + "entity E { id: Int @primary; tenant: Int; x: Set<String>(table: \"t\"); rules { postgres::policy(tenant == session::tenant); postgres::policy(true, to: \"a_b\", name: \"one\"); postgres::policy(true, to: (\"a\", \"b\"), name: \"two\"); } }",
             string.Empty
         );
 

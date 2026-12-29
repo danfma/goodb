@@ -41,14 +41,17 @@ entity Plan {
   steps: List<Step>(index: position);
 }
 
-@unique(plan, position)
-@unique(plan, name)
 entity Step {
   id: Int @primary;
   plan: Plan;
   position: Long;
   name: String;
   note: String?;
+
+  rules {
+    unique(plan, position);
+    unique(plan, name);
+  }
 }
 
 mutation add_invoice(id: Int) { insert Invoice i { i.id = id } returning i }

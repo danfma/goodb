@@ -15,7 +15,7 @@ internal static class AdoptedPolicies
     private static readonly string[] Reason =
     [
         "'adopt' makes nothing in the table, so its policy is made here. If the table has it already, as Goodb",
-        "makes it, take this block out and write the policy in front of 'entity' in the 'adopt' above.",
+        "makes it, take this block out and write the policy in the 'rules' block of the 'adopt' above.",
         "PostgreSQL joins permissive policies with OR: one that the table has widens this one. Drop it in this file",
         "too, in a statement of its own after this block: postgres::sql { DROP POLICY its_name ON its_table; }",
     ];

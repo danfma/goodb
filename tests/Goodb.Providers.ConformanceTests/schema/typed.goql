@@ -89,10 +89,9 @@ stream query sample_by_id(id: Uuid) {
 }
 
 # The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
-@check(model != "0000000c-0000-0000-0000-00000000000d")
 entity Device {
   id: Uuid @primary;
-  model: Uuid @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
+  model: Uuid @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d") @check(model != "0000000c-0000-0000-0000-00000000000d");
 }
 
 mutation insert_literal_device() {

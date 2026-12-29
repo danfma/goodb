@@ -18,12 +18,7 @@ create entity Customer {
   fax: String?;
 }
 
-create @check(pages > 0, name: "book_has_pages")
-@unique(author, title)
-@index(author, pages desc)
-@index(status, where: status == "published", name: "ix_book_published")
-@unique(title, where: status == "published")
-@postgres::index(title, include: (status))
+create
 entity Book {
   created_at: DateTime @default(std::now());
   version: Int @concurrency;
@@ -31,16 +26,28 @@ entity Book {
   isbn: String @unique;
   title: String @column("book_title") @min_length(1) @max_length(200);
   status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000);
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
   price: Decimal @min(0) @max(100000);
   author: Author;
   translator: Author?;
+
+  rules {
+    unique(author, title);
+    index(author, pages desc);
+    index(status, where: status == "published", name: "ix_book_published");
+    unique(title, where: status == "published");
+    postgres::index(title, include: (status));
+  }
 }
 
-create @primary(book, number) entity Chapter {
+create entity Chapter {
   book: Book;
   number: Int;
   heading: String;
+
+  rules {
+    primary(book, number);
+  }
 }
 
 create entity Review {
@@ -50,7 +57,7 @@ create entity Review {
   body: String? @max_length(2000);
 }
 
-create @unique(book, language)
+create
 entity Edition {
   id: Uuid @primary;
   book: Book;
@@ -66,9 +73,13 @@ entity Edition {
   announced: LocalDateTime?;
   details: Json?;
   source: JsonText?;
+
+  rules {
+    unique(book, language);
+  }
 }
 
-create @unique(customer, placed_at)
+create
 entity Order {
   id: Uuid @primary;
   customer: Customer;
@@ -76,6 +87,10 @@ entity Order {
   quantity: Int @min(1) @max_exclusive(1000);
   total: Decimal @min(0) @max(100000) @min_exclusive(0);
   placed_at: DateTime;
+
+  rules {
+    unique(customer, placed_at);
+  }
 }
 
 create entity Coupon { id: Uuid @primary; code: String @unique; }
@@ -89,6 +104,5 @@ create entity Illustration {
 module bookshop;
 create session shop_id: Uuid;
 create session reader_level: Int @setting("legacy.reader_level");
-create @postgres::policy(shop_id == session::shop_id)
-@postgres::policy(level <= session::reader_level, name: "shop_note_policy")
-entity ShopNote { shop_id: Uuid @default(session::shop_id); id: Uuid @primary; level: Int; text: String; }
+create
+entity ShopNote { shop_id: Uuid @default(session::shop_id); id: Uuid @primary; level: Int; text: String; rules { postgres::policy(shop_id == session::shop_id); postgres::policy(level <= session::reader_level, name: "shop_note_policy"); } }

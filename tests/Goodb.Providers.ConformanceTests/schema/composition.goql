@@ -7,10 +7,13 @@ alias Key = Uuid;
 alias Money = Amount;
 alias Titles = Map<Language, Title>;
 
-@check(created_at <= updated_at)
 trait Audited {
   created_at: DateTime @default(std::now());
   updated_at: DateTime @default("2100-01-01T00:00:00Z");
+
+  rules {
+    check(created_at <= updated_at);
+  }
 }
 
 trait Versioned extending Audited { version: Int @concurrency; }
@@ -26,11 +29,14 @@ entity Publisher extending Party, Versioned, Audited, Labelled {
   titles: Titles(key: locale);
 }
 
-@unique(publisher, locale)
 entity Title extending Labelled {
   id: Key @primary;
   publisher: Holder;
   locale: Language;
+
+  rules {
+    unique(publisher, locale);
+  }
 }
 
 mutation add_publisher(id: Key, name: String, label: String, balance: Money) {

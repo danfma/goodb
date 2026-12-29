@@ -13,23 +13,23 @@ public class CreateKeyPartTests
     private static readonly string[] Uniques =
     [
         "",
-        "@unique(enrollment)",
-        "@unique(enrollment.id)",
-        "@unique(enrollment.tenant_id)",
-        "@unique(enrollment.id, enrollment.tenant_id)",
-        "@unique(enrollment.tenant_id, enrollment.id)",
-        "@unique(enrollment.id, seat)",
-        "@unique(enrollment.id) @unique(enrollment.id, seat)",
+        "@unique",
+        "unique(enrollment.id);",
+        "unique(enrollment.tenant_id);",
+        "unique(enrollment.id, enrollment.tenant_id);",
+        "unique(enrollment.tenant_id, enrollment.id);",
+        "unique(enrollment.id, seat);",
+        "unique(enrollment.id); unique(enrollment.id, seat);",
     ];
 
     private static readonly string[] PrimaryKeys =
     [
-        "@primary(enrollment, seat)",
-        "@primary(enrollment.id, seat)",
-        "@primary(enrollment.tenant_id, seat)",
-        "@primary(enrollment.id, enrollment.tenant_id)",
-        "@primary(enrollment.tenant_id, enrollment.id)",
-        "@primary(enrollment.id, seat, enrollment.tenant_id)",
+        "primary(enrollment, seat);",
+        "primary(enrollment.id, seat);",
+        "primary(enrollment.tenant_id, seat);",
+        "primary(enrollment.id, enrollment.tenant_id);",
+        "primary(enrollment.tenant_id, enrollment.id);",
+        "primary(enrollment.id, seat, enrollment.tenant_id);",
     ];
 
     // The reference of its own columns, the one that shares, and both once they are optional.
@@ -78,15 +78,15 @@ public class CreateKeyPartTests
         string[] alone =
         [
             Schema("", "id: Int @primary; seat: Int; tenant_id: Int;"),
-            Schema("@unique(tenant_id)", "id: Int @primary; seat: Int; tenant_id: Int;"),
-            Schema("@unique(tenant_id, seat)", "id: Int @primary; seat: Int; tenant_id: Int;"),
+            Schema("", "id: Int @primary; seat: Int; tenant_id: Int @unique;"),
+            Schema("unique(tenant_id, seat);", "id: Int @primary; seat: Int; tenant_id: Int;"),
         ];
 
         string[] with =
         [
             .. own,
             .. shared,
-            Schema("@unique(enrollment.tenant_id, seat)", "id: Int @primary; " + Shared[0]),
+            Schema("unique(enrollment.tenant_id, seat);", "id: Int @primary; " + Shared[0]),
         ];
 
         var problems = with.SelectMany(before =>
@@ -107,11 +107,11 @@ public class CreateKeyPartTests
     }
 
     [Test]
-    [Arguments("@unique(enrollment)", "enrollment: Enrollment;", 1)]
-    [Arguments("@unique(enrollment.id)", "enrollment: Enrollment;", 0)]
-    [Arguments("@unique(enrollment.id)", "enrollment: Enrollment(tenant_id: tenant_id);", 1)]
-    [Arguments("@unique(enrollment.tenant_id)", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
-    [Arguments("@unique(enrollment)", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
+    [Arguments("@unique", "enrollment: Enrollment;", 1)]
+    [Arguments("unique(enrollment.id);", "enrollment: Enrollment;", 0)]
+    [Arguments("unique(enrollment.id);", "enrollment: Enrollment(tenant_id: tenant_id);", 1)]
+    [Arguments("unique(enrollment.tenant_id);", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
+    [Arguments("@unique", "enrollment: Enrollment(tenant_id: tenant_id);", 0)]
     public async Task A_kept_reference_keeps_the_unique_over_exactly_its_own_columns(
         string unique,
         string reference,
@@ -138,8 +138,8 @@ public class CreateKeyPartTests
     )
     {
         string School(string key, string part) =>
-            $"module school; @primary(tenant_id, {key}) entity Enrollment {{ tenant_id: Int; id: Int; number: Int; }} "
-            + $"@unique(enrollment.{part}, seat) entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} }}";
+            $"module school; entity Enrollment {{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, {key}); }} }} "
+            + $"entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} rules {{ unique(enrollment.{part}, seat); }} }}";
 
         foreach (var part in new[] { "number", "tenant_id" })
         {
@@ -149,7 +149,7 @@ public class CreateKeyPartTests
             await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
             await Assert
                 .That(rounds.Migrations[^1])
-                .Contains("remove @unique(enrollment.id, seat);");
+                .Contains("remove unique(enrollment.id, seat);");
             await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
             await Assert.That(rounds.Migrations.Count).IsEqualTo(2);
         }
@@ -157,47 +157,50 @@ public class CreateKeyPartTests
 
     // The new key of the target can be held, but it has not the part that the key of the kept entity names.
     [Test]
-    [Arguments("@unique(enrollment.id, seat)", "")]
-    [Arguments("@unique(enrollment.id, seat)", "@unique(enrollment.number, seat)")]
-    [Arguments("@unique(enrollment.id, seat, name: \"one_seat\")", "")]
-    [Arguments("@unique(enrollment.id, seat) @unique(enrollment.id, seat, name: \"twin\")", "")]
-    [Arguments("@primary(enrollment.id, seat)", "@primary(enrollment.number, seat)")]
+    [Arguments("unique(enrollment.id, seat);", "")]
+    [Arguments("unique(enrollment.id, seat);", "unique(enrollment.number, seat);")]
+    [Arguments("unique(enrollment.id, seat, name: \"one_seat\");", "")]
+    [Arguments("unique(enrollment.id, seat); unique(enrollment.id, seat, name: \"twin\");", "")]
+    [Arguments("primary(enrollment.id, seat);", "primary(enrollment.number, seat);")]
     public async Task A_kept_entity_comes_back_without_the_key_over_a_part_that_left(
         string was,
         string next
     )
     {
         const string enrollment =
-            "@primary(tenant_id, number) entity Enrollment { tenant_id: Int; id: Int; number: Int; }";
+            "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, number); } }";
 
-        var id = was.StartsWith("@primary", System.StringComparison.Ordinal)
+        var id = was.StartsWith("primary", System.StringComparison.Ordinal)
             ? ""
             : "code: Int @primary; ";
 
         foreach (var reference in new[] { "", "(tenant_id: tenant_id)" })
         {
-            var members =
-                $"{{ {id}tenant_id: Int; seat: Int; enrollment: Enrollment{reference}; }}";
+            var members = $"{id}tenant_id: Int; seat: Int; enrollment: Enrollment{reference};";
+            var nextRules = string.IsNullOrEmpty(next) ? "" : $" rules {{ {next} }}";
 
             string[] migrations =
             [
-                "create module school; create @primary(tenant_id, id) entity Enrollment "
-                    + $"{{ tenant_id: Int; id: Int; number: Int; }} create {was} entity Sheet {members}",
+                "create module school; create entity Enrollment "
+                    + $"{{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, id); }} }} create entity Sheet {{ {members} rules {{ {was} }} }}",
                 "module school; keep entity Sheet;",
-                "module school; declare { alter entity Enrollment { remove @primary(tenant_id, id); "
-                    + "add @primary(tenant_id, number); } } run { sql { SELECT 1 } }",
+                "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
+                    + "add primary(tenant_id, number); } } run { sql { SELECT 1 } }",
             ];
 
             await Assert
                 .That(Schemas.Created(migrations, $"module school; {enrollment}"))
                 .IsEmpty();
 
-            string[] project = [$"module school; {enrollment} {next} entity Sheet {members}"];
+            string[] project =
+            [
+                $"module school; {enrollment} entity Sheet {{ {members}{nextRules} }}",
+            ];
             var restored = Schemas.Created(migrations, project);
 
-            foreach (var key in was.Split(" @"))
+            foreach (var key in was.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
             {
-                await Assert.That(restored).Contains($"remove @{key.TrimStart('@')};");
+                await Assert.That(restored).Contains($"remove {key.Trim()};");
             }
 
             var written = restored.Replace("todo;", "sql { SELECT 1 }");
@@ -230,7 +233,21 @@ public class CreateKeyPartTests
             .FirstOrDefault(x => x is not null);
     }
 
-    private static string Schema(string key, string members) =>
-        "module school; @primary(tenant_id, id) entity Enrollment { tenant_id: Int; id: Int; } "
-        + $"{key} entity Sheet {{ {members} }}";
+    private static string Schema(string key, string members)
+    {
+        if (key == "@unique")
+        {
+            var annotated = members.EndsWith(';')
+                ? members[..^1] + " @unique;"
+                : members + " @unique;";
+
+            return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
+                + $"entity Sheet {{ {annotated} }}";
+        }
+
+        var rules = string.IsNullOrEmpty(key) ? string.Empty : $" rules {{ {key} }}";
+
+        return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
+            + $"entity Sheet {{ {members}{rules} }}";
+    }
 }

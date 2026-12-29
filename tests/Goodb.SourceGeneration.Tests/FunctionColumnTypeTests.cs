@@ -119,8 +119,7 @@ public class FunctionColumnTypeTests
             $$"""
             module d;
             {{unfinished}}
-            @primary(tenant, id)
-            entity Operation { tenant: Int; id: Int; }
+            entity Operation { tenant: Int; id: Int; rules { primary(tenant, id); } }
             """
         );
 

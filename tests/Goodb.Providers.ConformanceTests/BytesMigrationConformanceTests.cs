@@ -30,7 +30,7 @@ public sealed class BytesMigrationConformanceTests
         "create module app; create entity app.Doc { id: Int @primary; data: Bytes @max_length(8); }";
 
     private const string AddPreview =
-        "alter entity app.Doc { add preview: Bytes? @length(2, 2); add @unique(data); }";
+        "alter entity app.Doc { add preview: Bytes? @length(2, 2); add unique(data); }";
 
     [Test]
     public async Task What_create_writes_runs_over_rows_on_PostgreSQL()

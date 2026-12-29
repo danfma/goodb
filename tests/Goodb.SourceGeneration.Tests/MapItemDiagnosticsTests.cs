@@ -26,8 +26,7 @@ public sealed class MapItemDiagnosticsTests
           names: Map<String, String>(from: Title, key: locale, value: text);
           chosen: List<String>(from: Title, value: text, order: [id]);
         }
-        @unique(product, locale)
-        entity Title { id: Long @primary; product: Product; locale: String; text: String; size: Int; note: String?; pinned: DateTime; }
+        entity Title { id: Long @primary; product: Product; locale: String; text: String; size: Int; note: String?; pinned: DateTime; rules { unique(product, locale); } }
         entity Line { id: Long @primary; product: Product; noted: Product; text: String; }
         """;
 

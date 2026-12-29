@@ -93,10 +93,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Two_modules_with_one_name_of_an_index_are_two_indexes()
     {
         const string billing =
-            "module billing;\n@index(n, name: \"by_n\") entity Invoice { id: Int @primary; n: Int; }";
+            "module billing;\nentity Invoice { id: Int @primary; n: Int @index(name: \"by_n\"); }";
 
         const string sales =
-            "module sales;\n@index(n, name: \"by_n\") entity Order { id: Int @primary; n: Int; }";
+            "module sales;\nentity Order { id: Int @primary; n: Int @index(name: \"by_n\"); }";
 
         await Assert
             .That(Diagnostics(null, billing, sales).Select(x => x[..6]))
@@ -109,10 +109,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Tables_that_differ_in_case_are_two_and_still_share_the_names_of_their_schema()
     {
         const string upper =
-            "module a @schema(\"s\");\n@table(\"Item\") {0} entity A {{ id: Int @primary; n: Int; }}";
+            "module a @schema(\"s\");\n@table(\"Item\") entity A {{ id: Int @primary; n: Int {0}; }}";
 
         const string lower =
-            "module b @schema(\"s\");\n@table(\"item\") {0} entity B {{ id: Int @primary; n: Int; }}";
+            "module b @schema(\"s\");\n@table(\"item\") entity B {{ id: Int @primary; n: Int {0}; }}";
 
         List<string> Of(string? value, string annotation) =>
             Diagnostics(
@@ -123,27 +123,27 @@ public sealed class PostgreSqlAloneTests
 
         await Assert.That(Of(null, "").Select(x => x[..6])).IsEquivalentTo(["ORM013"]);
         await Assert.That(Of("PostgreSql", "")).IsEmpty();
-        await Assert.That(Of("PostgreSql", "@unique(n)")).IsEmpty();
+        await Assert.That(Of("PostgreSql", "@unique")).IsEmpty();
         await Assert.That(Of("PostgreSql", "@check(n > 0, name: \"positive\")")).IsEmpty();
 
         await Assert
-            .That(Of("PostgreSql", "@unique(n, name: \"one_n\")").Select(x => x[..6]))
+            .That(Of("PostgreSql", "@unique(name: \"one_n\")").Select(x => x[..6]))
             .IsEquivalentTo(["ORM032"]);
 
         await Assert
-            .That(Of("PostgreSql", "@index(n, name: \"by_n\")").Select(x => x[..6]))
+            .That(Of("PostgreSql", "@index(name: \"by_n\")").Select(x => x[..6]))
             .IsEquivalentTo(["ORM032"]);
     }
 
     [Test]
-    [Arguments("@index(id, where: price * 2 > 10)")]
-    [Arguments("@unique(s, where: s + t != \"\")")]
+    [Arguments("index(id, where: price * 2 > 10);")]
+    [Arguments("unique(s, where: s + t != \"\");")]
     public async Task What_PostgreSQL_computes_is_accepted_in_the_condition_of_an_index(
         string index
     )
     {
         var schema =
-            $"module app;\n{index} entity A {{ id: Int @primary; price: Decimal; s: String; t: String; }}";
+            $"module app;\nentity A {{ id: Int @primary; price: Decimal; s: String; t: String; rules {{ {index} }} }}";
 
         await Assert.That(Diagnostics(null, schema)).Count().IsEqualTo(1);
         await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
@@ -155,8 +155,7 @@ public sealed class PostgreSqlAloneTests
     {
         const string schema = """
             module app;
-            @unique(id, s, where: price * 2 > 10)
-            entity A { id: Int @primary; s: String; price: Decimal; }
+            entity A { id: Int @primary; s: String; price: Decimal; rules { unique(id, s, where: price * 2 > 10); } }
             mutation put(id: Int, s: String, price: Decimal) {
               insert A a matched by a.id, a.s where a.price * 2 > 10 { a.id = id a.s = s a.price = price }
               else update { a.price = price }
@@ -193,8 +192,7 @@ public sealed class PostgreSqlAloneTests
             module app;
             session most: Decimal;
             session step: Int;
-            @postgres::policy({{policy}})
-            entity A { id: Int @primary; n: Int; price: Decimal; }
+            entity A { id: Int @primary; n: Int; price: Decimal; rules { postgres::policy({{policy}}); } }
             query all() { from a in A select a }
             """;
 
@@ -397,11 +395,14 @@ public sealed class PostgreSqlAloneTests
         const string schema = """
             module app;
 
-            @check((a) + "-" == b)
             entity Tag {
               id: Int @primary;
               a: String @postgres::column_type("varchar(10)");
               b: String;
+
+              rules {
+                check((a) + "-" == b);
+              }
             }
             """;
 
@@ -436,7 +437,7 @@ public sealed class PostgreSqlAloneTests
             value,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"module app;\n@check({check}) entity A {{ id: Int @primary; n: Int; d: Double; f: Float; price: Decimal; s: String; t: String; }}"
+                $"module app;\nabstract entity Base {{ n: Int; d: Double; f: Float; price: Decimal; s: String; t: String; }}\nentity A extending Base {{ id: Int @primary; rules {{ check({check}); }} }}"
             )
         );
 

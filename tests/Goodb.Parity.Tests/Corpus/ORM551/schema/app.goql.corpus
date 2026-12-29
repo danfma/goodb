@@ -1,7 +1,6 @@
 module app;
 
-@index(number)
 external entity Invoice {
   id: Int @primary;
-  number: Int;
+  number: Int @index;
 }

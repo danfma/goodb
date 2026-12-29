@@ -69,10 +69,12 @@ public sealed class CollectionOrderTests
 
     // The key ends the order, so a key that is itself refused leaves the list with none to read.
     [Test]
-    [Arguments("@primary(nope) entity Line { order: Order; position: Int; }")]
-    [Arguments("@primary(gone, position) entity Line { order: Order; position: Int; gone: Gone; }")]
+    [Arguments("entity Line { order: Order; position: Int; rules { primary(nope); } }")]
     [Arguments(
-        "@primary(more, position) entity Line { order: Order; position: Int; more: Set<Order>; }"
+        "entity Line { order: Order; position: Int; gone: Gone; rules { primary(gone, position); } }"
+    )]
+    [Arguments(
+        "entity Line { order: Order; position: Int; more: Set<Order>; rules { primary(more, position); } }"
     )]
     public async Task A_list_over_a_refused_key_does_not_stop_the_generator(string line)
     {
@@ -104,7 +106,7 @@ public sealed class CollectionOrderTests
     [Arguments("items: Map<String, Line>(key: position);", "Int")]
     public async Task A_member_that_cannot_be_the_key_is_refused(string member, string says)
     {
-        var diagnostics = Of(member, unique: "@unique(order, position)");
+        var diagnostics = Of(member, unique: "unique(order, position);");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM178 ");
@@ -125,21 +127,21 @@ public sealed class CollectionOrderTests
 
     [Test]
     [Arguments("")]
-    [Arguments("@unique(order, position)")]
-    [Arguments("@unique(order, code, position)")]
+    [Arguments("unique(order, position);")]
+    [Arguments("unique(order, code, position);")]
     public async Task A_key_that_two_elements_can_share_shows_the_unique_to_add(string unique)
     {
         var diagnostics = Of("items: Map<String, Line>(key: code);", unique);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM179 ");
-        await Assert.That(diagnostics[0]).Contains("@unique(order, code)");
+        await Assert.That(diagnostics[0]).Contains("unique(order, code);");
     }
 
     [Test]
-    [Arguments("items: Map<String, Line>(key: code);", "@unique(order, code)")]
-    [Arguments("items: Map<String, Line>(key: code);", "@unique(code, order)")]
-    [Arguments("items: Map<String, Line>(key: code);", "@unique(code)")]
+    [Arguments("items: Map<String, Line>(key: code);", "unique(order, code);")]
+    [Arguments("items: Map<String, Line>(key: code);", "unique(code, order);")]
+    [Arguments("items: Map<String, Line>(key: code);", "@unique")]
     [Arguments("items: Map<Long, Line>(key: id);", "")]
     public async Task A_key_that_is_unique_in_its_owner_is_taken(string member, string unique)
     {
@@ -153,8 +155,7 @@ public sealed class CollectionOrderTests
             module app;
             scalar Sku extending String;
             entity Order { id: Long @primary; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku); }
-            @primary(order, sku)
-            entity Line { order: Order; sku: Sku; }
+            entity Line { order: Order; sku: Sku; rules { primary(order, sku); } }
             """;
 
         const string Units =
@@ -249,12 +250,12 @@ public sealed class CollectionOrderTests
     [Test]
     public async Task The_snapshot_of_the_schema_does_not_change()
     {
-        var plain = Snapshot(Schema("items: Set<Line>;", "@unique(order, code)"));
+        var plain = Snapshot(Schema("items: Set<Line>;", "unique(order, code);"));
 
         var annotated = Snapshot(
             Schema(
                 "items: List<Line>(order: position); mapped: Map<String, Line>(key: code);",
-                "@unique(order, code)"
+                "unique(order, code);"
             )
         );
 
@@ -272,8 +273,15 @@ public sealed class CollectionOrderTests
         return generated[start..end];
     }
 
-    private static string Schema(string member, string unique) =>
-        $"module app;\nentity Order {{ id: Long @primary; {member} }}\n{unique} {Line}";
+    private static string Schema(string member, string unique)
+    {
+        var line =
+            unique == "@unique" ? Line.Replace("code: String;", "code: String @unique;")
+            : string.IsNullOrEmpty(unique) ? Line
+            : Line.Replace("  other: Other;\n}", $"  other: Other;\n  rules {{ {unique} }}\n}}");
+
+        return $"module app;\nentity Order {{ id: Long @primary; {member} }}\n{line}";
+    }
 
     // With a query that reads the collection, so that a refused declaration is seen not to break the generator.
     private static string[] Of(string member, string unique = "") =>

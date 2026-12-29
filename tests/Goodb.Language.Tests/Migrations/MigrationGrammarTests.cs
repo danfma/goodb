@@ -78,7 +78,7 @@ public sealed class MigrationGrammarTests
     {
         var file = Parse(
             """
-            create @table("tb", schema: "shop") @unique(a, b) @check(a > 0, name: "positive") entity Customer {
+            create @table("tb", schema: "shop") entity Customer {
               id: Long @primary @generated;
               email: String @column("e_mail") @unique;
               status: String @default("open");
@@ -86,6 +86,11 @@ public sealed class MigrationGrammarTests
               b: Int?;
               referrer: Customer?;
               author: User @column("author_ref");
+
+              rules {
+                unique(a, b);
+                check(a > 0 && b > 0, name: "positive");
+              }
             }
             """
         );
@@ -124,12 +129,12 @@ public sealed class MigrationGrammarTests
               rename mail to email;
               keep notes;
               drop fax;
-              add @primary(a);
-              add @unique(customer, number);
-              add @check(issued_at <= due_at, name: "invoice_dates");
-              remove @unique(customer, number, name: "u");
-              remove @primary(a);
-              remove @check(name: "invoice_dates");
+              add primary(a);
+              add unique(customer, number);
+              add check(issued_at <= due_at, name: "invoice_dates");
+              remove unique(customer, number, name: "u");
+              remove primary(a);
+              remove check(name: "invoice_dates");
               remove @table;
               remove constraint "invoice_old_key";
             }
@@ -266,7 +271,7 @@ public sealed class MigrationGrammarTests
     public async Task Gives_each_part_its_place()
     {
         var file = Parse(
-            "module app;\nalter entity Customer {\n  add phone: String = \"\";\n  rename a to b;\n  remove @unique(x);\n}\nsql {\n  SELECT 1;\n}"
+            "module app;\nalter entity Customer {\n  add phone: String = \"\";\n  rename a to b;\n  remove unique(x);\n}\nsql {\n  SELECT 1;\n}"
         );
 
         var alter = (AlterEntity)file.Statements[1];
@@ -286,7 +291,7 @@ public sealed class MigrationGrammarTests
         await Assert.That(Start(add.Member.Fill!.Location)).IsEqualTo("3,23");
         await Assert.That(Start(rename.From.Location)).IsEqualTo("4,10");
         await Assert.That(Start(rename.To.Location)).IsEqualTo("4,15");
-        await Assert.That(Start(remove.Members[0].Location)).IsEqualTo("5,18");
+        await Assert.That(Start(remove.Members[0].Location)).IsEqualTo("5,17");
         await Assert.That(Start(sql.Location)).IsEqualTo("7,1");
         await Assert.That(Start(sql.BodyLocation)).IsEqualTo("7,6");
         await Assert.That(sql.BodyLocation.LineSpan.End.Line).IsEqualTo(8);

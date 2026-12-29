@@ -8,27 +8,39 @@ entity Tally {
 }
 
 # Two literals: this one holds for every row.
-@check(-99999999999999999999 < 1)
 entity Floor {
   id: Int @primary;
+
+  rules {
+    check(-99999999999999999999 < 1);
+  }
 }
 
 # Two literals: a fraction that no double holds, beside a whole number.
-@check(1.0000000000000000001 > 1)
 entity Step {
   id: Int @primary;
+
+  rules {
+    check(1.0000000000000000001 > 1);
+  }
 }
 
 # A literal among literals, one of them written with a fraction.
-@check(99999999999999999999 in [1, 99999999999999999999.0])
 entity Choice {
   id: Int @primary;
+
+  rules {
+    check(99999999999999999999 in [1, 99999999999999999999.0]);
+  }
 }
 
 # Two literals: this one holds for no row.
-@check(99999999999999999999 > 100000000000000000000)
 entity Ceiling {
   id: Int @primary;
+
+  rules {
+    check(99999999999999999999 > 100000000000000000000);
+  }
 }
 
 mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } returning t }

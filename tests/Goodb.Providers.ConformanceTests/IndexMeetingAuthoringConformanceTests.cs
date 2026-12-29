@@ -17,10 +17,8 @@ public sealed class IndexMeetingAuthoringConformanceTests
 {
     private const string Templates = """
         module shared;
-        @unique(code, where: retired_at is null)
-        trait Coded { code: String; retired_at: Int?; }
-        @index(issued_at desc)
-        abstract entity Issued extending Coded { issued_at: Int; }
+        trait Coded { code: String; retired_at: Int?; rules { unique(code, where: retired_at is null); } }
+        abstract entity Issued extending Coded { issued_at: Int; rules { index(issued_at desc); } }
         """;
 
     private const string Apart = """
@@ -30,17 +28,12 @@ public sealed class IndexMeetingAuthoringConformanceTests
 
     private const string External = """
         module other;
-        @unique(code, where: deleted_at is null)
-        external entity Coupon { id: Int @primary; code: String; deleted_at: Int?; }
+        external entity Coupon { id: Int @primary; code: String; deleted_at: Int?; rules { unique(code, where: deleted_at is null); } }
         """;
 
     private const string Adopted = """
         module other;
-        @unique(code, where: deleted_at is null)
-        @unique(seen_at, where: deleted_at is null)
-        @index(code, id)
-        @index(code, id)
-        entity Coupon { id: Int @primary; code: String; deleted_at: Int?; seen_at: Int?; }
+        entity Coupon { id: Int @primary; code: String; deleted_at: Int?; seen_at: Int?; rules { unique(code, where: deleted_at is null); unique(seen_at, where: deleted_at is null); index(code, id); index(code, id); } }
         """;
 
     private const string Defaulted = """
@@ -52,9 +45,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
     private const string Indexed = """
         module shop;
         function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper";
-        @unique(code, where: code != "ABC")
-        @index(code, id)
-        entity Item { id: Int @primary; code: String @default(shout("abc")) @length(2, 5); }
+        entity Item { id: Int @primary; code: String @default(shout("abc")) @length(2, 5); rules { unique(code, where: code != "ABC"); index(code, id); } }
         """;
 
     private const string Rows = " (id) VALUES (1), (2)";
@@ -65,8 +56,8 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([Templates, Apart]).Text;
         var second = Plan([Templates, Apart], first).Text;
 
-        await Assert.That(first).Contains("@index(issued_at desc)");
-        await Assert.That(first).Contains("@unique(code, where: retired_at is null)");
+        await Assert.That(first).Contains("index(issued_at desc);");
+        await Assert.That(first).Contains("unique(code, where: retired_at is null);");
         await Assert.That(second).DoesNotContain("entity");
 
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -95,7 +86,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var second = Plan([External], first).Text;
 
         await Assert.That(first).Contains("external");
-        await Assert.That(first).Contains("@unique(code, where: deleted_at is null)");
+        await Assert.That(first).Contains("unique(code, where: deleted_at is null);");
         await Assert.That(second).DoesNotContain("entity");
 
         const string table =
@@ -137,23 +128,24 @@ public sealed class IndexMeetingAuthoringConformanceTests
     [Test]
     public async Task Create_writes_an_external_entity_again_when_only_its_partial_unique_index_changes()
     {
-        var without = External.Replace("@unique(code, where: deleted_at is null)", string.Empty);
+        var without = External.Replace(
+            " rules { unique(code, where: deleted_at is null); }",
+            string.Empty
+        );
         var other = External.Replace("deleted_at is null", "deleted_at is not null");
         var first = Plan([without]).Text;
         var added = Plan([External], first).Text;
         var changed = Plan([other], first, added).Text;
         var removed = Plan([without], first, added, changed).Text;
 
-        await Assert
-            .That(added)
-            .Contains("external @unique(code, where: deleted_at is null) entity");
+        await Assert.That(added).Contains("external entity Coupon");
+        await Assert.That(added).Contains("unique(code, where: deleted_at is null);");
 
-        await Assert
-            .That(changed)
-            .Contains("external @unique(code, where: deleted_at is not null) entity");
+        await Assert.That(changed).Contains("external entity Coupon");
+        await Assert.That(changed).Contains("unique(code, where: deleted_at is not null);");
 
         await Assert.That(removed).Contains("external entity Coupon");
-        await Assert.That(removed).DoesNotContain("@unique");
+        await Assert.That(removed).DoesNotContain("unique(");
 
         await Assert
             .That(Plan([without], first, added, changed, removed).Text)
@@ -167,9 +159,9 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([External]).Text;
         var second = Plan([Adopted], first).Text;
 
-        await Assert.That(second).Contains("add @unique(seen_at, where: deleted_at is null);");
-        await Assert.That(second).Contains("add @index(code, id);");
-        await Assert.That(second).DoesNotContain("@index(code, id) entity");
+        await Assert.That(second).Contains("add unique(seen_at, where: deleted_at is null);");
+        await Assert.That(second).Contains("add index(code, id);");
+        await Assert.That(second).DoesNotContain("index(code, id); }");
         await Assert.That(second).Contains("may not satisfy");
         await Assert.That(Plan([Adopted], first, second).Text).DoesNotContain("entity");
 
@@ -226,7 +218,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([Defaulted]).Text;
         var second = Plan([Indexed], first).Text;
 
-        await Assert.That(second).Contains("add @index(code, id);");
+        await Assert.That(second).Contains("add index(code, id);");
         await Assert.That(Plan([Indexed], first, second).Text).DoesNotContain("entity");
 
         // The rows get one value each, which the index over those that are not 'ABC' does not take.

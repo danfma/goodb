@@ -49,21 +49,47 @@ internal static class AnnotationReader
     }
 
     /// <summary>
-    /// Reads those after the name of an entity or a trait, which takes them in front (038): each is refused, and
-    /// returned to be applied all the same.
+    /// Reads one unprefixed rule declaration: <c>name(…)</c> or <c>database::name(…)</c>, as inside a <c>rules</c>
+    /// block or after <c>add</c>/<c>remove</c>/<c>adopt</c> in <c>alter entity</c> (085).
+    /// </summary>
+    public static Annotation? ReadRule(TokenStream tokens)
+    {
+        if (tokens.IsAtCursor)
+        {
+            return ReadAsked(tokens, tokens.Advance(), AnnotationCursor.Name, isRule: true);
+        }
+
+        if (tokens.Current.Kind != TokenKind.Identifier)
+        {
+            return null;
+        }
+
+        var first = tokens.Advance();
+
+        return ReadNamed(tokens, first, first, isRule: true);
+    }
+
+    /// <summary>
+    /// Reads those after the name of an entity or a trait, where neither <c>@table</c> nor entity rules belong (038, 085):
+    /// each is refused, and returned to be applied all the same.
     /// </summary>
     /// <param name="tokens">The tokens of the file.</param>
-    /// <param name="declaration">What they go before, such as <c>entity User</c>.</param>
+    /// <param name="declaration">What they stand on, such as <c>entity User</c>.</param>
     public static List<Annotation> ReadAfterName(TokenStream tokens, string declaration)
     {
         var annotations = Read(tokens);
 
         foreach (var annotation in annotations)
         {
+            var message =
+                annotation.Name == AnnotationCatalog.Table
+                    ? $"'@{annotation.Name}' goes before '{declaration}', not after its name"
+                    : $"'@{annotation.Name}' goes in the 'rules' block of '{declaration}', not after its name";
+
             tokens.Report(
                 DiagnosticDescriptors.InvalidAnnotationOrTarget,
                 annotation.Location,
-                $"'@{annotation.Name}' goes before '{declaration}', not after its name"
+                message
             );
         }
 
@@ -78,17 +104,22 @@ internal static class AnnotationReader
         }
     }
 
-    // '@name' or '@database::name'. Null once what names no annotation is reported.
-    private static Annotation? ReadNamed(TokenStream tokens, Token at, Token first)
+    // '@name' or '@database::name' (or unprefixed 'name' / 'database::name' when isRule). Null once what names none is reported.
+    private static Annotation? ReadNamed(
+        TokenStream tokens,
+        Token at,
+        Token first,
+        bool isRule = false
+    )
     {
         if (!tokens.Accept(TokenKind.DoubleColon))
         {
-            return ReadOne(tokens, at, first);
+            return ReadOne(tokens, at, first, isRule);
         }
 
         if (tokens.IsAtCursor)
         {
-            var asked = ReadAsked(tokens, tokens.Advance(), AnnotationCursor.DatabaseName);
+            var asked = ReadAsked(tokens, tokens.Advance(), AnnotationCursor.DatabaseName, isRule);
 
             return asked with
             {
@@ -105,7 +136,9 @@ internal static class AnnotationReader
             tokens.Report(
                 DiagnosticDescriptors.SyntaxError,
                 tokens.LocationOf(tokens.Previous),
-                "expected the name of an annotation after '::'"
+                isRule
+                    ? "expected the name of a rule after '::'"
+                    : "expected the name of an annotation after '::'"
             );
 
             return null;
@@ -113,7 +146,7 @@ internal static class AnnotationReader
 
         var name = tokens.Advance();
 
-        return OfDatabase(tokens, ReadOne(tokens, at, name), first, name);
+        return OfDatabase(tokens, ReadOne(tokens, at, name, isRule), first, name, isRule);
     }
 
     // What is wrong with the prefix is reported, and nothing else follows: an annotation of the model is read without it,
@@ -122,7 +155,8 @@ internal static class AnnotationReader
         TokenStream tokens,
         Annotation annotation,
         Token database,
-        Token name
+        Token name,
+        bool isRule = false
     )
     {
         var definition = AnnotationCatalog.Find(annotation.Name);
@@ -155,7 +189,10 @@ internal static class AnnotationReader
             return null;
         }
 
-        var unprefixed = annotation with { Text = "@" + tokens.TextFrom(name) };
+        var unprefixed = annotation with
+        {
+            Text = (isRule ? string.Empty : "@") + tokens.TextFrom(name),
+        };
 
         if (definition.Databases.Count == 0)
         {
@@ -250,8 +287,13 @@ internal static class AnnotationReader
         token.Kind == TokenKind.Parameter
         || token is { Kind: TokenKind.Unknown or TokenKind.Cursor, Text: "@" };
 
-    // The annotation whose name is asked for: what is written after that name is read past.
-    private static Annotation ReadAsked(TokenStream tokens, Token at, AnnotationCursor cursor)
+    // The annotation or rule whose name is asked for: what is written after that name is read past.
+    private static Annotation ReadAsked(
+        TokenStream tokens,
+        Token at,
+        AnnotationCursor cursor,
+        bool isRule = false
+    )
     {
         if (tokens.Accept(TokenKind.LeftParen))
         {
@@ -262,13 +304,14 @@ internal static class AnnotationReader
             string.Empty,
             new EquatableArray<AnnotationArgument>([]),
             Check: null,
-            "@",
+            isRule ? string.Empty : "@",
             tokens.LocationOf(at),
             EndsInComma: false,
             IsMalformed: true
         )
         {
             Cursor = cursor,
+            IsRule = isRule,
         };
     }
 
@@ -291,9 +334,9 @@ internal static class AnnotationReader
             Column = at.Column + 1,
         };
 
-    private static Annotation ReadOne(TokenStream tokens, Token at, Token name)
+    private static Annotation ReadOne(TokenStream tokens, Token at, Token name, bool isRule = false)
     {
-        tokens.Said?.Word(name, NameKind.Annotation);
+        tokens.Said?.Word(name, isRule ? NameKind.Rule : NameKind.Annotation);
         var arguments = new List<AnnotationArgument>();
         var hasParentheses = tokens.Accept(TokenKind.LeftParen);
         var opened = tokens.Position;
@@ -304,10 +347,11 @@ internal static class AnnotationReader
 
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
         var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
+        var prefix = isRule ? string.Empty : "@";
 
         if (!hasParentheses && hasCondition)
         {
-            tokens.Error($"expected '(' after '@{name.Text}'");
+            tokens.Error($"expected '(' after '{prefix}{name.Text}'");
             isMalformed = true;
         }
 
@@ -327,7 +371,8 @@ internal static class AnnotationReader
                         name.Text,
                         name.Text == AnnotationCatalog.Index
                             || RemovedAnnotationNames.TakesDirection(name.Text),
-                        isOfAnIndex
+                        isOfAnIndex,
+                        isRule
                     ),
                     ref condition
                 );
@@ -341,7 +386,8 @@ internal static class AnnotationReader
                 && tokens.Current.Kind == TokenKind.RightParen;
 
             isMalformed =
-                !isRead || !tokens.Expect(TokenKind.RightParen, $"')' to close '@{name.Text}('");
+                !isRead
+                || !tokens.Expect(TokenKind.RightParen, $"')' to close '{prefix}{name.Text}('");
 
             if (isMalformed)
             {
@@ -365,6 +411,7 @@ internal static class AnnotationReader
                     ? cursor
                     : AnnotationCursor.None,
             ModuleWritten = moduleWritten,
+            IsRule = isRule,
         };
 
         return condition.Text is { } text && !isMalformed
@@ -527,10 +574,12 @@ internal static class AnnotationReader
 
         if (direction != "desc" && !(isOfIndex && direction == "asc"))
         {
+            var prefix = forms.IsRule ? string.Empty : "@";
+
             tokens.Error(
                 isOfIndex
-                    ? "only 'asc' or 'desc' may follow a member of '@index'"
-                    : $"only 'desc' may follow a member of '@{forms.Annotation}'"
+                    ? $"only 'asc' or 'desc' may follow a member of '{prefix}index'"
+                    : $"only 'desc' may follow a member of '{prefix}{forms.Annotation}'"
             );
 
             return null;
@@ -789,8 +838,10 @@ internal static class AnnotationReader
 /// <param name="Annotation">Its name.</param>
 /// <param name="TakesDirection">Whether <c>desc</c> may follow one.</param>
 /// <param name="IsOfAnIndex">Whether <c>where:</c> and <c>include:</c> are read as they are in an index.</param>
+/// <param name="IsRule">Whether it is an unprefixed rule inside <c>rules</c> or <c>alter entity</c> (085).</param>
 internal readonly record struct ArgumentForms(
     string Annotation,
     bool TakesDirection,
-    bool IsOfAnIndex
+    bool IsOfAnIndex,
+    bool IsRule = false
 );

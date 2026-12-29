@@ -13,10 +13,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SharedPartReferenceTests
 {
     private const string Targets =
-        "@primary(tenant_id, id) entity Pair { tenant_id: Int; id: Int; name: String; }\n"
-        + "@unique(tenant_id, id) entity Single { id: Int @primary; tenant_id: Int; other: Int; }\n"
+        "entity Pair { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id); } }\n"
+        + "entity Single { id: Int @primary; tenant_id: Int; other: Int; rules { unique(tenant_id, id); } }\n"
         + "entity Tenant { id: Int @primary; }\n"
-        + "@unique(owner, id) entity Owned { id: Int @primary; owner: Tenant; }\n";
+        + "entity Owned { id: Int @primary; owner: Tenant; rules { unique(owner, id); } }\n";
 
     [Test]
     [Arguments("tenant_id: Int; p: Pair(tenant_id: tenant_id);")]
@@ -88,16 +88,16 @@ public sealed class SharedPartReferenceTests
             .Diagnostics[0]
             .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
 
-        await Assert.That(message).Contains("@unique(other, id)");
+        await Assert.That(message).Contains("unique(other, id)");
     }
 
     [Test]
     public async Task Two_references_that_hold_each_other_are_refused()
     {
         var result = Run(
-            "@primary(t, id) entity A { t: Int; id: Int; }\n"
-                + "@primary(t, id) entity B { t: Int; id: Int; }\n"
-                + "@unique(a, id) entity C { id: Int @primary; a: A; }\n"
+            "entity A { t: Int; id: Int; rules { primary(t, id); } }\n"
+                + "entity B { t: Int; id: Int; rules { primary(t, id); } }\n"
+                + "entity C { id: Int @primary; a: A; rules { unique(a, id); } }\n"
                 + "entity U { id: Int @primary; x: C(a: y); y: C(a: x); }"
         );
 
@@ -177,8 +177,8 @@ public sealed class SharedPartReferenceTests
 
     // The key of 'Visit' holds a reference that shares a part, which each way of reaching it names the same.
     private const string Keyed =
-        "@primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; }\n"
-        + "@primary(student, code) entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; }\n"
+        "entity Student { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
+        + "entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; rules { primary(student, code); } }\n"
         + "entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); "
         + "visit: Visit(student: student); loose: Visit; }\n";
 
@@ -201,9 +201,9 @@ public sealed class SharedPartReferenceTests
     public async Task Two_parts_that_would_put_two_members_in_one_column_are_refused()
     {
         var result = Run(
-            "@unique(tenant_id, id) entity School { id: Int @primary; tenant_id: Int; }\n"
-                + "@unique(tenant_id, school, id) entity Student { id: Int @primary; tenant_id: Int; "
-                + "school: School(tenant_id: tenant_id); }\n"
+            "entity School { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\n"
+                + "entity Student { id: Int @primary; tenant_id: Int; "
+                + "school: School(tenant_id: tenant_id); rules { unique(tenant_id, school, id); } }\n"
                 + "entity U { id: Int @primary; tenant_id: Int; a: Int; "
                 + "school: School(tenant_id: tenant_id); s: Student(tenant_id: a, school: school); }"
         );
@@ -216,9 +216,9 @@ public sealed class SharedPartReferenceTests
     public async Task What_is_wrong_with_another_reference_is_not_said_of_the_one_that_holds_through_it()
     {
         var result = Run(
-            "@primary(tenant_id, id) entity Room { tenant_id: Int; id: Int; }\n"
-                + "@unique(room, id) entity Seat { id: Int @primary; tenant_id: Int; "
-                + "room: Room(tenant_id: tenant_id); }\n"
+            "entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
+                + "entity Seat { id: Int @primary; tenant_id: Int; "
+                + "room: Room(tenant_id: tenant_id); rules { unique(room, id); } }\n"
                 + "entity U { id: Int @primary; room: Room(nothing: id); seat: Seat(room: room); }"
         );
 

@@ -12,12 +12,17 @@ public sealed class CompletedKeyConformanceTests
 {
     private const string Migration = """
         create module completed;
-        create @primary(buffet, id) entity Venue { buffet: Uuid; id: Int; }
-        create @unique(buffet, venue, name) @unique(buffet, venue, id) entity Shift {
+        create entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id); } }
+        create entity Shift {
           id: Int @primary;
           buffet: Uuid;
           venue: Venue(buffet: buffet);
           name: String;
+
+          rules {
+            unique(buffet, venue, name);
+            unique(buffet, venue, id);
+          }
         }
         create entity Booking { id: Int @primary; buffet: Uuid; venue: Venue(buffet: buffet); shift: Shift(venue: venue); }
         """;

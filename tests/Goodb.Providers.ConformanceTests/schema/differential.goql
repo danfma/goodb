@@ -280,7 +280,6 @@ mutation delete_tallies(x: Decimal) {
 }
 
 # The same comparisons in the constraints of the database.
-@check(allowed > (used))
 entity Quota {
   id: Int @primary;
   used: Int;
@@ -288,6 +287,10 @@ entity Quota {
   floor: Int @min(1.00000000000000000001);
   ceiling: Int @max(4.99999999999999999999);
   level: Int @range(0.99999999999999999999, 3.00000000000000000001);
+
+  rules {
+    check(allowed > (used));
+  }
 }
 
 mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: Int, level: Int) {
@@ -404,13 +407,16 @@ stream query gauges_chosen_is(x: Float) {
   select g
 }
 
-@check(((n)) == f && (l) == g)
 entity Bound {
   id: Int @primary;
   n: Int;
   f: Float;
   l: Long;
   g: Double;
+
+  rules {
+    check(((n)) == f && (l) == g);
+  }
 }
 
 mutation add_bound(id: Int, n: Int, f: Float, l: Long, g: Double) {

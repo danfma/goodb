@@ -33,6 +33,24 @@ internal static class Hovering
             return AnnotationHover(name, textOf);
         }
 
+        if (name.Kind == NameKind.Rule)
+        {
+            return RuleHover(name, textOf);
+        }
+
+        if (name.Kind == NameKind.Rules)
+        {
+            return new Hover(
+                name.Kind,
+                "rules",
+                Declaration: "rules { ... }",
+                Comment: "Entity-level rules (composite keys, unique constraints, checks, indexes, and policies).",
+                Type: null,
+                Signature: null,
+                Places: []
+            );
+        }
+
         if (name.Declaration is not { } declaration || textOf(declaration.FilePath) is not { } text)
         {
             return null;
@@ -211,6 +229,28 @@ internal static class Hovering
         var written = text.Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
         return AnnotationTelling.Of(written) is { } told
+            ? new Hover(
+                name.Kind,
+                written,
+                Declaration: told.Declaration,
+                Comment: told.Comment,
+                Type: null,
+                Signature: null,
+                Places: []
+            )
+            : null;
+    }
+
+    private static Hover? RuleHover(Name name, System.Func<string, string?> textOf)
+    {
+        if (textOf(name.Location.FilePath) is not { } text)
+        {
+            return null;
+        }
+
+        var written = text.Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
+
+        return AnnotationTelling.OfRule(written) is { } told
             ? new Hover(
                 name.Kind,
                 written,

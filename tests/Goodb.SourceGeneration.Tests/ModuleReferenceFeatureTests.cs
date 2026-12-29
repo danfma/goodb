@@ -56,8 +56,8 @@ public sealed class ModuleReferenceFeatureTests
         {
             Platform,
             "module app;\nsession tenant: platform.TenantId;\n"
-                + "@postgres::policy(tenant_id == session::tenant)\n"
-                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; }",
+                + ""
+                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; rules { postgres::policy(tenant_id == session::tenant); } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -156,8 +156,7 @@ public sealed class ModuleReferenceFeatureTests
             module platform;
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id)
-            abstract entity Isolated { tenant_id: Uuid @default(session::tenant_id); }
+            abstract entity Isolated { tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id); } }
             """;
 
         const string extends =
@@ -176,15 +175,15 @@ public sealed class ModuleReferenceFeatureTests
 
     [Test]
     [Arguments(
-        "@postgres::policy(tenant_id == session::tenant_id)\nexternal entity Op { id: Int @primary; tenant_id: Uuid; }"
+        "external entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }"
     )]
     [Arguments("external entity Op extending platform.Isolated { id: Int @primary; }")]
     public async Task An_external_entity_takes_no_policy(string declaration)
     {
         var problems = Problems(
             "module platform;\nsession tenant_id: Uuid;\n"
-                + "@postgres::policy(tenant_id == session::tenant_id)\n"
-                + "abstract entity Isolated { tenant_id: Uuid; }",
+                + ""
+                + "abstract entity Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }",
             "module app;\nsession tenant_id: Uuid;\n" + declaration
         );
 
@@ -198,11 +197,11 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             "module platform;\nsession tenant_id: Uuid;\n"
-                + "@unique(tenant_id, id)\nentity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; }\n"
+                + "entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; rules { unique(tenant_id, id); } }\n"
                 + "external entity Room { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; }",
             "module app;\nsession tenant_id: Uuid;\n"
-                + "@primary(tenant_id, id)\n"
-                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil(tenant_id: tenant_id); }\n"
+                + ""
+                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil(tenant_id: tenant_id); rules { primary(tenant_id, id); } }\n"
                 + "mutation add(id: Int) { insert platform.Room r { r.id = id } }",
         };
 
@@ -216,8 +215,8 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\n@check(\"length(name) > 0\", language: \"sql\", name: \"op_name\")\n"
-                + "external entity Op { id: Int @primary; name: String; }",
+            "module platform;\n"
+                + "external entity Op { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"op_name\"); } }",
             "module app;\nentity Task { id: Int @primary; op: platform.Op?; }\n"
                 + "query held() { from o in platform.Op for update of o skip locked select o }\n"
                 + "query joined() { from t in Task join o in platform.Op on o.id == t.op.id for share of t, o select t }\n"
@@ -454,8 +453,8 @@ public sealed class ModuleReferenceFeatureTests
     public async Task A_policy_of_a_role_meets_entities_of_other_modules()
     {
         const string external =
-            "@postgres::policy(true, to: \"auditor\")\n"
-            + "external entity Operator { id: Int @primary; }";
+            ""
+            + "external entity Operator { id: Int @primary; rules { postgres::policy(true, to: \"auditor\"); } }";
 
         var refused = Problems("module platform;\n" + external);
 
@@ -465,9 +464,9 @@ public sealed class ModuleReferenceFeatureTests
         {
             Platform,
             "module app;\nsession tenant: Uuid;\n"
-                + "@postgres::policy(tenant_id == session::tenant)\n"
-                + "@postgres::policy(true, to: \"auditor\")\n"
-                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; }\n"
+                + ""
+                + ""
+                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; rules { postgres::policy(tenant_id == session::tenant); postgres::policy(true, to: \"auditor\"); } }\n"
                 + "query q() { from s in Seat select { s.id, name = s.user.name } }",
         };
 
@@ -477,17 +476,17 @@ public sealed class ModuleReferenceFeatureTests
 
     // 110: the key of a map is unique by its columns, wherever the entity it refers to is declared.
     [Test]
-    [Arguments("@unique(owner, locale) ", 0)]
+    [Arguments(" rules { unique(owner, locale); }", 0)]
     [Arguments("", 1)]
     public async Task The_key_of_a_map_is_unique_with_an_owner_of_another_module(
-        string unique,
+        string rules,
         int problems
     )
     {
         var files = new[]
         {
             "module platform;\nentity Label { id: Int @primary; texts: Map<String, app.Text>(key: locale); }",
-            $"module app;\n{unique}entity Text {{ id: Int @primary; owner: platform.Label; locale: String; }}",
+            $"module app;\nentity Text {{ id: Int @primary; owner: platform.Label; locale: String;{rules} }}",
         };
 
         await Assert.That(Problems(files)).Count().IsEqualTo(problems);

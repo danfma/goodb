@@ -115,6 +115,13 @@ internal static class MemberDeclarations
             {
                 References = Replaced(entity.References, reference.Reference, x => x.Name),
                 Properties = Without(entity.Properties, x => x.Name == member.Name),
+                Constraints =
+                    reference.Constraints.Count == 0
+                        ? entity.Constraints
+                        : new EquatableArray<ConstraintModel>([
+                            .. entity.Constraints,
+                            .. reference.Constraints,
+                        ]),
             },
             TableCollectionMember collection => entity with
             {

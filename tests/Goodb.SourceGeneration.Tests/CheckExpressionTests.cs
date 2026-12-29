@@ -67,8 +67,7 @@ public sealed class CheckExpressionTests
         var source = $$"""
             module app;
 
-            @check({{expression}})
-            entity Sample {
+            abstract entity Base {
               id: Uuid @primary;
               a: Int;
               b: Int;
@@ -78,6 +77,12 @@ public sealed class CheckExpressionTests
               done: Bool;
               at: DateTime;
               day: Date;
+            }
+
+            entity Sample extending Base {
+              rules {
+                check({{expression}});
+              }
             }
             """;
 

@@ -135,6 +135,7 @@ module.exports = grammar({
       optional($.extends_clause),
       '{',
       repeat($.member_declaration),
+      optional($.rules_block),
       '}',
     ),
 
@@ -159,7 +160,7 @@ module.exports = grammar({
       ';',
     ),
 
-    // `[abstract | external] entity Name [extending A, B] { … }` (012 US5, 049).
+    // `[abstract | external] entity Name [extending A, B] { … }` (012 US5, 049, 085).
     entity_definition: $ => seq(
       optional($._annotations),
       optional(choice('abstract', 'external')),
@@ -168,7 +169,30 @@ module.exports = grammar({
       optional($.extends_clause),
       '{',
       repeat($.member_declaration),
+      optional($.rules_block),
       '}',
+    ),
+
+    // Entity-level rules at the end of an entity or trait body (085): `rules { unique(a, b); … }`.
+    rules_block: $ => seq(
+      'rules',
+      '{',
+      repeat($.rule_declaration),
+      '}',
+    ),
+
+    // Unprefixed rule declaration: `unique(a, b);`, `postgres::policy(…);`.
+    rule_declaration: $ => seq(
+      choice(
+        field('name', $.identifier),
+        seq(
+          alias($.identifier, $.dialect),
+          '::',
+          field('name', $.identifier),
+        ),
+      ),
+      optional($.argument_list),
+      ';',
     ),
 
     extends_clause: $ => seq('extending', $._type_name, repeat(seq(',', $._type_name))),
@@ -176,9 +200,9 @@ module.exports = grammar({
     // A name of a type or of an entity, with the module where the name alone does not say which (049).
     _type_name: $ => seq(optional(seq(field('module', $.identifier), '.')), $.identifier),
 
-    // `name: TypeExpr[?] @annotation;`
+    // `name: TypeExpr[?] @annotation;`. `rules` stays free as a member name (085).
     member_declaration: $ => seq(
-      field('name', $.identifier),
+      field('name', choice($.identifier, alias('rules', $.identifier))),
       ':',
       $.type_expression,
       optional($.collection_options),

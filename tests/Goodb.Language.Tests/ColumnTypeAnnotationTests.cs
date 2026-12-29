@@ -133,7 +133,7 @@ public sealed class ColumnTypeAnnotationTests
     public async Task A_shared_column_has_one_type(string ofPart, string ofMember, string ids)
     {
         var schema = Read(
-            $"module d; @primary(tenant, id) entity Student {{ tenant: Uuid {ofPart}; id: Int; }} "
+            $"module d; entity Student {{ tenant: Uuid {ofPart}; id: Int; rules {{ primary(tenant, id); }} }} "
                 + $"entity Enrollment {{ id: Int @primary; tenant: Uuid {ofMember}; "
                 + "student: Student(tenant: tenant); }"
         );

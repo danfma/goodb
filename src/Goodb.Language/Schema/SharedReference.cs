@@ -158,7 +158,7 @@ internal sealed class SharedReference<TEntity>(
             .GroupBy(x => x.column, StringComparer.Ordinal)
             .Select(x => x.First().name);
 
-        return $"@unique({string.Join(", ", members)})";
+        return $"unique({string.Join(", ", members)})";
     }
 
     // Puts, for each column of the part, the column of the owner that holds it.

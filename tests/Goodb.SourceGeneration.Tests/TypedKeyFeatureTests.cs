@@ -30,8 +30,7 @@ public sealed class TypedKeyFeatureTests
           documents: Map<String, Document>(key: title);
         }
 
-        @unique(folder, title)
-        entity Document { id: Long @primary; folder: Folder; owner: User; title: String; }
+        entity Document { id: Long @primary; folder: Folder; owner: User; title: String; rules { unique(folder, title); } }
         """;
 
     [Test]

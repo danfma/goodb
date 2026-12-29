@@ -121,16 +121,15 @@ public sealed class DocumentOutlineTests
         const string combined = """
             module billing;
 
-            @primary(tenant_id, id)
             entity Enrollment {
               tenant_id: Int;
               id: Int;
+
+              rules {
+                primary(tenant_id, id);
+              }
             }
 
-            @primary(tenant_id, enrollment.id)
-            @unique(tenant_id, enrollment.id, day)
-            @check((price ?? 0) * 2 <= 100 && prefix + "-" + code != "")
-            @unique(day, where: (price ?? 0) >= 0, name: "active_day")
             entity Sheet {
               tenant_id: Int;
               enrollment: Enrollment(tenant_id: tenant_id);
@@ -138,6 +137,13 @@ public sealed class DocumentOutlineTests
               prefix: String;
               code: String;
               price: Decimal?;
+
+              rules {
+                primary(tenant_id, enrollment.id);
+                unique(tenant_id, enrollment.id, day);
+                check((price ?? 0) * 2 <= 100 && prefix + "-" + code != "");
+                unique(day, where: (price ?? 0) >= 0, name: "active_day");
+              }
             }
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
@@ -164,6 +170,7 @@ public sealed class DocumentOutlineTests
                 Entity Enrollment
                   Member tenant_id
                   Member id
+                  Rules rules
                 Entity Sheet
                   Member tenant_id
                   Member enrollment
@@ -171,6 +178,7 @@ public sealed class DocumentOutlineTests
                   Member prefix
                   Member code
                   Member price
+                  Rules rules
                 Mutation record_sheet
                 """.Replace("\r\n", "\n")
             );

@@ -55,8 +55,7 @@ public sealed class HoverTests
             """
             module shop;
 
-            @primary(row, column)
-            entity Seat { row: Int; column: Int; }
+            entity Seat { row: Int; column: Int; rules { primary(row, column); } }
 
             entity Ticket { id: Int @primary; seat: Seat; }
 

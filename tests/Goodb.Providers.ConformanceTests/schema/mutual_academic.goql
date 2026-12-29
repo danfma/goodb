@@ -1,13 +1,16 @@
 # Feature 049: two modules that refer to each other, one of them by a key of two columns.
 module academic;
 
-@primary(year, code)
 entity ClassGroup {
   year: Int;
   code: Int;
   title: String;
   lead: platform.Operator;
   menus: Set<Menu>;
+
+  rules {
+    primary(year, code);
+  }
 }
 
 entity Menu {

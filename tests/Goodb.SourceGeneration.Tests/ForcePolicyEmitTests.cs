@@ -25,16 +25,22 @@ public sealed class ForcePolicyEmitTests
 
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             entity ForcedVenue {
                 id: Uuid @primary;
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                }
             }
 
-            @postgres::policy(tenant_id == session::tenant_id)
             entity PlainVenue {
                 id: Uuid @primary;
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id);
+                }
             }
             """;
 
@@ -68,21 +74,30 @@ public sealed class ForcePolicyEmitTests
             session tenant_id: Uuid;
             session clearance: Int;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             abstract entity Owned {
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                }
             }
 
-            @postgres::policy(level <= session::clearance)
             entity Venue extending Owned {
                 id: Int @primary;
                 level: Int;
                 tags: Set<String>(table: "venue_tags");
+
+                rules {
+                  postgres::policy(level <= session::clearance);
+                }
             }
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             trait ForcedTrait {
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                }
             }
 
             entity Room extending ForcedTrait {
@@ -139,15 +154,21 @@ public sealed class ForcePolicyEmitTests
             session tenant_id: Uuid;
             session clearance: Int;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             abstract entity Owned {
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                }
             }
 
-            @postgres::policy(level <= session::clearance, force: false)
             entity Venue extending Owned {
                 id: Int @primary;
                 level: Int;
+
+                rules {
+                  postgres::policy(level <= session::clearance, force: false);
+                }
             }
             """;
 
@@ -164,10 +185,13 @@ public sealed class ForcePolicyEmitTests
 
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
             external entity Venue {
                 id: Int @primary;
                 tenant_id: Uuid;
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                }
             }
             """;
 
@@ -184,11 +208,14 @@ public sealed class ForcePolicyEmitTests
 
             session tenant_id: Uuid;
 
-            @postgres::policy(tenant_id == session::tenant_id, force: true)
-            @postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
             entity Venue {
                 id: Int @primary;
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(true, to: "janitor", for: "select", name: "janitor_read");
+                }
             }
             """;
 

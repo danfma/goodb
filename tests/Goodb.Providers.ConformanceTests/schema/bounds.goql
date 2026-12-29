@@ -18,13 +18,12 @@ entity Break {
 
 mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } returning b }
 
-@check(drift > -2.5e-3 && drift < 1E2)
 entity Reading {
   id: Int @primary;
   level: Double @range(-1.5E+3, 1e3);
   visits: Int @max(1e3);
   price: Decimal @max(1.5e2);
-  drift: Float;
+  drift: Float @check(drift > -2.5e-3 && drift < 1E2);
 }
 
 mutation add_reading(id: Int, level: Double, visits: Int, price: Decimal, drift: Float) {

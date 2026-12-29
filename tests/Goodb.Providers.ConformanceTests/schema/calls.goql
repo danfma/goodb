@@ -7,10 +7,13 @@ function repeated(value: String, times: Int): String = postgres::"pg_catalog.rep
 function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs";
 function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
 
-@primary(tenant_id, id)
 entity School {
   tenant_id: Int;
   id: Int;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 entity Product {

@@ -12,7 +12,7 @@ public sealed class SqliteSharedPartMigrationTests
 {
     private const string School = """
         create module school;
-        create @primary(tenant_id, id) entity Student { id: Int; tenant_id: Int; }
+        create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } }
         create entity Enrollment {
           id: Int @primary;
           tenant_id: Int;
@@ -28,7 +28,7 @@ public sealed class SqliteSharedPartMigrationTests
     // The seat 1-2 and the seat 2-1 are of one hall, so that crossed parts lead to the other one.
     private const string Hall = """
         create module hall;
-        create @primary(hall, row, column) entity Seat { hall: Int; row: Int; column: Int; }
+        create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column); } }
         create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat(SHARED); }
         """;
 
@@ -136,7 +136,7 @@ public sealed class SqliteSharedPartMigrationTests
     {
         const string Unshared = """
             create module school;
-            create @unique(tenant_id, id) entity Student { id: Int @primary; tenant_id: Int; }
+            create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }
             """;
 
@@ -173,12 +173,16 @@ public sealed class SqliteSharedPartMigrationTests
     {
         var school = $$"""
             create module school;
-            create @primary(tenant_id, {{part}}) entity Student { {{part}}: Int; tenant_id: Int; }
-            create @unique(student, term) entity Enrollment {
+            create entity Student { {{part}}: Int; tenant_id: Int; rules { primary(tenant_id, {{part}}); } }
+            create entity Enrollment {
               id: Int @primary;
               tenant_id: Int;
               term: Int @default(1);
               student: Student(tenant_id: tenant_id);
+
+              rules {
+                unique(student, term);
+              }
             }
             """;
 

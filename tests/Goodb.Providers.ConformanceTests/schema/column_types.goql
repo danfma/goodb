@@ -31,11 +31,14 @@ entity Note {
 }
 
 @table("column_memberships")
-@primary(tenant, account)
 entity Membership {
   tenant: Uuid @postgres::column_type("text");
   account: Account;
   role: String;
+
+  rules {
+    primary(tenant, account);
+  }
 }
 
 @table("column_grants")
@@ -243,11 +246,14 @@ stream query reversed_addresses() {
 }
 
 @table("column_pupils")
-@primary(tenant, id)
 entity Pupil {
   tenant: Uuid @postgres::column_type("varchar(36)");
   id: Uuid @postgres::column_type("text");
   name: String;
+
+  rules {
+    primary(tenant, id);
+  }
 }
 
 @table("column_seats")
@@ -279,10 +285,13 @@ mutation reseat(id: Int, tenant: Uuid, pupil: Pupil) {
 
 # No value of 'text' is assigned to an 'enum' without a cast.
 @table("column_ballots")
-@primary(feeling, round)
 entity Ballot {
   feeling: Feeling;
   round: Int;
+
+  rules {
+    primary(feeling, round);
+  }
 }
 
 @table("column_votes")
@@ -326,18 +335,24 @@ stream query memberships_of_externals() {
 }
 
 @table("column_badges")
-@primary(pupil, label)
 entity Badge {
   pupil: Pupil;
   label: String;
+
+  rules {
+    primary(pupil, label);
+  }
 }
 
 @table("column_desks")
-@primary(tenant, id)
 entity Desk {
   tenant: Uuid @postgres::column_type("varchar(36)");
   id: Int;
   pupil: Pupil(tenant: tenant);
+
+  rules {
+    primary(tenant, id);
+  }
 }
 
 @table("column_tokens")
@@ -365,11 +380,14 @@ stream query tokens_of_memberships() {
 }
 
 @table("column_lockers")
-@primary(pupil, label)
 entity Locker {
   tenant: Uuid @postgres::column_type("varchar(36)");
   pupil: Pupil(tenant: tenant);
   label: String;
+
+  rules {
+    primary(pupil, label);
+  }
 }
 
 # The column of the member is one of the key, which holds it through the reference.
@@ -398,21 +416,27 @@ entity Catalog {
 }
 
 @table("column_prices")
-@unique(catalog, code)
 entity Price {
   id: Uuid @primary @postgres::column_type("char(36)");
   catalog: Catalog;
   code: Uuid @postgres::column_type("varchar(36)");
   replacement: Uuid @postgres::column_type("text");
   maker: Account?;
+
+  rules {
+    unique(catalog, code);
+  }
 }
 
 @table("column_mails")
-@unique(catalog, address)
 entity Mail {
   id: Uuid @primary @postgres::column_type("char(36)");
   catalog: Catalog;
   address: Email;
+
+  rules {
+    unique(catalog, address);
+  }
 }
 
 mutation add_catalog(id: Int) { insert Catalog c { c.id = id } returning c }

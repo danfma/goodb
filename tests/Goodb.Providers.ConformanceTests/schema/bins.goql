@@ -3,7 +3,6 @@
 # writes another bin.
 module bins;
 
-@primary(aisle, level)
 entity Bin {
   aisle: Int;
   level: Int;
@@ -12,12 +11,19 @@ entity Bin {
   marks: Bag<Int>;
   prices: Map<String, Decimal>;
   parcels: Set<Parcel>;
+
+  rules {
+    primary(aisle, level);
+  }
 }
 
-@unique(aisle, id)
 entity Picker {
   id: Int @primary;
   aisle: Int;
+
+  rules {
+    unique(aisle, id);
+  }
 }
 
 # Shares the aisle of its bin with its picker.

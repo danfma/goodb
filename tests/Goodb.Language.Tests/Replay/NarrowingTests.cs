@@ -26,8 +26,8 @@ public sealed class NarrowingTests
     private const string Hall = """
         create module hall;
 
-        create @primary(row, column) entity Seat { row: Long; column: Long; }
-        create @primary(row, column) entity Stool { row: Int; column: Int; }
+        create entity Seat { row: Long; column: Long; rules { primary(row, column); } }
+        create entity Stool { row: Int; column: Int; rules { primary(row, column); } }
         create entity Room { id: Int @primary; }
 
         create entity Ticket {
@@ -127,7 +127,7 @@ public sealed class NarrowingTests
             "module hall; alter entity Ticket { "
             + changes.Replace(
                 "LATE",
-                "} create @primary(a, b) entity Late { a: Int; b: Int; } alter entity Ticket { add note: String?; "
+                "} create entity Late { a: Int; b: Int; rules { primary(a, b); } } alter entity Ticket { add note: String?; "
             )
             + " }";
 
@@ -148,13 +148,13 @@ public sealed class NarrowingTests
         "alter entity Ticket { keep n; restore n: Late?; alter n: Late?; } create entity Late { id: Int @primary; }"
     )]
     [Arguments(
-        "alter entity Ticket { alter n: Late; alter n: Int; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+        "alter entity Ticket { alter n: Late; alter n: Int; } create entity Late { a: Int; b: Int; rules { primary(a, b); } }"
     )]
     [Arguments(
-        "alter entity Ticket { alter n: Late; drop n; } create @primary(a, b) entity Late { a: Int; b: Int; }"
+        "alter entity Ticket { alter n: Late; drop n; } create entity Late { a: Int; b: Int; rules { primary(a, b); } }"
     )]
     [Arguments(
-        "declare { alter entity Ticket { alter n: Late; } create @primary(a, b) entity Late { a: Int; b: Int; } } run { sql { SELECT 1 } }"
+        "declare { alter entity Ticket { alter n: Late; } create entity Late { a: Int; b: Int; rules { primary(a, b); } } } run { sql { SELECT 1 } }"
     )]
     [Arguments("declare { alter entity Ticket { alter seat: Stool; } } run { sql { SELECT 1 } }")]
     public async Task A_member_that_keeps_its_key_and_a_change_in_declare_are_taken(
@@ -174,7 +174,7 @@ public sealed class NarrowingTests
 
         const string change =
             "module hall; alter entity Ticket { alter seat: Late; } "
-            + "create @primary(a, b) entity Late { a: Int; b: Int; }";
+            + "create entity Late { a: Int; b: Int; rules { primary(a, b); } }";
 
         await Assert
             .That(Replayed.Said(before, change))

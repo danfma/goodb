@@ -87,7 +87,7 @@ public sealed class CreateWhenDeletedTests
     {
         const string schema = """
             module app;
-            @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             entity Contract {
                 id: Int @primary;
                 tenant_id: Int;

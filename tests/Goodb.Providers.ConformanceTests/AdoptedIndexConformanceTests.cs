@@ -16,9 +16,9 @@ public sealed class AdoptedIndexConformanceTests
 
     private const string Adopted = """
         alter entity Sale {
-          adopt @index(at desc, code);
-          adopt @unique(code, where: deleted == 0, name: "live_code");
-          adopt @postgres::index(tags, using: "gin");
+          adopt index(at desc, code);
+          adopt unique(code, where: deleted == 0, name: "live_code");
+          adopt postgres::index(tags, using: "gin");
         }
         """;
 
@@ -31,10 +31,10 @@ public sealed class AdoptedIndexConformanceTests
         "CREATE INDEX \"shop.sale_at_code_idx\" ON \"shop.sale\" (at DESC, code); "
         + "CREATE UNIQUE INDEX live_code ON \"shop.sale\" (code) WHERE deleted = 0";
 
-    private const string Added = "alter entity Sale { add @index(code, name: \"by_code\"); }";
+    private const string Added = "alter entity Sale { add index(code, name: \"by_code\"); }";
 
     private const string WithAdoption =
-        "alter entity Sale { add note: String?; adopt @index(at, name: \"by_at\"); }";
+        "alter entity Sale { add note: String?; adopt index(at, name: \"by_at\"); }";
 
     [Test]
     public async Task PostgreSql_records_the_indexes_that_it_has()
@@ -176,7 +176,7 @@ public sealed class AdoptedIndexConformanceTests
     {
         var directory = Directory(
             Created,
-            "declare { alter entity Sale { adopt @index(at); } } run { sql { SELECT 1; } }"
+            "declare { alter entity Sale { adopt index(at); } } run { sql { SELECT 1; } }"
         );
 
         await Assert
@@ -192,7 +192,7 @@ public sealed class AdoptedIndexConformanceTests
             "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int?; }";
 
         const string adopted =
-            "module shop; alter entity Sale { adopt @unique(code, where: (level ?? fallback ?? 0) > 0, name: \"live_level\"); }";
+            "module shop; alter entity Sale { adopt unique(code, where: (level ?? fallback ?? 0) > 0, name: \"live_level\"); }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();

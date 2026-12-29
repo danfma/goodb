@@ -197,12 +197,15 @@ public sealed class CompletionRuleTests
         const string twoKeys = """
             module shop;
 
-            @unique(a, b)
             entity Pair {
                 id: Int @primary;
                 a: String;
                 b: String;
                 c: String @unique;
+
+                rules {
+                  unique(a, b);
+                }
             }
 
             """;

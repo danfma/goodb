@@ -1,9 +1,12 @@
 module app;
 
-@primary(a, b)
 entity Pair {
   a: Int;
   b: Int;
+
+  rules {
+    primary(a, b);
+  }
 }
 
 entity Use {

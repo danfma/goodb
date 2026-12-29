@@ -45,20 +45,16 @@ entity QuoteLine {
 }
 
 # An element whose key has two members, one of them the reference to the owner.
-@primary(quote, number)
 entity QuoteStep {
   quote: Quote;
   number: Int;
   label: String;
+
+  rules {
+    primary(quote, number);
+  }
 }
 
-@unique(quote, code)
-@unique(tier, quote)
-@unique(quote, day)
-@unique(quote, stamp)
-@unique(quote, token)
-@unique(quote, rate)
-@unique(quote, letter)
 entity Discount {
   id: Long @primary;
   quote: Quote;
@@ -70,14 +66,27 @@ entity Discount {
   rate: Decimal;
   letter: Char;
   amount: Decimal;
+
+  rules {
+    unique(quote, code);
+    unique(tier, quote);
+    unique(quote, day);
+    unique(quote, stamp);
+    unique(quote, token);
+    unique(quote, rate);
+    unique(quote, letter);
+  }
 }
 
-@unique(quote, on)
 entity Switch {
   id: Long @primary;
   quote: Quote;
   on: Bool;
   label: String;
+
+  rules {
+    unique(quote, on);
+  }
 }
 
 entity QuoteNote {

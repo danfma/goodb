@@ -18,12 +18,15 @@ public sealed class NameIndexTests
           books: Set<Book>(owner: owner);
         }
 
-        @unique(owner, title)
         entity Book {
           id: Uuid @primary;
           title: Title;
           code: Code;
           owner: User;
+
+          rules {
+            unique(owner, title);
+          }
         }
 
         """;
@@ -138,9 +141,9 @@ public sealed class NameIndexTests
                     + "User:Entity id:Member Uuid:ValueType primary:Annotation name:Member String:ValueType "
                     + "tags:Member Set:CollectionType String:ValueType "
                     + "books:Member Set:CollectionType Book:Entity owner:CollectionOption owner:Member "
-                    + "unique:Annotation owner:Member title:Member "
                     + "Book:Entity id:Member Uuid:ValueType primary:Annotation title:Member Title:Alias "
-                    + "code:Member Code:Scalar owner:Member User:Entity"
+                    + "code:Member Code:Scalar owner:Member User:Entity "
+                    + "rules:Rules unique:Rule owner:Member title:Member"
             );
     }
 
@@ -210,15 +213,13 @@ public sealed class NameIndexTests
     {
         var index = Index(
             """
-            @index(a desc, where: b > 0)
-            @postgres::index(b, include: (a))
-            entity E { id: Int @primary; a: Int; b: Int; }
+            entity E { id: Int @primary; a: Int; b: Int; rules { index(a desc, where: b > 0); postgres::index(b, include: (a)); } }
             """
         );
 
         var conflict = Index(
             """
-            entity E { id: Int @primary; a: Int @unique(where: a > 0); }
+            entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0); } }
             mutation put(id: Int) { insert E e matched by e.a where e.a > 0 { e.id = id e.a = 1 } else discard }
             """
         );
@@ -226,8 +227,8 @@ public sealed class NameIndexTests
         await Assert
             .That(index)
             .Contains(
-                "index:Annotation a:Member where:ArgumentName b:Member "
-                    + "postgres:Database index:Annotation b:Member include:ArgumentName a:Member"
+                "rules:Rules index:Rule a:Member where:ArgumentName b:Member "
+                    + "postgres:Database index:Rule b:Member include:ArgumentName a:Member"
             );
 
         await Assert.That(conflict).Contains("e:RowAlias a:Member e:RowAlias a:Member");
@@ -240,7 +241,7 @@ public sealed class NameIndexTests
         var names = Index(
             """
             alias Pupil = Student;
-            @primary(school, id) entity Student { id: Int; school: Int; }
+            entity Student { id: Int; school: Int; rules { primary(school, id); } }
             entity Enrollment { id: Int @primary; tenant: Int; student: Pupil(school: tenant)?; }
             """
         );
@@ -248,8 +249,9 @@ public sealed class NameIndexTests
         await Assert
             .That(names)
             .IsEqualTo(
-                "Pupil:Alias Student:Entity primary:Annotation school:Member id:Member "
+                "Pupil:Alias Student:Entity "
                     + "Student:Entity id:Member Int:ValueType school:Member Int:ValueType "
+                    + "rules:Rules primary:Rule school:Member id:Member "
                     + "Enrollment:Entity id:Member Int:ValueType primary:Annotation tenant:Member Int:ValueType "
                     + "student:Member Pupil:Alias school:Member tenant:Member"
             );

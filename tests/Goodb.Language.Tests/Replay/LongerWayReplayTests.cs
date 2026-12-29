@@ -46,7 +46,7 @@ public sealed class LongerWayReplayTests
               keep seats;
               alter created_at: DateTime;
               add updated_at: DateTime;
-              add @check(created_at <= updated_at);
+              add check(created_at <= updated_at);
             }
 
             alter entity scheduling.Booking {
@@ -58,9 +58,9 @@ public sealed class LongerWayReplayTests
               add end_at: DateTime;
               add created_at: DateTime;
               add updated_at: DateTime;
-              add @check(created_at <= updated_at);
-              add @unique(day, slot, name: "bookings_slot");
-              add @check(start_at <= end_at, name: "interval");
+              add check(created_at <= updated_at);
+              add unique(day, slot, name: "bookings_slot");
+              add check(start_at <= end_at, name: "interval");
               keep note;
             }
 
@@ -96,17 +96,19 @@ public sealed class LongerWayReplayTests
               drop entity scheduling.Participant;
               drop entity scheduling.Booking;
               drop entity scheduling.Resource;
-              create @check(created_at <= updated_at) entity scheduling.Resource {
+              create entity scheduling.Resource {
                 created_at: DateTime;
                 updated_at: DateTime;
                 id: Uuid @primary;
                 name: String @unique;
+
+                rules {
+                  check(created_at <= updated_at);
+                }
               }
             } run { sql { SELECT 1 } }
 
-            create @check(created_at <= updated_at)
-            @unique(day, slot, name: "bookings_slot")
-            @check(start_at <= end_at, name: "booking_interval")
+            create
             entity scheduling.Booking {
               created_at: DateTime;
               updated_at: DateTime;
@@ -116,20 +118,26 @@ public sealed class LongerWayReplayTests
               slot: Int;
               start_at: DateTime;
               end_at: DateTime;
+
+              rules {
+                check(created_at <= updated_at);
+                unique(day, slot, name: "bookings_slot");
+                check(start_at <= end_at, name: "booking_interval");
+              }
             }
             create entity scheduling.Participant { id: Uuid @primary; booking: Booking; name: String; }
 
             alter entity scheduling.Booking {
-              remove @unique(day, slot, name: "bookings_slot");
-              add @unique(day, slot, name: "bookings_day_slot_key");
-              remove @check(name: "booking_interval");
-              add @check(start_at <= end_at, name: "booking_interval_check");
+              remove unique(day, slot, name: "bookings_slot");
+              add unique(day, slot, name: "bookings_day_slot_key");
+              remove check(name: "booking_interval");
+              add check(start_at <= end_at, name: "booking_interval_check");
             }
 
             create module notebook;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id)
-            entity notebook.Note { id: Uuid @primary; tenant_id: Uuid; body: String; }
+            create
+            entity notebook.Note { id: Uuid @primary; tenant_id: Uuid; body: String; rules { postgres::policy(tenant_id == session::tenant_id); } }
             """
         );
 
@@ -192,8 +200,8 @@ public sealed class LongerWayReplayTests
               rename writer to author;
               alter author: String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
               add version: Int @concurrency;
-              add @check(created_at <= updated_at);
-              add @unique(author, body, name: "note_author_body");
+              add check(created_at <= updated_at);
+              add unique(author, body, name: "note_author_body");
             }
 
             alter entity edge.Tag { alter name: String @unique; keep extra; }
@@ -204,7 +212,7 @@ public sealed class LongerWayReplayTests
               rename customer to buyer;
               alter buyer: Buyer @column("buyer_ref");
               keep db;
-              add @check(created_at <= updated_at);
+              add check(created_at <= updated_at);
             }
 
             alter entity edge.Order {
@@ -218,13 +226,17 @@ public sealed class LongerWayReplayTests
 
             create entity edge.Invoice { stamped_at: DateTime?; cents: Long; id: Uuid @primary; }
             create entity edge.Ledger { id: Long @primary; }
-            create @unique(ledger, code)
+            create
             entity edge.LedgerLine {
               id: Long @primary;
               ledger: Ledger;
               group: Int;
               position: Int;
               code: String;
+
+              rules {
+                unique(ledger, code);
+              }
             }
             """,
             """

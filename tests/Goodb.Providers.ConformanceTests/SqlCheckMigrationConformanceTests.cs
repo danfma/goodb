@@ -21,14 +21,16 @@ public sealed class SqlCheckMigrationConformanceTests
     private const string First = """
         module moved;
 
-        @check("length(code) = 3", language: "sql", name: "item_code")
-        @postgres::check("code ~ '^[a-z]+$'", language: "sql", name: "item_letters")
-        @sqlite::check("code NOT GLOB '*[0-9]*'", language: "sql", name: "item_letters")
-        @postgres::check(amount > 0, name: "item_positive")
         entity Item {
           id: Int @primary;
           code: String;
-          amount: Int @check("amount <> 13", language: "sql", name: "item_amount");
+          amount: Int @check("amount <> 13", language: "sql", name: "item_amount") @postgres::check(amount > 0, name: "item_positive");
+
+          rules {
+            check("length(code) = 3", language: "sql", name: "item_code");
+            postgres::check("code ~ '^[a-z]+$'", language: "sql", name: "item_letters");
+            sqlite::check("code NOT GLOB '*[0-9]*'", language: "sql", name: "item_letters");
+          }
         }
         """;
 
@@ -44,15 +46,14 @@ public sealed class SqlCheckMigrationConformanceTests
     private const string Quoted = """
         create module moved;
         create
-        @check("\"code\" <> ''", language: "sql", name: "item_code")
-        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; }
+        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; rules { check("\"code\" <> ''", language: "sql", name: "item_code"); } }
         """;
 
     private const string RenameCode = "rename code to sku;";
 
     private const string SayTheNewName = """
-        remove @check(name: "item_code");
-        add @check("length(sku) = 3", language: "sql", name: "item_code");
+        remove check(name: "item_code");
+        add check("length(sku) = 3", language: "sql", name: "item_code");
         """;
 
     private const string MakeNumberUnique = "alter n: Int @unique;";
@@ -67,8 +68,8 @@ public sealed class SqlCheckMigrationConformanceTests
         var written = project.Create(First);
 
         await Assert.That(written).Contains("language: \"sql\"");
-        await Assert.That(written).Contains("@postgres::check(\"code ~ '^[a-z]+$'\"");
-        await Assert.That(written).Contains("@sqlite::check(");
+        await Assert.That(written).Contains("postgres::check(\"code ~ '^[a-z]+$'\"");
+        await Assert.That(written).Contains("sqlite::check(");
 
         await Assert
             .That(written)
@@ -107,8 +108,8 @@ public sealed class SqlCheckMigrationConformanceTests
 
         var written = project.Create(second);
 
-        await Assert.That(written).Contains("remove @check(name: \"item_code\")");
-        await Assert.That(written).Contains("remove @postgres::check(name: \"item_positive\")");
+        await Assert.That(written).Contains("remove check(name: \"item_code\")");
+        await Assert.That(written).Contains("remove postgres::check(name: \"item_positive\")");
         await Assert.That(written).Contains("@check(amount > 0, name: \"item_positive\")");
         await Assert.That(written).Contains("item_not_13");
         await Assert.That(written).DoesNotContain("item_letters");
@@ -125,8 +126,8 @@ public sealed class SqlCheckMigrationConformanceTests
 
         written = project.Create(third);
 
-        await Assert.That(written).Contains("remove @postgres::check(name: \"item_letters\")");
-        await Assert.That(written).DoesNotContain("@sqlite::");
+        await Assert.That(written).Contains("remove postgres::check(name: \"item_letters\")");
+        await Assert.That(written).DoesNotContain("sqlite::");
 
         await databases.ApplyAsync(project);
 
@@ -218,8 +219,8 @@ public sealed class SqlCheckMigrationConformanceTests
             module moved;
             alter entity Item {
               alter n: Int @default(1);
-              add @postgres::check("code ~ '^x'", language: "sql", name: "item_code");
-              add @sqlite::check("code GLOB 'x*'", language: "sql", name: "item_code");
+              add postgres::check("code ~ '^x'", language: "sql", name: "item_code");
+              add sqlite::check("code GLOB 'x*'", language: "sql", name: "item_code");
             }
             """;
 
@@ -243,8 +244,7 @@ public sealed class SqlCheckMigrationConformanceTests
         project.Create(
             """
             module moved;
-            @check("no_such_function(id) > 0", language: "sql", name: "item_unknown")
-            entity Item { id: Int @primary; }
+            entity Item { id: Int @primary; rules { check("no_such_function(id) > 0", language: "sql", name: "item_unknown"); } }
             """
         );
 
@@ -399,8 +399,7 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Schema = """
             module moved;
-            @check("length(code) = 3", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String; }
+            entity Item { id: Int @primary; code: String; rules { check("length(code) = 3", language: "sql", name: "item_code"); } }
             """;
 
         using var project = new AuthoredProject();
@@ -464,13 +463,11 @@ public sealed class SqlCheckMigrationConformanceTests
         const string Created = """
             create module moved;
             create
-            @postgres::check("code <> 'a'", language: "sql", name: "item_code")
-            @sqlite::check("code <> 'a'", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String; }
+            entity Item { id: Int @primary; code: String; rules { postgres::check("code <> 'a'", language: "sql", name: "item_code"); sqlite::check("code <> 'a'", language: "sql", name: "item_code"); } }
             """;
 
         const string Removed =
-            "module moved; alter entity Item { remove @check(name: \"item_code\"); }";
+            "module moved; alter entity Item { remove check(name: \"item_code\"); }";
 
         await using var databases = await BothAsync.CreateAsync();
         await databases.ApplyAsync(Directory(Created), SqliteDirectory(Created));
@@ -526,8 +523,7 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Schema = """
             module moved;
-            @postgres::check("length(code) = 3", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String; }
+            entity Item { id: Int @primary; code: String; rules { postgres::check("length(code) = 3", language: "sql", name: "item_code"); } }
             """;
 
         using var project = new AuthoredProject();
@@ -546,8 +542,7 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Schema = """
             module moved;
-            @check("length(code) = 3", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String?; }
+            entity Item { id: Int @primary; code: String?; rules { check("length(code) = 3", language: "sql", name: "item_code"); } }
             """;
 
         using var project = new AuthoredProject();
@@ -587,8 +582,8 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Created = """
             create module moved;
-            create @check("length(code) = 3", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String; }
+            create
+            entity Item { id: Int @primary; code: String; rules { check("length(code) = 3", language: "sql", name: "item_code"); } }
             """;
 
         const string Retyped =
@@ -611,8 +606,8 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Created = """
             create module moved;
-            create @check("length(code) = 3", language: "sql", name: "item_code")
-            entity Item { id: Int @primary; code: String; note: String; }
+            create
+            entity Item { id: Int @primary; code: String; note: String; rules { check("length(code) = 3", language: "sql", name: "item_code"); } }
             """;
 
         const string Retyped =
@@ -639,9 +634,7 @@ public sealed class SqlCheckMigrationConformanceTests
     {
         const string Schema = """
             module moved;
-            @postgres::check(amount > 0, name: "item_positive")
-            @sqlite::check(amount > 0, name: "item_positive")
-            entity Item { id: Int @primary; amount: Int; }
+            entity Item { id: Int @primary; amount: Int @postgres::check(amount > 0, name: "item_positive") @sqlite::check(amount > 0, name: "item_positive"); }
             """;
 
         using var project = new AuthoredProject();
@@ -655,8 +648,8 @@ public sealed class SqlCheckMigrationConformanceTests
             Schema.Replace("@sqlite::check(amount > 0, name: \"item_positive\")", "")
         );
 
-        await Assert.That(removed).Contains("remove @sqlite::check(name: \"item_positive\")");
-        await Assert.That(removed).DoesNotContain("@postgres::");
+        await Assert.That(removed).Contains("remove sqlite::check(name: \"item_positive\")");
+        await Assert.That(removed).DoesNotContain("postgres::");
     }
 
     [Test]
@@ -666,7 +659,7 @@ public sealed class SqlCheckMigrationConformanceTests
             "create module moved; create entity Item { id: Int @primary; code: String; }";
 
         const string Added =
-            "module moved; alter entity Item { add @postgres::check(\"code <> ''\", language: \"sql\", name: \"item_code\"); }";
+            "module moved; alter entity Item { add postgres::check(\"code <> ''\", language: \"sql\", name: \"item_code\"); }";
 
         var script = MigrationScript.Write(SqliteDirectory(Created, Added).Sequence, "1");
         var before = MigrationScript.Write(SqliteDirectory(Created).Sequence, "1");

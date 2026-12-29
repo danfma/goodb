@@ -37,7 +37,7 @@ public sealed class FoldingTests
     public async Task Two_constraints_of_one_derived_name_that_say_the_same_are_one()
     {
         var table = LoweredSchemas.TableOf(
-            "module app; @check(a > 0) @check(a > 0) entity E { id: Int @primary; a: Int; }"
+            "module app; entity E { id: Int @primary; a: Int; b: Int; rules { check(a > b); check(a > b); } }"
         );
 
         await Assert.That(Constraints(table)).IsEqualTo("Check e_check");
@@ -70,11 +70,16 @@ public sealed class FoldingTests
         LoweredSchemas.TableOf(
             """
             module app;
-            @unique(a, b, name: "first") @unique(a, b, name: "second") @unique(b, a, name: "other_order")
-            entity E {
+                        entity E {
               id: Int @primary;
               a: Int @unique(name: "of_member");
               b: Int @unique(name: "of_b");
+
+              rules {
+                unique(a, b, name: "first");
+                unique(a, b, name: "second");
+                unique(b, a, name: "other_order");
+              }
             }
             """
         );

@@ -151,13 +151,11 @@ public sealed class DeclarationClashTests
     [Test]
     public async Task One_constraint_name_in_two_files_of_a_module_is_reported()
     {
-        const string body = """
-             { id: Int @primary; n: Int; }
-            """;
+        const string body = " { id: Int @primary; n: Int @unique(name: \"one_n\"); }";
 
         var result = Run(
-            new("schema/one.goql", "module app; @unique(n, name: \"one_n\") entity A" + body),
-            new("schema/two.goql", "module app; @unique(n, name: \"one_n\") entity B" + body)
+            new("schema/one.goql", "module app; entity A" + body),
+            new("schema/two.goql", "module app; entity B" + body)
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
@@ -166,16 +164,11 @@ public sealed class DeclarationClashTests
     [Test]
     public async Task One_constraint_name_in_two_modules_is_accepted()
     {
-        const string body = """
-             { id: Int @primary; n: Int; }
-            """;
+        const string body = " { id: Int @primary; n: Int @check(n > 0, name: \"positive\"); }";
 
         var result = Run(
-            new("schema/one.goql", "module app; @check(n > 0, name: \"positive\") entity A" + body),
-            new(
-                "schema/two.goql",
-                "module web; @table(\"web_a\") @check(n > 0, name: \"positive\") entity A" + body
-            )
+            new("schema/one.goql", "module app; entity A" + body),
+            new("schema/two.goql", "module web; @table(\"web_a\") entity A" + body)
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -189,21 +182,18 @@ public sealed class DeclarationClashTests
         bool inOneFile
     )
     {
-        const string Check = "@check(n > 0, name: \"positive\")";
-        const string body = """
-             { id: Int @primary; n: Int; }
-            """;
+        const string body = " { id: Int @primary; n: Int @check(n > 0, name: \"positive\"); }";
 
         var result = inOneFile
             ? Run(
                 new TestAdditionalText(
                     "schema/one.goql",
-                    $"module app; {Check} entity A{body} {Check} entity B{body}"
+                    $"module app; entity A{body} entity B{body}"
                 )
             )
             : Run(
-                new("schema/one.goql", $"module app; {Check} entity A" + body),
-                new("schema/two.goql", $"module app; {Check} entity B" + body)
+                new("schema/one.goql", "module app; entity A" + body),
+                new("schema/two.goql", "module app; entity B" + body)
             );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -229,18 +219,18 @@ public sealed class DeclarationClashTests
 
     // 027: modules may give one database schema, where the index of a key or of a unique constraint is alone.
     [Test]
-    [Arguments("@unique(n, name: \"one_name\")")]
-    [Arguments("@primary(n, name: \"one_name\")")]
+    [Arguments("@unique(name: \"one_name\")")]
+    [Arguments("@primary(name: \"one_name\")")]
     public async Task One_index_name_in_two_modules_of_one_schema_is_reported(string constraint)
     {
         var result = Run(
             new(
                 "schema/one.goql",
-                "module app @schema(\"s\"); " + constraint + " entity A { n: Int; }"
+                $"module app @schema(\"s\"); entity A {{ n: Int {constraint}; }}"
             ),
             new(
                 "schema/two.goql",
-                "module web @schema(\"s\"); " + constraint + " entity B { n: Int; }"
+                $"module web @schema(\"s\"); entity B {{ n: Int {constraint}; }}"
             )
         );
 
@@ -256,13 +246,12 @@ public sealed class DeclarationClashTests
         string second
     )
     {
-        const string unique = "@unique(n, name: \"one_name\")";
-        const string body = " { n: Int; }";
+        const string body = " { n: Int @unique(name: \"one_name\"); }";
 
         var result = Run(
             new TestAdditionalText(
                 "schema/one.goql",
-                $"module app; @table(\"a\", schema: \"{first}\") {unique} entity A{body} @table(\"b\", schema: \"{second}\") {unique} entity B{body}"
+                $"module app; @table(\"a\", schema: \"{first}\") entity A{body} @table(\"b\", schema: \"{second}\") entity B{body}"
             )
         );
 
@@ -271,7 +260,7 @@ public sealed class DeclarationClashTests
 
     // PostgreSQL cuts the name of a schema as it cuts any other, so two that differ past 63 bytes are one.
     [Test]
-    [Arguments("@unique(n, name: \"one_name\")", "@unique(n, name: \"one_name\")", "ORM032")]
+    [Arguments("@unique(name: \"one_name\")", "@unique(name: \"one_name\")", "ORM032")]
     public async Task Schemas_that_are_one_once_cut_are_one_schema(
         string first,
         string second,
@@ -283,7 +272,7 @@ public sealed class DeclarationClashTests
         var result = Run(
             new TestAdditionalText(
                 "schema/one.goql",
-                $"module app; @table(\"a\", schema: \"{stem}x\") {first} entity A {{ n: Int; }} @table(\"b\", schema: \"{stem}y\") {second} entity B {{ n: Int; }}"
+                $"module app; @table(\"a\", schema: \"{stem}x\") entity A {{ n: Int {first}; }} @table(\"b\", schema: \"{stem}y\") entity B {{ n: Int {second}; }}"
             )
         );
 

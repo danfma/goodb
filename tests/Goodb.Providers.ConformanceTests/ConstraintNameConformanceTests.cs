@@ -91,12 +91,11 @@ public sealed class ConstraintNameConformanceTests
     {
         var first =
             "create module app; create "
-            + $"@check(code >= 0, name: \"{Minimum}\") "
-            + $"entity Member {{ id: Int @primary; code: Int @unique(name: \"{Unique}\"); }}";
+            + $"entity Member {{ id: Int @primary; code: Int @unique(name: \"{Unique}\") @check(code >= 0, name: \"{Minimum}\"); }}";
 
         var second =
             "alter entity Member { alter code: Int @unique(name: \"member_code_key\"); "
-            + $"remove @check(name: \"{Minimum}\"); add @check(code >= 0, name: \"member_code_min\"); }}";
+            + $"remove check(name: \"{Minimum}\"); add check(code >= 0, name: \"member_code_min\"); }}";
 
         await using var database = await AppliedDatabase.CreateAsync();
 

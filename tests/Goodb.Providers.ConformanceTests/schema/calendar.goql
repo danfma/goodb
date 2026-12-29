@@ -13,11 +13,14 @@ entity Meeting {
 }
 
 # Literals in constraints are instants too: each one says its offset.
-@check(starts < ends && ends <= "2030-01-01T00:00:00-03:00")
 entity Booking {
   id: Int @primary;
   starts: DateTime @min("2024-01-01T00:00:00Z");
   ends: DateTime;
+
+  rules {
+    check(starts < ends && ends <= "2030-01-01T00:00:00-03:00");
+  }
 }
 
 mutation add_host(id: Int, since: DateTime) {

@@ -43,7 +43,7 @@ internal static class AnnotationPlacement
         {
             return target.IsEntity
                 ? null
-                : "'@policy' goes before an 'entity', an 'abstract entity' or a 'trait'";
+                : "'policy' goes in the 'rules' block of an 'entity', an 'abstract entity' or a 'trait'";
         }
 
         if (target.Kind == DeclarationKind.SessionValue)
@@ -67,8 +67,10 @@ internal static class AnnotationPlacement
 
         if (LacksMembers(definition, annotation, target))
         {
-            return $"'@{definition.Name}' over an entity says which members: write '@{definition.Name}(a, b)' before "
-                + $"'entity {target.Name}', or '@{definition.Name}' after the type of the member";
+            var prefix = annotation.IsRule ? string.Empty : "@";
+
+            return $"'{prefix}{definition.Name}' over an entity says which members: write '{definition.Name}(a, b);' in "
+                + $"the 'rules' block of 'entity {target.Name}', or '@{definition.Name}' after the type of the member";
         }
 
         if (definition.Name == AnnotationCatalog.Index)
@@ -92,11 +94,7 @@ internal static class AnnotationPlacement
             DeclarationKind.ValueCollection => definition.Name == AnnotationCatalog.Column
                 ? null
                 : $"'@{definition.Name}' is not supported on collection member '{target.Name}', which takes '@column'",
-            DeclarationKind.Reference => definition.Name
-                is AnnotationCatalog.Column
-                    or AnnotationCatalog.WhenDeleted
-                ? null
-                : $"'@{definition.Name}' is not supported on reference member '{target.Name}'",
+            DeclarationKind.Reference => OverReference(definition, annotation, target),
             DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait =>
                 OverEntity(definition, annotation, target),
             _ => OverValue(definition, annotation, target),
@@ -121,7 +119,7 @@ internal static class AnnotationPlacement
             return NamesNone(annotation)
                 ? null
                 : $"'{annotation.Text}' names members, and on a member an index is of that member; "
-                    + $"write it before 'entity {target.Entity ?? "…"}'";
+                    + $"write it in the 'rules' block of 'entity {target.Entity ?? "…"}'";
         }
 
         return target.Kind == DeclarationKind.Collection
@@ -162,8 +160,31 @@ internal static class AnnotationPlacement
 
         return NamesMembers(definition, annotation)
             ? $"'{annotation.Text}' names members, and on a member an annotation is about that member; "
-                + $"write '{annotation.Text}' before 'entity {target.Entity ?? "…"}'"
+                + $"write '{EntityRulePlacement.AsRuleStatement(annotation)}' in the 'rules' block of 'entity {target.Entity ?? "…"}'"
             : null;
+    }
+
+    // A to-one reference takes '@column', '@when_deleted', '@unique' (over all its columns) and '@index'.
+    private static string? OverReference(
+        AnnotationDefinition definition,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        if (definition.Name is AnnotationCatalog.Column or AnnotationCatalog.WhenDeleted)
+        {
+            return null;
+        }
+
+        if (definition.Name == AnnotationCatalog.Unique)
+        {
+            return NamesMembers(definition, annotation)
+                ? $"'{annotation.Text}' names members, and on a member an annotation is about that member; "
+                    + $"write '{EntityRulePlacement.AsRuleStatement(annotation)}' in the 'rules' block of 'entity {target.Entity ?? "…"}'"
+                : null;
+        }
+
+        return $"'@{definition.Name}' is not supported on reference member '{target.Name}'";
     }
 
     private static string? OverEntity(
@@ -174,6 +195,13 @@ internal static class AnnotationPlacement
     {
         if (definition.Name == AnnotationCatalog.Table)
         {
+            if (target.IsRuleBlock)
+            {
+                return target.Kind == DeclarationKind.Entity
+                    ? $"'table' goes before 'entity {target.Name}' as '@table(…)', not in 'rules'"
+                    : $"'@table' means nothing on {NounOf(target.Kind)} '{target.Name}', which has no table";
+            }
+
             return target.Kind == DeclarationKind.Entity
                 ? null
                 : $"'@table' means nothing on {NounOf(target.Kind)} '{target.Name}', which has no table";

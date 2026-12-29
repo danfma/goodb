@@ -7,12 +7,15 @@ entity Maker {
   titles: Map<String, MakerTitle>(key: locale);
 }
 
-@unique(maker, locale)
 entity MakerTitle {
   id: Int @primary;
   maker: Maker;
   locale: String;
   text: String;
+
+  rules {
+    unique(maker, locale);
+  }
 }
 
 entity Contact {
@@ -38,13 +41,16 @@ entity Ware {
   ordered: List<String>(from: WareTitle, value: text, order: [locale desc]);
 }
 
-@unique(ware, locale)
 entity WareTitle {
   id: Int @primary;
   ware: Ware;
   locale: String;
   text: String;
   note: String?;
+
+  rules {
+    unique(ware, locale);
+  }
 }
 
 mutation add_maker(id: Int) { insert Maker m { m.id = id } returning m }

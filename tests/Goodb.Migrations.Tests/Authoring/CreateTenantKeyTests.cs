@@ -9,7 +9,7 @@ public class CreateTenantKeyTests
 
     private static string Schema(string tenant) =>
         "module app; session tenant_id: Uuid; "
-        + $"@primary(tenant_id, id) entity Note {{ {tenant} id: Int; }}";
+        + $"entity Note {{ {tenant} id: Int; rules {{ primary(tenant_id, id); }} }}";
 
     private static string First(string tenant) => Schemas.Created([], Schema(tenant));
 

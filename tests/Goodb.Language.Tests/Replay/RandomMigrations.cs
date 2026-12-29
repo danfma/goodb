@@ -148,10 +148,12 @@ internal sealed class RandomMigrations(int seed)
             .Select(_ => Member(One(Members), module))
             .ToList();
 
-        return $"create {Table()}{(Seldom() ? $"@unique({One(Members)}, {One(Members)}{Named()}) " : "")}"
+        var rule = Seldom() ? $" rules {{ unique({One(Members)}, {One(Members)}{Named()}); }}" : "";
+
+        return $"create {Table()}"
             + $"entity {module}.{One(Entities)} {{ {(Seldom() ? "" : "id: Int @primary; ")}"
             + string.Join(" ", members)
-            + " }";
+            + $"{rule} }}";
     }
 
     private string Alteration()
@@ -181,12 +183,12 @@ internal sealed class RandomMigrations(int seed)
             6 or 7 => Restore(kept),
             8 => $"rename {live} to {One(Members)};",
             9 or 10 or 11 => $"keep {live};",
-            12 => $"add @{(Seldom() ? "primary" : "unique")}({live}, {One(Members)}{Named()});",
-            13 => $"add @check({live} > 0, name: \"{One(Names)}\");",
-            14 => $"add @unique({live}{Named()});",
-            15 => $"remove @{(Seldom() ? "primary" : "unique")}({live});",
-            16 => $"remove @unique({live}, name: \"{ConstraintName(entity)}\");",
-            17 => $"remove @check(name: \"{ConstraintName(entity)}\");",
+            12 => $"add {(Seldom() ? "primary" : "unique")}({live}, {One(Members)}{Named()});",
+            13 => $"add check({live} > 0, name: \"{One(Names)}\");",
+            14 => $"add unique({live}{Named()});",
+            15 => $"remove {(Seldom() ? "primary" : "unique")}({live});",
+            16 => $"remove unique({live}, name: \"{ConstraintName(entity)}\");",
+            17 => $"remove check(name: \"{ConstraintName(entity)}\");",
             _ => "remove @table;",
         };
     }

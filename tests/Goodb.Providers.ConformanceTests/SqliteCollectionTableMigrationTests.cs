@@ -205,9 +205,8 @@ public sealed class SqliteCollectionTableMigrationTests
     {
         const string Before = """
             create module shop;
-            create @check("length(name) > 0", language: "sql", name: "crate_named")
-            @sqlite::check("name NOT GLOB '*[0-9]*'", language: "sql", name: "crate_without_digits")
-            entity Crate { id: Int @primary; name: String; count: Int @default(1); tags: Set<String>(table: "crate_tags"); }
+            create
+            entity Crate { id: Int @primary; name: String; count: Int @default(1); tags: Set<String>(table: "crate_tags"); rules { check("length(name) > 0", language: "sql", name: "crate_named"); sqlite::check("name NOT GLOB '*[0-9]*'", language: "sql", name: "crate_without_digits"); } }
             """;
 
         const string Change = "alter entity Crate { alter count: Decimal @default(1); }";

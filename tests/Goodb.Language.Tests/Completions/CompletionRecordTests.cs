@@ -180,8 +180,7 @@ public sealed class CompletionRecordTests
         const string File = """
             module shop;
 
-            @primary(tenant, id)
-            entity Venue { tenant: Int; id: Int; }
+            entity Venue { tenant: Int; id: Int; rules { primary(tenant, id); } }
 
             entity Hall { id: Int @primary; }
 
@@ -190,10 +189,10 @@ public sealed class CompletionRecordTests
 
         var labels = Asked.Labels(
             File,
-            "module shop;\n@primary(tenant, id) entity Room { tenant: Int; id: Int; }",
-            "module other;\n@primary(tenant, id) entity Wing { tenant: Int; id: Int; }\nentity Desk { id: Int @primary; }",
-            "module one;\n@primary(tenant, id) entity Bay { tenant: Int; id: Int; }",
-            "module two;\n@primary(tenant, id) entity Bay { tenant: Int; id: Int; }"
+            "module shop;\nentity Room { tenant: Int; id: Int; rules { primary(tenant, id); } }",
+            "module other;\nentity Wing { tenant: Int; id: Int; rules { primary(tenant, id); } }\nentity Desk { id: Int @primary; }",
+            "module one;\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id); } }",
+            "module two;\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id); } }"
         );
 
         await Assert.That(labels).Contains("Venue").And.Contains("Room").And.Contains("Wing");
@@ -213,11 +212,11 @@ public sealed class CompletionRecordTests
         var labels = Asked.Labels(
             File,
             "module one;\nscalar Code extending String;\n"
-                + "@primary(t, id) entity Bay { t: Int; id: Int; }\n"
+                + "entity Bay { t: Int; id: Int; rules { primary(t, id); } }\n"
                 + "entity Hall { id: Int @primary; }\n"
                 + "record Note { text: String; }\n"
                 + "trait Named { name: String; }",
-            "module two;\nscalar Code extending String;\n@primary(t, id) entity Bay { t: Int; id: Int; }"
+            "module two;\nscalar Code extending String;\nentity Bay { t: Int; id: Int; rules { primary(t, id); } }"
         );
 
         await Assert.That(labels).IsEquivalentTo(["Bay", "Code"]);
@@ -307,7 +306,7 @@ public sealed class CompletionRecordTests
     {
         var labels = Asked.Labels(
             "module shop;\nrecord Leg { day: Int; }\nentity Route { id: Int @primary; legs: List<|",
-            "module shop;\n@primary(t, id) entity Venue { t: Int; id: Int; }\nrecord Booked { venue: Venue; }",
+            "module shop;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }\nrecord Booked { venue: Venue; }",
             "module rack;\nrecord Label { text: String; }"
         );
 

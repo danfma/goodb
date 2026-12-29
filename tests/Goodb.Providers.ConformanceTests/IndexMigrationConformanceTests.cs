@@ -11,14 +11,18 @@ public sealed class IndexMigrationConformanceTests
 {
     private const string Created = """
         create module shop;
-        create @index(status, at desc) @unique(code, where: deleted == 0) @postgres::index(tags, using: "gin")
-        entity Sale {
+        create         entity Sale {
           id: Int @primary;
           status: String @index;
           at: Int;
           code: String;
           deleted: Int;
-          tags: List<String>;
+          tags: List<String> @postgres::index(using: "gin");
+
+          rules {
+            index(status, at desc);
+            unique(code, where: deleted == 0);
+          }
         }
         """;
 
@@ -51,7 +55,7 @@ public sealed class IndexMigrationConformanceTests
             .That(
                 await PostgreSqlAsync(
                     Created,
-                    "alter entity Sale { add @index(at, name: \"by_at\"); remove @index(name: \"sale_status_idx\"); }"
+                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\"); }"
                 )
             )
             .IsEqualTo(
@@ -115,7 +119,7 @@ public sealed class IndexMigrationConformanceTests
             .That(
                 await SqliteAsync(
                     Created,
-                    "alter entity Sale { add @index(at, name: \"by_at\"); remove @index(name: \"sale_status_idx\"); }"
+                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\"); }"
                 )
             )
             .IsEqualTo(
@@ -154,10 +158,10 @@ public sealed class IndexMigrationConformanceTests
             "create module shop; create entity Sale { id: Int @primary; status: String; at: Int; code: String; "
             + "deleted: Int; tags: List<String>; }";
 
-        const string added = "alter entity Sale { add @unique(code, where: deleted == 0); }";
+        const string added = "alter entity Sale { add unique(code, where: deleted == 0); }";
 
         const string whole =
-            "alter entity Sale { add @index(code); add @unique(code, where: at > 0, name: \"all\"); }";
+            "alter entity Sale { add index(code); add unique(code, where: at > 0, name: \"all\"); }";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -179,7 +183,7 @@ public sealed class IndexMigrationConformanceTests
     public async Task The_script_makes_the_indexes_that_apply_makes()
     {
         const string changed =
-            "alter entity Sale { rename status to state; add @index(at, where: at > 0, name: \"ix_at\"); }";
+            "alter entity Sale { rename status to state; add index(at, where: at > 0, name: \"ix_at\"); }";
 
         var sequence = Directory(Created, changed).Sequence;
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -211,8 +215,8 @@ public sealed class IndexMigrationConformanceTests
     {
         const string created =
             "create module shop; create entity A { id: Int @primary; } "
-            + "create @table(\"b\", schema: \"shop_other\") @index(v, name: \"a\") "
-            + "entity B { id: Int @primary; v: Int; }";
+            + "create @table(\"b\", schema: \"shop_other\") "
+            + "entity B { id: Int @primary; v: Int @index(name: \"a\"); }";
 
         const string moved = "alter @table(\"y\", schema: \"shop_other\") entity A;";
 

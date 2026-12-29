@@ -42,12 +42,15 @@ entity Cabinet {
   drawers: Map<String, Drawer>(key: label);
 }
 
-@unique(cabinet, label)
 entity Drawer {
   id: Int @primary;
   cabinet: Cabinet;
   label: String;
   things: Set<String>(table: "drawer_things");
+
+  rules {
+    unique(cabinet, label);
+  }
 }
 
 mutation add_badge(id: Uuid, tags: Set<String>, stops: List<Stop>) {

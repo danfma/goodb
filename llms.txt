@@ -73,15 +73,12 @@ entity Customer extending Party, Stamped {
   orders: List<Order>(order: [placed_at desc, id], owner: customer);
 }
 
-@check(pages > 0, name: "book_has_pages")
-@unique(author, title)
-@index(price desc, where: pages > 100)
 entity Book extending Versioned {
   id: Uuid @primary;
   isbn: Isbn @unique;
   title: String(200) @column("book_title") @min_length(1);
   status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000);
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
   price: Money;
   tags: Set<String>;
   author: Author;
@@ -90,19 +87,21 @@ entity Book extending Versioned {
   reviews: Bag<Review>;
   editions: Map<String, Edition>(key: language);
   illustrations: List<Illustration>(index: position, start: 1);
+
+  rules {
+    unique(author, title);
+    index(price desc, where: pages > 100);
+  }
 }
 
-@primary(book, number)
-entity Chapter { book: Book; number: Int; heading: String; }
+entity Chapter { book: Book; number: Int; heading: String; rules { primary(book, number); } }
 
 entity Review { id: Uuid @primary; book: Book; rating: Int @range(1, 5); body: String?; }
 
-@unique(book, language)
-entity Edition { id: Uuid @primary; book: Book; language: String; }
+entity Edition { id: Uuid @primary; book: Book; language: String; rules { unique(book, language); } }
 
 entity Illustration { id: Uuid @primary; book: Book; position: Int; caption: String; }
 
-@unique(customer, placed_at)
 entity Order {
   id: Uuid @primary;
   customer: Customer;
@@ -110,6 +109,10 @@ entity Order {
   quantity: Int @min(1);
   total: Money;
   placed_at: DateTime;
+
+  rules {
+    unique(customer, placed_at);
+  }
 }
 ```
 
@@ -402,7 +405,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `where b.body == p` for `p: String?` | `p: String`, or `optional String` with `when p` | `ORM065` |
 | `select b.title` | `select { title = b.title }` | `ORM020` |
 | `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
-| `@primary id: Uuid;` / `@schema("s") module m;` | `id: Uuid @primary;` / `module m @schema("s");` | `ORM105` |
+| `id: Uuid @primary;` / `module m @schema("s");` | `id: Uuid @primary;` / `module m @schema("s");` | `ORM105` |
 | `@check("length(code) = 11")` | `@check("length(code) = 11", language: "sql", name: "code_length")` | `ORM374` |
 | `entity Book @table("books") { ... }` | `@table("books") entity Book { ... }` | `ORM036` |
 | `@length(8)` | `String(8)` for the size, `@max_length(8)` for up to 8, `@length(8, 8)` for exactly 8 | `ORM118` |

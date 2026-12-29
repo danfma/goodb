@@ -13,8 +13,8 @@ public sealed class KeptKeyNameTests
     private const string Hall = """
         create module hall;
 
-        create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
-        create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+        create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
+        create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
         create entity Room { id: Int @primary; }
 
         create entity Ticket { id: Int @primary; seat: Seat; room: Room; }
@@ -187,8 +187,8 @@ public sealed class KeptKeyNameTests
         var redefined =
             "declare { "
             + Exchange
-                .Replace("Seat { ", "Seat { remove @primary(row, column); ")
-                .Replace(" }", " add @primary(row, column); }")
+                .Replace("Seat { ", "Seat { remove primary(row, column); ")
+                .Replace(" }", " add primary(row, column); }")
             + " } run { sql { SELECT 1 } }";
 
         await Assert
@@ -211,7 +211,7 @@ public sealed class KeptKeyNameTests
     )
     {
         var redefined =
-            $"declare {{ alter entity Seat {{ remove @primary(row, column); {changes} add @primary(row, column); }} }} "
+            $"declare {{ alter entity Seat {{ remove primary(row, column); {changes} add primary(row, column); }} }} "
             + "run { sql { SELECT 1 } }";
 
         await Assert

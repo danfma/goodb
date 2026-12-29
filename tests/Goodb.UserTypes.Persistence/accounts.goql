@@ -69,9 +69,7 @@ stream query users_by_handles(handles: List<Handle>, handle: optional Handle) {
 }
 
 # 063: a partial unique index over a member of a C# type of the user, and an index that compares it.
-@unique(holder, where: retired == 0)
-@index(holder, where: holder != 0, name: "pass_held")
-entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; }
+entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; rules { unique(holder, where: retired == 0); index(holder, where: holder != 0, name: "pass_held"); } }
 
 mutation take_pass(holder: UserId, note: String) {
   insert Pass p matched by p.holder { p.holder = holder, p.note = note, p.retired = 0 }

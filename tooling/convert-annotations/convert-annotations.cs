@@ -1172,6 +1172,8 @@ internal static class ValueTypes
     ];
 
     public static bool Contains(GoqlCode code, int i) => Names.Any(x => code.Is(i, x));
+
+    public static bool Contains(string name) => Names.Contains(name);
 }
 
 /// <summary>Moves the <c>@order_by</c> and <c>@key</c> of a member into the parentheses after its type.</summary>
@@ -1364,6 +1366,10 @@ internal sealed class AfterType
         "schema",
         "generated",
         "default",
+        "index",
+        "policy",
+        "postgres",
+        "sqlite",
         "order_by",
         "key",
     ];
@@ -4522,6 +4528,1346 @@ internal static class OneLengths
         || (tokens[at].Is(",") && at + 2 < tokens.Count && tokens[at + 2].Is(":"));
 }
 
+/// <summary>
+/// Moves entity-level annotations before <c>entity</c>/<c>abstract entity</c>/<c>trait</c> (and <c>create</c>/
+/// <c>adopt</c>/<c>external entity</c>) into a <c>rules { … }</c> block without <c>@</c>, moves single-own-member
+/// rules onto their member, moves member <c>where:</c>/<c>include:</c> into <c>rules</c>, and strips <c>@</c> from
+/// entity-rule lines inside <c>alter entity</c> (085).
+/// </summary>
+internal sealed class EntityRulesRewriter
+{
+    private static readonly HashSet<string> RuleNames = new(StringComparer.Ordinal)
+    {
+        "primary",
+        "unique",
+        "check",
+        "index",
+        "policy",
+    };
+
+    private static readonly HashSet<string> Databases = new(StringComparer.Ordinal)
+    {
+        "postgres",
+        "sqlite",
+    };
+
+    private static readonly HashSet<string> ConditionKeywords = new(StringComparer.Ordinal)
+    {
+        "true",
+        "false",
+        "null",
+        "and",
+        "or",
+        "not",
+        "is",
+        "in",
+        "like",
+        "session",
+        "std",
+    };
+
+    private static readonly HashSet<string> CollectionTypes = new(StringComparer.Ordinal)
+    {
+        "Set",
+        "List",
+        "Bag",
+        "Map",
+    };
+
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly bool _inline;
+    private readonly List<Edit> _edits = [];
+    private readonly HashSet<string> _scalars;
+
+    private EntityRulesRewriter(string text, bool inline)
+    {
+        _text = text;
+        _inline = inline || !Lines.HasBreak(text);
+        _code = new GoqlCode(text);
+        _scalars = CollectScalars(_code);
+    }
+
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var rewriter = new EntityRulesRewriter(text, inline);
+        rewriter.Scan();
+
+        return rewriter._edits;
+    }
+
+    private static HashSet<string> CollectScalars(GoqlCode code)
+    {
+        var scalars = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var i = 0; i + 2 < code.Count; i++)
+        {
+            if (code.Is(i, "scalar") && code.Word(i + 1) && code.Is(i + 2, "extending"))
+            {
+                scalars.Add(code[i + 1].Value);
+            }
+        }
+
+        return scalars;
+    }
+
+    private void Scan()
+    {
+        for (var i = 0; i < _code.Count; i++)
+        {
+            if (_code.Is(i, "alter"))
+            {
+                if (TryRewriteAlterEntity(i, out var next))
+                {
+                    i = next;
+                }
+
+                continue;
+            }
+
+            if (TryRewriteEntity(i, out var after))
+            {
+                i = after;
+            }
+        }
+    }
+
+    // Matches: alter [annotations...] entity Name { ... }
+    private bool TryRewriteAlterEntity(int start, out int after)
+    {
+        after = start;
+        var i = start + 1;
+
+        while (TryReadAnnotation(i, out var ann))
+        {
+            i = ann.Last + 1;
+        }
+
+        if (!_code.Is(i, "entity"))
+        {
+            return false;
+        }
+
+        i++;
+
+        // Name or module.Name
+        if (!_code.Word(i))
+        {
+            return false;
+        }
+
+        i++;
+
+        while (_code.Is(i, ".") && _code.Word(i + 1))
+        {
+            i += 2;
+        }
+
+        if (!_code.Is(i, "{"))
+        {
+            return false;
+        }
+
+        var close = ClosingBraceOf(i);
+
+        if (close < 0)
+        {
+            return false;
+        }
+
+        RewriteAlterBody(i + 1, close);
+        after = close;
+
+        return true;
+    }
+
+    private void RewriteAlterBody(int first, int close)
+    {
+        for (var i = first; i < close; i++)
+        {
+            if (!(_code.Is(i, "add") || _code.Is(i, "remove") || _code.Is(i, "adopt")))
+            {
+                continue;
+            }
+
+            if (
+                TryReadAnnotation(i + 1, out var ann)
+                && ann.Last < close
+                && RuleNames.Contains(ann.Name)
+                && _code.Is(ann.Last + 1, ";")
+            )
+            {
+                // Strip leading '@'.
+                _edits.Add(new Edit(_code[ann.First].Start, _code[ann.First].End, string.Empty));
+                i = ann.Last + 1;
+            }
+        }
+    }
+
+    // Matches: [create|adopt|external] [annotations...] [abstract|external] (entity|trait) Name [extending ...] { ... }
+    private bool TryRewriteEntity(int start, out int after)
+    {
+        after = start;
+        var i = start;
+        var hasVerb = false;
+
+        // Top-level annotations before entity/abstract/external/trait, OR migration verb before annotations/entity.
+        var annotations = new List<AnnSpan>();
+
+        if (_code.Is(i, "create") || _code.Is(i, "adopt"))
+        {
+            hasVerb = true;
+            i++;
+        }
+
+        while (TryReadAnnotation(i, out var ann))
+        {
+            annotations.Add(ann);
+            i = ann.Last + 1;
+        }
+
+        if (!hasVerb && (_code.Is(i, "abstract") || _code.Is(i, "external")))
+        {
+            i++;
+
+            while (TryReadAnnotation(i, out var ann))
+            {
+                annotations.Add(ann);
+                i = ann.Last + 1;
+            }
+        }
+
+        if (!(_code.Is(i, "entity") || _code.Is(i, "trait")))
+        {
+            return false;
+        }
+
+        // Skip 'alter entity', 'drop entity', 'keep entity', 'restore entity', 'rename entity'.
+        if (
+            !hasVerb
+            && annotations.Count == 0
+            && start > 0
+            && (
+                _code.Is(start - 1, "alter")
+                || _code.Is(start - 1, "drop")
+                || _code.Is(start - 1, "keep")
+                || _code.Is(start - 1, "restore")
+                || _code.Is(start - 1, "rename")
+            )
+        )
+        {
+            return false;
+        }
+
+        var keywordIdx = i;
+        i++;
+
+        // Name or module.Name
+        if (!_code.Word(i))
+        {
+            return false;
+        }
+
+        i++;
+
+        while (_code.Is(i, ".") && _code.Word(i + 1))
+        {
+            i += 2;
+        }
+
+        // Optional extending clause
+        if (_code.Is(i, "extending"))
+        {
+            i++;
+
+            while (i < _code.Count && !_code.Is(i, "{") && !_code.Is(i, ";"))
+            {
+                i++;
+            }
+        }
+
+        if (!_code.Is(i, "{"))
+        {
+            return false;
+        }
+
+        var openBrace = i;
+        var closeBrace = ClosingBraceOf(openBrace);
+
+        if (closeBrace < 0)
+        {
+            return false;
+        }
+
+        RewriteEntityDeclaration(annotations, keywordIdx, openBrace, closeBrace);
+        after = closeBrace;
+
+        return true;
+    }
+
+    private void RewriteEntityDeclaration(
+        List<AnnSpan> prefixAnnotations,
+        int keywordIdx,
+        int openBrace,
+        int closeBrace
+    )
+    {
+        var members = ParseMembers(openBrace + 1, closeBrace, out var existingRules);
+        var byName = new Dictionary<string, MemberInfo>(StringComparer.Ordinal);
+
+        foreach (var member in members)
+        {
+            byName.TryAdd(member.Name, member);
+        }
+
+        var movedRules = new List<RuleEntry>();
+        var removedPrefix = new List<AnnSpan>();
+
+        foreach (var ann in prefixAnnotations)
+        {
+            if (RuleNames.Contains(ann.Name))
+            {
+                removedPrefix.Add(ann);
+                movedRules.Add(RuleFromAnnotation(ann));
+            }
+        }
+
+        var removedMemberAnns = new List<AnnSpan>();
+        var addedMemberAnns = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        // Check member annotations for where: / include: (ORM624 -> move to rules).
+        foreach (var member in members)
+        {
+            foreach (var ann in member.Annotations)
+            {
+                if (IsMemberOptionForRules(ann))
+                {
+                    removedMemberAnns.Add(ann);
+                    movedRules.Add(RuleFromMemberAnnotation(ann, member.Name));
+                }
+            }
+        }
+
+        // Check existing rules block for single-member rules or '@' prefixes.
+        var existingRulesChanged = false;
+        var keptRules = new List<string>();
+
+        if (existingRules is { } block)
+        {
+            foreach (var rule in block.Rules)
+            {
+                if (rule.HasAt)
+                {
+                    existingRulesChanged = true;
+                }
+
+                if (TryMemberAnnotationFor(rule, byName) is { } moved)
+                {
+                    existingRulesChanged = true;
+                    AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
+                }
+                else
+                {
+                    keptRules.Add(rule.RuleText);
+                }
+            }
+        }
+
+        // Classify newly collected rules from prefix annotations and member where:/include:.
+        foreach (var rule in movedRules)
+        {
+            if (TryMemberAnnotationFor(rule, byName) is { } moved)
+            {
+                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
+            }
+            else
+            {
+                keptRules.Add(rule.RuleText);
+            }
+        }
+
+        if (
+            removedPrefix.Count == 0
+            && removedMemberAnns.Count == 0
+            && addedMemberAnns.Count == 0
+            && !existingRulesChanged
+        )
+        {
+            return;
+        }
+
+        // 1. Remove entity-rule annotations from before 'entity'.
+        foreach (var ann in removedPrefix)
+        {
+            RemoveAnnotationSpan(ann);
+        }
+
+        // 2. Remove member annotations that moved to rules (where:/include:).
+        foreach (var ann in removedMemberAnns)
+        {
+            RemoveInlineAnnotation(ann);
+        }
+
+        // 3. Add member annotations moved from prefix or rules onto their member.
+        foreach (var (memberName, anns) in addedMemberAnns)
+        {
+            var member = byName[memberName];
+            var insertAt = member.InsertAnnotationAt;
+            var added = string.Concat(anns.Select(x => " " + x));
+            _edits.Add(new Edit(insertAt, insertAt, added));
+        }
+
+        // 4. Update or insert or remove 'rules { ... }' block.
+        var isSingleLine = !Lines.HasBreak(_text[_code[openBrace].Start.._code[closeBrace].End]);
+
+        if (existingRules is { } oldBlock)
+        {
+            if (keptRules.Count == 0)
+            {
+                RemoveRulesBlock(oldBlock, isSingleLine);
+            }
+            else
+            {
+                var replacement = FormatRulesBlock(keptRules, oldBlock.Indent, isSingleLine);
+
+                _edits.Add(new Edit(oldBlock.Start, oldBlock.End, replacement));
+            }
+        }
+        else if (keptRules.Count > 0)
+        {
+            InsertRulesBlock(openBrace, closeBrace, keptRules, isSingleLine);
+        }
+    }
+
+    private void AddMemberAnnotation(
+        Dictionary<string, List<string>> target,
+        string memberName,
+        string annotation,
+        Dictionary<string, MemberInfo> byName
+    )
+    {
+        var member = byName[memberName];
+
+        // Avoid duplicating an annotation the member already carries (e.g. @primary or @unique).
+        if (
+            member.Annotations.Any(x =>
+                string.Equals(
+                    _text[_code[x.First].Start.._code[x.Last].End],
+                    annotation,
+                    StringComparison.Ordinal
+                )
+            )
+        )
+        {
+            return;
+        }
+
+        if (!target.TryGetValue(memberName, out var list))
+        {
+            list = [];
+            target[memberName] = list;
+        }
+
+        if (!list.Contains(annotation, StringComparer.Ordinal))
+        {
+            list.Add(annotation);
+        }
+    }
+
+    private void RemoveAnnotationSpan(AnnSpan ann)
+    {
+        var start = _code[ann.First].Start;
+        var end = _code[ann.Last].End;
+        var lineStart = Lines.StartOf(_text, start);
+        var beforeOnLine = _text[lineStart..start];
+
+        // If annotation is alone on its line, remove the whole line including trailing newline.
+        if (string.IsNullOrWhiteSpace(beforeOnLine))
+        {
+            var after = end;
+
+            while (after < _text.Length && _text[after] is ' ' or '\t')
+            {
+                after++;
+            }
+
+            if (after < _text.Length && _text[after] is '\r' or '\n')
+            {
+                if (_text[after] == '\r' && after + 1 < _text.Length && _text[after + 1] == '\n')
+                {
+                    after += 2;
+                }
+                else
+                {
+                    after++;
+                }
+
+                _edits.Add(new Edit(lineStart, after, string.Empty));
+
+                return;
+            }
+        }
+
+        // Inline annotation (e.g. 'create @unique(a, b) entity Foo' or '@table("t") @unique(a, b) entity Foo'):
+        // remove the annotation and one trailing space (or leading space).
+        if (end < _text.Length && _text[end] == ' ')
+        {
+            _edits.Add(new Edit(start, end + 1, string.Empty));
+        }
+        else if (start > 0 && _text[start - 1] == ' ')
+        {
+            _edits.Add(new Edit(start - 1, end, string.Empty));
+        }
+        else
+        {
+            _edits.Add(new Edit(start, end, string.Empty));
+        }
+    }
+
+    private void RemoveInlineAnnotation(AnnSpan ann)
+    {
+        var start = _code[ann.First].Start;
+        var end = _code[ann.Last].End;
+        var lineStart = Lines.StartOf(_text, start);
+
+        if (string.IsNullOrWhiteSpace(_text[lineStart..start]))
+        {
+            // Annotation on its own indented continuation line.
+            var cutStart = lineStart;
+
+            if (cutStart > 0 && _text[cutStart - 1] == '\n')
+            {
+                cutStart--;
+
+                if (cutStart > 0 && _text[cutStart - 1] == '\r')
+                {
+                    cutStart--;
+                }
+            }
+
+            _edits.Add(new Edit(cutStart, end, string.Empty));
+
+            return;
+        }
+
+        if (start > 0 && _text[start - 1] == ' ')
+        {
+            _edits.Add(new Edit(start - 1, end, string.Empty));
+        }
+        else
+        {
+            _edits.Add(new Edit(start, end, string.Empty));
+        }
+    }
+
+    private void RemoveRulesBlock(RulesBlockInfo block, bool isSingleLine)
+    {
+        if (isSingleLine)
+        {
+            var start = block.Start;
+
+            if (start > 0 && _text[start - 1] == ' ')
+            {
+                start--;
+            }
+
+            _edits.Add(new Edit(start, block.End, string.Empty));
+
+            return;
+        }
+
+        var cutStart = Lines.StartOf(_text, block.Start);
+        var cutEnd = block.End;
+
+        while (cutEnd < _text.Length && _text[cutEnd] is ' ' or '\t')
+        {
+            cutEnd++;
+        }
+
+        if (cutEnd < _text.Length && _text[cutEnd] is '\r' or '\n')
+        {
+            cutEnd +=
+                _text[cutEnd] == '\r' && cutEnd + 1 < _text.Length && _text[cutEnd + 1] == '\n'
+                    ? 2
+                    : 1;
+        }
+
+        // Also remove a single blank line directly above the removed rules block if present.
+        var prevLineEnd = cutStart;
+
+        if (prevLineEnd > 0 && _text[prevLineEnd - 1] == '\n')
+        {
+            var check = prevLineEnd - 1;
+
+            if (check > 0 && _text[check - 1] == '\r')
+            {
+                check--;
+            }
+
+            var prevLineStart = Lines.StartOf(_text, check);
+
+            if (string.IsNullOrWhiteSpace(_text[prevLineStart..check]))
+            {
+                cutStart = prevLineStart;
+            }
+        }
+
+        _edits.Add(new Edit(cutStart, cutEnd, string.Empty));
+    }
+
+    private void InsertRulesBlock(
+        int openBrace,
+        int closeBrace,
+        List<string> rules,
+        bool isSingleLine
+    )
+    {
+        var closeStart = _code[closeBrace].Start;
+
+        if (isSingleLine)
+        {
+            var inner = string.Join(" ", rules.Select(x => x + ";"));
+            var before = closeStart > 0 && _text[closeStart - 1] == ' ' ? string.Empty : " ";
+            _edits.Add(new Edit(closeStart, closeStart, $"{before}rules {{ {inner} }} "));
+
+            return;
+        }
+
+        var lineBreak = LineBreakOf(_text);
+        var closeLineStart = Lines.StartOf(_text, closeStart);
+        var entityIndent = string.IsNullOrWhiteSpace(_text[closeLineStart..closeStart])
+            ? _text[closeLineStart..closeStart]
+            : string.Empty;
+
+        var memberIndent = DetectMemberIndent(openBrace, closeBrace, entityIndent);
+        var block = FormatRulesBlock(rules, memberIndent, isSingleLine: false, lineBreak);
+
+        // Insert right before the closing brace's line indentation, with a blank line separating members from rules.
+        var insertAt = closeLineStart;
+        var needsLeadingBlank =
+            insertAt > 0 && !EndsWithBlankLine(_text, insertAt) && closeBrace > openBrace + 1;
+
+        var prefix = needsLeadingBlank ? lineBreak : string.Empty;
+        _edits.Add(new Edit(insertAt, insertAt, $"{prefix}{memberIndent}{block}{lineBreak}"));
+    }
+
+    private static string LineBreakOf(string text) =>
+        text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
+        : text.Contains('\n') ? "\n"
+        : text.Contains('\r') ? "\r"
+        : "\n";
+
+    private static bool EndsWithBlankLine(string text, int before)
+    {
+        var i = before - 1;
+
+        if (i >= 0 && text[i] == '\n')
+        {
+            i--;
+
+            if (i >= 0 && text[i] == '\r')
+            {
+                i--;
+            }
+        }
+        else if (i >= 0 && text[i] == '\r')
+        {
+            i--;
+        }
+
+        var lineStart = Lines.StartOf(text, Math.Max(0, i));
+
+        return i < 0 || string.IsNullOrWhiteSpace(text[lineStart..(i + 1)]);
+    }
+
+    private string DetectMemberIndent(int openBrace, int closeBrace, string entityIndent)
+    {
+        if (openBrace + 1 < closeBrace)
+        {
+            var firstStart = _code[openBrace + 1].Start;
+            var lineStart = Lines.StartOf(_text, firstStart);
+
+            if (string.IsNullOrWhiteSpace(_text[lineStart..firstStart]))
+            {
+                var candidate = _text[lineStart..firstStart];
+
+                if (candidate.Length > entityIndent.Length)
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return entityIndent + "  ";
+    }
+
+    private string FormatRulesBlock(
+        List<string> rules,
+        string indent,
+        bool isSingleLine,
+        string? lineBreak = null
+    )
+    {
+        if (isSingleLine)
+        {
+            return $"rules {{ {string.Join(" ", rules.Select(x => x + ";"))} }}";
+        }
+
+        var br = lineBreak ?? LineBreakOf(_text);
+        var step = indent.EndsWith('\t') ? "\t" : "  ";
+        var ruleIndent = indent + step;
+
+        var sb = new StringBuilder();
+        sb.Append("rules {").Append(br);
+
+        foreach (var rule in rules)
+        {
+            sb.Append(ruleIndent).Append(rule).Append(';').Append(br);
+        }
+
+        sb.Append(indent).Append('}');
+
+        return sb.ToString();
+    }
+
+    private List<MemberInfo> ParseMembers(int first, int closeBrace, out RulesBlockInfo? rulesBlock)
+    {
+        var members = new List<MemberInfo>();
+        rulesBlock = null;
+
+        for (var i = first; i < closeBrace; )
+        {
+            if (_code.Is(i, "rules") && _code.Is(i + 1, "{"))
+            {
+                var end = ClosingBraceOf(i + 1);
+
+                if (end < 0 || end >= closeBrace)
+                {
+                    break;
+                }
+
+                var startPos = _code[i].Start;
+                var lineStart = Lines.StartOf(_text, startPos);
+
+                var indent = string.IsNullOrWhiteSpace(_text[lineStart..startPos])
+                    ? _text[lineStart..startPos]
+                    : string.Empty;
+
+                var blockRules = ParseRulesInsideBlock(i + 2, end);
+
+                rulesBlock = new RulesBlockInfo(startPos, _code[end].End, indent, blockRules);
+
+                i = end + 1;
+
+                continue;
+            }
+
+            if (_code.Word(i) && _code.Is(i + 1, ":"))
+            {
+                var name = _code[i].Value;
+                var typeStart = i + 2;
+
+                if (typeStart >= closeBrace)
+                {
+                    break;
+                }
+
+                var kind = ClassifyMemberType(typeStart, closeBrace, out var afterType);
+
+                // Scan annotations until '=' or ';'
+                var anns = new List<AnnSpan>();
+                var cursor = afterType;
+                var insertAt = _code[afterType - 1].End;
+
+                while (cursor < closeBrace && !_code.Is(cursor, ";") && !_code.Is(cursor, "="))
+                {
+                    if (TryReadAnnotation(cursor, out var ann) && ann.Last < closeBrace)
+                    {
+                        anns.Add(ann);
+                        insertAt = _code[ann.Last].End;
+                        cursor = ann.Last + 1;
+                    }
+                    else
+                    {
+                        cursor++;
+                    }
+                }
+
+                while (cursor < closeBrace && !_code.Is(cursor, ";"))
+                {
+                    if (_code.Is(cursor, "{"))
+                    {
+                        var innerClose = ClosingBraceOf(cursor);
+                        cursor = innerClose < 0 ? closeBrace : innerClose + 1;
+                    }
+                    else
+                    {
+                        cursor++;
+                    }
+                }
+
+                if (cursor < closeBrace && _code.Is(cursor, ";"))
+                {
+                    cursor++;
+                }
+
+                members.Add(new MemberInfo(name, kind, anns, insertAt));
+                i = cursor;
+
+                continue;
+            }
+
+            i++;
+        }
+
+        return members;
+    }
+
+    private MemberKind ClassifyMemberType(int typeStart, int limit, out int afterType)
+    {
+        var typeName = _code[typeStart].Value;
+        var cursor = typeStart + 1;
+
+        // Qualified type name like module.Entity
+        while (cursor + 1 < limit && _code.Is(cursor, ".") && _code.Word(cursor + 1))
+        {
+            typeName = _code[cursor + 1].Value;
+            cursor += 2;
+        }
+
+        if (CollectionTypes.Contains(typeName) && _code.Is(cursor, "<"))
+        {
+            var angleEnd = cursor + 1;
+            var angleDepth = 1;
+            var lastTypeWord = string.Empty;
+
+            while (angleEnd < limit && angleDepth > 0)
+            {
+                if (_code.Is(angleEnd, "<"))
+                {
+                    angleDepth++;
+                }
+                else if (_code.Is(angleEnd, ">"))
+                {
+                    angleDepth--;
+                }
+                else if (_code.Word(angleEnd))
+                {
+                    lastTypeWord = _code[angleEnd].Value;
+                }
+
+                angleEnd++;
+            }
+
+            cursor = angleEnd;
+
+            var hasTableOrReadOption = false;
+
+            if (cursor < limit && _code.Is(cursor, "("))
+            {
+                var closeParen = _code.ClosingOf(cursor);
+
+                for (var j = cursor + 1; j < closeParen; j++)
+                {
+                    if (
+                        (_code.Is(j, "table") || _code.Is(j, "from") || _code.Is(j, "value"))
+                        && _code.Is(j + 1, ":")
+                    )
+                    {
+                        hasTableOrReadOption = true;
+                    }
+                }
+
+                cursor = closeParen + 1;
+            }
+
+            if (cursor < limit && _code.Is(cursor, "?"))
+            {
+                cursor++;
+            }
+
+            afterType = cursor;
+
+            var isValueElement =
+                !hasTableOrReadOption
+                && (ValueTypes.Contains(lastTypeWord) || _scalars.Contains(lastTypeWord));
+
+            return isValueElement ? MemberKind.ValueCollection : MemberKind.EntityCollection;
+        }
+
+        // Optional '?' before shared parts or after
+        if (cursor < limit && _code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        // Optional shared parts '(' ... ')'
+        if (cursor < limit && _code.Is(cursor, "("))
+        {
+            cursor = _code.ClosingOf(cursor) + 1;
+        }
+
+        if (cursor < limit && _code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        afterType = cursor;
+
+        return ValueTypes.Contains(typeName) || _scalars.Contains(typeName)
+            ? MemberKind.Scalar
+            : MemberKind.Reference;
+    }
+
+    private List<RuleEntry> ParseRulesInsideBlock(int first, int closeBrace)
+    {
+        var rules = new List<RuleEntry>();
+
+        for (var i = first; i < closeBrace; )
+        {
+            if (TryReadAnnotation(i, out var ann) && ann.Last < closeBrace)
+            {
+                rules.Add(RuleFromAnnotation(ann) with { HasAt = true });
+                i = ann.Last + 1;
+
+                if (i < closeBrace && _code.Is(i, ";"))
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (TryReadUnprefixedRule(i, closeBrace, out var rule))
+            {
+                rules.Add(rule);
+                i = rule.Last + 1;
+
+                if (i < closeBrace && _code.Is(i, ";"))
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            i++;
+        }
+
+        return rules;
+    }
+
+    private bool TryReadAnnotation(int i, out AnnSpan ann)
+    {
+        ann = default;
+
+        if (!_code.Is(i, "@") || !_code.Word(i + 1))
+        {
+            return false;
+        }
+
+        string? database = null;
+        var nameIdx = i + 1;
+
+        if (
+            Databases.Contains(_code[nameIdx].Value)
+            && _code.Is(nameIdx + 1, "::")
+            && _code.Word(nameIdx + 2)
+        )
+        {
+            database = _code[nameIdx].Value;
+            nameIdx += 2;
+        }
+
+        var name = _code[nameIdx].Value;
+        var openParen = -1;
+        var last = nameIdx;
+
+        if (_code.Is(nameIdx + 1, "("))
+        {
+            openParen = nameIdx + 1;
+            last = _code.ClosingOf(openParen);
+        }
+
+        ann = new AnnSpan(i, last, database, name, openParen);
+
+        return true;
+    }
+
+    private bool TryReadUnprefixedRule(int i, int limit, out RuleEntry rule)
+    {
+        rule = default!;
+
+        if (!_code.Word(i))
+        {
+            return false;
+        }
+
+        string? database = null;
+        var nameIdx = i;
+
+        if (
+            Databases.Contains(_code[nameIdx].Value)
+            && nameIdx + 2 < limit
+            && _code.Is(nameIdx + 1, "::")
+            && _code.Word(nameIdx + 2)
+        )
+        {
+            database = _code[nameIdx].Value;
+            nameIdx += 2;
+        }
+
+        var name = _code[nameIdx].Value;
+
+        if (!RuleNames.Contains(name))
+        {
+            return false;
+        }
+
+        var openParen = -1;
+        var last = nameIdx;
+
+        if (nameIdx + 1 < limit && _code.Is(nameIdx + 1, "("))
+        {
+            openParen = nameIdx + 1;
+            last = _code.ClosingOf(openParen);
+        }
+
+        var text = _text[_code[i].Start.._code[last].End];
+        rule = new RuleEntry(database, name, openParen, last, text, HasAt: false);
+
+        return true;
+    }
+
+    private RuleEntry RuleFromAnnotation(AnnSpan ann)
+    {
+        var raw = _text[_code[ann.First].Start.._code[ann.Last].End];
+        var ruleText = raw.StartsWith('@') ? raw[1..] : raw;
+
+        return new RuleEntry(
+            ann.Database,
+            ann.Name,
+            ann.OpenParen,
+            ann.Last,
+            ruleText,
+            HasAt: false
+        );
+    }
+
+    private RuleEntry RuleFromMemberAnnotation(AnnSpan ann, string memberName)
+    {
+        var raw = _text[_code[ann.First].Start.._code[ann.Last].End];
+        var withoutAt = raw.StartsWith('@') ? raw[1..] : raw;
+        var open = withoutAt.IndexOf('(');
+
+        var ruleText =
+            open < 0
+                ? $"{withoutAt}({memberName})"
+                : $"{withoutAt[..(open + 1)]}{memberName}, {withoutAt[(open + 1)..]}";
+
+        return new RuleEntry(
+            ann.Database,
+            ann.Name,
+            OpenParen: -1,
+            Last: -1,
+            ruleText,
+            HasAt: false
+        );
+    }
+
+    private bool IsMemberOptionForRules(AnnSpan ann)
+    {
+        if (ann.OpenParen < 0 || ann.Name is not ("unique" or "index"))
+        {
+            return false;
+        }
+
+        var depth = 0;
+
+        for (var i = ann.OpenParen + 1; i < ann.Last; i++)
+        {
+            if (_code.Is(i, "("))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")"))
+            {
+                depth--;
+            }
+            else if (
+                depth == 0
+                && (_code.Is(i, "where") || (ann.Name == "index" && _code.Is(i, "include")))
+                && _code.Is(i + 1, ":")
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private (string Member, string Annotation)? TryMemberAnnotationFor(
+        RuleEntry rule,
+        Dictionary<string, MemberInfo> members
+    )
+    {
+        // Rules synthesized from member where:/include: already belong in rules.
+        if (rule.OpenParen < 0)
+        {
+            return null;
+        }
+
+        var args = SplitTopLevelArguments(rule.OpenParen + 1, rule.Last);
+
+        if (rule.Name is "primary" or "unique" or "index")
+        {
+            var positional = new List<(int Start, int End)>();
+            var named = new List<string>();
+            var hasWhereOrInclude = false;
+
+            foreach (var (aStart, aEnd) in args)
+            {
+                if (aStart + 1 <= aEnd && _code.Word(aStart) && _code.Is(aStart + 1, ":"))
+                {
+                    var argName = _code[aStart].Value;
+
+                    if (argName is "where" or "include")
+                    {
+                        hasWhereOrInclude = true;
+                    }
+
+                    named.Add(_text[_code[aStart].Start.._code[aEnd].End]);
+                }
+                else
+                {
+                    positional.Add((aStart, aEnd));
+                }
+            }
+
+            if (hasWhereOrInclude || positional.Count != 1)
+            {
+                return null;
+            }
+
+            var (pStart, pEnd) = positional[0];
+
+            // Must be a single member name (no 'ref.part' and no 'desc').
+            // Allow 'asc' on index since asc is the default.
+            var isSingleName =
+                _code.Word(pStart)
+                && (
+                    pStart == pEnd
+                    || (rule.Name == "index" && pEnd == pStart + 1 && _code.Is(pEnd, "asc"))
+                );
+
+            if (!isSingleName)
+            {
+                return null;
+            }
+
+            var memberName = _code[pStart].Value;
+
+            if (!members.TryGetValue(memberName, out var member))
+            {
+                return null;
+            }
+
+            var allowed = rule.Name switch
+            {
+                "primary" => member.Kind == MemberKind.Scalar,
+                "unique" => member.Kind is MemberKind.Scalar or MemberKind.Reference,
+                "index" => member.Kind
+                    is MemberKind.Scalar
+                        or MemberKind.Reference
+                        or MemberKind.ValueCollection,
+                _ => false,
+            };
+
+            if (!allowed)
+            {
+                return null;
+            }
+
+            var prefix = rule.Database is not null ? $"{rule.Database}::" : string.Empty;
+
+            var annotation =
+                named.Count == 0
+                    ? $"@{prefix}{rule.Name}"
+                    : $"@{prefix}{rule.Name}({string.Join(", ", named)})";
+
+            return (memberName, annotation);
+        }
+
+        if (rule.Name == "check" && args.Count >= 1)
+        {
+            // SQL check (first arg is a string literal or language: "sql" present) may stay in rules.
+            var (condStart, condEnd) = args[0];
+
+            if (_code[condStart].Kind == Lexeme.Text)
+            {
+                return null;
+            }
+
+            for (var k = 1; k < args.Count; k++)
+            {
+                if (_code.Is(args[k].Start, "language") && _code.Is(args[k].Start + 1, ":"))
+                {
+                    if (
+                        args[k].Start + 2 <= args[k].End
+                        && _code[args[k].Start + 2].Kind == Lexeme.Text
+                        && _code[args[k].Start + 2].Value == "sql"
+                    )
+                    {
+                        return null;
+                    }
+                }
+            }
+
+            // Collect distinct root identifiers in the condition expression.
+            var roots = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var t = condStart; t <= condEnd; t++)
+            {
+                if (!_code.Word(t))
+                {
+                    continue;
+                }
+
+                // Skip member access after '.' and function/session names after '::'.
+                if (t > condStart && (_code.Is(t - 1, ".") || _code.Is(t - 1, "::")))
+                {
+                    continue;
+                }
+
+                // Skip function call names like lower(...)
+                if (t + 1 <= condEnd && (_code.Is(t + 1, "(") || _code.Is(t + 1, "::")))
+                {
+                    continue;
+                }
+
+                var word = _code[t].Value;
+
+                if (!ConditionKeywords.Contains(word))
+                {
+                    roots.Add(word);
+                }
+            }
+
+            if (
+                roots.Count == 1
+                && members.TryGetValue(roots.First(), out var member)
+                && member.Kind == MemberKind.Scalar
+            )
+            {
+                return (member.Name, "@" + rule.RuleText);
+            }
+        }
+
+        return null;
+    }
+
+    private List<(int Start, int End)> SplitTopLevelArguments(int first, int closeParen)
+    {
+        var result = new List<(int Start, int End)>();
+
+        if (first >= closeParen)
+        {
+            return result;
+        }
+
+        var depth = 0;
+        var argStart = first;
+
+        for (var i = first; i < closeParen; i++)
+        {
+            if (_code.Is(i, "("))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")"))
+            {
+                depth--;
+            }
+            else if (depth == 0 && _code.Is(i, ","))
+            {
+                if (i > argStart)
+                {
+                    result.Add((argStart, i - 1));
+                }
+
+                argStart = i + 1;
+            }
+        }
+
+        if (closeParen > argStart)
+        {
+            result.Add((argStart, closeParen - 1));
+        }
+
+        return result;
+    }
+
+    private int ClosingBraceOf(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            if (_code.Is(i, "{"))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, "}"))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private enum MemberKind
+    {
+        Scalar,
+        Reference,
+        ValueCollection,
+        EntityCollection,
+    }
+
+    private readonly record struct AnnSpan(
+        int First,
+        int Last,
+        string? Database,
+        string Name,
+        int OpenParen
+    );
+
+    private sealed record RuleEntry(
+        string? Database,
+        string Name,
+        int OpenParen,
+        int Last,
+        string RuleText,
+        bool HasAt
+    );
+
+    private sealed record MemberInfo(
+        string Name,
+        MemberKind Kind,
+        List<AnnSpan> Annotations,
+        int InsertAnnotationAt
+    );
+
+    private sealed record RulesBlockInfo(int Start, int End, string Indent, List<RuleEntry> Rules);
+>>>>>>> c1bea19a1 (feat(085)!: move entity rules into a rules block after members)
+}
+
 internal static class GoqlFile
 {
     public static string Convert(string text, List<Note> notes, bool rewritesLengths = true)
@@ -4560,9 +5906,14 @@ internal static class GoqlFile
             OnConflictRewriter.Edits(SqlBlocks.Blanked(placed), inline: false, notes)
         );
 
-        return rewritesLengths
+        var sized = rewritesLengths
             ? Apply(matched, OneLengths.Edits(SqlBlocks.Blanked(matched), inline: false, notes))
             : matched;
+
+        return Apply(
+            sized,
+            EntityRulesRewriter.Edits(SqlBlocks.Blanked(sized), inline: false, notes)
+        );
     }
 
     private static string Apply(string text, List<Edit> edits)
@@ -4891,7 +6242,9 @@ internal static class CSharpFile
             saysUnread: false
         );
 
-        return Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
+        var sized = Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
+
+        return Apply(sized, notes, OverBlanked(EntityRulesRewriter.Edits), saysUnread: false);
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>

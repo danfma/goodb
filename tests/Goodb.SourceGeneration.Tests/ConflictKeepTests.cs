@@ -23,11 +23,14 @@ public sealed class ConflictKeepTests
           version: Int @concurrency;
         }
 
-        @unique(code, where: active)
         entity LiveTag {
           id: Uuid @primary;
           code: String;
           active: Bool;
+
+          rules {
+            unique(code, where: active);
+          }
         }
 
         entity Step {
@@ -41,14 +44,17 @@ public sealed class ConflictKeepTests
           label: String;
         }
 
-        @postgres::policy(tenant_id == session::tenant)
-        @postgres::policy(level <= session::clearance)
-        @unique(tenant_id, name)
         entity SecretTag {
           id: Int @primary;
           tenant_id: Int @default(session::tenant);
           name: String;
           level: Int;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant);
+            postgres::policy(level <= session::clearance);
+            unique(tenant_id, name);
+          }
         }
 
         entity CaseTag {

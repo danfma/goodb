@@ -12,11 +12,14 @@ entity Tag {
   version: Int @concurrency;
 }
 
-@unique(code, where: active)
 entity LiveTag {
   id: Int @primary;
   code: String;
   active: Bool;
+
+  rules {
+    unique(code, where: active);
+  }
 }
 
 entity Link {
@@ -25,14 +28,17 @@ entity Link {
   label: String;
 }
 
-@postgres::policy(tenant_id == session::tenant)
-@postgres::policy(level <= session::clearance)
-@unique(tenant_id, name)
 entity SecretTag {
   id: Int @primary;
   tenant_id: Int @default(session::tenant);
   name: String;
   level: Int;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant);
+    postgres::policy(level <= session::clearance);
+    unique(tenant_id, name);
+  }
 }
 
 entity CaseTag {

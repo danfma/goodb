@@ -17,8 +17,7 @@ create entity Customer {
   fax: String?;
 }
 
-create @check(pages > 0, name: "book_has_pages")
-@unique(author, title)
+create
 entity Book {
   created_at: DateTime @default(std::now());
   version: Int @concurrency;
@@ -26,17 +25,25 @@ entity Book {
   isbn: String @unique;
   title: String @column("book_title") @min_length(1) @max_length(200);
   status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000);
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
   price: Decimal @min(0) @max(100000);
   author: Author;
   translator: Author?;
   shelf: String?;
+
+  rules {
+    unique(author, title);
+  }
 }
 
-create @primary(book, number) entity Chapter {
+create entity Chapter {
   book: Book;
   number: Int;
   title: String;
+
+  rules {
+    primary(book, number);
+  }
 }
 
 create entity Review {
@@ -46,7 +53,7 @@ create entity Review {
   body: String?;
 }
 
-create @unique(book, language)
+create
 entity Edition {
   id: Uuid @primary;
   book: Book;
@@ -62,6 +69,10 @@ entity Edition {
   announced: LocalDateTime?;
   details: Json?;
   source: JsonText?;
+
+  rules {
+    unique(book, language);
+  }
 }
 
 create entity Purchase {

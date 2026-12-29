@@ -14,8 +14,6 @@ public sealed class MatchedByTests
     private const string Schema = """
         module shop;
 
-        @unique(owner, shelf)
-        @unique(code, where: active == true, name: "item_active_code_idx")
         entity Item {
           id: Int @primary;
           code: String @unique;
@@ -25,6 +23,11 @@ public sealed class MatchedByTests
           active: Bool;
           owner: Owner;
           shelf: Int;
+
+          rules {
+            unique(owner, shelf);
+            unique(code, where: active == true, name: "item_active_code_idx");
+          }
         }
 
         entity Owner { id: Int @primary; name: String; items: Set<Item>; }
@@ -39,12 +42,15 @@ public sealed class MatchedByTests
           shelf: Int;
         }
 
-        @primary(tenant, code)
         entity Account {
           tenant: Int;
           code: String;
           email: String @unique;
           label: String;
+
+          rules {
+            primary(tenant, code);
+          }
         }
         """;
 
@@ -393,8 +399,7 @@ public sealed class MatchedByTests
     )
     {
         var unit = $$"""
-            @unique(label, kind)
-            entity Tag { id: Int @primary; label: String? @unique; kind: Int?; hits: Int; }
+            entity Tag { id: Int @primary; label: String? @unique; kind: Int?; hits: Int; rules { unique(label, kind); } }
             record NewTag { label: String?; }
             mutation m(id: Int, {{parameter}}) {
               update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = id t.hits = 1 }

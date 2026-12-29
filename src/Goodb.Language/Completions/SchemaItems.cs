@@ -37,9 +37,12 @@ internal static class SchemaItems
 
             foreach (var name in NamesOf(definition, expected.Database))
             {
-                yield return new Completion(name, CompletionKind.Annotation)
+                yield return new Completion(
+                    name,
+                    expected.IsRule ? CompletionKind.Keyword : CompletionKind.Annotation
+                )
                 {
-                    Detail = "@" + name,
+                    Detail = expected.IsRule ? name : "@" + name,
                     Rank = needs ? CompletionRank.Possible : CompletionRank.Likely,
                     Snippet = needs ? name + "($0)" : null,
                 };

@@ -1,18 +1,24 @@
 # A conflict key that holds a whole primary key, which SQLite keeps as the rowid (023).
 module whole_keys;
 
-@unique(tenant_id, id)
 entity Booking {
   id: Int @primary;
   tenant_id: Int;
   note: String;
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
-@unique(tenant_id, code, id)
 entity Voucher {
   id: Long @primary;
   tenant_id: Int?;
   code: String;
+
+  rules {
+    unique(tenant_id, code, id);
+  }
 }
 
 mutation put_booking(tenant: Int, id: Int, note: String) {

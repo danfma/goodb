@@ -265,7 +265,7 @@ internal sealed partial class MigrationParser
         {
             _tokens.Advance();
 
-            return ReadCreatedEntity(annotations, location);
+            return ReadCreatedEntity(annotations, location, keyword.Text);
         }
 
         RefuseDangling(annotations);
@@ -297,7 +297,7 @@ internal sealed partial class MigrationParser
         {
             _tokens.Advance();
 
-            return ReadCreatedEntity(annotations, location) is { } statement
+            return ReadCreatedEntity(annotations, location, keyword.Text) is { } statement
                 ? statement with
                 {
                     Origin = origin,
@@ -314,13 +314,20 @@ internal sealed partial class MigrationParser
 
     private CreateEntity? ReadCreatedEntity(
         IReadOnlyList<Annotation> annotations,
-        LocationInfo location
+        LocationInfo location,
+        string verb
     )
     {
         if (ReadEntityName() is not { } entity)
         {
             return null;
         }
+
+        EntityRulePlacement.ReportOldEntityAnnotations(
+            _tokens,
+            annotations,
+            $"{verb} entity {entity.Name}"
+        );
 
         var declared = ReadEntityAnnotations(annotations, entity);
 
@@ -331,20 +338,53 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var members = ReadCreatedMembers(entity.Name);
+        var (members, rules) = ReadCreatedMembers(entity.Name);
         ExpectClosingBrace("the entity body");
+
+        var ruleTarget = new AnnotationTarget(DeclarationKind.Entity, entity.Name)
+        {
+            IsRuleBlock = true,
+        };
+
+        var fromRules = DeclarationAnnotations.Read(_tokens, rules, ruleTarget);
+
+        var ownProperties = members
+            .Select(x => x.Parsed)
+            .OfType<ValueMember>()
+            .Select(x => x.Property)
+            .ToList();
+
+        var ownReferences = members
+            .Select(x => x.Parsed)
+            .OfType<ReferenceMember>()
+            .Select(x => x.Reference)
+            .ToList();
+
+        EntityRulePlacement.RefuseSingleOwnMemberRules(
+            _tokens,
+            entity.Name,
+            rules,
+            ownProperties,
+            ownReferences
+        );
 
         return new CreateEntity(
             entity,
             declared.Table,
             declared.Schema,
-            new EquatableArray<ConstraintModel>([.. declared.Constraints]),
+            new EquatableArray<ConstraintModel>([
+                .. declared.Constraints,
+                .. fromRules.Constraints,
+            ]),
             new EquatableArray<MigrationMember>([.. members]),
             location
         )
         {
-            Indexes = new EquatableArray<IndexModel>([.. declared.Indexes]),
-            Policies = new EquatableArray<PolicyModel>([.. declared.Policies]),
+            Indexes = new EquatableArray<IndexModel>([.. declared.Indexes, .. fromRules.Indexes]),
+            Policies = new EquatableArray<PolicyModel>([
+                .. declared.Policies,
+                .. fromRules.Policies,
+            ]),
         };
     }
 
@@ -373,9 +413,13 @@ internal sealed partial class MigrationParser
         return function is { IsBroken: false } ? function : null;
     }
 
-    private List<MigrationMember> ReadCreatedMembers(string entity)
+    private (List<MigrationMember> Members, List<Annotation> Rules) ReadCreatedMembers(
+        string entity
+    )
     {
         var members = new List<MigrationMember>();
+        var rules = new List<Annotation>();
+        var hasRules = false;
 
         while (true)
         {
@@ -385,7 +429,26 @@ internal sealed partial class MigrationParser
             {
                 RefuseDangling(annotations);
 
-                return members;
+                return (members, rules);
+            }
+
+            if (EntityRulePlacement.StartsRulesBlock(_tokens))
+            {
+                RefuseDangling(annotations);
+                EntityRulePlacement.ReadRulesBlock(_tokens, entity, hasRules, rules);
+                hasRules = true;
+
+                continue;
+            }
+
+            if (hasRules && _tokens.Current.Kind == TokenKind.Identifier)
+            {
+                _tokens.Report(
+                    DiagnosticDescriptors.MemberAfterRulesBlock,
+                    _tokens.LocationOf(_tokens.Current),
+                    _tokens.Current.Text,
+                    entity
+                );
             }
 
             if (ReadMember(entity, annotations) is { } member)

@@ -10,7 +10,6 @@ public sealed class UpsertTests
     private const string Schema = """
         module shop;
 
-        @unique(owner, shelf)
         entity Item {
           id: Int @primary;
           code: String @unique;
@@ -20,6 +19,10 @@ public sealed class UpsertTests
           at: DateTime?;
           owner: Owner;
           shelf: Int;
+
+          rules {
+            unique(owner, shelf);
+          }
         }
 
         entity Owner { id: Int @primary; name: String; }

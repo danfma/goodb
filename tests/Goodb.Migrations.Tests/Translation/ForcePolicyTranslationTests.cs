@@ -25,22 +25,30 @@ public sealed class ForcePolicyTranslationTests
     private const string UnforcedCreated = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           name: String?;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id);
+          }
         }
         """;
 
     private const string ForcedCreated = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id, force: true)
+        create
         entity Venue {
           id: Int @primary;
           tenant_id: Uuid @default(session::tenant_id);
           name: String?;
+
+          rules {
+            postgres::policy(tenant_id == session::tenant_id, force: true);
+          }
         }
         """;
 
@@ -53,8 +61,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id);
-              add @postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id);
+              add postgres::policy(tenant_id == session::tenant_id, force: true);
             }
             """
         );
@@ -76,8 +84,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id, force: true);
-              add @postgres::policy(tenant_id == session::tenant_id);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true);
+              add postgres::policy(tenant_id == session::tenant_id);
             }
             """
         );
@@ -103,7 +111,7 @@ public sealed class ForcePolicyTranslationTests
             """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true);
             }
             """
         );
@@ -297,11 +305,15 @@ public sealed class ForcePolicyTranslationTests
             create module app;
             create session tenant_id: Uuid;
             create function next_tag(): String = postgres::"app.next_tag";
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               score: Int;
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """;
 
@@ -336,7 +348,7 @@ public sealed class ForcePolicyTranslationTests
             """
             module app;
             alter entity Venue {
-              add @postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+              add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
             }
             """
         );
@@ -350,7 +362,7 @@ public sealed class ForcePolicyTranslationTests
                     """
                     module app;
                     alter entity Venue {
-                      add @postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+                      add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
                     }
                     """
                 )
@@ -360,7 +372,7 @@ public sealed class ForcePolicyTranslationTests
         var goodbqlCheck = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
             withFunction,
-            "module app; alter entity Venue { add @check(score >= 0, name: \"venue_score_pos\"); }"
+            "module app; alter entity Venue { add check(score >= 0, name: \"venue_score_pos\"); }"
         );
 
         await Assert.That(goodbqlCheck.TouchesRows).IsFalse();
@@ -380,10 +392,14 @@ public sealed class ForcePolicyTranslationTests
             """,
             """
             module app;
-            adopt @postgres::policy(tenant_id == session::tenant_id, force: true)
+            adopt
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """
         );
@@ -401,11 +417,15 @@ public sealed class ForcePolicyTranslationTests
             """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            create
             entity Venue {
               id: Int @primary;
               tenant_id: Uuid @default(session::tenant_id);
               tags: Set<String>(table: "venue_tags");
+
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true);
+              }
             }
             """
         );
@@ -521,8 +541,8 @@ public sealed class ForcePolicyTranslationTests
             """
             module app;
             alter entity Venue {
-              remove @postgres::policy(tenant_id == session::tenant_id);
-              add @postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id);
+              add postgres::policy(tenant_id == session::tenant_id, force: true);
             }
             """
         );

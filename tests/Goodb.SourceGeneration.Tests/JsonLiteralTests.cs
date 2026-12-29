@@ -212,7 +212,7 @@ public sealed class JsonLiteralTests
     [Arguments("""@check("nope" == body)""", "ORM058")]
     public async Task A_check_refuses_another_text(string check, string id)
     {
-        var run = RunOf($"{check} entity Bad {{ id: Int @primary; body: Json; spare: Json?; }}");
+        var run = RunOf($"entity Bad {{ id: Int @primary; body: Json {check}; spare: Json?; }}");
 
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
 
@@ -258,10 +258,9 @@ public sealed class JsonLiteralTests
     {
         var run = RunOf(
             """
-            @check(body != "{\"banned\": true}")
             entity Good {
               id: Int @primary;
-              body: Json @default("{\"kind\": \"new\"}");
+              body: Json @default("{\"kind\": \"new\"}") @check(body != "{\"banned\": true}");
               raw: JsonText @default("\"\\u0000\"");
               big: JsonText @default("1e1000000");
               picked: Json @one_of("{\"a\": 1}", "[\"x\"]");

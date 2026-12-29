@@ -15,10 +15,13 @@ entity Tally {
 }
 
 # A volume is on a shelf of its own owner.
-@primary(owner, id)
 entity Shelf {
   owner: Label;
   id: Int;
+
+  rules {
+    primary(owner, id);
+  }
 }
 
 entity Volume {

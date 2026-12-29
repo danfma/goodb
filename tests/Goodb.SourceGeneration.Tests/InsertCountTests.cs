@@ -241,12 +241,15 @@ public sealed class InsertCountTests
 
                     session tenant_id: Uuid;
 
-                    @postgres::policy(tenant_id == session::tenant_id)
-                    @postgres::policy(true, to: "writer", for: "insert")
                     entity Log {
                       id: Uuid @primary;
                       tenant_id: Uuid @default(session::tenant_id);
                       message: String;
+
+                      rules {
+                        postgres::policy(tenant_id == session::tenant_id);
+                        postgres::policy(true, to: "writer", for: "insert");
+                      }
                     }
 
                     mutation record_log(id: Uuid, message: String) {

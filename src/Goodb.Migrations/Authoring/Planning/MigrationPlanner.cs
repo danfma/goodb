@@ -288,8 +288,8 @@ internal sealed class MigrationPlanner
         {
             _migration.AddBlock(
                 entity.Module,
-                Head(entity, entity.Name, verb, indexes),
-                Members(entity)
+                Head(entity, entity.Name, verb),
+                Body(entity, verb, indexes)
             );
 
             if (after.Count > 0)
@@ -386,47 +386,61 @@ internal sealed class MigrationPlanner
             .Select(x => entity.TargetOf(x));
 
     private void Create(EntityShape entity) =>
-        _migration.AddBlock(entity.Module, Head(entity, entity.Name), Members(entity));
+        _migration.AddBlock(entity.Module, Head(entity, entity.Name), Body(entity));
 
-    private static string Head(
+    private static string Head(EntityShape entity, string name, string verb = "create")
+    {
+        var table = DeclarationText.Table(entity.Model);
+
+        return table is null ? $"{verb} entity {name}" : $"{verb} {table} entity {name}";
+    }
+
+    private static List<IWrittenLines> Body(
         EntityShape entity,
-        string name,
         string verb = "create",
         IReadOnlyList<IndexModel>? indexes = null
     )
     {
         var model = entity.Model;
+        var statedIndexes = indexes ?? model.Indexes;
 
-        var annotations = model
-            .Constraints.Where(x => !IsWrittenOnMember(model, x))
+        var lines = new List<IWrittenLines>(
+            entity.Members.Select(x =>
+                ChangeLine.Writing(
+                    null,
+                    DeclarationText.Member(model, x.Name, memberIndexes: statedIndexes)
+                )
+            )
+        );
+
+        lines.AddRange(
+            model.Collections.Select(x => ChangeLine.Writing(null, DeclarationText.Collection(x)))
+        );
+
+        var rules = model
+            .Constraints.Where(x => !DeclarationText.IsWrittenOnMember(model, x))
             .Select(DeclarationText.OfEntity)
-            .Concat((indexes ?? model.Indexes).Select(DeclarationText.OfIndex))
+            .Concat(
+                statedIndexes
+                    .Where(x => !DeclarationText.IsIndexWrittenOnMember(model, x))
+                    .Select(DeclarationText.OfIndex)
+            )
             .Concat(
                 verb == ExternalEntityStatements.Adopt
                     ? []
                     : model.Policies.Select(DeclarationText.OfPolicy)
             )
-            .Prepend(DeclarationText.Table(model))
-            .Where(x => x is not null)
-            .Distinct();
+            .Distinct()
+            .Select(x => (IWrittenLines)new ChangeLine(x + ";"))
+            .ToList();
 
-        return string.Join(" ", annotations.Prepend(verb).Append($"entity {name}"));
+        if (rules.Count > 0)
+        {
+            lines.Add(new IndentedBlock("rules {", rules));
+        }
+
+        return lines;
     }
-
-    private static List<ChangeLine> Members(EntityShape entity) =>
-        [
-            .. entity.Members.Select(x =>
-                ChangeLine.Writing(null, DeclarationText.Member(entity.Model, x.Name))
-            ),
-            .. entity.Model.Collections.Select(x =>
-                ChangeLine.Writing(null, DeclarationText.Collection(x))
-            ),
-        ];
-
-    private static bool IsWrittenOnMember(EntityModel model, ConstraintModel constraint) =>
-        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-        && constraint.Targets.Count == 1
-        && model.Properties.Any(x => x.Name == constraint.Targets[0]);
 
     private void Restore(EntityPair pair)
     {
@@ -520,7 +534,7 @@ internal sealed class MigrationPlanner
 
         foreach (var entity in created)
         {
-            _declare.Create(entity.QualifiedName, name => Head(entity, name), Members(entity));
+            _declare.Create(entity.QualifiedName, name => Head(entity, name), Body(entity));
         }
 
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))

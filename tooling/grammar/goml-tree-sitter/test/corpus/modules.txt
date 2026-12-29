@@ -43,7 +43,7 @@ adopt entity platform.Region {
 An index that the database has
 ==================
 
-alter entity Sale { adopt @index(code); add @index(at); }
+alter entity Sale { adopt index(code); add index(at); }
 
 ---
 
@@ -52,14 +52,14 @@ alter entity Sale { adopt @index(code); add @index(at); }
     (entity_name
       (identifier))
     (adopt_change
-      (annotation
+      (rule_statement
         (identifier)
         (argument_list
           (argument
             (expression
               (identifier))))))
     (add_change
-      (annotation
+      (rule_statement
         (identifier)
         (argument_list
           (argument

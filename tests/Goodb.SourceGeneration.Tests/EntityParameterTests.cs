@@ -11,11 +11,11 @@ public sealed class EntityParameterTests
 {
     private const string A = """
         module a;
-        @primary(row, number) entity Venue { row: Int; number: Int; }
+        entity Venue { row: Int; number: Int; rules { primary(row, number); } }
         entity Visit { id: Long @primary; }
         """;
 
-    private const string B = "module b; @primary(x, y) entity Venue { x: Int; y: Int; }";
+    private const string B = "module b; entity Venue { x: Int; y: Int; rules { primary(x, y); } }";
 
     [Test]
     [Arguments("query by_param(venue: Venue) { from v in a.Venue where v.row == 1 select v }")]
@@ -46,7 +46,7 @@ public sealed class EntityParameterTests
 
     [Test]
     [Arguments("entity Visit { id: Int @primary; }", "'Int'")]
-    [Arguments("@primary(id) entity Visit { id: Uuid; }", "'Uuid'")]
+    [Arguments("entity Visit { id: Uuid @primary; }", "'Uuid'")]
     [Arguments("alias Number = Long; entity Visit { id: Number @primary; }", "'Number'")]
     [Arguments(
         "scalar Number extending Long @csharp(\"Domain.Number\", converter: \"Domain.Conversion\"); entity Visit { id: Number @primary; }",

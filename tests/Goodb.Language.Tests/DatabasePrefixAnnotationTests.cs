@@ -105,9 +105,9 @@ public sealed class DatabasePrefixAnnotationTests
     [Arguments("alter module m { remove @postgres::schema; }")]
     [Arguments("create @postgres::table(\"t\") entity A { id: Int @primary; }")]
     [Arguments("create entity A { id: Int @postgres::primary; }")]
-    [Arguments("alter entity A { add @postgres::unique(a); }")]
+    [Arguments("alter entity A { add postgres::unique(a); }")]
     [Arguments("alter entity A { add x: Int @sqlite::unique; }")]
-    [Arguments("alter entity A { remove @postgres::unique(a); }")]
+    [Arguments("alter entity A { remove postgres::unique(a); }")]
     [Arguments("alter entity A { remove @postgres::table; }")]
     public async Task Refuses_it_in_a_migration_as_in_a_schema(string text)
     {

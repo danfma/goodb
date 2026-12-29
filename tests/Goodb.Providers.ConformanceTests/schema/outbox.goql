@@ -5,23 +5,29 @@ module outbox;
 session tenant_id: Uuid;
 session audit_tenant: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
 entity Message {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   body: String;
   sent: Bool;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all");
+  }
 }
 
 # A condition narrower than 'true', which reads no value, and one of a role that reads its own.
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(kind == 1, to: "outbox_relay")
-@postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
 entity Event {
   id: Int @primary;
   tenant_id: Uuid @default(session::tenant_id);
   kind: Int;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(kind == 1, to: "outbox_relay");
+    postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"));
+  }
 }
 
 entity Journal {
@@ -30,17 +36,23 @@ entity Journal {
 }
 
 # The tenant as a reference, whose entity no 'to:' opens: the dispatcher reads its key alone, which is in the row.
-@postgres::policy(id == session::tenant_id)
 entity Tenant {
   id: Uuid @primary;
   name: String;
+
+  rules {
+    postgres::policy(id == session::tenant_id);
+  }
 }
 
-@postgres::policy(tenant == session::tenant_id)
-@postgres::policy(true, to: "outbox_dispatcher")
 entity Job {
   id: Int @primary;
   tenant: Tenant;
+
+  rules {
+    postgres::policy(tenant == session::tenant_id);
+    postgres::policy(true, to: "outbox_dispatcher");
+  }
 }
 
 stream query outbox_jobs() {
@@ -160,12 +172,15 @@ mutation outbox_add_two_messages(first: Int, second: Int, tenant: Uuid) {
 }
 
 # Feature 055 meets 065: a tenant that has no default is written by the item.
-@postgres::policy(tenant_id == session::tenant_id)
-@postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
 entity Delivery {
   id: Int @primary;
   tenant_id: Uuid;
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all");
+  }
 }
 
 record NewDelivery {

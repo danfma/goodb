@@ -44,7 +44,9 @@ public sealed class AbstractMemberRuleTests
     // Only the entity that extends it says what the whole key is.
     [Test]
     [Arguments("abstract entity A { v: Int @generated; }")]
-    [Arguments("abstract entity A { v: Int @generated; } @primary(v) entity E extending A { }")]
+    [Arguments(
+        "abstract entity A { v: Int @generated; } entity E extending A { rules { primary(v); } }"
+    )]
     public async Task What_depends_on_the_whole_key_waits_for_the_entity(string schema)
     {
         await Assert.That(Filled.Diagnostics($"module d; {schema}")).IsEmpty();
@@ -55,8 +57,8 @@ public sealed class AbstractMemberRuleTests
     {
         var diagnostics = Filled.Diagnostics(
             "module d; abstract entity A { v: Int @generated; } "
-                + "@primary(v, w) entity E extending A { w: Int; } "
-                + "@primary(v, w) entity F extending A { w: Int; }"
+                + "entity E extending A { w: Int; rules { primary(v, w); } } "
+                + "entity F extending A { w: Int; rules { primary(v, w); } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM155 ");

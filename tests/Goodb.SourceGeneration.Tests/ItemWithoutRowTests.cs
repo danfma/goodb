@@ -12,7 +12,7 @@ public sealed class ItemWithoutRowTests
           shifts: Map<String, Shift>(key: name);
           tags: Map<String, Int>;
         }
-        @unique(venue, name) entity Shift { id: Int @primary; venue: Venue; name: String; }
+        entity Shift { id: Int @primary; venue: Venue; name: String; rules { unique(venue, name); } }
         """;
 
     private static string[] Refused(string query) =>

@@ -242,8 +242,7 @@ public sealed class SeveralResultsTests
             """
             session tenant: Uuid;
 
-            @postgres::policy(owner == session::tenant)
-            entity Secret { id: Uuid @primary; owner: Uuid; }
+            entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session::tenant); } }
 
             group reports {
               query summary(flag: optional Bool) {

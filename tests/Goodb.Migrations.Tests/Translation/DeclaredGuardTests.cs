@@ -17,19 +17,19 @@ public sealed class DeclaredGuardTests
     private const string Created = """
         create module app;
         create session tenant_id: Uuid;
-        create @postgres::policy(tenant_id == session::tenant_id)
-        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session::tenant_id); author: Uuid?; }
+        create
+        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session::tenant_id); author: Uuid?; rules { postgres::policy(tenant_id == session::tenant_id); } }
         """;
 
     private const string Condition = "tenant_id == session::tenant_id";
 
     [Test]
     [Arguments(
-        $"remove @postgres::policy({Condition}); add @policy({Condition});",
+        $"remove postgres::policy({Condition}); add policy({Condition});",
         "from one database to all"
     )]
     [Arguments(
-        $"remove @postgres::policy({Condition}); add @postgres::policy({Condition}, name: \"other\");",
+        $"remove postgres::policy({Condition}); add postgres::policy({Condition}, name: \"other\");",
         "another name"
     )]
     [Arguments(
@@ -79,8 +79,8 @@ public sealed class DeclaredGuardTests
         const string Tagged = """
             create module app;
             create session tenant_id: Uuid;
-            create @postgres::policy(tenant_id == session::tenant_id)
-            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); }
+            create
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id); } }
             """;
 
         await Assert

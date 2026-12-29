@@ -1,12 +1,15 @@
 module app;
 
-@unique(b, where: s == "x", name: "x")
-@unique(b, where: s == "y", name: "y")
 entity E {
   id: Int @primary;
   b: Int;
   s: String;
   j: JsonText?;
+
+  rules {
+    unique(b, where: s == "x", name: "x");
+    unique(b, where: s == "y", name: "y");
+  }
 }
 
 mutation put(id: Int, b: Int, s: String) {

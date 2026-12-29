@@ -1,6 +1,5 @@
 module shop;
 
-@unique(owner, shelf)
 entity Item {
   id: Int @primary;
   code: String @unique;
@@ -10,6 +9,10 @@ entity Item {
   at: DateTime?;
   owner: Owner;
   shelf: Int;
+
+  rules {
+    unique(owner, shelf);
+  }
 }
 
 entity Owner { id: Int @primary; name: String; }

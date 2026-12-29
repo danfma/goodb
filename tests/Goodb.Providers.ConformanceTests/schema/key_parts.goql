@@ -1,11 +1,8 @@
 # Feature 040: a key says every column it has, so one part of a reference that shares members is named alone.
 module key_parts;
 
-@unique(tenant_id, id, student_id)
-@primary(tenant_id, id)
-entity Enrollment { tenant_id: Int; id: Int; student_id: Int; }
+entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
 
-@unique(tenant_id, enrollment.id, sheet_date)
 entity Sheet {
   id: Int @primary;
   tenant_id: Int;
@@ -13,24 +10,34 @@ entity Sheet {
   sheet_date: Date;
   marks: Int;
   enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+
+  rules {
+    unique(tenant_id, enrollment.id, sheet_date);
+  }
 }
 
 // The key that names the whole reference, which is as it was: it has the shared column too (ORM345).
-@unique(tenant_id, enrollment, sheet_date)
 entity Wide {
   id: Int @primary;
   tenant_id: Int;
   student_id: Int;
   sheet_date: Date;
   enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+
+  rules {
+    unique(tenant_id, enrollment, sheet_date);
+  }
 }
 
-@primary(tenant_id, enrollment.id)
 entity Grade {
   tenant_id: Int;
   student_id: Int;
   score: Int;
   enrollment: Enrollment(tenant_id: tenant_id, student_id: student_id);
+
+  rules {
+    primary(tenant_id, enrollment.id);
+  }
 }
 
 entity Remark {

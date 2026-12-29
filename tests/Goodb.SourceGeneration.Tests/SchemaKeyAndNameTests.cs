@@ -15,14 +15,17 @@ public sealed class SchemaKeyAndNameTests
     // A second index of one name is silently not created.
     [Test]
     [Arguments("entity A { K b_c: Int @unique; } entity A_b { K c: Int @unique; }", "a_b_c_key")]
-    [Arguments("@check(n > 0) @check(n < 9) entity A { K n: Int; }", "a_check")]
+    [Arguments("entity A { K n: Int; m: Int; rules { check(n > m); check(n < m); } }", "a_check")]
     [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9); }", "a_n_check")]
     [Arguments("entity A { K n: Int @min(1, name: \"a_n_max\") @max(2); }", "a_n_max")]
     [Arguments(
-        "@unique(a_b, c) @unique(a, b_c) entity T { K a_b: Int; c: Int; b_c: Int; a: Int; }",
+        "entity T { K a_b: Int; c: Int; b_c: Int; a: Int; rules { unique(a_b, c); unique(a, b_c); } }",
         "t_a_b_c_key"
     )]
-    [Arguments("@check(n > 0) @check(n < 9, name: \"a_check\") entity A { K n: Int; }", "a_check")]
+    [Arguments(
+        "entity A { K n: Int; m: Int; rules { check(n > m); check(n < m, name: \"a_check\"); } }",
+        "a_check"
+    )]
     [Arguments("entity A { K n: Int @unique(name: \"a\"); }", "a")]
     [Arguments("entity A { K n: Int @unique(name: \"a_pkey\"); }", "a_pkey")]
     [Arguments("entity A { K n: Int @unique(name: \"B\"); } entity B { K }", "b")]
@@ -38,22 +41,20 @@ public sealed class SchemaKeyAndNameTests
 
     // Moving a key of one member between the member and the entity is no change, however long the table name.
     [Test]
-    [Arguments("", "a: Int @primary;")]
-    [Arguments("@primary(a)", "a: Int;")]
-    public async Task A_key_of_one_member_has_one_name_wherever_it_is_declared(
-        string ofTheEntity,
-        string members
-    )
+    [Arguments("entity A { a: Int @primary; }")]
+    [Arguments(
+        "abstract entity Base { a: Int; } @table(\"{0}\") entity A extending Base { rules { primary(a); } }"
+    )]
+    public async Task A_key_of_one_member_has_one_name_wherever_it_is_declared(string declaration)
     {
         var table = new string('t', 60);
 
+        var source = declaration.Contains("{0}", StringComparison.Ordinal)
+            ? $"module app; {declaration.Replace("{0}", table)}"
+            : $$"""module app; @table("{{table}}") {{declaration}}""";
+
         var result = GeneratorTestHarness
-            .CreateDriver(
-                new TestAdditionalText(
-                    "schema/app.goql",
-                    $$"""module app; @table("{{table}}") {{ofTheEntity}} entity A { {{members}} }"""
-                )
-            )
+            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 
@@ -64,13 +65,13 @@ public sealed class SchemaKeyAndNameTests
 
     // A constraint counts in the names of its table, whatever its kind, and a foreign key has one too.
     [Test]
-    [Arguments("@check(n > 0, name: \"x\") entity A { K n: Int @unique(name: \"x\"); }", "x")]
+    [Arguments("entity A { K n: Int @unique(name: \"x\") @check(n > 0, name: \"x\"); }", "x")]
     [Arguments(
-        "entity B { K } @check(n > 0, name: \"a_b_id_fkey\") entity A { K b: B; n: Int; }",
+        "entity B { K } entity A { K b: B; n: Int @check(n > 0, name: \"a_b_id_fkey\"); }",
         "a_b_id_fkey"
     )]
     [Arguments(
-        "entity B { K } @unique(n, name: \"a_b_id_fkey\") entity A { K b: B; n: Int; }",
+        "entity B { K } entity A { K b: B; n: Int @unique(name: \"a_b_id_fkey\"); }",
         "a_b_id_fkey"
     )]
     public async Task Constraints_of_a_table_share_its_names(string schema, string name)
@@ -106,11 +107,11 @@ public sealed class SchemaKeyAndNameTests
     }
 
     [Test]
-    [Arguments("@unique(n) entity A { K n: Int @unique; }")]
-    [Arguments("@check(n > 0) @check(n < 9, name: \"n_small\") entity A { K n: Int; }")]
-    [Arguments("@check(n > 0) entity A { K n: Int; } @check(n > 0) entity B { K n: Int; }")]
+    [Arguments("entity A { K n: Int @unique; }")]
+    [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9, name: \"n_small\"); }")]
+    [Arguments("entity A { K n: Int @check(n > 0); } entity B { K n: Int @check(n > 0); }")]
     [Arguments(
-        "@check(n > 0, name: \"positive\") entity A { K n: Int; } @check(n > 0, name: \"positive\") entity B { K n: Int; }"
+        "entity A { K n: Int @check(n > 0, name: \"positive\"); } entity B { K n: Int @check(n > 0, name: \"positive\"); }"
     )]
     public async Task Names_that_do_not_clash_are_accepted(string schema)
     {
@@ -119,12 +120,15 @@ public sealed class SchemaKeyAndNameTests
 
     [Test]
     [Arguments("entity A { K n: Int @primary; }", "ORM036")]
-    [Arguments("@primary(n) entity A { K n: Int; }", "ORM036")]
-    [Arguments("@primary(a) @primary(b) entity A { a: Int; b: Int; }", "ORM107")]
-    [Arguments("@primary(n, n) entity A { n: Int; }", "ORM036")]
-    [Arguments("@unique(n, n) entity A { K n: Int; }", "ORM036")]
+    [Arguments("entity A { K n: Int @primary; }", "ORM036")]
+    [Arguments(
+        "entity A { a: Int; b: Int; c: Int; rules { primary(a, b); primary(b, c); } }",
+        "ORM107"
+    )]
+    [Arguments("entity A { n: Int; rules { primary(n, n); } }", "ORM036")]
+    [Arguments("entity A { K n: Int; rules { unique(n, n); } }", "ORM036")]
     [Arguments("entity A { id: Int? @primary; n: Int; }", "ORM036")]
-    [Arguments("@primary(a, b) entity A { a: Int; b: Int?; }", "ORM036")]
+    [Arguments("entity A { a: Int; b: Int?; rules { primary(a, b); } }", "ORM036")]
     [Arguments("entity A { }", "ORM133")]
     [Arguments("entity A { bs: Set<B>; } entity B { K a: A?; }", "ORM133")]
     [Arguments("entity A { K v: Bool @concurrency; }", "ORM030")]
@@ -152,7 +156,7 @@ public sealed class SchemaKeyAndNameTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             Source(
-                $"@check(s != \"c{lineBreak}d\") entity A {{ K s: String @one_of(\"a{lineBreak}b\"); }}"
+                $"entity A {{ K s: String @one_of(\"a{lineBreak}b\") @check(s != \"c{lineBreak}d\"); }}"
             ),
             string.Empty
         );

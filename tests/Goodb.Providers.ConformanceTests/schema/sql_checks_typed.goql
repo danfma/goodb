@@ -12,9 +12,6 @@ entity Box {
 }
 
 # '~' is of texts: the check stands only if the column of 'id' is the varchar that its type says.
-@postgres::check("id ~ '^[0-9a-f-]{36}$'", language: "sql", name: "letter_id")
-@unique(box, number)
-@check("length(sender) > 5", language: "sql", name: "letter_sender")
 entity Letter {
   id: Uuid @primary @postgres::column_type("varchar(36)");
   box: Box;
@@ -28,6 +25,12 @@ entity Letter {
     @postgres::check("digest <> '\x00000000'::bytea", language: "sql", name: "letter_blank")
     @sqlite::check("digest <> X'00000000'", language: "sql", name: "letter_blank")
     @postgres::check("octet_length(digest) <= 4", language: "sql", name: "letter_octets");
+
+  rules {
+    postgres::check("id ~ '^[0-9a-f-]{36}$'", language: "sql", name: "letter_id");
+    unique(box, number);
+    check("length(sender) > 5", language: "sql", name: "letter_sender");
+  }
 }
 
 mutation add_box(id: Int) {

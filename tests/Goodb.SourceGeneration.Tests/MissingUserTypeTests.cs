@@ -33,11 +33,9 @@ public sealed class MissingUserTypeTests
           tags: Set<String>;
         }
 
-        @primary(owner, at, number)
-        entity Slot { owner: MemberId; at: Visit; number: Int; }
+        entity Slot { owner: MemberId; at: Visit; number: Int; rules { primary(owner, at, number); } }
 
-        @primary(holder, due, code)
-        entity Seat { holder: TokenId; due: Deadline; code: Email; }
+        entity Seat { holder: TokenId; due: Deadline; code: Email; rules { primary(holder, due, code); } }
 
         entity Booking {
           id: Int @primary;

@@ -26,9 +26,8 @@ create entity Appointment {
   cancelled: LocalDateTime?;
   agenda: Agenda;
 }
-create @index(hits desc, where: hits > 0)
-@postgres::index(total, include: (hits))
-entity Tally { name: String @primary; hits: Int; total: Decimal; }
+create
+entity Tally { name: String @primary; hits: Int; total: Decimal; rules { index(hits desc, where: hits > 0); postgres::index(total, include: (hits)); } }
 create entity Ticket {
   id: Int @primary @generated;
   title: String;
@@ -38,14 +37,19 @@ create entity Ticket {
   version: Int @concurrency;
 }
 create entity Basket { id: Int @primary; }
-create @unique(basket, code) @unique(basket, position) @unique(basket, due)
-entity BasketLine {
+create entity BasketLine {
   id: Int @primary;
   basket: Basket;
   code: String;
   position: Int;
   due: Date;
   price: Decimal;
+
+  rules {
+    unique(basket, code);
+    unique(basket, position);
+    unique(basket, due);
+  }
 }
 create entity Drawer { id: Int @primary; }
 create entity Sticker {
@@ -56,9 +60,9 @@ create entity Sticker {
   seen: Map<String, DateTime>;
   alarms: Set<Time>;
 }
-create @primary(row, column) entity Seat { row: Int; column: Int; at: DateTime; }
+create entity Seat { row: Int; column: Int; at: DateTime; rules { primary(row, column); } }
 create entity Booking { id: Int @primary; seat: Seat; }
-create @primary(tenant, number) entity Locker { number: Int; tenant: Int; label: String; }
+create entity Locker { number: Int; tenant: Int; label: String; rules { primary(tenant, number); } }
 create entity Loan { id: Int @primary; tenant: Int; locker: Locker(tenant: tenant)?; }
 create entity Parcel { id: Int @primary; tracking: String @unique; speed: String?; }
 create entity Receipt { id: Long @primary @generated; parcel: Parcel; }

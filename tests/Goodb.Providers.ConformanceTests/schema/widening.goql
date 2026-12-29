@@ -1,43 +1,31 @@
 # Checks whose arithmetic PostgreSQL would compute in a narrower or in another type than C#.
 module widening;
 
-@check(a * b > 0)
-entity ByteProduct { id: Int @primary; a: Byte; b: Byte; }
+entity ByteProduct { id: Int @primary; a: Byte; b: Byte; rules { check(a * b > 0); } }
 
-@check(a * b > 0)
-entity ShortProduct { id: Int @primary; a: Short; b: Short; }
+entity ShortProduct { id: Int @primary; a: Short; b: Short; rules { check(a * b > 0); } }
 
-@check(-s > 0)
-entity ShortNegation { id: Int @primary; s: Short; }
+entity ShortNegation { id: Int @primary; s: Short @check(-s > 0); }
 
-@check(s + s > 0)
-entity ShortSum { id: Int @primary; s: Short; }
+entity ShortSum { id: Int @primary; s: Short @check(s + s > 0); }
 
-@check(big < 2000000000 * 2)
-entity LongBound { id: Int @primary; big: Long; }
+entity LongBound { id: Int @primary; big: Long @check(big < 2000000000 * 2); }
 
-@check(x < 2000000000 * 2)
-entity DoubleBound { id: Int @primary; x: Double; }
+entity DoubleBound { id: Int @primary; x: Double @check(x < 2000000000 * 2); }
 
-@check(n > (-2147483647 - 1) % -1)
-entity Remainder { id: Int @primary; n: Int; }
+entity Remainder { id: Int @primary; n: Int @check(n > (-2147483647 - 1) % -1); }
 
-@check(big > -(2147483648) - 1)
-entity BelowInt { id: Int @primary; big: Long; }
+entity BelowInt { id: Int @primary; big: Long @check(big > -(2147483648) - 1); }
 
 entity Computed { id: Int @primary; s: Short; big: Long; d: Double; price: Decimal; }
 
-@check(n + 0.0 == 9007199254740992.0)
-entity LongFraction { id: Int @primary; n: Long; }
+entity LongFraction { id: Int @primary; n: Long @check(n + 0.0 == 9007199254740992.0); }
 
-@check(x == 0.1 + 0.2)
-entity DoubleSum { id: Int @primary; x: Double; }
+entity DoubleSum { id: Int @primary; x: Double @check(x == 0.1 + 0.2); }
 
-@check(count + 1 == ratio)
-entity FloatNext { id: Int @primary; count: Int; ratio: Float; }
+entity FloatNext { id: Int @primary; count: Int; ratio: Float; rules { check(count + 1 == ratio); } }
 
-@check(price >= count + 1)
-entity PriceAbove { id: Int @primary; count: Int; price: Decimal; }
+entity PriceAbove { id: Int @primary; count: Int; price: Decimal; rules { check(price >= count + 1); } }
 
 mutation add_byte_product(id: Int, a: Byte, b: Byte) {
   insert ByteProduct e { e.id = id e.a = a e.b = b } returning e

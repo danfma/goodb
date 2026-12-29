@@ -1,7 +1,6 @@
 module app;
 session tenant_id: Uuid;
-@check(tenant_id == session::tenant_id)
 entity Customer {
   id: Long @primary;
-  tenant_id: Uuid;
+  tenant_id: Uuid @check(tenant_id == session::tenant_id);
 }

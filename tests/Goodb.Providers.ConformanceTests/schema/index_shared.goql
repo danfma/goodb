@@ -1,16 +1,22 @@
 # Feature 063 beside 049: templates with indexes, which entities of another module extend.
 module index_shared;
 
-@unique(code, where: retired_at is null)
 trait Coded {
   code: String;
   retired_at: Int?;
+
+  rules {
+    unique(code, where: retired_at is null);
+  }
 }
 
-@index(issued_at desc)
-@index(code, where: "retired_at IS NULL", language: "sql", name: "voucher_live")
 abstract entity Issued extending Coded {
   issued_at: Int;
+
+  rules {
+    index(issued_at desc);
+    index(code, where: "retired_at IS NULL", language: "sql", name: "voucher_live");
+  }
 }
 
 entity Issuer {

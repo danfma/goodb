@@ -7,7 +7,6 @@ entity Hall {
   seats: Set<Seat>;
 }
 
-@primary(row, column)
 entity Seat {
   row: Int;
   column: Int;
@@ -17,6 +16,10 @@ entity Seat {
   upgrades: Set<Ticket>(owner: upgrade);
   notes: List<SeatNote>(index: position);
   tags: Map<String, Tag>(key: code);
+
+  rules {
+    primary(row, column);
+  }
 }
 
 entity Ticket {
@@ -34,11 +37,14 @@ entity SeatNote {
 }
 
 # A key made of a composite reference and a value.
-@primary(seat, day)
 entity Booking {
   seat: Seat;
   day: Int;
   note: String;
+
+  rules {
+    primary(seat, day);
+  }
 }
 
 # A part of a part: the columns of 'booking' are booking_seat_row, booking_seat_column and booking_day.
@@ -47,12 +53,15 @@ entity CheckIn {
   booking: Booking;
 }
 
-@unique(seat, day)
 entity Hold {
   id: Int @primary;
   seat: Seat;
   day: Int;
   note: String;
+
+  rules {
+    unique(seat, day);
+  }
 }
 
 # Collections of a composite owner told apart and ordered by a value member, and collections of elements whose key holds
@@ -63,32 +72,44 @@ entity Round {
   visits: Set<Visit>;
 }
 
-@primary(seat, round)
 entity Stop {
   round: Round;
   seat: Seat;
   rank: Int;
+
+  rules {
+    primary(seat, round);
+  }
 }
 
-@primary(seat, round)
 entity Visit {
   round: Round;
   seat: Seat;
+
+  rules {
+    primary(seat, round);
+  }
 }
 
-@unique(seat, code)
 entity Tag {
   id: Int @primary;
   seat: Seat;
   code: String;
+
+  rules {
+    unique(seat, code);
+  }
 }
 
 # No part of a key is filled (ORM155 to ORM157), so 'overwrite' meets a reference only beside a filled member.
-@primary(code, serial)
 entity Plan {
   code: Int;
   serial: Int;
   title: String;
+
+  rules {
+    primary(code, serial);
+  }
 }
 
 entity Printout {

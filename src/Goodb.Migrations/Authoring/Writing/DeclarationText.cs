@@ -41,7 +41,7 @@ internal static class DeclarationText
     public static string? Schema(string? schema) =>
         schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
 
-    /// <summary>A policy of an entity (041), as it stands before <c>entity</c> or after <c>add</c>.</summary>
+    /// <summary>A policy of an entity (041), as it stands in <c>rules</c> or after <c>add</c>/<c>remove</c>.</summary>
     public static string OfPolicy(PolicyModel policy)
     {
         var prefix = policy.Database is { } database ? $"{database.Value}::" : string.Empty;
@@ -64,10 +64,10 @@ internal static class DeclarationText
             ? string.Empty
             : $", name: {GoodbqlText.Quoted(policy.SqlName)}";
 
-        return $"@{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{force}{name})";
+        return $"{prefix}{AnnotationCatalog.Policy}({GoodbqlText.Of(policy.Condition)}{roles}{command}{force}{name})";
     }
 
-    /// <summary>An index (063), as it stands before <c>entity</c> or after <c>add</c>.</summary>
+    /// <summary>An index (063), as it stands in <c>rules</c> or after <c>add</c>/<c>adopt</c>.</summary>
     public static string OfIndex(IndexModel index)
     {
         var arguments = index
@@ -105,12 +105,45 @@ internal static class DeclarationText
             : index.IsUnique ? AnnotationCatalog.Unique
             : AnnotationCatalog.Index;
 
-        return $"@{annotation}({string.Join(", ", arguments)})";
+        return $"{annotation}({string.Join(", ", arguments)})";
     }
 
-    /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
+    /// <summary>A single-member index formatted as a member annotation (063, 085).</summary>
+    public static string OfMemberIndex(IndexModel index)
+    {
+        var arguments = new List<string>();
+
+        if (index.Method is { } method)
+        {
+            arguments.Add("using: " + GoodbqlText.Quoted(method));
+        }
+
+        if (index.SqlName is { } name)
+        {
+            arguments.Add("name: " + GoodbqlText.Quoted(name));
+        }
+
+        var prefix = index.IsPostgreSqlOnly ? "postgres::" : string.Empty;
+
+        return arguments.Count == 0
+            ? $"@{prefix}{AnnotationCatalog.Index}"
+            : $"@{prefix}{AnnotationCatalog.Index}({string.Join(", ", arguments)})";
+    }
+
+    /// <summary>A constraint of an entity, written as an unprefixed rule in <c>rules</c> or <c>alter entity</c>.</summary>
     public static string OfEntity(ConstraintModel constraint) =>
-        Annotation(constraint, ConditionOf(constraint) ?? [.. constraint.Targets]);
+        Rule(constraint, ConditionOf(constraint) ?? [.. constraint.Targets]);
+
+    /// <summary>
+    /// A constraint written as an unprefixed rule in <c>alter entity</c>, falling back to <paramref name="members"/>
+    /// when the declaration came from a member annotation with no explicit targets.
+    /// </summary>
+    public static string OfEntity(ConstraintModel constraint, IReadOnlyList<string> members) =>
+        Rule(
+            constraint,
+            ConditionOf(constraint)
+                ?? [.. (constraint.Targets.Count > 0 ? constraint.Targets : members)]
+        );
 
     /// <summary>A collection with a table of its own, with the names that the schema gives it (048).</summary>
     public static MemberText Collection(TableCollectionModel collection)
@@ -160,21 +193,73 @@ internal static class DeclarationText
         return $"record {{ {string.Join(" ", fields)} }}";
     }
 
+    /// <summary>Whether an entity-level constraint is written on its single own member rather than in <c>rules</c> (085).</summary>
+    public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint)
+    {
+        if (constraint.Kind == ConstraintKind.Primary)
+        {
+            return constraint.Targets.Count == 1
+                && entity.Properties.Any(x =>
+                    x.Name == constraint.Targets[0] && !x.IsValueCollection
+                );
+        }
+
+        if (constraint.Kind == ConstraintKind.Unique)
+        {
+            return constraint.Targets.Count == 1
+                && (
+                    entity.Properties.Any(x =>
+                        x.Name == constraint.Targets[0] && !x.IsValueCollection
+                    )
+                    || entity.References.Any(x =>
+                        x.Name == constraint.Targets[0] && x.Kind == ReferenceKind.Ref
+                    )
+                );
+        }
+
+        if (
+            constraint.Kind == ConstraintKind.Check
+            && constraint.Sql is null
+            && constraint.Check is { } check
+        )
+        {
+            var referenced = check
+                .DescendantsAndSelf()
+                .OfType<SourceGeneration.Expressions.NameExpression>()
+                .Select(x => x.Segments[0].Text)
+                .Distinct(System.StringComparer.Ordinal)
+                .ToList();
+
+            return referenced.Count == 1
+                && entity.Properties.Any(x => x.Name == referenced[0] && !x.IsValueCollection);
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether an index can be written on its single own member in <c>create entity</c> rather than in <c>rules</c> (085).</summary>
+    public static bool IsIndexWrittenOnMember(EntityModel entity, IndexModel index) =>
+        !index.IsUnique
+        && index.Where is null
+        && index.Sql is null
+        && index.Include.Count == 0
+        && index.Members is [{ Descending: false, Name: var name }]
+        && (
+            entity.Properties.Any(x => x.Name == name)
+            || entity.References.Any(x => x.Name == name && x.Kind == ReferenceKind.Ref)
+        );
+
     /// <summary>
-    /// A member restated whole (specs/031), with the <c>unique</c> and the key that are over it alone however the schema
-    /// wrote them. A reference takes no annotation but <c>@column</c>: those of one are annotations of its entity.
+    /// A member restated whole (specs/031, 085), with the <c>unique</c> and the key that are over it alone however the
+    /// schema wrote them. Pass <paramref name="memberIndexes"/> only when writing a whole entity body (<c>create</c>,
+    /// <c>adopt</c>, <c>external</c>), never when restating a member in <c>alter</c> or <c>restore</c>.
     /// </summary>
-    /// <param name="entity">The entity that declares it.</param>
-    /// <param name="member">Its name.</param>
-    /// <param name="isNullable">Whether it is written as optional.</param>
-    /// <param name="hasDefault">
-    /// Whether what gives its column a default is written: <c>@default</c>, and <c>@concurrency</c>, whose default is 0.
-    /// </param>
     public static MemberText Member(
         EntityModel entity,
         string member,
         bool? isNullable = null,
-        bool hasDefault = true
+        bool hasDefault = true,
+        IReadOnlyList<IndexModel>? memberIndexes = null
     )
     {
         if (entity.References.FirstOrDefault(x => x.Name == member) is { } reference)
@@ -193,6 +278,28 @@ internal static class DeclarationText
                 );
             }
 
+            referenceAnnotations.AddRange(
+                Written(
+                    entity.Constraints.Where(x =>
+                        x.Kind == ConstraintKind.Unique
+                        && x.Targets.Count == 1
+                        && x.Targets[0] == reference.Name
+                    ),
+                    ConstraintKind.Unique
+                )
+            );
+
+            if (memberIndexes is not null)
+            {
+                referenceAnnotations.AddRange(
+                    memberIndexes
+                        .Where(x =>
+                            IsIndexWrittenOnMember(entity, x) && x.Members[0].Name == reference.Name
+                        )
+                        .Select(OfMemberIndex)
+                );
+            }
+
             var optional = isNullable ?? !reference.IsRequired;
 
             var shared =
@@ -207,7 +314,7 @@ internal static class DeclarationText
         }
 
         var property = entity.Properties.First(x => x.Name == member);
-        var annotations = Annotations(entity, property, hasDefault);
+        var annotations = Annotations(entity, property, hasDefault, memberIndexes);
         var type = property.DslType + property.Size + Mark(isNullable ?? property.IsNullable);
 
         return new MemberText($"{member}: {type}", annotations);
@@ -216,15 +323,14 @@ internal static class DeclarationText
     private static List<string> Annotations(
         EntityModel entity,
         PropertyModel property,
-        bool hasDefault
+        bool hasDefault,
+        IReadOnlyList<IndexModel>? memberIndexes
     )
     {
         var constraints = property
             .Constraints.Concat(
                 entity.Constraints.Where(x =>
-                    x.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-                    && x.Targets.Count == 1
-                    && x.Targets[0] == property.Name
+                    IsWrittenOnMember(entity, x) && IsForProperty(x, property.Name)
                 )
             )
             .ToList();
@@ -263,8 +369,28 @@ internal static class DeclarationText
                 .Select(OfMember)
         );
 
+        if (memberIndexes is not null)
+        {
+            annotations.AddRange(
+                memberIndexes
+                    .Where(x =>
+                        IsIndexWrittenOnMember(entity, x) && x.Members[0].Name == property.Name
+                    )
+                    .Select(OfMemberIndex)
+            );
+        }
+
         return [.. annotations.Distinct()];
     }
+
+    private static bool IsForProperty(ConstraintModel constraint, string property) =>
+        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+            ? constraint.Targets.Count == 1 && constraint.Targets[0] == property
+            : constraint.Check is { } check
+                && check
+                    .DescendantsAndSelf()
+                    .OfType<SourceGeneration.Expressions.NameExpression>()
+                    .All(x => x.Segments[0].Text == property);
 
     // A key is declared once, whether the member says it, its entity or both.
     private static IEnumerable<string> Written(
@@ -310,12 +436,27 @@ internal static class DeclarationText
         return arguments.Count == 0 ? name : $"{name}({string.Join(", ", arguments)})";
     }
 
+    private static string Rule(ConstraintModel constraint, List<string> arguments)
+    {
+        if (constraint.SqlName is { } sqlName)
+        {
+            arguments.Add("name: " + GoodbqlText.Quoted(sqlName));
+        }
+
+        var name = RuleNameOf(constraint);
+
+        return arguments.Count == 0 ? name : $"{name}({string.Join(", ", arguments)})";
+    }
+
     /// <summary>The annotation of a constraint without its arguments, with its database when it has one.</summary>
-    public static string NameOf(ConstraintModel constraint)
+    public static string NameOf(ConstraintModel constraint) => "@" + RuleNameOf(constraint);
+
+    /// <summary>The unprefixed rule name of a constraint without its arguments, with its database when it has one.</summary>
+    public static string RuleNameOf(ConstraintModel constraint)
     {
         var prefix = constraint.Database is { } database ? database.Value + "::" : "";
 
-        return $"@{prefix}{AnnotationCatalog.NameOf(constraint.Kind)}";
+        return $"{prefix}{AnnotationCatalog.NameOf(constraint.Kind)}";
     }
 
     private static string Mark(bool isNullable) => isNullable ? "?" : string.Empty;

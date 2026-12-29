@@ -101,11 +101,14 @@ module notebook;
 
 session tenant_id: Uuid;
 
-@postgres::policy(tenant_id == session::tenant_id)
 entity Note {
   id: Uuid @primary;
   tenant_id: Uuid;
   body: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
 mutation add_note(id: Uuid, body: String) {

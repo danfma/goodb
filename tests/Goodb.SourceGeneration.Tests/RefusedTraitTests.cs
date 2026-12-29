@@ -40,7 +40,7 @@ public sealed class RefusedTraitTests
         Holder
             + " "
             + Trait
-            + " trait Stamped extending Audited { } @unique(at) entity E extending Stamped { id: Uuid @primary; } "
+            + " trait Stamped extending Audited { } entity E extending Stamped { id: Uuid @primary; rules { unique(at); } } "
             + Unit
     )]
     public async Task What_extends_a_refused_trait_says_nothing_more(string schema)

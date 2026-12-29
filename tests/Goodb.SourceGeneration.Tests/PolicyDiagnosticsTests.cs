@@ -14,8 +14,8 @@ public sealed class PolicyDiagnosticsTests
     private const string Tenant = "module school;\nsession tenant_id: Uuid;\n";
 
     private const string Owned =
-        "@postgres::policy(tenant_id == session::tenant_id)\n"
-        + "entity Student { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); }";
+        ""
+        + "entity Student { id: Uuid @primary; tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id); } }";
 
     private static Diagnostic[] Diagnostics(string schema)
     {
@@ -50,8 +50,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             "module school;\nsession i: Int;\nsession d: Double;\n"
-                + $"@postgres::policy({condition})\n"
-                + "entity Student { id: Uuid @primary; n: Int; r: Double; }"
+                + $"entity Student {{ id: Uuid @primary; n: Int; r: Double; rules {{ postgres::policy({condition}); }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -62,8 +61,8 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + "@postgres::policy(tenant_id == session::tenant_id)\n"
-                + "trait TenantOwned { tenant_id: Uuid; }\n"
+                + ""
+                + "trait TenantOwned { tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }\n"
                 + "entity Student extending TenantOwned { id: Uuid @primary; }"
         );
 
@@ -122,10 +121,12 @@ public sealed class PolicyDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@postgres::policy(tenant_id == session::other)")]
+    [Arguments("postgres::policy(tenant_id == session::other);")]
     public async Task An_undeclared_session_value_of_a_policy_reports_ORM356(string policy)
     {
-        var ids = Ids(Tenant + policy + "\nentity E { id: Uuid @primary; tenant_id: Uuid; }");
+        var ids = Ids(
+            Tenant + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {policy} }} }}"
+        );
 
         await Assert.That(ids).Contains("ORM356");
     }
@@ -168,24 +169,25 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + "@check(tenant_id == session::tenant_id)\n"
-                + "entity E { id: Uuid @primary; tenant_id: Uuid; }"
+                + ""
+                + "entity E { id: Uuid @primary; tenant_id: Uuid @check(tenant_id == session::tenant_id); }"
         );
 
         await Assert.That(ids).Contains("ORM357");
     }
 
     [Test]
-    [Arguments("@sqlite::policy(tenant_id == session::tenant_id)")]
-    [Arguments("@policy(tenant_id == tenant_id)")]
-    [Arguments("@policy(true)")]
-    [Arguments("@policy(n == session::tenant_id)")]
-    [Arguments("@policy(missing == session::tenant_id)")]
-    [Arguments("@policy(n + session::tenant_id > 0)")]
+    [Arguments("sqlite::policy(tenant_id == session::tenant_id);")]
+    [Arguments("policy(tenant_id == tenant_id);")]
+    [Arguments("policy(true);")]
+    [Arguments("policy(n == session::tenant_id);")]
+    [Arguments("policy(missing == session::tenant_id);")]
+    [Arguments("policy(n + session::tenant_id > 0);")]
     public async Task An_invalid_policy_is_refused(string policy)
     {
         var ids = Ids(
-            Tenant + policy + "\nentity E { id: Uuid @primary; tenant_id: Uuid; n: Int; }"
+            Tenant
+                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; n: Int; rules {{ {policy} }} }}"
         );
 
         await Assert.That(ids).IsNotEmpty();
@@ -193,11 +195,13 @@ public sealed class PolicyDiagnosticsTests
     }
 
     [Test]
-    [Arguments("@policy")]
-    [Arguments("@policy()")]
+    [Arguments("policy;")]
+    [Arguments("policy();")]
     public async Task A_policy_without_a_condition_is_refused(string policy)
     {
-        var ids = Ids(Tenant + policy + "\nentity E { id: Uuid @primary; tenant_id: Uuid; }");
+        var ids = Ids(
+            Tenant + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {policy} }} }}"
+        );
 
         await Assert.That(ids).IsNotEmpty();
     }
@@ -207,25 +211,23 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + "@postgres::policy(tenant_id == session::tenant_id, name: \"one\")\n"
-                + "@postgres::policy(tenant_id != session::tenant_id, name: \"two\")\n"
-                + "entity E { id: Uuid @primary; tenant_id: Uuid; }"
+                + ""
+                + ""
+                + "entity E { id: Uuid @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id, name: \"one\"); postgres::policy(tenant_id != session::tenant_id, name: \"two\"); } }"
         );
 
         await Assert.That(ids).Contains("ORM359");
     }
 
-    private const string Policy = "@postgres::policy(tenant_id == session::tenant_id)\n";
+    private const string Policy = "postgres::policy(tenant_id == session::tenant_id);";
 
     [Test]
     public async Task A_reference_that_does_not_share_the_compared_member_reports_ORM360()
     {
         var ids = Ids(
             Tenant
-                + Policy
-                + "entity Course { id: Uuid @primary; tenant_id: Uuid; }\n"
-                + Policy
-                + "entity Student { id: Uuid @primary; tenant_id: Uuid; course: Course; }"
+                + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy} }} }}\n"
+                + $"entity Student {{ id: Uuid @primary; tenant_id: Uuid; course: Course; rules {{ {Policy} }} }}"
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM360"]);
@@ -236,29 +238,24 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + Policy
-                + "@unique(tenant_id, id)\n"
-                + "entity Course { id: Uuid @primary; tenant_id: Uuid; }\n"
-                + Policy
+                + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy} unique(tenant_id, id); }} }}\n"
                 + "entity Student { id: Uuid @primary; tenant_id: Uuid; "
-                + "course: Course(tenant_id: tenant_id); }"
+                + $"course: Course(tenant_id: tenant_id); rules {{ {Policy} }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
     }
 
     [Test]
-    [Arguments("entity E { id: Uuid @primary; tenant_id: Uuid; email: String @unique; }")]
-    [Arguments("@unique(email)\nentity E { id: Uuid @primary; tenant_id: Uuid; email: String; }")]
     [Arguments(
-        "@unique(email, where: n > 0)\nentity E { id: Uuid @primary; tenant_id: Uuid; email: String; n: Int; }"
+        "entity E { id: Uuid @primary; tenant_id: Uuid; email: String @unique; rules { postgres::policy(tenant_id == session::tenant_id); } }"
     )]
     [Arguments(
-        "entity E { id: Uuid @primary; tenant_id: Uuid; email: String @unique(where: n > 0); n: Int; }"
+        "entity E { id: Uuid @primary; tenant_id: Uuid; email: String; n: Int; rules { postgres::policy(tenant_id == session::tenant_id); unique(email, where: n > 0); } }"
     )]
     public async Task A_unique_value_across_tenants_reports_ORM361(string entity)
     {
-        await Assert.That(Ids(Tenant + Policy + entity)).IsEquivalentTo(["ORM361"]);
+        await Assert.That(Ids(Tenant + entity)).IsEquivalentTo(["ORM361"]);
     }
 
     [Test]
@@ -266,9 +263,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + Policy
-                + "@unique(tenant_id, email, where: n > 0) @index(email)\n"
-                + "entity E { id: Uuid @primary; tenant_id: Uuid; email: String; n: Int; }"
+                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String @index; n: Int; rules {{ {Policy} unique(tenant_id, email, where: n > 0); }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -279,9 +274,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + Policy
-                + "@unique(tenant_id, email)\n"
-                + "entity E { id: Uuid @primary; tenant_id: Uuid; email: String; }"
+                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String; rules {{ {Policy} unique(tenant_id, email); }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -292,8 +285,8 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + "@postgres::policy(tenant_id == session::tenant_id || n == 1)\n"
-                + "entity E { id: Uuid @primary; tenant_id: Uuid; n: Int; email: String @unique; }"
+                + ""
+                + "entity E { id: Uuid @primary; tenant_id: Uuid; n: Int; email: String @unique; rules { postgres::policy(tenant_id == session::tenant_id || n == 1); } }"
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM361"]);
@@ -301,12 +294,12 @@ public sealed class PolicyDiagnosticsTests
 
     // The tenant is a reference of each entity, and part of its key.
     private const string Shop =
-        "@postgres::policy(id == session::tenant_id)\nentity Shop { id: Uuid @primary; }\n";
+        "entity Shop { id: Uuid @primary; rules { postgres::policy(id == session::tenant_id); } }\n";
 
-    private const string ShopPolicy = "@postgres::policy(shop == session::tenant_id)\n";
+    private const string ShopPolicy = "postgres::policy(shop == session::tenant_id);";
 
     private const string Shelf =
-        ShopPolicy + "@primary(shop, id)\nentity Shelf { shop: Shop; id: Uuid; }\n";
+        $"entity Shelf {{ shop: Shop; id: Uuid; rules {{ {ShopPolicy} primary(shop, id); }} }}\n";
 
     [Test]
     public async Task A_reference_that_is_the_compared_member_is_not_warned_of()
@@ -323,9 +316,7 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + Shop
                 + Shelf
-                + ShopPolicy
-                + "@primary(shop, id)\n"
-                + "entity Box { shop: Shop; id: Uuid; shelf: Shelf(shop: shop); }"
+                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf(shop: shop); rules {{ {ShopPolicy} primary(shop, id); }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -338,31 +329,42 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + Shop
                 + Shelf
-                + ShopPolicy
-                + "@primary(shop, id)\n"
-                + "entity Box { shop: Shop; id: Uuid; shelf: Shelf; }"
+                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf; rules {{ {ShopPolicy} primary(shop, id); }} }}"
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM360"]);
     }
 
     [Test]
-    [Arguments("@unique(shelf, label)", new[] { "ORM345" })]
-    [Arguments("@unique(shop, label)", new string[0])]
-    [Arguments("@unique(label)", new[] { "ORM361" })]
+    [Arguments("unique(shelf, label);", false, new[] { "ORM345" })]
+    [Arguments("unique(shop, label);", false, new string[0])]
+    [Arguments("@unique", true, new[] { "ORM361" })]
     public async Task A_unique_value_is_told_apart_by_the_columns_of_its_references(
         string unique,
+        bool onMember,
         string[] expected
     )
     {
+        var labelLine = onMember ? $"  label: String {unique};" : "  label: String;";
+        var ruleLine = onMember ? "" : $"\n    {unique}";
+
         var schema =
             Tenant
             + Shop
             + Shelf
-            + ShopPolicy
-            + "@primary(shop, id)\n"
-            + unique
-            + "\nentity Box { shop: Shop; id: Uuid; label: String; shelf: Shelf(shop: shop); }";
+            + "entity Box {\n"
+            + "  shop: Shop;\n"
+            + "  id: Uuid;\n"
+            + labelLine
+            + "\n"
+            + "  shelf: Shelf(shop: shop);\n"
+            + "  rules {\n"
+            + $"    {ShopPolicy}\n"
+            + "    primary(shop, id);"
+            + ruleLine
+            + "\n"
+            + "  }\n"
+            + "}";
 
         var said = Diagnostics(schema);
 
@@ -372,11 +374,11 @@ public sealed class PolicyDiagnosticsTests
         {
             var diagnostic = said.Single();
             var span = diagnostic.Location.SourceSpan;
-            var uniqueLine = schema.Split('\n').TakeWhile(x => x != unique).Count();
+            var expectedLine = schema.Split('\n').TakeWhile(x => !x.Contains(unique)).Count();
 
             await Assert
                 .That(diagnostic.Location.GetLineSpan().StartLinePosition.Line)
-                .IsEqualTo(uniqueLine);
+                .IsEqualTo(expectedLine);
 
             await Assert.That(schema.Substring(span.Start, span.Length)).IsEqualTo("unique");
         }
@@ -386,7 +388,7 @@ public sealed class PolicyDiagnosticsTests
     public async Task A_path_over_a_value_is_not_taken_for_a_reference()
     {
         var refused = Diagnostics(
-            Tenant + "@check(label.size == \"a\")\nentity E { id: Uuid @primary; label: String; }"
+            Tenant + "entity E { id: Uuid @primary; label: String @check(label.size == \"a\"); }"
         );
 
         await Assert
@@ -400,8 +402,8 @@ public sealed class PolicyDiagnosticsTests
         var refused = Diagnostics(
             Tenant
                 + "entity Shop { id: Uuid @primary; }\n"
-                + "@postgres::policy(shop.id == session::tenant_id)\n"
-                + "entity Shelf { id: Uuid @primary; shop: Shop; }"
+                + ""
+                + "entity Shelf { id: Uuid @primary; shop: Shop; rules { postgres::policy(shop.id == session::tenant_id); } }"
         );
 
         await Assert

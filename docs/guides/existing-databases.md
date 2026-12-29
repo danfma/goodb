@@ -146,8 +146,8 @@ CREATE POLICY tenant_isolation ON app.brand USING (tenant_id = current_setting('
 ```goql
 module app;
 
-@table("brand") @primary(tenant_id, id)
-external entity Brand { tenant_id: Uuid; id: Uuid; color: String; }
+@table("brand")
+external entity Brand { tenant_id: Uuid; id: Uuid; color: String; rules { primary(tenant_id, id); } }
 ```
 
 **1. Declare the entity as your own, with its policy.** Take `external` out:
@@ -157,8 +157,7 @@ module app;
 
 session tenant_id: Uuid @setting("app.tenant_id");
 
-@table("brand") @primary(tenant_id, id) @postgres::policy(tenant_id == session::tenant_id)
-entity Brand { tenant_id: Uuid; id: Uuid; color: String; }
+@table("brand") entity Brand { tenant_id: Uuid; id: Uuid; color: String; rules { primary(tenant_id, id); postgres::policy(tenant_id == session::tenant_id); } }
 ```
 
 **2. Run `goodb migration create`.** `adopt` says that the table is there, and makes nothing in it. The policy is another
@@ -178,14 +177,18 @@ module app;
 
 create session tenant_id: Uuid @setting("app.tenant_id");
 
-adopt @table("brand") @primary(tenant_id, id) entity Brand {
+adopt @table("brand") entity Brand {
   tenant_id: Uuid;
   id: Uuid;
   color: String;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 alter entity Brand {
-  add @postgres::policy(tenant_id == session::tenant_id);
+  add postgres::policy(tenant_id == session::tenant_id);
 }
 ```
 

@@ -425,7 +425,10 @@ internal static class EntityStatements
             statement.Table,
             Kind: EntityKind.Concrete,
             Extends: new EquatableArray<string>([]),
-            Constraints: statement.Constraints,
+            Constraints: new EquatableArray<ConstraintModel>([
+                .. statement.Constraints,
+                .. statement.Members.SelectMany(x => x.Parsed.Constraints),
+            ]),
             SchemaOverride: statement.Schema,
             NameLocation: statement.Entity.Location
         )

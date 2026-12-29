@@ -1,27 +1,36 @@
 # Feature 063 beside 040: indexes and partial uniques over references that share the tenant.
 module index_meetings;
 
-@primary(tenant_id, id)
 entity Child {
   tenant_id: Int;
   id: Int;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
-@primary(tenant_id, id)
 entity Room {
   tenant_id: Int;
   id: Int;
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
-@index(tenant_id, child, room)
-@unique(tenant_id, child, room, where: live)
-@postgres::index(child, include: (room))
 entity Stay {
   id: Int @primary;
   tenant_id: Int;
   child: Child(tenant_id: tenant_id);
   room: Room(tenant_id: tenant_id);
   live: Bool;
+
+  rules {
+    index(tenant_id, child, room);
+    unique(tenant_id, child, room, where: live);
+    postgres::index(child, include: (room));
+  }
 }
 
 mutation add_child(tenant_id: Int, id: Int) {

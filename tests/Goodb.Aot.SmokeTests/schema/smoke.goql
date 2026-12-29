@@ -248,12 +248,15 @@ group items {
 }
 
 # Upsert (023): the stored row is changed, or kept and reported as missing. Its indexes (063) are created with it.
-@index(hits desc, where: hits > 0)
-@postgres::index(total, include: (hits))
 entity Tally {
   name: String @primary;
   hits: Int;
   total: Decimal;
+
+  rules {
+    index(hits desc, where: hits > 0);
+    postgres::index(total, include: (hits));
+  }
 }
 
 mutation count_hit(name: String, amount: Decimal) {
@@ -330,9 +333,6 @@ entity Basket {
   numbered: List<BasketLine>(index: position);
 }
 
-@unique(basket, code)
-@unique(basket, position)
-@unique(basket, due)
 entity BasketLine {
   id: Int @primary;
   basket: Basket;
@@ -340,6 +340,12 @@ entity BasketLine {
   position: Int;
   due: Date;
   price: Decimal;
+
+  rules {
+    unique(basket, code);
+    unique(basket, position);
+    unique(basket, due);
+  }
 }
 
 mutation create_basket(id: Int) {
@@ -430,12 +436,15 @@ stream query drawer_stickers(id: Int) {
 }
 
 # A composite key (040): held by two columns, bound and read by each, and looked up by its struct.
-@primary(row, column)
 entity Seat {
   row: Int;
   column: Int;
   at: DateTime;
   bookings: Set<Booking>;
+
+  rules {
+    primary(row, column);
+  }
 }
 
 entity Booking {
@@ -463,11 +472,14 @@ stream query bookings_of(seat: Seat) {
 
 
 # A reference that shares a member of its owner (040): the tenant of the loan is that of its locker.
-@primary(tenant, number)
 entity Locker {
   number: Int;
   tenant: Int;
   label: String;
+
+  rules {
+    primary(tenant, number);
+  }
 }
 
 entity Loan {

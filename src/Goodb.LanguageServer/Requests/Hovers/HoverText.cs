@@ -72,6 +72,8 @@ internal static class HoverText
             NameKind.DatabaseFunction => "function of the database",
             NameKind.SessionValue => "session value",
             NameKind.Annotation => "annotation",
+            NameKind.Rules => "rules of the entity",
+            NameKind.Rule => "rule",
             // No file declares the other kinds, which have no hover.
             _ => throw new NotSupportedException($"Unknown kind of declaration: {kind}"),
         };

@@ -277,3 +277,8 @@ ORM595  | GoodbQL | Error    | Invalid '@when_deleted' rule
 ORM596  | GoodbQL | Error    | '@when_deleted(null)' cannot null this reference
 ORM597  | GoodbQL | Error    | '@when_deleted(null)' with shared columns requires PostgreSQL alone
 ORM598  | GoodbQL | Error    | Foreign key delete rule of the database differs
+ORM620  | GoodbQL | Error    | Member declared after 'rules'
+ORM621  | GoodbQL | Error    | Second 'rules' block
+ORM622  | GoodbQL | Error    | Empty 'rules' block
+ORM623  | GoodbQL | Error    | Rule belongs on its member
+ORM624  | GoodbQL | Error    | Annotation option belongs in 'rules'

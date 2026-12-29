@@ -500,11 +500,14 @@ stream query any_distinct(skip: Int) {
   }
 }
 
-@primary(room, hour)
 entity Slot {
   room: Int;
   hour: Int;
   label: String;
+
+  rules {
+    primary(room, hour);
+  }
 }
 
 mutation add_slot(room: Int, hour: Int, label: String) {

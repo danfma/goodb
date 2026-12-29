@@ -19,12 +19,15 @@ public sealed class IndexExternalConflictConformanceTests
     private const string Schema = """
         module index_external;
 
-        @unique(code, where: deleted_at is null)
         external entity Coupon {
           id: Int @primary;
           code: String;
           label: String;
           deleted_at: Int?;
+
+          rules {
+            unique(code, where: deleted_at is null);
+          }
         }
 
         mutation take(id: Int, code: String, label: String) {

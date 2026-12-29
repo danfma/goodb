@@ -21,7 +21,7 @@ public sealed class AnnotationPlaceTests
         "module d; entity U { id: Int @primary; } entity E { id: Int @primary; owner: U? @column(\"cod_dono\"); }"
     )]
     [Arguments(
-        "module d; @table(\"tb\") @unique(a, b) entity E { id: Int @primary; a: Int; b: Int; }"
+        "module d; @table(\"tb\") entity E { id: Int @primary; a: Int; b: Int; rules { unique(a, b); } }"
     )]
     [Arguments(
         "module d; entity E { id: Int @primary; code: String @unique\n    @column(\"cod\")\n    @regex(\"^a$\"); }"
@@ -93,33 +93,35 @@ public sealed class AnnotationPlaceTests
     }
 
     [Test]
-    [Arguments("@table(\"t\")", "entity E @table(\"t\") { id: Int @primary; }", "entity E")]
+    [Arguments(
+        "@table(\"t\")",
+        "entity E @table(\"t\") { id: Int @primary; }",
+        "'@table' goes before 'entity E', not after its name"
+    )]
     [Arguments(
         "@table(\"t\")",
         "trait T { } entity E extending T @table(\"t\") { id: Int @primary; }",
-        "entity E"
+        "'@table' goes before 'entity E', not after its name"
     )]
     [Arguments(
         "@check(a > 0)",
         "abstract entity B @check(a > 0) { a: Int; } entity E extending B { id: Int @primary; }",
-        "abstract entity B"
+        "'@check' goes in the 'rules' block of 'abstract entity B', not after its name"
     )]
     [Arguments(
         "@check(a > 0)",
         "trait T @check(a > 0) { a: Int; } entity E extending T { id: Int @primary; }",
-        "trait T"
+        "'@check' goes in the 'rules' block of 'trait T', not after its name"
     )]
     public async Task Refuses_an_annotation_after_the_name_of_an_entity(
         string annotation,
         string declarations,
-        string before
+        string expected
     )
     {
-        var name = annotation[..annotation.IndexOf('(')];
-
         await Assert
             .That(string.Join("\n", Filled.Diagnostics($"module d; {declarations}")))
-            .IsEqualTo($"ORM036 '{name}' goes before '{before}', not after its name");
+            .IsEqualTo($"ORM036 {expected}");
     }
 
     [Test]
@@ -239,7 +241,7 @@ public sealed class AnnotationPlaceTests
 
     [Test]
     [Arguments("@table(\"x\")", "table")]
-    [Arguments("@unique(id)", "unique")]
+    [Arguments("@table(\"x\", schema: \"s\")", "table")]
     public async Task A_module_without_its_semicolon_is_told_where_the_next_line_starts(
         string next,
         string found
@@ -255,7 +257,6 @@ public sealed class AnnotationPlaceTests
 
     [Test]
     [Arguments("@table(\"x\")")]
-    [Arguments("@unique(t)")]
     public async Task An_alias_without_its_semicolon_leaves_the_annotations_of_the_next_entity(
         string next
     )
@@ -273,7 +274,7 @@ public sealed class AnnotationPlaceTests
     public async Task An_alias_without_its_semicolon_does_not_drop_what_the_next_entity_says()
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d;\nalias Title = String\n@unique(nope)\nentity E {{ {Id} t: Title; }}"
+            $"module d;\nalias Title = String\nentity E {{ {Id} t: Title; rules {{ unique(nope); }} }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);

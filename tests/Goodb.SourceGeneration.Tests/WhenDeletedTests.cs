@@ -126,10 +126,13 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @unique(tenant_id, id)
             entity Account {
                 id: Int @primary;
                 tenant_id: Int;
+
+                rules {
+                  unique(tenant_id, id);
+                }
             }
 
             entity Contract {
@@ -164,17 +167,23 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @unique(tenant_id, id)
             entity Lead {
                 id: Int @primary;
                 tenant_id: Int;
+
+                rules {
+                  unique(tenant_id, id);
+                }
             }
 
-            @primary(tenant_id, id)
             entity Contract {
                 id: Int;
                 tenant_id: Int;
                 lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+
+                rules {
+                  primary(tenant_id, id);
+                }
             }
             """;
 
@@ -201,11 +210,14 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @primary(tenant_id, region, seq)
             entity Slot {
                 tenant_id: Int;
                 region: Int;
                 seq: Int;
+
+                rules {
+                  primary(tenant_id, region, seq);
+                }
             }
 
             entity Contract {
@@ -347,10 +359,13 @@ public sealed class WhenDeletedTests
 
             entity Lead { id: Int @primary; }
 
-            @primary(id, lead)
             entity Contract {
                 id: Int;
                 lead: Lead? @when_deleted(null);
+
+                rules {
+                  primary(id, lead);
+                }
             }
             """;
 
@@ -365,20 +380,26 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @primary(tenant_id, id)
             entity Lead {
                 tenant_id: Uuid;
                 id: Int;
+
+                rules {
+                  primary(tenant_id, id);
+                }
             }
 
             abstract entity ScopedContract {
                 lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
             }
 
-            @primary(tenant_id, id)
             entity Contract extending ScopedContract {
                 tenant_id: Uuid;
                 id: Int;
+
+                rules {
+                  primary(tenant_id, id);
+                }
             }
             """;
 

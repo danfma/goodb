@@ -24,21 +24,27 @@ public sealed class ConstraintEmitTests
     private const string Schema2 = """
         module shop;
 
-        @unique(first, last, name: "accounts_name")
         entity Account {
           id: Uuid @primary;
           status: String @one_of("Open", "Closed", "Merged");
           email: String @regex("^[^@]+@[^@]+$");
           first: String;
           last: String;
+
+          rules {
+            unique(first, last, name: "accounts_name");
+          }
         }
 
-        @check(start_at <= end_at)
         entity Booking {
           id: Uuid @primary;
           start_at: DateTime;
           end_at: DateTime;
           qty: Int @check(qty > 0);
+
+          rules {
+            check(start_at <= end_at);
+          }
         }
         """;
 
@@ -56,10 +62,13 @@ public sealed class ConstraintEmitTests
     private const string InheritanceSchema = """
         module shop;
 
-        @check(created_at <= updated_at)
         abstract entity Timestamped {
           created_at: DateTime;
           updated_at: DateTime;
+
+          rules {
+            check(created_at <= updated_at);
+          }
         }
 
         entity Article2 extending Timestamped {

@@ -414,10 +414,9 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
             function today(): Date = "public.today";
 
-            @check(price * 2 > 0)
             entity Seat {
               id: Int @primary;
-              price: Decimal;
+              price: Decimal @check(price * 2 > 0);
               at: Date @default(today());
             }
             """;
@@ -425,10 +424,9 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var moved = $$"""
             module m;
 
-            @check(price * 2 > 0)
             entity Seat {
               id: Int @primary;
-              price: Decimal;
+              price: Decimal @check(price * 2 > 0);
               at: Date @default({{of}}.today());
             }
             """;

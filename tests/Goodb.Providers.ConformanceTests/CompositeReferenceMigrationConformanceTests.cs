@@ -22,7 +22,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
 {
     private const string Created = """
         create module hall;
-        create @primary(row, column) entity Seat { row: Int; column: Int; }
+        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
         create entity Ticket { id: Int @primary; seat: Seat; }
         """;
 
@@ -43,8 +43,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
     private const string Deep = """
         create module hall;
         create entity Hall { id: Int @primary; }
-        create @primary(row, column) entity Seat { row: Int; column: Int; }
-        create @primary(seat, hall) entity Spot { seat: Seat; hall: Hall; }
+        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
+        create entity Spot { seat: Seat; hall: Hall; rules { primary(seat, hall); } }
         create entity Pass { id: Int @primary; spot: Spot?; }
         sql {
           INSERT INTO hall.hall VALUES (9);
@@ -61,9 +61,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
             """
             create module app;
             create entity Hall { id: Int @primary; }
-            create @primary(row, column) entity Seat { row: Int; column: Int; hall: Hall; }
-            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
-            create @unique(seat, day) entity Hold { id: Int @primary; seat: Seat; other: Seat?; day: Int; }
+            create entity Seat { row: Int; column: Int; hall: Hall; rules { primary(row, column); } }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
+            create entity Hold { id: Int @primary; seat: Seat; other: Seat?; day: Int; rules { unique(seat, day); } }
             create entity CheckIn { id: Int @primary; booking: Booking?; }
             """
         );
@@ -74,7 +74,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             "create module app; create entity Ticket { id: Int @primary; seat: Seat; } "
-                + "sql { SELECT 1 } create @primary(row, column) entity Seat { row: Int; column: Int; }"
+                + "sql { SELECT 1 } create entity Seat { row: Int; column: Int; rules { primary(row, column); } }"
         );
     }
 
@@ -82,10 +82,10 @@ public sealed class CompositeReferenceMigrationConformanceTests
     [Test]
     public async Task What_create_writes_for_an_entity_that_comes_back_keeps_its_rows()
     {
-        const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
+        const string Seat =
+            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } ";
 
-        const string Pass =
-            "@unique(seat) entity Pass { id: Int @primary; seat: Seat; other: Seat?; }";
+        const string Pass = "entity Pass { id: Int @primary; seat: Seat @unique; other: Seat?; }";
 
         var written = Authored(Seat + Pass, Seat, Seat + Pass);
 
@@ -179,8 +179,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             """
             create module hall;
-            create @primary(rowNumber, column) entity Seat { rowNumber: Int; column: Int; }
-            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+            create entity Seat { rowNumber: Int; column: Int; rules { primary(rowNumber, column); } }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
             create entity CheckIn { id: Int @primary; booking: Booking; }
             """,
             "sql { INSERT INTO hall.seat (row_number, \"column\") VALUES (1, 2); "
@@ -334,7 +334,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             """
             create module hall;
-            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
             sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
             """,
             """
@@ -364,7 +364,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             """
             create module hall;
-            create @primary(row, column) entity Seat { row: Int; column: Int; beside: Seat?; }
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
             sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
             """,
             Exchange.Replace("Seat { ", "Seat { keep beside; "),
@@ -466,9 +466,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             """
             create module hall;
-            create @primary(row, column) entity Seat { row: Int; column: Int; }
-            create @unique(seat) entity Ticket { id: Int @primary; seat: Seat?; }
-            create @primary(seat, day) entity Booking { seat: Seat; day: Int; }
+            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
+            create entity Ticket { id: Int @primary; seat: Seat? @unique; }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
             create entity CheckIn { id: Int @primary; booking: Booking; }
             """,
             "sql { INSERT INTO hall.seat VALUES (1, 1), (1, 2); INSERT INTO hall.booking (seat_row, seat_column, day) VALUES (1, 2, 3); "
@@ -536,18 +536,19 @@ public sealed class CompositeReferenceMigrationConformanceTests
     [Test]
     public async Task What_create_writes_for_each_change_of_a_project_gives_the_schema()
     {
-        const string Seat = "@primary(row, column) entity Seat { row: Int; column: Int; } ";
+        const string Seat =
+            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } ";
 
         await using var database = await AppliesAsync(
             Authored(
                 Seat + "entity Ticket { id: Int @primary; }",
                 Seat + "entity Ticket { id: Int @primary; seat: Seat?; }",
                 Seat
-                    + "@unique(seat, day) entity Ticket { id: Int @primary; seat: Seat?; day: Int?; }",
+                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; rules { unique(seat, day); } }",
                 Seat + "entity Ticket { id: Int @primary; day: Int?; }",
                 Seat
                     + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; } "
-                    + "@primary(seat, day) entity Booking { seat: Seat; day: Int; } "
+                    + "entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } } "
                     + "entity CheckIn { id: Int @primary; booking: Booking?; }"
             )
         );

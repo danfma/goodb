@@ -15,9 +15,8 @@ public class PolicyIdentityTests
 
         """;
 
-    private const string Members = "entity Note { id: Int @primary; tenant_id: Uuid; }";
-
-    private static string Created(string policies) => $"{Head}create {policies} {Members}";
+    private static string Created(string policies) =>
+        $"{Head}create entity Note {{ id: Int @primary; tenant_id: Uuid; rules {{ {policies} }} }}";
 
     private static string Change(string change) => $"module app;\nalter entity Note {{ {change} }}";
 
@@ -41,12 +40,12 @@ public class PolicyIdentityTests
     }
 
     [Test]
-    [Arguments($"@postgres::policy({Tenant}) @policy({Tenant})", "@postgres::policy", "every -")]
-    [Arguments($"@policy({Tenant}) @postgres::policy({Tenant})", "@postgres::policy", "every -")]
-    [Arguments($"@policy({Tenant}) @postgres::policy({Tenant})", "@policy", "postgres -")]
+    [Arguments($"postgres::policy({Tenant}); policy({Tenant});", "postgres::policy", "every -")]
+    [Arguments($"policy({Tenant}); postgres::policy({Tenant});", "postgres::policy", "every -")]
+    [Arguments($"policy({Tenant}); postgres::policy({Tenant});", "policy", "postgres -")]
     [Arguments(
-        $"@postgres::policy({Tenant}) @postgres::policy({Tenant})",
-        "@postgres::policy",
+        $"postgres::policy({Tenant}); postgres::policy({Tenant});",
+        "postgres::policy",
         "postgres -"
     )]
     public async Task A_removal_takes_one_policy_of_its_database(
@@ -61,15 +60,15 @@ public class PolicyIdentityTests
     }
 
     [Test]
-    [Arguments($"remove @postgres::policy({Tenant});")]
-    [Arguments($"remove @postgres::policy({Tenant}, name: \"other\");")]
-    [Arguments($"remove @policy({Tenant}, name: \"kept\");")]
+    [Arguments($"remove postgres::policy({Tenant});")]
+    [Arguments($"remove postgres::policy({Tenant}, name: \"other\");")]
+    [Arguments($"remove policy({Tenant}, name: \"kept\");")]
     public async Task A_removal_that_does_not_name_the_policy_as_it_is_declared_is_refused(
         string change
     )
     {
         var said = Replayed.Said(
-            Created($"@postgres::policy({Tenant}, name: \"kept\")"),
+            Created($"postgres::policy({Tenant}, name: \"kept\");"),
             Change(change)
         );
 
@@ -80,8 +79,8 @@ public class PolicyIdentityTests
     public async Task A_named_policy_is_removed_by_its_name_and_database()
     {
         var left = Left(
-            Created($"@postgres::policy({Tenant}, name: \"kept\") @policy({Tenant})"),
-            $"remove @postgres::policy({Tenant}, name: \"kept\");"
+            Created($"postgres::policy({Tenant}, name: \"kept\"); policy({Tenant});"),
+            $"remove postgres::policy({Tenant}, name: \"kept\");"
         );
 
         await Assert.That(left).IsEquivalentTo(["every -"]);
@@ -89,26 +88,26 @@ public class PolicyIdentityTests
 
     [Test]
     [Arguments(
-        $"create @sqlite::policy({Tenant}) entity Other {{ id: Int @primary; tenant_id: Uuid; }}"
+        $"create entity Other {{ id: Int @primary; tenant_id: Uuid; rules {{ sqlite::policy({Tenant}); }} }}"
     )]
-    [Arguments($"alter entity Note {{ add @sqlite::policy({Tenant}); }}")]
-    [Arguments($"alter entity Note {{ remove @sqlite::policy({Tenant}); }}")]
+    [Arguments($"alter entity Note {{ add sqlite::policy({Tenant}); }}")]
+    [Arguments($"alter entity Note {{ remove sqlite::policy({Tenant}); }}")]
     public async Task A_policy_of_SQLite_is_refused(string change)
     {
-        var said = Replayed.Said(Created($"@policy({Tenant})"), "module app;\n" + change);
+        var said = Replayed.Said(Created($"policy({Tenant});"), "module app;\n" + change);
 
         await Assert.That(said).Contains("ORM358");
     }
 
     [Test]
     [Arguments(
-        "create @policy(tenant_id == owner_of(id) || tenant_id == session::tenant_id) entity Other { id: Int @primary; tenant_id: Uuid; }"
+        "create entity Other { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == owner_of(id) || tenant_id == session::tenant_id); } }"
     )]
     [Arguments(
-        "alter entity Note { add @policy(tenant_id == app::owner_of(id) && tenant_id == session::tenant_id); }"
+        "alter entity Note { add policy(tenant_id == app::owner_of(id) && tenant_id == session::tenant_id); }"
     )]
     [Arguments(
-        "declare { alter entity Note { add @policy(owner_of(id) == session::tenant_id); } } run { postgres::sql { SELECT 1 } }"
+        "declare { alter entity Note { add policy(owner_of(id) == session::tenant_id); } } run { postgres::sql { SELECT 1 } }"
     )]
     public async Task A_call_of_a_function_in_a_policy_is_refused(string change)
     {

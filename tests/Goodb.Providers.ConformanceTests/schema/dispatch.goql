@@ -27,11 +27,9 @@ entity DispatchStop { id: Int @primary; position: Int; dispatch: Dispatch; }
 
 entity DispatchRemark { id: Int @primary; text: String; dispatch: Dispatch; }
 
-@unique(dispatch, name)
-entity DispatchMark { id: Int @primary; name: String; dispatch: Dispatch; }
+entity DispatchMark { id: Int @primary; name: String; dispatch: Dispatch; rules { unique(dispatch, name); } }
 
-@primary(crate, number)
-entity DispatchSlot { number: Int; crate: Crate; dispatch: Dispatch; }
+entity DispatchSlot { number: Int; crate: Crate; dispatch: Dispatch; rules { primary(crate, number); } }
 
 mutation add_addressee(id: Int, name: String, aliases: Set<String>) {
   insert Addressee a { a.id = id a.name = name a.aliases = aliases } returning a

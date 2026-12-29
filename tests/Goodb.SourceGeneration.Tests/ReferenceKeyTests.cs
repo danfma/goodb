@@ -62,16 +62,13 @@ public sealed class ReferenceKeyTests
     }
 
     [Test]
-    [Arguments("", "price: Decimal @max(999999999999999999999999999999);")]
-    [Arguments("", "price: Decimal @one_of(\"ten\");")]
-    [Arguments("@check(price < 999999999999999999999999999999)", "price: Decimal;")]
-    [Arguments("@check(price > -999999999999999999999999999999)", "price: Decimal;")]
-    public async Task Constraint_literal_that_is_not_a_decimal_reports_ORM047(
-        string ofTheEntity,
-        string members
-    )
+    [Arguments("price: Decimal @max(999999999999999999999999999999);")]
+    [Arguments("price: Decimal @one_of(\"ten\");")]
+    [Arguments("price: Decimal @check(price < 999999999999999999999999999999);")]
+    [Arguments("price: Decimal @check(price > -999999999999999999999999999999);")]
+    public async Task Constraint_literal_that_is_not_a_decimal_reports_ORM047(string members)
     {
-        var result = Run($"{ofTheEntity} entity Item {{ id: Int @primary; {members} }}");
+        var result = Run($"entity Item {{ id: Int @primary; {members} }}");
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM047"]);
     }

@@ -31,14 +31,14 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A { add x: Int { constraint primary; } }", "ORM230(1,29)")]
     [Arguments("alter entity A { add; }", "ORM230(1,21)")]
     [Arguments("alter entity A { add @table(\"x\"); }", "ORM230(1,23)")]
-    [Arguments("alter entity A { add @unique; }", "ORM036(1,23)")]
+    [Arguments("alter entity A { add unique; }", "ORM036(1,22)")]
     [Arguments("alter entity A { @primary add x: Int; }", "ORM108(1,19)")]
     [Arguments("alter entity A { drop a.b; }", "ORM230(1,24)")]
     [Arguments("alter entity A { rename a b; }", "ORM230(1,27)")]
-    [Arguments("alter entity A { remove unique(a); }", "ORM230(1,25)")]
-    [Arguments("alter entity A { remove @unique; }", "ORM230(1,26)")]
-    [Arguments("alter entity A { remove @primary(a, name: \"n\"); }", "ORM230(1,26)")]
-    [Arguments("alter entity A { remove @check(a > 0); }", "ORM230(1,26)")]
+    [Arguments("alter entity A { remove foo(a); }", "ORM230(1,25)")]
+    [Arguments("alter entity A { remove unique; }", "ORM230(1,25)")]
+    [Arguments("alter entity A { remove primary(a, name: \"n\"); }", "ORM230(1,25)")]
+    [Arguments("alter entity A { remove check(a > 0); }", "ORM230(1,25)")]
     [Arguments("alter entity A { remove @table(\"t\"); }", "ORM230(1,26)")]
     [Arguments("alter entity A { remove @max(1); }", "ORM230(1,26)")]
     [Arguments("alter entity A { remove constraint old; }", "ORM230(1,36)")]
@@ -86,7 +86,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A { add x: Decimal = -5.; }", "ORM230(1,36)")]
     [Arguments("alter entity A { add x: Decimal @max(5.); }", "ORM230(1,38)")]
     [Arguments("alter entity A { add x: Decimal @default(5.); }", "ORM230(1,42)")]
-    [Arguments("alter entity A { add @check(x > 5.); }", "ORM230(1,33)")]
+    [Arguments("alter entity A { add check(x > 5.); }", "ORM230(1,32)")]
     public async Task Refuses_a_number_that_is_none(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
@@ -129,7 +129,7 @@ public sealed class MigrationDiagnosticTests
     [Test]
     public async Task Numbers_a_syntax_error_of_a_shared_parser_as_one_of_a_migration()
     {
-        var file = Parse("alter entity A { add @check(a >); }\ntodo");
+        var file = Parse("alter entity A { add check(a >); }\ntodo");
 
         await Assert
             .That(file.Diagnostics.Select(x => x.Descriptor.Id).Distinct().Single())

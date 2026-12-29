@@ -5,20 +5,21 @@ public sealed class CompletedKeyTests
 {
     private const string Venue = """
         module app;
-        @primary(buffet, id)
-        entity Venue { buffet: Uuid; id: Int; shifts: Map<String, Shift>(key: name); }
+        entity Venue { buffet: Uuid; id: Int; shifts: Map<String, Shift>(key: name); rules { primary(buffet, id); } }
         """;
 
     private static string Schema(string constraint) =>
         $$"""
             {{Venue}}
-            {{constraint}}
             entity Shift {
               id: Int @primary;
               buffet: Uuid;
               venue: Venue(buffet: buffet);
               name: String;
               other: String;
+              rules {
+                {{constraint}}
+              }
             }
             """;
 
@@ -31,9 +32,9 @@ public sealed class CompletedKeyTests
             """;
 
     [Test]
-    [Arguments("@unique(buffet, venue, name)", "s.buffet, s.venue, s.name")]
-    [Arguments("@unique(buffet, venue, name)", "s.venue, s.name")]
-    [Arguments("@unique(venue, name)", "s.buffet, s.venue, s.name")]
+    [Arguments("unique(buffet, venue, name);", "s.buffet, s.venue, s.name")]
+    [Arguments("unique(buffet, venue, name);", "s.venue, s.name")]
+    [Arguments("unique(venue, name);", "s.buffet, s.venue, s.name")]
     public async Task A_key_is_taken_however_its_columns_are_named(string constraint, string target)
     {
         await Assert.That(Filled.Diagnostics(Schema(constraint), Upsert(target))).IsEmpty();
@@ -44,13 +45,13 @@ public sealed class CompletedKeyTests
     [Test]
     public async Task A_map_takes_a_key_that_is_unique_over_a_shared_column()
     {
-        await Assert.That(Filled.Diagnostics(Schema("@unique(buffet, name)"))).IsEmpty();
+        await Assert.That(Filled.Diagnostics(Schema("unique(buffet, name);"))).IsEmpty();
     }
 
     [Test]
-    [Arguments("@unique(buffet, venue, name, other)")]
-    [Arguments("@unique(buffet, other)")]
-    [Arguments("@unique(other, name)")]
+    [Arguments("unique(buffet, venue, name, other);")]
+    [Arguments("unique(buffet, other);")]
+    [Arguments("unique(other, name);")]
     public async Task A_key_that_does_not_determine_the_element_is_refused(string constraint)
     {
         var refused = Filled.Diagnostics(Schema(constraint));
@@ -65,7 +66,7 @@ public sealed class CompletedKeyTests
     [Arguments("s.venue, s.venue, s.name")]
     public async Task A_target_that_is_no_key_is_refused(string target)
     {
-        var refused = Filled.Diagnostics(Schema("@unique(buffet, venue, name)"), Upsert(target));
+        var refused = Filled.Diagnostics(Schema("unique(buffet, venue, name);"), Upsert(target));
 
         await Assert.That(refused).IsNotEmpty();
     }
@@ -83,7 +84,7 @@ public sealed class CompletedKeyTests
             }
             """;
 
-        var refused = Filled.Diagnostics(Schema("@unique(buffet, venue, name)"), units);
+        var refused = Filled.Diagnostics(Schema("unique(buffet, venue, name);"), units);
 
         await Assert.That(refused).Count().IsEqualTo(1);
         await Assert.That(refused[0]).StartsWith("ORM091 ");
@@ -101,7 +102,7 @@ public sealed class CompletedKeyTests
             }
             """;
 
-        var refused = Filled.Diagnostics(Schema("@unique(buffet, venue, name)"), units);
+        var refused = Filled.Diagnostics(Schema("unique(buffet, venue, name);"), units);
 
         await Assert.That(refused).IsNotEmpty();
         await Assert

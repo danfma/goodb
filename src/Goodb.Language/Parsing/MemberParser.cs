@@ -48,6 +48,9 @@ internal abstract record ParsedMember
 
     /// <summary>The indexes that its annotations declare (063), which are of its entity.</summary>
     public IReadOnlyList<IndexModel> Indexes { get; init; } = [];
+
+    /// <summary>Entity-level constraints declared on a reference member, such as <c>@unique</c> (085).</summary>
+    public IReadOnlyList<ConstraintModel> Constraints { get; init; } = [];
 }
 
 /// <summary>A member that holds a value.</summary>
@@ -400,6 +403,10 @@ internal sealed class MemberParser
             DeleteRuleLocation = onReference.DeleteRule?.Location,
         };
 
-        return new ReferenceMember(reference) { Indexes = onReference.Indexes };
+        return new ReferenceMember(reference)
+        {
+            Indexes = onReference.Indexes,
+            Constraints = onReference.Constraints,
+        };
     }
 }

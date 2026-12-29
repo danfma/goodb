@@ -28,26 +28,25 @@ public sealed class PostgreSqlAloneConformanceTests
     private const string Parcels = """
         module alone;
 
-        @check(price * 2 <= 100, name: "doubled")
-        @check(price / 3 >= 1, name: "third")
-        @check(price % 2 == 0, name: "even")
-        @check(price + fee <= 70, name: "summed")
-        @check(price - fee >= 0, name: "diffed")
-        @check(fee % 0.5 == 0, name: "half_step")
-        @check(price + qty > 0, name: "mixed_int")
-        @check(-price < fee, name: "negated")
-        @check(prefix + "-" + suffix == code, name: "composed")
-        @check(grade + "-" + suffix == graded, name: "char_composed")
         entity Parcel {
           id: Int @primary;
-          price: Decimal;
-          fee: Decimal;
+          price: Decimal @check(price * 2 <= 100, name: "doubled") @check(price / 3 >= 1, name: "third") @check(price % 2 == 0, name: "even");
+          fee: Decimal @check(fee % 0.5 == 0, name: "half_step");
           qty: Int;
           grade: Char;
           prefix: String;
           suffix: String;
           code: String;
           graded: String;
+
+          rules {
+            check(price + fee <= 70, name: "summed");
+            check(price - fee >= 0, name: "diffed");
+            check(price + qty > 0, name: "mixed_int");
+            check(-price < fee, name: "negated");
+            check(prefix + "-" + suffix == code, name: "composed");
+            check(grade + "-" + suffix == graded, name: "char_composed");
+          }
         }
         """;
 
@@ -128,16 +127,17 @@ public sealed class PostgreSqlAloneConformanceTests
         const string migration = """
             create module alone_fallback;
             create session floor_price: Decimal;
-            create @check((amount ?? 0.0) >= 0.0, name: "amount_nonneg")
-              @check((amount ?? 1.0) * 2 <= 100.0, name: "amount_doubled")
-              @check((rate ?? 0.5) > 0.0, name: "rate_pos")
-              @unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote")
-              @postgres::policy((amount ?? 0.0) >= session::floor_price)
+            create
             entity Quote {
               id: Int @primary;
               code: String;
-              amount: Decimal?;
-              rate: Float?;
+              amount: Decimal? @check((amount ?? 0.0) >= 0.0, name: "amount_nonneg") @check((amount ?? 1.0) * 2 <= 100.0, name: "amount_doubled");
+              rate: Float? @check((rate ?? 0.5) > 0.0, name: "rate_pos");
+
+              rules {
+                unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote");
+                postgres::policy((amount ?? 0.0) >= session::floor_price);
+              }
             }
             """;
 
@@ -232,7 +232,7 @@ public sealed class PostgreSqlAloneConformanceTests
                 """
                 module held;
                 alter entity Parcel {
-                  add @postgres::policy(price * 2 <= session::most && price * session::most > -session::most
+                  add postgres::policy(price * 2 <= session::most && price * session::most > -session::most
                     && session::prefix + "-" + suffix == code);
                 }
                 """
@@ -265,8 +265,7 @@ public sealed class PostgreSqlAloneConformanceTests
         const string stock = """
             module stock;
 
-            @unique(id, code, where: price * 2 > 10, name: "live")
-            entity Item { id: Int; code: String; price: Decimal; }
+            entity Item { id: Int; code: String; price: Decimal; rules { unique(id, code, where: price * 2 > 10, name: "live"); } }
 
             mutation put(id: Int, code: String, price: Decimal) {
               insert Item i matched by i.id, i.code where i.price * 2 > 10 { i.id = id i.code = code i.price = price }
@@ -277,8 +276,7 @@ public sealed class PostgreSqlAloneConformanceTests
         const string archive = """
             module archive;
 
-            @index(price, where: price % 2 == 0, name: "live")
-            entity Item { id: Int @primary; price: Decimal; }
+            entity Item { id: Int @primary; price: Decimal; rules { index(price, where: price % 2 == 0, name: "live"); } }
             """;
 
         await using var database = await CreatedAsync(stock, archive);
@@ -315,8 +313,7 @@ public sealed class PostgreSqlAloneConformanceTests
         const string labels = """
             module labels;
 
-            @unique(id, where: prefix + "-" == code, name: "prefixed")
-            entity Tag { id: Int; prefix: String; code: String; note: String; }
+            entity Tag { id: Int; prefix: String; code: String; note: String; rules { unique(id, where: prefix + "-" == code, name: "prefixed"); } }
 
             mutation put(id: Int, prefix: String, code: String, note: String) {
               insert Tag t matched by t.id where t.prefix + "-" == t.code { t.id = id t.prefix = prefix t.code = code t.note = note }
@@ -362,8 +359,8 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task Tables_that_differ_in_case_are_two_tables_on_the_server()
     {
         await using var database = await CreatedAsync(
-            "module a @schema(\"s\");\n@table(\"Item\") @unique(n) entity A { id: Int @primary; n: Int; }",
-            "module b @schema(\"s\");\n@table(\"item\") @unique(n) entity B { id: Int @primary; n: Int; }"
+            "module a @schema(\"s\");\n@table(\"Item\") entity A { id: Int @primary; n: Int @unique; }",
+            "module b @schema(\"s\");\n@table(\"item\") entity B { id: Int @primary; n: Int @unique; }"
         );
 
         await using var source = NpgsqlDataSource.Create(database.ConnectionString);
@@ -399,7 +396,7 @@ public sealed class PostgreSqlAloneConformanceTests
     {
         var directory = LanguageMigrations.Directory(
             "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity app.A { add @check(x + 1 > 0, name: \"y\"); }",
+            "alter entity app.A { add check(x + 1 > 0, name: \"y\"); }",
             "alter entity app.A { alter x: Decimal; }\ndrop entity app.A;"
         );
 

@@ -116,13 +116,17 @@ public sealed class DatabaseChangeConformanceTests
             $$"""
                 module app;
                 entity Owner { id: Int @primary; }
-                @unique(mail, age) @check(age >= rank)
-                entity {{name}} {
+                                entity {{name}} {
                   id: Int @primary;
                   mail: String @unique;
                   age: Int @min(0);
                   rank: Int @max(10, name: "ceiling");
                   parent: Owner?;
+
+                  rules {
+                    unique(mail, age);
+                    check(age >= rank);
+                  }
                 }
                 """;
     }
@@ -540,8 +544,8 @@ public sealed class DatabaseChangeConformanceTests
         );
 
         var constrained = LoweredSchema.Of(
-            "module app; entity Owner { id: Int @primary; } @unique(a, b) entity Item { id: Int @primary; "
-                + "a: Int? @max(9); b: String? @regex(\"^x\"); owner: Int?; o: Owner? @column(\"owner_id\"); }"
+            "module app; entity Owner { id: Int @primary; } entity Item { id: Int @primary; "
+                + "a: Int? @max(9); b: String? @regex(\"^x\"); owner: Int?; o: Owner? @column(\"owner_id\"); rules { unique(a, b); } }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(plain);
@@ -770,7 +774,7 @@ public sealed class DatabaseChangeConformanceTests
             );
 
         static string Checked(string entity, string name) =>
-            $"module app; @check(a > 0, name: \"{name}\") entity {entity} {{ id: Int @primary; a: Int; }}";
+            $"module app; entity {entity} {{ id: Int @primary; a: Int @check(a > 0, name: \"{name}\"); }}";
 
         var renames = DerivedNames.Between([
             Table("First", "a", "b"),
@@ -805,7 +809,7 @@ public sealed class DatabaseChangeConformanceTests
             new(ChecksFirst(before), ChecksFirst(after), new Dictionary<string, string>());
 
         static string First(string check, string unique) =>
-            $"module app; @check(a > 0, name: \"{check}\") entity First {{ id: Int @primary; a: Int; "
+            $"module app; entity First {{ id: Int @primary; a: Int @check(a > 0, name: \"{check}\"); "
             + $"b: Int @unique(name: \"{unique}\"); }}";
 
         static string Second(string unique) =>
@@ -934,7 +938,7 @@ public sealed class DatabaseChangeConformanceTests
     private static ConstraintDef CheckOf(string column) =>
         LoweredSchema
             .Of(
-                $"module app; @check({column} > 0, name: \"c\") entity Item {{ id: Int @primary; a: Int; }}"
+                $"module app; entity Item {{ id: Int @primary; a: Int; rules {{ check({column} > 0, name: \"c\"); }} }}"
             )
             .Constraint("Item", "c");
 

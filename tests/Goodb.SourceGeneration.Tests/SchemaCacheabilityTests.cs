@@ -105,8 +105,8 @@ public sealed class SchemaCacheabilityTests
         var platform =
             "module platform;\nsession tenant: Int;\n"
             + "function next_code(prefix: String): String = \"public.next_code\";\n"
-            + "@postgres::policy(tenant == session::tenant)\n"
-            + $"entity Operator {{ id: Int @primary; {members} }}";
+            + ""
+            + $"entity Operator {{ id: Int @primary; {members} rules {{ postgres::policy(tenant == session::tenant); }} }}";
 
         var compilation = CSharpCompilation.Create("Tests");
         var second = new TestAdditionalText("schema/platform.goql", platform);
@@ -140,7 +140,8 @@ public sealed class SchemaCacheabilityTests
     public async Task Editing_an_unrelated_file_does_not_regenerate_a_record_that_refers_to_another_file()
     {
         const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
-        const string venueFile = "module app;\n@primary(t, id) entity Venue { t: Int; id: Int; }";
+        const string venueFile =
+            "module app;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }";
         const string unrelatedFile =
             "module other;\nentity Note { id: Int @primary; text: String; }";
 
@@ -185,7 +186,8 @@ public sealed class SchemaCacheabilityTests
     public async Task Moving_a_line_above_the_target_entity_does_not_regenerate_a_record_file()
     {
         const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
-        const string venueFile = "module app;\n@primary(t, id) entity Venue { t: Int; id: Int; }";
+        const string venueFile =
+            "module app;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }";
 
         var compilation = CSharpCompilation.Create("Tests");
         var venues = new TestAdditionalText("schema/venues.goql", venueFile);

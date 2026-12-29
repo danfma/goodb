@@ -181,7 +181,7 @@ public sealed class WhenDeletedMigrationConformanceTests
         // Adding @unique on parent forces a 12-step table rebuild of Account on SQLite.
         const string rebuildParent = """
             module app;
-            alter entity Account { add @unique(code); }
+            alter entity Account { add unique(code); }
             """;
 
         await using var sq = SqliteAppliedDatabase.Create();
@@ -418,7 +418,7 @@ public sealed class WhenDeletedMigrationConformanceTests
     {
         const string pgShared = """
             create module app;
-            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
@@ -736,7 +736,7 @@ public sealed class WhenDeletedMigrationConformanceTests
     {
         const string pgShared = """
             create module app;
-            create @unique(tenant_id, id) entity Lead { id: Int @primary; tenant_id: Int; }
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
             create entity Contract {
                 id: Int @primary;
                 tenant_id: Int;
@@ -878,7 +878,7 @@ public sealed class WhenDeletedMigrationConformanceTests
 
         const string unrelatedRebuild = """
             module app;
-            alter entity Contract { add @unique(code); }
+            alter entity Contract { add unique(code); }
             """;
 
         const string declareDelete = """

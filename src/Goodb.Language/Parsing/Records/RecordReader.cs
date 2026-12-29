@@ -60,9 +60,9 @@ internal sealed class RecordReader(TokenStream tokens)
             );
         }
 
-        if (members.Constraints.Count > 0)
+        if (members.Constraints.Count > 0 || members.Policies.Count > 0)
         {
-            Invalid(location, $"'{name}' has no key and no constraint over several members");
+            Invalid(location, $"'{name}' has no key, policy or constraint over several members");
         }
 
         if (members.Properties.Count + members.References.Count + members.Collections.Count == 0)

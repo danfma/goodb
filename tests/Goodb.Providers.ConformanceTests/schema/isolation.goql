@@ -4,24 +4,33 @@ module isolation;
 session tenant_id: Uuid;
 session clearance: Int;
 
-@postgres::policy(tenant_id == session::tenant_id)
 trait TenantOwned {
   tenant_id: Uuid @default(session::tenant_id);
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
-@unique(tenant_id, id)
 entity Lesson extending TenantOwned {
   id: Int @primary;
   title: String;
   marks: Set<Mark>(owner: lesson);
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
-@unique(tenant_id, id)
 entity Pupil extending TenantOwned {
   id: Int @primary;
   name: String;
   credits: Int;
   marks: Set<Mark>(owner: pupil);
+
+  rules {
+    unique(tenant_id, id);
+  }
 }
 
 entity Mark extending TenantOwned {
@@ -39,19 +48,25 @@ entity Folder extending TenantOwned {
 }
 
 # A second policy narrows the one of the trait.
-@postgres::policy(level <= session::clearance)
 entity Secret extending TenantOwned {
   id: Int @primary;
   level: Int;
   text: String;
+
+  rules {
+    postgres::policy(level <= session::clearance);
+  }
 }
 
 # The tenant is kept as a text (044): what the policy compares and what the session gives the column are cast to it.
-@postgres::policy(tenant_id == session::tenant_id)
 entity Ledger {
   tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);
   id: Int @primary;
   note: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
 stream query isolated_ledgers() {
@@ -252,8 +267,6 @@ function shout(value: String): String = postgres::"public.goodb_shout", sqlite::
 function peek(value: String): String = postgres::"public.goodb_peek", sqlite::"goodb_peek";
 
 # A member of a key has no default, so the tenant of a crate is written by its inserts.
-@postgres::policy(tenant_id == session::tenant_id)
-@primary(tenant_id, aisle, level)
 entity Crate {
   tenant_id: Uuid;
   aisle: Int;
@@ -263,6 +276,11 @@ entity Crate {
   tags: Set<String>;
   prices: Map<String, Decimal>;
   parcels: Set<Parcel>;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    primary(tenant_id, aisle, level);
+  }
 }
 
 # Shares the tenant and the aisle of its crate.
@@ -515,21 +533,27 @@ stream query isolated_pupils_taken(count: Int) {
 }
 
 # Feature 062: the tenant of the session is a part of the key, and an insert that leaves it out still takes it.
-@primary(tenant_id, id)
 entity Operation extending TenantOwned {
   id: Int;
   name: String;
   steps: Set<Step>(owner: operation);
+
+  rules {
+    primary(tenant_id, id);
+  }
 }
 
 # Declared on the entity itself, beside a reference that shares the part (040).
-@postgres::policy(tenant_id == session::tenant_id)
-@primary(tenant_id, id)
 entity Step {
   tenant_id: Uuid @default(session::tenant_id);
   id: Int;
   operation: Operation(tenant_id: tenant_id);
   title: String;
+
+  rules {
+    postgres::policy(tenant_id == session::tenant_id);
+    primary(tenant_id, id);
+  }
 }
 
 mutation tenant_key_add_operation(id: Int, name: String) {
@@ -594,11 +618,14 @@ stream query tenant_key_steps() {
 }
 
 # Features 040 and 048: the key holds a reference that shares the tenant, so the table of the items holds it too.
-@primary(operation, code)
 entity Shift extending TenantOwned {
   operation: Operation(tenant_id: tenant_id);
   code: Int;
   tags: Set<String>(table: "shift_tags");
+
+  rules {
+    primary(operation, code);
+  }
 }
 
 mutation tenant_key_add_shift(operation: Operation, code: Int, tags: Set<String>) {
@@ -618,10 +645,6 @@ stream query tenant_key_shifts() {
 }
 
 # 063: partial unique indexes over the tenant of the session, one with its condition in GoodbQL and one in SQL.
-@unique(tenant_id, email, where: left_at is null)
-@unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
-@primary(tenant_id, id)
-@postgres::policy(tenant_id == session::tenant_id)
 entity Guest {
   tenant_id: Uuid @default(session::tenant_id);
   id: Int;
@@ -629,6 +652,13 @@ entity Guest {
   badge: String;
   name: String;
   left_at: Int?;
+
+  rules {
+    unique(tenant_id, email, where: left_at is null);
+    unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key");
+    primary(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant_id);
+  }
 }
 
 mutation isolated_claim_guest(id: Int, email: String, name: String) {

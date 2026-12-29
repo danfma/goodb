@@ -367,7 +367,9 @@ internal sealed class EntityChanges
             )
             {
                 _changes.Complete(
-                    new ChangeLine($"add {DeclarationText.OfEntity(constraint.Declaration!)};"),
+                    new ChangeLine(
+                        $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)};"
+                    ),
                     needsFill
                 );
             }
@@ -584,7 +586,7 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Constraint,
                 new ChangeLine(
-                    $"add {DeclarationText.OfEntity(constraint.Declaration!)};",
+                    $"add {DeclarationText.OfEntity(constraint.Declaration!, constraint.Members)};",
                     CanFail(constraint) ? [MayFail] : null
                 ),
                 _declared.Touches(constraint)
@@ -619,7 +621,7 @@ internal sealed class EntityChanges
 
             _changes.Add(
                 BlockPosition.Removal,
-                new ChangeLine($"remove @index(name: {GoodbqlText.Quoted(NameOf(index))});"),
+                new ChangeLine($"remove index(name: {GoodbqlText.Quoted(NameOf(index))});"),
                 members.Any(_declared.Has)
             );
         }

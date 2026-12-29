@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Parsing.Migrations;
 internal sealed partial class MigrationParser
 {
     private const string Removals =
-        "@unique(members), @primary(members), @check(name: \"…\"), @index(name: \"…\"), @policy(…), @table or 'constraint \"…\"' after 'remove'";
+        "unique(members), primary(members), check(name: \"…\"), index(name: \"…\"), policy(…), @table or 'constraint \"…\"' after 'remove'";
 
     private List<MemberChange> ReadChanges(string entity)
     {
@@ -92,9 +92,12 @@ internal sealed partial class MigrationParser
     private MemberChange? ReadAdoption(string entity, LocationInfo location)
     {
         const string taken =
-            "an index after 'adopt': '@index(…)', '@postgres::index(…)' or '@unique(…, where: …)'";
+            "an index after 'adopt': 'index(…)', 'postgres::index(…)' or 'unique(…, where: …)'";
 
-        if (_tokens.Current.Kind != TokenKind.Parameter)
+        if (
+            _tokens.Current.Kind != TokenKind.Identifier
+            && !AnnotationReader.StartsAnnotation(_tokens.Current)
+        )
         {
             Expected(taken);
             SkipRestOfBlock();
@@ -104,7 +107,7 @@ internal sealed partial class MigrationParser
 
         var start = _tokens.LocationOf(_tokens.Current);
 
-        switch (ReadAddition(entity, location))
+        switch (ReadAddition(entity, location, verb: "adopt"))
         {
             case AddIndex index:
                 return index with { IsAdopted = true };
@@ -121,12 +124,32 @@ internal sealed partial class MigrationParser
         }
     }
 
-    // 'add' takes a member or an annotation of the entity.
-    private MemberChange? ReadAddition(string entity, LocationInfo location)
+    // 'add' takes a member or an unprefixed entity rule (or an old '@'-prefixed rule, reported as ORM105).
+    private MemberChange? ReadAddition(string entity, LocationInfo location, string verb = "add")
     {
         var start = _tokens.Position;
         var annotations = AnnotationReader.Read(_tokens);
 
+        if (
+            annotations.Count == 0
+            && _tokens.Current.Kind == TokenKind.Identifier
+            && (
+                EntityRulePlacement.IsEntityRule(_tokens.Current.Text)
+                || _tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+            )
+        )
+        {
+            if (AnnotationReader.ReadRule(_tokens) is not { } rule)
+            {
+                SkipRestOfBlock();
+
+                return null;
+            }
+
+            return ReadEntityRuleAddition(entity, rule, location);
+        }
+
+        // A member has ':' after its name, annotations in front of its name, or a malformed identifier that is no rule.
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
             return ReadMember(entity, annotations) is { } member
@@ -145,27 +168,51 @@ internal sealed partial class MigrationParser
         if (annotations.Count != 1)
         {
             Expected(
-                "a member, or one of '@primary(…)', '@unique(…)', '@check(…)' and '@policy(…)', after 'add'"
+                "a member, or one of 'primary(…)', 'unique(…)', 'check(…)', 'index(…)' and 'policy(…)', after 'add'"
             );
             SkipRestOfBlock();
 
             return null;
         }
 
-        var declared = DeclarationAnnotations.Read(
-            _tokens,
-            annotations,
-            new AnnotationTarget(DeclarationKind.Entity, entity)
-        );
+        var old = annotations[0];
 
-        if (declared.Table is not null || declared.Schema is not null)
+        if (!old.IsMalformed && EntityRulePlacement.IsEntityRule(old.Name))
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.RemovedDeclarationSyntax,
+                old.Location,
+                $"'{verb} {old.Text}'",
+                $"'{verb} {EntityRulePlacement.AsRuleStatement(old)}'"
+            );
+        }
+
+        return ReadEntityRuleAddition(entity, old, location);
+    }
+
+    private MemberChange? ReadEntityRuleAddition(
+        string entity,
+        Annotation rule,
+        LocationInfo location
+    )
+    {
+        if (rule.Name is AnnotationCatalog.Table or AnnotationCatalog.Schema)
         {
             _tokens.Report(
                 DiagnosticDescriptors.MigrationSyntaxError,
-                annotations[0].Location,
+                rule.Location,
                 "'@table' is not added: it goes before 'alter entity'"
             );
+            ExpectEnd();
+
+            return null;
         }
+
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            [rule],
+            new AnnotationTarget(DeclarationKind.Entity, entity) { IsRuleBlock = true }
+        );
 
         ExpectEnd();
 
@@ -475,38 +522,66 @@ internal sealed partial class MigrationParser
             return ReadRemovedConstraint(location);
         }
 
-        var start = _tokens.Position;
-        var annotations = AnnotationReader.Read(_tokens);
+        Annotation? target;
 
-        // One that is read and not returned is reported already.
-        if (annotations.Count == 0 && _tokens.Position > start)
+        if (_tokens.Current.Kind == TokenKind.Identifier)
         {
-            SkipRestOfBlock();
+            target = AnnotationReader.ReadRule(_tokens);
 
-            return null;
+            if (target is null)
+            {
+                SkipRestOfBlock();
+
+                return null;
+            }
+        }
+        else
+        {
+            var start = _tokens.Position;
+            var annotations = AnnotationReader.Read(_tokens);
+
+            // One that is read and not returned is reported already.
+            if (annotations.Count == 0 && _tokens.Position > start)
+            {
+                SkipRestOfBlock();
+
+                return null;
+            }
+
+            if (annotations.Count != 1)
+            {
+                Expected(Removals);
+                SkipRestOfBlock();
+
+                return null;
+            }
+
+            target = annotations[0];
+
+            if (!target.IsMalformed && EntityRulePlacement.IsEntityRule(target.Name))
+            {
+                _tokens.Report(
+                    DiagnosticDescriptors.RemovedDeclarationSyntax,
+                    target.Location,
+                    $"'remove {target.Text}'",
+                    $"'remove {EntityRulePlacement.AsRuleStatement(target)}'"
+                );
+            }
         }
 
-        if (annotations.Count != 1)
+        if (target is { Name: AnnotationCatalog.Policy, IsMalformed: false })
         {
-            Expected(Removals);
-            SkipRestOfBlock();
-
-            return null;
+            return ReadRemovedPolicy(entity, [target], location);
         }
 
-        if (annotations[0] is { Name: AnnotationCatalog.Policy, IsMalformed: false })
-        {
-            return ReadRemovedPolicy(entity, annotations, location);
-        }
+        var removal = target.IsMalformed ? null : RemovalOf(target, location);
 
-        var removal = annotations[0].IsMalformed ? null : RemovalOf(annotations[0], location);
-
-        if (removal is null && !annotations[0].IsMalformed)
+        if (removal is null && !target.IsMalformed)
         {
             _tokens.Report(
                 DiagnosticDescriptors.MigrationSyntaxError,
-                annotations[0].Location,
-                $"expected {Removals} but found '{annotations[0].Text}'"
+                target.Location,
+                $"expected {Removals} but found '{target.Text}'"
             );
         }
 
@@ -515,7 +590,7 @@ internal sealed partial class MigrationParser
         return removal;
     }
 
-    // The annotation as it was declared, since a policy has no name of its own to be removed by.
+    // The rule as it was declared, since a policy has no name of its own to be removed by.
     private RemovePolicy? ReadRemovedPolicy(
         string entity,
         IReadOnlyList<Annotation> annotations,
@@ -525,7 +600,7 @@ internal sealed partial class MigrationParser
         var declared = DeclarationAnnotations.Read(
             _tokens,
             annotations,
-            new AnnotationTarget(DeclarationKind.Entity, entity)
+            new AnnotationTarget(DeclarationKind.Entity, entity) { IsRuleBlock = true }
         );
 
         ExpectEnd();
@@ -596,9 +671,8 @@ internal sealed partial class MigrationParser
                 when annotation is { Check: null, Sql: null }
                     && members.Count == 0
                     && name is not null => new RemoveIndex(name, location),
-            AnnotationCatalog.Table when annotation.Arguments.Count == 0 => new RemoveTable(
-                location
-            ),
+            AnnotationCatalog.Table when !annotation.IsRule && annotation.Arguments.Count == 0 =>
+                new RemoveTable(location),
             _ => null,
         };
     }
