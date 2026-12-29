@@ -26,7 +26,7 @@ internal static class RebasePlanner
     )
     {
         var (replay, _) = MigrationReplay.RunWhereverItHolds(
-            [.. order.Select(x => ReadMigration.Of(x.File).File)],
+            [.. order.Select(x => ReadMigration.Of(x.File, isAdded: !x.IsRecorded).File)],
             convention
         );
 

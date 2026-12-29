@@ -28,8 +28,83 @@ internal sealed partial class UnitScope
     public IReadOnlyDictionary<string, ColumnExpr>? Proposed { get; set; }
 
     /// <summary>The path in C# of the value that a column of the rows holds.</summary>
-    public string PathOfRowColumn(int column) =>
-        ((RowColumnInput)_binds[_rowBinds[column] - 1].Input).Member;
+    public string PathOfRowColumn(int column) => PathOf(_rowBinds[column]);
+
+    private string PathOf(int bind) => ((RowColumnInput)_binds[bind - 1].Input).Member;
+
+    /// <summary>
+    /// The <paramref name="value"/> that a column of <paramref name="limit"/> is assigned, whose parameter is refused what
+    /// the column would round (079). What is computed of one is the database's to round, and so is a choice, which may
+    /// not take it.
+    /// </summary>
+    public SqlExpr Limited(SqlExpr value, DecimalLimit? limit)
+    {
+        if (limit is null)
+        {
+            return value;
+        }
+
+        switch (value)
+        {
+            case GroupExpr group:
+                return group with { Inner = Limited(group.Inner, limit) };
+            // It is stored whenever it is there.
+            case CoalesceExpr coalesce:
+                return coalesce with { Value = Limited(coalesce.Value, limit) };
+            case ParamExpr parameter:
+                return parameter with { Index = LimitedParameter(parameter.Index, limit) };
+            case RowValueExpr row:
+                LimitRows(row.Column, limit);
+
+                return value;
+            case ColumnExpr column when ProposedPath(column) is { } path:
+                LimitRows(_rowBinds.FindIndex(x => PathOf(x) == path), limit);
+
+                return value;
+            default:
+                return value;
+        }
+    }
+
+    // One that another column has a limit for is bound again, with that of this one.
+    private int LimitedParameter(int index, DecimalLimit limit)
+    {
+        var bind = _binds[index - 1];
+
+        if (bind is not { IsList: false, Type.Name: "Decimal", Input: ParameterInput parameter })
+        {
+            return index;
+        }
+
+        var limited = parameter with { Limit = limit };
+
+        if (parameter.Limit is not null && parameter.Limit != limit)
+        {
+            return Number(limited, bind.Type, isList: false);
+        }
+
+        _binds[index - 1] = bind with { Input = limited };
+
+        return index;
+    }
+
+    private void LimitRows(int column, DecimalLimit limit)
+    {
+        var index = _rowBinds[column] - 1;
+        var bind = _binds[index];
+        var input = (RowColumnInput)bind.Input;
+
+        if (bind.Type.Name == "Decimal" && !input.Limits.Contains(limit))
+        {
+            _binds[index] = bind with
+            {
+                Input = input with { Limits = new([.. input.Limits, limit]) },
+            };
+        }
+    }
+
+    private string? ProposedPath(ColumnExpr column) =>
+        Proposed?.FirstOrDefault(x => x.Value == column).Key;
 
     /// <summary>
     /// The number of the parameter that an expression is, with nothing computed from it: for a member of the item of a

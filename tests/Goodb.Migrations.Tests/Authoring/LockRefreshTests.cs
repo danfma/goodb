@@ -59,6 +59,41 @@ public class LockRefreshTests
     }
 
     [Test]
+    public async Task A_new_file_that_says_a_length_of_one_number_is_ORM118_and_given_no_line()
+    {
+        const string Text =
+            "create module m; create entity A { id: Int @primary; a: String @length(8); }\n";
+
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goml", Text);
+        directory.Put("migrations.lock", "goodb-migrations 1 naming=snake_case\n");
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM118");
+        await Assert.That(result.Written).IsNull();
+    }
+
+    [Test]
+    public async Task A_recorded_file_that_says_one_is_left_as_it_is()
+    {
+        const string Text =
+            "create module m; create entity A { id: Int @primary; a: String @length(8); }\n";
+
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goml", Text);
+
+        directory.Put(
+            "migrations.lock",
+            $"goodb-migrations 1 naming=snake_case\none {HashOf(Text)} 1\n"
+        );
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("goodb-migrations 1 naming=snake_case\nother STALE 1\n")]
     [Arguments("goodb-migrations 1 naming=snake_case\none STALE 1\nmore STALE 1\n")]
     public async Task A_lock_that_names_other_files_is_ORM234_and_left(string lines)

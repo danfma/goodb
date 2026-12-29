@@ -49,6 +49,11 @@ internal sealed class CollectionItemLocals(SourceWriter writer)
                 GuardInstants(bind);
             }
 
+            if (bind.Limit is { } limit)
+            {
+                GuardPlaces(bind, limit);
+            }
+
             if (bind is { List: ItemList.Keys, Type.Name: "DateTime" or "LocalDateTime" or "Time" })
             {
                 GuardKeys(bind);
@@ -134,6 +139,16 @@ internal sealed class CollectionItemLocals(SourceWriter writer)
             : $"{ValueConversion.Guard("DateTime", "__element")};";
 
         writer.Line(guard);
+        writer.Close();
+    }
+
+    // PostgreSQL would round what has more digits after the point than the column (079).
+    private void GuardPlaces(ItemsBind bind, DecimalLimit limit)
+    {
+        var within = BoundExpression.Within("__element", limit, UnitWriter.SessionName);
+
+        writer.Open($"foreach (var __element in {_names[bind]})");
+        writer.Line($"_ = {within};");
         writer.Close();
     }
 

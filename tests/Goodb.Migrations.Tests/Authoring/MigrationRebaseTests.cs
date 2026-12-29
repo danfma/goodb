@@ -49,6 +49,25 @@ public class MigrationRebaseTests
         await IsRebased(directory);
     }
 
+    // 'migration lock' refuses it, and 'rebase' writes a line too.
+    [Test]
+    public async Task A_new_file_with_what_only_a_recorded_one_may_say_is_not_given_a_line()
+    {
+        using var directory = Met();
+
+        directory.Put(
+            "0004_add_code.goml",
+            "module shop;\nalter entity Customer { add code: String? @length(8); }\n"
+        );
+
+        var before = Snapshot(directory);
+
+        var result = Rebase(directory).Onto(Other(Theirs));
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM118"]);
+        await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
+    }
+
     [Test]
     public async Task A_second_rebase_changes_no_file()
     {

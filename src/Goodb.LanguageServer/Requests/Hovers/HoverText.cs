@@ -80,7 +80,13 @@ internal static class HoverText
     {
         var noun = place.Columns.Count == 1 ? "column" : "columns";
         var columns = string.Join(", ", place.Columns.Select(x => Code(x, isMarkdown)));
-        var told = $"{noun} {columns} of {Code($"{place.Schema}.{place.Table}", isMarkdown)}";
+        var table = Code($"{place.Schema}.{place.Table}", isMarkdown);
+
+        var type = place.ColumnType is { } written
+            ? $", {Code(written, isMarkdown)} on PostgreSQL"
+            : string.Empty;
+
+        var told = $"{noun} {columns} of {table}{type}";
 
         var action = place.DeleteAction is { } deleteAction
             ? $" ({Code(deleteAction, isMarkdown)})"

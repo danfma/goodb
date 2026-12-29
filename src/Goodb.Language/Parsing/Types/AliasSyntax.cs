@@ -101,6 +101,13 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
         tokens.Said?.Type(named);
         var written = named.Text;
 
-        return (new TypeReference(written), tokens.Accept(TokenKind.Question));
+        var reference = new TypeReference(written)
+        {
+            Size = TypeSizeSyntax.StartsAt(tokens)
+                ? TypeSizeSyntax.Read(tokens, written, $"Type '{written}'")
+                : null,
+        };
+
+        return (reference, tokens.Accept(TokenKind.Question));
     }
 }

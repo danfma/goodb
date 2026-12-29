@@ -182,7 +182,12 @@ internal static class DeclarationAnnotations
             return null;
         }
 
-        return new DeclaredColumnType(type, annotation.Location);
+        return new DeclaredColumnType(type, annotation.Location)
+        {
+            IsForced = annotation.Arguments.Any(x =>
+                x.Name == AnnotationArguments.Force && x.Value == "true"
+            ),
+        };
     }
 
     // Null once a name that is none of C# is said: that of the type, or of what converts it.

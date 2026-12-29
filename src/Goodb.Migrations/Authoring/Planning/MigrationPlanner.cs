@@ -499,13 +499,7 @@ internal sealed class MigrationPlanner
         var kept = pair.Kept!.References.First(x => x.Member == reference.Name);
         var target = _project.Entity(pair.Module, reference.Type)!;
 
-        return ColumnAlteration.Allows(
-            kept,
-            reference,
-            pair.Target,
-            target.SingleKeyType,
-            target.SingleKeyColumnType
-        );
+        return ColumnAlteration.Allows(kept, reference, pair.Target, target);
     }
 
     private void WriteDeclare(IReadOnlyList<EntityShape> created)

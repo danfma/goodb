@@ -130,9 +130,33 @@ internal sealed class TableCollectionAlteration
                             + "or write it with 'declare'."
                     : old.IsNullable && !member.IsNullable
                         ? $"requires '{member.Name}', which rows may hold no value in; write it with 'declare'."
-                        : ProblemOfType($"'{member.Name}'", old.DslType, member.DslType)
+                        : ProblemOfColumn(old, member)
             )
             .FirstOrDefault(x => x is not null);
+
+    // The column of a member is held to what that of an entity is (044, 079): one that may refuse or lose a value is
+    // written by hand.
+    private static string? ProblemOfColumn(PropertyModel before, PropertyModel after)
+    {
+        var type = ProblemOfType($"'{after.Name}'", before.DslType, after.DslType);
+
+        if (type is not null)
+        {
+            return type;
+        }
+
+        return
+            ColumnTypeChange.Allows(after.DslType, before.ColumnType, after.ColumnType)
+            && TypeSize.Holds(after.Size, before.Size)
+            ? null
+            : $"does not hold every value of '{after.Name}' once it goes from {Written(before)} to "
+                + $"{Written(after)}; write it with 'declare'.";
+    }
+
+    private static string Written(PropertyModel member) =>
+        member.ColumnType is { IsOfSize: false } column
+            ? $"{member.DslType}{member.Size} {column.Annotation}"
+            : $"{member.DslType}{member.Size}";
 
     private static string? ProblemOfType(string what, string from, string to) =>
         TypeWidening.Allows(from, to)

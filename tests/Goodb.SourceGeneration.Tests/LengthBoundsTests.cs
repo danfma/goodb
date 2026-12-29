@@ -26,7 +26,7 @@ public sealed class LengthBoundsTests
     [Test]
     public async Task The_text_of_one_bound_is_as_it_was()
     {
-        var generated = Generated("a: String @length(8);");
+        var generated = Generated("a: String @length(8, 8);");
 
         await Assert.That(generated).Contains("CONSTRAINT \"t_a_len\" CHECK (length(\"a\") = 8)");
     }
@@ -81,7 +81,7 @@ public sealed class LengthBoundsTests
     public async Task Two_lengths_of_one_member_are_one_annotation_twice()
     {
         await Assert
-            .That(Reported("a: String @length(3) @length(1, 9);"))
+            .That(Reported("a: String @length(3, 3) @length(1, 9);"))
             .IsEquivalentTo(["ORM107"]);
     }
 

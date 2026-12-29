@@ -299,6 +299,9 @@ internal sealed record ConstraintDef(
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
 
+    /// <summary>Whether it is the check that the size of a member gives SQLite (079), which the member says.</summary>
+    public bool IsOfSize { get; init; }
+
     /// <summary>The one database that holds it, or <see langword="null"/> when every one does (061).</summary>
     public DatabaseName? Database { get; init; }
 

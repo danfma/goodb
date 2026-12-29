@@ -16,6 +16,29 @@ public sealed class AnnotationConverterTests
     private static readonly Lazy<string> Converter = new(Build);
 
     [Test]
+    [Arguments("a: String @length(8);", "a: String @length(8, 8);")]
+    [Arguments("a: String @length( 8 );", "a: String @length( 8, 8 );")]
+    [Arguments("a: String @length(8, name: \"x\");", "a: String @length(8, 8, name: \"x\");")]
+    [Arguments("a: String @length(1, 8);", "a: String @length(1, 8);")]
+    [Arguments("a: String @max_length(8);", "a: String @max_length(8);")]
+    public async Task Writes_a_length_of_one_number_as_one_of_two(string old, string expected)
+    {
+        var (_, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Keeps_the_length_of_a_migration_which_still_replays()
+    {
+        const string Recorded = "create entity A { a: String @length(8); }";
+
+        var (_, converted) = Convert("0001_a.goml", Recorded);
+
+        await Assert.That(converted).IsEqualTo(Recorded);
+    }
+
+    [Test]
     [Arguments("entity E { id: Int { constraint primary; } }", "entity E { id: Int @primary; }")]
     [Arguments(
         "entity E {\n  id: Int { constraint primary; annotation column(\"k\"); } # key\n}\n",
@@ -901,7 +924,7 @@ public sealed class AnnotationConverterTests
     [Arguments("@min_exclusive(1)")]
     [Arguments("@max_length(1)")]
     [Arguments("@min_length(1)")]
-    [Arguments("@length(1)")]
+    [Arguments("@length(1, 1)")]
     [Arguments("@range(1, 2)")]
     [Arguments("@regex(\"a\")")]
     [Arguments("@column(\"a\")")]
@@ -1214,6 +1237,32 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(exitCode).IsEqualTo(expected);
         await Assert.That(converted).IsEqualTo(code);
+    }
+
+    // 079: annotations before a sized optional member or a sized scalar move past the size and '?'.
+    [Test]
+    [Arguments(
+        "entity Tag { @unique code: String(8)?; @min(0) price: Decimal(10, 2)?; }\n",
+        "entity Tag { code: String(8)? @unique; price: Decimal(10, 2)? @min(0); }\n"
+    )]
+    [Arguments(
+        "@min_length(1) scalar Code extending String(8);\n",
+        "scalar Code extending String(8) @min_length(1);\n"
+    )]
+    [Arguments(
+        "entity Tag {\n  id: Int @primary;\n  code: String @length(8) @unique;\n}\nmutation m(id: Int, code: String) {\n  insert Tag t { t.id = id t.code = code }\n  on conflict (t.id) update { t.code = code }\n}\n",
+        "entity Tag {\n  id: Int @primary;\n  code: String @length(8, 8) @unique;\n}\nmutation m(id: Int, code: String) {\n  insert Tag t matched by t.id { t.id = id t.code = code }\n  else update same\n}\n"
+    )]
+    public async Task Moves_annotations_past_sized_types_and_rewrites_lengths_with_on_conflict(
+        string before,
+        string expected
+    )
+    {
+        var (code, converted, output) = Run("schema.goql", before);
+
+        await Assert.That(code).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(output).DoesNotContain("left as it was");
     }
 
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.

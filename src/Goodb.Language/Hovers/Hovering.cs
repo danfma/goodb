@@ -97,7 +97,8 @@ internal static class Hovering
                             entity.Name,
                             table.Schema!,
                             table.Name,
-                            [EntityColumns.ValueColumn(value, convention)]
+                            [EntityColumns.ValueColumn(value, convention)],
+                            ColumnType: value.ColumnType?.Sql
                         )
                     );
                 }

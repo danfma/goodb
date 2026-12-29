@@ -34,3 +34,4 @@ tests/Goodb.Aot.SmokeTests/schema/smoke.goql | crate | variable.special | variab
 tests/Goodb.Providers.ConformanceTests/schema/roster.goql | sample | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster.goql | shift | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql | venue | variable.special | variable
+tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.special | variable

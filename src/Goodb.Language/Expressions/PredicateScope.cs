@@ -238,6 +238,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public virtual void RequireListed(PropertyModel member, Expression value) { }
 
     /// <summary>
+    /// Reports each value written in <paramref name="value"/>, alone or as a branch of a choice, that the column of
+    /// <paramref name="member"/>, which it is assigned to, would refuse or round (079).
+    /// </summary>
+    public virtual void RequireFitting(PropertyModel member, Expression value) { }
+
+    /// <summary>
     /// Reports two sides of <paramref name="comparison"/>, an operator or a <c>.method</c>, that say the same, and
     /// returns whether it did. A <c>check</c> may say what it likes.
     /// </summary>

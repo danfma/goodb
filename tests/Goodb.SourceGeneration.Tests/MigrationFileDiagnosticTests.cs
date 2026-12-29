@@ -73,6 +73,32 @@ public sealed class MigrationFileDiagnosticTests
             .Contains("holds the history of migrations");
     }
 
+    // One that no lock records yet may still be written otherwise; a recorded one is history (079).
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_length_of_one_number_is_refused_in_a_new_migration_alone(bool isRecorded)
+    {
+        const string migration =
+            "create module app;\ncreate entity User { id: Uuid @primary; code: String @length(8); }";
+
+        var files = isRecorded
+            ? new[] { File("0001_create.goml", migration), Listed("create") }
+            :
+            [
+                File("0001_create.goml", migration),
+                File("migrations.lock", "goodb-migrations 1 naming=snake_case\n"),
+            ];
+
+        var said = Run([], files)
+            .Where(x => x.Id == "ORM118")
+            .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+
+        await Assert.That(said.Count).IsEqualTo(isRecorded ? 0 : 1);
+        await Assert.That(string.Concat(said).Contains("String(8)")).IsEqualTo(!isRecorded);
+    }
+
     [Test]
     public async Task Warns_of_a_stale_hash()
     {

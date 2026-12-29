@@ -35,7 +35,7 @@ internal static class ConstraintShape
                 ? null
                 : OutOfOrder(constraint),
             ConstraintKind.Length =>
-                "takes a whole number of characters, such as @length(8), or the least and the most, such as @length(1, 30)",
+                "takes the least and the most characters, such as @length(1, 30); for exactly 8, @length(8, 8)",
             ConstraintKind.Regex => IsOne(constraint) && constraint.Args[0].IsString
                 ? null
                 : "takes one regular expression in quotes",

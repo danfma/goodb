@@ -41,6 +41,9 @@ internal sealed record ItemsBind(SqlInput Source, ItemList List, GoodbType Type)
 
     /// <summary>The C# type of the user that the property has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>The digits after the point that the column which keeps them holds (079), or null for no limit.</summary>
+    public DecimalLimit? Limit { get; init; }
 }
 
 /// <summary>How many items a parameter holds.</summary>

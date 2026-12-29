@@ -54,6 +54,7 @@ internal static class KeptColumns
         )
         {
             ColumnType = property.ColumnType,
+            Size = property.Size,
         };
     }
 
@@ -115,6 +116,7 @@ internal static class KeptColumns
         )
         {
             ColumnType = parts[0].ColumnType,
+            Size = EntityColumns.SingleKey(target.Model)?.Size,
             Referenced = parts[0].Referenced,
             Suffix = parts[0].Suffix,
             Path = paths[0],

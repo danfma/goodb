@@ -209,7 +209,7 @@ internal sealed class FunctionSyntax
 
         // A type that is no type has been refused, and says nothing of the column.
         return TypeMap.TryMap(dslType, out _) || ValueCollectionType.Of(dslType) is not null
-            ? ColumnTypes.Held(_tokens, declared.ColumnType, dslType, holder)
+            ? ColumnTypes.Held(_tokens, declared.ColumnType, dslType, size: null, holder)
             : null;
     }
 
@@ -284,6 +284,13 @@ internal sealed class FunctionSyntax
         var written = _tokens.AdvanceTypeName();
         _tokens.Said?.Type(written);
         ReportAmbiguousType(written);
+
+        TypeSizeSyntax.Refuse(
+            _tokens,
+            $"'{written.Text}' of a function",
+            "the size is of a column, and a parameter or a result has none"
+        );
+
         var meaning = _names.Resolve(written.Text);
         _isBroken |= meaning is AliasMeaning.Broken;
 

@@ -19,8 +19,10 @@ internal static class ListedValues
     /// </summary>
     public static UnlistedValue? Refusal(PropertyModel member, string written)
     {
-        // A column of another type may hold two texts to be one, as 'citext' does (044).
-        if (member.ColumnType is not null || Value(member.DslType, written) is not { } value)
+        // A column of another type may hold two texts to be one, as 'citext' does (044). The one of a size does not.
+        var isOfAnotherType = member.ColumnType is { } column && column != member.Size?.ColumnType;
+
+        if (isOfAnotherType || Value(member.DslType, written) is not { } value)
         {
             return null;
         }

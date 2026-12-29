@@ -71,17 +71,25 @@ internal sealed class AssignmentTranslator(
             return Keys(assignment, composite);
         }
 
-        RequireListed(assignment);
+        RequireHeld(assignment);
 
         return One(assignment) is { } written ? [written] : [];
     }
 
-    // What is written whole is one of the listed values; what '+=' computes from the stored one is for the database.
-    private void RequireListed(Assignment assignment)
+    // What is written whole is one of the listed values and fits the size; what '+=' computes from the stored one is for
+    // the database. A copied assignment (083 'same') was already checked where it was written.
+    private void RequireHeld(Assignment assignment)
     {
-        if (IsWrittenWhole(assignment) && AssignedMember(assignment.Column) is { } member)
+        if (
+            !assignment.IsCopied
+            && IsWrittenWhole(assignment)
+            && AssignedMember(assignment.Column) is { } member
+        )
         {
-            scope.RequireListed(member, assignment.Value.Tree ?? Tree(assignment));
+            var value = assignment.Value.Tree ?? Tree(assignment);
+
+            scope.RequireListed(member, value);
+            scope.RequireFitting(member, value);
         }
     }
 
@@ -247,7 +255,7 @@ internal sealed class AssignmentTranslator(
 
         ClaimHeld(reference, columns, shared, keyPart);
 
-        return Bound(columns, keyPart);
+        return Bound(reference, columns, keyPart);
     }
 
     // The input that binds one property of the key a parameter or a binding holds; null for any other value.
@@ -316,6 +324,7 @@ internal sealed class AssignmentTranslator(
         );
 
     private IReadOnlyList<SqlAssignment> Bound(
+        ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns,
         System.Func<ReferenceKeyPart, SqlInput> input
     ) =>
@@ -324,7 +333,10 @@ internal sealed class AssignmentTranslator(
                 x.Column,
                 new ParamValue(
                     scope.Add(
-                        input(new ReferenceKeyPart(x.KeyProperty) { CSharp = x.CSharp }),
+                        Limited(
+                            input(new ReferenceKeyPart(x.KeyProperty) { CSharp = x.CSharp }),
+                            LimitOf(reference, x)
+                        ),
                         GoodbType.From(x.DslType)
                     ),
                     null
@@ -334,6 +346,14 @@ internal sealed class AssignmentTranslator(
                 }
             )),
         ];
+
+    // SQLite has the foreign key, which holds a part to a key that is there.
+    private DecimalLimit? LimitOf(ReferenceModel reference, ReferenceColumn column) =>
+        DecimalLimit.Of(
+            $"{root.Model.Name}.{reference.Name}.{column.KeyProperty}",
+            column.Stored,
+            size: null
+        );
 
     private IReadOnlyList<SqlAssignment> Copied(
         Assignment assignment,
@@ -397,7 +417,9 @@ internal sealed class AssignmentTranslator(
         [
             .. columns.Select(x => new SqlAssignment(
                 x.Column,
-                new ComputedValue(operand.Key!.Part(x.Referenced)!.Sql)
+                new ComputedValue(
+                    scope.Limited(operand.Key!.Part(x.Referenced)!.Sql, LimitOf(reference, x))
+                )
                 {
                     Cast = ColumnCast.Of(x.Stored),
                 }
@@ -512,7 +534,14 @@ internal sealed class AssignmentTranslator(
                 property.Stored.Value,
                 property.IsNullable,
                 IsReference: false
-            );
+            )
+            {
+                Limit = DecimalLimit.Of(
+                    $"{root.Model.Name}.{name}",
+                    property.Stored,
+                    property.Size
+                ),
+            };
         }
 
         // `alias.author = value` writes the `author_id` column with the key of the target.
@@ -531,15 +560,31 @@ internal sealed class AssignmentTranslator(
             CastType: null,
             !reference.IsRequired,
             IsReference: true
-        );
+        )
+        {
+            // SQLite has the foreign key, which holds it to a key that is there.
+            Limit = DecimalLimit.Of($"{root.Model.Name}.{name}", own.Stored, size: null),
+        };
     }
 
     // A parameter, a literal or a binding is bound as a positional parameter, as the type of the member.
     private ParamValue Bound(CommandValue value, Target target) =>
-        new(scope.Add(Input(value, target.Type), target.Type), target.CastType)
+        new(
+            scope.Add(Limited(Input(value, target.Type), target.Limit), target.Type),
+            target.CastType
+        )
         {
             Cast = ColumnCast.Of(target.Stored),
         };
+
+    // A parameter of the caller is refused what the column would round; what is computed is the database's to round.
+    private static SqlInput Limited(SqlInput input, DecimalLimit? limit) =>
+        input is ParameterInput parameter && limit is not null
+            ? parameter with
+            {
+                Limit = limit,
+            }
+            : input;
 
     private SqlInput Input(CommandValue value, GoodbType type) =>
         value.Kind switch
@@ -588,7 +633,15 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        var stored = new ComputedValue(Stored(operand, target))
+        var assigned =
+            assignment.Operator == AssignmentOperator.Replace
+                ? operand with
+                {
+                    Sql = scope.Limited(operand.Sql, target.Limit),
+                }
+                : operand;
+
+        var stored = new ComputedValue(Stored(assigned, target))
         {
             Cast = ColumnCast.Of(target.Stored),
         };
@@ -776,5 +829,8 @@ internal sealed class AssignmentTranslator(
     )
     {
         public GoodbType Type => Stored.Value;
+
+        /// <summary>The digits after the point that its column holds (079).</summary>
+        public DecimalLimit? Limit { get; init; }
     }
 }

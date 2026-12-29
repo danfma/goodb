@@ -13,11 +13,13 @@ internal sealed record ReadMigration(
     MigrationFile File
 )
 {
-    public static ReadMigration Of(NumberedMigration migration) =>
+    /// <param name="migration">The file.</param>
+    /// <param name="isAdded">Whether no lock records it yet.</param>
+    public static ReadMigration Of(NumberedMigration migration, bool isAdded = false) =>
         new(
             migration.FileName,
             MigrationHash.Of(migration.Text),
-            MigrationParser.Parse(migration.Path, migration.Text)
+            MigrationParser.Parse(migration.Path, migration.Text, isAdded)
         );
 }
 
@@ -70,7 +72,7 @@ internal sealed record ReplayedDirectory(
             );
         }
 
-        var migrations = set.Files.Select(ReadMigration.Of).ToList();
+        var migrations = set.Files.Select(x => ReadMigration.Of(x)).ToList();
         var read = migrations.Select(x => x.File).ToList();
 
         // A project says where its files run; without one, the files do.

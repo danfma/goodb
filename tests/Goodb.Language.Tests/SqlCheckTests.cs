@@ -308,7 +308,7 @@ public sealed class SqlCheckTests
               id: Int @primary;
               mail: Mail @check("length(mail) > 5", language: "sql", name: "mail_length") @check(mail != "y");
               code: String @check("length(code) = 3", language: "sql", name: "code_length");
-              data: Bytes @check("length(data) = 4", language: "sql", name: "data_length") @length(4);
+              data: Bytes @check("length(data) = 4", language: "sql", name: "data_length") @length(4, 4);
             }
             """;
 

@@ -255,6 +255,9 @@ ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
 ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
+ORM568  | GoodbQL | Error    | Size that is not one
+ORM569  | GoodbQL | Error    | Size where none is taken
+ORM570  | GoodbQL | Error    | Rule that the size makes useless or impossible
 ORM574  | GoodbQL | Error    | Index of the database differs
 ORM575  | GoodbQL | Error    | Adopted index differs
 ORM578  | GoodbQL | Error    | Ordered insert takes its item alone

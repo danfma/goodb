@@ -5,7 +5,7 @@ module bookshop @schema("bookshop");
 postgres::extension unaccent @schema("public");
 postgres::extension "uuid-ossp";
 
-scalar CountryCode extending String @length(2);
+scalar CountryCode extending String @length(2, 2);
 scalar Money extending Decimal @min(0) @max(100000);
 
 # Another name for a type.

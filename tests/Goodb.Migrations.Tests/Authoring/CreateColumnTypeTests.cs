@@ -28,6 +28,11 @@ public class CreateColumnTypeTests
         "alter a: String @postgres::column_type(\"varchar(20)\");"
     )]
     [Arguments("a: String @postgres::column_type(\"inet\");", "a: String;", "alter a: String;")]
+    [Arguments(
+        "a: Int @postgres::column_type(\"smallint\", force: true);",
+        "a: Int;",
+        "alter a: Int;"
+    )]
     public async Task A_change_that_loses_nothing_is_altered(string from, string to, string written)
     {
         await Assert
@@ -42,6 +47,10 @@ public class CreateColumnTypeTests
         "a: String @postgres::column_type(\"varchar(20)\");",
         "a: String @postgres::column_type(\"varchar(8)\");"
     )]
+    [Arguments("a: Int @postgres::column_type(\"numeric\");", "a: Int;")]
+    [Arguments("a: Int @postgres::column_type(\"bigint\");", "a: Int;")]
+    [Arguments("a: Uuid;", "a: Uuid @postgres::column_type(\"varchar(8)\", force: true);")]
+    [Arguments("a: Decimal @postgres::column_type(\"text\", force: true);", "a: Decimal;")]
     public async Task A_change_that_may_refuse_or_lose_values_is_declared(string from, string to)
     {
         var written = Created(From(from), Head + to + " }");

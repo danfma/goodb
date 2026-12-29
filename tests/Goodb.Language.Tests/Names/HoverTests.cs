@@ -53,6 +53,20 @@ public sealed class HoverTests
         """;
 
     [Test]
+    [Arguments("String(8)", "varchar(8)")]
+    [Arguments("Decimal(10, 2)", "numeric(10,2)")]
+    [Arguments("Uuid @postgres::column_type(\"text\")", "text")]
+    [Arguments("String", null)]
+    public async Task A_member_shows_the_type_that_its_column_is_given(string type, string? column)
+    {
+        var schema = $"module shop; entity E {{ id: Int @primary; code: {type}; }}";
+
+        var hover = HoverOn(schema, "code:");
+
+        await Assert.That(hover.Places.Single().ColumnType).IsEqualTo(column);
+    }
+
+    [Test]
     public async Task An_entity_shows_what_is_written_and_the_comments_above_it()
     {
         var hover = HoverOn(Schema, "Customer {");

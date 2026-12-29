@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Schema;
+
 namespace Goodb.SourceGeneration.Parsing.Types;
 
 /// <summary>
@@ -14,4 +16,7 @@ internal sealed record TypeReference(
 )
 {
     public bool IsCollection => Kind != ReferenceKind.Ref;
+
+    /// <summary>The size that the type says of its column (079), or null.</summary>
+    public TypeSize? Size { get; init; }
 }

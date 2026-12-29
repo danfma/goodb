@@ -2031,3 +2031,117 @@ create entity StreamTicket { id: Int @primary @generated; note: String; }
 create entity StreamAuthor { id: Int @primary @generated; name: String; }
 create entity StreamPost { id: Int @primary; author: StreamAuthor; title: String; }
 create entity BlindDrop { id: Int @primary; payload: String; }
+
+create module sized_types;
+
+create @table("sized_holders") entity Holder { id: Int @primary; }
+create @table("sized_rows")
+entity Row {
+  id: Int @primary;
+  holder: Holder;
+  short_smallint: Short @postgres::column_type("smallint");
+  short_integer: Short @postgres::column_type("integer");
+  short_bigint: Short @postgres::column_type("bigint");
+  short_numeric: Short @postgres::column_type("numeric");
+  byte_smallint: Byte @postgres::column_type("smallint");
+  byte_integer: Byte @postgres::column_type("integer");
+  byte_bigint: Byte @postgres::column_type("bigint");
+  byte_numeric: Byte @postgres::column_type("numeric");
+  int_integer: Int @postgres::column_type("integer");
+  int_bigint: Int @postgres::column_type("bigint");
+  int_numeric: Int @postgres::column_type("numeric");
+  long_bigint: Long @postgres::column_type("bigint");
+  long_numeric: Long @postgres::column_type("numeric");
+  decimal_numeric: Decimal @postgres::column_type("numeric");
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
+  float_real: Float @postgres::column_type("real");
+  float_float4: Float @postgres::column_type("float4");
+  float_float8: Float @postgres::column_type("float8");
+  double_float8: Double @postgres::column_type("float8");
+  char_text: Char @postgres::column_type("text");
+  char_varchar: Char @postgres::column_type("varchar");
+  char_varchar_1: Char @postgres::column_type("varchar(1)");
+  bool_boolean: Bool @postgres::column_type("boolean");
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
+  date_date: Date @postgres::column_type("date");
+  time_time: Time @postgres::column_type("time");
+  json_jsonb: Json @postgres::column_type("jsonb");
+  jsontext_json: JsonText @postgres::column_type("json");
+  bytes_bytea: Bytes @postgres::column_type("bytea");
+}
+create @table("sized_keyed")
+@primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time)
+entity Keyed {
+  short_smallint: Short @postgres::column_type("smallint");
+  short_integer: Short @postgres::column_type("integer");
+  short_bigint: Short @postgres::column_type("bigint");
+  short_numeric: Short @postgres::column_type("numeric");
+  byte_smallint: Byte @postgres::column_type("smallint");
+  byte_integer: Byte @postgres::column_type("integer");
+  byte_bigint: Byte @postgres::column_type("bigint");
+  byte_numeric: Byte @postgres::column_type("numeric");
+  int_integer: Int @postgres::column_type("integer");
+  int_bigint: Int @postgres::column_type("bigint");
+  int_numeric: Int @postgres::column_type("numeric");
+  long_bigint: Long @postgres::column_type("bigint");
+  long_numeric: Long @postgres::column_type("numeric");
+  decimal_numeric: Decimal @postgres::column_type("numeric");
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
+  char_text: Char @postgres::column_type("text");
+  char_varchar: Char @postgres::column_type("varchar");
+  char_varchar_1: Char @postgres::column_type("varchar(1)");
+  bool_boolean: Bool @postgres::column_type("boolean");
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
+  date_date: Date @postgres::column_type("date");
+  time_time: Time @postgres::column_type("time");
+}
+create @table("sized_referrers") entity Referrer { id: Int @primary; keyed: Keyed; }
+
+create module sized_values;
+
+create @table("sized_priced") entity Priced {
+  id: Int @primary;
+  name: String(8);
+  price: Decimal(5, 2);
+  rate: Decimal(10, 4) @postgres::column_type("numeric(12,6)");
+}
+create @table("sized_forced") entity Forced {
+  id: Int @primary;
+  amount: Decimal @postgres::column_type("text", force: true);
+  count: Int @postgres::column_type("smallint", force: true);
+  quantity: Int @postgres::column_type("public.quantity", force: true);
+}
+
+create module sized_items;
+create @table("sized_baskets")
+@index(total, code)
+@index(code, where: total > 1.25, name: "sized_baskets_dear")
+@unique(code, where: state == "open")
+entity Basket {
+  id: Int @primary;
+  code: String(8);
+  state: String(6);
+  total: Decimal(7, 2);
+  lines: List<record { sku: String(6); label: String(5)?; price: Decimal(5, 2); tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)"); }>(table: "sized_basket_lines");
+  named: Map<String, record { sku: String(6); label: String(5)?; price: Decimal(5, 2); tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)"); }>(table: "sized_basket_named");
+}
+create @table("sized_bands")
+@primary(kind, top)
+entity Band {
+  kind: Int;
+  top: Decimal(4, 1);
+}
+create @table("sized_loose")
+entity Loose {
+  id: Int @primary;
+  price: Decimal(7, 2);
+  coarse: Decimal(7, 1)?;
+  band: Band?;
+}
+create @table("sized_shelves")
+entity Shelf {
+  code: String(4) @primary;
+  marks: Set<String>(table: "sized_shelf_marks");
+}

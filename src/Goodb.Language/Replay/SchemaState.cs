@@ -122,6 +122,9 @@ internal sealed record KeptColumn(
     /// <summary>The type of <see cref="Column"/> in PostgreSQL, when it is not that of <see cref="Type"/> (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    /// <summary>The size that the type of the member said of the column (079); null for none.</summary>
+    public TypeSize? Size { get; init; }
+
     /// <summary>What names the part in <see cref="Column"/>, after the name of the reference.</summary>
     public string Suffix { get; init; } = string.Empty;
 

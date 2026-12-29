@@ -334,7 +334,7 @@ internal sealed class EntityChanges
         if (isFilled)
         {
             comments.Add(
-                $"Existing rows need a value, or make it optional: `{member.Name}: {member.Type}?`."
+                $"Existing rows need a value, or make it optional: `{member.Name}: {member.Type}{member.Size}?`."
             );
         }
 

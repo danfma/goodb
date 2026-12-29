@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Language — sizes of types, and `column_type` over every type (079)
+
+- `String(n)` is `varchar(n)` and `Decimal(p, s)` is `numeric(p, s)`, in a member, a `scalar` and an `alias`. New
+  diagnostics: `ORM568`, `ORM569`, `ORM570`.
+- `@postgres::column_type` is taken by every GoodbQL type, held to a table of types that keep its values (`ORM393`);
+  `force: true` takes another.
+- **Breaking**: `@length(n)` is refused (`ORM118`); write `String(n)`, `@max_length(n)` or `@length(n, n)`.
+  `tooling/convert-annotations` rewrites it to `@length(n, n)`. A recorded migration still replays it.
+- **Breaking**: an `external entity` whose table has a smaller size than the declared one is refused (`ORM436`).
+- A parameter, a member of a `record` or an item of a list, with more decimals than its column holds throws
+  `ArgumentException` before it is sent. A literal that does not fit is `ORM570` at the build.
+- **Breaking**: `create`, and an `alter` in a file, leave a change of the column type of a member of a `record` that may
+  refuse values to a `declare`, as for a member of an entity. The file was written, and `apply` refused it.
+- `DecimalPlaces.Within` of `Goodb.Abstractions.Mapping` is new.
+- Grammars: a size after `String` and `Decimal`, and `force:`.
+
 ### Break — explicit `stream query`, and an `insert` that counts (081)
 
 - **Break (`query` with `from`):** a `query` with `from` now returns `ValueTask<IReadOnlyList<T>>` instead of

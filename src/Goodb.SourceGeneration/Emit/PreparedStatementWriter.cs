@@ -69,7 +69,7 @@ internal static class PreparedStatementWriter
         for (var i = 0; i < binds.Count; i++)
         {
             writer.Line(
-                $"        __writer.{Method(binds[i])}({i + 1}, {BoundExpression.Of(binds[i])});"
+                $"        __writer.{Method(binds[i])}({i + 1}, {BoundExpression.Of(binds[i], session)});"
             );
         }
 
@@ -296,7 +296,7 @@ internal static class PreparedStatementWriter
 
         foreach (var (bind, dialect, guards) in values)
         {
-            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind)});";
+            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind, session)});";
             var conditions = new List<string>();
 
             if (dialect is not null)

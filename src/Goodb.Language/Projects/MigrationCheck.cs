@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -39,23 +40,26 @@ internal static class MigrationCheck
                 .Where(x => MigrationDirectoryFile.IsMigrationOfEitherExtension(x.Path))
                 .SelectMany(x => LineEndWarnings.Of(x.Path, x.Text, isMigration: true)),
             .. set.Replayable is { } replayable
-                ? ProblemsOfReplay(replayable, settings.Database, cancellationToken)
+                ? ProblemsOfReplay(replayable, set.Added, settings.Database, cancellationToken)
                 : [],
         ];
     }
 
     private static IEnumerable<DiagnosticInfo> ProblemsOfReplay(
         ReplayableMigrations replayable,
+        IEnumerable<NumberedMigration> added,
         TargetDatabase database,
         CancellationToken cancellationToken
     )
     {
+        var isAdded = new HashSet<string>(added.Select(x => x.Path), StringComparer.Ordinal);
+
         var parsed = replayable
             .Files.Select(x =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                return MigrationParser.Parse(x.Path, x.Text);
+                return MigrationParser.Parse(x.Path, x.Text, isAdded.Contains(x.Path));
             })
             .ToList();
 

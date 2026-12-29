@@ -1799,6 +1799,10 @@
         {
           "type": "type_identifier",
           "named": true
+        },
+        {
+          "type": "type_size",
+          "named": true
         }
       ]
     }
@@ -1824,6 +1828,21 @@
       "types": [
         {
           "type": "identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "type_size",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "number_literal",
           "named": true
         }
       ]

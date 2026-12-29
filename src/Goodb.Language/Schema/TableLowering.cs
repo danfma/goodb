@@ -123,6 +123,11 @@ internal static class TableLowering
 
         foreach (var property in entity.Properties)
         {
+            if (property.Size is { } size)
+            {
+                result.Add(SizeCheck(property, size, table, convention));
+            }
+
             if (property.Constraints.Count == 0)
             {
                 continue;
@@ -357,6 +362,60 @@ internal static class TableLowering
         return result.Count > 0 ? result : null;
     }
 
+    // SQLite has no size, so a check holds it there (079). The bounds of a number are those of what PostgreSQL refuses,
+    // which rounds it first: ten to the digits before the point, less half of the last digit after it.
+    private static ConstraintDef SizeCheck(
+        PropertyModel member,
+        TypeSize size,
+        string table,
+        NamingConvention convention
+    )
+    {
+        var col = EntityColumns.ValueColumn(member, convention);
+        var column = new ColumnExpr(null, col, member.Stored);
+
+        var condition = SizeCondition(column, size);
+
+        return new ConstraintDef(
+            ConstraintIrKind.Check,
+            [col],
+            condition,
+            ConstraintNames.Of($"{table}_{col}", "size")
+        )
+        {
+            Database = DatabaseName.Sqlite,
+            IsOfSize = true,
+        };
+    }
+
+    private static CheckCondition SizeCondition(ColumnExpr column, TypeSize size)
+    {
+        if (size.Scale is { } scale)
+        {
+            var bound = RoundedOut(size.Length, scale);
+
+            return Bounds(
+                column,
+                (ComparisonOperator.Greater, "-" + bound),
+                (ComparisonOperator.Less, bound)
+            );
+        }
+
+        var length = size.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return Lengths(column, (ComparisonOperator.LessOrEqual, length));
+    }
+
+    // The least value that a numeric(p, s) rounds to ten to the p less s: '999.995' for (5, 2).
+    private static string RoundedOut(int precision, int scale)
+    {
+        var whole = precision - scale;
+        var nines = new string('9', whole);
+        var fraction = new string('9', scale) + "5";
+
+        return (whole == 0 ? "0" : nines) + "." + fraction;
+    }
+
     private static ConstraintDef AllOrNone(
         string table,
         IReadOnlyList<string> columns,
@@ -388,9 +447,10 @@ internal static class TableLowering
         IReadOnlyList<(ComparisonOperator Operator, string Literal)> bounds
     ) => new([.. bounds.Select(x => new Bound(x.Operator, x.Literal))]);
 
-    // '@length(n)' is that length; '@length(min, max)' is the least and the most (066).
+    // '@length(n)' of a migration and '@length(n, n)' are that length, written alike (079); '@length(min, max)' is the
+    // least and the most (066).
     private static LengthCondition LengthOf(ColumnExpr column, ConstraintModel constraint) =>
-        constraint.Args.Count == 2
+        constraint.Args.Count == 2 && constraint.Args[0].Value != constraint.Args[1].Value
             ? Lengths(
                 column,
                 (ComparisonOperator.GreaterOrEqual, Arg(constraint, 0)),

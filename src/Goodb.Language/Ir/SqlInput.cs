@@ -43,7 +43,67 @@ internal sealed record ParameterInput(
     /// Whether it is declared <c>name: Type?</c> (052), so that it, or a <see cref="Part"/> of it, may not be there.
     /// </summary>
     public bool MayBeMissing { get; init; }
+
+    /// <summary>
+    /// The digits after the point that the column holds which it is assigned to (079), or null where nothing is refused
+    /// of it.
+    /// </summary>
+    public DecimalLimit? Limit { get; init; }
 }
+
+/// <summary>The digits after the point that a column holds, in each database (079).</summary>
+/// <param name="Member">The member that is assigned, as <c>Entity.member</c>.</param>
+/// <param name="PostgreSql">The limit of PostgreSQL, which rounds what is over it, or null without one.</param>
+/// <param name="Sqlite">That of SQLite, which only the size of the type gives.</param>
+internal sealed record DecimalLimit(string Member, DecimalHeld? PostgreSql, DecimalHeld? Sqlite)
+{
+    /// <summary>
+    /// The limit of a column, or null for one of none. Only a <c>Decimal</c> is held: a <c>String</c> may be kept in a
+    /// <c>numeric</c>, and its value is a text.
+    /// </summary>
+    /// <param name="member">The member that is assigned, as <c>Entity.member</c>.</param>
+    /// <param name="stored">What the column is kept as.</param>
+    /// <param name="size">The size that the type says, which SQLite holds; null for a column that has no check.</param>
+    public static DecimalLimit? Of(string member, StoredType stored, TypeSize? size)
+    {
+        if (stored.Value.Name != "Decimal")
+        {
+            return null;
+        }
+
+        var sqlite = size is { Scale: { } scale } sized
+            ? new DecimalHeld(scale, $"Decimal{sized}")
+            : null;
+
+        var postgres = PostgreSqlHeld(stored.Column, size, sqlite);
+
+        return postgres is null && sqlite is null
+            ? null
+            : new DecimalLimit(member, postgres, sqlite);
+    }
+
+    // A size that no column type replaces is said the same in both.
+    private static DecimalHeld? PostgreSqlHeld(
+        DatabaseColumnType? column,
+        TypeSize? size,
+        DecimalHeld? sqlite
+    )
+    {
+        if (sqlite is not null && column == size?.ColumnType)
+        {
+            return sqlite;
+        }
+
+        return column is { Digits: { } digits } named
+            ? new DecimalHeld(digits.Scale, named.Sql)
+            : null;
+    }
+}
+
+/// <summary>What one database holds of a number.</summary>
+/// <param name="Places">The digits after the point.</param>
+/// <param name="Size">The type as a message names it.</param>
+internal sealed record DecimalHeld(int Places, string Size);
 
 /// <summary>The result of an earlier <c>with</c> binding of the mutation.</summary>
 /// <param name="Name">The name of the binding.</param>
@@ -60,7 +120,14 @@ internal sealed record BindingInput(string Name, ConvertedValue? Converted, Refe
 /// </param>
 /// <param name="Converted">What each value is in C# where the user gives it a type.</param>
 internal sealed record RowColumnInput(string Parameter, string Member, ConvertedValue? Converted)
-    : SqlInput(Converted);
+    : SqlInput(Converted)
+{
+    /// <summary>
+    /// The digits after the point that each column holds which the values are assigned to (079): that of the insert, and
+    /// one that the update of its conflict writes.
+    /// </summary>
+    public EquatableArray<DecimalLimit> Limits { get; init; } = new([]);
+}
 
 /// <summary>A value that the session holds (041).</summary>
 /// <param name="RecordType">The generated record of the module, in full.</param>

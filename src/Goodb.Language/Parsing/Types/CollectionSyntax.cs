@@ -208,6 +208,12 @@ internal sealed record CollectionSyntax(
         var name = tokens.AdvanceTypeName();
         tokens.Said?.Type(name);
 
+        TypeSizeSyntax.Refuse(
+            tokens,
+            $"A value of a collection, '{name.Text}',",
+            "it has no column of its own"
+        );
+
         return (name, readsOptional && tokens.Accept(TokenKind.Question));
     }
 }

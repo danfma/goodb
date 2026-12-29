@@ -14,6 +14,9 @@ internal static class AnnotationArguments
     public const string Include = "include";
     public const string Where = "where";
 
+    /// <summary>The argument of a column type that takes it outside of the table of types (079).</summary>
+    public const string Force = "force";
+
     // Made once: a build asks for them too.
     private static readonly string[] NameOnly = [Name];
     private static readonly string[] OfCheck = [Name, CheckLanguage.Argument];
@@ -26,6 +29,7 @@ internal static class AnnotationArguments
     ];
     private static readonly string[] OfTable = [AnnotationCatalog.Schema];
     private static readonly string[] OfCSharp = [Converter];
+    private static readonly string[] OfColumnType = [Force];
     private static readonly string[] OfUnique = [Where, Name];
 
     private static readonly string[] OfIndex =
@@ -60,6 +64,7 @@ internal static class AnnotationArguments
         : definition.Constraint is not null ? NameOnly
         : definition.Name == AnnotationCatalog.Table ? OfTable
         : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
+        : definition.Name == AnnotationCatalog.ColumnType ? OfColumnType
         : [];
 
     /// <summary>Whether it declares an index (063): <c>@index</c>, or a <c>@unique</c> with <c>where:</c>.</summary>
@@ -146,6 +151,19 @@ internal static class AnnotationArguments
                 || IsLanguageOfCheck(definition, argument.Name)
             )
             {
+                continue;
+            }
+
+            if (argument.Name == Force)
+            {
+                if (
+                    argument.Kind != TokenKind.Identifier
+                    || argument.Value is not ("true" or "false")
+                )
+                {
+                    return "'force:' takes true or false";
+                }
+
                 continue;
             }
 

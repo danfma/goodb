@@ -11,15 +11,32 @@ internal static class ColumnTypeChange
     /// <param name="to">The type that it takes; null for that of its GoodbQL type.</param>
     public static bool Allows(string dslType, DatabaseColumnType? from, DatabaseColumnType? to)
     {
-        // Every type that holds a 'Uuid' holds each of them as it is.
-        if (from == to || dslType == "Uuid")
+        if (from == to)
         {
             return true;
         }
 
-        if (to is not { } target || target.IsUnboundedText)
+        // Every column type that the table takes for a 'Uuid' holds each of them as it is.
+        if (dslType == "Uuid")
+        {
+            return ColumnTypeTable.IsTaken(from, dslType) && ColumnTypeTable.IsTaken(to, dslType);
+        }
+
+        if (to is not { } target)
+        {
+            return from is not { } left || ColumnTypeTable.IsHeldByItsOwn(left, dslType);
+        }
+
+        if (target.IsUnboundedText)
         {
             return true;
+        }
+
+        if (dslType == "Decimal")
+        {
+            return target.IsUnboundedNumber
+                ? from is not { } number || ColumnTypeTable.IsHeldByItsOwn(number, dslType)
+                : Widens(from, target);
         }
 
         return target.Name == "varchar"
@@ -27,6 +44,16 @@ internal static class ColumnTypeChange
             && source.IsCharacters
             && source.Length <= target.Length;
     }
+
+    /// <summary>
+    /// Whether every number of the one has the digits of the other, before the point and after it (079). PostgreSQL
+    /// does not read the table for such a change with the same digits after the point.
+    /// </summary>
+    private static bool Widens(DatabaseColumnType? from, DatabaseColumnType target) =>
+        from?.Digits is { } source
+        && target.Digits is { } held
+        && held.Scale >= source.Scale
+        && held.Precision - held.Scale >= source.Precision - source.Scale;
 
     /// <summary>The type as a message names it.</summary>
     public static string Named(string dslType, DatabaseColumnType? type) =>

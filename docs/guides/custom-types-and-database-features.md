@@ -308,11 +308,41 @@ entity Account {
 The text is `name` or `schema.name`, either one followed by `(n)` or `(n, m)`. It is written into the SQL unquoted, so
 `varchar`, `char` and `timestamptz` keep their meaning. Arrays are not supported.
 
-| GoodbQL type | Column types it takes |
+**The type gives the column its default; `column_type` replaces it whole, size included, for every GoodbQL type.** The
+column has to hold what the type promises: `String(120)` over `varchar(11)`, `Decimal(18, 2)` over `numeric(10, 2)`, or
+`@max_length(200)` over `varchar(11)` is `ORM393`. A larger column is fine, and so is a type without a size over a sized
+column.
+
+| GoodbQL type | Column types |
 | --- | --- |
 | `String` | any |
 | `Uuid` | `uuid`, `text`, `varchar`, `varchar(n)` with `n` of 36 or more, `char(36)` |
-| any other | none |
+| `Byte`, `Short` | `smallint`, `integer`, `bigint`, `numeric` |
+| `Int` | `integer`, `bigint`, `numeric` |
+| `Long` | `bigint`, `numeric` |
+| `Decimal` | `numeric`, `numeric(p, s)` |
+| `Float` | `real`, `float8` |
+| `Double` | `float8` |
+| `Char` | `text`, `varchar`, `varchar(n)` |
+| `Bool` | `boolean` |
+| `DateTime` | `timestamptz` |
+| `LocalDateTime` | `timestamp` |
+| `Date` | `date` |
+| `Time` | `time` |
+| `Json` | `jsonb` |
+| `JsonText` | `json` |
+| `Bytes` | `bytea` |
+
+The other names that PostgreSQL has for these (`int2`, `int4`, `int8`, `int`, `decimal`, `float4`, `bool`) are the same
+types. `char(1)` is not there for `Char`: PostgreSQL reads a space kept in it as no character.
+
+**`force: true`** takes a type outside of this table: `@postgres::column_type("text", force: true)`. It skips that check
+alone, and the casts are written as usual. You answer for what the database then does. What was tried:
+
+- A `Decimal` in `text`: it is written and read back, and compares and orders as a text, so that `10` comes before `9`.
+- An `Int` in `smallint`: the values within the range of `smallint` work; a larger one is refused by PostgreSQL.
+- A type of your own under an `Int`, such as `CREATE DOMAIN quantity AS integer CHECK (VALUE >= 0)`: it is written and
+  read, and the domain refuses what its rule refuses.
 
 A column of a reference takes the type of the key that it points to, part by part when the key is composite.
 
@@ -335,9 +365,14 @@ find the operators of a type elsewhere, and `citext` then compares as `text`.
 SQLite has no such types: it keeps the column of the GoodbQL type, and `@sqlite::column_type` is not accepted.
 
 **Migrations.** `migration create` writes `alter` for a change that can neither refuse nor lose a value: between the types
-of a `Uuid`; and for a `String`, to `text`, to `varchar`, or to a `varchar(n)` at least as long as the `varchar` or `char`
-it was. Any other is written with `declare`, and an `alter` of it is `ORM255`. The migration runs
-`ALTER COLUMN … TYPE … USING …`, and drops and adds again the foreign keys over the column, the policies that read it and
+of the table of a `Uuid` (one that `force: true` adds is not one of them); for a `String`, to `text`, to `varchar`, or to a `varchar(n)` at least as long as the `varchar` or `char` it
+was; and for a `Decimal`, to `numeric`, or to a `numeric(p, s)` with as many digits before the point and after it, or
+more. Removing the annotation is an `alter` only where the column of the GoodbQL type holds every value of the one that
+was: an `Int` comes back from `smallint`, and not from `bigint` or `numeric`. A size is changed the same way, and the size of a key is changed in the columns that refer to it. A smaller size, or
+a first size on a column of none, is one of the others, also
+under a `column_type` that keeps the column as it is, since SQLite holds the size. A longer `varchar`, `text`, `numeric`, and a `numeric(p, s)` with
+the same `s` and a larger `p` do not write the table anew; another `s` does. Adding or removing `force` alone is no change. Any other is written with `declare`, and an `alter` of it is `ORM255`. The migration runs
+`ALTER COLUMN … TYPE …` (with `USING` when the values have to be converted), and drops and adds again the foreign keys over the column, the policies that read it and
 its default. Removing the annotation from a `Uuid` is what moves an existing table from text to `uuid`.
 
 What `declare` runs is your SQL, so a default, a foreign key and an index in the way are yours to take off and put back.
@@ -376,6 +411,9 @@ alter entity Note { add @postgres::policy(tenant == session::tenant); }
 ```
 
 Taking the policy off needs `--allow-destructive`. Goodb does not notice a default that was not put back.
+
+`apply`, `status` and `baseline` compare the size of an `external entity` with that of its table (`ORM436`): a smaller
+column is refused.
 
 Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392` a text that is no type, `ORM393` a type
 that does not keep the values of the member (a collection of values of such a `scalar` too), `ORM394` a member that says

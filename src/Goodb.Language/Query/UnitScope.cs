@@ -1512,36 +1512,71 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public override void RequireListed(PropertyModel member, Expression value)
     {
-        switch (value)
+        if (unit.Entities.IsOfAnExternalEntity(member))
         {
-            case GroupedExpression group:
-                RequireListed(member, group.Inner);
-                break;
-            case ChoiceExpression choice:
-                RequireListed(member, choice.Then);
-                RequireListed(member, choice.Otherwise);
-                break;
-            case CoalesceExpression coalesce:
-                RequireListed(member, coalesce.Left);
-                RequireListed(member, coalesce.Right);
-                break;
-            case LiteralExpression literal
-                when ListedValues.Refusal(member, literal.Text) is { } refusal
-                    && !unit.Entities.IsOfAnExternalEntity(member):
-                var isText = literal.Kind == LiteralKind.Text;
+            return;
+        }
 
-                Report(
-                    DiagnosticDescriptors.ValueNotListed,
-                    literal.Location,
-                    isText ? $"\"{literal.Text}\"" : literal.Text,
-                    member.Name,
-                    refusal.Listed,
-                    refusal.Meant is { } meant ? $"; did you mean {meant}?" : string.Empty
-                );
+        foreach (var (literal, isNegated) in WrittenIn(value))
+        {
+            if (isNegated || ListedValues.Refusal(member, literal.Text) is not { } refusal)
+            {
+                continue;
+            }
 
-                break;
+            Report(
+                DiagnosticDescriptors.ValueNotListed,
+                literal.Location,
+                Quoted(literal),
+                member.Name,
+                refusal.Listed,
+                refusal.Meant is { } meant ? $"; did you mean {meant}?" : string.Empty
+            );
         }
     }
+
+    public override void RequireFitting(PropertyModel member, Expression value)
+    {
+        if (unit.Entities.IsOfAnExternalEntity(member))
+        {
+            return;
+        }
+
+        foreach (var (literal, isNegated) in WrittenIn(value))
+        {
+            var sign = isNegated ? "-" : string.Empty;
+            var isText = literal.Kind == LiteralKind.Text;
+
+            if (TypeSizeRules.ValueFault(member, sign + literal.Text, isText) is { } fault)
+            {
+                Report(
+                    DiagnosticDescriptors.RuleAgainstTypeSize,
+                    literal.Location,
+                    sign + Quoted(literal),
+                    member.Name,
+                    fault
+                );
+            }
+        }
+    }
+
+    // The values that an expression is, alone or as a branch of a choice, and whether a '-' stands before each.
+    private static IEnumerable<(LiteralExpression Literal, bool IsNegated)> WrittenIn(
+        Expression value
+    ) =>
+        value switch
+        {
+            GroupedExpression group => WrittenIn(group.Inner),
+            ChoiceExpression choice => WrittenIn(choice.Then).Concat(WrittenIn(choice.Otherwise)),
+            CoalesceExpression coalesce => WrittenIn(coalesce.Left)
+                .Concat(WrittenIn(coalesce.Right)),
+            NegationExpression { Operand: LiteralExpression literal } => [(literal, true)],
+            LiteralExpression literal => [(literal, false)],
+            _ => [],
+        };
+
+    private static string Quoted(LiteralExpression literal) =>
+        literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(ConstantInput.Written(literal.Text, type), type) with

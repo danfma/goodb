@@ -1,0 +1,491 @@
+# Feature 079: each line of the table of column types, written, read, compared and ordered in one entity, and kept in
+# a key and a reference in another.
+module sized_types;
+
+@table("sized_holders")
+entity Holder {
+  id: Int @primary;
+  rows: Set<Row>;
+}
+
+@table("sized_rows")
+entity Row {
+  id: Int @primary;
+  holder: Holder;
+  short_smallint: Short @postgres::column_type("smallint");
+  short_integer: Short @postgres::column_type("integer");
+  short_bigint: Short @postgres::column_type("bigint");
+  short_numeric: Short @postgres::column_type("numeric");
+  byte_smallint: Byte @postgres::column_type("smallint");
+  byte_integer: Byte @postgres::column_type("integer");
+  byte_bigint: Byte @postgres::column_type("bigint");
+  byte_numeric: Byte @postgres::column_type("numeric");
+  int_integer: Int @postgres::column_type("integer");
+  int_bigint: Int @postgres::column_type("bigint");
+  int_numeric: Int @postgres::column_type("numeric");
+  long_bigint: Long @postgres::column_type("bigint");
+  long_numeric: Long @postgres::column_type("numeric");
+  decimal_numeric: Decimal @postgres::column_type("numeric");
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
+  float_real: Float @postgres::column_type("real");
+  float_float4: Float @postgres::column_type("float4");
+  float_float8: Float @postgres::column_type("float8");
+  double_float8: Double @postgres::column_type("float8");
+  char_text: Char @postgres::column_type("text");
+  char_varchar: Char @postgres::column_type("varchar");
+  char_varchar_1: Char @postgres::column_type("varchar(1)");
+  bool_boolean: Bool @postgres::column_type("boolean");
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
+  date_date: Date @postgres::column_type("date");
+  time_time: Time @postgres::column_type("time");
+  json_jsonb: Json @postgres::column_type("jsonb");
+  jsontext_json: JsonText @postgres::column_type("json");
+  bytes_bytea: Bytes @postgres::column_type("bytea");
+}
+
+@table("sized_keyed")
+@primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time)
+entity Keyed {
+  short_smallint: Short @postgres::column_type("smallint");
+  short_integer: Short @postgres::column_type("integer");
+  short_bigint: Short @postgres::column_type("bigint");
+  short_numeric: Short @postgres::column_type("numeric");
+  byte_smallint: Byte @postgres::column_type("smallint");
+  byte_integer: Byte @postgres::column_type("integer");
+  byte_bigint: Byte @postgres::column_type("bigint");
+  byte_numeric: Byte @postgres::column_type("numeric");
+  int_integer: Int @postgres::column_type("integer");
+  int_bigint: Int @postgres::column_type("bigint");
+  int_numeric: Int @postgres::column_type("numeric");
+  long_bigint: Long @postgres::column_type("bigint");
+  long_numeric: Long @postgres::column_type("numeric");
+  decimal_numeric: Decimal @postgres::column_type("numeric");
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
+  char_text: Char @postgres::column_type("text");
+  char_varchar: Char @postgres::column_type("varchar");
+  char_varchar_1: Char @postgres::column_type("varchar(1)");
+  bool_boolean: Bool @postgres::column_type("boolean");
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
+  date_date: Date @postgres::column_type("date");
+  time_time: Time @postgres::column_type("time");
+}
+
+@table("sized_referrers")
+entity Referrer {
+  id: Int @primary;
+  keyed: Keyed;
+}
+
+mutation add_holder(id: Int) {
+  insert Holder h { h.id = id }
+}
+
+mutation add_row(id: Int, holder: Int, short_smallint: Short, short_integer: Short, short_bigint: Short, short_numeric: Short, byte_smallint: Byte, byte_integer: Byte, byte_bigint: Byte, byte_numeric: Byte, int_integer: Int, int_bigint: Int, int_numeric: Int, long_bigint: Long, long_numeric: Long, decimal_numeric: Decimal, decimal_numeric_20_4: Decimal, float_real: Float, float_float4: Float, float_float8: Float, double_float8: Double, char_text: Char, char_varchar: Char, char_varchar_1: Char, bool_boolean: Bool, datetime_timestamptz: DateTime, localdatetime_timestamp: LocalDateTime, date_date: Date, time_time: Time, json_jsonb: Json, jsontext_json: JsonText, bytes_bytea: Bytes) {
+  insert Row r {
+    r.id = id
+    r.holder = holder
+    r.short_smallint = short_smallint
+    r.short_integer = short_integer
+    r.short_bigint = short_bigint
+    r.short_numeric = short_numeric
+    r.byte_smallint = byte_smallint
+    r.byte_integer = byte_integer
+    r.byte_bigint = byte_bigint
+    r.byte_numeric = byte_numeric
+    r.int_integer = int_integer
+    r.int_bigint = int_bigint
+    r.int_numeric = int_numeric
+    r.long_bigint = long_bigint
+    r.long_numeric = long_numeric
+    r.decimal_numeric = decimal_numeric
+    r.decimal_numeric_20_4 = decimal_numeric_20_4
+    r.float_real = float_real
+    r.float_float4 = float_float4
+    r.float_float8 = float_float8
+    r.double_float8 = double_float8
+    r.char_text = char_text
+    r.char_varchar = char_varchar
+    r.char_varchar_1 = char_varchar_1
+    r.bool_boolean = bool_boolean
+    r.datetime_timestamptz = datetime_timestamptz
+    r.localdatetime_timestamp = localdatetime_timestamp
+    r.date_date = date_date
+    r.time_time = time_time
+    r.json_jsonb = json_jsonb
+    r.jsontext_json = jsontext_json
+    r.bytes_bytea = bytes_bytea
+  }
+}
+
+query row_of(id: Int) {
+  from r in Row where r.id == id select r
+}
+
+query holders_with_rows() {
+  from h in Holder
+  select h { id, rows: { id, short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, float_real, float_float4, float_float8, double_float8, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time, json_jsonb, jsontext_json, bytes_bytea } }
+}
+
+mutation add_keyed(short_smallint: Short, short_integer: Short, short_bigint: Short, short_numeric: Short, byte_smallint: Byte, byte_integer: Byte, byte_bigint: Byte, byte_numeric: Byte, int_integer: Int, int_bigint: Int, int_numeric: Int, long_bigint: Long, long_numeric: Long, decimal_numeric: Decimal, decimal_numeric_20_4: Decimal, char_text: Char, char_varchar: Char, char_varchar_1: Char, bool_boolean: Bool, datetime_timestamptz: DateTime, localdatetime_timestamp: LocalDateTime, date_date: Date, time_time: Time) {
+  insert Keyed k {
+    k.short_smallint = short_smallint
+    k.short_integer = short_integer
+    k.short_bigint = short_bigint
+    k.short_numeric = short_numeric
+    k.byte_smallint = byte_smallint
+    k.byte_integer = byte_integer
+    k.byte_bigint = byte_bigint
+    k.byte_numeric = byte_numeric
+    k.int_integer = int_integer
+    k.int_bigint = int_bigint
+    k.int_numeric = int_numeric
+    k.long_bigint = long_bigint
+    k.long_numeric = long_numeric
+    k.decimal_numeric = decimal_numeric
+    k.decimal_numeric_20_4 = decimal_numeric_20_4
+    k.char_text = char_text
+    k.char_varchar = char_varchar
+    k.char_varchar_1 = char_varchar_1
+    k.bool_boolean = bool_boolean
+    k.datetime_timestamptz = datetime_timestamptz
+    k.localdatetime_timestamp = localdatetime_timestamp
+    k.date_date = date_date
+    k.time_time = time_time
+  }
+}
+
+mutation add_referrer(id: Int, keyed: Keyed) {
+  insert Referrer r { r.id = id, r.keyed = keyed }
+}
+
+query keyed_of(id: Int) {
+  from r in Referrer
+  where r.id == id
+  select r { id, keyed: { short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time } }
+}
+
+query below_short_smallint(value: Short) {
+  from r in Row where r.short_smallint < value order by r.short_smallint select { r.id }
+}
+
+query sorted_short_smallint() {
+  from r in Row order by r.short_smallint select { r.id }
+}
+
+query same_short_smallint(value: Short) {
+  from r in Row where r.short_smallint == value select { r.id }
+}
+
+query below_short_integer(value: Short) {
+  from r in Row where r.short_integer < value order by r.short_integer select { r.id }
+}
+
+query sorted_short_integer() {
+  from r in Row order by r.short_integer select { r.id }
+}
+
+query same_short_integer(value: Short) {
+  from r in Row where r.short_integer == value select { r.id }
+}
+
+query below_short_bigint(value: Short) {
+  from r in Row where r.short_bigint < value order by r.short_bigint select { r.id }
+}
+
+query sorted_short_bigint() {
+  from r in Row order by r.short_bigint select { r.id }
+}
+
+query same_short_bigint(value: Short) {
+  from r in Row where r.short_bigint == value select { r.id }
+}
+
+query below_short_numeric(value: Short) {
+  from r in Row where r.short_numeric < value order by r.short_numeric select { r.id }
+}
+
+query sorted_short_numeric() {
+  from r in Row order by r.short_numeric select { r.id }
+}
+
+query same_short_numeric(value: Short) {
+  from r in Row where r.short_numeric == value select { r.id }
+}
+
+query below_byte_smallint(value: Byte) {
+  from r in Row where r.byte_smallint < value order by r.byte_smallint select { r.id }
+}
+
+query sorted_byte_smallint() {
+  from r in Row order by r.byte_smallint select { r.id }
+}
+
+query same_byte_smallint(value: Byte) {
+  from r in Row where r.byte_smallint == value select { r.id }
+}
+
+query below_byte_integer(value: Byte) {
+  from r in Row where r.byte_integer < value order by r.byte_integer select { r.id }
+}
+
+query sorted_byte_integer() {
+  from r in Row order by r.byte_integer select { r.id }
+}
+
+query same_byte_integer(value: Byte) {
+  from r in Row where r.byte_integer == value select { r.id }
+}
+
+query below_byte_bigint(value: Byte) {
+  from r in Row where r.byte_bigint < value order by r.byte_bigint select { r.id }
+}
+
+query sorted_byte_bigint() {
+  from r in Row order by r.byte_bigint select { r.id }
+}
+
+query same_byte_bigint(value: Byte) {
+  from r in Row where r.byte_bigint == value select { r.id }
+}
+
+query below_byte_numeric(value: Byte) {
+  from r in Row where r.byte_numeric < value order by r.byte_numeric select { r.id }
+}
+
+query sorted_byte_numeric() {
+  from r in Row order by r.byte_numeric select { r.id }
+}
+
+query same_byte_numeric(value: Byte) {
+  from r in Row where r.byte_numeric == value select { r.id }
+}
+
+query below_int_integer(value: Int) {
+  from r in Row where r.int_integer < value order by r.int_integer select { r.id }
+}
+
+query sorted_int_integer() {
+  from r in Row order by r.int_integer select { r.id }
+}
+
+query same_int_integer(value: Int) {
+  from r in Row where r.int_integer == value select { r.id }
+}
+
+query below_int_bigint(value: Int) {
+  from r in Row where r.int_bigint < value order by r.int_bigint select { r.id }
+}
+
+query sorted_int_bigint() {
+  from r in Row order by r.int_bigint select { r.id }
+}
+
+query same_int_bigint(value: Int) {
+  from r in Row where r.int_bigint == value select { r.id }
+}
+
+query below_int_numeric(value: Int) {
+  from r in Row where r.int_numeric < value order by r.int_numeric select { r.id }
+}
+
+query sorted_int_numeric() {
+  from r in Row order by r.int_numeric select { r.id }
+}
+
+query same_int_numeric(value: Int) {
+  from r in Row where r.int_numeric == value select { r.id }
+}
+
+query below_long_bigint(value: Long) {
+  from r in Row where r.long_bigint < value order by r.long_bigint select { r.id }
+}
+
+query sorted_long_bigint() {
+  from r in Row order by r.long_bigint select { r.id }
+}
+
+query same_long_bigint(value: Long) {
+  from r in Row where r.long_bigint == value select { r.id }
+}
+
+query below_long_numeric(value: Long) {
+  from r in Row where r.long_numeric < value order by r.long_numeric select { r.id }
+}
+
+query sorted_long_numeric() {
+  from r in Row order by r.long_numeric select { r.id }
+}
+
+query same_long_numeric(value: Long) {
+  from r in Row where r.long_numeric == value select { r.id }
+}
+
+query below_decimal_numeric(value: Decimal) {
+  from r in Row where r.decimal_numeric < value order by r.decimal_numeric select { r.id }
+}
+
+query sorted_decimal_numeric() {
+  from r in Row order by r.decimal_numeric select { r.id }
+}
+
+query same_decimal_numeric(value: Decimal) {
+  from r in Row where r.decimal_numeric == value select { r.id }
+}
+
+query below_decimal_numeric_20_4(value: Decimal) {
+  from r in Row where r.decimal_numeric_20_4 < value order by r.decimal_numeric_20_4 select { r.id }
+}
+
+query sorted_decimal_numeric_20_4() {
+  from r in Row order by r.decimal_numeric_20_4 select { r.id }
+}
+
+query same_decimal_numeric_20_4(value: Decimal) {
+  from r in Row where r.decimal_numeric_20_4 == value select { r.id }
+}
+
+query below_float_real(value: Float) {
+  from r in Row where r.float_real < value order by r.float_real select { r.id }
+}
+
+query sorted_float_real() {
+  from r in Row order by r.float_real select { r.id }
+}
+
+query same_float_real(value: Float) {
+  from r in Row where r.float_real == value select { r.id }
+}
+
+query below_float_float4(value: Float) {
+  from r in Row where r.float_float4 < value order by r.float_float4 select { r.id }
+}
+
+query sorted_float_float4() {
+  from r in Row order by r.float_float4 select { r.id }
+}
+
+query same_float_float4(value: Float) {
+  from r in Row where r.float_float4 == value select { r.id }
+}
+
+query below_float_float8(value: Float) {
+  from r in Row where r.float_float8 < value order by r.float_float8 select { r.id }
+}
+
+query sorted_float_float8() {
+  from r in Row order by r.float_float8 select { r.id }
+}
+
+query same_float_float8(value: Float) {
+  from r in Row where r.float_float8 == value select { r.id }
+}
+
+query below_double_float8(value: Double) {
+  from r in Row where r.double_float8 < value order by r.double_float8 select { r.id }
+}
+
+query sorted_double_float8() {
+  from r in Row order by r.double_float8 select { r.id }
+}
+
+query same_double_float8(value: Double) {
+  from r in Row where r.double_float8 == value select { r.id }
+}
+
+query below_char_text(value: Char) {
+  from r in Row where r.char_text < value order by r.char_text select { r.id }
+}
+
+query sorted_char_text() {
+  from r in Row order by r.char_text select { r.id }
+}
+
+query same_char_text(value: Char) {
+  from r in Row where r.char_text == value select { r.id }
+}
+
+query below_char_varchar(value: Char) {
+  from r in Row where r.char_varchar < value order by r.char_varchar select { r.id }
+}
+
+query sorted_char_varchar() {
+  from r in Row order by r.char_varchar select { r.id }
+}
+
+query same_char_varchar(value: Char) {
+  from r in Row where r.char_varchar == value select { r.id }
+}
+
+query below_char_varchar_1(value: Char) {
+  from r in Row where r.char_varchar_1 < value order by r.char_varchar_1 select { r.id }
+}
+
+query sorted_char_varchar_1() {
+  from r in Row order by r.char_varchar_1 select { r.id }
+}
+
+query same_char_varchar_1(value: Char) {
+  from r in Row where r.char_varchar_1 == value select { r.id }
+}
+
+query same_bool_boolean(value: Bool) {
+  from r in Row where r.bool_boolean == value select { r.id }
+}
+
+query below_datetime_timestamptz(value: DateTime) {
+  from r in Row where r.datetime_timestamptz < value order by r.datetime_timestamptz select { r.id }
+}
+
+query sorted_datetime_timestamptz() {
+  from r in Row order by r.datetime_timestamptz select { r.id }
+}
+
+query same_datetime_timestamptz(value: DateTime) {
+  from r in Row where r.datetime_timestamptz == value select { r.id }
+}
+
+query below_localdatetime_timestamp(value: LocalDateTime) {
+  from r in Row where r.localdatetime_timestamp < value order by r.localdatetime_timestamp select { r.id }
+}
+
+query sorted_localdatetime_timestamp() {
+  from r in Row order by r.localdatetime_timestamp select { r.id }
+}
+
+query same_localdatetime_timestamp(value: LocalDateTime) {
+  from r in Row where r.localdatetime_timestamp == value select { r.id }
+}
+
+query below_date_date(value: Date) {
+  from r in Row where r.date_date < value order by r.date_date select { r.id }
+}
+
+query sorted_date_date() {
+  from r in Row order by r.date_date select { r.id }
+}
+
+query same_date_date(value: Date) {
+  from r in Row where r.date_date == value select { r.id }
+}
+
+query below_time_time(value: Time) {
+  from r in Row where r.time_time < value order by r.time_time select { r.id }
+}
+
+query sorted_time_time() {
+  from r in Row order by r.time_time select { r.id }
+}
+
+query same_time_time(value: Time) {
+  from r in Row where r.time_time == value select { r.id }
+}
+
+query same_json_jsonb(value: Json) {
+  from r in Row where r.json_jsonb == value select { r.id }
+}
+
+query same_bytes_bytea(value: Bytes) {
+  from r in Row where r.bytes_bytea == value select { r.id }
+}

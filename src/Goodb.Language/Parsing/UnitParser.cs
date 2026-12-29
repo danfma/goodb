@@ -2953,6 +2953,7 @@ internal sealed partial class UnitParser
         var dslType = meaning is AliasMeaning.OfType type ? type.Type : written;
         _said?.Type(element);
         _pos++;
+        RefuseSizeOfParameter(name);
 
         var parameter = ValueParameter(
             name,
@@ -2969,6 +2970,31 @@ internal sealed partial class UnitParser
         }
 
         return parameter;
+    }
+
+    // The size is of a column, and a parameter is a value (079).
+    private void RefuseSizeOfParameter(string name)
+    {
+        if (Current.Kind != TokenKind.LeftParen || Peek().Kind != TokenKind.Number)
+        {
+            return;
+        }
+
+        Report(
+            LocationOf(Current),
+            DiagnosticDescriptors.MisplacedTypeSize,
+            $"Parameter '{name}'",
+            "the size is of a column, and a parameter has none"
+        );
+
+        while (
+            Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile or TokenKind.LeftBrace)
+        )
+        {
+            _pos++;
+        }
+
+        _pos += Current.Kind == TokenKind.RightParen ? 1 : 0;
     }
 
     private void TakeTypeAtCursor(TypePlace place) =>
@@ -3015,6 +3041,7 @@ internal sealed partial class UnitParser
 
         _said?.Type(element);
         _pos++;
+        RefuseSizeOfParameter(name);
 
         var places = new CollectionPlaces(
             location,

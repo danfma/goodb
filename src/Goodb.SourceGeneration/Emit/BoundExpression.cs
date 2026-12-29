@@ -1,6 +1,8 @@
 using System;
+using System.Globalization;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -25,14 +27,10 @@ internal static class BoundExpression
 
     /// <summary>What the statement binds for one item of the list, where the item is <paramref name="item"/>.</summary>
     public static string OfItem(SqlBind bind, string item) =>
-        bind.Input is RowColumnInput column ? OneOf(column, bind.Type, item) : Of(bind);
+        bind.Input is RowColumnInput column ? OfItem(column, bind.Type, item) : Of(bind);
 
-    // The values of one member over the items, as they are bound.
-    private static string OfColumn(RowColumnInput input, GoodbType type) =>
-        "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
-        + $"{MethodScope.Identifier(input.Parameter)}, static x => {OneOf(input, type, "x")}))";
-
-    private static string OneOf(RowColumnInput input, GoodbType type, string item)
+    /// <summary>What is bound of one item of the list.</summary>
+    public static string OfItem(RowColumnInput input, GoodbType type, string item)
     {
         var read = ItemOf(input, item);
 
@@ -41,8 +39,57 @@ internal static class BoundExpression
             : ValueConversion.Bind(type, read);
     }
 
+    // The values of one member over the items, as they are bound.
+    private static string OfColumn(RowColumnInput input, GoodbType type)
+    {
+        var bound = OfItem(input, type, "x");
+
+        return "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select("
+            + $"{MethodScope.Identifier(input.Parameter)}, static x => {bound}))";
+    }
+
     /// <summary>One value of the type, as it is bound.</summary>
     public static string Single(SqlInput input, GoodbType type) => One(input, type);
+
+    /// <summary>
+    /// What a statement of <paramref name="session"/> binds, refused where the column it is assigned to would round it
+    /// (079).
+    /// </summary>
+    public static string Of(SqlBind bind, string session) =>
+        bind.Input is ParameterInput { Limit: { } limit }
+            ? Within(Of(bind), limit, session)
+            : Of(bind);
+
+    /// <summary>The value, refused where the column would round it (079).</summary>
+    public static string Within(string value, DecimalLimit limit, string session)
+    {
+        var member = SymbolDisplay.FormatLiteral(limit.Member, quote: true);
+
+        // What a database has no limit of is held to the most digits that a 'decimal' has.
+        var (postgres, sqlite) = (
+            limit.PostgreSql ?? new DecimalHeld(TypeSize.MostDigits, "Decimal"),
+            limit.Sqlite ?? new DecimalHeld(TypeSize.MostDigits, "Decimal")
+        );
+
+        var places = Either(
+            session,
+            postgres.Places.ToString(CultureInfo.InvariantCulture),
+            sqlite.Places.ToString(CultureInfo.InvariantCulture)
+        );
+
+        var size = Either(
+            session,
+            SymbolDisplay.FormatLiteral(postgres.Size, quote: true),
+            SymbolDisplay.FormatLiteral(sqlite.Size, quote: true)
+        );
+
+        return $"global::Goodb.Abstractions.Mapping.DecimalPlaces.Within({value}, {places}, {member}, {size})";
+    }
+
+    private static string Either(string session, string postgres, string sqlite) =>
+        postgres == sqlite
+            ? postgres
+            : $"({session}.Dialect == global::Goodb.Abstractions.Providers.DialectId.PostgreSql ? {postgres} : {sqlite})";
 
     // The key or the value of one entry. The writer stores by the type it infers, which has to be that of the map
     // whatever the type of what is bound.

@@ -106,6 +106,9 @@ internal sealed record ModuleNames(
                 written,
                 type.Name,
                 isEntity
-            ),
+            )
+            {
+                Size = type.Size,
+            },
         };
 }

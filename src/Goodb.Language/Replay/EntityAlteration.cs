@@ -240,6 +240,7 @@ internal sealed class EntityAlteration
                 ColumnTypeOf(model, name),
                 location
             )
+            || RefuseSmallerSize(name, TypeOfColumn(name), SizeOf(name), model, location)
             || RefuseSessionReads(model, location)
         )
         {
@@ -388,7 +389,8 @@ internal sealed class EntityAlteration
                     kept.ColumnType,
                     ColumnTypeOf(restored, name),
                     location
-                );
+                )
+                || RefuseSmallerSize(name, kept.Type, kept.Size, restored, location);
         }
 
         if (KeptColumns.RefuseOtherParts(_migration, kept, location, "drop the member and add it"))
@@ -456,6 +458,33 @@ internal sealed class EntityAlteration
             $"{_entity.Name}.{name}",
             ColumnTypeChange.Named(type, from),
             ColumnTypeChange.Named(type, to),
+            location
+        );
+
+        return true;
+    }
+
+    // Outside 'declare', a member takes no smaller size than it had, nor a first one (079). The column type does not
+    // say it where an annotation replaces the size, and SQLite holds the size all the same.
+    private bool RefuseSmallerSize(
+        string name,
+        string? type,
+        TypeSize? from,
+        EntityModel model,
+        LocationInfo location
+    )
+    {
+        var to = SizeOf(model, name);
+
+        if (_migration.IsDeclared || type is null || TypeSize.Holds(to, from))
+        {
+            return false;
+        }
+
+        _migration.RefuseColumnType(
+            $"{_entity.Name}.{name}",
+            $"{type}{from}",
+            $"{TypeOfColumn(model, name)}{to}",
             location
         );
 
@@ -561,6 +590,17 @@ internal sealed class EntityAlteration
         Database.References.TargetOf(_entity, name) is { } target
             ? EntityColumns.SingleKey(target.Model)?.ColumnType
             : Model.Properties.FirstOrDefault(x => x.Name == name)?.ColumnType;
+
+    // That of a reference is the size of the key it holds.
+    private TypeSize? SizeOf(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.Size
+            : Model.Properties.FirstOrDefault(x => x.Name == name)?.Size;
+
+    private TypeSize? SizeOf(EntityModel model, string name) =>
+        model.Properties.FirstOrDefault(x => x.Name == name) is { } property ? property.Size
+        : WrittenTarget(model, name) is { } target ? EntityColumns.SingleKey(target.Model)?.Size
+        : null;
 
     private DatabaseColumnType? ColumnTypeOf(EntityModel model, string name) =>
         model.Properties.FirstOrDefault(x => x.Name == name) is { } property ? property.ColumnType

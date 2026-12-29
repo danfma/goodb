@@ -36,9 +36,7 @@ internal static class FunctionText
     {
         var type = isOptional ? dslType + "?" : dslType;
 
-        return column is { } named
-            ? $"{type} @postgres::column_type({GoodbqlText.Quoted(named.Sql)})"
-            : type;
+        return column is { } named ? $"{type} {named.Annotation}" : type;
     }
 
     private static string Target(FunctionTarget target)

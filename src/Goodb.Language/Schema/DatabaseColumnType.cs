@@ -10,9 +10,6 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal readonly record struct DatabaseColumnType
 {
-    // A 'Guid' is written as 36 characters.
-    private const int UuidLength = 36;
-
     private static readonly Regex Grammar = new(
         @"\A(?<name>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?)"
             + @"(\s*\(\s*(?<first>[0-9]+)\s*(,\s*(?<second>[0-9]+)\s*)?\))?\z",
@@ -30,6 +27,21 @@ internal readonly record struct DatabaseColumnType
 
     /// <summary>The <c>(n)</c> or <c>(n,m)</c> after it, or empty.</summary>
     public string Modifiers { get; }
+
+    /// <summary>
+    /// Whether <c>force: true</c> took it outside of the table of types (079). It says nothing of the database, so two
+    /// types that differ in it alone are one.
+    /// </summary>
+    public bool IsForced { get; init; }
+
+    /// <summary>
+    /// Whether the size of a type gave it (079), and no annotation. It says nothing of the database either.
+    /// </summary>
+    public bool IsOfSize { get; init; }
+
+    /// <summary>The annotation that says it, as a declaration writes it.</summary>
+    public string Annotation =>
+        $"@postgres::column_type(\"{Sql}\"{(IsForced ? ", force: true" : string.Empty)})";
 
     /// <summary>The type as SQL writes it.</summary>
     public string Sql => Name + Modifiers;
@@ -52,6 +64,50 @@ internal readonly record struct DatabaseColumnType
 
     /// <summary>Whether it is a text of any length.</summary>
     public bool IsUnboundedText => Name is "text" or "varchar" && Modifiers.Length == 0;
+
+    /// <summary>Whether it is a number of any size.</summary>
+    public bool IsUnboundedNumber => Name is "numeric" or "decimal" && Modifiers.Length == 0;
+
+    /// <summary>
+    /// The characters that a column of it holds, or null for one of no length. <c>char</c> alone is one character.
+    /// </summary>
+    public int? Characters =>
+        Name switch
+        {
+            "varchar" or "bpchar" => Length,
+            "char" or "character" or "nchar" => Modifiers.Length == 0 ? 1 : Length,
+            _ => null,
+        };
+
+    /// <summary>The <c>(p)</c> or <c>(p,s)</c> of a number; null for none, and for another type.</summary>
+    public (int Precision, int Scale)? Digits
+    {
+        get
+        {
+            if (Name is not ("numeric" or "decimal") || Modifiers.Length <= 2)
+            {
+                return null;
+            }
+
+            var parts = Modifiers.Substring(1, Modifiers.Length - 2).Split(',');
+
+            return
+                int.TryParse(
+                    parts[0],
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var precision
+                )
+                && int.TryParse(
+                    parts.Length == 1 ? "0" : parts[1],
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var scale
+                )
+                ? (precision, scale)
+                : null;
+        }
+    }
 
     /// <summary>Whether it is a string of characters, whose length counts them.</summary>
     public bool IsCharacters => Name is "varchar" or "char" or "character";
@@ -89,23 +145,10 @@ internal readonly record struct DatabaseColumnType
         return new DatabaseColumnType(match.Groups["name"].Value.ToLowerInvariant(), modifiers);
     }
 
-    /// <summary>
-    /// Whether a column of the type keeps the values of a GoodbQL type as C# compares and orders them. A text holds every
-    /// type by its text form; a <c>Uuid</c> is held by the types that hold its 36 characters as they are.
-    /// </summary>
-    public bool Holds(string dslType) =>
-        dslType switch
-        {
-            "String" => true,
-            "Uuid" => Name switch
-            {
-                "uuid" or "text" => Modifiers.Length == 0,
-                "varchar" => Modifiers.Length == 0 || Length >= UuidLength,
-                "char" => Length == UuidLength,
-                _ => false,
-            },
-            _ => false,
-        };
+    public bool Equals(DatabaseColumnType other) =>
+        Name == other.Name && Modifiers == other.Modifiers;
+
+    public override int GetHashCode() => System.StringComparer.Ordinal.GetHashCode(Sql);
 
     public override string ToString() => Sql;
 }

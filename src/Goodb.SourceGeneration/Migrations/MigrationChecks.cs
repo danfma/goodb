@@ -113,10 +113,12 @@ internal static class MigrationChecks
         var parsed = set.SelectMany(
                 static (migrations, _) =>
                     migrations.Replayable is { } replayable
-                        ? [.. replayable.Files]
-                        : Array.Empty<NumberedMigration>()
+                        ? replayable.Files.Select(x =>
+                            (File: x, IsAdded: migrations.Added.Contains(x))
+                        )
+                        : []
             )
-            .Select(static (file, _) => MigrationParser.Parse(file.Path, file.Text))
+            .Select(static (x, _) => MigrationParser.Parse(x.File.Path, x.File.Text, x.IsAdded))
             .WithTrackingName(TrackingNames.ParseMigrations)
             .Collect();
 

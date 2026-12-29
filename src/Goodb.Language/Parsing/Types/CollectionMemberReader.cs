@@ -205,6 +205,15 @@ internal sealed class CollectionMemberReader(
         {
             case AliasMeaning.None:
                 return (written.Text, null);
+            case AliasMeaning.OfType { Size: not null } sized:
+                tokens.Report(
+                    DiagnosticDescriptors.MisplacedTypeSize,
+                    tokens.LocationOf(written),
+                    $"A value of a collection, '{sized.Alias}',",
+                    "it has no column of its own"
+                );
+
+                return null;
             case AliasMeaning.OfType alias:
                 return (alias.Type, alias.Alias);
             case AliasMeaning.OfCollection:

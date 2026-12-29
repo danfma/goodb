@@ -15,6 +15,7 @@ internal enum ValueRefusal
     CSharpScalar,
     ConstrainedScalar,
     ColumnTypeScalar,
+    SizedScalar,
     UnknownType,
     UnusableType,
 }
@@ -372,6 +373,11 @@ internal sealed class ValueCollectionDeclaration(
             return ValueRefusal.ColumnTypeScalar;
         }
 
+        if (scalar?.Size is not null)
+        {
+            return ValueRefusal.SizedScalar;
+        }
+
         if (!TypeMap.TryMap(type, out _) && QualifiedTypeName.LooksLikeValueType(type))
         {
             return ValueRefusal.UnknownType;
@@ -437,6 +443,15 @@ internal sealed class ValueCollectionDeclaration(
                     $"Collection '{collection}' of '{written}'",
                     scalar!.ColumnType!.Value.Sql,
                     "a column that holds several values is an array, which is not supported"
+                );
+
+                return null;
+            case ValueRefusal.SizedScalar:
+                tokens.Report(
+                    DiagnosticDescriptors.MisplacedTypeSize,
+                    location,
+                    $"Collection '{collection}' of '{written}'",
+                    "a value of a collection has no column of its own"
                 );
 
                 return null;

@@ -94,12 +94,6 @@ internal sealed class KeyRedefinitions
     {
         var target = member.IsReference ? _project.Entity(entity.Module, member.Type) : null;
 
-        return ColumnAlteration.Allows(
-            kept,
-            member,
-            entity,
-            target?.SingleKeyType,
-            target?.SingleKeyColumnType
-        );
+        return ColumnAlteration.Allows(kept, member, entity, target);
     }
 }

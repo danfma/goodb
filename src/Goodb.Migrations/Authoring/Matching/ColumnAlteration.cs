@@ -18,44 +18,39 @@ internal static class ColumnAlteration
                 ? from.Type == to.Type && HoldsTheSameParts(from.Parts, to.Parts)
                 : TypeWidening.Allows(from.Type, to.Type)
                     && ColumnTypeChange.Allows(to.Type, from.ColumnType, to.ColumnType)
+                    && TypeSize.Holds(to.Size, from.Size)
         );
 
     /// <summary>Whether <c>restore</c> may bring a kept column back as that member.</summary>
     /// <param name="kept">The column.</param>
     /// <param name="member">The member of the project.</param>
     /// <param name="entity">The entity of the project that has the member.</param>
-    /// <param name="keyType">The type that the key of its target has, when it is a reference.</param>
-    /// <param name="keyColumnType">The column type of that key, when it has one.</param>
+    /// <param name="target">The entity that it refers to, when it is a reference.</param>
     public static bool Allows(
         KeptColumn kept,
         MemberShape member,
         EntityShape entity,
-        string? keyType,
-        DatabaseColumnType? keyColumnType
+        EntityShape? target
     ) =>
         (kept.Target is not null) == member.IsReference
         && (
             member.IsReference
-                ? kept.Target!.HasNameOf(entity.TargetOf(member))
-                    && Holds(kept, member, keyType, keyColumnType)
+                ? kept.Target!.HasNameOf(entity.TargetOf(member)) && Holds(kept, member, target)
                 : TypeWidening.Allows(kept.Type, member.Type)
                     && ColumnTypeChange.Allows(member.Type, kept.ColumnType, member.ColumnType)
+                    && TypeSize.Holds(member.Size, kept.Size)
         );
 
     // Whether each kept column comes back to a part of the key of a type that takes its values.
-    private static bool Holds(
-        KeptColumn kept,
-        MemberShape member,
-        string? keyType,
-        DatabaseColumnType? keyColumnType
-    )
+    private static bool Holds(KeptColumn kept, MemberShape member, EntityShape? target)
     {
         if (member.Parts.Count == 0)
         {
             return !kept.IsOfAKey
-                && keyType is not null
+                && target?.SingleKeyType is { } keyType
                 && TypeWidening.Allows(kept.Type, keyType)
-                && ColumnTypeChange.Allows(keyType, kept.ColumnType, keyColumnType);
+                && ColumnTypeChange.Allows(keyType, kept.ColumnType, target.SingleKeyColumnType)
+                && TypeSize.Holds(target.SingleKeySize, kept.Size);
         }
 
         return !kept.HasOtherParts

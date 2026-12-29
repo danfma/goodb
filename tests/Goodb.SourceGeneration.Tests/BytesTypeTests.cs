@@ -16,7 +16,7 @@ public sealed class BytesTypeTests
             "\n",
             Run(
                 """
-                entity Sized { id: Uuid @primary; data: Bytes @min_length(1) @max_length(9); seal: Bytes? @length(32); }
+                entity Sized { id: Uuid @primary; data: Bytes @min_length(1) @max_length(9); seal: Bytes? @length(32, 32); }
                 query sizes(all: List<Bytes>) {
                   from f in File where f.data in all select { size = f.data.Length, written = f.data.Length() }
                 }

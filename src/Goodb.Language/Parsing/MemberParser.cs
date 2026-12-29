@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -21,6 +22,9 @@ internal sealed record MemberSignature(
     AliasMeaning.OfType? Alias = null
 )
 {
+    /// <summary>The size that the member, its alias or its scalar says of the column (079).</summary>
+    public TypeSize? Size { get; init; }
+
     /// <summary>The members of the target that members of the owner hold (040).</summary>
     public EquatableArray<SharedPart> Shared { get; init; }
 
@@ -74,19 +78,27 @@ internal sealed class MemberParser
     private readonly IReadOnlyDictionary<string, ScalarTypeModel> _scalars;
 
     private readonly ModuleNames _names;
+    private readonly bool _judgesSizes;
+    private readonly bool _refusesOneLength;
 
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="scalars">The scalars a type can name.</param>
     /// <param name="names">The aliases a type can name; none for a migration, which has no such thing.</param>
+    /// <param name="judgesSizes">Whether rules are held to the sizes, which a migration, being history, is not.</param>
+    /// <param name="refusesOneLength">Whether <c>@length(n)</c> is refused, as in a migration that is new (079).</param>
     public MemberParser(
         TokenStream tokens,
         IReadOnlyDictionary<string, ScalarTypeModel> scalars,
-        ModuleNames? names = null
+        ModuleNames? names = null,
+        bool judgesSizes = false,
+        bool refusesOneLength = false
     )
     {
         _tokens = tokens;
         _scalars = scalars;
         _names = names ?? ModuleNames.None;
+        _judgesSizes = judgesSizes;
+        _refusesOneLength = refusesOneLength;
     }
 
     /// <summary>Whether a collection type, such as <c>Set&lt;Tag&gt;</c>, starts here.</summary>
@@ -134,19 +146,75 @@ internal sealed class MemberParser
         var resolved = alias?.Type ?? type.Text;
         var scalar = _scalars.TryGetValue(resolved, out var found) ? found : null;
 
+        var size = ReadSize(name, type, isNullable, alias, scalar, resolved);
+        var isMarked = isNullable || (size.IsRead && _tokens.Accept(TokenKind.Question));
+
         // What stands in parentheses after a reference says which members of the owner it shares; after a value, it is
         // what a collection takes, which the caller refuses.
         var sharesParts =
             _tokens.Current.Kind == TokenKind.LeftParen && MemberSignature.Refers(resolved, scalar);
 
         var shared = sharesParts
-            ? ReadSharedParts(name, type, isNullable, new SharedNames(resolved, owner, name.Text))
+            ? ReadSharedParts(name, type, isMarked, new SharedNames(resolved, owner, name.Text))
             : default;
 
         // The '?' of a reference that shares parts follows its parentheses.
-        var isOptional = isNullable || (sharesParts && _tokens.Accept(TokenKind.Question));
+        var isOptional = isMarked || (sharesParts && _tokens.Accept(TokenKind.Question));
 
-        return new MemberSignature(name, type, isOptional, scalar, alias) { Shared = shared };
+        return new MemberSignature(name, type, isOptional, scalar, alias)
+        {
+            Shared = shared,
+            Size = size.Value ?? alias?.Size ?? scalar?.Size,
+        };
+    }
+
+    // The size written after the type of a member (079). The '?' of such a member follows its parentheses.
+    private (bool IsRead, TypeSize? Value) ReadSize(
+        Token name,
+        Token type,
+        bool isNullable,
+        AliasMeaning.OfType? alias,
+        ScalarTypeModel? scalar,
+        string resolved
+    )
+    {
+        var valueType = scalar?.BaseDslType ?? resolved;
+
+        if (
+            !TypeSizeSyntax.StartsAt(_tokens)
+            || (
+                MemberSignature.Refers(resolved, scalar)
+                && _tokens.PeekAt(1).Kind != TokenKind.Number
+            )
+        )
+        {
+            return (false, null);
+        }
+
+        var holder = $"Member '{name.Text}'";
+
+        if (alias is not null || scalar is not null)
+        {
+            TypeSizeSyntax.Refuse(
+                _tokens,
+                holder,
+                $"the size of '{type.Text}' is written where it is declared"
+            );
+
+            return (true, null);
+        }
+
+        if (isNullable)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.InvalidTypeSize,
+                _tokens.LocationOf(_tokens.Current),
+                holder,
+                "'?' follows the parentheses"
+            );
+        }
+
+        return (true, TypeSizeSyntax.Read(_tokens, valueType, holder));
     }
 
     // '(' member ':' member { ',' member ':' member } ')', the first of the target and the second of the owner.
@@ -228,20 +296,26 @@ internal sealed class MemberParser
         {
             var declared = DeclarationAnnotations.Read(_tokens, annotations, target);
 
+            ConstraintModel[] own = [.. declared.Constraints, .. block.OfTheMember().Constraints()];
+
             // A member of a custom scalar inherits its constraints, ahead of its own.
             ConstraintModel[] constraints =
             [
                 .. (IEnumerable<ConstraintModel>?)signature.Scalar?.Constraints ?? [],
-                .. declared.Constraints,
-                .. block.OfTheMember().Constraints(),
+                .. own,
             ];
 
             var ownType = ColumnTypes.Held(
                 _tokens,
                 declared.ColumnType,
                 signature.ValueType,
+                signature.Size,
                 $"Member '{name}'"
             );
+
+            var columnType =
+                ColumnTypes.Of(_tokens, name, signature.Scalar, ownType, declared)
+                ?? signature.Size?.ColumnType;
 
             var converted = signature.Scalar?.CSharp;
 
@@ -259,10 +333,21 @@ internal sealed class MemberParser
             {
                 IsGenerated = declared.IsGenerated,
                 Default = declared.Default,
-                ColumnType = ColumnTypes.Of(_tokens, name, signature.Scalar, ownType, declared),
+                ColumnType = columnType,
+                Size = signature.Size,
                 Alias = signature.Alias?.Alias,
                 CSharp = converted,
             };
+
+            if (_judgesSizes)
+            {
+                TypeSizeRules.Report(_tokens, property);
+            }
+
+            if (_judgesSizes || _refusesOneLength)
+            {
+                TypeSizeRules.ReportOneLength(_tokens, property.DslType, own);
+            }
 
             return new ValueMember(property) { Indexes = declared.Indexes };
         }

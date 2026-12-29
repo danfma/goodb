@@ -8,10 +8,14 @@ namespace Goodb.SourceGeneration.Ir;
 internal sealed record ColumnCast(DatabaseColumnType Type, GoodbType ValueType)
 {
     /// <summary>
-    /// The type as the cast of a value writes it. A text is written without the length, since an explicit cast to
-    /// <c>varchar(n)</c> cuts a longer value without an error; a <c>Uuid</c> always fits.
+    /// The type as the cast of a value writes it: without its modifiers, since an explicit cast to <c>varchar(n)</c>
+    /// cuts a longer value without an error, and one to <c>numeric(p, s)</c> rounds it (079). A <c>Uuid</c> keeps them
+    /// where the table takes the column type, which then holds it.
     /// </summary>
-    public string Sql => ValueType == GoodbType.String ? Type.Unlimited : Type.Sql;
+    public string Sql =>
+        ValueType.Name == "Uuid" && ColumnTypeTable.IsTaken(Type, ValueType.Name)
+            ? Type.Sql
+            : Type.Unlimited;
 
     /// <summary>Null for a column of the type of its value type.</summary>
     public static ColumnCast? Of(StoredType stored) =>

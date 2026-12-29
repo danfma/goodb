@@ -7,6 +7,7 @@ using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -42,7 +43,9 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         "SELECT pg_catalog.format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), NULL), "
         + "coalesce((SELECT pg_catalog.format_type(coalesce(nullif(d.typbasetype, 0), d.oid), NULL) "
         + "FROM pg_catalog.pg_type d WHERE d.oid = pg_catalog.to_regtype($4)), $4), "
-        + "(a.atthasdef OR a.attidentity <> '' OR t.typdefault IS NOT NULL) "
+        + "(a.atthasdef OR a.attidentity <> '' OR t.typdefault IS NOT NULL), "
+        + "pg_catalog.format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), "
+        + "CASE WHEN t.typbasetype <> 0 THEN t.typtypmod ELSE a.atttypmod END) "
         + "FROM pg_catalog.pg_attribute a "
         + "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid "
         + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
@@ -266,7 +269,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             static reader => new ColumnType(
                 reader.GetValue<string>(0),
                 reader.GetValue<string>(1),
-                reader.GetValue<bool>(2)
+                reader.GetValue<bool>(2),
+                reader.GetValue<string>(3)
             ),
             cancellationToken
         );
@@ -275,9 +279,15 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
 
         await foreach (var found in rows.ConfigureAwait(false))
         {
-            if (!found.Holds(column.ColumnType is not null))
+            if (!found.Holds(column.ColumnType))
             {
                 return $"{name} is {found.Actual}, and the declared type is {found.Declared}";
+            }
+
+            if (!found.HoldsSizeOf(column.ColumnType))
+            {
+                return $"{name} is {found.Sized}, which does not hold every value of {column.ColumnType}, "
+                    + "the declared type";
             }
 
             var isLeftToTheDatabase =
@@ -520,15 +530,45 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     }
 
     // A text may be held by a column of a limited length too.
-    private sealed record ColumnType(string Actual, string Declared, bool IsFilled)
+    private sealed record ColumnType(string Actual, string Declared, bool IsFilled, string Sized)
     {
+        // Whether the column holds what the declared size promises (079). One of no size holds it, as a larger one does.
+        public bool HoldsSizeOf(DatabaseColumnType? declared)
+        {
+            var actual = DatabaseColumnType.From(
+                Sized
+                    .Replace("character varying", "varchar", StringComparison.Ordinal)
+                    .Replace("character(", "char(", StringComparison.Ordinal)
+            );
+
+            if (actual is not { } column || declared is not { } type)
+            {
+                return true;
+            }
+
+            if (column.Characters is { } held && type.Characters is { } asked && held < asked)
+            {
+                return false;
+            }
+
+            return type.Digits is not { } wanted
+                || column.Digits is not { } has
+                || (
+                    has.Scale >= wanted.Scale
+                    && has.Precision - has.Scale >= wanted.Precision - wanted.Scale
+                );
+        }
+
         // A member that names no column type takes 'character varying' for 'text'; one that names it, that type alone.
-        public bool Holds(bool isNamed) =>
-            (
-                isNamed
-                    ? Actual
-                    : Actual.Replace("character varying", "text", StringComparison.Ordinal)
-            ) == Declared;
+        // A 'String(n)' is held by a 'text' too, which is larger than it (079).
+        public bool Holds(DatabaseColumnType? declared) =>
+            declared switch
+            {
+                null => Actual.Replace("character varying", "text", StringComparison.Ordinal)
+                    == Declared,
+                { IsOfSize: true, Characters: not null } => Actual is "text" or "character varying",
+                _ => Actual == Declared,
+            };
     }
 
     private sealed record LookedTable(string Schema, string Name)

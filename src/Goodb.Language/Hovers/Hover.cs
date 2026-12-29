@@ -32,11 +32,15 @@ internal sealed record Hover(
 /// <param name="DeleteAction">
 /// The SQL <c>ON DELETE</c> clause when <c>@when_deleted</c> is declared on a reference (084), or null for default.
 /// </param>
+/// <param name="ColumnType">
+/// The type that a size or '@postgres::column_type' gives the column on PostgreSQL, or null for that of the values.
+/// </param>
 internal sealed record MemberPlace(
     string Owner,
     string Schema,
     string Table,
     IReadOnlyList<string> Columns,
     bool IsOfElements = false,
-    string? DeleteAction = null
+    string? DeleteAction = null,
+    string? ColumnType = null
 );

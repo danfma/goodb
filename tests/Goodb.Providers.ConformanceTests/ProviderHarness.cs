@@ -75,6 +75,17 @@ internal sealed class ProviderHarness : IAsyncDisposable
         return log;
     }
 
+    /// <summary>
+    /// Has the plans of new connections use an index wherever a condition can be answered by one, however few the rows
+    /// are.
+    /// </summary>
+    public Task PlanWithIndexesAsync()
+    {
+        var database = new NpgsqlConnectionStringBuilder(ConnectionString).Database;
+
+        return ExecuteAsync($"ALTER DATABASE \"{database}\" SET enable_seqscan = off");
+    }
+
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
         var harness = await CreateEmptyAsync(provider);

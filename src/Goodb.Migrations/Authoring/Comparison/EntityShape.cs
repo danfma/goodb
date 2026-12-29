@@ -60,6 +60,9 @@ internal sealed record EntityShape(
     public DatabaseColumnType? SingleKeyColumnType =>
         HasKeyOfOneName ? Member(Key[0])!.ColumnType : null;
 
+    /// <summary>The size of that key; null for none, or without such a key.</summary>
+    public TypeSize? SingleKeySize => HasKeyOfOneName ? Member(Key[0])!.Size : null;
+
     /// <summary>The constraints that are not over one member alone: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
@@ -147,6 +150,9 @@ internal sealed record MemberShape(
     /// columns take that of the key.
     /// </summary>
     public DatabaseColumnType? ColumnType { get; init; }
+
+    /// <summary>The size that the type of the member says (079), or null.</summary>
+    public TypeSize? Size { get; init; }
 
     /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
     public EquatableArray<string> Shared { get; init; } = new([]);

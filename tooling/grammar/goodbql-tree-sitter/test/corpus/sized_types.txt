@@ -1,0 +1,56 @@
+==================
+Sizes of types (079)
+==================
+
+scalar Code extending String(8);
+entity P {
+  a: Decimal(18, 2)?;
+  b: Set<Tag>(order: a);
+  c: Int @postgres::column_type("smallint", force: true);
+}
+
+---
+
+(source_file
+  (scalar_definition
+    (identifier)
+    (primitive_type)
+    (type_size
+      (number_literal)))
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)
+        (type_size
+          (number_literal)
+          (number_literal))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (dialect)
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal)))
+          (argument
+            (identifier)
+            (boolean_literal)))))))

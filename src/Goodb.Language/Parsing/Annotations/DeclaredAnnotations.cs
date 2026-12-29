@@ -39,7 +39,11 @@ internal sealed record DeclaredAnnotations(
 internal sealed record DeclaredDeleteRule(ForeignKeyDeleteRule Rule, LocationInfo Location);
 
 /// <summary>A column type as declared.</summary>
-internal sealed record DeclaredColumnType(DatabaseColumnType Type, LocationInfo Location);
+internal sealed record DeclaredColumnType(DatabaseColumnType Type, LocationInfo Location)
+{
+    /// <summary>Whether <c>force: true</c> skips the table of the types that the values may be kept in (079).</summary>
+    public bool IsForced { get; init; }
+}
 
 /// <summary>The C# names that <c>@csharp</c> gives.</summary>
 /// <param name="Type">The type of the user.</param>

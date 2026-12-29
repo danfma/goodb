@@ -11,6 +11,8 @@ module.exports = grammar({
   // A name at the start of an assignment is its target or the word in front of it: what follows says which.
   conflicts: $ => [
     [$.assignment, $.expression],
+    // `(` after a type starts its size or the options of a collection, which the next token tells.
+    [$.type_expression],
   ],
 
   // '\s' does not have the line ends of C# beyond ASCII, which the compiler reads as blanks.
@@ -152,7 +154,7 @@ module.exports = grammar({
       'scalar',
       field('name', $.identifier),
       'extending',
-      choice($.primitive_type, $.type_identifier),
+      choice(seq($.primitive_type, optional($.type_size)), $.type_identifier),
       optional($._annotations),
       ';',
     ),
@@ -217,8 +219,11 @@ module.exports = grammar({
       optional('desc'),
     ),
 
+    // The size of a `String` or of a `Decimal`: `String(120)`, `Decimal(18, 2)` (079).
+    type_size: $ => seq('(', $.number_literal, repeat(seq(',', $.number_literal)), ')'),
+
     type_expression: $ => choice(
-      $.primitive_type,
+      seq($.primitive_type, optional($.type_size)),
       seq($.type_identifier, optional($.generic_arguments)),
     ),
 

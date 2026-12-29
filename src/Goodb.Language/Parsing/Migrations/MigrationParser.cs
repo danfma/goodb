@@ -58,13 +58,13 @@ internal sealed partial class MigrationParser
     // Reads the data statements over a copy of the tokens, made once when the first one is met.
     private UnitParser? _units;
 
-    private MigrationParser(string path, string text)
+    private MigrationParser(string path, string text, bool isAdded)
     {
         _text = text;
         _tokens = new TokenStream(path, text, _diagnostics, readsSqlBodies: true);
         // A migration declares no scalar and has no alias.
         var scalars = new Dictionary<string, ScalarTypeModel>();
-        _members = new MemberParser(_tokens, scalars, ModuleNames.None);
+        _members = new MemberParser(_tokens, scalars, ModuleNames.None, refusesOneLength: isAdded);
 
         _collections = new CollectionMemberReader(
             _tokens,
@@ -77,12 +77,17 @@ internal sealed partial class MigrationParser
         _tables = new TableCollectionDeclaration(_tokens, scalars, FileImports.None);
     }
 
-    public static MigrationFile Parse(string path, string text)
+    /// <param name="path">The file.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="isAdded">
+    /// Whether the lock has no line for it yet: what a recorded file may still say and a new one may not (079).
+    /// </param>
+    public static MigrationFile Parse(string path, string text, bool isAdded = false)
     {
         // A byte order mark is no part of the text. It is taken off here alone: who reads a file keeps it, and so
         // whoever writes the file again gives it back.
         var unmarked = text.Length > 0 && text[0] == '\uFEFF' ? text.Substring(1) : text;
-        var parser = new MigrationParser(path, unmarked);
+        var parser = new MigrationParser(path, unmarked, isAdded);
         var statements = parser.ReadStatements();
         parser._tokens.ReportMalformedTokens();
 

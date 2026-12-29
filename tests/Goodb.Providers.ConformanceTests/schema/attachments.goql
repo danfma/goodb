@@ -17,7 +17,7 @@ entity Attachment {
   content: Content @max_length(6000000);
   digest: Digest @unique;
   preview: Bytes?;
-  code: Bytes? @length(2);
+  code: Bytes? @length(2, 2);
   tag: Bytes? @min_length(1) @max_length(3);
   note: Bytes?;
 }

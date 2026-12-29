@@ -202,7 +202,8 @@ internal sealed class TableCollectionTranslator(
                 new EquatableArray<string>([.. table.Items.Select(x => x.Column)]),
                 new EquatableArray<StoredType>([.. table.Items.Select(x => x.Stored)])
             ),
-            [.. OwnerBinds(table), .. ValuesOf(table, source)]
+            // A value to compare is not kept, and one of more digits than the column has is equal to none.
+            [.. OwnerBinds(table), .. ValuesOf(table, source).Select(x => x with { Limit = null })]
         );
 
     private IReadOnlyList<CollectionStatement>? Put(
@@ -370,6 +371,7 @@ internal sealed class TableCollectionTranslator(
                     Member = x.Property,
                     IsNullable = x.IsNullable,
                     CSharp = x.CSharp,
+                    Limit = x.Limit,
                 };
             }
 
@@ -383,7 +385,11 @@ internal sealed class TableCollectionTranslator(
                     }
                     : single.Value;
 
-            return new ItemsBind(value, ItemList.One, type) { IsNullable = x.IsNullable };
+            return new ItemsBind(value, ItemList.One, type)
+            {
+                IsNullable = x.IsNullable,
+                Limit = x.Limit,
+            };
         });
 
     private static CollectionStatement InsertOf(
@@ -498,7 +504,7 @@ internal sealed class TableCollectionTranslator(
 
         ItemColumn? Column(string member) =>
             model.Properties.FirstOrDefault(x => x.Name == member) is { } property
-                ? ColumnOf(property, property: null)
+                ? ColumnOf(model, property, property: null)
                 : null;
 
         IReadOnlyList<ItemColumn> items = model.Record is null
@@ -507,7 +513,7 @@ internal sealed class TableCollectionTranslator(
             [
                 .. CollectionTables
                     .ItemMembers(model)
-                    .Select(x => ColumnOf(x, Naming.ToPascalCase(x.Name))),
+                    .Select(x => ColumnOf(model, x, Naming.ToPascalCase(x.Name))),
             ];
 
         return new ItemTable(
@@ -526,14 +532,17 @@ internal sealed class TableCollectionTranslator(
         };
     }
 
-    private ItemColumn ColumnOf(PropertyModel member, string? property) =>
+    private ItemColumn ColumnOf(EntityModel items, PropertyModel member, string? property) =>
         new(
             EntityColumns.ValueColumn(member, convention),
             member.Stored,
             property,
             member.IsNullable,
             member.CSharp
-        );
+        )
+        {
+            Limit = DecimalLimit.Of($"{items.Name}.{member.Name}", member.Stored, member.Size),
+        };
 
     private IReadOnlyList<CollectionStatement>? Refuse(
         Diagnostics.LocationInfo location,
@@ -551,7 +560,11 @@ internal sealed class TableCollectionTranslator(
         string? Property,
         bool IsNullable,
         CSharpType? CSharp
-    );
+    )
+    {
+        /// <summary>The digits after the point that the column holds (079).</summary>
+        public DecimalLimit? Limit { get; init; }
+    }
 
     private sealed record ItemTable(
         TableRef Table,

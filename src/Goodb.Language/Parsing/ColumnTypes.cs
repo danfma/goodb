@@ -7,11 +7,15 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <summary>What a declaration makes of the column type that its annotation says (044).</summary>
 internal static class ColumnTypes
 {
-    /// <summary>The type, or null once it is refused for a <paramref name="dslType"/> that it does not keep.</summary>
+    /// <summary>
+    /// The type, or null once it is refused for a <paramref name="dslType"/> of a <paramref name="size"/> that it does
+    /// not keep. One that is forced is not judged (079).
+    /// </summary>
     public static DatabaseColumnType? Held(
         TokenStream tokens,
         DeclaredColumnType? declared,
         string dslType,
+        TypeSize? size,
         string holder
     )
     {
@@ -20,26 +24,34 @@ internal static class ColumnTypes
             return null;
         }
 
-        if (declared.Type.Holds(dslType))
+        var refusal = declared.IsForced
+            ? null
+            : ColumnTypeTable.Refusal(declared.Type, dslType, size);
+
+        if (refusal is null)
         {
-            return declared.Type;
+            return declared.Type with { IsForced = declared.IsForced };
         }
 
-        var reason =
-            dslType == "Uuid"
-                ? "a Uuid is kept in uuid, text, varchar, varchar(n) with n of 36 or more, or char(36)"
-                : $"a {dslType} has no other column type; only a String and a Uuid have";
+        Report(tokens, declared, holder, refusal);
 
+        return null;
+    }
+
+    /// <summary>ORM393, with the way out that 'force: true' is.</summary>
+    public static void Report(
+        TokenStream tokens,
+        DeclaredColumnType declared,
+        string holder,
+        string refusal
+    ) =>
         tokens.Report(
             DiagnosticDescriptors.UnusableColumnType,
             declared.Location,
             holder,
             declared.Type.Sql,
-            reason
+            refusal + ". 'force: true' takes it anyway"
         );
-
-        return null;
-    }
 
     /// <summary>The type of the column of a member, which its scalar or the member itself says.</summary>
     public static DatabaseColumnType? Of(

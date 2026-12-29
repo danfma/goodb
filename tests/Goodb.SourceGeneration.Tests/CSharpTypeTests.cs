@@ -872,6 +872,54 @@ public sealed class CSharpTypeTests
         await Assert.That(errors.Select(x => x.ToString())).IsEmpty();
     }
 
+    // What the converter makes of a value is what a column would round (079).
+    [Test]
+    [Arguments("Money")]
+    [Arguments("Money?")]
+    public async Task Decimal_of_the_converter_is_held_to_the_digits_of_the_column(string type)
+    {
+        var schema = $$"""
+            module app;
+
+            scalar Money extending Decimal(7, 2) @csharp("Domain.Money", converter: "App.MoneyConverter");
+
+            entity Line { id: Int @primary; price: {{type}}; }
+
+            record NewLine { id: Int; price: {{type}}; }
+
+            mutation add(id: Int, price: Money) { insert Line l { l.id = id l.price = price } }
+
+            mutation add_one(line: NewLine) { insert Line l { l.id = line.id l.price = line.price } }
+
+            mutation add_all(lines: List<NewLine>) {
+              insert Line l from row in lines { l.id = row.id l.price = row.price }
+            }
+            """;
+
+        const string money = """
+            namespace Domain { public readonly record struct Money(decimal Value); }
+            namespace App
+            {
+                public sealed class MoneyConverter
+                    : Goodb.Abstractions.Mapping.IDatabaseConverter<Domain.Money, decimal>
+                {
+                    public static Domain.Money FromDatabase(decimal value) => new(value);
+                    public static decimal ToDatabase(Domain.Money value) => value.Value;
+                }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
+
+        await Assert
+            .That(GeneratedCodeCompilation.Errors(schema, money).Select(x => x.ToString()))
+            .IsEmpty();
+
+        await Assert
+            .That(Generated(schema, "AddAll"))
+            .Contains("_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(");
+    }
+
     // A cast before it, or a member read after it, has to take the whole of it.
     [Test]
     public async Task Conversion_of_a_value_that_may_be_null_is_one_operand()

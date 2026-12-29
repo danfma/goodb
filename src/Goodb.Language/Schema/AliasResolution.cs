@@ -533,7 +533,8 @@ internal sealed class AliasResolution
 
         if (!type.IsCollection)
         {
-            return Meaning(type.Name) is { } meant ? meant : type;
+            // A written size stands after 'String' or 'Decimal', which no alias is.
+            return type.Size is null ? Meaning(type.Name) ?? type : type;
         }
 
         var element = Plain(type.Name, file, alias);
@@ -670,9 +671,22 @@ internal sealed class AliasResolution
             return name;
         }
 
-        if (!type.IsCollection)
+        if (!type.IsCollection && type.Size is null)
         {
             return type.Name;
+        }
+
+        if (!type.IsCollection)
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.MisplacedTypeSize,
+                alias.Location,
+                $"The alias '{name}'",
+                "a value of a collection has no column of its own"
+            );
+
+            return null;
         }
 
         Report(

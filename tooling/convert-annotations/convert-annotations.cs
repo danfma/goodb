@@ -57,6 +57,8 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
     {
         ".cs" => mode.ConvertCSharp(text, notes),
         ".md" => MarkdownFile.Convert(text, notes, mode),
+        // A recorded migration keeps what it says, which still replays (079).
+        ".goml" => mode.ConvertGoml(text, notes),
         _ => mode.ConvertGoql(text, notes),
     };
 
@@ -112,6 +114,7 @@ static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
 internal sealed record ConversionMode(
     bool IncludesMigrations,
     Func<string, List<Note>, string> ConvertGoql,
+    Func<string, List<Note>, string> ConvertGoml,
     Func<string, List<Note>, string> ConvertUncertainGoql,
     Func<string, List<Note>, string> ConvertFragment,
     Func<string, List<Note>, string> ConvertCSharp
@@ -120,15 +123,17 @@ internal sealed record ConversionMode(
     public static ConversionMode Annotations { get; } =
         new(
             IncludesMigrations: true,
-            GoqlFile.Convert,
-            GoqlFile.Convert,
-            GoqlFile.ConvertFragment,
+            (text, notes) => GoqlFile.Convert(text, notes),
+            (text, notes) => GoqlFile.Convert(text, notes, rewritesLengths: false),
+            (text, notes) => GoqlFile.Convert(text, notes),
+            (text, notes) => GoqlFile.ConvertFragment(text, notes),
             CSharpFile.Convert
         );
 
     public static ConversionMode ExplicitStreams { get; } =
         new(
             IncludesMigrations: false,
+            GoqlFile.ConvertExplicitStreams,
             GoqlFile.ConvertExplicitStreams,
             GoqlFile.ConvertExplicitStreamsBlock,
             GoqlFile.ConvertExplicitStreamsFragment,
@@ -1451,7 +1456,12 @@ internal sealed class AfterType
 
             var end = _code.EndOfType(target + 2) - 1;
 
-            return _code.Is(end + 1, "(") ? _code.ClosingOf(end + 1) : end;
+            if (_code.Is(end + 1, "("))
+            {
+                end = _code.ClosingOf(end + 1);
+            }
+
+            return _code.Is(end + 1, "?") ? end + 1 : end;
         }
 
         if (_code.Is(target, "module") && _code.Word(target + 1))
@@ -1459,12 +1469,16 @@ internal sealed class AfterType
             return target + 1;
         }
 
-        return
+        if (
             _code.Is(target, "scalar")
             && _code.Is(target + 2, "extending")
             && _code.Word(target + 3)
-            ? target + 3
-            : null;
+        )
+        {
+            return _code.Is(target + 4, "(") ? _code.ClosingOf(target + 4) : target + 3;
+        }
+
+        return null;
     }
 
     // Whether what is before 'at' is a member with its type, a scalar with its base or a module with its name.
@@ -4483,13 +4497,42 @@ internal static class ExplicitStreamsRewriter
     }
 }
 
+/// <summary>Writes <c>@length(n)</c>, which was refused (079), as the <c>@length(n, n)</c> that it meant.</summary>
+internal static class OneLengths
+{
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var tokens = GoqlTokens.Of(text).Where(x => x.Kind != Lexeme.Comment).ToList();
+
+        return
+        [
+            .. Enumerable
+                .Range(0, Math.Max(0, tokens.Count - 4))
+                .Where(i =>
+                    tokens[i].Is("@")
+                    && tokens[i + 1].Is("length")
+                    && tokens[i + 2].Is("(")
+                    && tokens[i + 3].Kind == Lexeme.Number
+                    && EndsArgument(tokens, i + 4)
+                )
+                .Select(i => tokens[i + 3])
+                .Select(x => new Edit(x.End, x.End, $", {x.Value}")),
+        ];
+    }
+
+    // The one number is followed by nothing or by 'name:'; after a second number it is a range.
+    private static bool EndsArgument(List<Token> tokens, int at) =>
+        tokens[at].Is(")")
+        || (tokens[at].Is(",") && at + 2 < tokens.Count && tokens[at + 2].Is(":"));
+}
+
 internal static class GoqlFile
 {
-    public static string Convert(string text, List<Note> notes)
+    public static string Convert(string text, List<Note> notes, bool rewritesLengths = true)
     {
         NoteUnclosedComment(text, notes);
 
-        return ConvertFragment(text, notes);
+        return ConvertFragment(text, notes, rewritesLengths);
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -4502,7 +4545,7 @@ internal static class GoqlFile
         Apply(text, ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false));
 
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
-    public static string ConvertFragment(string text, List<Note> notes)
+    public static string ConvertFragment(string text, List<Note> notes, bool rewritesLengths = true)
     {
         var headed = Apply(text, SqlBlocks.Edits(text, inline: false, notes));
 
@@ -4516,10 +4559,14 @@ internal static class GoqlFile
             AfterType.Edits(SqlBlocks.Blanked(rewritten), inline: false, notes)
         );
 
-        return Apply(
+        var matched = Apply(
             placed,
             OnConflictRewriter.Edits(SqlBlocks.Blanked(placed), inline: false, notes)
         );
+
+        return rewritesLengths
+            ? Apply(matched, OneLengths.Edits(SqlBlocks.Blanked(matched), inline: false, notes))
+            : matched;
     }
 
     private static string Apply(string text, List<Edit> edits)
@@ -4841,7 +4888,9 @@ internal static class CSharpFile
         var rewritten = Apply(headed, notes, OverBlanked(GoqlDocument.Edits), saysUnread: false);
         var placed = Apply(rewritten, notes, OverBlanked(AfterType.Edits), saysUnread: false);
 
-        return Apply(placed, notes, OverBlanked(OnConflictRewriter.Edits), saysUnread: false);
+        var matched = Apply(placed, notes, OverBlanked(OnConflictRewriter.Edits), saysUnread: false);
+
+        return Apply(matched, notes, OverBlanked(OneLengths.Edits), saysUnread: false);
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>

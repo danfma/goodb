@@ -238,6 +238,19 @@ internal sealed class TableCollectionDeclaration(
             return null;
         }
 
+        // The members of a 'record' do have a size (079).
+        if (scalar.Size is not null)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.MisplacedTypeSize,
+                location,
+                $"Collection '{collection}' of '{written}'",
+                "a value of a collection has no declaration to say it; a member of a 'record' has one"
+            );
+
+            return null;
+        }
+
         if (scalar.Constraints.Count == 0)
         {
             return scalar.BaseDslType;

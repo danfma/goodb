@@ -134,13 +134,22 @@ internal static class ListInsertEmitter
             .OfType<string>()
             .Distinct();
 
-        foreach (var guard in guards)
+        foreach (var guard in guards.Concat(GuardsOfPlaces(step)))
         {
             w.Line(guard);
         }
 
         w.Close();
     }
+
+    // PostgreSQL would round what has more digits after the point than the column (079).
+    private static IEnumerable<string> GuardsOfPlaces(PlannedCommand step) =>
+        from bind in step.Binds
+        let column = bind.Input as RowColumnInput
+        where column is not null
+        from limit in column.Limits
+        let value = BoundExpression.OfItem(column, bind.Type, ItemLoop.Item)
+        select $"_ = {BoundExpression.Within(value, limit, UnitWriter.SessionName)};";
 
     /// <summary>
     /// The statement that refuses a <paramref name="value"/> of a record of the wrong kind, or null where the type takes

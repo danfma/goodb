@@ -2281,6 +2281,36 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM568 — a size that is no size of a <c>String</c> or a <c>Decimal</c> (079).</summary>
+    public static readonly DiagnosticDescriptor InvalidTypeSize = new(
+        id: "ORM568",
+        title: "Size that is not one",
+        messageFormat: "{0} has a size that is not one: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM569 — a size where none is taken (079).</summary>
+    public static readonly DiagnosticDescriptor MisplacedTypeSize = new(
+        id: "ORM569",
+        title: "Size where none is taken",
+        messageFormat: "{0} takes no size: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM570 — a rule or a value that the size makes useless or impossible (079).</summary>
+    public static readonly DiagnosticDescriptor RuleAgainstTypeSize = new(
+        id: "ORM570",
+        title: "Rule that the size makes useless or impossible",
+        messageFormat: "'{0}' of member '{1}' {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A write to a collection that only reads (047 FR-016).</summary>
     public static readonly DiagnosticDescriptor WriteOfReadValues = new(
         id: "ORM408",

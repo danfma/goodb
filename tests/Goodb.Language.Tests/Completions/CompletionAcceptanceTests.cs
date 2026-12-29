@@ -51,6 +51,8 @@ public sealed partial class CompletionAcceptanceTests
         "of an optional member could not tell",
         "is not a method",
         "a parameter, a literal or a 'with' binding of that type",
+        // As the key of an item of a map, where a function of another type is offered too.
+        "cannot be compared with a value of type",
     ];
 
     [Test]

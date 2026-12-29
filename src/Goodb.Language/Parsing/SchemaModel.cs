@@ -153,6 +153,9 @@ internal sealed record ScalarTypeModel(
     /// <summary>The PostgreSQL type of the column of a member of this type (044).</summary>
     public DatabaseColumnType? ColumnType { get; init; }
 
+    /// <summary>The size that the base of it says (079), or null.</summary>
+    public TypeSize? Size { get; init; }
+
     /// <summary>The C# type that <c>@csharp</c> gives the members (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 }
@@ -297,8 +300,14 @@ internal sealed record PropertyModel(
     /// <summary>The value of <c>@default</c>, or null without one.</summary>
     public MemberDefault? Default { get; init; }
 
-    /// <summary>The PostgreSQL type of the column, or null for that of the value type (044).</summary>
+    /// <summary>
+    /// The PostgreSQL type of the column, or null for that of the value type (044): what <c>@column_type</c> says, or else
+    /// what the size says (079).
+    /// </summary>
     public DatabaseColumnType? ColumnType { get; init; }
+
+    /// <summary>The size that the type says, which SQLite checks (079), or null.</summary>
+    public TypeSize? Size { get; init; }
 
     public StoredType Stored => StoredType.Of(DslType, ColumnType);
 

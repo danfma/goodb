@@ -315,6 +315,16 @@ public sealed class CompletionNewerSyntaxTests
             .IsEquivalentTo(["postgres::column_type"]);
     }
 
+    [Test]
+    public async Task The_column_type_of_a_member_offers_force()
+    {
+        var labels = Asked.Labels(
+            "module shop;\nentity P { id: Int @primary; n: Int @postgres::column_type(\"bigint\", |); }"
+        );
+
+        await Assert.That(labels).Contains("force");
+    }
+
     private static IReadOnlyList<string> ErrorsOf(string text) =>
         [
             .. ProjectCheck

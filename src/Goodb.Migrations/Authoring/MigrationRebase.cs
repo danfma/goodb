@@ -100,7 +100,7 @@ internal sealed class MigrationRebase
         }
 
         var theirs = other.Entries.Select(x => Listed(byName[x.Name], x, own));
-        var order = theirs.Concat(mine.Select(x => PlacedMigration.Of(x))).ToList();
+        var order = theirs.Concat(mine.Select(x => OfMine(x, own))).ToList();
 
         return RebasePlanner.Plan(order, own, other.Convention);
     }
@@ -151,10 +151,13 @@ internal sealed class MigrationRebase
         var staying = others.Select(x =>
             own.LineOf(x.FileName.Name, MigrationHash.Of(x.Text)) is { } line
                 ? new PlacedMigration(x, line.Hash, line.Hash, line.LanguageVersion)
-                : PlacedMigration.Of(x)
+                {
+                    IsRecorded = true,
+                }
+                : OfMine(x, own)
         );
 
-        return RebasePlanner.Plan([.. staying, PlacedMigration.Of(moved)], own, written);
+        return RebasePlanner.Plan([.. staying, OfMine(moved, own)], own, written);
     }
 
     /// <summary>Makes one change of a plan.</summary>
@@ -221,8 +224,14 @@ internal sealed class MigrationRebase
             isRewrittenHere ? current : other.Hash,
             other.Hash,
             other.LanguageVersion
-        );
+        )
+        {
+            IsRecorded = true,
+        };
     }
+
+    private static PlacedMigration OfMine(NumberedMigration file, OwnLock own) =>
+        PlacedMigration.Of(file, own.Names.Contains(file.FileName.Name));
 
     private static string MergeFirst(IEnumerable<LockEntry> missing, string origin) =>
         $"{origin} lists {string.Join(", ", missing.Select(x => $"'{x.Name}'"))}, which no file here has. Merge that "

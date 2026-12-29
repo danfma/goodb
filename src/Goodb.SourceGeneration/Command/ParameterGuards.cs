@@ -24,6 +24,7 @@ internal static class ParameterGuards
 
         EmitRecordNullGuards(w, mutation);
         EmitKeyPartGuards(w, mutation);
+        EmitDecimalGuards(w, mutation);
 
         var items = new CollectionItemLocals(w);
         items.DeclareOfParameters(mutation);
@@ -66,6 +67,21 @@ internal static class ParameterGuards
         }
 
         return items;
+    }
+
+    // A value that a column would round is refused when its statement is bound, as a kind is (079).
+    private static void EmitDecimalGuards(SourceWriter w, PlannedMutation mutation)
+    {
+        var limited = mutation
+            .Statements.SelectMany(x => x.Binds)
+            .Where(x => x.Input is ParameterInput { Limit: not null })
+            .Select(x => BoundExpression.Of(x, UnitWriter.SessionName))
+            .Distinct();
+
+        foreach (var value in limited)
+        {
+            w.Line($"_ = {value};");
+        }
     }
 
     // The parameter that is bound, by itself or as the one value that goes into a collection.

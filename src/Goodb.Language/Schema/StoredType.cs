@@ -10,9 +10,10 @@ internal sealed record StoredType(GoodbType Value, DatabaseColumnType? Column)
 {
     /// <summary>
     /// Whether the database may find a value of the column equal to a text that is not the same, as a column of another
-    /// type (044) does with <c>citext</c> and <c>char(n)</c>.
+    /// type (044) does with <c>citext</c> and <c>char(n)</c>. A <c>text</c> and a <c>varchar</c>, sized or not, do not.
     /// </summary>
-    public bool MayEqualAnotherText => Value == GoodbType.String && Column is not null;
+    public bool MayEqualAnotherText =>
+        Value == GoodbType.String && Column is { Name: not ("text" or "varchar") };
 
     public static StoredType Of(string dslType, DatabaseColumnType? column) =>
         new(GoodbType.From(dslType), column);

@@ -291,11 +291,35 @@ internal static class PostgreSqlChangeSql
             yield return One($"{alterColumn} DROP DEFAULT", source);
         }
 
+        // A longer text or a larger number takes the values as they are: with 'USING' the table would be written anew
+        // (079).
+        if (IsOfOneKind(before, after))
+        {
+            yield return One($"{alterColumn} TYPE {type}", source);
+            yield break;
+        }
+
         var cast = after.ColumnType?.Unlimited ?? Renderer.TypeName(after.DslType);
         var column = Renderer.Quote(change.Column);
 
         yield return One($"{alterColumn} TYPE {type} USING {column}::{cast}", source);
     }
+
+    // 'varchar' and 'text', or 'numeric' and 'numeric', of any size.
+    private static bool IsOfOneKind(ColumnDef before, ColumnDef after)
+    {
+        var (from, to) = (KindOf(before), KindOf(after));
+
+        return from is not null && from == to;
+    }
+
+    private static string? KindOf(ColumnDef column) =>
+        (column.ColumnType?.Name ?? Renderer.TypeName(column.DslType)) switch
+        {
+            "text" or "varchar" => "text",
+            "numeric" or "decimal" => "numeric",
+            _ => null,
+        };
 
     private static IEnumerable<ChangeSql> Require(RequireColumn change, StatementSource source)
     {

@@ -60,6 +60,13 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
         }
 
         var type = tokens.AdvanceTypeName();
+
+        TypeSizeSyntax.Refuse(
+            tokens,
+            $"Session value '{name.Text}'",
+            "the size is of a column, and a session value has none"
+        );
+
         var isOptional = tokens.Accept(TokenKind.Question);
         var read = LineAnnotations.ReadFollowing(tokens);
         var (annotations, following) = read;

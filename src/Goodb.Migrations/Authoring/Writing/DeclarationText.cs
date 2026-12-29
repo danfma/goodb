@@ -208,7 +208,7 @@ internal static class DeclarationText
 
         var property = entity.Properties.First(x => x.Name == member);
         var annotations = Annotations(entity, property, hasDefault);
-        var type = property.DslType + Mark(isNullable ?? property.IsNullable);
+        var type = property.DslType + property.Size + Mark(isNullable ?? property.IsNullable);
 
         return new MemberText($"{member}: {type}", annotations);
     }
@@ -241,9 +241,10 @@ internal static class DeclarationText
             annotations.AddRange(Written(constraints, ConstraintKind.Concurrency));
         }
 
-        if (property.ColumnType is { } type)
+        // What the size gives the column is said by the size.
+        if (property.ColumnType is { } type && type != property.Size?.ColumnType)
         {
-            annotations.Add($"@postgres::column_type({GoodbqlText.Quoted(type.Sql)})");
+            annotations.Add(type.Annotation);
         }
 
         if (property.NameOverride is { } column)

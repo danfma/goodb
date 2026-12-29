@@ -120,6 +120,47 @@ A member is required unless `?` follows its type. A required value is `required`
 
 The names are case sensitive: `string`, `uuid` or `int` is an unknown type (`ORM003`).
 
+## Sizes Of Types
+
+`String(n)` and `Decimal(p, s)` say the size of the column. `@max_length`, `@length` and `@min` are rules over the values
+(a `CHECK`), not the size.
+
+```goql
+scalar Code extending String(8);
+
+entity Product {
+  id: Uuid @primary;
+  name: String(120);
+  price: Decimal(18, 2) @min(0);
+  secret: String(200) @min_length(12);
+  code: Code;
+}
+```
+
+| GoodbQL | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `String` | `text` | `TEXT` |
+| `String(n)`, `n` from 1 to 10485760 | `varchar(n)` | `TEXT` and a `CHECK` on the length |
+| `Decimal` | `numeric` | as before |
+| `Decimal(p, s)`, `p` from 1 to 28, `s` from 0 to `p` | `numeric(p, s)` | a `CHECK` on the largest value |
+
+A size stands on a member, of an entity or of a `record`, on the base of a `scalar` and in an `alias`. The C# type does not change, and two sizes of one
+type compare and are assigned as before. Nothing else takes a size (`ORM569`), `Decimal(p)` and a number out of range are
+`ORM568`, and a rule that the size makes useless or impossible (`String(8) @max_length(8)`, `String(8) @min_length(9)`,
+a `@default` that does not fit) is `ORM570`. A composite reference that shares a column with its owner needs one size on
+both (`ORM394`).
+
+**What the database refuses.** A text longer than `n`, and a number with more digits before the point than the column
+holds. PostgreSQL drops the spaces that a `varchar(n)` has beyond its end, without an error.
+
+**Decimals that would be rounded.** PostgreSQL rounds in silence what is written to `numeric(p, s)`. A parameter assigned
+to such a column that has more decimals than it holds (zeros at the end do not count) is refused in C#, before anything
+is sent, with the member and the size and not the value (`ArgumentException`), and so is a member of a `record`,
+whether it is a parameter, an item of a list or an item of a collection. A value written in a unit is told at the build (`p.price = 1.239` is `ORM570`). What
+SQL computes (`set { p.price = p.price * p.rate }`) is rounded by PostgreSQL, and so is a parameter that may not be the
+one that is stored: a branch of `? :`, or what is after `??`. A filter is never rounded: `price == 1.239` over
+`numeric(18, 2)` finds no row.
+
 ## Comments
 
 `#` and `//` each begin a comment that runs to the end of the line, and `/*` begins one that runs to the next `*/`, as

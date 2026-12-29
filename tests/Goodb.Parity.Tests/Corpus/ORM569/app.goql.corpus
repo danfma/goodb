@@ -1,0 +1,6 @@
+module app;
+
+entity Product {
+  id: Int @primary;
+  count: Int(8);
+}

@@ -47,7 +47,7 @@ public sealed class ColumnTypeAnnotationTests
     [Arguments("Uuid", "citext")]
     [Arguments("Uuid", "uuid(1)")]
     [Arguments("Decimal", "text")]
-    [Arguments("Int", "bigint")]
+    [Arguments("Int", "smallint")]
     public async Task A_type_that_does_not_keep_the_values_is_refused(string dslType, string type)
     {
         var schema = Read(Member(dslType, type));

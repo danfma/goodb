@@ -232,7 +232,7 @@ module.exports = grammar(goodbql, {
     ),
 
     type_expression: $ => choice(
-      $.primitive_type,
+      seq($.primitive_type, optional($.type_size)),
       seq($.type_identifier, optional($.generic_arguments)),
       $.inline_record,
     ),

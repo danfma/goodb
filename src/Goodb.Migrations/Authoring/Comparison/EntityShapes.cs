@@ -167,6 +167,7 @@ internal static class EntityShapes
                 ? property.Default.SeenFrom(module).Text
                 : null,
             ColumnType = property?.ColumnType,
+            Size = property?.Size,
             Parts = isOfSeveral
                 ? new EquatableArray<KeptPart>([
                     .. targets
@@ -222,7 +223,7 @@ internal static class EntityShapes
         // of its own.
         foreach (
             var definition in (table.TableConstraints ?? []).Where(x =>
-                x.Condition is not AllOrNoneCondition
+                x.Condition is not AllOrNoneCondition && !x.IsOfSize
             )
         )
         {

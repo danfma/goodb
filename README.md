@@ -63,7 +63,7 @@ module app;
 
 entity User {
   id: Uuid @primary;
-  email: String @unique;
+  email: String(254) @unique;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
@@ -72,7 +72,7 @@ entity User {
 
 entity Post {
   id: Uuid @primary;
-  title: String;
+  title: String(200);
   author: User;
   tags: Set<String>;
 }

@@ -148,7 +148,7 @@ internal sealed class SchemaParser
     {
         _tokens = new TokenStream(filePath, text, _diagnostics, cursor: cursor) { Said = said };
         _names = names;
-        _members = new MemberParser(_tokens, _scalars, names);
+        _members = new MemberParser(_tokens, _scalars, names, judgesSizes: true);
         _composition = new EntityComposition(_tokens, names, imports);
         _imports = imports;
 
@@ -939,6 +939,30 @@ internal sealed class SchemaParser
         }
     }
 
+    // The size of a scalar is written after its base, or is that of the alias that the base is (079).
+    private TypeSize? ReadScalarSize(string name, AliasMeaning meaning, string baseType)
+    {
+        var ofAlias = (meaning as AliasMeaning.OfType)?.Size;
+
+        if (!TypeSizeSyntax.StartsAt(_tokens))
+        {
+            return ofAlias;
+        }
+
+        if (meaning is AliasMeaning.OfType)
+        {
+            TypeSizeSyntax.Refuse(
+                _tokens,
+                $"Scalar '{name}'",
+                "the size of an alias is written where it is declared"
+            );
+
+            return ofAlias;
+        }
+
+        return TypeSizeSyntax.Read(_tokens, baseType, $"Scalar '{name}'");
+    }
+
     // scalar := 'scalar' Name 'extending' Base annotation* ';'
     private List<Annotation> ParseScalar(IReadOnlyList<Annotation> annotations)
     {
@@ -988,6 +1012,8 @@ internal sealed class SchemaParser
             AliasMeaning.Broken => "String",
             _ => written,
         };
+
+        var size = ReadScalarSize(name, meaning, baseType);
 
         foreach (var annotation in beforeBase)
         {
@@ -1073,13 +1099,16 @@ internal sealed class SchemaParser
                 _tokens,
                 onScalar.ColumnType,
                 baseType,
+                size,
                 $"Scalar '{name}'"
             ),
+            Size = size,
             CSharp = onScalar.CSharp is { } csharp
                 ? new CSharpType(name, csharp.Type, csharp.Converter, baseType)
                 : null,
         };
 
+        TypeSizeRules.ReportOneLength(_tokens, baseType, constraints);
         _declaredScalars.Add(_scalars[name]);
 
         return next;

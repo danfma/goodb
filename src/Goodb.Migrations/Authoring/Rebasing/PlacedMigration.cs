@@ -14,11 +14,17 @@ internal sealed record PlacedMigration(
     MigrationLanguageVersion LanguageVersion
 )
 {
+    /// <summary>Whether a lock has a line for it already; a file that none has is new.</summary>
+    public required bool IsRecorded { get; init; }
+
     /// <summary>One whose line is written from its file.</summary>
-    public static PlacedMigration Of(NumberedMigration file)
+    public static PlacedMigration Of(NumberedMigration file, bool isRecorded)
     {
         var hash = MigrationHash.Of(file.Text);
 
-        return new PlacedMigration(file, hash, hash, MigrationLanguageVersion.Current);
+        return new PlacedMigration(file, hash, hash, MigrationLanguageVersion.Current)
+        {
+            IsRecorded = isRecorded,
+        };
     }
 }

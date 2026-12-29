@@ -12,6 +12,7 @@ public static class ColumnTypesSetup
     public const string Sql = """
         CREATE EXTENSION IF NOT EXISTS citext;
         CREATE TYPE mood AS ENUM ('calm', 'angry', 'bored');
+        CREATE DOMAIN quantity AS integer CHECK (VALUE >= 0);
         CREATE FUNCTION public.goodb_reverse(value text) RETURNS text LANGUAGE sql AS 'SELECT reverse(value)';
         """;
 

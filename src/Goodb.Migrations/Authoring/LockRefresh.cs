@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Authoring;
 
@@ -22,6 +23,15 @@ internal sealed class LockRefresh
         var files = WithAdded(given, asGiven);
         var set = MigrationSet.Read(files);
         var errors = set.Diagnostics.Where(x => x.IsError).ToList();
+
+        // What only a recorded file may still say is not given a line.
+        errors.AddRange(
+            asGiven
+                .Added.SelectMany(x =>
+                    MigrationParser.Parse(x.Path, x.Text, isAdded: true).Diagnostics
+                )
+                .Where(x => x.IsError)
+        );
 
         if (errors.Count > 0 || set.Lock is not { } read)
         {

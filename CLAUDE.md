@@ -46,6 +46,10 @@ collections, aggregates, calls, parameters or `let` values in one statement and 
 `RowlessQueryPlanner`), with `into`, `when` in its subqueries, groups, session values and policies. Every one returns `ValueTask<T>`,
 those of 042 too; a function that gives several rows, or none, throws.
 
+**Feature 079 – Sized Types** (`specs/079-sized-types/spec.md`): `String(n)`/`Decimal(p, s)` are the column type
+(`PropertyModel.Size`), and `column_type` replaces it for every type (`ColumnTypeTable`, the one table; `force: true`
+skips it). Casts have no size; a `Decimal` that would be rounded is refused in C# (`DecimalPlaces`); `ORM568`–`570`.
+
 **Feature 065 – Policies of Roles** (`specs/065-role-policies/spec.md`): `@postgres::policy(true, to: "role")` adds rows
 (PostgreSQL joins them with `OR`) and lets a role without session values through; the role is asked for in the batch of
 each statement (`RoleGate`), so it costs no round trip and follows `SET ROLE`. The role has to exist (`ORM523`).
