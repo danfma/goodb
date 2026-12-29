@@ -39,7 +39,8 @@ internal sealed class SqliteTableAlterer(SqliteCatalog catalog, SqliteAlteration
                     {
                         ForeignKeys = alteration.Change.KeysInDatabase,
                     }
-                )
+                ),
+                SqliteTableGuard.Declared(_name, alteration.Change.After)
             );
 
         var steps = await MustRebuildAsync(real, cancellationToken).ConfigureAwait(false)

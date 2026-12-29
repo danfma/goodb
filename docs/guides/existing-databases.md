@@ -233,6 +233,11 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
 - It **lists** too, without refusing, each index of the recorded migrations that is not in the database, or is another one,
   with what differs and the statement that makes it. What a condition says is not compared
   ([what is](migrations.md#what-is-compared-of-an-index)). `status` goes on saying it (`ORM574`) until the database has it.
+- It **lists** too, without refusing, each foreign key whose `ON DELETE` rule differs from `@when_deleted` in the schema
+  (or is missing when `@when_deleted` is declared). `status` reports that mismatch as `Diverged` (`ORM598`). Where the
+  schema declares no `@when_deleted` rule and the existing database already has `ON DELETE CASCADE` or `ON DELETE SET NULL`,
+  `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)` or `@when_deleted(null)` to
+  the schema later lets a migration adopt the rule cleanly on both PostgreSQL and SQLite without losing rows.
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 

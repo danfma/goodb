@@ -1,0 +1,49 @@
+==================
+Delete rule on references (084)
+==================
+
+entity Contract {
+  account: Account @when_deleted(delete);
+  lead: Lead? @when_deleted(null);
+  shared: Lead(tenant_id: tenant_id)? @when_deleted(null);
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (null_literal)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier))))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (null_literal)))))))

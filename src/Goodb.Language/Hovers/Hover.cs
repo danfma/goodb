@@ -29,10 +29,14 @@ internal sealed record Hover(
 /// <param name="IsOfElements">
 /// Whether they are in the table of the elements of a collection, which point back through them.
 /// </param>
+/// <param name="DeleteAction">
+/// The SQL <c>ON DELETE</c> clause when <c>@when_deleted</c> is declared on a reference (084), or null for default.
+/// </param>
 internal sealed record MemberPlace(
     string Owner,
     string Schema,
     string Table,
     IReadOnlyList<string> Columns,
-    bool IsOfElements = false
+    bool IsOfElements = false,
+    string? DeleteAction = null
 );

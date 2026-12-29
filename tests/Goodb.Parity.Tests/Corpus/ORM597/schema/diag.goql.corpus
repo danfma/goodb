@@ -1,0 +1,13 @@
+module app;
+
+@unique(tenant_id, id)
+entity Lead {
+  id: Int @primary;
+  tenant_id: Int;
+}
+
+entity Contract {
+  id: Int @primary;
+  tenant_id: Int;
+  lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+}

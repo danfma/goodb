@@ -71,6 +71,7 @@ internal static class HoverText
             NameKind.ResultMember => "member of the result",
             NameKind.DatabaseFunction => "function of the database",
             NameKind.SessionValue => "session value",
+            NameKind.Annotation => "annotation",
             // No file declares the other kinds, which have no hover.
             _ => throw new NotSupportedException($"Unknown kind of declaration: {kind}"),
         };
@@ -81,9 +82,13 @@ internal static class HoverText
         var columns = string.Join(", ", place.Columns.Select(x => Code(x, isMarkdown)));
         var told = $"{noun} {columns} of {Code($"{place.Schema}.{place.Table}", isMarkdown)}";
 
+        var action = place.DeleteAction is { } deleteAction
+            ? $" ({Code(deleteAction, isMarkdown)})"
+            : string.Empty;
+
         return place.IsOfElements
-            ? $"Held by {Code(place.Owner, isMarkdown)}: {told}"
-            : char.ToUpperInvariant(told[0]) + told[1..];
+            ? $"Held by {Code(place.Owner, isMarkdown)}: {told}{action}"
+            : char.ToUpperInvariant(told[0]) + told[1..] + action;
     }
 
     // A span of code, whose fence is longer than any run of backticks in it.

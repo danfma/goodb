@@ -76,7 +76,7 @@
     },
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "boolean_literal",
@@ -88,6 +88,10 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "null_literal",
           "named": true
         },
         {

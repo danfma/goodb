@@ -29,6 +29,14 @@ internal interface ITableLookup
         CancellationToken cancellationToken
     );
 
+    /// <summary>What the database has of the foreign key delete rules of a table (084).</summary>
+    /// <param name="table">A table of the replayed state, which has foreign keys.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>
     /// What keeps the table of an external entity from being the one that is declared (049): the table, a column, the
     /// type of one, or the default that fills it. Columns that are not declared are not looked at.

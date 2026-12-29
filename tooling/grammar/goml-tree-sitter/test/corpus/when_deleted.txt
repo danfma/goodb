@@ -1,0 +1,70 @@
+==================
+Delete rule in a migration (084)
+==================
+
+create entity Contract {
+  id: Uuid @primary;
+  account: Account @when_deleted(delete);
+  lead: Lead? @when_deleted(null);
+}
+
+alter entity Contract {
+  alter account: Account @when_deleted(delete);
+  alter lead: Lead? @when_deleted(null);
+}
+
+---
+
+(source_file
+  (create_entity
+    (entity_name
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (null_literal))))))
+  (alter_entity
+    (entity_name
+      (identifier))
+    (alter_change
+      (member_declaration
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier)))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument)))))
+    (alter_change
+      (member_declaration
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier)))
+        (annotation
+          (identifier)
+          (argument_list
+            (argument
+              (null_literal))))))))

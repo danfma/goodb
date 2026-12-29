@@ -24,7 +24,7 @@ public sealed class ParityTests
     private const int CollectionMoveNumber = 418;
 
     // Declared, and reported by nothing.
-    // ORM436 and ORM554 are of a database, which the tool asks (049), as ORM574 and ORM575 are (063).
+    // ORM436 and ORM554 are of a database, which the tool asks (049), as ORM574, ORM575 (063) and ORM598 (084) are.
     private static readonly string[] NeverReported =
     [
         "ORM023",
@@ -34,6 +34,7 @@ public sealed class ParityTests
         "ORM554",
         "ORM574",
         "ORM575",
+        "ORM598",
     ];
 
     // 060 and 077: of a property of the project, which no file is the place of.

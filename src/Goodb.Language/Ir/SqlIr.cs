@@ -343,18 +343,21 @@ internal sealed record CreateIndexStatement(TableRef Table, IndexDef Index, bool
 /// <summary>A column of a foreign key and the column of the key that it holds.</summary>
 internal sealed record ForeignKeyColumn(string Column, string Referenced);
 
-/// <summary>A foreign key, with the default delete rule of the database (024, 040).</summary>
+/// <summary>A foreign key, with its delete rule (024, 040, 048, 084).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
     EquatableArray<ForeignKeyColumn> Columns,
     TableRef References
 )
 {
+    /// <summary>What the database does when the row referred to is deleted (048, 084).</summary>
+    public ForeignKeyDeleteRule DeleteRule { get; init; }
+
     /// <summary>
-    /// Whether deleting the row referred to deletes those that refer to it, which only the table of a collection does
-    /// (048).
+    /// The columns set to <c>NULL</c> by <c>ON DELETE SET NULL (…)</c> on PostgreSQL 15+ when a reference shares
+    /// columns of its owner (084); empty for plain <c>ON DELETE SET NULL</c> or any other rule.
     /// </summary>
-    public bool Cascades { get; init; }
+    public EquatableArray<string> SetNullColumns { get; init; }
 }
 
 /// <summary>

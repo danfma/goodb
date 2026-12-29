@@ -92,7 +92,9 @@ internal static class AnnotationPlacement
             DeclarationKind.ValueCollection => definition.Name == AnnotationCatalog.Column
                 ? null
                 : $"'@{definition.Name}' is not supported on collection member '{target.Name}', which takes '@column'",
-            DeclarationKind.Reference => definition.Name == AnnotationCatalog.Column
+            DeclarationKind.Reference => definition.Name
+                is AnnotationCatalog.Column
+                    or AnnotationCatalog.WhenDeleted
                 ? null
                 : $"'@{definition.Name}' is not supported on reference member '{target.Name}'",
             DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait =>
@@ -135,6 +137,13 @@ internal static class AnnotationPlacement
     )
     {
         var isScalar = target.Kind == DeclarationKind.Scalar;
+
+        if (definition.Name == AnnotationCatalog.WhenDeleted)
+        {
+            return isScalar
+                ? $"'@when_deleted' means nothing on scalar '{target.Name}'; write it on a reference to an entity"
+                : $"'@when_deleted' only applies to a reference to an entity, not value member '{target.Name}'";
+        }
 
         if (isScalar && definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default)
         {

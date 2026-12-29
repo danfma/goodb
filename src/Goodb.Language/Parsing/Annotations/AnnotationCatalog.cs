@@ -54,6 +54,7 @@ internal static class AnnotationCatalog
     public const string CSharp = "csharp";
     public const string Index = "index";
     public const string Unique = "unique";
+    public const string WhenDeleted = "when_deleted";
 
     /// <summary>The argument of a policy that names the roles it is for (065).</summary>
     public const string Roles = "to";
@@ -118,6 +119,7 @@ internal static class AnnotationCatalog
                 "'@sqlite::index' is refused: write '@index' for an index of every database, or '@postgres::index'"
             )
         ),
+        new(WhenDeleted, null, IsArgumentRequired: true),
     ];
 
     public static IReadOnlyList<AnnotationDefinition> Definitions => All;

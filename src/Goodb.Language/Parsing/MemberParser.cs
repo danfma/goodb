@@ -301,6 +301,8 @@ internal sealed class MemberParser
         {
             Alias = signature.Alias?.Alias,
             Shared = signature.Shared,
+            DeleteRule = onReference.DeleteRule?.Rule ?? ForeignKeyDeleteRule.None,
+            DeleteRuleLocation = onReference.DeleteRule?.Location,
         };
 
         return new ReferenceMember(reference) { Indexes = onReference.Indexes };

@@ -89,6 +89,13 @@ internal static class AnnotationArguments
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
         var accepted = NamedArgumentsOf(definition, annotation);
+
+        // '@when_deleted' reports any invalid argument shape as ORM595 in DeclarationAnnotations.
+        if (definition.Name == AnnotationCatalog.WhenDeleted)
+        {
+            return null;
+        }
+
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         foreach (var argument in annotation.Arguments)
@@ -205,6 +212,12 @@ internal static class AnnotationArguments
         // How many values a constraint takes, and of what form, is for the schema validator to say (ORM118).
         if (definition.Constraint is not null)
         {
+            return null;
+        }
+
+        if (definition.Name == AnnotationCatalog.WhenDeleted)
+        {
+            // Every argument rule of '@when_deleted' is reported as ORM595 in DeclarationAnnotations.
             return null;
         }
 

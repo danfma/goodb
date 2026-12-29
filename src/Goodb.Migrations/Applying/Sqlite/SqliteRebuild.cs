@@ -38,7 +38,7 @@ internal sealed class SqliteRebuild(SqliteCatalog catalog, SqliteAlteration alte
     )
     {
         var declared = _change.Before with { ForeignKeys = _change.KeysInDatabase };
-        SqliteTableGuard.RefuseUnknown(_name, real, declared, _change.RemovedByName);
+        SqliteTableGuard.RefuseUnknown(_name, real, declared, _change.RemovedByName, _change.After);
 
         await SqliteTableGuard
             .RefuseDependentsAsync(catalog, _name, cancellationToken)

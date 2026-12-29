@@ -549,6 +549,12 @@ internal sealed record ReferenceModel(
         Kind == ReferenceKind.Ref ? null
         : CollectionTable is null ? CollectionStorage.Entity
         : CollectionStorage.Table;
+
+    /// <summary>What the database does when the row referred to is deleted (084).</summary>
+    public ForeignKeyDeleteRule DeleteRule { get; init; }
+
+    /// <summary>Where <c>@when_deleted(…)</c> is written, or null when using the default rule (084).</summary>
+    public LocationInfo? DeleteRuleLocation { get; init; }
 }
 
 /// <summary>A member of the target of a reference that a member of its owner holds (040).</summary>

@@ -104,6 +104,10 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { CSharp = CSharpTypeOf(tokens, annotation) };
             }
+            else if (definition.Name == AnnotationCatalog.WhenDeleted)
+            {
+                declared = declared with { DeleteRule = DeleteRuleOf(tokens, annotation, target) };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -126,6 +130,33 @@ internal static class DeclarationAnnotations
         }
 
         return declared;
+    }
+
+    // Null once what is wrong with '@when_deleted' is said (ORM595).
+    private static DeclaredDeleteRule? DeleteRuleOf(
+        TokenStream tokens,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        if (
+            annotation.Arguments.Count != 1
+            || annotation.Arguments[0].Name is not null
+            || annotation.Arguments[0].Kind != TokenKind.Identifier
+            || DeleteRuleWords.Named(annotation.Arguments[0].Value) is not { } rule
+        )
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidWhenDeleted,
+                annotation.Location,
+                target.Name,
+                "expected 'delete' or 'null', as in '@when_deleted(delete)' or '@when_deleted(null)'"
+            );
+
+            return null;
+        }
+
+        return new DeclaredDeleteRule(rule, annotation.Location);
     }
 
     // Null once what is wrong with it is said.
@@ -185,7 +216,8 @@ internal static class DeclarationAnnotations
 
     /// <summary>Whether the annotation says nothing without arguments where it stands.</summary>
     public static bool NeedsArguments(AnnotationDefinition definition, AnnotationTarget target) =>
-        (target.IsEntity && definition.Constraint is not null)
+        definition.IsArgumentRequired
+        || (target.IsEntity && definition.Constraint is not null)
         // Its expression is what it says.
         || definition.Constraint == ConstraintKind.Check
         || AnnotationArguments.Fault(definition, Unwritten(definition, target, []), target)
@@ -233,6 +265,13 @@ internal static class DeclarationAnnotations
                 DefaultValueType = target?.ValueType,
                 IsDefaultNullable = target?.IsNullable == true,
             };
+        }
+
+        if (annotation.Name == AnnotationCatalog.WhenDeleted)
+        {
+            return annotation.Arguments.Count == 0
+                ? new ExpectedWhenDeleted()
+                : new ExpectedWords([]);
         }
 
         if (annotation.Arguments is [.., { Name: AnnotationCatalog.Force, Kind: TokenKind.Cursor }])

@@ -40,6 +40,15 @@ internal static class ForeignKeys
 
             var columns = targets.ColumnsOf(entity, reference, convention);
 
+            var deleteRule = entity.CollectionOwner is not null
+                ? ForeignKeyDeleteRule.Delete
+                : reference.DeleteRule;
+
+            var setNullColumns =
+                deleteRule == ForeignKeyDeleteRule.Null && reference.Shared.Count > 0
+                    ? new EquatableArray<string>([.. columns.Own().Select(x => x.Column)])
+                    : default;
+
             result.Add(
                 new ForeignKeyDef(
                     NameOf(table, columns),
@@ -56,7 +65,8 @@ internal static class ForeignKeys
                     )
                 )
                 {
-                    Cascades = entity.CollectionOwner is not null,
+                    DeleteRule = deleteRule,
+                    SetNullColumns = setNullColumns,
                 }
             );
         }

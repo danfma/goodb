@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Foreign keys — `@when_deleted(delete | null)` on references (084)
+
+- **`@when_deleted(delete)`** emits `ON DELETE CASCADE` and **`@when_deleted(null)`** emits `ON DELETE SET NULL` on to-one
+  references (including in `abstract entity`, `trait`, and referencing an `external entity`). Without `@when_deleted`,
+  foreign keys stay `NO ACTION` with byte-identical SQL.
+- **Shared columns**: `@when_deleted(delete)` works on both databases; `@when_deleted(null)` on a reference sharing owner
+  columns (`Lead(tenant_id: tenant_id)?`) emits `ON DELETE SET NULL ("lead_id")` (PostgreSQL 15+) and requires
+  `<GoodbDatabase>PostgreSql</GoodbDatabase>` (`ORM597`).
+- **Migrations & catalog review**: `create`, replay, `apply`, `script`, and `baseline` support `@when_deleted`. Changing
+  a delete rule drops no data by itself (recreates the FK on PostgreSQL; rebuilds the table on SQLite with
+  `PRAGMA foreign_keys = OFF`, losing no child rows; adding a new single-column reference with `@when_deleted` on SQLite
+  runs in place and is scriptable). `status` reports declared delete-rule mismatches as `ORM598` (`Diverged`) and
+  undeclared database rules on adopted databases as a warning remark only (never a failure).
+- **Diagnostics**: `ORM595` (invalid `@when_deleted` argument or target), `ORM596` (`null` on required reference or primary
+  key own column), `ORM597` (`null` with shared parts without `<GoodbDatabase>PostgreSql</GoodbDatabase>`), `ORM598`
+  (database foreign key delete rule differs from schema).
+- **Editors**: both tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion (`delete`, `null`), and hover
+  support `@when_deleted`.
+
 ### Language — records referring to types in other files and modules (049, 055)
 
 - A `record` member now resolves entities, scalars and aliases across all files of its module and across modules

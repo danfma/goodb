@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -16,26 +17,34 @@ internal enum SqliteRuleKind
 /// <param name="Columns">The columns it is over, folded; none for a check.</param>
 /// <param name="Target">The table and column a foreign key refers to, folded.</param>
 /// <param name="Expression">The condition of a check.</param>
-/// <param name="Cascades">Whether a foreign key is <c>ON DELETE CASCADE</c> (048).</param>
+/// <param name="DeleteRule">The <c>ON DELETE</c> action of a foreign key (048, 084).</param>
 internal sealed record SqliteRule(
     SqliteRuleKind Kind,
     string? Name,
     IReadOnlyList<string> Columns,
     string? Target = null,
     string? Expression = null,
-    bool Cascades = false
+    ForeignKeyDeleteRule DeleteRule = ForeignKeyDeleteRule.None
 )
 {
     /// <summary>The words of the statement for it, where it may turn out not to be understood.</summary>
     public string Written { get; init; } = string.Empty;
+
+    /// <summary>The foreign key without its delete rule, to match an adopted key whose rule is now declared (084).</summary>
+    public string ForeignKeyIdentity => $"foreign key ({string.Join(",", Columns)}) to {Target}";
 
     /// <summary>What it holds a row to; the name counts for a check alone (031, "SQLite").</summary>
     public string Says =>
         Kind switch
         {
             SqliteRuleKind.Check => $"check {Name} ({Expression})",
-            SqliteRuleKind.ForeignKey => $"foreign key ({string.Join(",", Columns)}) to {Target}"
-                + (Cascades ? " on delete cascade" : string.Empty),
+            SqliteRuleKind.ForeignKey => ForeignKeyIdentity
+                + DeleteRule switch
+                {
+                    ForeignKeyDeleteRule.Delete => " on delete cascade",
+                    ForeignKeyDeleteRule.Null => " on delete set null",
+                    _ => string.Empty,
+                },
             _ => $"{Kind} ({string.Join(",", Columns)})",
         };
 }
@@ -85,13 +94,32 @@ internal sealed class SqliteTableDefinition
     public IReadOnlyList<string> Unknown => _unknown;
 
     /// <summary>
-    /// This table as compared with the one that the migrations declare: a key that deletes rows with its target is
-    /// understood only where the migrations have it, as that of the table of a collection (048).
+    /// This table as compared with the one that the migrations declare: a key with an <c>ON DELETE</c> action is
+    /// understood only where the migrations have it (048, 084), or where the migration being applied declares it.
     /// </summary>
-    public SqliteTableDefinition Against(SqliteTableDefinition declared)
+    public SqliteTableDefinition Against(
+        SqliteTableDefinition declared,
+        SqliteTableDefinition? becoming = null
+    )
     {
-        var cascading = declared.Rules.Where(x => x.Cascades).Select(x => x.Says).ToList();
-        var undeclared = _rules.Where(x => x.Cascades && !cascading.Remove(x.Says)).ToList();
+        var expected = declared
+            .Rules.Where(x => x.DeleteRule != ForeignKeyDeleteRule.None)
+            .Select(x => x.Says)
+            .ToList();
+
+        var expectedAfter = (becoming?.Rules ?? [])
+            .Where(x => x.DeleteRule != ForeignKeyDeleteRule.None)
+            .Select(x => x.Says)
+            .ToList();
+
+        var undeclared = _rules
+            .Where(x =>
+                x.DeleteRule != ForeignKeyDeleteRule.None
+                && !expected.Remove(x.Says)
+                && !expectedAfter.Remove(x.Says)
+            )
+            .ToList();
+
         var definition = new SqliteTableDefinition();
 
         definition._columns.AddRange(_columns);
@@ -197,15 +225,40 @@ internal sealed class SqliteTableDefinition
             return null;
         }
 
-        // Any other action leaves words over, which makes the constraint one that is not understood.
-        var cascades = element.Take("on") && element.Take("delete") && element.Take("cascade");
+        // Any other action (RESTRICT, SET DEFAULT, ON UPDATE) leaves words over or returns null -> unknown.
+        var deleteRule = ForeignKeyDeleteRule.None;
+
+        if (element.Take("on"))
+        {
+            if (!element.Take("delete"))
+            {
+                return null;
+            }
+
+            if (element.Take("cascade"))
+            {
+                deleteRule = ForeignKeyDeleteRule.Delete;
+            }
+            else if (element.Take("set") && element.Take("null"))
+            {
+                deleteRule = ForeignKeyDeleteRule.Null;
+            }
+            else if (element.Take("no") && element.Take("action"))
+            {
+                deleteRule = ForeignKeyDeleteRule.None;
+            }
+            else
+            {
+                return null;
+            }
+        }
 
         return new SqliteRule(
             SqliteRuleKind.ForeignKey,
             name,
             columns,
             Target: $"{table} ({string.Join(",", referred)})",
-            Cascades: cascades
+            DeleteRule: deleteRule
         );
     }
 

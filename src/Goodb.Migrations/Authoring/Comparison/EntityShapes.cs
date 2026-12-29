@@ -189,6 +189,7 @@ internal static class EntityShapes
                     .Select(x => $"{x.Part}: {x.Member}")
                     .OrderBy(x => x, System.StringComparer.Ordinal),
             ]),
+            DeleteRule = reference?.DeleteRule ?? ForeignKeyDeleteRule.None,
         };
     }
 

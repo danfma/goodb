@@ -30,7 +30,13 @@ internal sealed record DeclaredAnnotations(
 
     /// <summary>What <c>@csharp</c> says of a scalar (045), or null.</summary>
     public DeclaredCSharpType? CSharp { get; init; }
+
+    /// <summary>What <c>@when_deleted</c> says of a reference (084), or null.</summary>
+    public DeclaredDeleteRule? DeleteRule { get; init; }
 }
+
+/// <summary>A delete rule as declared on a reference (084).</summary>
+internal sealed record DeclaredDeleteRule(ForeignKeyDeleteRule Rule, LocationInfo Location);
 
 /// <summary>A column type as declared.</summary>
 internal sealed record DeclaredColumnType(DatabaseColumnType Type, LocationInfo Location);

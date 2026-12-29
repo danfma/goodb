@@ -231,7 +231,7 @@
         {
           "include": "#word-operators"
         },
-        { "match": "\\b(?:asc|desc)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
+        { "match": "\\b(?:asc|desc|delete)\\b(?=\\s*[,)])", "name": "keyword.control.goodbql" },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
           "name": "variable.other.property.goodbql"

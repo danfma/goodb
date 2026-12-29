@@ -3,6 +3,7 @@ using Goodb.Migrations.Translation;
 using Goodb.Migrations.Translation.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -95,6 +96,120 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                     : null,
             }
         );
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = SqliteRenderer.TableName(table.Table);
+        var quoted = Renderer.Quote(name);
+
+        var rows = await _catalog
+            .RowsAsync(
+                "SELECT f.id, f.\"table\", f.\"from\", "
+                    + "coalesce(f.\"to\", (SELECT name FROM pragma_table_info(f.\"table\", 'main') "
+                    + "WHERE pk = f.seq + 1), 'rowid'), f.on_delete "
+                    + "FROM pragma_foreign_key_list(@p1, 'main') f ORDER BY f.id, f.seq",
+                static x =>
+                    (
+                        Id: x.GetValue<long>(0),
+                        Target: x.GetValue<string>(1),
+                        From: x.GetValue<string>(2),
+                        To: x.GetValue<string>(3),
+                        Action: x.GetValue<string>(4)
+                    ),
+                cancellationToken,
+                name
+            )
+            .ConfigureAwait(false);
+
+        var actual = rows.GroupBy(x => x.Id)
+            .Select(g =>
+                (
+                    Target: g.First().Target,
+                    Action: g.First().Action,
+                    Columns: (IReadOnlyList<ForeignKeyColumn>)
+                        [.. g.Select(x => new ForeignKeyColumn(x.From, x.To))]
+                )
+            )
+            .ToList();
+
+        var mismatched = new List<string>();
+        var warnings = new List<string>();
+
+        foreach (var expected in table.ForeignKeys)
+        {
+            var definition = expected.Definition;
+            var targetName = SqliteRenderer.TableName(definition.References);
+
+            var candidates = actual
+                .Where(x =>
+                    SqliteNameComparer.Instance.Equals(x.Target, targetName)
+                    && ForeignKeyReview.ColumnsMatch(
+                        definition.Columns,
+                        x.Columns,
+                        SqliteNameComparer.Instance
+                    )
+                )
+                .ToList();
+
+            var matched = candidates.FirstOrDefault(x =>
+                ForeignKeyReview.RuleMatches(definition, x.Action, [], SqliteNameComparer.Instance)
+            );
+
+            if (matched.Columns is null)
+            {
+                matched = candidates.FirstOrDefault();
+            }
+
+            var cols = string.Join(", ", definition.Columns.Select(x => $"\"{x.Column}\""));
+            var target = Renderer.Quote(targetName);
+
+            if (definition.DeleteRule != ForeignKeyDeleteRule.None)
+            {
+                var expectedClause = ForeignKeyReview.ExpectedAction(definition);
+
+                if (matched.Columns is null)
+                {
+                    mismatched.Add(
+                        $"{quoted} has no foreign key over {cols} to {target} with {expectedClause}."
+                    );
+                }
+                else if (
+                    !ForeignKeyReview.RuleMatches(
+                        definition,
+                        matched.Action,
+                        [],
+                        SqliteNameComparer.Instance
+                    )
+                )
+                {
+                    var actualClause = ForeignKeyReview.ActualAction(matched.Action, []);
+
+                    mismatched.Add(
+                        $"{quoted} foreign key over {cols} to {target} has {actualClause}, "
+                            + $"and the schema declares {expectedClause}."
+                    );
+                }
+            }
+            else if (
+                matched.Columns is not null
+                && !string.Equals(matched.Action, "NO ACTION", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                var actualClause = ForeignKeyReview.ActualAction(matched.Action, []);
+
+                warnings.Add(
+                    $"{quoted} foreign key over {cols} to {target} has {actualClause}, "
+                        + "which the schema does not declare."
+                );
+            }
+        }
+
+        return new ForeignKeyFindings(quoted, mismatched, warnings);
     }
 
     /// <inheritdoc/>

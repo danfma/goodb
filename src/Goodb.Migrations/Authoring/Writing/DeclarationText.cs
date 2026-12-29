@@ -179,9 +179,19 @@ internal static class DeclarationText
     {
         if (entity.References.FirstOrDefault(x => x.Name == member) is { } reference)
         {
-            IReadOnlyList<string> column = reference.NameOverride is { } named
-                ? [$"@column({GoodbqlText.Quoted(named)})"]
-                : [];
+            var referenceAnnotations = new List<string>();
+
+            if (reference.NameOverride is { } named)
+            {
+                referenceAnnotations.Add($"@column({GoodbqlText.Quoted(named)})");
+            }
+
+            if (reference.DeleteRule != ForeignKeyDeleteRule.None)
+            {
+                referenceAnnotations.Add(
+                    $"@{AnnotationCatalog.WhenDeleted}({DeleteRuleWords.WordOf(reference.DeleteRule)})"
+                );
+            }
 
             var optional = isNullable ?? !reference.IsRequired;
 
@@ -192,7 +202,7 @@ internal static class DeclarationText
 
             return new MemberText(
                 $"{member}: {reference.TargetWrittenIn(entity.Module)}{shared}{Mark(optional)}",
-                column
+                referenceAnnotations
             );
         }
 

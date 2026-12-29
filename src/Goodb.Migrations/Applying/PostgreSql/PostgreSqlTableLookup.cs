@@ -56,12 +56,21 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         + OfTable
         + "AND k.conname = $3::name";
 
-    private const string CascadingKeyOver =
-        "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
+    private const string ForeignKeyDetails =
+        "SELECT k.conname::text, k.confdeltype::text, rn.nspname::text, rc.relname::text, "
+        + "(SELECT string_agg(a.attname::text, E'\\x1f' ORDER BY u.ord) "
+        + "FROM unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord) "
+        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum), "
+        + "(SELECT string_agg(a.attname::text, E'\\x1f' ORDER BY u.ord) "
+        + "FROM unnest(k.confkey) WITH ORDINALITY AS u(attnum, ord) "
+        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum), "
+        + "pg_catalog.pg_get_constraintdef(k.oid), current_schema()::text "
+        + "FROM pg_catalog.pg_constraint k "
         + "JOIN pg_catalog.pg_class c ON c.oid = k.conrelid "
-        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY (k.conkey) "
+        + "JOIN pg_catalog.pg_class rc ON rc.oid = k.confrelid "
+        + "JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace "
         + OfTable
-        + "AND k.contype = 'f' AND k.confdeltype = 'c' AND a.attname = $3::name";
+        + "AND k.contype = 'f'";
 
     private const string ForeignKeyOver =
         "SELECT k.conname::text FROM pg_catalog.pg_constraint k "
@@ -163,6 +172,126 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             LacksForce = expectedForce && forced == false,
             UnexpectedForce = !expectedForce && forced == true,
         };
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ForeignKeyFindings> ForeignKeysOfAsync(
+        PhysicalTable table,
+        CancellationToken cancellationToken
+    )
+    {
+        var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
+
+        var actual = new List<PgForeignKey>();
+
+        var rows = session.QueryAsync(
+            new AdmittedStatement(Naming(ForeignKeyDetails, [looked.Schema, looked.Name])),
+            static reader => new PgForeignKey(
+                reader.GetValue<string>(0),
+                DeleteActionFromCode(reader.GetValue<string>(1)),
+                reader.GetValue<string>(2),
+                reader.GetValue<string>(3),
+                PairColumns(reader.GetValue<string>(4), reader.GetValue<string>(5)),
+                ParseSetNullColumns(reader.GetValue<string>(6)),
+                reader.GetValue<string>(7)
+            ),
+            cancellationToken
+        );
+
+        await foreach (var row in rows.ConfigureAwait(false))
+        {
+            actual.Add(row);
+        }
+
+        var mismatched = new List<string>();
+        var warnings = new List<string>();
+
+        foreach (var expected in table.ForeignKeys)
+        {
+            var definition = expected.Definition;
+            var expectedSchema = definition.References.Schema ?? string.Empty;
+
+            var candidates = actual
+                .Where(x =>
+                    string.Equals(
+                        x.TargetSchema,
+                        expectedSchema.Length == 0 ? x.CurrentSchema : expectedSchema,
+                        StringComparison.Ordinal
+                    )
+                    && string.Equals(
+                        x.TargetTable,
+                        definition.References.Name,
+                        StringComparison.Ordinal
+                    )
+                    && ForeignKeyReview.ColumnsMatch(
+                        definition.Columns,
+                        x.Columns,
+                        StringComparer.Ordinal
+                    )
+                )
+                .ToList();
+
+            var matched =
+                candidates.FirstOrDefault(x =>
+                    ForeignKeyReview.RuleMatches(
+                        definition,
+                        x.Action,
+                        x.SetNullColumns,
+                        StringComparer.Ordinal
+                    )
+                ) ?? candidates.FirstOrDefault();
+
+            var cols = string.Join(", ", definition.Columns.Select(x => $"\"{x.Column}\""));
+            var target = PostgreSqlRenderer.Instance.QualifyTable(definition.References);
+
+            if (definition.DeleteRule != ForeignKeyDeleteRule.None)
+            {
+                var expectedClause = ForeignKeyReview.ExpectedAction(definition);
+
+                if (matched is null)
+                {
+                    mismatched.Add(
+                        $"{looked} has no foreign key over {cols} to {target} with {expectedClause}."
+                    );
+                }
+                else if (
+                    !ForeignKeyReview.RuleMatches(
+                        definition,
+                        matched.Action,
+                        matched.SetNullColumns,
+                        StringComparer.Ordinal
+                    )
+                )
+                {
+                    var actualClause = ForeignKeyReview.ActualAction(
+                        matched.Action,
+                        matched.SetNullColumns
+                    );
+
+                    mismatched.Add(
+                        $"{looked} foreign key \"{matched.Name}\" over {cols} has {actualClause}, "
+                            + $"and the schema declares {expectedClause}."
+                    );
+                }
+            }
+            else if (
+                matched is not null
+                && !string.Equals(matched.Action, "NO ACTION", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                var actualClause = ForeignKeyReview.ActualAction(
+                    matched.Action,
+                    matched.SetNullColumns
+                );
+
+                warnings.Add(
+                    $"{looked} foreign key \"{matched.Name}\" over {cols} has {actualClause}, "
+                        + "which the schema does not declare."
+                );
+            }
+        }
+
+        return new ForeignKeyFindings(looked.ToString(), mismatched, warnings);
     }
 
     /// <inheritdoc/>
@@ -321,26 +450,6 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             }
         }
 
-        foreach (var key in expected.ForeignKeys.Where(x => x.Definition.Cascades))
-        {
-            var column = key.Definition.Columns[0].Column;
-
-            var found = await FoundAsync(
-                    CascadingKeyOver,
-                    [table.Schema, table.Name, column],
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-
-            if (found.Count == 0)
-            {
-                notes.Add(
-                    $"No foreign key of {table} over \"{column}\" is ON DELETE CASCADE: deleting an owner would not "
-                        + "delete its items."
-                );
-            }
-        }
-
         return notes;
     }
 
@@ -464,6 +573,132 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                     : Actual.Replace("character varying", "text", StringComparison.Ordinal)
             ) == Declared;
     }
+
+    private static string DeleteActionFromCode(string code) =>
+        code switch
+        {
+            "c" => "CASCADE",
+            "n" => "SET NULL",
+            "d" => "SET DEFAULT",
+            "r" => "RESTRICT",
+            _ => "NO ACTION",
+        };
+
+    private static IReadOnlyList<ForeignKeyColumn> PairColumns(string local, string referenced)
+    {
+        var from = local.Split('\x1f');
+        var to = referenced.Split('\x1f');
+
+        return [.. from.Zip(to, static (c, r) => new ForeignKeyColumn(c, r))];
+    }
+
+    // Parses the column list after 'ON DELETE SET NULL (...)' from pg_get_constraintdef(oid), if present (PG 15+).
+    private static List<string> ParseSetNullColumns(string constraintDef)
+    {
+        const string Marker = " ON DELETE SET NULL";
+        var at = constraintDef.IndexOf(Marker, StringComparison.OrdinalIgnoreCase);
+
+        if (at < 0)
+        {
+            return [];
+        }
+
+        var pos = SkipWhitespace(constraintDef, at + Marker.Length);
+
+        if (pos >= constraintDef.Length || constraintDef[pos] != '(')
+        {
+            return [];
+        }
+
+        pos++;
+        var columns = new List<string>();
+
+        while (pos < constraintDef.Length)
+        {
+            pos = SkipWhitespace(constraintDef, pos);
+
+            if (pos >= constraintDef.Length || constraintDef[pos] == ')')
+            {
+                break;
+            }
+
+            columns.Add(ReadIdentifier(constraintDef, ref pos));
+            pos = SkipWhitespace(constraintDef, pos);
+
+            if (pos < constraintDef.Length && constraintDef[pos] == ',')
+            {
+                pos++;
+            }
+        }
+
+        return columns;
+    }
+
+    private static int SkipWhitespace(string text, int pos)
+    {
+        while (pos < text.Length && char.IsWhiteSpace(text[pos]))
+        {
+            pos++;
+        }
+
+        return pos;
+    }
+
+    private static string ReadIdentifier(string text, ref int pos)
+    {
+        if (text[pos] == '"')
+        {
+            pos++;
+            var name = new System.Text.StringBuilder();
+
+            while (pos < text.Length)
+            {
+                if (text[pos] != '"')
+                {
+                    name.Append(text[pos++]);
+
+                    continue;
+                }
+
+                if (pos + 1 < text.Length && text[pos + 1] == '"')
+                {
+                    name.Append('"');
+                    pos += 2;
+                }
+                else
+                {
+                    pos++;
+                    break;
+                }
+            }
+
+            return name.ToString();
+        }
+
+        var start = pos;
+
+        while (
+            pos < text.Length
+            && text[pos] != ','
+            && text[pos] != ')'
+            && !char.IsWhiteSpace(text[pos])
+        )
+        {
+            pos++;
+        }
+
+        return text[start..pos];
+    }
+
+    private sealed record PgForeignKey(
+        string Name,
+        string Action,
+        string TargetSchema,
+        string TargetTable,
+        IReadOnlyList<ForeignKeyColumn> Columns,
+        IReadOnlyList<string> SetNullColumns,
+        string CurrentSchema
+    );
 
     private sealed record LookedTable(string Schema, string Name)
     {

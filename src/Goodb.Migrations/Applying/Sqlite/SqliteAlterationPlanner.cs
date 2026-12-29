@@ -228,7 +228,8 @@ internal sealed class SqliteAlterationPlanner
             var references = key is null
                 ? string.Empty
                 : $" CONSTRAINT {Renderer.Quote(key.Name)} REFERENCES "
-                    + $"{Renderer.QualifyTable(key.References)} ({Renderer.Quote(key.Columns[0].Referenced)})";
+                    + $"{Renderer.QualifyTable(key.References)} ({Renderer.Quote(key.Columns[0].Referenced)})"
+                    + Renderer.DeleteRuleClause(key);
 
             var written = isWhole ? definition : definition with { NotNull = false };
 
@@ -323,6 +324,10 @@ internal sealed class SqliteAlterationPlanner
     // A key as it was and one as it is to be, which are one to the database.
     private bool IsSame(ForeignKeyDef before, ForeignKeyDef after) =>
         SqliteRenderer.TableName(before.References) == SqliteRenderer.TableName(after.References)
+        && before.DeleteRule == after.DeleteRule
+        && before
+            .SetNullColumns.Select(x => _renamed.GetValueOrDefault(x, x))
+            .SequenceEqual(after.SetNullColumns)
         && before
             .Columns.Select(x => x with { Column = _renamed.GetValueOrDefault(x.Column, x.Column) })
             .SequenceEqual(after.Columns);

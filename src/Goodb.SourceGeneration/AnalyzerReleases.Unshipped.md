@@ -272,3 +272,7 @@ ORM591  | GoodbQL | Error    | 'except' names a member that is not copied
 ORM592  | GoodbQL | Error    | Primary key assigned in 'else update'
 ORM593  | GoodbQL | Error    | Stored value copied to a new row
 ORM594  | GoodbQL | Error    | Invalid condition or fallback in 'else'
+ORM595  | GoodbQL | Error    | Invalid '@when_deleted' rule
+ORM596  | GoodbQL | Error    | '@when_deleted(null)' cannot null this reference
+ORM597  | GoodbQL | Error    | '@when_deleted(null)' with shared columns requires PostgreSQL alone
+ORM598  | GoodbQL | Error    | Foreign key delete rule of the database differs

@@ -1,6 +1,7 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
 using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -80,7 +81,10 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         changes.AddRange(created.SelectMany(x => SqliteIndexes.All(x.Table)));
         changes.AddRange(indexes.SelectMany(x => x.Created));
 
-        return new UnitChanges(changes, UnheldPolicyOf(before, after));
+        return new UnitChanges(
+            changes,
+            UnheldPolicyOf(before, after) ?? UnheldSetNullColumnsOf(before, after)
+        );
     }
 
     // SQLite has no extensions.
@@ -141,6 +145,41 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
     private static bool HasPolicyOfEveryDatabase(PhysicalTable table) =>
         table.Declared.Policies.Any(x => x.HoldsEverywhere);
+
+    // SQLite has no column-scoped ON DELETE SET NULL (col) (077, 084).
+    private static string? UnheldSetNullColumnsOf(
+        IReadOnlyList<PhysicalTable> before,
+        IReadOnlyList<PhysicalTable> after
+    )
+    {
+        var known = before
+            .SelectMany(
+                x => x.ForeignKeys,
+                (t, fk) => (t.Id, fk.Member, fk.Definition.SetNullColumns)
+            )
+            .Where(x => x.SetNullColumns.Count > 0)
+            .Select(x => (x.Id, x.Member))
+            .ToHashSet();
+
+        foreach (var table in after)
+        {
+            foreach (var key in table.ForeignKeys)
+            {
+                if (
+                    key.Definition.SetNullColumns.Count > 0
+                    && !known.Contains((table.Id, key.Member))
+                )
+                {
+                    return $"\"{table.Table.Name}\" has '@when_deleted(null)' on '{key.Member}' with shared columns "
+                        + "('ON DELETE SET NULL (...)'), which SQLite does not support; set "
+                        + $"<{TargetDatabases.PropertyName}>PostgreSql</{TargetDatabases.PropertyName}> "
+                        + "for PostgreSQL alone";
+                }
+            }
+        }
+
+        return null;
+    }
 
     private DropSqliteTable Drop(int table)
     {

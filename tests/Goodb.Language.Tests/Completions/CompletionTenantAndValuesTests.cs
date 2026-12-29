@@ -47,6 +47,7 @@ public sealed class CompletionTenantAndValuesTests
             "module shop;\nscalar Sku extending String @|;",
             "module shop;\n@|\nentity Product { id: Int @primary; }",
             "module shop;\nentity Product { id: Int @|; }",
+            "module shop;\nentity Owner { id: Int @primary; }\nentity Product { id: Int @primary; owner: Owner @|; }",
         ];
 
         var offered = places.SelectMany(x => Asked.Labels(x)).ToHashSet();

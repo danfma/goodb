@@ -505,7 +505,19 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             QualifyTable(foreignKey.References),
             foreignKey.Columns.Select(x => Quote(x.Referenced))
         )
-        + (foreignKey.Cascades ? " ON DELETE CASCADE" : string.Empty);
+        + DeleteRuleClause(foreignKey);
+
+    public string DeleteRuleClause(ForeignKeyDef foreignKey) =>
+        foreignKey.DeleteRule switch
+        {
+            ForeignKeyDeleteRule.Delete => " ON DELETE CASCADE",
+            ForeignKeyDeleteRule.Null when foreignKey.SetNullColumns.Count > 0 =>
+                " ON DELETE SET NULL ("
+                    + string.Join(", ", foreignKey.SetNullColumns.Select(Quote))
+                    + ")",
+            ForeignKeyDeleteRule.Null => " ON DELETE SET NULL",
+            _ => string.Empty,
+        };
 
     /// <summary>Empty for a constraint of another database (061), and for what this one does not hold.</summary>
     public string ConstraintDefinition(ConstraintDef constraint)

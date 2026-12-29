@@ -80,4 +80,16 @@ entity Enrollment {
   tenant_id: Uuid;
 # ^ variable.other.property
 #            ^ storage.type
+  owner: Person @when_deleted(delete);
+# ^ variable.other.property
+#        ^ entity.name.type
+#               ^ punctuation.definition.annotation
+#                ^ entity.name.function.decorator
+#                             ^ keyword.control
+  offer: Offer? @when_deleted(null);
+# ^ variable.other.property
+#        ^ entity.name.type
+#               ^ punctuation.definition.annotation
+#                ^ entity.name.function.decorator
+#                             ^ constant.language.null
 }

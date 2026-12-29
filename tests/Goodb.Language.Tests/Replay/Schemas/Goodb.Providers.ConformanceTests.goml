@@ -1976,3 +1976,51 @@ create entity KeywordRow {
   keep: Int;
   discard: Int;
 }
+create module when_deleted;
+create entity Account { id: Int @primary; name: String; }
+create entity Lead { id: Int @primary; name: String; }
+create entity Contract {
+  id: Int @primary;
+  account: Account @when_deleted(delete);
+  lead: Lead? @when_deleted(null);
+  version: Int @concurrency;
+}
+create entity Invoice {
+  id: Int @primary;
+  contract: Contract @when_deleted(delete);
+  amount: Int;
+}
+create entity Note {
+  id: Int @primary;
+  contract: Contract? @when_deleted(null);
+  body: String;
+}
+create entity Branch { id: Int @primary; parent: Branch? @when_deleted(delete); }
+create entity Folder { id: Int @primary; parent: Folder? @when_deleted(null); }
+create @primary(zone, code) entity Slot { zone: Int; code: Int; }
+create entity Booking {
+  id: Int @primary;
+  slot: Slot @when_deleted(delete);
+  backup: Slot? @when_deleted(null);
+}
+create @unique(tenant_id, id) entity TenantOwner { id: Int @primary; tenant_id: Int; }
+create entity TenantItem {
+  id: Int @primary;
+  tenant_id: Int;
+  owner: TenantOwner(tenant_id: tenant_id) @when_deleted(delete);
+}
+create @unique(lead, tag) entity TaggedDeal {
+  id: Int @primary;
+  account: Account @when_deleted(delete);
+  lead: Lead? @when_deleted(null);
+  tag: String;
+}
+create @index(account) entity IndexedContract {
+  id: Int @primary;
+  account: Account @when_deleted(delete);
+}
+create entity LedgerEntry {
+  id: Int @primary;
+  account: Account @when_deleted(delete);
+  lead: Lead? @when_deleted(null);
+}

@@ -81,4 +81,16 @@ entity Enrollment {
   tenant_id: Uuid;
 # ^ property
 #            ^ type.builtin
+  owner: Person @when_deleted(delete);
+# ^ property
+#        ^ type
+#               ^ attribute
+#                ^ attribute
+#                             ^ keyword
+  offer: Offer? @when_deleted(null);
+# ^ property
+#        ^ type
+#               ^ attribute
+#                ^ attribute
+#                             ^ constant.builtin
 }

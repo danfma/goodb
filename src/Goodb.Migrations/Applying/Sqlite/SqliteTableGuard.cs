@@ -20,15 +20,21 @@ internal static class SqliteTableGuard
     /// <param name="read">Its statement in the database.</param>
     /// <param name="expected">The table as the migrations have it.</param>
     /// <param name="removed">The constraints that go by their names, which need not be declared.</param>
+    /// <param name="becoming">
+    /// The table as the migration being applied declares it, when rebuilding; an adopted delete rule that matches
+    /// <paramref name="becoming"/> is preserved by the rebuild and not refused (084).
+    /// </param>
     public static void RefuseUnknown(
         string table,
         SqliteTableDefinition read,
         CreateTableStatement expected,
-        IReadOnlyList<string> removed
+        IReadOnlyList<string> removed,
+        CreateTableStatement? becoming = null
     )
     {
         var declared = Declared(table, expected);
-        var real = read.Against(declared);
+        var next = becoming is null ? null : Declared(table, becoming);
+        var real = read.Against(declared, next);
 
         if (real.Unknown.Count > 0)
         {
@@ -61,13 +67,43 @@ internal static class SqliteTableGuard
 
         var said = declared.Rules.Select(x => x.Says).ToList();
 
-        var other = real.Rules.FirstOrDefault(x =>
-            !removed.Any(y => SqliteNameComparer.Instance.Equals(y, x.Name)) && !said.Remove(x.Says)
-        );
+        var expectedForeignKeys = declared
+            .Rules.Where(x => x.Kind == SqliteRuleKind.ForeignKey)
+            .Select(x => x.ForeignKeyIdentity)
+            .ToList();
 
-        if (other is not null)
+        var nextForeignKeys = (next?.Rules ?? [])
+            .Where(x => x.Kind == SqliteRuleKind.ForeignKey)
+            .Select(x => x.Says)
+            .ToList();
+
+        foreach (var rule in real.Rules)
         {
-            throw Lost(table, $"has a constraint that no migration declares: {other.Says}");
+            if (removed.Any(y => SqliteNameComparer.Instance.Equals(y, rule.Name)))
+            {
+                continue;
+            }
+
+            if (said.Remove(rule.Says))
+            {
+                if (rule.Kind == SqliteRuleKind.ForeignKey)
+                {
+                    expectedForeignKeys.Remove(rule.ForeignKeyIdentity);
+                }
+
+                continue;
+            }
+
+            if (
+                rule.Kind == SqliteRuleKind.ForeignKey
+                && expectedForeignKeys.Remove(rule.ForeignKeyIdentity)
+                && nextForeignKeys.Remove(rule.Says)
+            )
+            {
+                continue;
+            }
+
+            throw Lost(table, $"has a constraint that no migration declares: {rule.Says}");
         }
     }
 

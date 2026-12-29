@@ -44,6 +44,7 @@ internal sealed class ForeignKeysInDatabase
                 || member is null
                 || (wanted is not null && wanted.TargetId != inDatabase.TargetId)
                 || (wanted is not null && !HasTheColumnsOf(wanted, inDatabase, key.Entity, columns))
+                || (wanted is not null && !HasTheRuleOf(wanted, inDatabase, key.Entity, columns))
                 || Retypes(columns, key.Entity, member)
                 || inDatabase.SharedMembers.Any(x => Retypes(columns, key.Entity, x))
                 || inDatabase.TargetMembers.Any(x => Retypes(columns, inDatabase.TargetId, x))
@@ -151,6 +152,17 @@ internal sealed class ForeignKeysInDatabase
                     )
                 )
             );
+
+    private static bool HasTheRuleOf(
+        PhysicalForeignKey wanted,
+        PhysicalForeignKey inDatabase,
+        int owner,
+        IReadOnlyDictionary<int, ColumnComparison> columns
+    ) =>
+        wanted.Definition.DeleteRule == inDatabase.Definition.DeleteRule
+        && wanted.Definition.SetNullColumns.SequenceEqual(
+            inDatabase.Definition.SetNullColumns.Select(x => Renamed(columns, owner, x))
+        );
 
     private static string Renamed(
         IReadOnlyDictionary<int, ColumnComparison> columns,

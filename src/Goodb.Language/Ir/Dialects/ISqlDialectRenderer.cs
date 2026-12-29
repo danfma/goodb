@@ -68,6 +68,8 @@ internal interface ISqlDialectRenderer
     /// <summary>A foreign key, with its name.</summary>
     string ForeignKeyDefinition(ForeignKeyDef foreignKey);
 
+    string DeleteRuleClause(ForeignKeyDef foreignKey);
+
     /// <summary>What follows <c>DEFAULT</c> for a value that the schema fills in, given as PostgreSQL reads it.</summary>
     string DefaultExpression(string literal);
 

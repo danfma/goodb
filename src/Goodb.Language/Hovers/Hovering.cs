@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Documentation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
@@ -28,6 +29,11 @@ internal static class Hovering
         NamingConvention convention
     )
     {
+        if (name.Kind == NameKind.Annotation)
+        {
+            return AnnotationHover(name, textOf);
+        }
+
         if (name.Declaration is not { } declaration || textOf(declaration.FilePath) is not { } text)
         {
             return null;
@@ -109,12 +115,17 @@ internal static class Hovering
                 {
                     if (reference.Kind == ReferenceKind.Ref)
                     {
+                        var columns = ReferenceTargets
+                            .Of(model.Reachable)
+                            .ColumnsOf(entity, reference, convention);
+
                         places.Add(
                             new MemberPlace(
                                 entity.Name,
                                 table.Schema!,
                                 table.Name,
-                                ColumnsOf(model, entity, reference, convention)
+                                [.. columns.Select(x => x.Column)],
+                                DeleteAction: DeleteActionOf(reference, columns)
                             )
                         );
                     }
@@ -189,6 +200,47 @@ internal static class Hovering
                 IsOfElements: true
             ));
     }
+
+    private static Hover? AnnotationHover(Name name, System.Func<string, string?> textOf)
+    {
+        if (textOf(name.Location.FilePath) is not { } text)
+        {
+            return null;
+        }
+
+        var written = text.Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
+
+        if (written != AnnotationCatalog.WhenDeleted)
+        {
+            return null;
+        }
+
+        return new Hover(
+            name.Kind,
+            written,
+            Declaration: "@when_deleted(delete | null)",
+            Comment: "Sets the foreign key ON DELETE action: delete emits ON DELETE CASCADE; "
+                + "null emits ON DELETE SET NULL (or ON DELETE SET NULL (own_columns) on PostgreSQL 15+ "
+                + "when sharing columns of the owner). Database-level actions bypass row-level security "
+                + "policies and do not increment @concurrency.",
+            Type: null,
+            Signature: null,
+            Places: []
+        );
+    }
+
+    private static string? DeleteActionOf(
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        reference.DeleteRule switch
+        {
+            ForeignKeyDeleteRule.Delete => "ON DELETE CASCADE",
+            ForeignKeyDeleteRule.Null when reference.Shared.Count > 0 =>
+                $"ON DELETE SET NULL ({string.Join(", ", columns.Own().Select(x => x.Column))})",
+            ForeignKeyDeleteRule.Null => "ON DELETE SET NULL",
+            _ => null,
+        };
 
     // The columns that the DDL gives a reference, those that it shares with its owner among them.
     private static IReadOnlyList<string> ColumnsOf(

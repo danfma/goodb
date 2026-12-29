@@ -1,0 +1,8 @@
+module app;
+
+entity Account { id: Int @primary; }
+
+entity Contract {
+  id: Int @primary;
+  account: Account @when_deleted(cascade);
+}

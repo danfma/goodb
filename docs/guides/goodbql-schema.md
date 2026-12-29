@@ -1257,9 +1257,43 @@ query posts_with_author() {
 
 A single reference is a foreign key on both databases, named `{table}_{column}_fkey` (with one `_{column}` for each column
 of a composite key), such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
-and ends in a hash). The column has the type of the key. So a write that refers to a row
-that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
-cannot be chosen.
+and ends in a hash). The column has the type of the key. Without `@when_deleted`, a write that refers to a row that does
+not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`).
+
+`@when_deleted(delete)` and `@when_deleted(null)` choose the `ON DELETE` rule of the foreign key:
+
+```goql
+entity Contract {
+  account: Account @when_deleted(delete);   # ON DELETE CASCADE: deleting the account deletes its contracts
+  lead: Lead? @when_deleted(null);          # ON DELETE SET NULL: deleting the lead clears lead_id
+}
+```
+
+- **Where it goes.** Only on a to-one reference that produces a foreign key (including in an `abstract entity`, in a
+  `trait`, and pointing to an `external entity`). It is refused on value members, collections, `external entity` members,
+  and with any word other than `delete` or `null` (`ORM595`). It takes no database prefix and cannot be repeated (`ORM107`).
+- **`null` requirements.** `@when_deleted(null)` requires an optional reference (`Target?`), and none of its own columns
+  may be part of the primary key (`ORM596`).
+- **Shared columns.** For a [reference that shares columns of its owner](#references-that-share-members-of-the-owner)
+  (`Lead(tenant_id: tenant_id)?`):
+  - `@when_deleted(delete)` emits `ON DELETE CASCADE` on both PostgreSQL and SQLite with no restriction.
+  - `@when_deleted(null)` emits `ON DELETE SET NULL ("lead_id")` (PostgreSQL 15+), clearing only the reference's own columns
+    while keeping the shared owner columns intact. Because SQLite has no column-scoped `SET NULL`, it is `ORM597` unless the
+    project sets `<GoodbDatabase>PostgreSql</GoodbDatabase>`.
+- **What the database does by itself.** Cascade and set-null actions are executed by the database engine, outside Goodb's
+  generated queries and mutations:
+  - **Row-level security policies do not hold it.** On PostgreSQL, `ON DELETE CASCADE` and `ON DELETE SET NULL` bypass
+    `@postgres::policy` (including `force: true`): deleting a parent row deletes or nulls referencing rows even when a policy
+    hides them from the current session.
+  - **A counted `@concurrency` member does not count.** `ON DELETE SET NULL` updates referencing rows without incrementing
+    their `@concurrency` version.
+  - **Affected row count is only the deleted table.** A `delete` mutation returns the number of rows removed from its own
+    table, not cascaded or nulled children.
+  - **Triggers run.** Database `AFTER DELETE` and `AFTER UPDATE` triggers on referencing tables fire when rows are cascaded
+    or nulled.
+  - **An index over the reference matters for speed.** Deleting a referenced row looks up referencing rows by the foreign
+    key columns. Without an index (`account: Account @index @when_deleted(delete);`), both PostgreSQL and SQLite scan the
+    referencing table on every parent delete.
 
 A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
 member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
@@ -1274,11 +1308,12 @@ member of the target with `@primary`, or declare a value member instead. A refer
 - **SQLite.** The provider turns `foreign_keys` on for every connection it opens, and refuses a connection string with
   `Foreign Keys=False`. Other tools that write to the same file have to turn it on themselves.
 
-#### Databases Created By Earlier Versions
+#### Databases Created By Earlier Versions And Changing Delete Rules
 
 `EnsureCreated` gives foreign keys to the tables it creates and leaves a table that exists as it is.
 
-A migration creates the foreign key with the reference. When rows of the database refer to nothing, as they may where a
+A migration creates the foreign key with the reference, and changing `@when_deleted` recreates the foreign key (it drops no
+data by itself and does not require `--allow-destructive`). When rows of the database refer to nothing, as they may where a
 reference is added by `restore` or a table is rebuilt, `apply` fails with `ORM244`, names the table and the column, and
 changes nothing of that migration. The message has the query that lists those rows; here for `writer: Author` of entity
 `Article` of module `app`:
@@ -1291,11 +1326,21 @@ WHERE child."writer_id" IS NOT NULL AND parent."id" IS NULL;
 ```
 
 Correct each row (point it to a row that exists, set it to `NULL` if the reference is optional, or delete it) and apply again.
-The constraint is added while PostgreSQL holds a lock that stops writes to both tables until every row is checked. On
-SQLite, which cannot add a constraint to a table that exists, `apply` rebuilds the table.
+
+- **PostgreSQL locks.** Adding a foreign key (`ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY`) takes `SHARE ROW EXCLUSIVE` on
+  both the referencing and referenced tables while PostgreSQL scans every row to validate the constraint, blocking concurrent
+  writes to both tables. Changing a rule first runs `DROP CONSTRAINT` (which takes `ACCESS EXCLUSIVE`, blocking reads and
+  writes until the migration transaction commits) and then validates the recreated foreign key in the same transaction. On a
+  large busy table, use a `declare { … } run { postgres::sql { … } }` migration that adds the replacement constraint
+  `NOT VALID`, runs `ALTER TABLE … VALIDATE CONSTRAINT` (which takes only `SHARE UPDATE EXCLUSIVE`), and drops the old key.
+- **SQLite.** Adding a new single-column reference with `@when_deleted` runs in place (`ADD COLUMN … REFERENCES … ON DELETE …`)
+  and can be scripted. Changing `@when_deleted` on an existing reference rebuilds the table (`apply` runs with
+  `PRAGMA foreign_keys = OFF`, preserving every child row; `script` refuses the rebuild with `ORM243`).
 
 A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key that
-the schema has: `baseline` lists it, and nothing adds it later.
+the schema has: `baseline` lists it, and nothing adds it later. Where the schema declares `@when_deleted` and the database
+has a different delete rule, `status` reports `Diverged` (`ORM598`). Where the schema declares none and the database already
+has one (such as `ON DELETE CASCADE` on an adopted database), `status` emits at most a remark and never fails.
 
 ### References To A Composite Key
 

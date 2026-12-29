@@ -2868,6 +2868,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM595 — invalid <c>@when_deleted</c> argument or target (084).</summary>
+    public static readonly DiagnosticDescriptor InvalidWhenDeleted = new(
+        id: "ORM595",
+        title: "Invalid '@when_deleted' rule",
+        messageFormat: "'@when_deleted' on '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM596 — <c>@when_deleted(null)</c> on a required reference or a primary key column (084).</summary>
+    public static readonly DiagnosticDescriptor InvalidWhenDeletedNull = new(
+        id: "ORM596",
+        title: "'@when_deleted(null)' cannot null this reference",
+        messageFormat: "'@when_deleted(null)' on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM597 — <c>@when_deleted(null)</c> on a reference with shared parts without <c>GoodbDatabase=PostgreSql</c> (077, 084).</summary>
+    public static readonly DiagnosticDescriptor SharedWhenDeletedNullOnSqlite = new(
+        id: "ORM597",
+        title: "'@when_deleted(null)' with shared columns requires PostgreSQL alone",
+        messageFormat: "'@when_deleted(null)' on '{0}.{1}', which shares columns with '{0}', emits 'ON DELETE SET NULL ({2})' on PostgreSQL 15+ and has no form on SQLite; set <GoodbDatabase>PostgreSql</GoodbDatabase> if the project runs on PostgreSQL alone",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM598 — a foreign key delete rule of the database differs from the schema (084).</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyRuleDiffers = new(
+        id: "ORM598",
+        title: "Foreign key delete rule of the database differs",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

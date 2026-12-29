@@ -59,6 +59,9 @@ internal static class SchemaItems
     public static IEnumerable<Completion> PolicyForce() =>
         [new Completion("true", CompletionKind.Option)];
 
+    public static IEnumerable<Completion> WhenDeleted() =>
+        DeleteRuleWords.All.Select(x => new Completion(x, CompletionKind.Option));
+
     // How it may be written: after 'database::' only by those that are written for that database, and otherwise both
     // ways by those that take a database without requiring it.
     private static IEnumerable<string> NamesOf(AnnotationDefinition definition, string? database)

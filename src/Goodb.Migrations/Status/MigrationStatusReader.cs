@@ -208,13 +208,34 @@ internal sealed class MigrationStatusReader(
                 )
                 : null;
 
-        IEnumerable<MigrationRefusal?> divergences = [plan.Refusal, external, unheld, unindexed];
+        var foreignKeyRule =
+            review.ForeignKeys.Mismatched.Count > 0
+                ? MigrationRefusal.Of(
+                    DiagnosticDescriptors.ForeignKeyRuleDiffers,
+                    string.Join('\n', review.ForeignKeys.Mismatched)
+                )
+                : null;
+
+        IEnumerable<MigrationRefusal?> divergences =
+        [
+            plan.Refusal,
+            external,
+            unheld,
+            unindexed,
+            foreignKeyRule,
+        ];
 
         return looked with
         {
             Pending = pending,
             Divergences = [.. divergences.OfType<MigrationRefusal>()],
-            Warnings = [.. plan.Warnings, .. said, .. review.Policies.Warnings],
+            Warnings =
+            [
+                .. plan.Warnings,
+                .. said,
+                .. review.Policies.Warnings,
+                .. review.ForeignKeys.Warnings,
+            ],
         };
     }
 

@@ -102,6 +102,18 @@ create entity Enrollment {
   tenant_id: Uuid;
 //^ variable.other.property
 //           ^ storage.type
+  account: Account @when_deleted(delete);
+//^ variable.other.property
+//         ^ entity.name.type
+//                 ^ punctuation.definition.annotation
+//                  ^ entity.name.function.decorator
+//                               ^ keyword.control
+  lead: Lead? @when_deleted(null);
+//^ variable.other.property
+//      ^ entity.name.type
+//            ^ punctuation.definition.annotation
+//             ^ entity.name.function.decorator
+//                          ^ constant.language.null
 }
 update Enrollment e where e.tenant_id == e.tenant_id set { e.tenant_id ??= "none" }
 //                                                           ^ variable.other.property

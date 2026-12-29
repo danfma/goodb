@@ -157,6 +157,9 @@ internal sealed record MemberShape(
     /// <summary>The call of its <c>@default</c> (066), as it is written in one way, or null.</summary>
     public string? CallDefault { get; init; }
 
+    /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084).</summary>
+    public ForeignKeyDeleteRule DeleteRule { get; init; }
+
     public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
 }
 

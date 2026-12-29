@@ -259,6 +259,52 @@ public sealed class HoverTests
         await Assert.That(updateKeyParam).Contains("parameter");
     }
 
+    [Test]
+    public async Task Hover_shows_when_deleted_action_on_reference_member_and_on_annotation()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "when_deleted.goql",
+            """
+            module deals;
+
+            entity Account { id: Int @primary; }
+            entity Lead { id: Int @primary; }
+
+            entity Contract {
+                id: Int @primary;
+                account: Account @when_deleted(delete);
+                lead: Lead? @when_deleted(null);
+            }
+
+            """
+        );
+
+        var accountHover = (await session.At(Hover, "when_deleted.goql", "account: Account"))[
+            "result"
+        ]!["contents"]!["value"]!.GetValue<string>();
+
+        var leadHover = (await session.At(Hover, "when_deleted.goql", "lead: Lead"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var annotationHover = (
+            await session.At(Hover, "when_deleted.goql", "when_deleted(delete)")
+        )["result"]!["contents"]!["value"]!.GetValue<string>();
+
+        await Assert
+            .That(accountHover)
+            .Contains("Column `account_id` of `deals.contract` (`ON DELETE CASCADE`)");
+
+        await Assert
+            .That(leadHover)
+            .Contains("Column `lead_id` of `deals.contract` (`ON DELETE SET NULL`)");
+
+        await Assert.That(annotationHover).Contains("ON DELETE CASCADE");
+        await Assert.That(annotationHover).Contains("ON DELETE SET NULL");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,
