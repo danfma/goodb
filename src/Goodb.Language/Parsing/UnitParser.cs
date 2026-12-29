@@ -4146,6 +4146,16 @@ internal sealed partial class UnitParser
             }
         }
 
+        // An empty projection would be told apart from the row by nothing, and select every column.
+        if (projection.Count == 0 && Current.Kind == TokenKind.RightBrace)
+        {
+            Error(
+                $"a projection needs at least one member between '{{' and '}}'; name the members or write 'select {alias}'"
+            );
+
+            return null;
+        }
+
         return Expect(TokenKind.RightBrace, "'}' to close the projection")
             ? new SelectModel(new EquatableArray<SelectedMember>([.. projection]))
             : null;

@@ -34,6 +34,8 @@ internal sealed record NameHolder(NameKind Kind, LocationInfo Location);
 /// </summary>
 internal sealed class AliasResolution
 {
+    private const string LanguageType = "a type of the language";
+
     private readonly List<(int File, DiagnosticInfo Problem)> _problems = [];
 
     // Each name of the module that a type can be, with what it is.
@@ -330,6 +332,8 @@ internal sealed class AliasResolution
             _declared[named.Name] = named.Kind;
         }
 
+        RefuseEntitiesNamedAsValueTypes(files);
+
         foreach (var (file, index) in files.Select((file, index) => (file, index)))
         {
             foreach (var scalar in file.Named.Where(x => x.Kind == DeclaredName.Scalar))
@@ -362,6 +366,23 @@ internal sealed class AliasResolution
                 {
                     Taken(index, trait.Location, "trait", trait.Name, holder);
                 }
+            }
+        }
+    }
+
+    // A member of such a type would be read as the value, never as the entity. A record says the same of itself
+    // (ORM413), and the name of a collection type is left to an entity: it is told apart by its '<'.
+    private void RefuseEntitiesNamedAsValueTypes(IReadOnlyList<FileDeclarations> files)
+    {
+        foreach (var (file, index) in files.Select((file, index) => (file, index)))
+        {
+            foreach (
+                var entity in file.Named.Where(x =>
+                    x.Kind == DeclaredName.Entity && TypeMap.TryMap(x.Name, out _)
+                )
+            )
+            {
+                Taken(index, entity.Location, "entity", entity.Name, LanguageType);
             }
         }
     }
@@ -413,7 +434,7 @@ internal sealed class AliasResolution
 
     private static string? HolderOfTheLanguage(string name) =>
         TypeMap.TryMap(name, out _) || CollectionSyntax.KindOf(name) is not null
-            ? "a type of the language"
+            ? LanguageType
             : null;
 
     private static string Described(DeclaredName kind) =>

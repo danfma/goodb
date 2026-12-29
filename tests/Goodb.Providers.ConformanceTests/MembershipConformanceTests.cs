@@ -68,6 +68,36 @@ public sealed class MembershipConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task An_empty_list_is_false_for_a_missing_value_as_for_a_present_one(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        // One row has the optional value, and the others do not.
+        await session.GiveMaybeWhole(1);
+
+        await session.FlagListedInNothing();
+        await Answers(session, listed: false, flag: false);
+
+        await session.FlagNotListedInNothing();
+        await Answers(session, listed: false, flag: true);
+    }
+
+    private static async Task Answers(ISession session, bool listed, bool flag)
+    {
+        var found = await session.MaybeWholesInNothing().ToListAsync();
+
+        await Assert.That(found.Count).IsEqualTo(Rows.Length);
+        await Assert.That(found.All(x => x.Listed == listed)).IsTrue();
+        await Assert.That(found.All(x => x.NotListed != listed)).IsTrue();
+        await Assert.That(found.All(x => x.Flag == flag)).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_null_in_a_list_matches_no_row_and_keeps_the_others(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

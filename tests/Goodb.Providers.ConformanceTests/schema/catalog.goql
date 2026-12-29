@@ -862,6 +862,25 @@ stream query samples_not_in_nothing() {
   select s
 }
 
+# An empty list beside a value that may be missing: the answer is never missing.
+mutation give_maybe_whole(whole: Int) {
+  update Sample s where s.whole == whole set { s.maybe_whole = whole }
+}
+
+mutation flag_listed_in_nothing() {
+  update Sample s where s.whole not in [] set { s.flag = s.maybe_whole in [] }
+}
+
+mutation flag_not_listed_in_nothing() {
+  update Sample s where s.whole not in [] set { s.flag = s.maybe_whole not in [] }
+}
+
+stream query maybe_wholes_in_nothing() {
+  from s in Sample
+  order by s.whole
+  select { whole = s.whole, listed = s.maybe_whole in [], not_listed = s.maybe_whole not in [], flag = s.flag }
+}
+
 # Through a relationship, next to '||'.
 stream query tickets_of(names: List<String>, title: String) {
   from t in Ticket

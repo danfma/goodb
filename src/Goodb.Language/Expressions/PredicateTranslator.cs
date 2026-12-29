@@ -841,7 +841,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var sql = new InExpr(operand.Sql, [.. items], membership.Negated, operand.Type);
 
-        return new Operand(sql, GoodbType.Bool) { Absence = operand.Absence };
+        // An empty list has no value to compare with: the answer is the same where the operand is missing.
+        var absence = items.Count == 0 ? Absence.None : operand.Absence;
+
+        return new Operand(sql, GoodbType.Bool) { Absence = absence };
     }
 
     private Operand? Comparison(ComparisonExpression comparison)
