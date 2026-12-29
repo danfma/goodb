@@ -38,12 +38,12 @@ internal sealed class PreparedMigration
     public IReadOnlyList<string> Notes { get; private init; } = [];
 
     /// <summary>
-    /// What else is said by who looks at no database: the conditions of adopted indexes, which <c>apply</c> compares.
+    /// The notes of its script, which looks at no database: <see cref="Notes"/>, and that the conditions of the adopted
+    /// indexes are not compared, as <c>apply</c> compares them.
     /// </summary>
-    public IReadOnlyList<string> UncomparedConditions { get; private init; } = [];
+    public IReadOnlyList<string> ScriptNotes => [.. Notes, .. ConditionNotes];
 
-    /// <summary>The notes of its script, which looks at no database.</summary>
-    public IReadOnlyList<string> ScriptNotes => [.. Notes, .. UncomparedConditions];
+    private IReadOnlyList<string> ConditionNotes { get; init; } = [];
 
     /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
     public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
@@ -131,7 +131,7 @@ internal sealed class PreparedMigration
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
             Notes = [.. notes ?? [], .. CollationNotesOf(adopted)],
-            UncomparedConditions = [.. ConditionNotesOf(adopted)],
+            ConditionNotes = [.. ConditionNotesOf(adopted)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes

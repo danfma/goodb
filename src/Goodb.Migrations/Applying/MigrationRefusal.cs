@@ -41,17 +41,26 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{reason}\n{Before(applied)}"
         );
 
+    private const string OtherIndex =
+        "Write the index as the database has it, or 'add' in place of 'adopt' to have it made.\n";
+
+    // Its name is taken, so 'add' would not make it, and what the database says of a condition is SQL.
+    private const string OtherCondition =
+        "Make the index of the database again as the migration says it, or write its condition as SQL "
+        + "(where: \"...\", language: \"sql\").\n";
+
     /// <summary>A migration that adopts an index which the database does not have, and so did not begin.</summary>
     public static MigrationRefusal Unadopted(
         PreparedMigration migration,
         IReadOnlyList<string> differences,
+        bool isOfCondition,
         IReadOnlyList<string> applied
     ) =>
         Of(
             DiagnosticDescriptors.AdoptedIndexDiffers,
             migration.File.Label,
             $"the database does not have what it adopts:\n  {string.Join("\n  ", differences)}\n"
-                + "Write the index as the database has it, or 'add' in place of 'adopt' to have it made.\n"
+                + (isOfCondition ? OtherCondition : OtherIndex)
                 + $"Nothing of it ran. {Before(applied)}"
         );
 

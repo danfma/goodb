@@ -571,7 +571,7 @@ one built over a temporary copy of the table inside a rolled-back transaction, l
 PostgreSQL writes in one way is one condition, such as `IN` and `= ANY`, or the casts that it adds. On SQLite, it
 compares the tokens of `WHERE` from `sqlite_schema`, ignoring whitespace, comments, quoting, keyword/identifier case, the
 outer parentheses and `!=` for `<>`. Nothing more is taken for the same: conditions that only mean the same, such as the
-two sides of an `AND` exchanged, differ. So does, on SQLite, a parenthesis more or less inside the condition.
+two sides of an `AND` exchanged, or `==` for `=` on SQLite, differ. So does, on SQLite, a parenthesis more or less inside the condition.
 
 What a difference does depends on who asks:
 
@@ -580,8 +580,8 @@ What a difference does depends on who asks:
 - `status` and `baseline` **warn**, with both conditions (`status` leaves `State: UpToDate` and exit code `0` without
   `--strict`).
 
-A condition that cannot be compared, as when the PostgreSQL role cannot create a temporary table, is a warning with the
-reason, and never a refusal. Operator classes and collations are not compared.
+A condition that cannot be compared, as when the PostgreSQL role cannot create a temporary table, or another session keeps
+the table locked for more than a second, is a warning with the reason, and never a refusal. Operator classes and collations are not compared.
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 

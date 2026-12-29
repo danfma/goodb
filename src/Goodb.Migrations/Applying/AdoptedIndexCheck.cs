@@ -20,7 +20,7 @@ internal static class AdoptedIndexCheck
         CancellationToken cancellationToken
     )
     {
-        var differences = new List<string>();
+        var differences = new List<(string Said, bool IsOfCondition)>();
         var warnings = new List<string>();
 
         try
@@ -36,28 +36,7 @@ internal static class AdoptedIndexCheck
                     )
                     .ConfigureAwait(false);
 
-                if (found.Differences.Count > 0)
-                {
-                    differences.Add(
-                        Lacked(source.ToString(), found, string.Join("; ", found.Differences))
-                    );
-                }
-                else if (
-                    found.Condition is IndexConditionComparison.Differs(var actual, var declared)
-                )
-                {
-                    differences.Add(
-                        Lacked(
-                            source.ToString(),
-                            found,
-                            $"its condition is {actual}, and the declared one is {declared}"
-                        )
-                    );
-                }
-                else if (found.Condition is IndexConditionComparison.NotCompared notCompared)
-                {
-                    warnings.Add($"{source}: {found.SaidOf(notCompared)}");
-                }
+                Sort(found, source.ToString(), differences, warnings);
             }
         }
         catch (DbException failure)
@@ -74,11 +53,38 @@ internal static class AdoptedIndexCheck
         var refusal =
             differences.Count == 0
                 ? null
-                : MigrationRefusal.Unadopted(migration, differences, applied);
+                : MigrationRefusal.Unadopted(
+                    migration,
+                    [.. differences.Select(x => x.Said)],
+                    differences.Any(x => x.IsOfCondition),
+                    applied
+                );
 
         return new AdoptedIndexFindings(refusal, warnings);
     }
 
-    private static string Lacked(string source, IndexFindings found, string why) =>
-        $"{source}: {found.Table} does not have the index {found.Index}: {why}.";
+    private static void Sort(
+        IndexFindings found,
+        string source,
+        List<(string Said, bool IsOfCondition)> differences,
+        List<string> warnings
+    )
+    {
+        var lacked = $"{source}: {found.Table} does not have the index {found.Index}";
+
+        if (found.Differences.Count > 0)
+        {
+            differences.Add(($"{lacked}: {string.Join("; ", found.Differences)}.", false));
+        }
+        else if (found.Condition is IndexConditionComparison.Differs(var actual, var declared))
+        {
+            var said = $"{lacked}: its condition is {actual}, and the declared one is {declared}.";
+
+            differences.Add((said, true));
+        }
+        else if (found.Condition is IndexConditionComparison.NotCompared notCompared)
+        {
+            warnings.Add($"{source}: {found.SaidOf(notCompared)}");
+        }
+    }
 }

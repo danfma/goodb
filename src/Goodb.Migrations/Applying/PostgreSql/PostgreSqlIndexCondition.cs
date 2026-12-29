@@ -91,7 +91,8 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
         var probeIndexName = $"goodb_i_{suffix}";
         var probeIndex = index with { Name = probeIndexName, IsUnique = false, Include = new([]) };
 
-        // Avoid blocking status behind a concurrent apply holding an exclusive lock on the table.
+        // Avoid blocking status behind a concurrent apply holding an exclusive lock on the table. It holds for apply too: a
+        // table that stays locked longer leaves the condition not compared.
         await ExecuteAsync(ShortLockTimeout, cancellationToken).ConfigureAwait(false);
 
         await ExecuteAsync(
@@ -125,8 +126,8 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
     }
 
     // What PostgreSQL writes of a condition is not always what it writes once it has read that text again, as after the
-    // dump of a database is restored: an 'IN' over a 'varchar' column is one. So both are read once more. A text that
-    // cannot be read again leaves them as different as they were.
+    // dump of a database is restored: an 'IN' over a 'varchar' column is one. So both are read once more. One that
+    // fails leaves the condition not compared.
     private async ValueTask<bool> IsSameReadAgainAsync(
         TableRef probeTable,
         string actualCondition,
@@ -134,20 +135,13 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
         CancellationToken cancellationToken
     )
     {
-        try
-        {
-            var actual = await ReadAgainAsync(probeTable, actualCondition, cancellationToken)
-                .ConfigureAwait(false);
+        var actual = await ReadAgainAsync(probeTable, actualCondition, cancellationToken)
+            .ConfigureAwait(false);
 
-            var declared = await ReadAgainAsync(probeTable, declaredCondition, cancellationToken)
-                .ConfigureAwait(false);
+        var declared = await ReadAgainAsync(probeTable, declaredCondition, cancellationToken)
+            .ConfigureAwait(false);
 
-            return string.Equals(actual, declared, StringComparison.Ordinal);
-        }
-        catch (DbException)
-        {
-            return false;
-        }
+        return string.Equals(actual, declared, StringComparison.Ordinal);
     }
 
     private async ValueTask<string> ReadAgainAsync(

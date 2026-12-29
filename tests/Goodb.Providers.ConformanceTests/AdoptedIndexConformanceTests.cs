@@ -257,6 +257,8 @@ public sealed class AdoptedIndexConformanceTests
                     + "(state = 'closed'::text), and the declared one is (state = 'Open'::text)."
             );
 
+        await Assert.That(report.Refusal?.Message).Contains("language: \"sql\"");
+
         await Assert.That(await ColumnsOfNoteAsync(database)).IsEqualTo("0");
         await Assert.That((await database.RecordedAsync()).Count).IsEqualTo(1);
     }
@@ -356,6 +358,7 @@ public sealed class AdoptedIndexConformanceTests
             await using var roleDataSource = GoodbPostgres.CreateDataSource(
                 builder.ConnectionString
             );
+
             var warnings = new List<string>();
 
             var report = await new MigrationApplier(

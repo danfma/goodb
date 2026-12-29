@@ -235,6 +235,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
         await database.ExecuteAsync(
             "DROP INDEX shop.i; CREATE UNIQUE INDEX i ON shop.sale (code) WHERE deleted = 0 AND at > 0"
         );
+
         await sqlite.ExecuteAsync(
             "DROP INDEX i; CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE deleted = 0 AND at > 0"
         );
