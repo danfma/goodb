@@ -102,8 +102,9 @@ jobs:
             }
           done
 
+          # The star is needed: TUnit selects nothing for '(A)|(B)', and the program then ends with 8.
           # shellcheck disable=SC2086 # one word for each class
-          filter="$(printf '(%s)\n' $classes | paste -sd '|' -)"
+          filter="$(printf '(%s*)\n' $classes | paste -sd '|' -)"
 
           run Goodb.Provider.PostgreSql.Tests
           run Goodb.PostgreSqlAlone.Tests
