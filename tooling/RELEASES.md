@@ -103,6 +103,20 @@
 - Before, the entity was generated, but those queries and mutations were left out of the generated code without an error.
   A `session` value typed by the scalar was affected too.
 
+### Runtime — `DuplicateKeyInListException` for duplicate keys in list upserts
+
+- `DuplicateKeyInListException` (`Goodb.Abstractions.Sessions`) is now thrown on both PostgreSQL and SQLite whenever a
+  list upsert (`insert … from … in … matched by … else update`, with or without `if`, `returning`, `order by row`,
+  `else discard`, `else keep`, or a partial unique index) receives two items with the same conflict key. It exposes
+  `Entity` (`module.Entity`), `Members` (the `matched by` members), `Position` (the zero-based index of the second item
+  when reported by the database marker, or `null` when PostgreSQL raises `21000` directly), and the provider exception
+  as `InnerException`; its message names the entity, members, parameter and position without any data value.
+- **Breaking**: a program that catches `DbException` (or `PostgresException` / `SqliteException`) for a duplicate key in
+  a list upsert stops catching it and has to catch `DuplicateKeyInListException` instead (with the provider exception
+  available on `InnerException`).
+- Plain list `insert` keeps the provider unique-violation exception, and PostgreSQL `21000` errors from other causes
+  (subqueries, functions, triggers, or other statements in a batch) remain `PostgresException`.
+
 ### Language — read a typed optional value inside a `Json` (089)
 
 - Read object fields inside a `Json` column with `member["key"]…["key"] as Type` (also through references and `let`)

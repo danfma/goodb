@@ -529,13 +529,41 @@ every row is written or none.
 - `matched by … else` (`else discard`, `else keep`, `else update`) applies to each item. In `else update`, `row.name` is
   the value that the item would have written, so the insert has to assign that member as it is to a column of its type,
   and a reference that shares members of the row is not read (`ORM445`). One key twice in the list with `else update`
-  fails on both databases and writes nothing — with `if` too, because the statement counts items per key itself. With
-  `else keep`, or with `else update` and `order by row`, a target with an optional member or a partial unique index is
-  refused (`ORM582`).
+  throws [`DuplicateKeyInListException`](#a-key-twice-in-a-list) on both databases and writes nothing — with `if` too,
+  because the statement checks items per key itself. With `else keep`, or with `else update` and `order by row`, a
+  target with an optional member or a partial unique index is refused (`ORM582`).
 - After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
   command of a mutation, what the list returns is dropped.
 - `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is
   not written in a migration, does not write a collection with `table:`, and reads at most 64 members (`ORM443`).
+
+### A Key Twice In A List
+
+```csharp
+try
+{
+    await session.SaveShifts(tenantId, venue, shifts);
+}
+catch (DuplicateKeyInListException duplicate)
+{
+    // duplicate.Entity "roster.Shift", duplicate.Members ["id"]
+    // duplicate.Position is the 0-based index of the second item with that key, or null when not reported
+    // duplicate.InnerException holds the provider failure
+}
+```
+
+Every `insert … from … in … matched by … else update` (with or without `if`, with or without `returning`, with or
+without `order by row`, with `else discard` or `else keep`, and over a partial unique index) throws
+`DuplicateKeyInListException` when two items of the list share the conflict key, leaving nothing of the statement
+written — also inside a batch, an `atomic` block, or a transaction of the caller. The message names the entity, the
+members that `matched by` names, the list parameter, and the position when known, and never includes any key value.
+
+- `Position` is set whenever the database reports it at no extra cost (always on SQLite, and on PostgreSQL whenever the
+  statement checks duplicates itself, as with `if`); when PostgreSQL raises `21000` directly on an unconditional
+  `else update`, `Position` is `null`.
+- A plain `insert` from a list (without `else update`) meets the unique constraint of the table as usual and keeps the
+  exception of the provider (`PostgresException` `23505` / `SqliteException` `19`). `else discard` and `else keep`
+  without `else update` still accept repeated keys in the list.
 
 ### What it costs
 

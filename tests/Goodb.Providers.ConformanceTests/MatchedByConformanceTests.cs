@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.MatchedBy;
 using Microsoft.Data.Sqlite;
@@ -320,7 +321,7 @@ public sealed class MatchedByConformanceTests
                     new ReadingInput(20, 10, "second-refused"),
                 ])
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
 
         // Trap 2: one stored key twice where the condition refuses BOTH items (unordered, discard).
         await Assert
@@ -331,7 +332,7 @@ public sealed class MatchedByConformanceTests
                     new ReadingInput(10, 20, "refused-b"),
                 ])
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
 
         // Trap 3: one stored key twice where 'if' refuses both, with 'else keep' and 'order by row'.
         await Assert
@@ -342,7 +343,7 @@ public sealed class MatchedByConformanceTests
                     new ReadingInput(10, 20, "refused-b"),
                 ])
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
 
         // Trap 4: one new key twice with 'order by row' and 'else discard'.
         await Assert
@@ -353,7 +354,7 @@ public sealed class MatchedByConformanceTests
                     new ReadingInput(21, 10, "second-refused"),
                 ])
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
 
         // Nothing was written: only the original seeded row id=10 exists, untouched.
         var all = await session.AllReadings().ToListAsync();

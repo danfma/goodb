@@ -271,7 +271,7 @@ public sealed class OrderedInsertConformanceTests
         await using var harness = await WithVenue(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await Assert
+        var failure = await Assert
             .That(async () =>
                 await session.UpsertShiftsByCodeOrdered(
                     1,
@@ -279,7 +279,10 @@ public sealed class OrderedInsertConformanceTests
                     [new NewShift(1, "dup", "first"), new NewShift(2, "dup", "second")]
                 )
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
+
+        await Assert.That(failure!.Entity).IsEqualTo("ordered_insert.Shift");
+        await Assert.That(failure.Members.SequenceEqual(["code"])).IsTrue();
 
         await Assert.That(await session.AllShifts().ToListAsync()).IsEmpty();
     }

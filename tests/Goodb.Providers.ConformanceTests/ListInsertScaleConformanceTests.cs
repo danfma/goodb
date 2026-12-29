@@ -129,7 +129,7 @@ public sealed class ListInsertScaleConformanceTests
             .That(async () =>
                 await session.SaveFares([new NewFare(1.5m, "first"), new NewFare(1.50m, "last")])
             )
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
 
         await session.SaveFares([new NewFare(1.5m, "stored")]);
         await session.SaveFares([new NewFare(1.50m, "changed"), new NewFare(2m, "new")]);
@@ -160,7 +160,7 @@ public sealed class ListInsertScaleConformanceTests
 
         await Assert
             .That(async () => await Save("third", new(7, "C", null), new(8, "C", null)))
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
 
         await Assert
             .That(await CardsAsync(session))
@@ -252,7 +252,7 @@ public sealed class ListInsertScaleConformanceTests
 
             if (isTwice)
             {
-                await Assert.That(saves).Throws<DbException>().Because(provider);
+                await Assert.That(saves).Throws<DuplicateKeyInListException>().Because(provider);
             }
             else
             {
@@ -282,7 +282,7 @@ public sealed class ListInsertScaleConformanceTests
             .That(async () =>
                 await session.SaveLiveCards("third", [new(4, "C", null), new(5, "C", null)])
             )
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
 
         await Assert.That(await CardsAsync(session)).IsEqualTo("1 second,3 second");
     }

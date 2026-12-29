@@ -489,6 +489,132 @@ mutation upsert_keyword_row_update(
   returning k
 }
 
+# --- Duplicate key in list coverage (#26) ---
+
+record CouponInput {
+  id: Int
+  code: String
+  active: Bool
+  label: String
+}
+
+record SitePageInput {
+  id: Int
+  path: String
+  hits: Int
+}
+
+mutation add_readings_plain(rows: List<ReadingInput>) {
+  insert Reading r from row in rows {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  }
+}
+
+mutation upsert_readings_count(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same
+}
+
+mutation upsert_readings_returning(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same
+  returning r
+}
+
+mutation upsert_readings_ordered(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = row.val
+  } else update same
+  returning r
+  order by row
+}
+
+mutation upsert_coupons_count(coupons: List<CouponInput>) {
+  insert Coupon c from row in coupons matched by c.code {
+    c.id = row.id
+    c.code = row.code
+    c.active = row.active
+    c.label = row.label
+  } else update same
+}
+
+mutation upsert_coupons_if(coupons: List<CouponInput>) {
+  insert Coupon c from row in coupons matched by c.code {
+    c.id = row.id
+    c.code = row.code
+    c.active = row.active
+    c.label = row.label
+  } else update same if c.label != row.label
+  returning c
+}
+
+mutation upsert_site_pages(site: Int, pages: List<SitePageInput>) {
+  insert SitePage sp from row in pages matched by sp.site, sp.path {
+    sp.id = row.id
+    sp.site = site
+    sp.path = row.path
+    sp.hits = row.hits
+  } else update { sp.hits = row.hits }
+  returning sp
+}
+
+mutation upsert_site_pages_if(site: Int, pages: List<SitePageInput>) {
+  insert SitePage sp from row in pages matched by sp.site, sp.path {
+    sp.id = row.id
+    sp.site = site
+    sp.path = row.path
+    sp.hits = row.hits
+  } else update if sp.hits < row.hits { sp.hits = row.hits }
+  returning sp
+}
+
+mutation atomic_site_and_upsert_readings(site_id: Int, site_name: String, rows: List<ReadingInput>) {
+  atomic {
+    insert Site s { s.id = site_id; s.name = site_name }
+    insert Reading r from row in rows matched by r.id {
+      r.id = row.id
+      r.seen_at = row.seen_at
+      r.val = row.val
+    } else update same
+  }
+}
+
+mutation checkpoint_site_and_upsert_readings(
+  site_id: Int,
+  site_name: String,
+  rows: List<ReadingInput>
+) {
+  atomic(mode: "checkpoint") {
+    insert Site s { s.id = site_id; s.name = site_name }
+    insert Reading r from row in rows matched by r.id {
+      r.id = row.id
+      r.seen_at = row.seen_at
+      r.val = row.val
+    } else update same
+  }
+}
+
+mutation upsert_readings_with_func(rows: List<ReadingInput>) {
+  insert Reading r from row in rows matched by r.id {
+    r.id = row.id
+    r.seen_at = row.seen_at
+    r.val = routines.fold(row.val)
+  } else update {
+    r.seen_at = row.seen_at
+    r.val = routines.fold(r.val)
+  }
+}
+
 # --- Queries ---
 
 stream query all_pages() {
@@ -507,4 +633,22 @@ stream query all_vault_entries() {
   from v in VaultEntry
   order by v.id
   select v
+}
+
+stream query all_sites() {
+  from s in Site
+  order by s.id
+  select s
+}
+
+stream query all_site_pages() {
+  from sp in SitePage
+  order by sp.id
+  select sp
+}
+
+stream query all_coupons() {
+  from c in Coupon
+  order by c.id
+  select c
 }

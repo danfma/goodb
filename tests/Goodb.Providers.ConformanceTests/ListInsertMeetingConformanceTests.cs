@@ -247,14 +247,18 @@ public sealed class ListInsertMeetingConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.AddDepositor(1, "ada");
 
-        await Assert
+        var failure = await Assert
             .That(async () =>
                 await session.StoreCrates([
                     new CrateArrival(1, 1, "a", 1),
                     new CrateArrival(2, 1, "a", 2),
                 ])
             )
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
+
+        await Assert.That(failure!.Entity).IsEqualTo("depot.Crate");
+        await Assert.That(failure.Members.SequenceEqual(["owner", "code"])).IsTrue();
+        await Assert.That(failure.InnerException).IsAssignableTo<DbException>();
 
         var stocks = await session.StoreCrates([new CrateArrival(3, 1, "a", 9)]);
 
@@ -321,14 +325,18 @@ public sealed class ListInsertMeetingConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await Assert
+        var failure = await Assert
             .That(async () =>
                 await session.PutBookings([
                     new BookingArrival(1, 10, "one"),
                     new BookingArrival(1, 10, "two"),
                 ])
             )
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
+
+        await Assert.That(failure!.Entity).IsEqualTo("whole_keys.Booking");
+        await Assert.That(failure.Members.SequenceEqual(["tenant_id", "id"])).IsTrue();
+        await Assert.That(failure.InnerException).IsAssignableTo<DbException>();
 
         await Assert.That(await session.Bookings().ToListAsync()).IsEmpty();
     }

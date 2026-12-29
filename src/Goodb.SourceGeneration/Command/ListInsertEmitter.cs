@@ -462,7 +462,8 @@ internal static class ListInsertEmitter
                 locksRows: false,
                 readsValues,
                 PreparedStatementWriter.Method,
-                BoundExpression.Of
+                BoundExpression.Of,
+                mapsDuplicateKey: false
             );
 
             w.Line(
@@ -493,7 +494,8 @@ internal static class ListInsertEmitter
                 bind.Input is RowColumnInput
                     ? PreparedStatementWriter.Method(bind with { IsList = false })
                     : PreparedStatementWriter.Method(bind),
-            static bind => BoundExpression.OfItem(bind, ItemLoop.Item)
+            static bind => BoundExpression.OfItem(bind, ItemLoop.Item),
+            mapsDuplicateKey: false
         );
 
         w.Line(Query(query, statement, result.Clr, materializer));

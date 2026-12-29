@@ -174,7 +174,22 @@ internal sealed record ConflictResolution(
     /// empty for every other insert.
     /// </summary>
     public IReadOnlyList<ColumnExpr> Columns { get; init; } = [];
+
+    /// <summary>
+    /// The entity, GoodbQL key members and list parameter of a list upsert (<c>else update</c>); null otherwise.
+    /// </summary>
+    public ListUpsertTarget? ListTarget { get; init; }
 }
+
+/// <summary>Identifies the entity, <c>matched by</c> members and list parameter of a list upsert.</summary>
+/// <param name="Entity">The entity written, as <c>module.Entity</c>.</param>
+/// <param name="Members">The members that <c>matched by</c> names, in order.</param>
+/// <param name="Parameter">The parameter that holds the list.</param>
+internal sealed record ListUpsertTarget(
+    string Entity,
+    EquatableArray<string> Members,
+    string Parameter
+);
 
 /// <summary>A primary key of one column and the GoodbQL type of its values.</summary>
 internal sealed record PrimaryKeyColumn(string Column, string DslType);

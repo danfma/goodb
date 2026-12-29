@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.KeyParts;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -100,11 +101,17 @@ public sealed class KeyPartConformanceTests
         await session.SaveSheet(1, 1, 9, day, first, 6);
         await session.SaveSheets(1, 9, [new(2, day, 8, first), new(3, day, 7, second)]);
 
-        await Assert
+        var failure = await Assert
             .That(async () =>
                 await session.SaveSheets(1, 9, [new(4, day, 1, first), new(5, day, 2, first)])
             )
-            .Throws<DbException>();
+            .Throws<DuplicateKeyInListException>();
+
+        await Assert.That(failure!.Entity).IsEqualTo("key_parts.Sheet");
+
+        await Assert
+            .That(failure.Members.SequenceEqual(["tenant_id", "enrollment.id", "sheet_date"]))
+            .IsTrue();
 
         var sheets = await session.Sheets().ToListAsync();
 

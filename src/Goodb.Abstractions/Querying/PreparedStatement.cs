@@ -1,3 +1,5 @@
+using Goodb.Abstractions.Sessions;
+
 namespace Goodb.Abstractions.Querying;
 
 /// <summary>
@@ -54,6 +56,13 @@ public sealed class PreparedStatement
     public bool UnitReadsSessionValues { get; init; }
 
     /// <summary>
+    /// Creates the <see cref="DuplicateKeyInListException"/> for a database cardinality failure (<c>21000</c>) when
+    /// this statement is a list upsert for which that failure can mean nothing else; <see langword="null"/> for every
+    /// other statement.
+    /// </summary>
+    public Func<Exception, DuplicateKeyInListException>? DuplicateKeyInList { get; init; }
+
+    /// <summary>
     /// The commands that the statement runs on a table of <see cref="PolicedTables"/>: every one where it names none.
     /// </summary>
     /// <param name="table">The table.</param>
@@ -83,5 +92,6 @@ public sealed class PreparedStatement
             PolicedCommands = PolicedCommands,
             LocksRows = LocksRows,
             UnitReadsSessionValues = UnitReadsSessionValues,
+            DuplicateKeyInList = DuplicateKeyInList,
         };
 }

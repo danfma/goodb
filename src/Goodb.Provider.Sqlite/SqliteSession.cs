@@ -156,6 +156,11 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             command.Dispose();
             throw mismatch;
         }
+        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
+        {
+            command.Dispose();
+            throw duplicate;
+        }
         catch
         {
             command.Dispose();
@@ -188,6 +193,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
+        {
+            throw duplicate;
         }
         finally
         {
@@ -507,6 +516,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             throw mismatch;
         }
+        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
+        {
+            throw duplicate;
+        }
         finally
         {
             ReleaseWriteTurnIfRolledBack();
@@ -529,6 +542,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        catch (SqliteException x) when (DuplicateKeyInList.Of(x) is { } duplicate)
+        {
+            throw duplicate;
         }
         finally
         {

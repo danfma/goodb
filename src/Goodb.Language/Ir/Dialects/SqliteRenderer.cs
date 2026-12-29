@@ -17,9 +17,6 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
-    private const string KeyTwice =
-        "Goodb: a key is twice in the list of an insert that updates on conflict";
-
     public const string DecimalCollation = "goodb_decimal";
 
     // JSON holds no bytes, which travel as their hexadecimal text (054).
@@ -59,9 +56,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return $"(SELECT {order} AS n{columns} FROM {source} LIMIT -1) AS __items";
     }
 
-    // PostgreSQL refuses to change a row twice in one statement (21000); SQLite takes the last, so the items are counted
-    // by their key, and the statement fails at a key of two of them. A key with a NULL meets no row, and nor does a row
-    // outside a partial index (063).
+    // PostgreSQL refuses to change a row twice in one statement (21000); SQLite takes the last, so the items are
+    // numbered by their key in list order, and the statement fails at the second item with a duplicate key. A key with
+    // a NULL meets no row, and nor does a row outside a partial index (063).
     protected override (string Source, IReadOnlyList<string> Values) InsertedRows(
         InsertStatement insert,
         InsertedRows rows
@@ -69,27 +66,25 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     {
         var (source, values) = base.InsertedRows(insert, rows);
 
-        if (insert.OnConflict is not { Update: not null } conflict)
+        if (!ListUpsertDuplicates.NeedsMarkerOnSqlite(insert))
         {
             return (source, values);
         }
 
+        var conflict = insert.OnConflict!;
         var key = conflict.Key.Select(x => Position(insert.Columns, x)).ToList();
-
-        // A column of the key that the insert leaves to the database is its own in each row.
-        if (key.Count == 0 || key.Contains(-1))
-        {
-            return (source, values);
-        }
 
         var isInIndex = conflict.Condition is { } condition
             ? "(" + IndexCondition(condition) + ") IS TRUE"
             : null;
 
+        var ordinal = ItemOrder;
+
         // The condition reads the columns by their names, so the rows are given those of the table before it is asked.
         if (isInIndex is not null)
         {
-            source = NamedAsTheTable(insert, conflict, source, values);
+            ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
+            source = NamedAsTheTable(insert, conflict, source, values, ordinal);
             values = [.. insert.Columns.Select(Quote)];
         }
 
@@ -101,6 +96,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             .Concat(isInIndex is null ? [] : [isInIndex]);
 
         var first = key[0];
+        var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
 
         return (
             source,
@@ -108,9 +104,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                 .. values.Select(
                     (x, i) =>
                         i == first
-                            ? $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", counted)}) > 1"
+                            ? $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
                                 + $" AND {string.Join(" AND ", conflicts)}"
-                                + $" THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
+                                + $" THEN {RenderDuplicateMismatch(prefix, ordinal)} ELSE {x} END"
                             : x
                 ),
             ]
@@ -123,7 +119,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         InsertStatement insert,
         ConflictResolution conflict,
         string source,
-        IReadOnlyList<string> values
+        IReadOnlyList<string> values,
+        string ordinal
     )
     {
         var columns = conflict.Columns.Select(x =>
@@ -135,7 +132,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                 + Quote(x.Column);
         });
 
-        return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {QualifyTable(insert.Table)}";
+        return $"(SELECT {string.Join(", ", columns)}, {ItemOrder} AS {ordinal} FROM {source}) AS {QualifyTable(insert.Table)}";
     }
 
     protected override string RenderKeptKeyValue(SqlValue value, ColumnExpr column) =>
@@ -212,17 +209,14 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     /// </summary>
     public string? RenderDuplicateTargetCheck(InsertStatement insert)
     {
-        if (insert.OnConflict is not { Update: not null } conflict || insert.Rows is not { } rows)
+        if (!ListUpsertDuplicates.NeedsMarkerOnSqlite(insert))
         {
             return null;
         }
 
+        var conflict = insert.OnConflict!;
+        var rows = insert.Rows!;
         var key = conflict.Key.Select(x => Position(insert.Columns, x)).ToList();
-
-        if (key.Count == 0 || key.Contains(-1))
-        {
-            return null;
-        }
 
         var (source, values) = base.InsertedRows(insert, rows);
 
@@ -237,8 +231,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                 : values[index]
         );
 
-        return $"SELECT max(CASE WHEN __c > 1 THEN {RenderMismatch(KeyTwice, "0")} ELSE 0 END)"
-            + $" FROM (SELECT count(*) OVER (PARTITION BY {string.Join(", ", parts)}) AS __c FROM {source})";
+        var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
+
+        return $"SELECT max(CASE WHEN __rn = 2 THEN {RenderDuplicateMismatch(prefix, "__n")} ELSE 0 END)"
+            + $" FROM (SELECT row_number() OVER (PARTITION BY {string.Join(", ", parts)} ORDER BY {ItemOrder}) AS __rn, {ItemOrder} AS __n FROM {source})";
     }
 
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
@@ -493,6 +489,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // A function of the provider, which fails with the text it is given.
     protected override string RenderMismatch(string failure, string value) =>
         "goodb_shared_part_mismatch('" + failure + "')";
+
+    private static string RenderDuplicateMismatch(string prefix, string positionSql) =>
+        "goodb_shared_part_mismatch('" + prefix + "' || " + positionSql + " || '|')";
 
     // SQLite matches no conflict target that names the column of an 'INTEGER PRIMARY KEY' beside others: the name is
     // read as the rowid, and the index of the constraint holds the column.

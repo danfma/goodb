@@ -245,16 +245,38 @@ internal sealed class PostgreSqlSession(
             {
                 await using var command = CreateCommand(statement.Prepared);
 
-                return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    return await command
+                        .ExecuteNonQueryAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+                {
+                    throw mismatch;
+                }
+                catch (PostgresException x)
+                    when (DuplicateKeyInList.Of(x, statement.Prepared) is { } duplicate)
+                {
+                    throw duplicate;
+                }
             }
 
             await using var envelope = Envelope([statement], gate);
 
-            return await envelope.ExecuteAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-        {
-            throw mismatch;
+            try
+            {
+                return await envelope.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+            {
+                throw mismatch;
+            }
+            catch (PostgresException x)
+                when (DuplicateKeyInList.Of(x, envelope.FailingStatement()) is { } duplicate)
+            {
+                throw duplicate;
+            }
         }
         finally
         {
@@ -278,15 +300,23 @@ internal sealed class PostgreSqlSession(
 
             await using var envelope = Envelope(sent, gate);
 
-            await envelope.AnswerAsync(statements, cancellationToken).ConfigureAwait(false);
-        }
-        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-        {
-            throw mismatch;
-        }
-        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
-        {
-            throw failure;
+            try
+            {
+                await envelope.AnswerAsync(statements, cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+            {
+                throw mismatch;
+            }
+            catch (PostgresException x)
+                when (DuplicateKeyInList.Of(x, envelope.FailingStatement()) is { } duplicate)
+            {
+                throw duplicate;
+            }
+            catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
+            {
+                throw failure;
+            }
         }
         finally
         {
@@ -412,10 +442,21 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            var reader = await OpenReaderAsync(command, envelope, cancellationToken)
+            var reader = await OpenReaderAsync(
+                    command,
+                    envelope,
+                    statement.Prepared,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
 
-            return new OpenedReading(reader, _reading.Start(reader), command, envelope);
+            return new OpenedReading(
+                reader,
+                _reading.Start(reader),
+                command,
+                envelope,
+                statement.Prepared
+            );
         }
         catch
         {
@@ -591,6 +632,8 @@ internal sealed class PostgreSqlSession(
     // at a later row.
     private static async ValueTask<TAnswer> NamingMismatchAsync<TSource, TAnswer>(
         TSource source,
+        PreparedStatement? statement,
+        StatementEnvelope? envelope,
         Func<TSource, CancellationToken, Task<TAnswer>> ask,
         CancellationToken cancellationToken
     )
@@ -602,6 +645,16 @@ internal sealed class PostgreSqlSession(
         catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        catch (PostgresException x)
+            when (DuplicateKeyInList.Of(
+                    x,
+                    envelope is null ? statement : envelope.FailingStatement()
+                )
+                    is { } duplicate
+            )
+        {
+            throw duplicate;
         }
         catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
         {
@@ -624,10 +677,13 @@ internal sealed class PostgreSqlSession(
     private static ValueTask<NpgsqlDataReader> OpenReaderAsync(
         NpgsqlCommand? command,
         StatementEnvelope? envelope,
+        PreparedStatement statement,
         CancellationToken cancellationToken
     ) =>
         NamingMismatchAsync(
             (command, envelope),
+            statement,
+            envelope,
             static (x, token) =>
                 x.command?.ExecuteReaderAsync(token) ?? x.envelope!.OpenReaderAsync(token),
             cancellationToken
@@ -748,7 +804,8 @@ internal sealed class PostgreSqlSession(
         NpgsqlDataReader reader,
         int reading,
         NpgsqlCommand? command,
-        StatementEnvelope? envelope
+        StatementEnvelope? envelope,
+        PreparedStatement statement
     ) : IAsyncDisposable
     {
         public NpgsqlDataReader Reader => reader;
@@ -756,7 +813,13 @@ internal sealed class PostgreSqlSession(
         public int Number => reading;
 
         public ValueTask<bool> ReadAsync(CancellationToken cancellationToken) =>
-            NamingMismatchAsync(reader, static (x, token) => x.ReadAsync(token), cancellationToken);
+            NamingMismatchAsync(
+                reader,
+                statement,
+                envelope,
+                static (x, token) => x.ReadAsync(token),
+                cancellationToken
+            );
 
         public ValueTask DisposeAsync() => DisposeSourceAsync(command, envelope);
     }

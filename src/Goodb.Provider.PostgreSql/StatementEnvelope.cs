@@ -17,6 +17,8 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 {
     private readonly NpgsqlBatch _batch;
     private readonly List<NpgsqlBatchCommand> _statements = [];
+    private readonly List<PreparedStatement> _prepared = [];
+    private readonly NpgsqlBatchCommand? _settings;
     private readonly RoleGate? _gate;
     private readonly NpgsqlBatchCommand? _question;
     private readonly int _resultsBefore;
@@ -44,7 +46,8 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 
         if (settings.Count > 0)
         {
-            _batch.BatchCommands.Add(CommandOf(settings));
+            _settings = CommandOf(settings);
+            _batch.BatchCommands.Add(_settings);
         }
 
         _question = gate?.AddQuestion(_batch);
@@ -59,6 +62,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 
             _batch.BatchCommands.Add(command);
             _statements.Add(command);
+            _prepared.Add(statement.Prepared);
         }
 
         gate?.AddAfter(_batch);
@@ -66,6 +70,30 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 
     /// <summary>Lets the batch take as long as it needs: only the token ends it.</summary>
     public void WaitWithoutLimit() => _batch.Timeout = 0;
+
+    /// <summary>
+    /// The statement of the batch that failed, or null when a setup command failed or every statement completed.
+    /// </summary>
+    public PreparedStatement? FailingStatement()
+    {
+        if (
+            _settings is { StatementType: StatementType.Unknown }
+            || _question is { StatementType: StatementType.Unknown }
+        )
+        {
+            return null;
+        }
+
+        for (var i = 0; i < _statements.Count; i++)
+        {
+            if (_statements[i].StatementType == StatementType.Unknown)
+            {
+                return _prepared[i];
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Runs the only statement and gives the rows that it alone changed.</summary>
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>

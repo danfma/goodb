@@ -27,6 +27,10 @@
       Link="Shared\InsertRowFailureMarker.cs"
     />
     <Compile
+      Include="..\Shared\ListInserts\DuplicateKeyMarker.cs"
+      Link="Shared\DuplicateKeyMarker.cs"
+    />
+    <Compile
       Include="..\Shared\SharedParts\SharedPartMarker.cs"
       Link="Shared\SharedPartMarker.cs"
     />

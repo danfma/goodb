@@ -350,7 +350,7 @@ public sealed class ListInsertConformanceTests
             .That(async () =>
                 await session.SaveShifts(1, Hall, [Shift(1, "a", 8), Shift(1, "b", 9)])
             )
-            .Throws<Exception>();
+            .Throws<DuplicateKeyInListException>();
         await Assert.That(await session.Shifts().ToListAsync()).IsEmpty();
     }
 

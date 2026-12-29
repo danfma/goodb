@@ -256,6 +256,14 @@ internal static class CommandStatements
                 ? null
                 : IndexCondition(command, conflict, root, entities, convention),
             Columns = command.Rows is null ? [] : ColumnsOfTheTable(root, entities, convention),
+            ListTarget =
+                command.Rows is { } rows && conflict.IsUpdate
+                    ? new ListUpsertTarget(
+                        root.Module + "." + root.Model.Name,
+                        conflict.Key,
+                        rows.Parameter
+                    )
+                    : null,
         };
     }
 

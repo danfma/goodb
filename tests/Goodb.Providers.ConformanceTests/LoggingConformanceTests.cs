@@ -605,6 +605,13 @@ public sealed class LoggingConformanceTests
             UnitReadsSessionValues = mayTakeLong,
             PolicedTables = [table],
             PolicedCommands = [new TableCommands(table, PolicyCommands.Select)],
+            DuplicateKeyInList = mayTakeLong
+                ? static cause => new DuplicateKeyInListException(
+                    "a.B",
+                    ["id"],
+                    innerException: cause
+                )
+                : null,
         };
 
         var left = new TableLeftToRole[] { new(table, "refused") };

@@ -36,7 +36,8 @@ internal static class PreparedStatementWriter
             SessionRequirements.PolicedBy(statement, policed),
             SessionRequirements.CommandsOf(statement, policed),
             locksRows,
-            readsValues
+            readsValues,
+            DuplicateKeyInitializer(statement)
         );
 
         if (IsConditional(statement))
@@ -333,14 +334,16 @@ internal static class PreparedStatementWriter
         bool locksRows,
         bool readsValues,
         Func<SqlBind, string> bindMethod,
-        Func<SqlBind, string> bindExpression
+        Func<SqlBind, string> bindExpression,
+        bool mapsDuplicateKey = true
     )
     {
         var initializer = SessionRequirements.Initializer(
             SessionRequirements.PolicedBy(statement, policed),
             SessionRequirements.CommandsOf(statement, policed),
             locksRows,
-            readsValues
+            readsValues,
+            mapsDuplicateKey ? DuplicateKeyInitializer(statement) : null
         );
 
         writer.Line($"var {variable} = new {Statement}(");
@@ -450,4 +453,22 @@ internal static class PreparedStatementWriter
         "    " + DialectSwitch.DefaultArm(writer, session + ".Dialect");
 
     private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
+
+    private static string? DuplicateKeyInitializer(SqlStatement statement)
+    {
+        if (
+            statement is not InsertStatement insert
+            || !ListUpsertDuplicates.MapsCardinalityOnPostgreSql(insert)
+        )
+        {
+            return null;
+        }
+
+        var target = insert.OnConflict!.ListTarget!;
+        var list = MethodScope.Identifier(target.Parameter);
+        var members = string.Join(", ", target.Members.Select(Literal));
+
+        return $"{list}.Count > 1 ? static __cause => new global::Goodb.Abstractions.Sessions.DuplicateKeyInListException("
+            + $"{Literal(target.Entity)}, new[] {{ {members} }}, position: null, parameter: nameof({list}), innerException: __cause) : null";
+    }
 }

@@ -18,9 +18,6 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 {
-    private const string KeyTwice =
-        "Goodb: a key is twice in the list of an insert that updates on conflict";
-
     protected override (string Source, IReadOnlyList<string> Values) InsertedRows(
         InsertStatement insert,
         InsertedRows rows
@@ -28,30 +25,28 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     {
         var (source, values) = base.InsertedRows(insert, rows);
 
-        // 083 FR-023: when 'else update' has an 'if' condition, PostgreSQL only raises 21000 if a stored row is
-        // updated twice, so a list with a duplicate key where the condition refuses one or both items would silently
-        // succeed. Count items per conflict key explicitly before writing.
-        if (insert.OnConflict is not { Update.Condition: not null } conflict)
+        // 083 FR-023 & #26: when 'else update' has an 'if' condition (so PostgreSQL would not raise 21000 for refused
+        // items) or calls a database function (which may itself raise 21000), detect duplicate conflict keys explicitly
+        // and carry the second item's zero-based position in the marker.
+        if (!ListUpsertDuplicates.NeedsMarkerOnPostgreSql(insert))
         {
             return (source, values);
         }
 
+        var conflict = insert.OnConflict!;
         var key = conflict.Key.Select(x => ColumnPosition(insert.Columns, x)).ToList();
-
-        if (key.Count == 0 || key.Contains(-1))
-        {
-            return (source, values);
-        }
-
         var columnsByName = conflict.Columns.ToDictionary(x => x.Column, StringComparer.Ordinal);
 
         var isInIndex = conflict.Condition is { } condition
             ? "(" + IndexCondition(condition) + ") IS TRUE"
             : null;
 
+        var ordinal = ItemOrder;
+
         if (isInIndex is not null)
         {
-            source = NamedAsTheTable(insert, conflict, source, values);
+            ordinal = ListUpsertDuplicates.UniqueOrdinalAlias(conflict.Columns);
+            source = NamedAsTheTable(insert, conflict, source, values, ordinal);
             values = [.. insert.Columns.Select(Quote)];
         }
 
@@ -69,6 +64,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             .Concat(isInIndex is null ? [] : [isInIndex]);
 
         var first = key[0];
+        var prefix = ListUpsertDuplicates.PrefixOf(insert, conflict);
+        var position = ordinal + " - 1";
 
         return (
             source,
@@ -76,9 +73,9 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
                 .. values.Select(
                     (x, i) =>
                         i == first
-                            ? $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", counted)}) > 1"
+                            ? $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", counted)} ORDER BY {ordinal}) = 2"
                                 + $" AND {string.Join(" AND ", conflicts)}"
-                                + $" THEN {RenderMismatch(KeyTwice, x)} ELSE {x} END"
+                                + $" THEN {RenderDuplicateMismatch(prefix, position, x)} ELSE {x} END"
                             : x
                 ),
             ]
@@ -89,7 +86,8 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         InsertStatement insert,
         ConflictResolution conflict,
         string source,
-        IReadOnlyList<string> values
+        IReadOnlyList<string> values,
+        string ordinal
     )
     {
         var columns = conflict.Columns.Select(x =>
@@ -103,7 +101,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             return expr + " AS " + Quote(x.Column);
         });
 
-        return $"(SELECT {string.Join(", ", columns)} FROM {source}) AS {Quote(insert.Table.Name)}";
+        return $"(SELECT {string.Join(", ", columns)}, {ItemOrder} AS {ordinal} FROM {source}) AS {Quote(insert.Table.Name)}";
     }
 
     private string CastToStoredType(
@@ -294,7 +292,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             )
             .ToList();
 
-        if (insert.OnConflict is { Update.Condition: not null } && joinKey.Count > 0)
+        if (ListUpsertDuplicates.NeedsMarkerOnPostgreSql(insert) && joinKey.Count > 0)
         {
             var firstKeyPos = ColumnPosition(insert.Columns, joinKey[0].Column);
 
@@ -305,11 +303,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
 
             var notNulls = keyRefs.Select(k => $"{k} IS NOT NULL");
             var firstVal = selectedList[firstKeyPos];
+            var prefix = ListUpsertDuplicates.PrefixOf(insert, insert.OnConflict!);
 
             selectedList[firstKeyPos] =
-                $"CASE WHEN count(*) OVER (PARTITION BY {string.Join(", ", keyRefs)}) > 1"
+                $"CASE WHEN row_number() OVER (PARTITION BY {string.Join(", ", keyRefs)} ORDER BY {ItemOrder}) = 2"
                 + $" AND {string.Join(" AND ", notNulls)}"
-                + $" THEN {RenderMismatch(KeyTwice, firstVal)} ELSE {firstVal} END";
+                + $" THEN {RenderDuplicateMismatch(prefix, ItemOrder + " - 1", firstVal)} ELSE {firstVal} END";
         }
 
         var sql = new StringBuilder();
@@ -594,6 +593,19 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     // and concat is not immutable, so the planner does not convert it before the branch is reached.
     protected override string RenderMismatch(string failure, string value) =>
         "CASE WHEN CAST(concat('" + failure + "') AS boolean) THEN " + value + " END";
+
+    private static string RenderDuplicateMismatch(
+        string prefix,
+        string positionSql,
+        string value
+    ) =>
+        "CASE WHEN CAST(concat('"
+        + prefix
+        + "', "
+        + positionSql
+        + ", '|') AS boolean) THEN "
+        + value
+        + " END";
 
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);

@@ -485,9 +485,46 @@ public sealed class MatchedByTests
         await Assert.That(Diagnostics(unit)).IsEmpty();
 
         var generated = Generated(unit);
-        await Assert.That(generated).Contains("count(*) OVER (PARTITION BY");
+        await Assert.That(generated).Contains("row_number() OVER (PARTITION BY");
+        await Assert.That(generated).Contains("goodb-duplicate-key|shop.Item|id|rows|");
         await Assert.That(generated).Contains("WHERE \"i\".\"stock\" <= \"excluded\".\"stock\"");
         await Assert.That(generated).Contains("StatementBatch");
+        await Assert.That(generated).DoesNotContain("DuplicateKeyInList =");
+    }
+
+    [Test]
+    public async Task Unconditional_list_else_update_maps_21000_without_window_function_on_postgres()
+    {
+        var unit =
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same }}";
+
+        await Assert.That(Diagnostics(unit)).IsEmpty();
+
+        var generated = Generated(unit);
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "DuplicateKeyInList = rows.Count > 1 ? static __cause => new global::Goodb.Abstractions.Sessions.DuplicateKeyInListException(\"shop.Item\", new[] { \"id\" }, position: null, parameter: nameof(rows), innerException: __cause) : null"
+            );
+
+        await Assert.That(generated).Contains("goodb-duplicate-key|shop.Item|id|rows|");
+    }
+
+    [Test]
+    public async Task Plain_list_insert_and_single_row_upsert_do_not_set_DuplicateKeyInList()
+    {
+        var plainList =
+            $"mutation m1(rows: List<ItemRow>) {{ insert Item i from row in rows {ListBlock} }}";
+
+        var singleUpsert =
+            $"mutation m2(id: Int, code: String, stock: Int, name: String, active: Bool, owner: Int, shelf: Int) {{ insert Item i matched by i.id {Block} else update same }}";
+
+        await Assert.That(Diagnostics(plainList)).IsEmpty();
+        await Assert.That(Diagnostics(singleUpsert)).IsEmpty();
+
+        await Assert.That(Generated(plainList)).DoesNotContain("DuplicateKeyInList");
+        await Assert.That(Generated(singleUpsert)).DoesNotContain("DuplicateKeyInList");
     }
 
     [Test]

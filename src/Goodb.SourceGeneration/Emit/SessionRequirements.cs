@@ -84,14 +84,15 @@ internal static class SessionRequirements
         statements.SelectMany(x => x).Any(x => x.Input is SessionInput);
 
     /// <summary>
-    /// The initializer of what a session holds a statement to: its policed tables, its row lock (059) and that its unit
-    /// reads session values (067). Empty without any.
+    /// The initializer of what a session holds a statement to: its policed tables, its row lock (059), that its unit
+    /// reads session values (067), and its list-upsert duplicate-key factory (#26). Empty without any.
     /// </summary>
     public static string Initializer(
         IReadOnlyList<string> bindings,
         IReadOnlyList<string> commands,
         bool locksRows,
-        bool readsValues
+        bool readsValues,
+        string? duplicateKey = null
     )
     {
         var members = new List<string>();
@@ -114,6 +115,11 @@ internal static class SessionRequirements
         if (readsValues)
         {
             members.Add("UnitReadsSessionValues = true");
+        }
+
+        if (duplicateKey is not null)
+        {
+            members.Add($"DuplicateKeyInList = {duplicateKey}");
         }
 
         return members.Count == 0 ? string.Empty : $" {{ {string.Join(", ", members)} }}";
