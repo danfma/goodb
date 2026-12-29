@@ -23,7 +23,7 @@ internal static class TimeLiteral
 
         ticks = value.TimeOfDay.Ticks - (value.TimeOfDay.Ticks % TicksPerMicrosecond);
 
-        return isTime;
+        return isTime && !LiteralHour.IsTwentyFour(text, 0);
     }
 
     /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type.</summary>

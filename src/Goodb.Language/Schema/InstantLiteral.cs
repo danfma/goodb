@@ -24,7 +24,9 @@ internal static class InstantLiteral
 
         utcTicks = value.UtcTicks - (value.UtcTicks % 10);
 
-        return isInstant && Shape.IsMatch(text);
+        return isInstant
+            && Shape.IsMatch(text)
+            && !LiteralHour.IsTwentyFour(text, "yyyy-MM-ddT".Length);
     }
 
     /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type and the offset.</summary>

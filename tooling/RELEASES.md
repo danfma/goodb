@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language — the hour 24 is refused by every SDK
+
+- `"24:00"` and `"2026-12-31T24:00:00"` are refused (`ORM271`, `ORM272`, `ORM274`) also under the .NET 11 SDK, which read
+  them as the midnight that follows. Write `"00:00"` of the next day.
+
 ### Language — sizes of types, and `column_type` over every type (079)
 
 - `String(n)` is `varchar(n)` and `Decimal(p, s)` is `numeric(p, s)`, in a member, a `scalar` and an `alias`. New

@@ -29,7 +29,7 @@ internal static class LocalDateTimeLiteral
 
         ticks = value.Ticks - (value.Ticks % 10);
 
-        return isLocal;
+        return isLocal && !LiteralHour.IsTwentyFour(text, "yyyy-MM-ddT".Length);
     }
 
     /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type.</summary>

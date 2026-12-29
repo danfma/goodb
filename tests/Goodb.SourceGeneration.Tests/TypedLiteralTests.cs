@@ -75,6 +75,14 @@ public sealed class TypedLiteralTests
         "yyyy-MM-dd"
     )]
     [Arguments("\"24:00\" == m.hour", "ORM274", "\"24:00\"", "HH:mm:ss")]
+    [Arguments("m.hour == \"24:00:00\"", "ORM274", "\"24:00:00\"", "HH:mm:ss")]
+    [Arguments("m.at == \"2024-12-31T24:00:00Z\"", "ORM271", "\"2024-12-31T24:00:00Z\"", "offset")]
+    [Arguments(
+        "m.wall == \"2024-12-31 24:00\"",
+        "ORM272",
+        "\"2024-12-31 24:00\"",
+        "without an offset"
+    )]
     public async Task A_text_of_another_form_is_refused_where_it_is_written(
         string predicate,
         string id,
