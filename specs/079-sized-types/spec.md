@@ -2,7 +2,14 @@
 
 **Feature Branch**: `079-sized-types`
 
-**Status**: Draft
+**Status**: Approved
+
+The owner approved on 2026-12-27: `String(n)` and `Decimal(p, s)`; `@postgres::column_type` over every type, with its
+table of compatible types; `force: true`; a column smaller than the size being an error; and that `@length(n)` goes
+away.
+
+Two decisions are readings that the owner may change: a decimal with too many digits after the point for its column is
+refused in C#, and `DecimalPlaces` is public because generated code calls it.
 
 ## Summary
 
