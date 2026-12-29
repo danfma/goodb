@@ -14,8 +14,7 @@ Goodb is alpha software: every version may break the one before it, and the rele
 - `Goodb.Tool`: the `goodb` command, for migrations (`dotnet tool install Goodb.Tool --prerelease`).
 - `Goodb.Migrations`: the engine of migrations that `goodb` runs on. It has no API of its own.
 - `Goodb.Language`: the front end of GoodbQL, which comes with the migration engine. It has no API of its own.
-- `Goodb.LanguageServer`: the `goodb-language-server` command, which shows the diagnostics of the build in an editor.
-  Not published yet: it needs a native package for each platform.
+- `Goodb.LanguageServer`: the `goodb-language-server` command, for editors (`dotnet tool install Goodb.LanguageServer --prerelease`).
 - `Goodb.Spatial.PostgreSql`: the PostGIS companion. Not published yet.
 
 Every `.goql` file of a project is read by the generator. Set `EnableDefaultGoodbItems` to `false` to list them

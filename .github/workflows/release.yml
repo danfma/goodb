@@ -126,9 +126,140 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # Publishes the packages of the job above. No checkout and no build: nothing of the repository runs here.
-  publish:
+  # One native package for each platform in ToolPackageRuntimeIdentifiers, plus the managed 'any' fallback.
+  language-server:
+    name: language-server (${{ matrix.rid }})
     needs: pack
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+          - rid: osx-x64
+            runner: macos-15-intel
+          - rid: osx-arm64
+            runner: macos-latest
+          - rid: win-x64
+            runner: windows-latest
+          - rid: win-arm64
+            runner: windows-11-arm
+          - rid: any
+            runner: ubuntu-latest
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Ensure Native AOT tools on Linux
+        if: startsWith(matrix.rid, 'linux-')
+        shell: bash
+        run: |
+          if ! command -v clang >/dev/null 2>&1 || [[ ! -f /usr/include/zlib.h ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+          fi
+
+      - name: Pack Goodb.LanguageServer.${{ matrix.rid }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/language-server"
+          mkdir -p "$out"
+          dotnet pack src/Goodb.LanguageServer/Goodb.LanguageServer.csproj \
+            -c Release -r "$RID" -o "$out" -p:Version="$VERSION" | tee "$RUNNER_TEMP/pack-server.log"
+          if grep -E 'warning [A-Z]+[0-9]+' "$RUNNER_TEMP/pack-server.log"; then
+            echo "::error::packing Goodb.LanguageServer.$RID produced warnings"
+            exit 1
+          fi
+          package="$out/Goodb.LanguageServer.$RID.$VERSION.nupkg"
+          [[ -f $package ]] || { echo "::error::missing $package"; exit 1; }
+          unzip -p "$package" "Goodb.LanguageServer.$RID.nuspec" | grep -q '<license type="expression">MIT</license>' || {
+            echo "::error::Goodb.LanguageServer.$RID does not declare its licence"
+            exit 1
+          }
+
+      - name: Smoke-test Goodb.LanguageServer.${{ matrix.rid }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          extracted="$RUNNER_TEMP/extracted"
+          rm -rf "$extracted"
+          mkdir -p "$extracted"
+          unzip -q "$RUNNER_TEMP/language-server/Goodb.LanguageServer.$RID.$VERSION.nupkg" -d "$extracted"
+          case "$RID" in
+            any)
+              bash tooling/language-server/smoke.sh dotnet "$extracted/tools/net10.0/any/goodb-language-server.dll"
+              ;;
+            win-*)
+              bash tooling/language-server/smoke.sh "$extracted/tools/any/$RID/goodb-language-server.exe"
+              ;;
+            *)
+              chmod +x "$extracted/tools/any/$RID/goodb-language-server"
+              bash tooling/language-server/smoke.sh "$extracted/tools/any/$RID/goodb-language-server"
+              ;;
+          esac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: language-server-${{ matrix.rid }}
+          path: ${{ runner.temp }}/language-server/Goodb.LanguageServer.${{ matrix.rid }}.${{ needs.pack.outputs.version }}.nupkg
+          if-no-files-found: error
+          overwrite: true
+
+  # Joins all packages into one folder and proves that Goodb.LanguageServer installs and answers from it.
+  assemble:
+    needs: [pack, language-server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/release-packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: language-server-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/release-packages
+
+      - name: Verify Goodb.LanguageServer from the combined package folder
+        run: bash tooling/packaging/verify-language-server-feed.sh "$RUNNER_TEMP/release-packages" "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/release-packages
+          if-no-files-found: error
+          overwrite: true
+
+  # Publishes the packages of the jobs above. No checkout and no build: nothing of the repository runs here.
+  publish:
+    needs: [pack, assemble]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -141,7 +272,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          name: release-packages
           path: packages
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -176,8 +307,9 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      # The symbols go with the package that is beside them. --skip-duplicate only on a resumed run: a new release must
-      # never silently skip.
+      # The symbols go with the package that is beside them. Push the platform packages of Goodb.LanguageServer before
+      # its pointer package, so the pointer never refers to an unpublished package. --skip-duplicate only on a resumed
+      # run: a new release must never silently skip.
       - name: Push to nuget.org
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
@@ -189,7 +321,16 @@ jobs:
             skip_duplicate="--skip-duplicate"
           fi
 
-          dotnet nuget push "packages/*.nupkg" \
+          pointer="packages/Goodb.LanguageServer.$VERSION.nupkg"
+          for package in packages/*.nupkg; do
+            [[ $package == "$pointer" ]] && continue
+            dotnet nuget push "$package" \
+              --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json \
+              $skip_duplicate
+          done
+
+          dotnet nuget push "$pointer" \
             --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json \
             $skip_duplicate

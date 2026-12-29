@@ -12,12 +12,13 @@ repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/goodb-packages.XXXXXX")" && pwd -P)
 feed=$work/feed
 
-# What a release sends to nuget.org: this list and no other. Not yet the language server, which needs a native package
-# for each platform, nor Spatial, which has nothing in it.
+# What a release sends to nuget.org from the main build: this list and no other (plus the per-platform packages of
+# Goodb.LanguageServer, which release.yml builds on each platform). Spatial is not published yet.
 published=(
   Goodb.Abstractions
   Goodb.Core
   Goodb.Language
+  Goodb.LanguageServer
   Goodb.Migrations
   Goodb.Provider.PostgreSql
   Goodb.Provider.Sqlite
@@ -53,7 +54,7 @@ step "Pack"
 version=${GOODB_VERSION:-$(dotnet msbuild "$repository/src/Goodb.Core/Goodb.Core.csproj" -getProperty:PackageVersion)}
 dotnet pack "$repository/Goodb.slnx" -c Release -o "$feed" -p:Version="$version"
 
-expected=("${published[@]}" Goodb.LanguageServer Goodb.Spatial.PostgreSql)
+expected=("${published[@]}" Goodb.Spatial.PostgreSql)
 diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls ./*.nupkg | sed 's|^\./||' | sort) ||
   fail "the packages are not the expected ones"
 # The generator has its symbols inside its assembly, and the language server has none.
@@ -567,8 +568,9 @@ if [[ -n $destination ]]; then
   step "The packages of a release"
   for package in "${published[@]}"; do
     cp "$feed/$package.$version.nupkg" "$destination/" || fail "$package is missing"
-    # The generator has its symbols inside its assembly.
-    [[ $package == Goodb.SourceGeneration ]] || cp "$feed/$package.$version.snupkg" "$destination/" ||
+    # The generator has its symbols inside its assembly, and the language server has none.
+    [[ $package == Goodb.SourceGeneration || $package == Goodb.LanguageServer ]] ||
+      cp "$feed/$package.$version.snupkg" "$destination/" ||
       fail "the symbols of $package are missing"
   done
   ls "$destination"

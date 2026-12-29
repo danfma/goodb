@@ -6,14 +6,31 @@ there is to know of it under the cursor (**editor: hover**): the declaration, th
 `let`, the C# signature of a query or mutation. It also [completes](#completion) what you write there, and
 [finds where a name is used](#where-a-name-is-used-and-what-a-file-declares).
 
-`Goodb.LanguageServer` and the Zed extension are not published yet, so both come from a clone of the repository.
+The language server (`Goodb.LanguageServer`) is on nuget.org from `0.1.0-alpha.2`, with a native package for each platform
+(`linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64`, `win-arm64`, and a managed `any` fallback). The Zed
+extension is not published yet, so it still comes from a clone of the repository.
 
 ## 1. The server
 
 Choose one.
 
-**A native executable** (needs the .NET 10 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode command
-line tools on macOS):
+**A local .NET tool** of your project, which pins the version of the server beside the one of the packages:
+
+```sh
+dotnet new tool-manifest
+dotnet tool install Goodb.LanguageServer --prerelease
+```
+
+Open that folder in Zed, not one of its subfolders: the extension looks for the manifest at its root.
+
+To install it globally instead (put `~/.dotnet/tools` in your `PATH`):
+
+```sh
+dotnet tool install -g Goodb.LanguageServer --prerelease
+```
+
+**From a clone of the repository** (needs the .NET 10 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode
+command line tools on macOS):
 
 ```sh
 dotnet publish src/Goodb.LanguageServer -c Release -r osx-arm64 -o ~/goodb-language-server
@@ -26,22 +43,14 @@ your `PATH`, or name the executable in the settings of Zed, or of the project in
 { "lsp": { "goodbql": { "binary": { "path": "/full/path/to/goodb-language-server" } } } }
 ```
 
-**A local .NET tool** of your project, which pins the version of the server beside the one of the packages. Pack it
-into a folder of packages, with the identifier of your machine:
+To pack and install the local tool from a clone instead of nuget.org:
 
 ```sh
 dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages
 dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages -r osx-arm64
-```
-
-and in the folder of your project:
-
-```sh
 dotnet new tool-manifest
 dotnet tool install Goodb.LanguageServer --prerelease --add-source ~/goodb-packages
 ```
-
-Open that folder in Zed, not one of its subfolders: the extension looks for the manifest at its root.
 
 ## 2. The extension
 
