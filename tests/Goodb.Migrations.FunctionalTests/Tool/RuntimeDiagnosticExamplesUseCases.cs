@@ -1,5 +1,8 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
@@ -10,38 +13,23 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 /// verifying both the user-visible diagnostic output and that the documented fix succeeds.
 /// </summary>
 [NotInParallel]
-public sealed class RuntimeDiagnosticExamplesUseCases
+public sealed partial class RuntimeDiagnosticExamplesUseCases
 {
-    private static readonly string[] ProvedRuntimeIds =
-    [
-        "ORM240",
-        "ORM241",
-        "ORM242",
-        "ORM243",
-        "ORM244",
-        "ORM245",
-        "ORM246",
-        "ORM249",
-        "ORM250",
-        "ORM251",
-        "ORM252",
-        "ORM253",
-        "ORM254",
-        "ORM418",
-        "ORM436",
-        "ORM523",
-        "ORM554",
-        "ORM574",
-        "ORM575",
-        "ORM598",
-    ];
-
     [Test]
     public async Task Every_runtime_diagnostic_example_is_proved()
     {
         var discovered = RuntimeDiagnosticExampleFile.DiscoverRuntimeIds();
 
-        await Assert.That(discovered).IsEquivalentTo(ProvedRuntimeIds);
+        var proved = typeof(RuntimeDiagnosticExamplesUseCases)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(x => x.IsDefined(typeof(TestAttribute), inherit: false))
+            .Select(x => DiagnosticMethodPrefix().Match(x.Name))
+            .Where(x => x.Success)
+            .Select(x => x.Groups[1].Value)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        await Assert.That(discovered).IsEquivalentTo(proved);
     }
 
     [Test]
@@ -55,7 +43,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         await LockAndRequireApplyAsync(solution, database);
 
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -95,7 +83,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
 
         File.Delete(solution.PathOf("migrations", "0002_add_email.goml"));
         File.Delete(solution.PathOf("migrations", "migrations.lock"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -135,7 +123,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         );
 
         solution.Write("migrations/0003_add_y.goml", doc.ExampleFile("migrations/0003_add_y.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -164,13 +152,13 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         using var solution = new UserSolution();
 
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(".", "migration", "script", "--provider", "sqlite");
         await AssertDiagnosticOutputAsync(failed, doc);
 
         solution.Write("migrations/0001_init.goml", doc.FixFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        await RequireGoodbAsync(solution, "migration", "lock");
         await RequireGoodbAsync(solution, "migration", "script", "--provider", "sqlite");
     }
 
@@ -191,7 +179,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.ExampleFile("migrations/0002_unique_email.goml")
         );
 
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -225,7 +213,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.ExampleFile("migrations/0002_drop_note.goml")
         );
 
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -256,7 +244,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
 
         await database.ExecuteAsync(doc.ExampleSql[0]);
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -288,7 +276,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.ExampleFile("migrations/0002_unique_email.goml")
         );
 
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -354,7 +342,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.ExampleFile("migrations/0002_broken.goml")
         );
 
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -379,7 +367,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
 
         await database.ExecuteAsync(doc.ExampleSql[0]);
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -400,45 +388,62 @@ public sealed class RuntimeDiagnosticExamplesUseCases
     {
         var doc = RuntimeDiagnosticExampleFile.Load("ORM253");
         using var solution = new UserSolution();
-        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
-
-        solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        await LockAndRequireApplyAsync(solution, database);
-
         var roleName = $"app_user_{Guid.NewGuid():N}";
 
-        await database.ExecuteAsync(
-            $"""
-            CREATE ROLE "{roleName}" LOGIN PASSWORD 'secret' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-            GRANT USAGE ON SCHEMA goodb TO "{roleName}";
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA goodb TO "{roleName}";
-            """
-        );
-
-        var plainBuilder = new NpgsqlConnectionStringBuilder(database.ConnectionString)
+        try
         {
-            Username = roleName,
-            Password = "secret",
-        };
+            await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
-        var plainConnection = plainBuilder.ConnectionString;
+            solution.Write(
+                "migrations/0001_init.goml",
+                doc.ExampleFile("migrations/0001_init.goml")
+            );
 
-        solution.Write("migrations/0002_ext.goml", doc.ExampleFile("migrations/0002_ext.goml"));
-        WriteLock(solution);
+            await LockAndRequireApplyAsync(solution, database);
 
-        var failed = await solution.GoodbAsync(
-            ".",
-            "migration",
-            "apply",
-            "--connection",
-            plainConnection
-        );
+            await database.ExecuteAsync(
+                $"""
+                CREATE ROLE "{roleName}" LOGIN PASSWORD 'secret' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+                GRANT USAGE ON SCHEMA goodb TO "{roleName}";
+                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA goodb TO "{roleName}";
+                """
+            );
 
-        await AssertDiagnosticOutputAsync(failed, doc);
+            var plainBuilder = new NpgsqlConnectionStringBuilder(database.ConnectionString)
+            {
+                Username = roleName,
+                Password = "secret",
+            };
 
-        await database.ExecuteAsync(doc.FixSql[0]);
+            var plainConnection = plainBuilder.ConnectionString;
 
-        await RequireGoodbAsync(solution, "migration", "apply", "--connection", plainConnection);
+            solution.Write("migrations/0002_ext.goml", doc.ExampleFile("migrations/0002_ext.goml"));
+            await RequireGoodbAsync(solution, "migration", "lock");
+
+            var failed = await solution.GoodbAsync(
+                ".",
+                "migration",
+                "apply",
+                "--connection",
+                plainConnection
+            );
+
+            await AssertDiagnosticOutputAsync(failed, doc);
+
+            await database.ExecuteAsync(doc.FixSql[0]);
+
+            await RequireGoodbAsync(
+                solution,
+                "migration",
+                "apply",
+                "--connection",
+                plainConnection
+            );
+        }
+        finally
+        {
+            await DropPostgresRoleAsync(roleName);
+        }
     }
 
     [Test]
@@ -449,7 +454,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -480,8 +485,14 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         );
 
         var run = new ProjectRun(solution, database);
-        WriteLock(solution, "App");
+        WriteInitialLock(solution, "App");
         await run.ApplyAsync();
+
+        await database.ExecuteAsync(
+            """
+            INSERT INTO "app.product" ("id", "tags") VALUES (1, '["blue","sale"]');
+            """
+        );
 
         var failed = await run.GoodbAsync("create", "--name", "move_tags");
         await AssertDiagnosticOutputAsync(failed, doc);
@@ -491,8 +502,18 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.FixFile("migrations/0002_move_tags.goml")
         );
 
-        WriteLock(solution, "App");
+        var locked = await run.GoodbAsync("lock");
+        await Assert.That(locked.ExitCode).IsEqualTo(0).Because(locked.Transcript);
+
         await run.ApplyAsync("--allow-destructive");
+
+        var copied = await database.RowsAsync(
+            """
+            SELECT "product_id", "value" FROM "product_tags" ORDER BY "value";
+            """
+        );
+
+        await Assert.That(copied).IsEquivalentTo(["1|blue", "1|sale"]);
 
         var status = await run.StatusAsync("--no-build");
         await Assert.That(status.Output).Contains("State: UpToDate");
@@ -506,7 +527,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
 
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -527,23 +548,35 @@ public sealed class RuntimeDiagnosticExamplesUseCases
     {
         var doc = RuntimeDiagnosticExampleFile.Load("ORM523");
         using var solution = new UserSolution();
-        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
-        solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        try
+        {
+            await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
-        var failed = await solution.GoodbAsync(
-            ".",
-            "migration",
-            "apply",
-            "--connection",
-            database.ConnectionString
-        );
+            solution.Write(
+                "migrations/0001_init.goml",
+                doc.ExampleFile("migrations/0001_init.goml")
+            );
 
-        await AssertDiagnosticOutputAsync(failed, doc);
+            WriteInitialLock(solution);
 
-        await database.ExecuteAsync(doc.FixSql[0]);
-        await LockAndRequireApplyAsync(solution, database);
+            var failed = await solution.GoodbAsync(
+                ".",
+                "migration",
+                "apply",
+                "--connection",
+                database.ConnectionString
+            );
+
+            await AssertDiagnosticOutputAsync(failed, doc);
+
+            await database.ExecuteAsync(doc.FixSql[0]);
+            await LockAndRequireApplyAsync(solution, database);
+        }
+        finally
+        {
+            await DropPostgresRoleAsync("dispatcher");
+        }
     }
 
     [Test]
@@ -555,7 +588,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
 
         await database.ExecuteAsync(doc.ExampleSql[0]);
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         await RequireGoodbAsync(
             solution,
@@ -636,7 +669,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             doc.ExampleFile("migrations/0002_adopt_idx.goml")
         );
 
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         var failed = await solution.GoodbAsync(
             ".",
@@ -665,7 +698,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
 
         await database.ExecuteAsync(doc.ExampleSql[0]);
         solution.Write("migrations/0001_init.goml", doc.ExampleFile("migrations/0001_init.goml"));
-        WriteLock(solution);
+        WriteInitialLock(solution);
 
         await RequireGoodbAsync(
             solution,
@@ -739,7 +772,16 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         bool allowDestructive = false
     )
     {
-        WriteLock(solution);
+        var lockPath = solution.PathOf("migrations", "migrations.lock");
+
+        if (File.Exists(lockPath))
+        {
+            await RequireGoodbAsync(solution, "migration", "lock");
+        }
+        else
+        {
+            WriteInitialLock(solution);
+        }
 
         var args = allowDestructive
             ? new[]
@@ -755,7 +797,22 @@ public sealed class RuntimeDiagnosticExamplesUseCases
         await RequireGoodbAsync(solution, args);
     }
 
-    private static void WriteLock(UserSolution solution, string folder = ".")
+    private static async Task DropPostgresRoleAsync(string roleName)
+    {
+        await using var connection = new NpgsqlConnection(
+            await PostgresServer.ConnectionStringAsync()
+        );
+
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            $"DROP ROLE IF EXISTS \"{roleName}\";",
+            connection
+        );
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static void WriteInitialLock(UserSolution solution, string folder = ".")
     {
         var migrationsDir = solution.PathOf(folder, "migrations");
 
@@ -785,4 +842,7 @@ public sealed class RuntimeDiagnosticExamplesUseCases
             string.Join("\n", lines) + "\n"
         );
     }
+
+    [GeneratedRegex("^(ORM\\d+)_")]
+    private static partial Regex DiagnosticMethodPrefix();
 }
