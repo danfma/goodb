@@ -18,6 +18,10 @@ internal static class ConstraintShape
             _ => 1,
         };
 
+    /// <summary>Whether the constraint takes no positional value arguments when placed on a member or scalar.</summary>
+    public static bool TakesNoValueArguments(ConstraintKind kind) =>
+        kind is ConstraintKind.Primary or ConstraintKind.Concurrency or ConstraintKind.Unique;
+
     /// <summary>What the constraint takes, when its arguments are something else; null when they fit.</summary>
     public static string? Expected(ConstraintModel constraint) =>
         constraint.Kind switch

@@ -614,6 +614,11 @@ internal static class AnnotationReader
     {
         if (already.Expression is not null || already.Text is not null)
         {
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             tokens.Error("'where:' is written twice");
 
             return WrittenCondition.Unread;
@@ -855,6 +860,11 @@ internal static class AnnotationReader
         {
             if (tokens.Current.Kind != TokenKind.Identifier)
             {
+                if (tokens.IsAtCursor)
+                {
+                    tokens.Asked?.Takes(new ExpectedWords([]));
+                }
+
                 tokens.Error("expected a member name after '.'");
 
                 return null;

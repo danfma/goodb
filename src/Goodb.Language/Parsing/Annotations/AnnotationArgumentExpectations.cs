@@ -251,6 +251,16 @@ internal static class AnnotationArgumentExpectations
         }
 
         if (
+            !target.IsEntity
+            && definition.Constraint is { } kind
+            && ConstraintShape.TakesNoValueArguments(kind)
+            && annotation.Arguments.Any(x => x.Name is null)
+        )
+        {
+            return false;
+        }
+
+        if (
             definition.Name == AnnotationCatalog.Default
             && target.Kind == DeclarationKind.Reference
             && target.ValueType is null

@@ -127,6 +127,11 @@ internal static class DefaultCallReader
 
             if (!tokens.Accept(TokenKind.Comma) && tokens.Current.Kind != TokenKind.RightParen)
             {
+                if (tokens.IsAtCursor)
+                {
+                    tokens.Asked?.Takes(new ExpectedWords([]));
+                }
+
                 return Refused(tokens, function);
             }
         }

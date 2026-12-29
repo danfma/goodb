@@ -145,6 +145,10 @@ public sealed class CompletionAnnotationArgumentTests
                 + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, shop.|); }"
         );
 
+        var defaultCallAfterLiteral = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(next_id(1 |)); }"
+        );
+
         var whenDeletedOnRef = Asked.Labels(
             Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
         );
@@ -157,6 +161,7 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(defaultAfterValue).IsEmpty();
         await Assert.That(defaultSessionAfterValue).IsEmpty();
         await Assert.That(defaultModuleAfterValue).IsEmpty();
+        await Assert.That(defaultCallAfterLiteral).IsEmpty();
         await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
         await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
     }
@@ -241,7 +246,12 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@column(\"col\", |)", "")]
     [Arguments("@index(code, |)", "")]
     [Arguments("@primary(id, |)", "")]
+    [Arguments("@primary(\"x\", |)", "")]
     [Arguments("@unique(code, |)", "")]
+    [Arguments("@unique(\"x\", |)", "")]
+    [Arguments("@unique(foo.|)", "")]
+    [Arguments("@concurrency(id, |)", "")]
+    [Arguments("@concurrency(1, |)", "")]
     public async Task Positional_and_named_value_positions_on_members_offer_only_expected_arguments(
         string annotation,
         string expected
@@ -258,14 +268,28 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@unique(code, name: |)", "")]
     [Arguments("@unique(code, name: (|))", "")]
     [Arguments("@unique(code |)", "")]
+    [Arguments("@unique(code.|)", "")]
+    [Arguments("@unique(code, where: amount > 0, where: |)", "")]
     [Arguments("@primary(id, name: |)", "")]
+    [Arguments("@primary(code.|)", "")]
     [Arguments("@index(code, name: |)", "")]
     [Arguments("@index(code |)", "")]
+    [Arguments("@index(code.|)", "")]
+    [Arguments("@index(code, where: code.|)", "")]
+    [Arguments("@index(code, where: amount in [|])", "")]
     [Arguments("@index(code, where: \"amount > 0\" |)", "")]
     [Arguments("@postgres::index(code, using: (|))", "")]
     [Arguments("@postgres::index(code, name: \"ix\" |)", "")]
     [Arguments("@check(amount > 0, name: |)", "")]
+    [Arguments("@check(amount > 0 |)", "")]
+    [Arguments("@check(\"amount > 0\" |)", "")]
+    [Arguments("@check(code.|)", "")]
+    [Arguments("@check(amount in [|])", "")]
+    [Arguments("@check(amount in [1 |])", "")]
     [Arguments("@check(amount > 0, language: (|))", "")]
+    [Arguments("@policy(true |)", "")]
+    [Arguments("@policy(code.|)", "")]
+    [Arguments("@policy(amount in [|])", "")]
     [Arguments("@table(schema: |)", "")]
     [Arguments("@table(schema: (|))", "")]
     [Arguments("@table(\"orders\" |)", "")]

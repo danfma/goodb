@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Expectations;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -51,7 +52,12 @@ internal static class CheckConditionReader
 
         if (isCheck && TryReadText(tokens) is { } text)
         {
-            tokens.Accept(TokenKind.Comma);
+            if (!tokens.Accept(TokenKind.Comma) && tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+
+                return WrittenCondition.Unread;
+            }
 
             return asSaid with
             {
@@ -191,7 +197,7 @@ internal static class CheckConditionReader
     {
         // Only named arguments follow a condition.
         var isWhole =
-            tokens.Peek.Kind == TokenKind.RightParen
+            tokens.Peek.Kind is TokenKind.RightParen or TokenKind.Cursor
             || (
                 tokens.Peek.Kind == TokenKind.Comma
                 && (
@@ -242,6 +248,11 @@ internal static class CheckConditionReader
 
         if (!isFollowed)
         {
+            if (tokens.IsAtCursor)
+            {
+                tokens.Asked?.Takes(new ExpectedWords([]));
+            }
+
             tokens.Error($"expected ')' to close '@{name}('");
         }
 

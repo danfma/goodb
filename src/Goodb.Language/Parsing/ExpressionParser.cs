@@ -1408,6 +1408,17 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightBracket)
         {
+            if (Current.Kind == TokenKind.Cursor)
+            {
+                cursor?.Takes(new ExpectedWords([]));
+                Fail(
+                    Current,
+                    "a list in brackets holds literals; pass other values as a list parameter"
+                );
+
+                return null;
+            }
+
             var start = Current;
 
             switch (ParsePrimary())
@@ -1432,6 +1443,11 @@ internal sealed class ExpressionParser(
             }
             else if (Current.Kind != TokenKind.RightBracket)
             {
+                if (Current.Kind == TokenKind.Cursor)
+                {
+                    cursor?.Takes(new ExpectedWords([]));
+                }
+
                 Fail(Current, $"expected ',' and a value, or ']', but found '{Describe(Current)}'");
 
                 return null;
@@ -1688,10 +1704,9 @@ internal sealed class ExpressionParser(
 
     private Expression? ExpectMember(Expression receiver)
     {
-        if (!inCheck)
-        {
-            cursor?.Takes(new ExpectedMember(cursor.CurrentScope, receiver));
-        }
+        cursor?.Takes(
+            inCheck ? new ExpectedWords([]) : new ExpectedMember(cursor.CurrentScope, receiver)
+        );
 
         return Fail(Current, "expected a member name after '.'");
     }
