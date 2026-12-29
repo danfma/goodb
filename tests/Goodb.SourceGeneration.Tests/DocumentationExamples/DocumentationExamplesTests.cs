@@ -277,6 +277,107 @@ public sealed class DocumentationExamplesTests
         await Assert.That(problems).IsEmpty();
     }
 
+    [Test]
+    public async Task Parser_reports_unclosed_html_comments_and_unclosed_fences()
+    {
+        const string unclosedComment = """
+            <!-- example:goql
+            entity User { id: Int @primary; }
+
+            ```goql
+            entity Post { id: Int @primary; }
+            ```
+            """;
+
+        const string unclosedFence = """
+            ```csharp
+            public sealed class MissingClosingFence {}
+            """;
+
+        var commentErrors = DocumentationExampleParser.Parse("docs/c.md", unclosedComment).Errors;
+        var fenceErrors = DocumentationExampleParser.Parse("docs/f.md", unclosedFence).Errors;
+
+        await Assert.That(string.Join("\n", commentErrors)).Contains("unclosed HTML comment");
+        await Assert.That(string.Join("\n", fenceErrors)).Contains("unclosed code fence");
+    }
+
+    [Test]
+    public async Task Named_wrapped_block_reuses_wrapped_content_and_normalized_goml_convention()
+    {
+        const string markdown = """
+            <!-- example:goql
+            entity Writer { id: Int @primary; }
+            -->
+            <!-- example:name work_entity -->
+            <!-- example:wrap
+            entity Work {
+              id: Int @primary;
+              /* block */
+            }
+            -->
+            ```goql
+            writer: Writer @column("author_ref");
+            ```
+
+            <!-- example:goql
+            entity Writer { id: Int @primary; }
+            -->
+            <!-- example:uses work_entity -->
+            ```goql
+            query works() {
+              from w in Work
+              select w
+            }
+            ```
+
+            <!-- example:property build_property.GoodbNamingConvention=verbatim -->
+            ```goml
+            create module app;
+
+            create entity Task {
+              id: Int @primary;
+            }
+            ```
+            """;
+
+        var parsed = DocumentationExampleParser.Parse("docs/combined.md", markdown);
+
+        await Assert.That(parsed.Errors).IsEmpty();
+        await Assert.That(parsed.Examples).Count().IsEqualTo(3);
+
+        var problems = parsed.Examples.SelectMany(DocumentationExampleCompiler.Compile).ToList();
+        await Assert.That(problems).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unknown_uses_does_not_poison_line_number_of_later_dangling_directive()
+    {
+        const string markdown = """
+            <!-- example:uses missing -->
+
+            Some prose.
+
+            <!-- example:goql
+            entity Orphan { id: Int @primary; }
+            -->
+
+            More prose.
+            """;
+
+        var errors = DocumentationExampleParser.Parse("docs/lines.md", markdown).Errors;
+        var joined = string.Join("\n", errors);
+
+        await Assert
+            .That(joined)
+            .Contains("docs/lines.md:1: unknown example declaration 'missing'");
+
+        await Assert
+            .That(joined)
+            .Contains(
+                "docs/lines.md:5: example directive is not followed by a goql or goml code block."
+            );
+    }
+
     private static IReadOnlyList<string> DiscoverMarkdownPages()
     {
         return

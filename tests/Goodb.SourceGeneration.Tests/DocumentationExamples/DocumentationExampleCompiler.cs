@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,7 +13,7 @@ namespace Goodb.SourceGeneration.Tests.DocumentationExamples;
 
 /// <summary>
 /// Compiles a single parsed documentation example through <see cref="GoodbGenerator"/> and, for GoodbQL
-/// examples, also compiles the generated C# alongside any user types declared for the example.
+/// examples, validates the generated C# compilation from the same generator run.
 /// </summary>
 internal static partial class DocumentationExampleCompiler
 {
@@ -25,9 +25,8 @@ internal static partial class DocumentationExampleCompiler
     private static List<string> CompileGoql(DocumentationExample example)
     {
         var problems = new List<string>();
-        var gomlSnippets = example.Snippets.Where(x => x.Kind == SnippetKind.Goml).ToList();
 
-        if (gomlSnippets.Count > 0)
+        if (example.Snippets.Any(x => x.Kind == SnippetKind.Goml))
         {
             problems.Add(
                 $"{example.Page}:{example.Line}: a goql block cannot depend on goml declarations."
@@ -36,16 +35,15 @@ internal static partial class DocumentationExampleCompiler
             return problems;
         }
 
-        var visibleCode = ApplyWrap(example.Code, example.WrapTemplate);
+        var visibleCode = ApplyWrap(example.Code, example.Wrap);
         var goqlSnippets = example.Snippets.Where(x => x.Kind == SnippetKind.Goql).ToList();
         var inferredModule = InferModule(visibleCode, goqlSnippets);
-        var files = new List<AdditionalText>();
-        var contextIndex = 0;
+        var files = new List<AdditionalText>(goqlSnippets.Count + 1);
 
-        foreach (var snippet in goqlSnippets)
+        for (var i = 0; i < goqlSnippets.Count; i++)
         {
-            contextIndex += 1;
-            var path = snippet.FilePath ?? $"schema/context_{contextIndex}.goql";
+            var snippet = goqlSnippets[i];
+            var path = snippet.FilePath ?? $"schema/context_{i + 1}.goql";
             var text = EnsureModuleHeader(snippet.Content, inferredModule);
             files.Add(new TestAdditionalText(NormalizePath(path), text));
         }
@@ -60,7 +58,12 @@ internal static partial class DocumentationExampleCompiler
             example.Snippets.Where(x => x.Kind == SnippetKind.CSharp).Select(x => x.Content)
         );
 
-        var generatorDiagnostics = RunGenerator(files, properties, csharp);
+        var (generatorDiagnostics, outputCompilation) = RunGeneratorWithCompilation(
+            files,
+            properties,
+            csharp
+        );
+
         CollectDiagnostics(example, generatorDiagnostics, problems);
 
         if (problems.Count > 0)
@@ -68,7 +71,9 @@ internal static partial class DocumentationExampleCompiler
             return problems;
         }
 
-        var csharpErrors = GeneratedCodeCompilation.Errors(files, csharp, properties);
+        var csharpErrors = outputCompilation
+            .GetDiagnostics()
+            .Where(x => x.Severity == DiagnosticSeverity.Error);
 
         foreach (var error in csharpErrors)
         {
@@ -81,9 +86,8 @@ internal static partial class DocumentationExampleCompiler
     private static List<string> CompileGoml(DocumentationExample example)
     {
         var problems = new List<string>();
-        var invalidSnippets = example.Snippets.Where(x => x.Kind != SnippetKind.Goml).ToList();
 
-        if (invalidSnippets.Count > 0)
+        if (example.Snippets.Any(x => x.Kind != SnippetKind.Goml))
         {
             problems.Add(
                 $"{example.Page}:{example.Line}: a goml block can only depend on goml declarations."
@@ -92,66 +96,96 @@ internal static partial class DocumentationExampleCompiler
             return problems;
         }
 
-        var visibleCode = ApplyWrap(example.Code, example.WrapTemplate);
-        var files = new List<AdditionalText>();
-        var migrations = new List<(string Name, string Content)>();
-        var step = 0;
+        var visibleCode = ApplyWrap(example.Code, example.Wrap);
+        var files = new List<AdditionalText>(example.Snippets.Count + 2);
+        var migrations = new List<(string Name, string Content)>(example.Snippets.Count + 1);
 
-        foreach (var snippet in example.Snippets)
+        for (var i = 0; i < example.Snippets.Count; i++)
         {
-            step += 1;
+            var step = i + 1;
             var name = $"setup_{step}";
-            var path = MigrationPath(step, name);
-            files.Add(new TestAdditionalText(path, snippet.Content));
-            migrations.Add((name, snippet.Content));
+            var content = example.Snippets[i].Content;
+            files.Add(new TestAdditionalText(MigrationPath(step, name), content));
+            migrations.Add((name, content));
         }
 
-        step += 1;
-        var exampleName = "example";
-        var examplePath = MigrationPath(step, exampleName);
-        files.Add(new TestAdditionalText(examplePath, visibleCode));
+        var finalStep = example.Snippets.Count + 1;
+        const string exampleName = "example";
+        files.Add(new TestAdditionalText(MigrationPath(finalStep, exampleName), visibleCode));
         migrations.Add((exampleName, visibleCode));
 
-        var naming = example.Properties.GetValueOrDefault("GoodbNamingConvention", "snake_case");
+        var properties = BuildProperties(example.Properties);
+
+        var naming = properties.GetValueOrDefault(
+            "build_property.GoodbNamingConvention",
+            "snake_case"
+        );
+
         var lockText = SynthesizeLock(migrations, naming);
         files.Add(new TestAdditionalText(NormalizePath("migrations/migrations.lock"), lockText));
 
-        var properties = BuildProperties(example.Properties);
-        var diagnostics = RunGenerator(files, properties, csharp: string.Empty);
+        var diagnostics = RunMigrationChecks(files, properties);
         CollectDiagnostics(example, diagnostics, problems);
 
         return problems;
     }
 
-    private static IReadOnlyList<Diagnostic> RunGenerator(
+    private static (
+        ImmutableArray<Diagnostic> GeneratorDiagnostics,
+        Compilation OutputCompilation
+    ) RunGeneratorWithCompilation(
         IReadOnlyList<AdditionalText> files,
         Dictionary<string, string> properties,
         string csharp
     )
     {
-        var trees =
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+
+        var syntaxTrees =
             csharp.Length > 0
-                ? new[] { CSharpSyntaxTree.ParseText(csharp) }
+                ? new[] { CSharpSyntaxTree.ParseText(csharp, parseOptions) }
                 : Array.Empty<SyntaxTree>();
 
-        var compilation = CSharpCompilation.Create("DocumentationExample", trees);
+        var compilation = CSharpCompilation.Create(
+            "DocumentationExample",
+            syntaxTrees,
+            GeneratedCodeCompilation.References,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var driver = CSharpGeneratorDriver.Create(
+            generators: [new GoodbGenerator().AsSourceGenerator()],
+            additionalTexts: files,
+            parseOptions: parseOptions,
+            optionsProvider: properties.Count > 0 ? new TestOptionsProvider(properties) : null
+        );
+
+        driver.RunGeneratorsAndUpdateCompilation(
+            compilation,
+            out var outputCompilation,
+            out var generatorDiagnostics
+        );
+
+        return (generatorDiagnostics, outputCompilation);
+    }
+
+    private static ImmutableArray<Diagnostic> RunMigrationChecks(
+        IReadOnlyList<AdditionalText> files,
+        Dictionary<string, string> properties
+    )
+    {
+        var compilation = CSharpCompilation.Create("DocumentationMigrationExample");
 
         var driver =
             properties.Count > 0
                 ? GeneratorTestHarness.CreateUntrackedDriver(properties, [.. files])
                 : GeneratorTestHarness.CreateUntrackedDriver([.. files]);
 
-        return [.. driver.RunGenerators(compilation).GetRunResult().Diagnostics];
+        return driver.RunGenerators(compilation).GetRunResult().Diagnostics;
     }
 
-    private static string ApplyWrap(string code, string? wrapTemplate) =>
-        wrapTemplate is null
-            ? code
-            : wrapTemplate.Replace(
-                DocumentationExampleParser.BlockPlaceholder,
-                code.TrimEnd('\n'),
-                StringComparison.Ordinal
-            );
+    private static string ApplyWrap(string code, WrapTemplate? wrap) =>
+        wrap is { } template ? template.Apply(code) : code;
 
     private static string InferModule(string visibleCode, IReadOnlyList<ExampleSnippet> snippets)
     {
@@ -233,7 +267,7 @@ internal static partial class DocumentationExampleCompiler
 
     private static void CollectDiagnostics(
         DocumentationExample example,
-        IReadOnlyList<Diagnostic> diagnostics,
+        ImmutableArray<Diagnostic> diagnostics,
         List<string> problems
     )
     {
