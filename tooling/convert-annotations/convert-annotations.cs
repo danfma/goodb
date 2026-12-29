@@ -16,8 +16,12 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-var explicitStreams = args.Length > 0 && args[0] == "--explicit-streams";
-var targets = explicitStreams ? args[1..] : args;
+var mode =
+    args.Length > 0 && args[0] == "--explicit-streams"
+        ? ConversionMode.ExplicitStreams
+        : ConversionMode.Annotations;
+
+var targets = ReferenceEquals(mode, ConversionMode.ExplicitStreams) ? args[1..] : args;
 
 if (targets.Length == 0)
 {
@@ -30,7 +34,7 @@ if (targets.Length == 0)
 
 var left = 0;
 
-foreach (var path in targets.SelectMany(x => FilesOf(x, explicitStreams)))
+foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
 {
     var bytes = File.ReadAllBytes(path);
     var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
@@ -49,14 +53,11 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, explicitStreams)))
     var notes = new List<Note>();
     var extension = Path.GetExtension(path).ToLowerInvariant();
 
-    var converted = (explicitStreams, extension) switch
+    var converted = extension switch
     {
-        (true, ".cs") => CSharpFile.ConvertExplicitStreams(text, notes),
-        (true, ".md") => MarkdownFile.ConvertExplicitStreams(text, notes),
-        (true, _) => GoqlFile.ConvertExplicitStreams(text, notes),
-        (false, ".cs") => CSharpFile.Convert(text, notes),
-        (false, ".md") => MarkdownFile.Convert(text, notes),
-        (false, _) => GoqlFile.Convert(text, notes),
+        ".cs" => mode.ConvertCSharp(text, notes),
+        ".md" => MarkdownFile.Convert(text, notes, mode),
+        _ => mode.ConvertGoql(text, notes),
     };
 
     if (converted != text)
@@ -96,27 +97,48 @@ static string? Utf8TextOf(ReadOnlySpan<byte> bytes)
     }
 }
 
-static IEnumerable<string> FilesOf(string path, bool explicitStreams) =>
+static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
     Directory.Exists(path)
         ? Directory
             .EnumerateFiles(path, "*", SearchOption.AllDirectories)
-            .Where(x =>
-                explicitStreams
-                    ? Path.GetExtension(x) is ".goql" or ".dql" or ".dqls" or ".cs" or ".md"
-                    : Path.GetExtension(x)
-                        is ".goql"
-                            or ".goml"
-                            or ".dql"
-                            or ".dqls"
-                            or ".cs"
-                            or ".md"
-            )
+            .Where(x => mode.AcceptsExtension(Path.GetExtension(x)))
             .Where(x =>
                 !x.Split(Path.DirectorySeparatorChar)
                     .Any(d => d is "bin" or "obj" or "node_modules")
             )
             .Order(StringComparer.Ordinal)
         : [path];
+
+internal sealed record ConversionMode(
+    bool IncludesMigrations,
+    Func<string, List<Note>, string> ConvertGoql,
+    Func<string, List<Note>, string> ConvertUncertainGoql,
+    Func<string, List<Note>, string> ConvertFragment,
+    Func<string, List<Note>, string> ConvertCSharp
+)
+{
+    public static ConversionMode Annotations { get; } =
+        new(
+            IncludesMigrations: true,
+            GoqlFile.Convert,
+            GoqlFile.Convert,
+            GoqlFile.ConvertFragment,
+            CSharpFile.Convert
+        );
+
+    public static ConversionMode ExplicitStreams { get; } =
+        new(
+            IncludesMigrations: false,
+            GoqlFile.ConvertExplicitStreams,
+            GoqlFile.ConvertExplicitStreamsBlock,
+            GoqlFile.ConvertExplicitStreamsFragment,
+            CSharpFile.ConvertExplicitStreams
+        );
+
+    public bool AcceptsExtension(string extension) =>
+        extension is ".goql" or ".dql" or ".dqls" or ".cs" or ".md"
+        || (IncludesMigrations && extension == ".goml");
+}
 
 /// <summary>Something left as it was, or converted in a way worth a look.</summary>
 internal sealed record Note(int Line, string Message);
@@ -3903,7 +3925,7 @@ internal static class ExplicitStreamsRewriter
         private void RewriteMutationBody(int bodyStart, int bodyEnd)
         {
             var i = bodyStart;
-            MutationItem? last = null;
+            var last = default(MutationItem?);
 
             while (i < bodyEnd && !_failed)
             {
@@ -4054,75 +4076,32 @@ internal static class ExplicitStreamsRewriter
 
         private MutationItem? ReadInsert(int start, int end)
         {
-            var i = start + 1;
+            var header = ReadInsertHeader(start, end);
 
-            if (i >= end || !_code.Word(i))
+            if (header is null)
             {
-                Fail(_code[start].Start, "left as it was: expected entity name after 'insert'");
-
                 return null;
             }
 
-            i++;
+            var (alias, afterHeader) = header.Value;
+            var fromSource = SkipFromSource(afterHeader, end);
 
-            // Qualified `module.Entity`
-            if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+            if (fromSource is null)
             {
-                i += 2;
-            }
-
-            if (i >= end || !_code.Word(i))
-            {
-                Fail(_code[start].Start, "left as it was: expected row alias in 'insert'");
-
                 return null;
             }
 
-            var alias = _code[i].Value;
-            i++;
+            var (isList, afterFrom) = fromSource.Value;
+            var openBrace = SkipMatchedBy(afterFrom, end);
 
-            var isList = false;
-
-            if (i < end && _code.Is(i, "from"))
-            {
-                isList = true;
-
-                if (
-                    i + 3 >= end
-                    || !_code.Word(i + 1)
-                    || !_code.Is(i + 2, "in")
-                    || !_code.Word(i + 3)
-                )
-                {
-                    Fail(_code[i].Start, "left as it was: could not read 'from … in …' of insert");
-
-                    return null;
-                }
-
-                i += 4;
-            }
-
-            // Optional `matched by … [where …]` before `{`
-            while (i < end && !_code.Is(i, "{"))
-            {
-                if (_code.Is(i, "("))
-                {
-                    i = _code.ClosingOf(i) + 1;
-                }
-                else
-                {
-                    i++;
-                }
-            }
-
-            if (i >= end || !_code.Is(i, "{"))
+            if (openBrace >= end || !_code.Is(openBrace, "{"))
             {
                 Fail(_code[start].Start, "left as it was: expected '{' in 'insert'");
 
                 return null;
             }
 
-            i = ClosingBraceOf(i) + 1;
+            var i = ClosingBraceOf(openBrace) + 1;
 
             if (i + 1 < end && _code.Is(i, "on") && _code.Is(i + 1, "conflict"))
             {
@@ -4147,64 +4126,135 @@ internal static class ExplicitStreamsRewriter
             }
 
             var insertEnd = _code[i - 1].End;
-            var hasReturning = false;
+            var returning = SkipReturningClause(i, end);
 
-            if (i < end && _code.Is(i, "returning"))
+            if (returning is null)
             {
-                hasReturning = true;
-                i++;
-
-                if (i >= end)
-                {
-                    Fail(_code[i - 1].Start, "left as it was: incomplete 'returning' clause");
-
-                    return null;
-                }
-
-                if (_code.Is(i, "{"))
-                {
-                    i = ClosingBraceOf(i) + 1;
-                }
-                else if (_code.Word(i))
-                {
-                    i++;
-
-                    if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
-                    {
-                        i += 2;
-                    }
-                }
-                else
-                {
-                    Fail(_code[i].Start, "left as it was: could not read 'returning' clause");
-
-                    return null;
-                }
-
-                if (
-                    i + 2 < end
-                    && _code.Is(i, "order")
-                    && _code.Is(i + 1, "by")
-                    && _code.Word(i + 2)
-                )
-                {
-                    i += 3;
-                }
+                return null;
             }
 
-            if (i < end && _code.Is(i, ";"))
-            {
-                i++;
-            }
+            var (hasReturning, afterReturning) = returning.Value;
+
+            var next =
+                afterReturning < end && _code.Is(afterReturning, ";")
+                    ? afterReturning + 1
+                    : afterReturning;
 
             return !isList && !hasReturning
                 ? new MutationItem(
                     ItemKind.PlainInsertWithoutReturning,
-                    i,
+                    next,
                     Alias: alias,
                     InsertEnd: insertEnd
                 )
-                : new MutationItem(ItemKind.Other, i);
+                : new MutationItem(ItemKind.Other, next);
+        }
+
+        private (string Alias, int Next)? ReadInsertHeader(int start, int end)
+        {
+            var i = start + 1;
+
+            if (i >= end || !_code.Word(i))
+            {
+                Fail(_code[start].Start, "left as it was: expected entity name after 'insert'");
+
+                return null;
+            }
+
+            i++;
+
+            // Qualified `module.Entity`
+            if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+            {
+                i += 2;
+            }
+
+            if (i >= end || !_code.Word(i))
+            {
+                Fail(_code[start].Start, "left as it was: expected row alias in 'insert'");
+
+                return null;
+            }
+
+            return (_code[i].Value, i + 1);
+        }
+
+        private (bool IsList, int Next)? SkipFromSource(int index, int end)
+        {
+            if (index >= end || !_code.Is(index, "from"))
+            {
+                return (false, index);
+            }
+
+            if (
+                index + 3 >= end
+                || !_code.Word(index + 1)
+                || !_code.Is(index + 2, "in")
+                || !_code.Word(index + 3)
+            )
+            {
+                Fail(_code[index].Start, "left as it was: could not read 'from … in …' of insert");
+
+                return null;
+            }
+
+            return (true, index + 4);
+        }
+
+        private int SkipMatchedBy(int index, int end)
+        {
+            var i = index;
+
+            while (i < end && !_code.Is(i, "{"))
+            {
+                i = _code.Is(i, "(") ? _code.ClosingOf(i) + 1 : i + 1;
+            }
+
+            return i;
+        }
+
+        private (bool HasReturning, int Next)? SkipReturningClause(int index, int end)
+        {
+            if (index >= end || !_code.Is(index, "returning"))
+            {
+                return (false, index);
+            }
+
+            var i = index + 1;
+
+            if (i >= end)
+            {
+                Fail(_code[index].Start, "left as it was: incomplete 'returning' clause");
+
+                return null;
+            }
+
+            if (_code.Is(i, "{"))
+            {
+                i = ClosingBraceOf(i) + 1;
+            }
+            else if (_code.Word(i))
+            {
+                i++;
+
+                if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+                {
+                    i += 2;
+                }
+            }
+            else
+            {
+                Fail(_code[i].Start, "left as it was: could not read 'returning' clause");
+
+                return null;
+            }
+
+            if (i + 2 < end && _code.Is(i, "order") && _code.Is(i + 1, "by") && _code.Word(i + 2))
+            {
+                i += 3;
+            }
+
+            return (true, i);
         }
 
         private int? ReadInsertElse(int elseIndex, int end)
@@ -4230,78 +4280,93 @@ internal static class ExplicitStreamsRewriter
                 return null;
             }
 
-            i++;
-
-            if (i < end && _code.Is(i, "same"))
-            {
-                i++;
-
-                if (i < end && _code.Is(i, "except"))
-                {
-                    i++;
-
-                    while (i < end && _code.Word(i))
-                    {
-                        i++;
-
-                        if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
-                        {
-                            i += 2;
-                        }
-
-                        if (i < end && _code.Is(i, ","))
-                        {
-                            i++;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (i < end && _code.Is(i, "if"))
-            {
-                i++;
-
-                while (i < end)
-                {
-                    if (_code.Is(i, "("))
-                    {
-                        i = _code.ClosingOf(i) + 1;
-                    }
-                    else if (
-                        _code.Is(i, "{")
-                        || _code.Is(i, ";")
-                        || (!_code.Is(i - 1, ".") && StopsCondition(i, end))
-                    )
-                    {
-                        break;
-                    }
-                    else
-                    {
-                        i++;
-                    }
-                }
-            }
+            i = SkipUpdateSameExcept(i + 1, end);
+            i = SkipIfCondition(i, end);
 
             if (i < end && _code.Is(i, "{"))
             {
                 i = ClosingBraceOf(i) + 1;
             }
 
-            if (
-                i + 1 < end
-                && _code.Is(i, "else")
-                && (_code.Is(i + 1, "keep") || _code.Is(i + 1, "discard"))
-            )
+            return SkipOptionalElseTail(i, end);
+        }
+
+        private int SkipUpdateSameExcept(int index, int end)
+        {
+            if (index >= end || !_code.Is(index, "same"))
             {
-                i += 2;
+                return index;
+            }
+
+            var i = index + 1;
+
+            if (i >= end || !_code.Is(i, "except"))
+            {
+                return i;
+            }
+
+            i++;
+
+            while (i < end && _code.Word(i))
+            {
+                i++;
+
+                if (i + 1 < end && _code.Is(i, ".") && _code.Word(i + 1))
+                {
+                    i += 2;
+                }
+
+                if (i < end && _code.Is(i, ","))
+                {
+                    i++;
+                }
+                else
+                {
+                    break;
+                }
             }
 
             return i;
         }
+
+        private int SkipIfCondition(int index, int end)
+        {
+            if (index >= end || !_code.Is(index, "if"))
+            {
+                return index;
+            }
+
+            var i = index + 1;
+
+            while (i < end)
+            {
+                if (_code.Is(i, "("))
+                {
+                    i = _code.ClosingOf(i) + 1;
+                }
+                else if (
+                    _code.Is(i, "{")
+                    || _code.Is(i, ";")
+                    || (!IsExpressionContinuationBefore(i) && StopsCondition(i, end))
+                )
+                {
+                    break;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            return i;
+        }
+
+        private int SkipOptionalElseTail(int index, int end) =>
+            index + 1 < end
+            && _code.Is(index, "else")
+            && (_code.Is(index + 1, "keep") || _code.Is(index + 1, "discard"))
+                ? index + 2
+                : index;
 
         private bool StopsCondition(int i, int end) =>
             _code.Is(i, "else") || _code.Is(i, "returning") || StartsMutationItem(i, end);
@@ -4326,11 +4391,7 @@ internal static class ExplicitStreamsRewriter
 
                     break;
                 }
-                else if (
-                    !_code.Is(i - 1, ".")
-                    && !_code.Is(i - 1, "else")
-                    && StartsMutationItem(i, end)
-                )
+                else if (!IsExpressionContinuationBefore(i) && StartsMutationItem(i, end))
                 {
                     break;
                 }
@@ -4343,12 +4404,52 @@ internal static class ExplicitStreamsRewriter
             return new MutationItem(ItemKind.Other, i);
         }
 
+        private bool IsExpressionContinuationBefore(int i) =>
+            i > 0
+            && _code[i - 1].Value
+                is "."
+                    or "else"
+                    or "="
+                    or "=="
+                    or "!="
+                    or "<"
+                    or "<="
+                    or ">"
+                    or ">="
+                    or "&&"
+                    or "||"
+                    or "+"
+                    or "-"
+                    or "*"
+                    or "/"
+                    or "%"
+                    or "??"
+                    or ","
+                    or ":"
+                    or "?"
+                    or "!"
+                    or "("
+                    or "[";
+
         private bool StartsMutationItem(int i, int end) =>
-            _code.Is(i, "with")
+            (_code.Is(i, "with") && i + 2 < end && _code.Word(i + 1) && _code.Is(i + 2, "="))
             || (_code.Is(i, "atomic") && StartsAtomicBlock(i, end))
-            || _code.Is(i, "insert")
-            || _code.Is(i, "update")
-            || _code.Is(i, "delete");
+            || StartsEntityCommand(i, end, "insert")
+            || StartsEntityCommand(i, end, "update")
+            || StartsEntityCommand(i, end, "delete");
+
+        private bool StartsEntityCommand(int i, int end, string keyword)
+        {
+            if (!_code.Is(i, keyword) || i + 1 >= end || !_code.Word(i + 1))
+            {
+                return false;
+            }
+
+            var aliasIndex =
+                i + 3 < end && _code.Is(i + 2, ".") && _code.Word(i + 3) ? i + 4 : i + 2;
+
+            return aliasIndex < end && _code.Word(aliasIndex);
+        }
 
         private int ClosingBraceOf(int open)
         {
@@ -4393,6 +4494,9 @@ internal static class GoqlFile
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
         Apply(text, ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: true));
+
+    public static string ConvertExplicitStreamsBlock(string text, List<Note> notes) =>
+        Apply(text, ExplicitStreamsRewriter.Edits(text, inline: false, notes, isWholeFile: false));
 
     public static string ConvertExplicitStreamsFragment(string text, List<Note> notes) =>
         Apply(text, ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false));
@@ -5205,17 +5309,11 @@ internal static class CSharpFile
 
 internal static class MarkdownFile
 {
-    public static string Convert(string text, List<Note> notes) =>
-        ConvertCore(text, notes, explicitStreams: false);
-
-    public static string ConvertExplicitStreams(string text, List<Note> notes) =>
-        ConvertCore(text, notes, explicitStreams: true);
-
-    private static string ConvertCore(string text, List<Note> notes, bool explicitStreams)
+    public static string Convert(string text, List<Note> notes, ConversionMode mode)
     {
         var result = new StringBuilder();
         var block = new StringBuilder();
-        string? fence = null;
+        var fence = default(string);
         var language = string.Empty;
         var number = 0;
         var opened = 0;
@@ -5244,9 +5342,8 @@ internal static class MarkdownFile
                 && trimmed.TrimEnd().Trim(fence[0]).Length == 0
             )
             {
-                result
-                    .Append(Block(language, block.ToString(), opened, notes, explicitStreams))
-                    .Append(line);
+                result.Append(Block(language, block.ToString(), opened, notes, mode)).Append(line);
+
                 block.Clear();
                 fence = null;
             }
@@ -5256,9 +5353,7 @@ internal static class MarkdownFile
             }
             else
             {
-                result.Append(
-                    trimmed.StartsWith('|') ? TableRow(line, number, notes, explicitStreams) : line
-                );
+                result.Append(trimmed.StartsWith('|') ? TableRow(line, number, notes, mode) : line);
             }
         }
 
@@ -5270,7 +5365,7 @@ internal static class MarkdownFile
         string line,
         int number,
         List<Note> notes,
-        bool explicitStreams
+        ConversionMode mode
     ) =>
         Regex.Replace(
             line,
@@ -5280,10 +5375,7 @@ internal static class MarkdownFile
                 var found = new List<Note>();
                 var ticks = span.Groups["ticks"].Value;
                 var code = span.Groups["code"].Value;
-
-                var converted = explicitStreams
-                    ? GoqlFile.ConvertExplicitStreamsFragment(code, found)
-                    : GoqlFile.ConvertFragment(code, found);
+                var converted = mode.ConvertFragment(code, found);
 
                 notes.AddRange(found.Select(x => x with { Line = number }));
 
@@ -5296,19 +5388,17 @@ internal static class MarkdownFile
         string content,
         int opened,
         List<Note> notes,
-        bool explicitStreams
+        ConversionMode mode
     )
     {
         var found = new List<Note>();
 
-        var converted = (explicitStreams, language) switch
+        var converted = language switch
         {
-            (true, "goodbql" or "goql" or "dql" or "dqls" or "text" or "") =>
-                GoqlFile.ConvertExplicitStreams(content, found),
-            (true, "csharp" or "cs" or "c#") => CSharpFile.ConvertExplicitStreams(content, found),
-            (false, "goodbql" or "goql" or "goml" or "dql" or "dqls" or "text" or "") =>
-                GoqlFile.Convert(content, found),
-            (false, "csharp" or "cs" or "c#") => CSharpFile.Convert(content, found),
+            "goodbql" or "goql" or "dql" or "dqls" => mode.ConvertGoql(content, found),
+            "goml" when mode.IncludesMigrations => mode.ConvertGoql(content, found),
+            "text" or "" => mode.ConvertUncertainGoql(content, found),
+            "csharp" or "cs" or "c#" => mode.ConvertCSharp(content, found),
             _ => content,
         };
 

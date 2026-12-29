@@ -218,6 +218,7 @@ public sealed class ExplicitStreamsConformanceTests
 
         var conditionalNew = await session.UpdateIfBookCount(4, "b4", new Label("Four"), 40);
         var conditionalRejected = await session.UpdateIfBookCount(99, "b4", new Label("Lower"), 20);
+
         var conditionalAccepted = await session.UpdateIfBookCount(
             99,
             "b4",

@@ -173,38 +173,15 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             : ValueTask.CompletedTask;
     }
 
-    public async ValueTask<int> ExecuteAsync(
+    public ValueTask<int> ExecuteAsync(
         AdmittedStatement statement,
         CancellationToken cancellationToken = default
-    )
-    {
-        var prepared = statement.Prepared;
-        var joinsTransaction = _inTransaction;
-
-        if (CommitsOnItsOwn(prepared))
-        {
-            return await CommitWhenFreeAsync(
-                    () => Count(prepared, cancellationToken),
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-        }
-
-        // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
-        if (_connection.IsCallers)
-        {
-            ThrowIfExclusiveCallRunning();
-        }
-
-        ThrowIfUnusable();
-
-        using (_connection.Hold())
-        {
-            ThrowIfNotItsTurn(joinsTransaction);
-
-            return Count(prepared, cancellationToken);
-        }
-    }
+    ) =>
+        RunAsync(
+            statement.Prepared,
+            static (session, prepared, token) => session.Count(prepared, token),
+            cancellationToken
+        );
 
     // SQLite is in the process: there is no round trip to spare.
     public ValueTask ExecuteBatchAsync(
@@ -223,39 +200,17 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             : StreamAsync(statement.Prepared, materialize, cancellationToken);
 
     // Reads every row synchronously inside the connection lock without boxing or copying (081).
-    public async ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
+    public ValueTask<IReadOnlyList<TRow>> QueryListAsync<TRow>(
         AdmittedStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken = default
-    )
-    {
-        var prepared = statement.Prepared;
-        var joinsTransaction = _inTransaction;
-
-        if (CommitsOnItsOwn(prepared))
-        {
-            return await CommitWhenFreeAsync(
-                    () => ReadAll(prepared, materialize, cancellationToken),
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-        }
-
-        // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
-        if (_connection.IsCallers)
-        {
-            ThrowIfExclusiveCallRunning();
-        }
-
-        ThrowIfUnusable();
-
-        using (_connection.Hold())
-        {
-            ThrowIfNotItsTurn(joinsTransaction);
-
-            return ReadAll(prepared, materialize, cancellationToken);
-        }
-    }
+    ) =>
+        RunAsync(
+            statement.Prepared,
+            materialize,
+            static (session, prepared, read, token) => session.ReadAll(prepared, read, token),
+            cancellationToken
+        );
 
     public ValueTask DisposeAsync()
     {
@@ -302,6 +257,52 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     private void ThrowIfReleased() => ObjectDisposedException.ThrowIf(_connection.IsReleased, this);
+
+    private ValueTask<TResult> RunAsync<TResult>(
+        PreparedStatement prepared,
+        Func<SqliteSession, PreparedStatement, CancellationToken, TResult> run,
+        CancellationToken cancellationToken
+    ) =>
+        RunAsync(
+            prepared,
+            run,
+            static (session, statement, action, token) => action(session, statement, token),
+            cancellationToken
+        );
+
+    private async ValueTask<TResult> RunAsync<TArg, TResult>(
+        PreparedStatement prepared,
+        TArg arg,
+        Func<SqliteSession, PreparedStatement, TArg, CancellationToken, TResult> run,
+        CancellationToken cancellationToken
+    )
+    {
+        var joinsTransaction = _inTransaction;
+
+        if (CommitsOnItsOwn(prepared))
+        {
+            return await CommitWhenFreeAsync(
+                    () => run(this, prepared, arg, cancellationToken),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        // Said first: a call that writes leaves the connection in a transaction that would be taken for another one.
+        if (_connection.IsCallers)
+        {
+            ThrowIfExclusiveCallRunning();
+        }
+
+        ThrowIfUnusable();
+
+        using (_connection.Hold())
+        {
+            ThrowIfNotItsTurn(joinsTransaction);
+
+            return run(this, prepared, arg, cancellationToken);
+        }
+    }
 
     private async ValueTask<TResult> CommitWhenFreeAsync<TResult>(
         Func<TResult> write,

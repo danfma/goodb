@@ -366,15 +366,9 @@ internal sealed class PostgreSqlSession(
                 // on one reader would leave the connection stuck.
                 owns = owns || _running.TryEnter();
 
-                if (owns && _reading.Is(reading))
+                if (owns)
                 {
-                    var isOurs = IsStillAt(reading);
-                    _reading.Take();
-
-                    if (isOurs)
-                    {
-                        await reader.DisposeAsync().ConfigureAwait(false);
-                    }
+                    await CloseReaderAsync(reading, reader).ConfigureAwait(false);
                 }
             }
         }
@@ -414,7 +408,7 @@ internal sealed class PostgreSqlSession(
             try
             {
                 var fieldReader = new PostgreSqlFieldReader(reader);
-                List<TRow>? rows = null;
+                var rows = default(List<TRow>);
 
                 while (
                     await NamingMismatchAsync(
@@ -433,21 +427,26 @@ internal sealed class PostgreSqlSession(
             }
             finally
             {
-                if (_reading.Is(reading))
-                {
-                    var isOurs = IsStillAt(reading);
-                    _reading.Take();
-
-                    if (isOurs)
-                    {
-                        await reader.DisposeAsync().ConfigureAwait(false);
-                    }
-                }
+                await CloseReaderAsync(reading, reader).ConfigureAwait(false);
             }
         }
         finally
         {
             await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask CloseReaderAsync(int reading, NpgsqlDataReader reader)
+    {
+        if (_reading.Is(reading))
+        {
+            var isOurs = IsStillAt(reading);
+            _reading.Take();
+
+            if (isOurs)
+            {
+                await reader.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 

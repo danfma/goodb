@@ -245,7 +245,7 @@ internal readonly struct GuardedConnection
         {
             using var reader = command.ExecuteReader();
             var fieldReader = new SqliteFieldReader(reader);
-            List<TRow>? all = null;
+            var all = default(List<TRow>);
 
             while (reader.Read())
             {

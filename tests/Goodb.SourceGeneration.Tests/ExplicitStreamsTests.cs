@@ -30,6 +30,7 @@ public sealed class ExplicitStreamsTests
             );
 
         await Assert.That(queries).DoesNotContain("public async ");
+
         await Assert
             .That(queries)
             .Contains("return __session.QueryListAsync(__query, cancellationToken);");

@@ -83,10 +83,12 @@ public sealed class SemanticTokensTests
     public async Task Stream_before_query_is_not_mistaken_for_a_name_while_names_called_stream_keep_their_tokens()
     {
         await using var session = await Open();
+
         session.Project.Save(
             "schema.goql",
             "module shop;\nentity Channel { id: Uuid @primary; stream: String; }\n"
         );
+
         session.Send(
             "units.goql",
             "module shop;\nstream query stream(stream: String) {\n  from c in Channel where c.stream == stream select c\n}\n"

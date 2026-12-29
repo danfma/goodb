@@ -147,6 +147,46 @@ public sealed class ExplicitStreamsConverterTests
         await Assert.That(mdConverted).Contains("insert Book b { b.id = id } returning b");
     }
 
+    [Test]
+    public async Task Untagged_markdown_block_without_GoodbQL_units_is_ignored()
+    {
+        const string md = """
+            ```
+            1) plain text with unbalanced (paren
+            ```
+
+            ```text
+            unclosed "quote in log output
+            ```
+            """;
+
+        var (exitCode, converted, output) = Run("Notes.md", md);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(md);
+        await Assert.That(output).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(
+        "module app;\n\nmutation touch(insert: Int) {\n  update Item x where x.count == insert set { x.count = 1 }\n}\n",
+        "module app;\n\nmutation touch(insert: Int) {\n  update Item x where x.count == insert set { x.count = 1 }\n}\n"
+    )]
+    [Arguments(
+        "module app;\n\nmutation upsert(id: Uuid, code: String, update: Int) {\n  insert Book b matched by b.code { b.id = id, b.code = code, b.price = update }\n  else update if b.price < update { b.price = update }\n}\n",
+        "module app;\n\nmutation upsert(id: Uuid, code: String, update: Int) {\n  insert Book b matched by b.code { b.id = id, b.code = code, b.price = update }\n  else update if b.price < update { b.price = update } returning b\n}\n"
+    )]
+    public async Task Contextual_command_words_used_as_parameter_names_do_not_split_commands(
+        string before,
+        string expected
+    )
+    {
+        var (exitCode, converted, _) = Run("schema.goql", before);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
     private static (int ExitCode, string Converted, string Output) Run(string name, string text)
     {
         var directory = Directory.CreateTempSubdirectory("goodb-convert-081-");

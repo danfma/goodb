@@ -290,6 +290,7 @@ public sealed class InsertCountTests
         var commands = CommandsTree(result);
 
         await Assert.That(commands).DoesNotContain("RETURNING");
+
         await Assert
             .That(commands)
             .Contains("public async global::System.Threading.Tasks.ValueTask<int> AddTwo(");

@@ -45,6 +45,7 @@ public sealed class CompletionExplicitStreamsTests
         var clauses = Asked.Labels(
             Schema + "stream query all_books() {\n  from b in Book\n  |\n}\n"
         );
+
         var members = Asked.Labels(
             Schema + "stream query all_books() {\n  from b in Book\n  where b.|\n}\n"
         );
