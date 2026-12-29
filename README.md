@@ -119,7 +119,7 @@ named use-case test against real PostgreSQL and doubles as the regression suite.
 
 ## Prerequisites
 
-- .NET 10 SDK. The repository `global.json` currently pins SDK `10.0.201` with `latestFeature` roll-forward.
+- .NET 11 SDK. The repository `global.json` currently pins SDK `11.0.100` with `latestFeature` roll-forward. The packages are for .NET 10 and later; the tests run on .NET 11.
 - Docker for the PostgreSQL provider integration tests.
 - A local PostgreSQL connection string only when running the full quickstart sample round-trip.
 

@@ -25,9 +25,9 @@ docker run -d --rm --name "$name-server" --network "$name" -e POSTGRES_PASSWORD=
 until docker exec "$name-server" pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.5; done
 
 # The sources travel as an archive: the container never touches this checkout's bin and obj folders, and the
-# checkout may live on a volume that Docker does not share.
+# checkout may live on a volume that Docker does not share. Without global.json: the image says which SDK it is.
 COPYFILE_DISABLE=1 tar -C "$root" -c --exclude=bin --exclude=obj \
-  Directory.Build.props Directory.Packages.props global.json nuget.config .editorconfig src tests |
+  Directory.Build.props Directory.Packages.props nuget.config .editorconfig src tests |
   docker run -i --name "$name-client" --network "$name" -w /work \
     -e GOODB_BENCH_POSTGRES="Host=$name-server;Username=postgres;Password=bench" \
     mcr.microsoft.com/dotnet/sdk:10.0 bash -euo pipefail -c '

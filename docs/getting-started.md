@@ -5,7 +5,7 @@ local checkout, where the projects refer to each other.
 
 ## Prerequisites
 
-- .NET 10 SDK, for this repository. `global.json` currently specifies SDK `10.0.201` with `latestFeature` roll-forward.
+- .NET 11 SDK, for this repository. `global.json` currently specifies SDK `11.0.100` with `latestFeature` roll-forward.
 - Docker if you want to run the PostgreSQL provider tests.
 - A PostgreSQL connection string if you want the quickstart sample to run a full database round-trip.
 

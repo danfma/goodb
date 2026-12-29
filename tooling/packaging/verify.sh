@@ -180,7 +180,9 @@ EOF
 
 package() { echo "<PackageReference Include=\"$1\" Version=\"$version\" />"; }
 
-build() { dotnet build "$work/$1" -c Release -nodeReuse:false "${@:2}"; }
+# From the folder of the projects: the current one chooses the SDK, and that of the repository is a later one. The
+# project is named, not entered: one that is opened through a link would be known by its real path.
+build() { (cd "$work" && dotnet build "$work/$1" -c Release -nodeReuse:false "${@:2}"); }
 
 # ---------------------------------------------------------------------------------------------------------------------
 step "An application: one package, one schema, one query, SQLite"
@@ -239,7 +241,7 @@ build Planner
 
 step "The same application, published with Native AOT"
 rid=$(dotnet --info | awk '$1 == "RID:" { print $2 }')
-dotnet publish "$work/Planner" -c Release -r "$rid" -o "$work/aot" -nodeReuse:false | tee "$work/publish.log"
+(cd "$work/Planner" && dotnet publish -c Release -r "$rid" -o "$work/aot" -nodeReuse:false) | tee "$work/publish.log"
 if grep -E 'warning [A-Z]+[0-9]+' "$work/publish.log"; then
   fail "the publish has warnings"
 fi
@@ -267,7 +269,7 @@ cp "$work/Planner/Program.cs" "$work/Hidden/"
 # Only a property that reaches the generator makes the types internal; the program says which they are.
 echo 'internal static class Seen { [System.Runtime.CompilerServices.ModuleInitializer] public static void Check() { if (typeof(Planner.Schema.App.User).IsPublic) throw new InvalidOperationException("public"); } }' \
   >"$work/Hidden/Seen.cs"
-dotnet publish "$work/Hidden" -c Release -r "$rid" -o "$work/aot-hidden" -nodeReuse:false | tee "$work/publish-hidden.log"
+(cd "$work/Hidden" && dotnet publish -c Release -r "$rid" -o "$work/aot-hidden" -nodeReuse:false) | tee "$work/publish-hidden.log"
 if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-hidden.log"; then
   fail "the publish with internal types has warnings"
 fi
@@ -378,7 +380,7 @@ replace "$work/Listed/Listed.csproj" '</Project>' "$listed</Project>"
 
 # The compiler drops a file that it is given twice without a word, so the build alone would prove nothing.
 times_added() {
-  dotnet msbuild "$work/$1" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles |
+  (cd "$work" && dotnet msbuild "$work/$1" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles) |
     grep -c '"FullPath": ".*\.goql"'
 }
 
@@ -506,7 +508,7 @@ roots='<TrimmerRootAssembly Include="Goodb.Migrations" /><TrimmerRootAssembly In
 project Migrator Exe "$(package Goodb.Migrations)$roots" "<PublishAot>true</PublishAot>"
 echo 'Console.WriteLine("kept");' >"$work/Migrator/Program.cs"
 build Migrator
-dotnet publish "$work/Migrator" -c Release -r "$rid" -o "$work/aot-migrator" -nodeReuse:false | tee "$work/publish-migrator.log"
+(cd "$work/Migrator" && dotnet publish -c Release -r "$rid" -o "$work/aot-migrator" -nodeReuse:false) | tee "$work/publish-migrator.log"
 if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-migrator.log"; then
   fail "the publish of the migration engine has warnings"
 fi
@@ -541,7 +543,7 @@ listed='<ItemGroup><AdditionalFiles Include="migrations/*.goml;migrations/migrat
 cp "$work/Moving/Moving.csproj" "$work/Moving.csproj.unlisted"
 replace "$work/Moving/Moving.csproj" '</Project>' "$listed</Project>"
 build Moving --no-incremental
-added=$(dotnet msbuild "$work/Moving" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles |
+added=$( (cd "$work/Moving" && dotnet msbuild -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles) |
   grep -cE '"FullPath": ".*(\.goml|migrations\.lock)"')
 [[ $added == 2 ]] || fail "the migrations were added $added times"
 cp "$work/Moving.csproj.unlisted" "$work/Moving/Moving.csproj"

@@ -29,7 +29,7 @@ To install it globally instead (put `~/.dotnet/tools` in your `PATH`):
 dotnet tool install -g Goodb.LanguageServer --prerelease
 ```
 
-**From a clone of the repository** (needs the .NET 10 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode
+**From a clone of the repository** (needs the .NET 11 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode
 command line tools on macOS):
 
 ```sh

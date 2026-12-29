@@ -260,7 +260,7 @@ class CiWorkflowArtifactPolicyTests(unittest.TestCase):
             len(upload_blocks),
             "Every actions/upload-artifact step must be parsed by the policy test",
         )
-        self.assertGreaterEqual(len(upload_blocks), 12)
+        self.assertGreaterEqual(len(upload_blocks), 10)
 
         docs_uploads = []
         for block in upload_blocks:

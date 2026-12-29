@@ -19,7 +19,8 @@ is running, and nuget.org answers with a key of one hour. No key is stored.
 3. The job `pack` calculates the version, writes the release notes, and runs `verify.sh`, which packs and uses the
    packages from outside of the repository. Then `language-server` packs and smoke-tests `Goodb.LanguageServer` on each
    platform (`linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64`, `win-arm64`, and `any`), and `assemble`
-   gathers all packages into one folder and installs `Goodb.LanguageServer` from it.
+   gathers all packages into one folder and installs `Goodb.LanguageServer` from it. Meanwhile `older-versions` runs the
+   tests of `tooling/ci/driver-tests.txt` on .NET 10 with each earlier Npgsql; nothing is published before they pass.
 4. Read the version and the notes in the summary of the run. Then approve the environment `release`. This is the second
    approval. Rejecting it leaves everything built and verified without publishing anything.
 5. The job `publish` creates the tag `v<version>`, sends the packages and their symbols (with the platform packages of

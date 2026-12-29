@@ -64,9 +64,15 @@ def collect_project_references(csproj: Path, seen: set[Path] | None = None) -> s
     return seen
 
 
-def read_target_framework(csproj_text: str) -> str:
-    match = re.search(r"<TargetFramework>([^<]+)</TargetFramework>", csproj_text)
-    return match.group(1).strip() if match else "net10.0"
+def find_test_binary(csproj: Path, configuration: str) -> Path:
+    """The program that the build left, whatever its target framework: it must have left exactly one."""
+    pattern = f"{configuration}/*/{csproj.stem}"
+    found = [path for path in (csproj.parent / "bin").glob(pattern) if path.is_file()]
+    if len(found) != 1:
+        raise FileNotFoundError(
+            f"Expected one built test binary at {csproj.parent / 'bin' / pattern}, found {len(found)}"
+        )
+    return found[0]
 
 
 def is_test_project(csproj_text: str) -> bool:
@@ -88,10 +94,7 @@ def reaches_postgres(csproj: Path, csproj_text: str) -> bool:
 
 def discover_project_tests(csproj: Path, csproj_text: str, configuration: str) -> list[str]:
     name = csproj.stem
-    tfm = read_target_framework(csproj_text)
-    binary = csproj.parent / "bin" / configuration / tfm / name
-    if not binary.is_file():
-        raise FileNotFoundError(f"Built test binary not found: {binary}")
+    binary = find_test_binary(csproj, configuration)
 
     cmd = [str(binary), "--list-tests", "--disable-logo", "--no-ansi"]
     if "--ignore-exit-code 8" in csproj_text:

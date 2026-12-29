@@ -17,8 +17,8 @@
     <PackageVersion Include="ConsoleAppFramework" Version="5.4.1" />
   </ItemGroup>
 
-  <!-- The driver the PostgreSQL provider is built against, and the lowest one its package takes. To try another one:
-       -p:NpgsqlVersion=10.0.4 (see docs/guides/sessions-and-transactions.md). -->
+  <!-- The driver the PostgreSQL provider is built against, and the lowest one its package takes. The tests run it on a
+       later one (tests/Directory.Build.props). To build against another one: -p:NpgsqlVersion=10.0.4. -->
   <PropertyGroup>
     <NpgsqlVersion Condition="'$(NpgsqlVersion)' == ''">9.0.3</NpgsqlVersion>
   </PropertyGroup>

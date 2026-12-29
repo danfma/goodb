@@ -25,6 +25,7 @@
 
   <!-- Async/ValueTask discipline + general analyzers (research §8). -->
   <PropertyGroup>
-    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- A version and not `latest`, which is that of the SDK: another SDK would bring other errors. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
   </PropertyGroup>
 </Project>

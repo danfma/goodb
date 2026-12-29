@@ -1,0 +1,59 @@
+# The conformance tests that also run on the earlier versions of Npgsql, on .NET 10 (.github/workflows/older-versions.yml).
+# They are the ones in which the driver has a say: how a value is written and read, how statements are sent together, what
+# an error says, and how a connection, a transaction or an enumeration ends. What only depends on the SQL is not here.
+# One class a line. A name that no longer exists fails the job.
+
+# Values, written and read
+ConformanceTests
+BytesConformanceTests
+DateTimeConformanceTests
+LocalDateTimeConformanceTests
+TimePrecisionConformanceTests
+DecimalConformanceTests
+JsonConformanceTests
+ParameterTypeConformanceTests
+MissingValueConformanceTests
+ColumnTypeConformanceTests
+UserTypeConformanceTests
+TextConformanceTests
+
+# Arrays: collections, and lists of parameters
+CollectionConformanceTests
+ValueCollectionReadConformanceTests
+ValueCollectionWriteConformanceTests
+CollectionTableWriteConformanceTests
+MapItemConformanceTests
+ListInsertConformanceTests
+OrderedInsertConformanceTests
+MembershipConformanceTests
+
+# Several statements in one batch
+BatchedMutationConformanceTests
+BatchedAdditionConformanceTests
+BatchedConnectionValuesConformanceTests
+BatchedRolePolicyConformanceTests
+
+# What an error says
+ConstraintConformanceTests
+PolicyConformanceTests
+RolePolicyConformanceTests
+DatabaseDifferenceConformanceTests
+MatchedByConformanceTests
+
+# Connections, transactions and enumerations
+TransactionConformanceTests
+AtomicBlockConformanceTests
+CheckpointReleaseConformanceTests
+ExistingConnectionConformanceTests
+ConnectionValuesConformanceTests
+FallenConnectionConformanceTests
+CommitInFlightConformanceTests
+DisposeDuringCallConformanceTests
+PausedEnumerationConformanceTests
+ExplicitStreamsConformanceTests
+RowLockConformanceTests
+LoggingConformanceTests
+ExtensionConformanceTests
+
+# Migrations over the driver
+MigrationApplierConformanceTests

@@ -7,7 +7,7 @@ being rejected by the live database.
 
 ## Requirements
 
-- .NET 10 SDK.
+- .NET 11 SDK.
 - **A running Docker daemon** — the suite provisions PostgreSQL via Testcontainers
   (`postgres:16-alpine`). No Docker → the tests cannot run.
 

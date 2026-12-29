@@ -2,6 +2,19 @@
   <!-- Inherit the repo-root shared settings, then relax rules that fight idiomatic test code. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
+  <!-- What the tests run on: the newest .NET and Npgsql. The packages under test stay what they are, for .NET 10 and built
+       against the lowest Npgsql they take (Directory.Packages.props), as an application gets them. For the earlier
+       versions, as .github/workflows/older-versions.yml: -p:TestFramework=net10.0 -p:TestNpgsqlVersion=9.0.3.
+       The benchmarks say their own: the libraries they compare do not all run on the newest driver. By the path, since
+       BenchmarkDotNet writes a project of another name under them. -->
+  <PropertyGroup Condition="!$(MSBuildProjectFullPath.Contains('Goodb.Benchmarks'))">
+    <TestFramework Condition="'$(TestFramework)' == ''">net11.0</TestFramework>
+    <TestNpgsqlVersion Condition="'$(TestNpgsqlVersion)' == ''">11.0.0</TestNpgsqlVersion>
+    <NpgsqlVersion Condition="'$(NpgsqlVersion)' == ''">$(TestNpgsqlVersion)</NpgsqlVersion>
+    <!-- The C# that a project for .NET 11 has, which the generated code has to compile with. -->
+    <LangVersion Condition="'$(TestFramework)' == 'net11.0'">15</LangVersion>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- CA1707: underscores in member names are idiomatic for test method names. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>

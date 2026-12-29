@@ -1,0 +1,129 @@
+name: Older versions
+
+# The packages run on .NET 10 and take Npgsql from the lowest version of Directory.Packages.props on, and the tests of a
+# pull request run on .NET 11 and the newest Npgsql. This runs, on the earlier ones, the tests in which the driver or the
+# runtime has a say: every night, before a release (release.yml), which publishes nothing until they pass, and by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  driver:
+    name: npgsql ${{ matrix.npgsql }}, .NET 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest version that the package takes, and the last one of each major version after it but the newest.
+        npgsql: [ '9.0.3', '10.0.4' ]
+
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_DB: goodb_test
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: Host=localhost;Port=5432;Database=goodb_test;Username=postgres;Password=password
+      # MSBuild reads them as the properties of tests/Directory.Build.props, in every command of the job.
+      TestNpgsqlVersion: ${{ matrix.npgsql }}
+      TestFramework: net10.0
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check that the lowest version of the package is one of these
+        run: |
+          lowest="$(sed -n 's/.*<NpgsqlVersion[^>]*>\([^<]*\)<\/NpgsqlVersion>.*/\1/p' Directory.Packages.props)"
+          grep -qF "npgsql: [ '$lowest'," .github/workflows/older-versions.yml || {
+            echo "::error::the package takes Npgsql $lowest, which is not the first version of the matrix"
+            exit 1
+          }
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Build the tests
+        run: |
+          for project in \
+            Goodb.Providers.ConformanceTests \
+            Goodb.Provider.PostgreSql.Tests \
+            Goodb.PostgreSqlAlone.Tests \
+            Goodb.FunctionalTests \
+            Goodb.Migrations.FunctionalTests
+          do
+            dotnet build "tests/$project/$project.csproj" -c Release
+            grep -F "\"Npgsql/${TestNpgsqlVersion}\"" "tests/$project/bin/Release/net10.0/$project.deps.json"
+          done
+
+      - name: Run the tests
+        run: |
+          failed=0
+          run() {
+            local project=$1
+            shift
+            echo "::group::$project"
+            "./tests/$project/bin/Release/net10.0/$project" --no-progress --disable-logo --no-ansi \
+              --results-directory "$RUNNER_TEMP/results" "$@" || failed=1
+            echo "::endgroup::"
+          }
+
+          classes="$(grep -vE '^(#|$)' tooling/ci/driver-tests.txt)"
+          for class in $classes; do
+            grep -rqE "class $class\b" tests/Goodb.Providers.ConformanceTests --include='*.cs' || {
+              echo "::error::tooling/ci/driver-tests.txt names $class, which does not exist"
+              failed=1
+            }
+          done
+
+          # shellcheck disable=SC2086 # one word for each class
+          filter="$(printf '(%s)\n' $classes | paste -sd '|' -)"
+
+          run Goodb.Provider.PostgreSql.Tests
+          run Goodb.PostgreSqlAlone.Tests
+          run Goodb.FunctionalTests
+          # The tool of migrations takes the newest .NET of the machine; here it has to run on .NET 10.
+          DOTNET_ROLL_FORWARD=LatestMinor run Goodb.Migrations.FunctionalTests
+          run Goodb.Providers.ConformanceTests --treenode-filter "/*/*/$filter/*"
+          exit $failed
+
+      - name: Publish and run the AOT smoke tests
+        run: |
+          dotnet publish tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj -r linux-x64 -c Release -o ./publish-aot
+          ./publish-aot/Goodb.Aot.SmokeTests
+
+      - name: Upload HTML test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-older-${{ matrix.npgsql }}
+          path: ${{ runner.temp }}/results/**/*.html
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore

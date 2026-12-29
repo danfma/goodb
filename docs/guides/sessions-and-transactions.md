@@ -25,14 +25,16 @@ await using var factory = GoodbPostgres.CreateSessionFactory(dataSource);
 ### The Version Of Npgsql
 
 The provider is built against Npgsql 9.0.3, the lowest version its package takes, and an application may run it on a later
-one, as a project on EF Core 10 does. CI tests it on **9.0.3**, **10.0.4** and **11.0.0**; no other version is tested.
+one, as a project on EF Core 10 does. Every change is tested on **11.0.0**. What depends on the driver is also tested on
+**9.0.3** and **10.0.4** every night and before each release; no other version is tested.
 
 - What Npgsql 10 changes for your own queries over your own connection is in its release notes: `date` and `time` read
   without a type give `DateOnly` and `TimeOnly`, and `PostgresException.BatchCommand` is `null` unless the connection string
   says `Include Failed Batched Command=true`. Neither needs a setting for Goodb.
 - Npgsql 11 gives the error of a value that it cannot write, such as a text with half of a surrogate pair, as the
   `InnerException` of an `InvalidCastException`. Earlier versions throw it directly.
-- To build the repository against another version: `dotnet build Goodb.slnx -p:NpgsqlVersion=10.0.4`.
+- To run the tests of the repository on another version: `-p:TestNpgsqlVersion=10.0.4`, with `-p:TestFramework=net10.0` for
+  .NET 10. The provider stays built against the lowest one, as in the package.
 
 ## Logging the SQL
 
