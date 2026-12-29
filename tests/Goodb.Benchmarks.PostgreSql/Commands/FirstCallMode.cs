@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Goodb.Benchmarks.Contracts;
 
-namespace Goodb.Benchmarks.PostgreSql;
+namespace Goodb.Benchmarks.PostgreSql.Commands;
 
 /// <summary>
 /// <c>first-call FILE ROUNDS NAME=BINARY ...</c>: measures the time from process start until the first row is read
@@ -27,32 +28,42 @@ public static class FirstCallMode
 
         await using var database = await BenchDatabase.CreateAsync();
 
-        var csv = new StringBuilder("Library,Round,Milliseconds,WorkingSet,PeakWorkingSet\n");
-        string? expectedRow = null;
+        var results = new List<(string Name, int Round, FirstCall Run)>(rounds * binaries.Count);
 
         for (var round = 1; round <= rounds; round++)
         {
             foreach (var (name, path) in binaries)
             {
                 var run = await StartAsync(path);
-                expectedRow ??= run.Row;
-
-                if (run.Row != expectedRow)
-                {
-                    Console.Error.WriteLine(
-                        $"First-call check failed: {name} returned '{run.Row}', expected '{expectedRow}'."
-                    );
-
-                    return 1;
-                }
-
-                csv.AppendLine(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{name},{round},{run.Milliseconds:0.000},{run.WorkingSet},{run.Peak}"
-                    )
-                );
+                results.Add((name, round, run));
             }
+        }
+
+        if (results.Count == 0)
+        {
+            return 1;
+        }
+
+        var expectedRow = results[0].Run.Row;
+        var csv = new StringBuilder("Library,Round,Milliseconds,WorkingSet,PeakWorkingSet\n");
+
+        foreach (var (name, round, run) in results)
+        {
+            if (run.Row != expectedRow)
+            {
+                Console.Error.WriteLine(
+                    $"First-call check failed: {name} returned '{run.Row}', expected '{expectedRow}'."
+                );
+
+                return 1;
+            }
+
+            csv.AppendLine(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{name},{round},{run.Milliseconds:0.000},{run.WorkingSet},{run.Peak}"
+                )
+            );
         }
 
         await File.WriteAllTextAsync(file, csv.ToString());
@@ -78,7 +89,7 @@ public static class FirstCallMode
             throw new InvalidOperationException($"{program} failed with {process.ExitCode}.");
         }
 
-        var bytes = memory.Split('|');
+        var bytes = memory.Split(FirstCallContract.MemorySeparator);
 
         return new FirstCall(
             row,

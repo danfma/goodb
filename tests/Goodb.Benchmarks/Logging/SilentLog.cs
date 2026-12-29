@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace Goodb.Benchmarks.Infrastructure;
+namespace Goodb.Benchmarks.Logging;
 
 /// <summary>
 /// A logger factory that takes entries of <paramref name="minimumLevel"/> and above and does nothing with them, so what

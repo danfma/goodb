@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace Goodb.Benchmarks.Model;
+namespace Goodb.Benchmarks.Peers;
 
 /// <summary>
 /// EF Core context bound to the same physical table Goodb's generator creates (<c>bench.product</c>,

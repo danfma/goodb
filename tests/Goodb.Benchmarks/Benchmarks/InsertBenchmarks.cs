@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.Schema.Bench;
-using PocoProduct = Goodb.Benchmarks.Model.Product;
+using PocoProduct = Goodb.Benchmarks.Peers.Product;
 
 namespace Goodb.Benchmarks.Benchmarks;
 

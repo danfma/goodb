@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
+using Goodb.Benchmarks.PostgreSql.Wire;
 
-namespace Goodb.Benchmarks.PostgreSql.Wire;
+namespace Goodb.Benchmarks.PostgreSql.Commands;
 
 /// <summary><c>relay PORT HOST:PORT MILLISECONDS</c>: the delay per round trip, until the process is stopped.</summary>
 public static class RelayMode

@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Goodb.Abstractions.Sessions;
-using Goodb.Benchmarks.Infrastructure;
+using Goodb.Benchmarks.Logging;
 using Goodb.Provider.Sqlite;
 using Microsoft.Extensions.Logging;
 using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
@@ -20,6 +20,13 @@ public class LoggedReadByKeyBenchmarks : BenchmarkBase
         await base.SetUpAsync();
         _withoutDebug = Logged(LogLevel.Information);
         _off = Logged(LogLevel.None);
+    }
+
+    public override async Task CleanUpAsync()
+    {
+        await _withoutDebug.DisposeAsync();
+        await _off.DisposeAsync();
+        await base.CleanUpAsync();
     }
 
     [Benchmark(Baseline = true)]

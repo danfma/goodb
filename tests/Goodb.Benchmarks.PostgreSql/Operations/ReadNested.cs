@@ -63,10 +63,12 @@ public class ReadNested : OperationBenchmark
     public async Task<List<PostView>> DapperAot()
     {
         await using var connection = await Database.Connections.OpenConnectionAsync();
+
         var rows = await connection.QueryAsync<FlatPostCommentRow>(
             JoinSql,
             new { category = Category }
         );
+
         var posts = new Dictionary<Guid, PostView>(Parents);
 
         foreach (var row in rows)
@@ -91,14 +93,17 @@ public class ReadNested : OperationBenchmark
     public async Task<List<PostView>> DapperAotPerLevel()
     {
         await using var connection = await Database.Connections.OpenConnectionAsync();
+
         var postRows = await connection.QueryAsync<PostSummaryRow>(
             PostsSql,
             new { category = Category }
         );
+
         var commentRows = await connection.QueryAsync<PostCommentRow>(
             CommentsSql,
             new { category = Category }
         );
+
         var posts = new Dictionary<Guid, PostView>(Parents);
 
         foreach (var row in postRows)

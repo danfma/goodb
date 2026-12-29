@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using Goodb.Benchmarks.Infrastructure;
 using Goodb.Benchmarks.Verification;
 
 namespace Goodb.Benchmarks.Benchmarks;
@@ -28,7 +27,7 @@ public abstract class BenchmarkBase : IVerifiedOperation
     public virtual async Task SetUpAsync() => Harness = await SqliteBenchHarness.CreateAsync();
 
     [GlobalCleanup]
-    public async Task CleanUpAsync() => await Harness.DisposeAsync();
+    public virtual async Task CleanUpAsync() => await Harness.DisposeAsync();
 
     public virtual Task RewindAsync()
     {

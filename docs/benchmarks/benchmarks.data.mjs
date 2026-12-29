@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { listVersions, readVersion } from './results.mjs';
+import { listVersions, readRawVersion, selectLatestVersion } from './reader.mjs';
+import { renderEmptyMarkdown, renderMarkdownToHtml, renderVersionMarkdown } from './render.mjs';
+import { summarizeVersion } from './summary.mjs';
 
 export default {
   load() {
@@ -7,19 +9,28 @@ export default {
     const versions = listVersions(docsDir);
 
     if (versions.length === 0) {
-      return { latest: null, versions: [], olderVersions: [] };
+      return {
+        bodyHtml: renderMarkdownToHtml(renderEmptyMarkdown({ includeHeading: false })),
+      };
     }
 
-    const latest = readVersion(docsDir, versions[0]);
+    const rawByVersion = new Map(versions.map((version) => [version, readRawVersion(docsDir, version)]));
+    const latestVersion = selectLatestVersion(versions, (version) => rawByVersion.get(version).isTrial);
+    const latestRaw = rawByVersion.get(latestVersion);
 
-    if (latest.errors.length > 0) {
-      throw new Error(latest.errors.map((e) => e.message).join('\n'));
+    if (latestRaw.errors.length > 0) {
+      throw new Error(latestRaw.errors.map((e) => e.message).join('\n'));
     }
+
+    const report = summarizeVersion(latestRaw);
+    const bodyMarkdown = renderVersionMarkdown(report, versions, {
+      isLatest: true,
+      latestVersion,
+      includeHeading: false,
+    });
 
     return {
-      latest,
-      versions,
-      olderVersions: versions.slice(1),
+      bodyHtml: renderMarkdownToHtml(bodyMarkdown),
     };
   },
 };

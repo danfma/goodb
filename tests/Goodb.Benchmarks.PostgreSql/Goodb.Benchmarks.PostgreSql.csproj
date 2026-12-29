@@ -21,8 +21,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../Goodb.Benchmarks/Verification/*.cs" LinkBase="Verification" />
-    <Compile Include="../Goodb.Benchmarks/Reporting/*.cs" LinkBase="Reporting" />
+    <Compile
+      Include="../Goodb.Benchmarks.Shared/FirstCallContract.cs"
+      Link="Shared/FirstCallContract.cs"
+    />
+    <Compile Include="../Goodb.Benchmarks.Shared/Verification/*.cs" LinkBase="Verification" />
+    <Compile Include="../Goodb.Benchmarks.Shared/Reporting/*.cs" LinkBase="Reporting" />
   </ItemGroup>
 
   <ItemGroup>

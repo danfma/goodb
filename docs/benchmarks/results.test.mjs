@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   checkBenchmarks,
-  compareRows,
   compareVersionsDesc,
   listVersions,
   parseCsv,
-  readVersion,
-  renderVersionMarkdown,
-} from './results.mjs';
+  readRawVersion,
+  selectLatestVersion,
+} from './reader.mjs';
+import { renderMarkdownToHtml, renderVersionMarkdown } from './render.mjs';
+import { compareRows, summarizeVersion } from './summary.mjs';
 
 function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, trial = false } = {}) {
   const dir = join(root, 'benchmarks/results', version);
@@ -34,7 +35,7 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
       'cores: 8',
       'memory: 16.0 GiB',
       'operating system: Ubuntu 24.04',
-      'dotnet sdk: 10.0.100',
+      'dotnet sdk: 11.0.101',
       'package Dapper.AOT: 1.1.0',
       'package NHibernate: 5.7.1',
     ].join('\n'),
@@ -66,6 +67,15 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
   );
 
   writeFileSync(
+    join(sq1, 'Goodb.Benchmarks.Benchmarks.LoggedReadByKeyBenchmarks-report.csv'),
+    [
+      'Method,Mean [ns],Error [ns],Allocated [B]',
+      'WithoutOptions,10000,100,1024',
+      'DebugOff,15000,100,1024',
+    ].join('\n'),
+  );
+
+  writeFileSync(
     join(dir, 'run-1/first-call.csv'),
     [
       'Library,Round,Milliseconds,WorkingSet,PeakWorkingSet',
@@ -85,11 +95,35 @@ function makeFixture(root, version, { meanGoodb, meanDapper, meanEf, meanNh, tri
   );
 }
 
-test('compareVersionsDesc orders semver newest first', () => {
-  const input = ['0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0', '0.2.0-beta.1', '0.1.0-alpha.1'];
+test('compareVersionsDesc orders semver newest first and places -trial below its official version', () => {
+  const input = [
+    '0.1.0-alpha.2-trial',
+    '0.1.0-alpha.2',
+    '0.1.0-alpha.10',
+    '0.1.0-trial',
+    '0.1.0',
+    '0.2.0-beta.1',
+    '0.1.0-alpha.1',
+  ];
+
   const sorted = [...input].sort(compareVersionsDesc);
 
-  assert.deepEqual(sorted, ['0.2.0-beta.1', '0.1.0', '0.1.0-alpha.10', '0.1.0-alpha.2', '0.1.0-alpha.1']);
+  assert.deepEqual(sorted, [
+    '0.2.0-beta.1',
+    '0.1.0',
+    '0.1.0-trial',
+    '0.1.0-alpha.10',
+    '0.1.0-alpha.2',
+    '0.1.0-alpha.2-trial',
+    '0.1.0-alpha.1',
+  ]);
+});
+
+test('selectLatestVersion prefers newest non-trial version when both exist', () => {
+  const versions = ['0.1.0-alpha.3-trial', '0.1.0-alpha.2', '0.1.0-alpha.1'];
+  const latest = selectLatestVersion(versions, (v) => v.endsWith('-trial'));
+
+  assert.equal(latest, '0.1.0-alpha.2');
 });
 
 test('parseCsv handles quoted fields and BOM', () => {
@@ -98,15 +132,19 @@ test('parseCsv handles quoted fields and BOM', () => {
   assert.deepEqual(rows, [{ Method: 'Goodb', 'Mean [ns]': '1,234.5' }]);
 });
 
-test('compareRows reports Goodb win, peer win, and level inside error interval', () => {
-  const goodb = { value: 100, low: 95, high: 105 };
+test('compareRows reports baseline win, peer win, and level inside error interval', () => {
+  const baseline = { value: 100, low: 95, high: 105 };
 
-  assert.equal(compareRows(goodb, { value: 200, low: 190, high: 210 }, 'EF Core').plain, 'Goodb 2.00× faster');
-  assert.equal(compareRows(goodb, { value: 50, low: 45, high: 55 }, 'Dapper.AOT').plain, 'Dapper.AOT 2.00× faster');
-  assert.equal(compareRows(goodb, { value: 108, low: 100, high: 116 }, 'NHibernate').plain, 'level');
+  assert.equal(compareRows(baseline, { value: 200, low: 190, high: 210 }, 'EF Core').text, '**Goodb 2.00× faster**');
+  assert.equal(compareRows(baseline, { value: 50, low: 45, high: 55 }, 'Dapper.AOT').text, 'Dapper.AOT 2.00× faster');
+  assert.equal(compareRows(baseline, { value: 108, low: 100, high: 116 }, 'NHibernate').text, '*level*');
+  assert.equal(
+    compareRows(baseline, { value: 150, low: 145, high: 155 }, 'DebugOff', 'WithoutOptions').text,
+    '**WithoutOptions 1.50× faster**',
+  );
 });
 
-test('reads multiple versions, renders wins, losses, level, trial notice, and links to older versions', () => {
+test('reads multiple versions, renders wins, losses, level, trial notice, dynamic baseline, and links', () => {
   const root = mkdtempSync(join(tmpdir(), 'goodb-bench-docs-'));
 
   try {
@@ -125,17 +163,49 @@ test('reads multiple versions, renders wins, losses, level, trial notice, and li
     const check = checkBenchmarks(root);
     assert.equal(check.errors.length, 0);
 
-    const latest = readVersion(root, versions[0]);
-    const markdown = renderVersionMarkdown(latest, versions, { isLatest: true });
+    const latest = summarizeVersion(readRawVersion(root, versions[0]));
+    const markdown = renderVersionMarkdown(latest, versions, { isLatest: true, latestVersion: versions[0] });
 
-    // Shows both Goodb wins (vs EF Core, NHibernate), Goodb loss (vs Dapper.AOT), and level (SQLite).
     assert.match(markdown, /Dapper\.AOT 1\.25× faster/);
     assert.match(markdown, /\*\*Goodb 1\.80× faster\*\*/);
     assert.match(markdown, /\*\*Goodb 2\.50× faster\*\*/);
     assert.match(markdown, /\*level\*/);
-    assert.match(markdown, /trial/i);
+    assert.match(markdown, /× WithoutOptions/);
+    assert.match(markdown, /\*\*WithoutOptions 1\.50× faster\*\*/);
+    assert.match(markdown, /Trial run:/);
     assert.match(markdown, /GitHub Actions runners and other shared machines are noisy/);
     assert.match(markdown, /\[0\.1\.0-alpha\.1\]\(\.\/0\.1\.0-alpha\.1\.html\)/);
+
+    const html = renderMarkdownToHtml(markdown);
+    assert.match(html, /<h2 id="summary">Summary<\/h2>/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('supports arbitrary non-Parents BenchmarkDotNet parameter columns without collisions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-params-'));
+
+  try {
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    const pg1 = join(dir, 'run-1/postgresql');
+    mkdirSync(pg1, { recursive: true });
+    writeFileSync(join(dir, 'environment.txt'), 'version: 0.1.0-alpha.2\ncommit: abc\ndate: 2026-12-29\n');
+    writeFileSync(
+      join(pg1, 'Goodb.Benchmarks.PostgreSql.Operations.InsertManyRows-report.csv'),
+      [
+        'Method,Rows,Mean [ns],Error [ns],Allocated [B]',
+        'Goodb,10,50000,500,2048',
+        'DapperAot,10,60000,500,2048',
+        'Goodb,100,150000,1000,8192',
+        'DapperAot,100,180000,1000,8192',
+      ].join('\n'),
+    );
+
+    const report = summarizeVersion(readRawVersion(root, '0.1.0-alpha.2'));
+    const labels = report.suites[0].summaryRows.map((row) => row.label);
+
+    assert.deepEqual(labels, ['Insert 100 rows (Rows=10)', 'Insert 100 rows (Rows=100)']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

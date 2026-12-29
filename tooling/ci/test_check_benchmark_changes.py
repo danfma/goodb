@@ -28,6 +28,7 @@ class TouchesBenchmarksTests(unittest.TestCase):
 
     def test_matches_first_call_and_tooling_benchmarks(self) -> None:
         self.assertTrue(MOD.touches_benchmarks(["tests/Goodb.Benchmarks.FirstCall/Goodb/Program.cs"]))
+        self.assertTrue(MOD.touches_benchmarks(["tests/Goodb.Benchmarks.Shared/Verification/Canonical.cs"]))
         self.assertTrue(MOD.touches_benchmarks(["tooling/benchmarks/run-all.sh"]))
         self.assertTrue(MOD.touches_benchmarks(["Directory.Packages.props"]))
 

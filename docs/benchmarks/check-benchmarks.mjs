@@ -1,6 +1,6 @@
 // Run by `npm run check`: validates any committed benchmark result folders under `docs/benchmarks/results/`.
 import { fileURLToPath } from 'node:url';
-import { checkBenchmarks } from './results.mjs';
+import { checkBenchmarks } from './reader.mjs';
 
 const docsDir = fileURLToPath(new URL('..', import.meta.url));
 const { versions, errors } = checkBenchmarks(docsDir);

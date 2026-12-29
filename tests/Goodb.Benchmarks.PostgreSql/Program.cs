@@ -9,7 +9,8 @@
 // tests/Goodb.Benchmarks.FirstCall). tooling/benchmarks/run-all.sh runs all of it.
 using BenchmarkDotNet.Running;
 using Goodb.Benchmarks.PostgreSql;
-using Goodb.Benchmarks.PostgreSql.Wire;
+using Goodb.Benchmarks.PostgreSql.Commands;
+using Goodb.Benchmarks.PostgreSql.Operations;
 using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Verification;
 using Testcontainers.PostgreSql;
@@ -54,6 +55,11 @@ if (args is ["check"])
     return 0;
 }
 
+if (IsDryJob(args) && Environment.GetEnvironmentVariable(DeleteByKey.PoolVariable) is null)
+{
+    Environment.SetEnvironmentVariable(DeleteByKey.PoolVariable, "64");
+}
+
 var config = ReportConfig.For(args);
 
 var summaries = BenchmarkSwitcher
@@ -64,6 +70,22 @@ var summaries = BenchmarkSwitcher
 var reports = summaries.SelectMany(x => x.Reports).ToList();
 
 return isListing || (reports.Count > 0 && reports.All(x => x.Success)) ? 0 : 1;
+
+static bool IsDryJob(string[] arguments)
+{
+    for (var i = 0; i < arguments.Length - 1; i++)
+    {
+        if (
+            arguments[i] is "--job" or "-j"
+            && string.Equals(arguments[i + 1], "dry", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 static async Task<PostgreSqlContainer> StartServerAsync()
 {

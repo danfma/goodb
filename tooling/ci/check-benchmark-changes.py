@@ -20,6 +20,7 @@ BENCHMARK_PREFIXES = (
     "tests/Goodb.Benchmarks/",
     "tests/Goodb.Benchmarks.PostgreSql/",
     "tests/Goodb.Benchmarks.FirstCall/",
+    "tests/Goodb.Benchmarks.Shared/",
     "tooling/benchmarks/",
 )
 

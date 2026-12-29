@@ -1,12 +1,12 @@
 using Goodb.Abstractions.Sessions;
-using Goodb.Benchmarks.Model;
+using Goodb.Benchmarks.Peers;
 using Goodb.Benchmarks.Schema.Bench;
 using Goodb.Provider.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
-namespace Goodb.Benchmarks.Infrastructure;
+namespace Goodb.Benchmarks;
 
 /// <summary>
 /// Owns one shared in-memory SQLite database for a benchmark class and seeds it identically for every
@@ -65,7 +65,7 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
     public async Task ExecuteAsync(string sql)
     {
         await using var connection = await OpenConnectionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
     }
@@ -74,7 +74,7 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
     public async Task<string> DumpAsync(string query)
     {
         await using var connection = await OpenConnectionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = query;
         await using var reader = await command.ExecuteReaderAsync();
         var rows = new List<string>();
@@ -96,7 +96,7 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
     {
         await using var connection = await OpenConnectionAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.Transaction = transaction;
 
         command.CommandText =

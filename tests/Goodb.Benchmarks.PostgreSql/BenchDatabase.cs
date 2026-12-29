@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Goodb.Abstractions.Sessions;
+using Goodb.Benchmarks.Contracts;
 using Goodb.Benchmarks.PostgreSql.Peers;
 using Goodb.Provider.PostgreSql;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ namespace Goodb.Benchmarks.PostgreSql;
 public sealed class BenchDatabase : IAsyncDisposable
 {
     /// <summary>The environment variable holding the server's connection string.</summary>
-    public const string ConnectionVariable = "GOODB_BENCH_POSTGRES";
+    public const string ConnectionVariable = FirstCallContract.ConnectionVariable;
 
     /// <summary>A category with one hundred products and one hundred documents.</summary>
     public const string ReadCategory = "cat0";

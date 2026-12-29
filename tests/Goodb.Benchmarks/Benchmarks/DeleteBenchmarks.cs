@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
-using Goodb.Benchmarks.Infrastructure;
 using Goodb.Benchmarks.Schema.Bench;
+using Goodb.Benchmarks.Verification;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goodb.Benchmarks.Benchmarks;
@@ -12,17 +12,20 @@ namespace Goodb.Benchmarks.Benchmarks;
 /// so that the pool is large enough.
 /// </summary>
 [InvocationCount(2048)]
-public class DeleteBenchmarks : BenchmarkBase
+public class DeleteBenchmarks : BenchmarkBase, IBoundedPoolOperation
 {
     private const string DeleteSql = "DELETE FROM \"bench.product\" WHERE id = @id";
     private const string Hql = "delete from Product where Id = :id";
     private const int PoolSize = 2048 * 80;
 
     private int _next;
+    private int? _poolOverride;
 
     public override string Written => "SELECT * FROM \"bench.product\"";
 
-    private int Pool => IsVerifying ? 3 : PoolSize;
+    private int Pool => _poolOverride ?? (IsVerifying ? 3 : PoolSize);
+
+    public void LimitPool(int count) => _poolOverride = count;
 
     public override async Task SetUpAsync()
     {

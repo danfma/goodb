@@ -1,10 +1,10 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
-using Goodb.Benchmarks.Model;
+using Goodb.Benchmarks.Peers;
 using Microsoft.EntityFrameworkCore;
 using NHibernate;
 using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
-using PocoProduct = Goodb.Benchmarks.Model.Product;
+using PocoProduct = Goodb.Benchmarks.Peers.Product;
 
 namespace Goodb.Benchmarks.Benchmarks;
 

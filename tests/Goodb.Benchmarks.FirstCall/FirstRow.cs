@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Goodb.Benchmarks.Contracts;
 
 /// <summary>
 /// What the four programs share: which row they read and what they print once they hold it. The line with the row is
@@ -7,12 +8,13 @@ using System.Globalization;
 /// </summary>
 internal static class FirstRow
 {
-    // md5('product-0-42'), a row that the benchmarks seed.
-    public static readonly Guid Id = new("a19a4c78-6b6a-5b1e-4a8e-fce3e4aacee8");
+    public static readonly Guid Id = FirstCallContract.ProductId;
 
     public static string ConnectionString =>
-        Environment.GetEnvironmentVariable("GOODB_BENCH_POSTGRES")
-        ?? throw new InvalidOperationException("GOODB_BENCH_POSTGRES is not set.");
+        Environment.GetEnvironmentVariable(FirstCallContract.ConnectionVariable)
+        ?? throw new InvalidOperationException(
+            $"{FirstCallContract.ConnectionVariable} is not set."
+        );
 
     public static void Print(Guid id, string name, string category, decimal price, int quantity)
     {
@@ -28,7 +30,7 @@ internal static class FirstRow
         Console.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{process.WorkingSet64}|{process.PeakWorkingSet64}"
+                $"{process.WorkingSet64}{FirstCallContract.MemorySeparator}{process.PeakWorkingSet64}"
             )
         );
     }

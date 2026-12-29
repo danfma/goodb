@@ -1,4 +1,4 @@
-namespace Goodb.Benchmarks.Model;
+namespace Goodb.Benchmarks.Peers;
 
 /// <summary>
 /// Plain POCO used by Dapper.AOT, EF Core and NHibernate — no Goodb types (the projection boundary). Property names

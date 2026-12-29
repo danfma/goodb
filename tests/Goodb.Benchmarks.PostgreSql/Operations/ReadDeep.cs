@@ -73,10 +73,12 @@ public class ReadDeep : OperationBenchmark
     public async Task<List<DeepPostView>> DapperAot()
     {
         await using var connection = await Database.Connections.OpenConnectionAsync();
+
         var postRows = await connection.QueryAsync<PostAuthorRow>(
             PostsSql,
             new { category = Category }
         );
+
         var tagRows = await connection.QueryAsync<PostTagRow>(TagsSql, new { category = Category });
 
         var commentRows = await connection.QueryAsync<SignedPostCommentRow>(

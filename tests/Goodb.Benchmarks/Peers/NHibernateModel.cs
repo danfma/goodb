@@ -1,7 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using Goodb.Benchmarks.Model;
+using Goodb.Benchmarks.Peers;
 using Microsoft.Data.Sqlite;
 using NHibernate;
 using NHibernate.Cfg;
@@ -13,7 +13,7 @@ using NHibernate.Mapping.ByCode.Conformist;
 using NHibernate.SqlTypes;
 using NHibernate.UserTypes;
 
-namespace Goodb.Benchmarks.Infrastructure;
+namespace Goodb.Benchmarks.Peers;
 
 /// <summary>NHibernate over the table of Goodb, on the same driver as every other library.</summary>
 internal static class NHibernateModel

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Threading.Channels;
 
 namespace Goodb.Benchmarks.PostgreSql.Wire;
 
@@ -142,11 +143,19 @@ public sealed class Relay : IDisposable
 
     private void Forward(Socket from, Socket to, ReadAction observe, SocketPair pair)
     {
-        var held = _oneWayDelay > TimeSpan.Zero ? new BlockingCollection<(long, byte[])>() : null;
+        var channel =
+            _oneWayDelay > TimeSpan.Zero
+                ? Channel.CreateUnbounded<(long Due, byte[] Bytes)>(
+                    new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
+                )
+                : null;
 
-        if (held is not null)
+        if (channel is not null)
         {
-            new Thread(() => Release(held, to, pair)) { IsBackground = true }.Start();
+            new Thread(() => Release(channel.Reader, from, to, pair))
+            {
+                IsBackground = true,
+            }.Start();
         }
 
         new Thread(() =>
@@ -159,7 +168,7 @@ public sealed class Relay : IDisposable
                 {
                     observe(buffer.AsSpan(0, read));
 
-                    if (held is null)
+                    if (channel is null)
                     {
                         Send(to, buffer.AsSpan(0, read));
                     }
@@ -169,7 +178,10 @@ public sealed class Relay : IDisposable
                             Stopwatch.GetTimestamp()
                             + (long)(_oneWayDelay.TotalSeconds * Stopwatch.Frequency);
 
-                        held.Add((due, buffer.AsSpan(0, read).ToArray()));
+                        if (!channel.Writer.TryWrite((due, buffer.AsSpan(0, read).ToArray())))
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -177,14 +189,14 @@ public sealed class Relay : IDisposable
             catch (ObjectDisposedException) { }
             finally
             {
-                if (held is null)
+                if (channel is null)
                 {
                     CloseSend(to);
                     pair.ReleaseDirection();
                 }
                 else
                 {
-                    held.CompleteAdding();
+                    channel.Writer.TryComplete();
                 }
             }
         })
@@ -194,7 +206,8 @@ public sealed class Relay : IDisposable
     }
 
     private static void Release(
-        BlockingCollection<(long Due, byte[] Bytes)> held,
+        ChannelReader<(long Due, byte[] Bytes)> reader,
+        Socket from,
         Socket to,
         SocketPair pair
     )
@@ -203,18 +216,26 @@ public sealed class Relay : IDisposable
 
         try
         {
-            foreach (var (due, bytes) in held.GetConsumingEnumerable())
+            while (reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
             {
-                Timer.SleepUntil(due);
-                Send(to, bytes);
+                while (reader.TryRead(out var item))
+                {
+                    Timer.SleepUntil(item.Due);
+                    Send(to, item.Bytes);
+                }
             }
         }
-        catch (SocketException) { }
-        catch (ObjectDisposedException) { }
+        catch (SocketException)
+        {
+            CloseReceive(from);
+        }
+        catch (ObjectDisposedException)
+        {
+            CloseReceive(from);
+        }
         finally
         {
             CloseSend(to);
-            held.Dispose();
             pair.ReleaseDirection();
         }
     }
@@ -232,6 +253,16 @@ public sealed class Relay : IDisposable
         try
         {
             socket.Shutdown(SocketShutdown.Send);
+        }
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private static void CloseReceive(Socket socket)
+    {
+        try
+        {
+            socket.Shutdown(SocketShutdown.Receive);
         }
         catch (SocketException) { }
         catch (ObjectDisposedException) { }

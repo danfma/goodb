@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Goodb.Benchmarks.Shared/Verification/*.cs" LinkBase="Verification" />
+    <Compile Include="../Goodb.Benchmarks.Shared/Reporting/*.cs" LinkBase="Reporting" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
     <ProjectReference
       Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Npgsql;
 
-namespace Goodb.Benchmarks.PostgreSql.Wire;
+namespace Goodb.Benchmarks.PostgreSql.Commands;
 
 /// <summary>
 /// <c>ping COUNT</c>: the median and the 99th percentile of <c>SELECT 1</c> on one open connection, which is how the

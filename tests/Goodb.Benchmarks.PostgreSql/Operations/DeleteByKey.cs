@@ -1,6 +1,8 @@
+using System.Globalization;
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.PostgreSql.Schema.Bench;
+using Goodb.Benchmarks.Verification;
 using Microsoft.EntityFrameworkCore;
 
 namespace Goodb.Benchmarks.PostgreSql.Operations;
@@ -9,10 +11,13 @@ namespace Goodb.Benchmarks.PostgreSql.Operations;
 /// Deletes one product by primary key. Each call takes the next row of a pool seeded before the measurement, and a
 /// call that deletes nothing fails the benchmark.
 /// </summary>
-public class DeleteByKey : OperationBenchmark
+public class DeleteByKey : OperationBenchmark, IBoundedPoolOperation
 {
     private const string Sql = "DELETE FROM bench.product WHERE id = @id";
     private const int PoolSize = 300_000;
+
+    /// <summary>Optional pool override propagated to child benchmark processes (for example, dry smokes).</summary>
+    public const string PoolVariable = "GOODB_BENCH_DELETE_POOL";
 
     private Guid[] _keys = [];
     private int _next;
@@ -20,10 +25,10 @@ public class DeleteByKey : OperationBenchmark
 
     public override string Written => "SELECT * FROM bench.product";
 
-    private int Pool => _poolOverride ?? (IsVerifying ? 3 : PoolSize);
+    private int Pool => _poolOverride ?? ConfiguredPool() ?? (IsVerifying ? 3 : PoolSize);
 
     /// <summary>Uses a smaller pool when running non-benchmark wire diagnostics.</summary>
-    internal void LimitPool(int count) => _poolOverride = count;
+    public void LimitPool(int count) => _poolOverride = count;
 
     public override async Task SetUpAsync()
     {
@@ -93,7 +98,24 @@ public class DeleteByKey : OperationBenchmark
         );
     }
 
-    private Guid NextKey() => _keys[_next++];
+    private Guid NextKey()
+    {
+        if (_next >= _keys.Length)
+        {
+            throw new InvalidOperationException("The pool of rows to delete ran out.");
+        }
+
+        return _keys[_next++];
+    }
+
+    private static int? ConfiguredPool() =>
+        int.TryParse(
+            Environment.GetEnvironmentVariable(PoolVariable),
+            CultureInfo.InvariantCulture,
+            out var configured
+        )
+            ? configured
+            : null;
 
     private static int Deleted(int rows) =>
         rows == 1

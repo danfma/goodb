@@ -1,14 +1,14 @@
 using System.Data.Common;
 using System.Globalization;
 using Dapper;
-using Goodb.Benchmarks.Infrastructure;
+using Goodb.Benchmarks.Peers;
 
 [module: DapperAot]
 [module: SqlSyntax(SqlSyntax.SQLite)]
 [module: TypeHandler(typeof(Guid), typeof(SqliteGuidHandler))]
 [module: TypeHandler(typeof(decimal), typeof(SqliteDecimalHandler))]
 
-namespace Goodb.Benchmarks.Infrastructure;
+namespace Goodb.Benchmarks.Peers;
 
 /// <summary>
 /// Compile-time Dapper.AOT handler for <see cref="Guid"/> stored as TEXT in SQLite.

@@ -36,21 +36,26 @@ public static class Canonical
 
         while (at < tokens.Length && !tokens[at].StartsWith('}'))
         {
-            var name = tokens[at++];
-            var isUnordered = name.EndsWith('*');
-            var children = new List<Member>();
-
-            if (at < tokens.Length && tokens[at] == "{")
-            {
-                at++;
-                children = Parse(tokens, ref at);
-                isUnordered = tokens[at++] == "}*";
-            }
-
-            members.Add(new Member(name.TrimEnd('*'), children, isUnordered));
+            members.Add(ParseMember(tokens, ref at));
         }
 
         return members;
+    }
+
+    private static Member ParseMember(string[] tokens, ref int at)
+    {
+        var name = tokens[at++];
+
+        if (at < tokens.Length && tokens[at] == "{")
+        {
+            at++;
+            var children = Parse(tokens, ref at);
+            var isUnordered = tokens[at++] == "}*";
+
+            return new Member(name.TrimEnd('*'), children, isUnordered);
+        }
+
+        return new Member(name.TrimEnd('*'), [], name.EndsWith('*'));
     }
 
     private static void Write(

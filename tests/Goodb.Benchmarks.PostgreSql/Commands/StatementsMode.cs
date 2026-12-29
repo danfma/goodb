@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text;
-using Goodb.Benchmarks.PostgreSql.Operations;
+using Goodb.Benchmarks.PostgreSql.Wire;
 using Goodb.Benchmarks.Verification;
 using Npgsql;
 
-namespace Goodb.Benchmarks.PostgreSql.Wire;
+namespace Goodb.Benchmarks.PostgreSql.Commands;
 
 /// <summary>
 /// <c>statements FILE</c>: runs every benchmark method through a relay and writes what it saw of one call, after
@@ -34,45 +34,50 @@ public static class StatementsMode
         {
             foreach (var parameter in BenchmarkCatalog.Parameters(type))
             {
+                var methods = BenchmarkCatalog.Methods(type).ToList();
                 var operation = BenchmarkCatalog.Create<IVerifiedOperation>(type, parameter);
 
-                if (operation is DeleteByKey deleteByKey)
+                if (operation is IBoundedPoolOperation pooled)
                 {
-                    var methodsCount = BenchmarkCatalog.Methods(type).Count();
-                    deleteByKey.LimitPool(methodsCount * (StatementLine.WarmUpCalls + 2));
+                    pooled.LimitPool(methods.Count * (StatementLine.WarmUpCalls + 2));
                 }
 
                 await operation.SetUpAsync();
 
-                foreach (var method in BenchmarkCatalog.Methods(type))
+                try
                 {
-                    relay.ResetCounts();
-
-                    for (var i = 0; i < StatementLine.WarmUpCalls; i++)
+                    foreach (var method in methods)
                     {
+                        relay.ResetCounts();
+
+                        for (var i = 0; i < StatementLine.WarmUpCalls; i++)
+                        {
+                            await BenchmarkCatalog.InvokeAsync(operation, method);
+                        }
+
+                        var preparedInWarmUp = relay.Prepared;
+                        relay.ResetCounts();
                         await BenchmarkCatalog.InvokeAsync(operation, method);
+                        await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+                        var line = new StatementLine(
+                            type.Name,
+                            method.Name,
+                            parameter?.Value,
+                            relay.Statements,
+                            relay.RoundTrips,
+                            relay.Resets,
+                            preparedInWarmUp,
+                            relay.Prepared
+                        );
+
+                        csv.AppendLine(line.ToCsv());
                     }
-
-                    var preparedInWarmUp = relay.Prepared;
-                    relay.ResetCounts();
-                    await BenchmarkCatalog.InvokeAsync(operation, method);
-                    await Task.Delay(TimeSpan.FromMilliseconds(100));
-
-                    var line = new StatementLine(
-                        type.Name,
-                        method.Name,
-                        parameter?.Value,
-                        relay.Statements,
-                        relay.RoundTrips,
-                        relay.Resets,
-                        preparedInWarmUp,
-                        relay.Prepared
-                    );
-
-                    csv.AppendLine(line.ToCsv());
                 }
-
-                await operation.CleanUpAsync();
+                finally
+                {
+                    await operation.CleanUpAsync();
+                }
             }
         }
 

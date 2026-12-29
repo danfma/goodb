@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile
+      Include="$(MSBuildThisFileDirectory)../Goodb.Benchmarks.Shared/FirstCallContract.cs"
+      Link="FirstCallContract.cs"
+    />
     <Compile Include="$(MSBuildThisFileDirectory)FirstRow.cs" Link="FirstRow.cs" />
   </ItemGroup>
 </Project>
