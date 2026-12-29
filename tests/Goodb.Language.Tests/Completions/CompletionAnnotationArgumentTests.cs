@@ -124,103 +124,48 @@ public sealed class CompletionAnnotationArgumentTests
     }
 
     [Test]
-    public async Task Default_and_when_deleted_offer_their_arguments_on_valid_positions_only()
+    [Arguments("tenant: Uuid @default(|);", "next_id,session::tenant_id")]
+    [Arguments("tenant: Uuid @default(session::tenant_id, |);", "")]
+    [Arguments("tenant: Uuid @default(session::tenant_id, session::|);", "")]
+    [Arguments("tenant: Uuid @default(session::tenant_id, shop.|);", "")]
+    [Arguments("tenant: Uuid @default(next_id(1 |));", "")]
+    [Arguments("created: DateTime @default(std::now(|));", "")]
+    [Arguments("created: DateTime @default(std::now |);", "")]
+    [Arguments("created: DateTime @default(std.|);", "")]
+    [Arguments("tenant: Uuid @default(shop::next_id |);", "")]
+    [Arguments("tenant: Uuid @default(shop::|);", "")]
+    [Arguments("tenant: Uuid @default(shop.shop.|);", "")]
+    [Arguments("tenant: Uuid @default(foo: session::|);", "")]
+    [Arguments("tenant: Uuid @default(foo: shop.|);", "")]
+    [Arguments("created: DateTime @default(foo: std::|);", "")]
+    [Arguments("tenant: Uuid @postgres::default(|);", "")]
+    public async Task Default_offers_values_only_at_valid_argument_positions(
+        string member,
+        string expected
+    )
     {
-        var defaultOnUuid = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(|); }"
-        );
+        var labels = Asked.Labels(Preamble + $"entity Order {{ id: Int @primary; {member} }}");
 
-        var defaultAfterValue = Asked.Labels(
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
+    }
+
+    [Test]
+    [Arguments("price: Money @default(|);")]
+    [Arguments("price: Money @default(session::|);")]
+    [Arguments("price: Money @default(shop.|);")]
+    public async Task Default_on_a_declared_record_member_offers_nothing(string member)
+    {
+        var labels = Asked.Labels(
             Preamble
-                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, |); }"
+                + $"record Money {{ amount: Int; }}\nentity Order {{ id: Int @primary; {member} }}"
         );
 
-        var defaultSessionAfterValue = Asked.Labels(
-            Preamble
-                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, session::|); }"
-        );
+        await Assert.That(labels).IsEmpty();
+    }
 
-        var defaultModuleAfterValue = Asked.Labels(
-            Preamble
-                + "entity Order { id: Int @primary; tenant: Uuid @default(session::tenant_id, shop.|); }"
-        );
-
-        var defaultCallAfterLiteral = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(next_id(1 |)); }"
-        );
-
-        var defaultStdNowInsideParens = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std::now(|)); }"
-        );
-
-        var defaultStdNowAfterName = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std::now |); }"
-        );
-
-        var defaultColonModuleCallAfterName = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop::next_id |); }"
-        );
-
-        var defaultColonModulePrefix = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop::|); }"
-        );
-
-        var defaultNamedSession = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(foo: session::|); }"
-        );
-
-        var defaultNamedModule = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(foo: shop.|); }"
-        );
-
-        var defaultNamedStd = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; created: DateTime @default(foo: std::|); }"
-        );
-
-        var defaultDatabasePrefixed = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @postgres::default(|); }"
-        );
-
-        var defaultOnRecord = Asked.Labels(
-            Preamble
-                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(|); }"
-        );
-
-        var defaultSessionOnRecord = Asked.Labels(
-            Preamble
-                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(session::|); }"
-        );
-
-        var defaultModuleOnRecord = Asked.Labels(
-            Preamble
-                + "record Money { amount: Int; }\nentity Order { id: Int @primary; price: Money @default(shop.|); }"
-        );
-
-        var whenDeletedOnRef = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; account: Account @when_deleted(|); }"
-        );
-
-        var whenDeletedOnTraitRef = Asked.Labels(
-            Preamble + "trait Owned { account: Account @when_deleted(|); }"
-        );
-
-        await Assert.That(defaultOnUuid).IsEquivalentTo(["next_id", "session::tenant_id"]);
-        await Assert.That(defaultAfterValue).IsEmpty();
-        await Assert.That(defaultSessionAfterValue).IsEmpty();
-        await Assert.That(defaultModuleAfterValue).IsEmpty();
-        await Assert.That(defaultCallAfterLiteral).IsEmpty();
-        await Assert.That(defaultStdNowInsideParens).IsEmpty();
-        await Assert.That(defaultStdNowAfterName).IsEmpty();
-        await Assert.That(defaultColonModuleCallAfterName).IsEmpty();
-        await Assert.That(defaultColonModulePrefix).IsEmpty();
-        await Assert.That(defaultNamedSession).IsEmpty();
-        await Assert.That(defaultNamedModule).IsEmpty();
-        await Assert.That(defaultNamedStd).IsEmpty();
-        await Assert.That(defaultDatabasePrefixed).IsEmpty();
-        await Assert.That(defaultOnRecord).IsEmpty();
-        await Assert.That(defaultSessionOnRecord).IsEmpty();
-        await Assert.That(defaultModuleOnRecord).IsEmpty();
-
+    [Test]
+    public async Task Default_suppresses_cross_module_non_value_types_and_honors_local_scalar_shadowing()
+    {
         var crossModuleTrait = Asked.Labels(
             Preamble + "entity Order { id: Int @primary; x: shared.Auditable @default(|); }",
             "module shared;\ntrait Auditable { code: String; }"
@@ -237,14 +182,6 @@ public sealed class CompletionAnnotationArgumentTests
             "module second;\nentity Shared { id: Int @primary; }"
         );
 
-        var defaultStdDotPrefix = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; created: DateTime @default(std.|); }"
-        );
-
-        var defaultOnDoubleDotModule = Asked.Labels(
-            Preamble + "entity Order { id: Int @primary; tenant: Uuid @default(shop.shop.|); }"
-        );
-
         var scalarShadowingOtherModuleEntity = Asked.Labels(
             Preamble
                 + "entity Order { id: Int @primary; x: Token @default(|); }\nscalar Token extending Uuid;",
@@ -254,12 +191,20 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(crossModuleTrait).IsEmpty();
         await Assert.That(crossModuleAbstract).IsEmpty();
         await Assert.That(ambiguousEntity).IsEmpty();
-        await Assert.That(defaultStdDotPrefix).IsEmpty();
-        await Assert.That(defaultOnDoubleDotModule).IsEmpty();
         await Assert.That(scalarShadowingOtherModuleEntity).Contains("next_id");
         await Assert.That(scalarShadowingOtherModuleEntity).Contains("session::tenant_id");
-        await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
-        await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
+    }
+
+    [Test]
+    [Arguments("entity Order { id: Int @primary; account: Account @when_deleted(|); }")]
+    [Arguments("trait Owned { account: Account @when_deleted(|); }")]
+    public async Task When_deleted_offers_its_options_on_entity_and_trait_references(
+        string declaration
+    )
+    {
+        var labels = Asked.Labels(Preamble + declaration);
+
+        await Assert.That(labels).IsEquivalentTo(["delete", "null"]);
     }
 
     [Test]

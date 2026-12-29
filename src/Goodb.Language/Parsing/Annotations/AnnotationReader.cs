@@ -398,123 +398,166 @@ internal static class AnnotationReader
     private static Annotation ReadOne(TokenStream tokens, Token at, Token name, bool isRule = false)
     {
         tokens.Said?.Word(name, isRule ? NameKind.Rule : NameKind.Annotation);
-        var arguments = new List<AnnotationArgument>();
-        var hasParentheses = tokens.Accept(TokenKind.LeftParen);
-        var opened = tokens.Position;
-        var endsInComma = false;
-        var isMalformed = false;
-        var cursor = AnnotationCursor.None;
-        var moduleWritten = default(string);
-        var captured = default(CapturedExpectations);
-
         var hasCondition = AnnotationCatalog.Find(name.Text)?.HasCondition == true;
-        var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
         var prefix = isRule ? string.Empty : "@";
 
-        if (!hasParentheses && hasCondition)
+        if (!tokens.Accept(TokenKind.LeftParen))
         {
-            tokens.Error($"expected '(' after '{prefix}{name.Text}'");
-            isMalformed = true;
+            if (hasCondition)
+            {
+                tokens.Error($"expected '(' after '{prefix}{name.Text}'");
+            }
+
+            SkipForeignKeyTarget(tokens, name, isRule);
+
+            return new Annotation(
+                name.Text,
+                new EquatableArray<AnnotationArgument>([]),
+                Check: null,
+                tokens.TextFrom(at),
+                tokens.LocationOf(name),
+                EndsInComma: false,
+                IsMalformed: hasCondition
+            )
+            {
+                IsRule = isRule,
+            };
         }
 
-        var condition = WrittenCondition.None;
+        return ReadParenthesized(tokens, at, name, hasCondition, isRule, prefix);
+    }
 
-        if (hasParentheses)
+    private static Annotation ReadParenthesized(
+        TokenStream tokens,
+        Token at,
+        Token name,
+        bool hasCondition,
+        bool isRule,
+        string prefix
+    )
+    {
+        var opened = tokens.Position;
+        tokens.Asked?.StartCapture();
+
+        try
         {
-            tokens.Asked?.StartCapture();
+            var body = ReadParenthesizedBody(tokens, name, hasCondition, isRule, prefix, opened);
+            var captured = tokens.Asked?.EndCapture();
 
-            try
+            var annotation = new Annotation(
+                name.Text,
+                body.Arguments,
+                body.Condition.Expression,
+                tokens.TextFrom(at),
+                tokens.LocationOf(name),
+                body.EndsInComma,
+                body.IsMalformed
+            )
             {
-                condition =
-                    hasCondition || isOfAnIndex
-                        ? CheckConditionReader.Read(tokens, name.Text)
-                        : WrittenCondition.None;
+                HasQuotedCondition = body.Condition.Text is not null,
+                Cursor = body.Cursor,
+                ModuleWritten = body.ModuleWritten,
+                IsRule = isRule,
+                Captured = captured,
+            };
 
-                var isRead =
-                    condition.IsRead
-                    && ReadArguments(
-                        tokens,
-                        arguments,
-                        new ArgumentForms(
-                            name.Text,
-                            name.Text == AnnotationCatalog.Index
-                                || RemovedAnnotationNames.TakesDirection(name.Text),
-                            isOfAnIndex,
-                            isRule
-                        ),
-                        ref condition
-                    );
+            return body.Condition.Text is { } text && !body.IsMalformed
+                ? CheckConditionReader.WithText(tokens, annotation, text, body.Condition)
+                : annotation;
+        }
+        finally
+        {
+            tokens.Asked?.EndCapture();
+        }
+    }
 
-                // Before what is malformed is skipped, the cursor with it.
-                var reachedCursor = tokens.IsAtCursor || tokens.HasCursorSince(opened);
+    private static ParenthesizedBody ReadParenthesizedBody(
+        TokenStream tokens,
+        Token name,
+        bool hasCondition,
+        bool isRule,
+        string prefix,
+        int opened
+    )
+    {
+        var arguments = new List<AnnotationArgument>();
+        var isOfAnIndex = name.Text is AnnotationCatalog.Index or AnnotationCatalog.Unique;
 
-                cursor =
-                    !reachedCursor ? AnnotationCursor.None
-                    : isRead && tokens.IsAtCursor ? AnnotationCursor.AfterArgument
-                    : CursorIn(tokens, name.Text, condition);
+        var condition =
+            hasCondition || isOfAnIndex
+                ? CheckConditionReader.Read(tokens, name.Text)
+                : WrittenCondition.None;
 
-                moduleWritten = ModuleWrittenAt(tokens, cursor);
+        var isRead =
+            condition.IsRead
+            && ReadArguments(
+                tokens,
+                arguments,
+                new ArgumentForms(
+                    name.Text,
+                    name.Text == AnnotationCatalog.Index
+                        || RemovedAnnotationNames.TakesDirection(name.Text),
+                    isOfAnIndex,
+                    isRule
+                ),
+                ref condition
+            );
 
-                endsInComma =
-                    tokens.Previous.Kind == TokenKind.Comma
-                    && tokens.Current.Kind == TokenKind.RightParen;
+        // Before what is malformed is skipped, the cursor with it.
+        var reachedCursor = tokens.IsAtCursor || tokens.HasCursorSince(opened);
 
-                isMalformed =
-                    !isRead
-                    || !tokens.Expect(
-                        TokenKind.RightParen,
-                        $"')' to close '{prefix}{name.Text}('"
-                    );
+        var cursor =
+            !reachedCursor ? AnnotationCursor.None
+            : isRead && tokens.IsAtCursor ? AnnotationCursor.AfterArgument
+            : CursorIn(tokens, name.Text, condition);
 
-                if (isMalformed)
-                {
-                    tokens.SkipPastClosingParenthesis(opened);
-                }
-            }
-            finally
-            {
-                captured = tokens.Asked?.EndCapture();
-            }
+        var moduleWritten = ModuleWrittenAt(tokens, cursor);
+
+        var endsInComma =
+            tokens.Previous.Kind == TokenKind.Comma && tokens.Current.Kind == TokenKind.RightParen;
+
+        var isMalformed =
+            !isRead
+            || !tokens.Expect(TokenKind.RightParen, $"')' to close '{prefix}{name.Text}('");
+
+        if (isMalformed)
+        {
+            tokens.SkipPastClosingParenthesis(opened);
         }
 
-        // Consume the '-> Target(…)' tail of a removed '@foreign_key' so only ORM105 is reported (086).
-        if (
-            !isRule
-            && name.Text == RemovedAnnotationNames.ForeignKey
-            && tokens.Accept(TokenKind.Arrow)
-        )
-        {
-            if (tokens.Current.Kind == TokenKind.Identifier)
-            {
-                tokens.AdvanceTypeName();
-            }
+        SkipForeignKeyTarget(tokens, name, isRule);
 
-            if (tokens.Accept(TokenKind.LeftParen))
-            {
-                tokens.SkipPastClosingParenthesis(tokens.Position);
-            }
-        }
-
-        var annotation = new Annotation(
-            name.Text,
+        return new ParenthesizedBody(
             new EquatableArray<AnnotationArgument>([.. arguments]),
-            condition.Expression,
-            tokens.TextFrom(at),
-            tokens.LocationOf(name),
+            condition,
             endsInComma,
-            isMalformed
+            isMalformed,
+            cursor,
+            moduleWritten
+        );
+    }
+
+    // Consumes the '-> Target(…)' tail of a removed '@foreign_key', so that only ORM105 is reported (086).
+    private static void SkipForeignKeyTarget(TokenStream tokens, Token name, bool isRule)
+    {
+        if (
+            isRule
+            || name.Text != RemovedAnnotationNames.ForeignKey
+            || !tokens.Accept(TokenKind.Arrow)
         )
         {
-            HasQuotedCondition = condition.Text is not null,
-            Cursor = cursor,
-            ModuleWritten = moduleWritten,
-            IsRule = isRule,
-            Captured = captured,
-        };
+            return;
+        }
 
-        return condition.Text is { } text && !isMalformed
-            ? CheckConditionReader.WithText(tokens, annotation, text, condition)
-            : annotation;
+        if (tokens.Current.Kind == TokenKind.Identifier)
+        {
+            tokens.AdvanceTypeName();
+        }
+
+        if (tokens.Accept(TokenKind.LeftParen))
+        {
+            tokens.SkipPastClosingParenthesis(tokens.Position);
+        }
     }
 
     private static AnnotationCursor CursorIn(
@@ -1076,6 +1119,15 @@ internal static class AnnotationReader
 
         return name;
     }
+
+    private readonly record struct ParenthesizedBody(
+        EquatableArray<AnnotationArgument> Arguments,
+        WrittenCondition Condition,
+        bool EndsInComma,
+        bool IsMalformed,
+        AnnotationCursor Cursor,
+        string? ModuleWritten
+    );
 }
 
 /// <summary>What the arguments of an annotation may be written as.</summary>
