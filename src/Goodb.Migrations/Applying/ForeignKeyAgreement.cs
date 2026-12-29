@@ -16,7 +16,8 @@ internal static class ForeignKeyAgreement
         IReadOnlyList<FoundForeignKey> actual,
         IEqualityComparer<string> nameComparer,
         Func<TableRef, string> formatTarget,
-        Func<TableRef, TableRef> normalizeExpectedTarget
+        Func<TableRef, TableRef> normalizeExpectedTarget,
+        Func<ForeignKeyDef, FoundForeignKey?, string> formatRemedy
     )
     {
         var mismatched = new List<string>();
@@ -39,6 +40,7 @@ internal static class ForeignKeyAgreement
                     cols,
                     target,
                     nameComparer,
+                    formatRemedy,
                     mismatched
                 );
             }
@@ -63,6 +65,7 @@ internal static class ForeignKeyAgreement
         string cols,
         string target,
         IEqualityComparer<string> nameComparer,
+        Func<ForeignKeyDef, FoundForeignKey?, string> formatRemedy,
         List<string> mismatched
     )
     {
@@ -74,7 +77,8 @@ internal static class ForeignKeyAgreement
         if (matched is null)
         {
             mismatched.Add(
-                $"{tableLabel} has no foreign key over {cols} to {target} with {expectedClause}."
+                $"{tableLabel} has no foreign key over {cols} to {target} with {expectedClause}. "
+                    + formatRemedy(definition, null)
             );
 
             return;
@@ -89,7 +93,8 @@ internal static class ForeignKeyAgreement
 
         mismatched.Add(
             $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
-                + $"and the schema declares {expectedClause}."
+                + $"and the schema declares {expectedClause}. "
+                + formatRemedy(definition, matched)
         );
     }
 

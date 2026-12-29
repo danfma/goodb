@@ -22,7 +22,8 @@ internal static class SqliteTableGuard
     /// <param name="removed">The constraints that go by their names, which need not be declared.</param>
     /// <param name="becoming">
     /// The table as the migration being applied declares it, when rebuilding; an adopted delete rule that matches
-    /// <paramref name="becoming"/> is preserved by the rebuild and not refused (084).
+    /// <paramref name="becoming"/> is preserved, and one on a foreign key whose rule <paramref name="becoming"/>
+    /// declares is replaced (084).
     /// </param>
     public static void RefuseUnknown(
         string table,
@@ -77,6 +78,8 @@ internal static class SqliteTableGuard
             .Select(x => x.Says)
             .ToList();
 
+        var replacedForeignKeys = SqliteTableDefinition.ReplacedForeignKeys(declared, next);
+
         foreach (var rule in real.Rules)
         {
             if (removed.Any(y => SqliteNameComparer.Instance.Equals(y, rule.Name)))
@@ -97,7 +100,10 @@ internal static class SqliteTableGuard
             if (
                 rule.Kind == SqliteRuleKind.ForeignKey
                 && expectedForeignKeys.Remove(rule.ForeignKeyIdentity)
-                && nextForeignKeys.Remove(rule.Says)
+                && (
+                    nextForeignKeys.Remove(rule.Says)
+                    || replacedForeignKeys.Remove(rule.ForeignKeyIdentity)
+                )
             )
             {
                 continue;

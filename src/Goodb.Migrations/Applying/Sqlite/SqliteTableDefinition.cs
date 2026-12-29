@@ -95,7 +95,8 @@ internal sealed class SqliteTableDefinition
 
     /// <summary>
     /// This table as compared with the one that the migrations declare: a key with an <c>ON DELETE</c> action is
-    /// understood only where the migrations have it (048, 084), or where the migration being applied declares it.
+    /// understood only where the migrations have it (048, 084), or where the migration being applied declares a rule
+    /// for that key.
     /// </summary>
     public SqliteTableDefinition Against(
         SqliteTableDefinition declared,
@@ -112,11 +113,14 @@ internal sealed class SqliteTableDefinition
             .Select(x => x.Says)
             .ToList();
 
+        var replacedKeys = ReplacedForeignKeys(declared, becoming);
+
         var undeclared = _rules
             .Where(x =>
                 x.DeleteRule != ForeignKeyDeleteRule.None
                 && !expected.Remove(x.Says)
                 && !expectedAfter.Remove(x.Says)
+                && !replacedKeys.Remove(x.ForeignKeyIdentity)
             )
             .ToList();
 
@@ -128,6 +132,45 @@ internal sealed class SqliteTableDefinition
         definition._unknown.AddRange(undeclared.Select(x => x.Written));
 
         return definition;
+    }
+
+    // Foreign keys whose delete rule is explicitly declared by the migration being applied (different from what
+    // earlier migrations declared): replacing an adopted ON DELETE rule on those keys is intentional, whereas an
+    // unrelated rebuild still refuses with ORM249 so no adopted rule is silently lost (084).
+    internal static List<string> ReplacedForeignKeys(
+        SqliteTableDefinition declared,
+        SqliteTableDefinition? becoming
+    )
+    {
+        if (becoming is null)
+        {
+            return [];
+        }
+
+        var declaredKeys = declared.Rules.Where(x => x.Kind == SqliteRuleKind.ForeignKey).ToList();
+
+        var replaced = new List<string>();
+
+        foreach (var next in becoming.Rules.Where(x => x.DeleteRule != ForeignKeyDeleteRule.None))
+        {
+            var priorIndex = declaredKeys.FindIndex(x =>
+                x.ForeignKeyIdentity == next.ForeignKeyIdentity
+            );
+
+            if (priorIndex < 0)
+            {
+                continue;
+            }
+
+            if (declaredKeys[priorIndex].DeleteRule != next.DeleteRule)
+            {
+                replaced.Add(next.ForeignKeyIdentity);
+            }
+
+            declaredKeys.RemoveAt(priorIndex);
+        }
+
+        return replaced;
     }
 
     public static SqliteTableDefinition Of(string sql)

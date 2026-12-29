@@ -71,6 +71,7 @@ entity Contract {
   3. **Row count of `delete`**: a `delete` mutation returns only the rows deleted from its own table, not cascaded or nulled children.
   4. **Triggers run**: database `AFTER DELETE` / `AFTER UPDATE` triggers on referencing tables fire when rows are cascaded or nulled.
   5. **Index matters for speed**: without `@index` over the referencing columns, parent deletes scan the child table; with `@index`, the database uses the index.
+  6. **Migration `delete` data statements on SQLite**: SQLite migrations run with `PRAGMA foreign_keys = OFF`, so a `.goml` `delete` data statement does not trigger `ON DELETE CASCADE` or `ON DELETE SET NULL` and the pre-commit `PRAGMA foreign_key_check` refuses orphaned children (`ORM244`); PostgreSQL runs `ON DELETE` actions during migration `delete` statements as usual.
 
 ### Tooling and documentation
 
@@ -100,4 +101,4 @@ On PostgreSQL and SQLite:
 - A reference in a `@unique` key, with both `delete` and `null` (multiple rows becoming `NULL`).
 - A SQLite rebuild (both rebuilding the parent table and rebuilding the child table to change the rule) losing no child row.
 - A database adopted with `ON DELETE CASCADE` before and after the schema declares `@when_deleted(delete)`, plus mismatch detection in `status` (`ORM598`).
-- All five database-level behaviors in FR-008, plus PostgreSQL lock modes during foreign key recreation.
+- All six database-level behaviors in FR-008, plus PostgreSQL lock modes during foreign key recreation.

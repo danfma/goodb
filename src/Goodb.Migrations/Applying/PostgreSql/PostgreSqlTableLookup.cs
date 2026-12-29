@@ -214,7 +214,8 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
             expected =>
                 string.IsNullOrEmpty(expected.Schema)
                     ? new TableRef(currentSchema, expected.Name)
-                    : expected
+                    : expected,
+            (definition, existing) => ForeignKeyRemedy(table.Table, definition, existing)
         );
     }
 
@@ -485,6 +486,21 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
                 }
             }
         );
+
+    private static string ForeignKeyRemedy(
+        TableRef table,
+        ForeignKeyDef definition,
+        FoundForeignKey? existing
+    )
+    {
+        var renderer = PostgreSqlRenderer.Instance;
+        var qualified = renderer.QualifyTable(table);
+        var added = renderer.ForeignKeyDefinition(definition);
+
+        return existing?.Name is { } name
+            ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {renderer.Quote(name)}, ADD {added};"
+            : $"Run: ALTER TABLE {qualified} ADD {added};";
+    }
 
     private static DatabaseDeleteAction DeleteActionFromCode(string code) =>
         code switch

@@ -45,8 +45,11 @@
 - **Migrations & catalog review**: `create`, replay, `apply`, `script`, and `baseline` support `@when_deleted`. Changing
   a delete rule drops no data by itself (recreates the FK on PostgreSQL; rebuilds the table on SQLite with
   `PRAGMA foreign_keys = OFF`, losing no child rows; adding a new single-column reference with `@when_deleted` on SQLite
-  runs in place and is scriptable). `status` reports declared delete-rule mismatches as `ORM598` (`Diverged`) and
-  undeclared database rules on adopted databases as a warning remark only (never a failure).
+  runs in place and is scriptable). `status` reports declared delete-rule mismatches as `ORM598` (`Diverged`) together
+  with the PostgreSQL `ALTER TABLE` statement or SQLite rebuild instructions to add or replace the foreign key, and reports
+  undeclared database rules on adopted databases as a warning remark only (never a failure). Note: an existing project
+  whose database was taken over by `baseline` and lacks a declared foreign key or a collection table's
+  `ON DELETE CASCADE` may begin to report `Diverged` (`ORM598`) in `status` until that key is added or replaced.
 - **Diagnostics**: `ORM595` (invalid `@when_deleted` argument or target), `ORM596` (`null` on required reference or primary
   key own column), `ORM597` (`null` with shared parts without `<GoodbDatabase>PostgreSql</GoodbDatabase>`), `ORM598`
   (database foreign key delete rule differs from schema).

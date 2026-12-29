@@ -139,7 +139,11 @@ public sealed class AdoptedPolicyConformanceTests
         );
 
         await Assert.That(report.Applied.Count).IsEqualTo(2);
-        await Assert.That(report.Notes.Single()).Contains("could not be asked");
+
+        await Assert
+            .That(report.Notes.Single())
+            .Contains("could not be asked")
+            .And.Contains("policies, indexes and foreign keys");
     }
 
     // A 'declare' gives the table another name, and leaves the policy as it is: no script has it under that name.

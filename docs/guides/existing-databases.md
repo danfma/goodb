@@ -234,10 +234,16 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   with what differs and the statement that makes it. What a condition says is not compared
   ([what is](migrations.md#what-is-compared-of-an-index)). `status` goes on saying it (`ORM574`) until the database has it.
 - It **lists** too, without refusing, each foreign key whose `ON DELETE` rule differs from `@when_deleted` in the schema
-  (or is missing when `@when_deleted` is declared). `status` reports that mismatch as `Diverged` (`ORM598`). Where the
-  schema declares no `@when_deleted` rule and the existing database already has `ON DELETE CASCADE` or `ON DELETE SET NULL`,
-  `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)` or `@when_deleted(null)` to
-  the schema later lets a migration adopt the rule cleanly on both PostgreSQL and SQLite without losing rows.
+  (or is missing when `@when_deleted` or a collection table's `ON DELETE CASCADE` is declared), together with the
+  PostgreSQL `ALTER TABLE` statement (using that database's existing constraint name) or SQLite table-rebuild
+  instructions (run `PRAGMA foreign_keys = OFF` before `BEGIN`, rebuild inside the transaction with the printed clause,
+  run `PRAGMA foreign_key_check`, `COMMIT`, and run `PRAGMA foreign_keys = ON` after `COMMIT`) needed to add or replace
+  it. `status` reports that mismatch as `Diverged` (`ORM598`) with the same instructions until the database matches. Where
+  the schema declares no `@when_deleted` rule and the existing database already has `ON DELETE CASCADE` or
+  `ON DELETE SET NULL`, `baseline` and `status` emit at most a remark and never fail; adding `@when_deleted(delete)` or
+  `@when_deleted(null)` to the schema later lets a migration adopt or replace the rule cleanly on both PostgreSQL and
+  SQLite without losing rows (an unrelated SQLite rebuild still refuses with `ORM249` so no adopted rule is silently
+  lost).
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says.
 - Rows are not read, and `sql` and data statements of the recorded files do not run.
 

@@ -1297,6 +1297,11 @@ entity Contract {
   - **An index over the reference matters for speed.** Deleting a referenced row looks up referencing rows by the foreign
     key columns. Without an index (`account: Account @index @when_deleted(delete);`), both PostgreSQL and SQLite scan the
     referencing table on every parent delete.
+  - **Migration `delete` data statements on SQLite.** SQLite migrations run with `PRAGMA foreign_keys = OFF` (needed for
+    table rebuilds), so a `.goml` `delete` data statement in a migration does not fire `ON DELETE CASCADE` or
+    `ON DELETE SET NULL`; the foreign key check before commit refuses orphaned children (`ORM244`). Delete or clear child
+    rows explicitly before deleting parents in SQLite migrations. On PostgreSQL, `ON DELETE` actions run as normal during
+    migration `delete` statements.
 
 A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
 member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
@@ -1341,9 +1346,15 @@ Correct each row (point it to a row that exists, set it to `NULL` if the referen
   `PRAGMA foreign_keys = OFF`, preserving every child row; `script` refuses the rebuild with `ORM243`).
 
 A database that was taken over by [`baseline`](existing-databases.md#migrations-the-baseline) may lack a foreign key that
-the schema has: `baseline` lists it, and nothing adds it later. Where the schema declares `@when_deleted` and the database
-has a different delete rule, `status` reports `Diverged` (`ORM598`). Where the schema declares none and the database already
-has one (such as `ON DELETE CASCADE` on an adopted database), `status` emits at most a remark and never fails.
+the schema has (or have a different `ON DELETE` rule on a reference or collection table): `baseline` lists it, and no
+migration adds it later. Where the schema declares `@when_deleted` (or for a collection table's `ON DELETE CASCADE`) and
+the database lacks the foreign key or has a different delete rule, `status` reports `Diverged` (`ORM598`) and prints the
+SQL statement (PostgreSQL `ALTER TABLE …`) or SQLite rebuild instructions (run `PRAGMA foreign_keys = OFF` before `BEGIN`,
+rebuild the table inside the transaction with the printed clause, run `PRAGMA foreign_key_check`, `COMMIT`, and run
+`PRAGMA foreign_keys = ON` after `COMMIT`, because SQLite ignores `PRAGMA foreign_keys` inside a transaction) using the
+names of that database so you can add or replace the foreign key directly and bring `status` back to `UpToDate`. Where the
+schema declares no delete rule and the database already has one (such as `ON DELETE CASCADE` on an adopted database),
+`status` emits at most a remark and never fails.
 
 ### References To A Composite Key
 

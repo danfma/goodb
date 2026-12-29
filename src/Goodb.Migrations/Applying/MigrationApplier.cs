@@ -57,7 +57,7 @@ internal sealed class MigrationApplier(
             )
             .ConfigureAwait(false);
 
-        // What ran before a refusal stays, and so does what it left without its policy or its index.
+        // What ran before a refusal stays, and so does what it left without its policy, its index or its foreign key.
         return report.Refusal is null || report.Applied.Count > 0
             ? report with
             {
@@ -109,7 +109,7 @@ internal sealed class MigrationApplier(
             // What was applied is committed, whatever keeps the database from answering now.
             return
             [
-                $"The database could not be asked whether its tables have their policies and indexes: {failure.Message} "
+                $"The database could not be asked whether its tables have their policies, indexes and foreign keys: {failure.Message} "
                     + "'goodb migration status' asks again.",
             ];
         }

@@ -123,7 +123,8 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
             keys,
             SqliteNameComparer.Instance,
             target => Renderer.Quote(SqliteRenderer.TableName(target)),
-            expected => new TableRef(null, SqliteRenderer.TableName(expected))
+            expected => new TableRef(null, SqliteRenderer.TableName(expected)),
+            (definition, _) => ForeignKeyRemedy(quoted, definition)
         );
     }
 
@@ -155,6 +156,13 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
                 .Select(x => $"{x} (external entity {entity})"),
         ];
     }
+
+    private static string ForeignKeyRemedy(string tableLabel, ForeignKeyDef definition) =>
+        definition.SetNullColumns.Count > 0
+            ? $"SQLite does not support column-scoped ON DELETE SET NULL ({string.Join(", ", definition.SetNullColumns.Select(Renderer.Quote))})."
+            : $"Run PRAGMA foreign_keys = OFF before BEGIN, then inside the transaction rebuild {tableLabel} "
+                + $"with {Renderer.ForeignKeyDefinition(definition)}, run PRAGMA foreign_key_check, COMMIT, "
+                + "and run PRAGMA foreign_keys = ON after COMMIT.";
 
     private static DatabaseDeleteAction DeleteActionFromText(string text)
     {
