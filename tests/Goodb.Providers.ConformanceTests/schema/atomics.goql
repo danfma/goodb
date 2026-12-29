@@ -30,14 +30,14 @@ entity Volume {
 # The owner of the shelf that was made is compared with the other one in C#, after the shelf was written.
 mutation shelve(shelf: Int, holder: Label, volume: Int, owner: Label) {
   with made = (insert Shelf s { s.owner = holder s.id = shelf })
-  insert Volume v { v.id = volume v.owner = owner v.shelf = made }
+  insert Volume v { v.id = volume v.owner = owner v.shelf = made } returning v
 }
 
-query shelves() { from s in Shelf order by s.id select { s.id } }
+stream query shelves() { from s in Shelf order by s.id select { s.id } }
 
 # A statement before the block, three in it and one after it. Those in the block read their label back.
 mutation place(before: Label, first: Label, middle: Label, last: Label, after: Label) {
-  insert Entry b { b.label = before }
+  with before_id = (insert Entry b { b.label = before })
 
   with placed = atomic {
     with f = (insert Entry x { x.label = first } returning x.label)
@@ -45,11 +45,11 @@ mutation place(before: Label, first: Label, middle: Label, last: Label, after: L
     insert Entry l { l.label = last } returning l.label
   }
 
-  insert Entry a { a.label = after }
+  insert Entry a { a.label = after } returning a
 }
 
 mutation place_at_a_checkpoint(before: Label, first: Label, middle: Label, last: Label, after: Label) {
-  insert Entry b { b.label = before }
+  with before_id = (insert Entry b { b.label = before })
 
   with placed = atomic(mode: "checkpoint") {
     with f = (insert Entry x { x.label = first } returning x.label)
@@ -57,12 +57,12 @@ mutation place_at_a_checkpoint(before: Label, first: Label, middle: Label, last:
     insert Entry l { l.label = last } returning l.label
   }
 
-  insert Entry a { a.label = after }
+  insert Entry a { a.label = after } returning a
 }
 
 mutation place_without_a_block(first: Label, second: Label) {
   insert Entry f { f.label = first }
-  insert Entry s { s.label = second }
+  insert Entry s { s.label = second } returning s
 }
 
 mutation two_blocks(first: Label, second: Label, third: Label) {
@@ -72,19 +72,19 @@ mutation two_blocks(first: Label, second: Label, third: Label) {
 
   atomic {
     insert Entry s { s.label = second }
-    insert Entry t { t.label = third }
+    insert Entry t { t.label = third } returning t
   }
 }
 
 mutation checkpoint_alone(first: Label, second: Label) {
   atomic(mode: "checkpoint") {
     insert Entry f { f.label = first }
-    insert Entry s { s.label = second }
+    insert Entry s { s.label = second } returning s
   }
 }
 
 mutation add_entry(label: Label) {
-  insert Entry e { e.label = label }
+  insert Entry e { e.label = label } returning e
 }
 
 # The block binds the count of its last command.
@@ -94,7 +94,7 @@ mutation tally_removed(id: Uuid, one: Label, other: Label) {
     delete Entry b where b.label == other
   }
 
-  insert Tally t { t.id = id t.total = total }
+  insert Tally t { t.id = id t.total = total } returning t
 }
 
 mutation rename(from: Label, to: Label) {
@@ -103,6 +103,6 @@ mutation rename(from: Label, to: Label) {
   }
 }
 
-query labels() { from e in Entry order by e.label select { e.label } }
+stream query labels() { from e in Entry order by e.label select { e.label } }
 
-query tallies() { from t in Tally select { t.total } }
+stream query tallies() { from t in Tally select { t.total } }

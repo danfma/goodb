@@ -41,7 +41,7 @@ public sealed class DefaultCallTests
     {
         var generated = Generated(
             Product,
-            "mutation add(name: String) { insert Product p { p.name = name } }"
+            "mutation add(name: String) { insert Product p { p.name = name } returning p }"
         );
 
         await Assert.That(generated).Contains("\"pg_catalog\".\"gen_random_uuid\"()");

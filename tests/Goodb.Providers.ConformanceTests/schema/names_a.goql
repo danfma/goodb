@@ -11,10 +11,10 @@ entity Keeper {
   item: B_C;
 }
 
-mutation add_b_c(id: Int, label: String) { insert B_C x { x.id = id x.label = label } }
+mutation add_b_c(id: Int, label: String) { insert B_C x { x.id = id x.label = label } returning x }
 
-mutation add_keeper(id: Int, item: Int) { insert Keeper k { k.id = id k.item = item } }
+mutation add_keeper(id: Int, item: Int) { insert Keeper k { k.id = id k.item = item } returning k }
 
-query b_c_labels() { from x in B_C order by x.id ascending select x }
+stream query b_c_labels() { from x in B_C order by x.id ascending select x }
 
-query keeper_items() { from k in Keeper order by k.id ascending select k { id, item: { label } } }
+stream query keeper_items() { from k in Keeper order by k.id ascending select k { id, item: { label } } }

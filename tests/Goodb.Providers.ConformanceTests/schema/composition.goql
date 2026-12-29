@@ -34,18 +34,18 @@ entity Title extending Labelled {
 }
 
 mutation add_publisher(id: Key, name: String, label: String, balance: Money) {
-  insert Holder p { p.id = id p.name = name p.label = label p.balance = balance }
+  insert Holder p { p.id = id p.name = name p.label = label p.balance = balance } returning p
 }
 
 mutation add_title(id: Key, publisher: Key, locale: String, label: String) {
-  insert Title t { t.id = id t.publisher = publisher t.locale = locale t.label = label }
+  insert Title t { t.id = id t.publisher = publisher t.locale = locale t.label = label } returning t
 }
 
 mutation rename_publisher(id: Key, version: Int, name: String) {
   update Holder p where p.id == id && p.version == version set { p.name = name }
 }
 
-query publisher(id: Key) {
+stream query publisher(id: Key) {
   from p in Holder where p.id == id
   select p { id, name, label, balance, version, titles: { id, locale, label } }
 }

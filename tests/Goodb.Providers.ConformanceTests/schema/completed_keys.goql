@@ -27,7 +27,7 @@ entity Booking {
   shift: Shift(venue: venue);
 }
 
-mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } }
+mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } returning v }
 
 mutation put_shift(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
   insert Shift s matched by s.buffet, s.venue, s.name { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
@@ -43,16 +43,16 @@ mutation put_shift_of_venue(id: Int, venue: Venue, buffet: Uuid, name: String, n
 }
 
 mutation add_booking(id: Int, buffet: Uuid, venue: Venue, shift: Int) {
-  insert Booking b { b.id = id, b.buffet = buffet, b.venue = venue, b.shift = shift }
+  insert Booking b { b.id = id, b.buffet = buffet, b.venue = venue, b.shift = shift } returning b
 }
 
-query venues() {
+stream query venues() {
   from v in Venue
   order by v.id
   select v { id, shifts: { id, note }, roster: { name, note }, night = v.shifts["Night"] { id, note } }
 }
 
-query bookings() {
+stream query bookings() {
   from b in Booking
   order by b.id
   select b { id, shift: { name, note } }

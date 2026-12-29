@@ -66,7 +66,7 @@ query book_sheet(id: Uuid) {
 }
 
 # Free composition into a record of the application.
-query book_cards() {
+stream query book_cards() {
   from b in Book
   select { title = b.title, writer = b.author.name } into Bookshop.BookCard
 }
@@ -79,7 +79,7 @@ group customers {
     select c
   }
 
-  query spending(minimum: Decimal) {
+  stream query spending(minimum: Decimal) {
     from c in Customer
     let spent = c.orders.Sum(x => x.total)
     where spent >= minimum
@@ -89,7 +89,7 @@ group customers {
 }
 
 # The value of the session, where a parameter could stand.
-query own_notes() {
+stream query own_notes() {
   from n in ShopNote
   where n.shop_id == session::shop_id && n.level <= session::reader_level
   order by n.id

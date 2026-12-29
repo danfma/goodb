@@ -23,10 +23,10 @@ entity Stamp extending platform.Coded {
 }
 
 mutation add_stamp(id: Int) {
-  insert Stamp s { s.id = id }
+  insert Stamp s { s.id = id } returning s
 }
 
-query stamp_codes() {
+stream query stamp_codes() {
   from s in Stamp
   order by s.id
   select s { code }
@@ -60,13 +60,13 @@ mutation settle(operator: Int, home: ClassGroup) {
   set { o.home = home }
 }
 
-query menus_by_operator() {
+stream query menus_by_operator() {
   from m in Menu
   order by m.operator.name, m.id
   select m { title, class_group: { year, code, title, lead: { name } }, operator: { name, home: { title } } }
 }
 
-query operators_with_work() {
+stream query operators_with_work() {
   from o in platform.Operator
   where o.menus.Any(m => m.class_group.year > 0)
   order by o.id

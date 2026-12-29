@@ -31,7 +31,7 @@ mutation create_list(id: Uuid, name: String) {
   insert TodoList l {
     l.id = id
     l.name = name
-  }
+  } returning l
 }
 
 mutation create_todo(id: Uuid, title: String, position: Int, done: Bool, list: Uuid) {
@@ -41,7 +41,7 @@ mutation create_todo(id: Uuid, title: String, position: Int, done: Bool, list: U
     t.position = position
     t.done = done
     t.list = list
-  }
+  } returning t
 }
 
 mutation complete_todo(id: Uuid, done: Bool) {
@@ -58,7 +58,7 @@ mutation delete_todo(id: Uuid) {
 }
 
 # Full-entity query.
-query todos_by_list(list: Uuid) {
+stream query todos_by_list(list: Uuid) {
   from t in Todo
   where t.list.id == list
   order by t.position ascending
@@ -66,7 +66,7 @@ query todos_by_list(list: Uuid) {
 }
 
 # Flat projection → a distinct projection type exposing exactly id + title.
-query todo_titles(list: Uuid) {
+stream query todo_titles(list: Uuid) {
   from t in Todo
   where t.list.id == list
   order by t.position ascending
@@ -77,7 +77,7 @@ query todo_titles(list: Uuid) {
 }
 
 # To-many shape (009): a list with its todos in one round-trip.
-query list_with_items(id: Uuid) {
+stream query list_with_items(id: Uuid) {
   from l in TodoList
   where l.id == id
   select l {

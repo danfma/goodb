@@ -86,7 +86,7 @@ mutation register_product(id: Int, name: String) {
     p.unit_price = 1
     p.units_in_stock = 1
   }
-  else discard
+  else discard returning p
 }
 
 mutation register_product_name(id: Int, name: String) {
@@ -111,7 +111,7 @@ mutation register_product_summary(id: Int, name: String) {
   returning { p.name, p.note }
 }
 
-query stockroom_product(id: Int) {
+stream query stockroom_product(id: Int) {
   from p in Product
   where p.id == id
   select p
@@ -121,7 +121,7 @@ mutation add_warehouse(id: Int, city: String) {
   insert Warehouse w {
     w.id = id
     w.city = city
-  }
+  } returning w
 }
 
 # The members of the key in another order than the constraint declares them.
@@ -173,7 +173,7 @@ mutation count_hit(name: String, amount: Decimal) {
   returning t.hits
 }
 
-query tally(name: String) {
+stream query tally(name: String) {
   from t in Tally
   where t.name == name
   select t
@@ -184,7 +184,7 @@ mutation create_document(id: Int, body: String) {
     d.id = id
     d.body = body
   }
-  else discard
+  else discard returning d
 }
 
 mutation save_document(id: Int, body: String) {
@@ -214,10 +214,10 @@ mutation import_document(id: Int, body: String, version: Int) {
     d.id = id
     d.body = body
     overwrite d.version = version
-  }
+  } returning d
 }
 
-query document(id: Int) {
+stream query document(id: Int) {
   from d in Document
   where d.id == id
   select d

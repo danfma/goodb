@@ -27,7 +27,7 @@ mutation import_customer(id: Long, email: String, name: String) {
     overwrite c.id = id
     c.email = email
     c.name = name
-  }
+  } returning c
 }
 
 mutation place_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
@@ -38,7 +38,7 @@ mutation place_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, place
     o.quantity = 1
     o.total = total
     o.placed_at = placed
-  }
+  } returning o
 }
 
 mutation reprice(id: Uuid, percent: Decimal) {
@@ -59,7 +59,7 @@ mutation register(email: String, name: String) {
 
 mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
   insert Review r matched by r.id { r.id = id r.book = book r.rating = rating }
-  else discard
+  else discard returning r
 }
 
 # One statement for every item of the list.

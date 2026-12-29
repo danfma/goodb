@@ -34,13 +34,13 @@ entity DispatchMark { id: Int @primary; name: String; dispatch: Dispatch; }
 entity DispatchSlot { number: Int; crate: Crate; dispatch: Dispatch; }
 
 mutation add_addressee(id: Int, name: String, aliases: Set<String>) {
-  insert Addressee a { a.id = id a.name = name a.aliases = aliases }
+  insert Addressee a { a.id = id a.name = name a.aliases = aliases } returning a
 }
 
-mutation add_crate(id: Int) { insert Crate c { c.id = id } }
+mutation add_crate(id: Int) { insert Crate c { c.id = id } returning c }
 
 mutation add_dispatch(id: Int, code: String, addressee: Int) {
-  insert Dispatch d { d.id = id d.code = code d.addressee = addressee }
+  insert Dispatch d { d.id = id d.code = code d.addressee = addressee } returning d
 }
 
 mutation refer_dispatch(id: Int, referrer: Int) {
@@ -48,26 +48,26 @@ mutation refer_dispatch(id: Int, referrer: Int) {
 }
 
 mutation add_dispatch_line(id: Int, dispatch: Int, quantity: Int) {
-  insert DispatchLine l { l.id = id l.dispatch = dispatch l.quantity = quantity }
+  insert DispatchLine l { l.id = id l.dispatch = dispatch l.quantity = quantity } returning l
 }
 
 mutation add_dispatch_stop(id: Int, dispatch: Int, position: Int) {
-  insert DispatchStop s { s.id = id s.dispatch = dispatch s.position = position }
+  insert DispatchStop s { s.id = id s.dispatch = dispatch s.position = position } returning s
 }
 
 mutation add_dispatch_remark(id: Int, dispatch: Int, text: String) {
-  insert DispatchRemark r { r.id = id r.dispatch = dispatch r.text = text }
+  insert DispatchRemark r { r.id = id r.dispatch = dispatch r.text = text } returning r
 }
 
 mutation add_dispatch_mark(id: Int, dispatch: Int, name: String) {
-  insert DispatchMark m { m.id = id m.dispatch = dispatch m.name = name }
+  insert DispatchMark m { m.id = id m.dispatch = dispatch m.name = name } returning m
 }
 
 mutation add_dispatch_slot(dispatch: Int, crate: Int, number: Int) {
-  insert DispatchSlot s { s.dispatch = dispatch s.crate = crate s.number = number }
+  insert DispatchSlot s { s.dispatch = dispatch s.crate = crate s.number = number } returning s
 }
 
-query dispatch_plain(id: Int) {
+stream query dispatch_plain(id: Int) {
   from d in Dispatch
   where d.id == id
   select d {
@@ -82,7 +82,7 @@ query dispatch_plain(id: Int) {
   }
 }
 
-query dispatch_typed(id: Int) {
+stream query dispatch_typed(id: Int) {
   from d in Dispatch
   where d.id == id
   select d {
@@ -97,7 +97,7 @@ query dispatch_typed(id: Int) {
   } into Goodb.Providers.ConformanceTests.Parcel
 }
 
-query dispatch_summary(id: Int) {
+stream query dispatch_summary(id: Int) {
   from d in Dispatch
   where d.id == id
   select {
@@ -108,7 +108,7 @@ query dispatch_summary(id: Int) {
 }
 
 group dispatch_catalog {
-  query by_code(code: String) {
+  stream query by_code(code: String) {
     from d in Dispatch
     where d.code == code
     select d { addressee: { id, name, aliases } into Goodb.Providers.ConformanceTests.Recipient }

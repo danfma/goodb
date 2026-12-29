@@ -47,7 +47,7 @@ mutation create_resource(id: Uuid, name: String, created_at: DateTime, updated_a
     r.name = name
     r.created_at = created_at
     r.updated_at = updated_at
-  }
+  } returning r
 }
 
 mutation create_booking(
@@ -68,7 +68,7 @@ mutation create_booking(
     b.end_at = end_at
     b.created_at = created_at
     b.updated_at = updated_at
-  }
+  } returning b
 }
 
 mutation add_participant(id: Uuid, booking: Uuid, name: String) {
@@ -76,7 +76,7 @@ mutation add_participant(id: Uuid, booking: Uuid, name: String) {
     p.id = id
     p.booking = booking
     p.name = name
-  }
+  } returning p
 }
 
 # Mutation-level `with` value flow: bind an inserted Booking, then insert a Participant whose
@@ -114,14 +114,14 @@ mutation book_with_participant(
 }
 
 # Relationship navigation in a predicate: filter bookings by their resource's name (LEFT JOIN on FK).
-query bookings_by_resource_name(name: String) {
+stream query bookings_by_resource_name(name: String) {
   from b in Booking
   where b.resource.name == name
   select b
 }
 
 # To-one shape (009): a booking with its (to-one) resource, in one query.
-query booking_card(id: Uuid) {
+stream query booking_card(id: Uuid) {
   from b in Booking
   where b.id == id
   select b {
@@ -131,7 +131,7 @@ query booking_card(id: Uuid) {
 }
 
 # To-many shape (009), one round-trip: a resource with its bookings (backlink reverse navigation).
-query resource_schedule(id: Uuid) {
+stream query resource_schedule(id: Uuid) {
   from r in Resource
   where r.id == id
   select r {
@@ -141,7 +141,7 @@ query resource_schedule(id: Uuid) {
 }
 
 # A second to-many shape over a different relationship: a booking with its participants (backlink).
-query booking_participants(id: Uuid) {
+stream query booking_participants(id: Uuid) {
   from b in Booking
   where b.id == id
   select b {
@@ -151,7 +151,7 @@ query booking_participants(id: Uuid) {
 }
 
 # Free composition + into (009 US3): materialize into a user-owned record (positional, by order).
-query booking_digest(id: Uuid) {
+stream query booking_digest(id: Uuid) {
   from b in Booking
   where b.id == id
   select { resourceName = b.resource.name, slot = b.slot }
@@ -159,7 +159,7 @@ query booking_digest(id: Uuid) {
 }
 
 # 046: the query fills the types of a domain that knows nothing of Goodb.
-query reservation(id: Uuid) {
+stream query reservation(id: Uuid) {
   from b in Booking
   where b.id == id
   select b {

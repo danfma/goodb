@@ -18,14 +18,14 @@ entity Dotted {
   label: String;
 }
 
-mutation add_c(id: Int, label: String) { insert C c { c.id = id c.label = label } }
+mutation add_c(id: Int, label: String) { insert C c { c.id = id c.label = label } returning c }
 
-mutation add_holder(id: Int, item: Int) { insert Holder h { h.id = id h.item = item } }
+mutation add_holder(id: Int, item: Int) { insert Holder h { h.id = id h.item = item } returning h }
 
-query c_labels() { from c in C order by c.id ascending select c }
+stream query c_labels() { from c in C order by c.id ascending select c }
 
-query holder_items() { from h in Holder order by h.id ascending select h { id, item: { label } } }
+stream query holder_items() { from h in Holder order by h.id ascending select h { id, item: { label } } }
 
-mutation add_dotted(id: Int, label: String) { insert Dotted d { d.id = id d.label = label } }
+mutation add_dotted(id: Int, label: String) { insert Dotted d { d.id = id d.label = label } returning d }
 
-query dotted_labels() { from d in Dotted order by d.id ascending select d }
+stream query dotted_labels() { from d in Dotted order by d.id ascending select d }

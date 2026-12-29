@@ -24,7 +24,7 @@ mutation open_place(id: Uuid, name: String, item: Uuid) {
   }
 }
 
-query place(id: Uuid) {
+stream query place(id: Uuid) {
   from p in Place
   where p.id == id
   select p { name, kept: { name, quantity } }

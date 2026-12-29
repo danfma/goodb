@@ -46,11 +46,11 @@ public sealed class CSharpTypeTests
     private const string Units = """
         module app;
 
-        query by_id(id: UserId) { from u in User where u.id == id select u }
+        stream query by_id(id: UserId) { from u in User where u.id == id select u }
 
-        query by_email(email: Email) { from u in User where u.email == email select u }
+        stream query by_email(email: Email) { from u in User where u.email == email select u }
 
-        query by_optional(email: optional Email, level: optional Level, seen: optional Stamp, wall: optional Local) {
+        stream query by_optional(email: optional Email, level: optional Level, seen: optional Stamp, wall: optional Local) {
           from u in User
           where u.email == email when email
           where u.level == level when level
@@ -60,13 +60,13 @@ public sealed class CSharpTypeTests
           select u
         }
 
-        query by_emails(emails: List<Email>, levels: List<Level>, walls: List<Local>) {
+        stream query by_emails(emails: List<Email>, levels: List<Level>, walls: List<Local>) {
           from u in User
           where u.email in emails && u.level in levels && u.wall in walls
           select u
         }
 
-        query pick() {
+        stream query pick() {
           from u in User
           select {
             u.id
@@ -80,12 +80,12 @@ public sealed class CSharpTypeTests
           }
         }
 
-        query shaped() {
+        stream query shaped() {
           from u in User
           select u { email, level, boss: { email, code }, tickets: { code, number, title } }
         }
 
-        query extremes() {
+        stream query extremes() {
           from t in Ticket
           select {
             t.code
@@ -94,7 +94,7 @@ public sealed class CSharpTypeTests
           }
         }
 
-        query lets() {
+        stream query lets() {
           from u in User
           let mail = u.email
           select { mail = mail }
@@ -125,10 +125,10 @@ public sealed class CSharpTypeTests
 
         mutation chain(id: UserId, email: Email, status: Status, code: Code) {
           with user = (insert User u { u.id = id u.email = email u.status = status } returning u.id)
-          insert Ticket t { t.code = code t.number = 2 t.owner = user t.title = "b" }
+          insert Ticket t { t.code = code t.number = 2 t.owner = user t.title = "b" } returning t
         }
 
-        query notes(key: Ticket) { from n in Note where n.ticket == key select n }
+        stream query notes(key: Ticket) { from n in Note where n.ticket == key select n }
 
         mutation add_note(id: Int, key: Ticket) { insert Note n { n.id = id n.ticket = key } returning n }
         """;
@@ -301,7 +301,7 @@ public sealed class CSharpTypeTests
     private const string Corners = """
         module app;
 
-        query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
+        stream query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
 
         mutation retag(id: UserId, emails: List<Email>) {
           update User u where u.id == id set { u.tags = emails } returning u
@@ -430,7 +430,7 @@ public sealed class CSharpTypeTests
     [Arguments("entity User { id: Int @primary; counts: Map<Email, Int>; }")]
     [Arguments("entity User { id: Int @primary; counts: Map<String, Email>; }")]
     [Arguments(
-        "entity User { id: Int @primary; }\nquery q(mails: Set<Email>) { from u in User select u }"
+        "entity User { id: Int @primary; }\nstream query q(mails: Set<Email>) { from u in User select u }"
     )]
     public async Task Collection_of_values_of_a_type_of_the_user_is_refused(string declaration)
     {
@@ -474,7 +474,7 @@ public sealed class CSharpTypeTests
             module app;
             scalar Size extending Int @csharp("A.Size");
             entity User { id: Int @primary; }
-            query q(size: Size) { from u in User order by u.id take size select u }
+            stream query q(size: Size) { from u in User order by u.id take size select u }
             """
         );
 
@@ -512,7 +512,7 @@ public sealed class CSharpTypeTests
           boss: User?;
         }
 
-        query items(code: Code) {
+        stream query items(code: Code) {
           from s in Shop
           let named = s.contacts[code]
           where s.contacts[code]?.email == "a" || s.levels[code] == 1
@@ -525,7 +525,7 @@ public sealed class CSharpTypeTests
           }
         }
 
-        query within(code: Code) {
+        stream query within(code: Code) {
           from u in User
           select {
             u.id
@@ -538,13 +538,13 @@ public sealed class CSharpTypeTests
           }
         }
 
-        query values(email: Email) {
+        stream query values(email: Email) {
           from s in Shop
           where s.emails.Contains(email)
           select s { id, contacts: { email }, levels, emails }
         }
 
-        query summaries() {
+        stream query summaries() {
           from s in Shop
           select { top = s.emails.Max(), high = s.levels.Max(x => x), typed = s.contacts.Max(x => x.level) }
         }
@@ -643,7 +643,7 @@ public sealed class CSharpTypeTests
         @postgres::policy(tenant == session::tenant)
         entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; }
 
-        query mine() {
+        stream query mine() {
           from n in Note
           where n.tenant == session::tenant && n.tenant != session::plain
           select { n.id, tenant = session::tenant, plain = session::plain, since = session::since }
@@ -721,11 +721,11 @@ public sealed class CSharpTypeTests
         @unique(owner, number)
         entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; }
 
-        query by_email(email: Email, ids: List<UserId>) {
+        stream query by_email(email: Email, ids: List<UserId>) {
           from u in User where u.email == email && u.id in ids select u
         }
 
-        query first_notes() {
+        stream query first_notes() {
           from u in User
           let mail = u.email
           select { mail = mail, note = u.notes[1], top = (from o in User select o.email).Max() }
@@ -794,7 +794,7 @@ public sealed class CSharpTypeTests
 
             entity Paper { id: Int @primary; grade: Grade?; level: Level?; }
 
-            query graded() {
+            stream query graded() {
               from p in Paper
               let named = p.grade ?? 100000
               select {
@@ -878,7 +878,7 @@ public sealed class CSharpTypeTests
     {
         var generated = Filled.Generated(
             Schema,
-            "query q(level: optional Level) { from u in User where u.level == level when level select u }"
+            "stream query q(level: optional Level) { from u in User where u.level == level when level select u }"
         );
 
         await Assert
@@ -899,7 +899,7 @@ public sealed class CSharpTypeTests
     {
         var said = Filled.Diagnostics(
             Schema,
-            $"query q() {{ from u in User where {condition} select u }}"
+            $"stream query q() {{ from u in User where {condition} select u }}"
         );
 
         await Assert.That(said.Single()).Contains(expected);
@@ -984,14 +984,14 @@ public sealed class CSharpTypeTests
         const string units = """
             module app;
             entity User { id: Int @primary; email: String; }
-            query q(email: Email) { from u in User where u.email == email select u }
-            query some(emails: List<Email>) { from u in User where u.email in emails select u }
+            stream query q(email: Email) { from u in User where u.email == email select u }
+            stream query some(emails: List<Email>) { from u in User where u.email in emails select u }
             """;
 
         // Refused for a type that is taken (ORM396), and nothing where the declaration is.
         const string collections = """
             module app;
-            query all(emails: Set<Email>, map: Map<Email, Int>) { from u in User select u }
+            stream query all(emails: Set<Email>, map: Map<Email, Int>) { from u in User select u }
             """;
 
         const string agreed = """
@@ -1019,7 +1019,7 @@ public sealed class CSharpTypeTests
     {
         const string units = """
             entity User { id: Int @primary; email: String; }
-            query q(email: Email) { from u in User where u.email == email select u }
+            stream query q(email: Email) { from u in User where u.email == email select u }
             """;
 
         const string agreed = $"scalar Email extending String {Email};";
@@ -1059,7 +1059,7 @@ public sealed class CSharpTypeTests
             module app;
             scalar Cursor extending {{type}} @csharp("A.Cursor");
             entity User { id: Int @primary; }
-            query q(n: Cursor) { from u in User order by u.id take n select u }
+            stream query q(n: Cursor) { from u in User order by u.id take n select u }
             """
         );
 
@@ -1161,7 +1161,7 @@ public sealed class CSharpTypeTests
     {
         const string units = """
 
-            query picks() {
+            stream query picks() {
               from u in User
               select {
                 mail = u.email ?? (u.code == "x" ? "a" : "b")
@@ -1224,7 +1224,7 @@ public sealed class CSharpTypeTests
             Badges
             + """
 
-                query shaped() {
+                stream query shaped() {
                   from o in Owner
                   select o { badges: { status, number }, marks: { place, badge: { status, number } } }
                 }
@@ -1255,7 +1255,7 @@ public sealed class CSharpTypeTests
             Badges
             + """
 
-                query shaped() {
+                stream query shaped() {
                   from o in Owner
                   select o { badges: { status, number } into Domain.Card }
                 }
@@ -1319,7 +1319,7 @@ public sealed class CSharpTypeTests
             @postgres::policy(tenant == session::tenant)
             entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); }
 
-            query mine() { from n in Note where n.tenant == session::tenant select n }
+            stream query mine() { from n in Note where n.tenant == session::tenant select n }
             """
         );
 
@@ -1334,7 +1334,7 @@ public sealed class CSharpTypeTests
             """
             module app;
             entity User { id: Int @primary; email: String; }
-            query q(email: Email) { from u in User where u.email == email select u }
+            stream query q(email: Email) { from u in User where u.email == email select u }
             """,
             "module other;\nentity Email { id: Int @primary; }"
         );
@@ -1347,7 +1347,7 @@ public sealed class CSharpTypeTests
     {
         var said = Filled.Diagnostics(
             Schema,
-            "query q(map: Map<Code, Email>) { from u in User select u }"
+            "stream query q(map: Map<Code, Email>) { from u in User select u }"
         );
 
         await Assert.That(said.Length).IsEqualTo(2);

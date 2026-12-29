@@ -36,7 +36,7 @@ mutation add_label(code: upstream.Code36, locale: String, content: Bytes, page: 
     l.locale = locale
     l.content = content
     l.page = page
-  }
+  } returning l
 }
 
 mutation disown(id: Int) {
@@ -49,22 +49,22 @@ mutation add_note(id: Int, title: String) {
   insert Note n {
     n.id = id
     n.title = title
-  }
+  } returning n
 }
 
-query pages_by_owner(email: upstream.Email, code: upstream.Code36, content: Bytes) {
+stream query pages_by_owner(email: upstream.Email, code: upstream.Code36, content: Bytes) {
   from p in Page
   where p.owner.email == email && p.labels.Any(l => l.code == code && l.content == content)
   select p { id, locales, one = p.labels[code] { code, content }, owner: { email, born } }
 }
 
-query all_pages() {
+stream query all_pages() {
   from p in Page
   order by p.id
   select p { id, locales, owner: { email } }
 }
 
-query hold_people() {
+stream query hold_people() {
   from p in Page
   join o in upstream.Person on o.id == p.owner.id
   order by o.id
@@ -72,7 +72,7 @@ query hold_people() {
   select { o.email }
 }
 
-query note_titles() {
+stream query note_titles() {
   from n in Note
   order by n.id
   select n { title }

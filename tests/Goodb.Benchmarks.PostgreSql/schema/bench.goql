@@ -29,7 +29,7 @@ mutation create_product(id: Uuid, name: String, category: String, price: Decimal
     p.category = category
     p.price = price
     p.quantity = quantity
-  }
+  } returning p
 }
 
 mutation create_post(id: Uuid, title: String, category: String) {
@@ -37,7 +37,7 @@ mutation create_post(id: Uuid, title: String, category: String) {
     p.id = id
     p.title = title
     p.category = category
-  }
+  } returning p
 }
 
 mutation create_comment(id: Uuid, body: String, score: Int, post: Uuid) {
@@ -46,10 +46,10 @@ mutation create_comment(id: Uuid, body: String, score: Int, post: Uuid) {
     c.body = body
     c.score = score
     c.post = post
-  }
+  } returning c
 }
 
-query products_by_category(category: String) {
+stream query products_by_category(category: String) {
   from p in Product
   where p.category == category
   select p
@@ -64,7 +64,7 @@ mutation update_product_quantity(id: Uuid, quantity: Int) {
 }
 
 # Two levels in one round trip.
-query posts_with_comments(category: String) {
+stream query posts_with_comments(category: String) {
   from p in Post
   where p.category == category
   select p {

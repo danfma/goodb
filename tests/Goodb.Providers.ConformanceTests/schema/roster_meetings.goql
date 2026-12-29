@@ -18,7 +18,7 @@ mutation save_fares(fares: List<NewFare>) {
   else update { f.label = row.label }
 }
 
-query fares() {
+stream query fares() {
   from f in Fare
   order by f.amount
   select f
@@ -114,7 +114,7 @@ mutation save_live_cards(note: String, cards: List<NewCard>) {
   else update { c.note = note }
 }
 
-query cards() {
+stream query cards() {
   from c in Card
   order by c.id
   select c
@@ -221,7 +221,7 @@ mutation save_offers_by_rack(note: String, offers: List<NewOffer>) {
   else update { o.note = note }
 }
 
-query offers() {
+stream query offers() {
   from o in Offer
   order by o.id
   select o
@@ -258,7 +258,7 @@ mutation save_tallies(tallies: List<NewTally>) {
   else update { t.wide = row.count }
 }
 
-query tallies() {
+stream query tallies() {
   from t in Tally
   order by t.id
   select t

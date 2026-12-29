@@ -24,7 +24,7 @@ mutation add_host(id: Int, since: DateTime) {
   insert Host h {
     h.id = id
     h.since = since
-  }
+  } returning h
 }
 
 mutation add_meeting(id: Int, at: DateTime, host: Int) {
@@ -32,7 +32,7 @@ mutation add_meeting(id: Int, at: DateTime, host: Int) {
     m.id = id
     m.at = at
     m.host = host
-  }
+  } returning m
 }
 
 mutation add_meeting_now(id: Int, host: Int) {
@@ -40,7 +40,7 @@ mutation add_meeting_now(id: Int, host: Int) {
     m.id = id
     m.at = std::now()
     m.host = host
-  }
+  } returning m
 }
 
 mutation add_meeting_literal(id: Int, host: Int) {
@@ -48,7 +48,7 @@ mutation add_meeting_literal(id: Int, host: Int) {
     m.id = id
     m.at = "2024-01-01T10:00:00.1234567-03:00"
     m.host = host
-  }
+  } returning m
 }
 
 mutation add_host_and_meeting(hostId: Int, since: DateTime, id: Int, at: DateTime) {
@@ -71,77 +71,77 @@ mutation add_booking(id: Int, starts: DateTime, ends: DateTime) {
     b.id = id
     b.starts = starts
     b.ends = ends
-  }
+  } returning b
 }
 
-query meetings_in_order() {
+stream query meetings_in_order() {
   from m in Meeting
   order by m.at ascending
   select m
 }
 
-query meetings_at(at: DateTime) {
+stream query meetings_at(at: DateTime) {
   from m in Meeting
   where m.at == at
   order by m.id ascending
   select m
 }
 
-query meetings_before(at: DateTime) {
+stream query meetings_before(at: DateTime) {
   from m in Meeting
   where m.at < at
   order by m.id ascending
   select m
 }
 
-query meetings_until(at: DateTime) {
+stream query meetings_until(at: DateTime) {
   from m in Meeting
   where m.at <= at
   order by m.id ascending
   select m
 }
 
-query meetings_after(at: DateTime) {
+stream query meetings_after(at: DateTime) {
   from m in Meeting
   where m.at > at
   order by m.id ascending
   select m
 }
 
-query meetings_from(at: DateTime) {
+stream query meetings_from(at: DateTime) {
   from m in Meeting
   where m.at >= at
   order by m.id ascending
   select m
 }
 
-query search_meetings(at: optional DateTime) {
+stream query search_meetings(at: optional DateTime) {
   from m in Meeting
   where m.at == at when at
   order by m.id ascending
   select m
 }
 
-query meetings_of_hosts_since(since: DateTime) {
+stream query meetings_of_hosts_since(since: DateTime) {
   from m in Meeting
   where m.host.since == since
   order by m.id ascending
   select m
 }
 
-query meeting_card(id: Int) {
+stream query meeting_card(id: Int) {
   from m in Meeting
   where m.id == id
   select m { at, host: { since } }
 }
 
-query meeting_times(id: Int) {
+stream query meeting_times(id: Int) {
   from m in Meeting
   where m.id == id
   select { at = m.at, since = m.host.since }
 }
 
-query host_meetings(id: Int) {
+stream query host_meetings(id: Int) {
   from h in Host
   where h.id == id
   select h { since, meetings: { id, at } }
@@ -160,32 +160,32 @@ mutation add_reminder_twice(id: Int, copyId: Int) {
     insert Reminder r {
       r.id = copyId
       r.copied = d
-    }
+    } returning r
   }
 }
 
-query reminders() {
+stream query reminders() {
   from r in Reminder
   order by r.id ascending
   select r
 }
 
 # Lists of instants.
-query meetings_at_any(times: List<DateTime>) {
+stream query meetings_at_any(times: List<DateTime>) {
   from m in Meeting
   where m.at in times
   order by m.id
   select m
 }
 
-query meetings_at_none(times: List<DateTime>) {
+stream query meetings_at_none(times: List<DateTime>) {
   from m in Meeting
   where m.at not in times
   order by m.id
   select m
 }
 
-query meetings_of_hosts_since_any(times: List<DateTime>) {
+stream query meetings_of_hosts_since_any(times: List<DateTime>) {
   from m in Meeting
   where m.host.since in times
   order by m.id

@@ -13,7 +13,7 @@ record ParcelRow {
 }
 
 mutation add_parcel(id: Int, code: String) {
-  insert Parcel p { p.id = id p.code = code }
+  insert Parcel p { p.id = id p.code = code } returning p
 }
 
 mutation add_parcel_returning(id: Int, code: String) {
@@ -27,20 +27,20 @@ mutation add_parcels(rows: List<ParcelRow>) {
 
 mutation add_two_parcels(first_id: Int, second_id: Int, code: String) {
   with first = (insert Parcel p { p.id = first_id p.code = code })
-  insert Parcel p { p.id = second_id p.code = code }
+  insert Parcel p { p.id = second_id p.code = code } returning p
 }
 
 mutation add_two_parcels_atomically(first_id: Int, second_id: Int, code: String) {
   atomic {
     with first = (insert Parcel p { p.id = first_id p.code = code } returning p.code)
-    insert Parcel p { p.id = second_id p.code = first }
+    insert Parcel p { p.id = second_id p.code = first } returning p
   }
 }
 
 mutation add_two_parcels_checkpoint(first_id: Int, second_id: Int, code: String) {
   atomic(mode: "checkpoint") {
     insert Parcel p { p.id = first_id p.code = code }
-    insert Parcel p { p.id = second_id p.code = code }
+    insert Parcel p { p.id = second_id p.code = code } returning p
   }
 }
 
@@ -51,7 +51,7 @@ mutation add_parcels_atomically(rows: List<ParcelRow>) {
   }
 }
 
-query parcel_codes() {
+stream query parcel_codes() {
   from p in Parcel
   order by p.id
   select { code = p.code.ToLower() }

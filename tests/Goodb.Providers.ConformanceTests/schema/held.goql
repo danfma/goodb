@@ -9,26 +9,26 @@ entity Item {
 }
 
 mutation add_item(id: Int, n: Int, s: String, price: Decimal) {
-  insert Item i { i.id = id i.n = n i.s = s i.price = price }
+  insert Item i { i.id = id i.n = n i.s = s i.price = price } returning i
 }
 
-query held_items() { from i in Item order by i.id select i }
+stream query held_items() { from i in Item order by i.id select i }
 
 # order by
-query items_with_first(first: Long) {
+stream query items_with_first(first: Long) {
   from i in Item
   order by i.n == first ? 0 : 1, i.id
   select i
 }
 
-query items_by_distance(from_price: Decimal) {
+stream query items_by_distance(from_price: Decimal) {
   from i in Item
   order by i.price - from_price descending
   select i
 }
 
 # skip and take
-query item_page(skipped: Byte, taken: Short) {
+stream query item_page(skipped: Byte, taken: Short) {
   from i in Item
   order by i.id
   skip skipped
@@ -37,7 +37,7 @@ query item_page(skipped: Byte, taken: Short) {
 }
 
 # arithmetic
-query items_over(extra: Short, bound: Long) {
+stream query items_over(extra: Short, bound: Long) {
   from i in Item
   where i.n + extra > bound
   order by i.id
@@ -51,18 +51,18 @@ mutation raise_price(id: Int, by: Short) {
 # on conflict
 mutation put_item(id: Int, n: Short, added: Byte) {
   insert Item i matched by i.id { i.id = id i.n = n i.s = "new" i.price = 1.5 }
-  else update { i.n = n i.price += added }
+  else update { i.n = n i.price += added } returning i
 }
 
 # text functions
-query items_containing(part: Char) {
+stream query items_containing(part: Char) {
   from i in Item
   where i.s.Contains(part)
   order by i.id
   select i
 }
 
-query items_named(name: String) {
+stream query items_named(name: String) {
   from i in Item
   where i.s.Trim().ToLower() == name.ToLower()
   order by i.id

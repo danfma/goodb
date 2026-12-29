@@ -57,7 +57,7 @@ public sealed class OptionalParamTypeTests
         await Assert
             .That(generated)
             .Contains(
-                "public global::System.Collections.Generic.IAsyncEnumerable<Widget> SearchWidgets(int? minQuantity = default, string? name = default,"
+                "public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Widget>> SearchWidgets(int? minQuantity = default, string? name = default,"
             );
         // Runtime fragment selection — each optional filter included only when its parameter is supplied.
         await Assert.That(generated).Contains("if (minQuantity != null)");

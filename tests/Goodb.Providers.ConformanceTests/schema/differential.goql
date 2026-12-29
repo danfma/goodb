@@ -11,11 +11,11 @@ mutation add_phrase(id: Int, text: String) {
   insert Phrase p {
     p.id = id
     p.text = text
-  }
+  } returning p
 }
 
 # EndsWith in statements that are assembled at run time.
-query phrases_ending(whole: String, id: optional Int) {
+stream query phrases_ending(whole: String, id: optional Int) {
   from p in Phrase
   where whole.EndsWith(p.text)
   where p.id == id when id
@@ -23,7 +23,7 @@ query phrases_ending(whole: String, id: optional Int) {
   select p
 }
 
-query phrases_ending_literal(id: optional Int) {
+stream query phrases_ending_literal(id: optional Int) {
   from p in Phrase
   where "abc".EndsWith(p.text)
   where p.id == id when id
@@ -31,7 +31,7 @@ query phrases_ending_literal(id: optional Int) {
   select p
 }
 
-query phrases_with_suffix(whole: String, suffix: String, id: optional Int) {
+stream query phrases_with_suffix(whole: String, suffix: String, id: optional Int) {
   from p in Phrase
   where p.id == id when id
   where p.id < 0 || whole.EndsWith(suffix)
@@ -39,7 +39,7 @@ query phrases_with_suffix(whole: String, suffix: String, id: optional Int) {
   select p
 }
 
-query phrase_endings(whole: String, count: optional Int) {
+stream query phrase_endings(whole: String, count: optional Int) {
   from p in Phrase
   order by p.id
   take count when count
@@ -58,64 +58,64 @@ mutation add_code(id: Int, price: Decimal, code: String) {
     c.id = id
     c.price = price
     c.code = code
-  }
+  } returning c
 }
 
-query codes_picked(x: String) {
+stream query codes_picked(x: String) {
   from c in Ticketing
   where (c.price > 0 ? c.code : c.code) == x
   order by c.id
   select c
 }
 
-query codes_in_picked_order() {
+stream query codes_in_picked_order() {
   from c in Ticketing
   order by c.price > 0 ? c.code : c.code, c.id
   select c
 }
 
-query codes_picked_on_the_right(x: String) {
+stream query codes_picked_on_the_right(x: String) {
   from c in Ticketing
   where c.code == (c.price > 0 ? x : x)
   order by c.id
   select c
 }
 
-query codes_picked_in_literals() {
+stream query codes_picked_in_literals() {
   from c in Ticketing
   where (c.price > 0 ? c.code : c.code) in ["1", "9"]
   order by c.id
   select c
 }
 
-query codes_picked_in(values: List<String>) {
+stream query codes_picked_in(values: List<String>) {
   from c in Ticketing
   where (c.price > 0 ? c.code : c.code) in values
   order by c.id
   select c
 }
 
-query codes_picked_by_listed_price(x: String) {
+stream query codes_picked_by_listed_price(x: String) {
   from c in Ticketing
   where (c.price in [1] ? c.code : c.code) == x
   order by c.id
   select c
 }
 
-query codes_joined(x: String) {
+stream query codes_joined(x: String) {
   from c in Ticketing
   where "a" + (c.price == 1 ? c.code : c.code) == "a" + x
   order by c.id
   select c
 }
 
-query code_flags(x: String) {
+stream query code_flags(x: String) {
   from c in Ticketing
   order by c.id
   select { id = c.id, same = (c.price > 0 ? c.code : c.code) == x, cheap = c.price < 10 }
 }
 
-query codes_priced_and_named(x: String) {
+stream query codes_priced_and_named(x: String) {
   from c in Ticketing
   where !(c.price > 5) && (c.price == 1 || c.code == x)
   order by c.id
@@ -145,31 +145,31 @@ mutation add_magnitude(id: Int, d: Decimal, e: Decimal) {
     m.id = id
     m.d = d
     m.e = e
-  }
+  } returning m
 }
 
-query tenfold_negative() {
+stream query tenfold_negative() {
   from m in Magnitude
   where m.d * 10 < 0
   order by m.id
   select m
 }
 
-query tenfold_below() {
+stream query tenfold_below() {
   from m in Magnitude
   where m.d * 10 < m.e * 100
   order by m.id
   select m
 }
 
-query in_tenfold_order() {
+stream query in_tenfold_order() {
   from m in Magnitude
   order by m.d * 10, m.id
   select m
 }
 
 # Both sides have 56 digits, and they differ in the last one.
-query squares_apart() {
+stream query squares_apart() {
   from m in Magnitude
   where m.d * m.d < m.e * m.e
   order by m.id
@@ -196,66 +196,66 @@ mutation add_tally(id: Int, n: Int, d: Decimal) {
     t.n = n
     t.l = 1
     t.d = d
-  }
+  } returning t
 }
 
-query tallies_equal() {
+stream query tallies_equal() {
   from t in Tally
   where t.n == t.d
   order by t.id
   select t
 }
 
-query tallies_above() {
+stream query tallies_above() {
   from t in Tally
   where t.d > t.n
   order by t.id
   select t
 }
 
-query tallies_of(x: Decimal) {
+stream query tallies_of(x: Decimal) {
   from t in Tally
   where t.n == x
   order by t.id
   select t
 }
 
-query tallies_not_of(x: Decimal) {
+stream query tallies_not_of(x: Decimal) {
   from t in Tally
   where x != t.n
   order by t.id
   select t
 }
 
-query tallies_below(x: Decimal) {
+stream query tallies_below(x: Decimal) {
   from t in Tally
   where t.n < x
   order by t.id
   select t
 }
 
-query short_and_long_tallies_of(x: Decimal) {
+stream query short_and_long_tallies_of(x: Decimal) {
   from t in Tally
   where t.u8 == x || t.l == x
   order by t.id
   select t
 }
 
-query tallies_in(x: List<Decimal>) {
+stream query tallies_in(x: List<Decimal>) {
   from t in Tally
   where t.n in x
   order by t.id
   select t
 }
 
-query tallies_outside(x: List<Decimal>) {
+stream query tallies_outside(x: List<Decimal>) {
   from t in Tally
   where t.n not in x
   order by t.id
   select t
 }
 
-query tallies_of_optional(values: List<Decimal>, x: optional Decimal) {
+stream query tallies_of_optional(values: List<Decimal>, x: optional Decimal) {
   from t in Tally
   where t.n == x when x
   where t.n in values
@@ -263,7 +263,7 @@ query tallies_of_optional(values: List<Decimal>, x: optional Decimal) {
   select t
 }
 
-query tally_flags(x: Decimal) {
+stream query tally_flags(x: Decimal) {
   from t in Tally
   order by t.id
   select { id = t.id, is_it = t.n == x, is_one = (t.n + 0) == t.d, unlike = !(t.n == x) }
@@ -298,7 +298,7 @@ mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: In
     q.floor = floor
     q.ceiling = ceiling
     q.level = level
-  }
+  } returning q
 }
 
 # Whole numbers compared with real numbers, which C# converts them to first.
@@ -317,87 +317,87 @@ mutation add_gauge(id: Int, n: Int, l: Long, f: Float, g: Double) {
     x.l = l
     x.f = f
     x.g = g
-  }
+  } returning x
 }
 
-query gauges_long_is(x: Double) {
+stream query gauges_long_is(x: Double) {
   from g in Gauge
   where g.l == x
   order by g.id
   select g
 }
 
-query gauges_double_is(x: Long) {
+stream query gauges_double_is(x: Long) {
   from g in Gauge
   where g.g == x
   order by g.id
   select g
 }
 
-query gauges_long_is_double() {
+stream query gauges_long_is_double() {
   from x in Gauge
   where x.l == x.g
   order by x.id
   select x
 }
 
-query gauges_int_is_float() {
+stream query gauges_int_is_float() {
   from x in Gauge
   where x.n == x.f
   order by x.id
   select x
 }
 
-query gauges_int_is(x: Float) {
+stream query gauges_int_is(x: Float) {
   from g in Gauge
   where g.n == x
   order by g.id
   select g
 }
 
-query gauges_float_is(x: Int) {
+stream query gauges_float_is(x: Int) {
   from g in Gauge
   where g.f == x
   order by g.id
   select g
 }
 
-query gauges_long_is_float(x: Float) {
+stream query gauges_long_is_float(x: Float) {
   from g in Gauge
   where g.l == x
   order by g.id
   select g
 }
 
-query gauges_long_in(values: List<Double>) {
+stream query gauges_long_in(values: List<Double>) {
   from x in Gauge
   where x.l in values
   order by x.id
   select x
 }
 
-query gauges_int_in(values: List<Float>) {
+stream query gauges_int_in(values: List<Float>) {
   from x in Gauge
   where x.n in values
   order by x.id
   select x
 }
 
-query gauges_float_in(values: List<Int>) {
+stream query gauges_float_in(values: List<Int>) {
   from x in Gauge
   where x.f in values
   order by x.id
   select x
 }
 
-query gauges_double_in(values: List<Long>) {
+stream query gauges_double_in(values: List<Long>) {
   from x in Gauge
   where x.g in values
   order by x.id
   select x
 }
 
-query gauges_chosen_is(x: Float) {
+stream query gauges_chosen_is(x: Float) {
   from g in Gauge
   where (g.id > 0 ? g.n : g.f) == x
   order by g.id
@@ -420,17 +420,17 @@ mutation add_bound(id: Int, n: Int, f: Float, l: Long, g: Double) {
     b.f = f
     b.l = l
     b.g = g
-  }
+  } returning b
 }
 
 # A literal that takes its type from nothing else.
-query gauge_literals() {
+stream query gauge_literals() {
   from x in Gauge
   order by x.id
   select { alone = 0.1, computed = 0.1 + 0, chosen = x.id > 0 ? 0.5 : 1.5, whole = 1 }
 }
 
-query phrases_joined_to(c: Char) {
+stream query phrases_joined_to(c: Char) {
   from p in Phrase
   where c == "ab" + p.text || c < "x" + c + p.text
   order by p.id
@@ -438,20 +438,20 @@ query phrases_joined_to(c: Char) {
 }
 
 # A sort key that is an empty list test, which is a constant.
-query phrases_keyed_by_nothing() {
+stream query phrases_keyed_by_nothing() {
   from p in Phrase
   order by p.text in [] descending, p.id descending
   select p
 }
 
-query phrases_keyed_by_everything(take: Int) {
+stream query phrases_keyed_by_everything(take: Int) {
   from p in Phrase
   order by (p.text not in []), p.id
   take take
   select p
 }
 
-query phrases_keyed_by_nothing_alone() {
+stream query phrases_keyed_by_nothing_alone() {
   from p in Phrase
   order by ((p.id in []))
   select p
@@ -476,7 +476,7 @@ mutation add_probe(id: Int, n: Int, d: Decimal, text: String, mark: Char) {
     p.text = text
     p.mark = mark
     p.hits = 0
-  }
+  } returning p
 }
 
 # D1: a whole number beside a Decimal.
@@ -551,10 +551,10 @@ mutation add_counted(id: Int, text: String, n: Int, price: Decimal) {
     p.text = text
     p.n = n
     p.price = price
-  }
+  } returning p
 }
 
-query nested_endings(other: String) {
+stream query nested_endings(other: String) {
   from p in Counted
   order by p.id
   select {
@@ -565,7 +565,7 @@ query nested_endings(other: String) {
 }
 
 # A whole number compared with a Decimal that holds another such comparison.
-query nested_counts() {
+stream query nested_counts() {
   from p in Counted
   where p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == p.price ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0)
   order by p.id

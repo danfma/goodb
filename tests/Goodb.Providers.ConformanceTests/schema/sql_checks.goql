@@ -29,5 +29,5 @@ mutation add_bill(id: Int, code: String, amount: Int, issued_at: Int, due_at: In
     b.issued_at = issued_at
     b.due_at = due_at
     b.note = note
-  }
+  } returning b
 }

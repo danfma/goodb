@@ -91,18 +91,18 @@ mutation add_note(id: Int, key: Ticket) {
   insert Note n { n.id = id n.ticket = key } returning n
 }
 
-query member_by_id(id: MemberId) { from m in Member where m.id == id select m }
+stream query member_by_id(id: MemberId) { from m in Member where m.id == id select m }
 
-query member_by_email(email: Email) { from m in Member where m.email == email select m }
+stream query member_by_email(email: Email) { from m in Member where m.email == email select m }
 
-query members_in(emails: List<Email>, priorities: List<Priority>) {
+stream query members_in(emails: List<Email>, priorities: List<Priority>) {
   from m in Member
   where m.email in emails || m.priority in priorities
   order by m.email
   select { email = m.email }
 }
 
-query search(email: optional Email, priority: optional Priority, seen: optional Visit) {
+stream query search(email: optional Email, priority: optional Priority, seen: optional Visit) {
   from m in Member
   where m.email == email when email
   where m.priority == priority when priority
@@ -111,7 +111,7 @@ query search(email: optional Email, priority: optional Priority, seen: optional 
   select { email = m.email }
 }
 
-query roster() {
+stream query roster() {
   from m in Member
   order by m.email
   select {
@@ -125,7 +125,7 @@ query roster() {
 }
 
 # Each value may be one that the base does not hold, so it is of the wider type.
-query wide_priorities() {
+stream query wide_priorities() {
   from m in Member
   order by m.email
   select {
@@ -135,13 +135,13 @@ query wide_priorities() {
   }
 }
 
-query shaped() {
+stream query shaped() {
   from m in Member
   order by m.email
   select m { email, priority, boss: { email }, tickets: { code, number, state, title } }
 }
 
-query cards() {
+stream query cards() {
   from m in Member
   order by m.email
   select m {
@@ -151,7 +151,7 @@ query cards() {
   } into Goodb.UserTypes.Domain.MemberCard
 }
 
-query ranges(id: MemberId) {
+stream query ranges(id: MemberId) {
   from m in Member
   where m.id == id
   select {
@@ -161,30 +161,30 @@ query ranges(id: MemberId) {
   }
 }
 
-query greetings() {
+stream query greetings() {
   from m in Member
   let mail = m.email
   order by mail
   select { mail = mail }
 }
 
-query tickets_in_states(states: List<State>) {
+stream query tickets_in_states(states: List<State>) {
   from t in Ticket
   where t.state in states
   order by t.number
   select t
 }
 
-query tickets_in_state(state: State) {
+stream query tickets_in_state(state: State) {
   from t in Ticket
   where t.state == state
   order by t.number
   select { number = t.number }
 }
 
-query notes_of(key: Ticket) { from n in Note where n.ticket == key select n }
+stream query notes_of(key: Ticket) { from n in Note where n.ticket == key select n }
 
-query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
+stream query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
 
 mutation set_aliases(id: MemberId, emails: List<Email>) {
   update Member m where m.id == id set { m.aliases = emails } returning m.aliases
@@ -227,16 +227,16 @@ mutation add_first_badge(id: BadgeId, member: MemberId, state: State, mail: Emai
   insert Badge b { b.id = id b.member = member b.state = state b.mail = mail } returning b
 }
 
-query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids order by b.mail select b }
+stream query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids order by b.mail select b }
 
-query badges_of_the_viewer() {
+stream query badges_of_the_viewer() {
   from b in Badge
   where b.author == session::viewer
   order by b.mail
   select { id = b.id, viewer = session::viewer }
 }
 
-query badge_items(state: State) {
+stream query badge_items(state: State) {
   from m in Member
   let held = m.badges[state]
   order by m.email
@@ -247,7 +247,7 @@ query badge_items(state: State) {
   }
 }
 
-query badge_items_of_staff(state: State) {
+stream query badge_items_of_staff(state: State) {
   from m in Member
   where m.boss.id is null
   select {
@@ -258,21 +258,21 @@ query badge_items_of_staff(state: State) {
   }
 }
 
-query mails_of(mail: Email) {
+stream query mails_of(mail: Email) {
   from m in Member
   where m.mails.Contains(mail)
   select m { mails, badges: { mail } }
 }
 
 # Feature 059: a locked row of an application with types of its own.
-query member_locked(id: MemberId) {
+stream query member_locked(id: MemberId) {
   from m in Member
   where m.id == id
   for update nowait
   select m
 }
 
-query tickets_locked(code: Code, count: Int) {
+stream query tickets_locked(code: Code, count: Int) {
   from t in Ticket
   where t.code == code
   order by t.number

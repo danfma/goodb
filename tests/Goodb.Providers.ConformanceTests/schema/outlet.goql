@@ -20,10 +20,10 @@ entity Jotting {
   body: String;
 }
 
-mutation add_buyer(id: Int, name: String) { insert Buyer b { b.id = id b.name = name } }
+mutation add_buyer(id: Int, name: String) { insert Buyer b { b.id = id b.name = name } returning b }
 
 mutation add_purchase(id: Int, label: String, owner: Int) {
-  insert Purchase p { p.id = id p.label = label p.buyer = owner }
+  insert Purchase p { p.id = id p.label = label p.buyer = owner } returning p
 }
 
 mutation relabel_purchase(id: Int, label: String) {
@@ -34,15 +34,15 @@ mutation relabel_purchase(id: Int, label: String) {
 
 mutation remove_purchase(id: Int) { delete Purchase p where p.id == id }
 
-mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id j.body = body } }
+mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id j.body = body } returning j }
 
-query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { id, label } } }
+stream query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { id, label } } }
 
-query purchases_of(name: String) {
+stream query purchases_of(name: String) {
   from p in Purchase
   where p.buyer.name == name
   order by p.id ascending
   select { label = p.label, buyer = p.buyer.name }
 }
 
-query jottings() { from j in Jotting order by j.id ascending select j }
+stream query jottings() { from j in Jotting order by j.id ascending select j }

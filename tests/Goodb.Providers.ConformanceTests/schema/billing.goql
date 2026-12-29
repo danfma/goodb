@@ -32,7 +32,7 @@ mutation add_customer(id: Long, name: String, email: String) {
     c.id = id
     c.name = name
     c.email = email
-  }
+  } returning c
 }
 
 mutation add_invoice(id: Long, number: Int, issued: Date, due: Date, customer: Long, total: Decimal) {
@@ -43,7 +43,7 @@ mutation add_invoice(id: Long, number: Int, issued: Date, due: Date, customer: L
     i.due_at = due
     i.customer = customer
     i.total = total
-  }
+  } returning i
 }
 
 mutation add_invoice_line(invoice: Long, position: Int, description: String) {
@@ -51,10 +51,10 @@ mutation add_invoice_line(invoice: Long, position: Int, description: String) {
     l.invoice = invoice
     l.position = position
     l.description = description
-  }
+  } returning l
 }
 
-query lines_of(invoice: Long) {
+stream query lines_of(invoice: Long) {
   from l in InvoiceLine
   where l.invoice.id == invoice
   order by l.position ascending

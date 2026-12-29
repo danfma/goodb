@@ -13,5 +13,5 @@ mutation add_contact(id: Int, mail: String, age: Int) {
     c.id = id
     c.mail = mail
     c.age = age
-  }
+  } returning c
 }

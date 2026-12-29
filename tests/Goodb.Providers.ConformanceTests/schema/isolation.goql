@@ -54,7 +54,7 @@ entity Ledger {
   note: String;
 }
 
-query isolated_ledgers() {
+stream query isolated_ledgers() {
   from l in Ledger
   where l.tenant_id == session::tenant_id
   order by l.id
@@ -62,16 +62,16 @@ query isolated_ledgers() {
 }
 
 mutation isolated_add_ledger(id: Int, note: String) {
-  insert Ledger l { l.id = id, l.note = note }
+  insert Ledger l { l.id = id, l.note = note } returning l
 }
 
-query isolated_folders() {
+stream query isolated_folders() {
   from f in Folder
   order by f.id
   select f { id, tags, steps }
 }
 
-query isolated_folders_tagged(tag: String) {
+stream query isolated_folders_tagged(tag: String) {
   from f in Folder
   where f.tags.Contains(tag)
   order by f.id
@@ -79,7 +79,7 @@ query isolated_folders_tagged(tag: String) {
 }
 
 mutation isolated_add_folder(id: Int, tags: Set<String>, steps: List<String>) {
-  insert Folder f { f.id = id, f.tags = tags, f.steps = steps }
+  insert Folder f { f.id = id, f.tags = tags, f.steps = steps } returning f
 }
 
 mutation isolated_tag_folder(id: Int, tag: String) {
@@ -102,13 +102,13 @@ mutation isolated_untag_folders(tag: String) {
 
 mutation isolated_drop_folder(id: Int) { delete Folder f where f.id == id }
 
-query isolated_pupils() {
+stream query isolated_pupils() {
   from p in Pupil
   order by p.id
   select p
 }
 
-query isolated_pupils_of_session() {
+stream query isolated_pupils_of_session() {
   from p in Pupil
   where p.tenant_id == session::tenant_id
   order by p.id
@@ -122,26 +122,26 @@ query isolated_who() {
   select { tenant = same(session::tenant_id) }
 }
 
-query isolated_report() {
+stream query isolated_report() {
   from p in Pupil
   order by p.id
   select p { name, marks: { id, grade, lesson: { title } } }
 }
 
-query isolated_marks() {
+stream query isolated_marks() {
   from m in Mark
   order by m.id
   select m { id, pupil: { name }, lesson: { title } }
 }
 
-query isolated_joined() {
+stream query isolated_joined() {
   from m in Mark
   join p in Pupil on p.id == m.pupil.id
   order by m.id
   select { mark = m.id, name = p.name }
 }
 
-query isolated_totals() {
+stream query isolated_totals() {
   from l in Lesson
   order by l.id
   select {
@@ -152,14 +152,14 @@ query isolated_totals() {
   }
 }
 
-query isolated_graded(grade: Int) {
+stream query isolated_graded(grade: Int) {
   from p in Pupil
   where (from m in Mark where m.grade >= grade && m.pupil.id == p.id select m).Any()
   order by p.id
   select p
 }
 
-query isolated_secrets() {
+stream query isolated_secrets() {
   from s in Secret
   order by s.id
   select s
@@ -169,7 +169,7 @@ mutation isolated_add_lesson(id: Int, title: String) {
   insert Lesson l {
     l.id = id
     l.title = title
-  }
+  } returning l
 }
 
 mutation isolated_add_pupil(id: Int, name: String, credits: Int) {
@@ -177,7 +177,7 @@ mutation isolated_add_pupil(id: Int, name: String, credits: Int) {
     p.id = id
     p.name = name
     p.credits = credits
-  }
+  } returning p
 }
 
 mutation isolated_add_pupil_of(id: Int, tenant: Uuid, name: String) {
@@ -186,7 +186,7 @@ mutation isolated_add_pupil_of(id: Int, tenant: Uuid, name: String) {
     p.tenant_id = tenant
     p.name = name
     p.credits = 0
-  }
+  } returning p
 }
 
 mutation isolated_add_mark(id: Int, pupil: Int, lesson: Int, grade: Int) {
@@ -195,7 +195,7 @@ mutation isolated_add_mark(id: Int, pupil: Int, lesson: Int, grade: Int) {
     m.pupil = pupil
     m.lesson = lesson
     m.grade = grade
-  }
+  } returning m
 }
 
 mutation isolated_add_secret(id: Int, level: Int, text: String) {
@@ -203,7 +203,7 @@ mutation isolated_add_secret(id: Int, level: Int, text: String) {
     s.id = id
     s.level = level
     s.text = text
-  }
+  } returning s
 }
 
 mutation isolated_rename(id: Int, name: String) {
@@ -276,48 +276,48 @@ entity Parcel extending TenantOwned {
 mutation reach_add_crate(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
   insert Crate c {
     c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
-  }
+  } returning c
 }
 
 mutation reach_add_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
   insert Parcel p {
     p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
-  }
+  } returning p
 }
 
-query reach_crates() {
+stream query reach_crates() {
   from c in Crate
   order by c.aisle, c.level
   select c
 }
 
-query reach_crate(tenant: Uuid, aisle: Int, level: Int) {
+stream query reach_crate(tenant: Uuid, aisle: Int, level: Int) {
   from c in Crate
   where c.tenant_id == tenant && c.aisle == aisle && c.level == level
   select c
 }
 
-query reach_crates_with_parcels() {
+stream query reach_crates_with_parcels() {
   from c in Crate
   order by c.aisle, c.level
   select c { aisle, level, label, tags, prices, parcels: { id, note } }
 }
 
-query reach_parcels_through_crate(tag: String) {
+stream query reach_parcels_through_crate(tag: String) {
   from p in Parcel
   where p.crate.tags.Contains(tag)
   order by p.id
   select { id = p.id, label = p.crate.label, prices = p.crate.prices }
 }
 
-query reach_tagged(tag: String, name: String) {
+stream query reach_tagged(tag: String, name: String) {
   from c in Crate
   where c.tags.Contains(tag) && c.prices.ContainsKey(name)
   order by c.aisle, c.level
   select c { label }
 }
 
-query reach_let(least: Int) {
+stream query reach_let(least: Int) {
   from c in Crate
   let stock = c.stock
   let parcels = c.parcels
@@ -326,21 +326,21 @@ query reach_let(least: Int) {
   select { label = c.label, stock = stock, parcels = parcels.Count() }
 }
 
-query reach_joined() {
+stream query reach_joined() {
   from p in Parcel
   join c in Crate on c.aisle == p.aisle
   order by p.id
   select { id = p.id, label = c.label }
 }
 
-query reach_left_joined() {
+stream query reach_left_joined() {
   from c in Crate
   left join p in Parcel on p.aisle == c.aisle
   order by c.label, p?.id
   select { label = c.label, note = p?.note }
 }
 
-query reach_aggregates() {
+stream query reach_aggregates() {
   from c in Crate
   where c.level == 1
   select {
@@ -355,21 +355,21 @@ query reach_aggregates() {
   }
 }
 
-query reach_noted(notes: List<String>) {
+stream query reach_noted(notes: List<String>) {
   from c in Crate
   where (from p in Parcel where p.note in notes && p.aisle == c.aisle select p).Any()
   order by c.aisle, c.level
   select c { label }
 }
 
-query reach_shouted(label: String) {
+stream query reach_shouted(label: String) {
   from c in Crate
   where shout(c.label) == shout(label)
   let loud = shout(c.label)
   select { label = loud }
 }
 
-query reach_peeked() {
+stream query reach_peeked() {
   from c in Crate
   where peek(c.label) != ""
   order by c.aisle, c.level
@@ -448,14 +448,14 @@ mutation reach_put_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
   }
   else update {
     p.note = note
-  }
+  } returning p
 }
 
 mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) {
   insert Parcel p matched by p.id {
     p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
   }
-  else discard
+  else discard returning p
 }
 
 # 'with' over an insert: the key of the new crate goes on to its parcel.
@@ -466,7 +466,7 @@ mutation reach_add_both(tenant: Uuid, aisle: Int, level: Int, id: Int, tags: Set
     })
     insert Parcel p {
       p.id = id, p.aisle = aisle, p.crate = c, p.note = "both"
-    }
+    } returning p
   }
 }
 
@@ -491,21 +491,21 @@ mutation reach_drop(tenant: Uuid, id: Int) {
 }
 
 # Feature 059: a lock asks the policies of 'update' too.
-query isolated_pupils_locked() {
+stream query isolated_pupils_locked() {
   from p in Pupil
   order by p.id
   for update
   select p
 }
 
-query isolated_pupils_shared() {
+stream query isolated_pupils_shared() {
   from p in Pupil
   order by p.id
   for share
   select p
 }
 
-query isolated_pupils_taken(count: Int) {
+stream query isolated_pupils_taken(count: Int) {
   from p in Pupil
   where p.tenant_id == session::tenant_id
   order by p.id
@@ -536,7 +536,7 @@ mutation tenant_key_add_operation(id: Int, name: String) {
   insert Operation o {
     o.id = id
     o.name = name
-  }
+  } returning o
 }
 
 mutation tenant_key_add_operation_of(tenant: Uuid, id: Int, name: String) {
@@ -544,7 +544,7 @@ mutation tenant_key_add_operation_of(tenant: Uuid, id: Int, name: String) {
     o.tenant_id = tenant
     o.id = id
     o.name = name
-  }
+  } returning o
 }
 
 mutation tenant_key_add_operation_returning(id: Int, name: String) {
@@ -566,7 +566,7 @@ mutation tenant_key_add_operation_with_step(id: Int, step: Int, title: String) {
       s.id = step
       s.operation = op
       s.title = title
-    }
+    } returning s
   }
 }
 
@@ -575,7 +575,7 @@ mutation tenant_key_add_step(id: Int, operation: Operation, title: String) {
     s.id = id
     s.operation = operation
     s.title = title
-  }
+  } returning s
 }
 
 mutation tenant_key_put_operation(id: Int, name: String) {
@@ -587,7 +587,7 @@ mutation tenant_key_put_operation(id: Int, name: String) {
   returning o
 }
 
-query tenant_key_steps() {
+stream query tenant_key_steps() {
   from s in Step
   order by s.id
   select s { id, tenant_id, operation: { id, name } }
@@ -602,7 +602,7 @@ entity Shift extending TenantOwned {
 }
 
 mutation tenant_key_add_shift(operation: Operation, code: Int, tags: Set<String>) {
-  insert Shift s { s.operation = operation, s.code = code, s.tags = tags }
+  insert Shift s { s.operation = operation, s.code = code, s.tags = tags } returning s
 }
 
 mutation tenant_key_tag_shift(operation: Operation, code: Int, tag: String) {
@@ -611,7 +611,7 @@ mutation tenant_key_tag_shift(operation: Operation, code: Int, tag: String) {
   set { s.tags += tag }
 }
 
-query tenant_key_shifts() {
+stream query tenant_key_shifts() {
   from s in Shift
   order by s.code
   select s { code, tags }
@@ -633,27 +633,27 @@ entity Guest {
 
 mutation isolated_claim_guest(id: Int, email: String, name: String) {
   insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
-  else discard
+  else discard returning g
 }
 
 mutation isolated_put_guest(id: Int, email: String, name: String) {
   insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
-  else update { g.name = name }
+  else update { g.name = name } returning g
 }
 
 mutation isolated_put_guest_by_badge(id: Int, badge: String, name: String) {
   insert Guest g matched by g.tenant_id, g.badge { g.id = id g.email = name g.badge = badge g.name = name }
-  else update { g.name = name }
+  else update { g.name = name } returning g
 }
 
 mutation isolated_keep_guest(id: Int, email: String, name: String) {
   insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
-  else discard
+  else discard returning g
 }
 
 mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String) {
   insert Guest g matched by g.tenant_id, g.email { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
-  else update { g.name = name }
+  else update { g.name = name } returning g
 }
 
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.

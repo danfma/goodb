@@ -12,13 +12,13 @@ entity Badge {
 }
 
 mutation add_badge(label: String) {
-  insert Badge b { b.label = label }
+  insert Badge b { b.label = label } returning b
 }
 
 # A value of the session that the application sets itself over its own connection (067).
 session probe: String;
 
-query probed_badges() {
+stream query probed_badges() {
   from b in Badge
   where b.label == session::probe
   select b
@@ -68,10 +68,10 @@ mutation create_item(id: Uuid, name: String, quantity: Int, tags: Json) {
     i.name = name
     i.quantity = quantity
     i.tags = tags
-  }
+  } returning i
 }
 
-query items_by_name(name: String) {
+stream query items_by_name(name: String) {
   from i in Item
   where i.name == name
   order by i.name ascending
@@ -79,7 +79,7 @@ query items_by_name(name: String) {
 }
 
 # A collection: covers the generic column reads of each provider, value types and nullable ones included.
-query item_notes(name: String) {
+stream query item_notes(name: String) {
   from i in Item
   where i.name == name
   select i {
@@ -88,7 +88,7 @@ query item_notes(name: String) {
   }
 }
 
-query item_names(min: optional Int) {
+stream query item_names(min: optional Int) {
   from i in Item
   where i.quantity >= min when min
   select {
@@ -98,7 +98,7 @@ query item_names(min: optional Int) {
 }
 
 # A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
-query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
+stream query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
   from i in Item
   where i.id in ids || i.name in names
   where i.quantity not in quantities
@@ -123,7 +123,7 @@ entity Payment {
 }
 
 mutation create_order(id: Int) {
-  insert Order o { o.id = id }
+  insert Order o { o.id = id } returning o
 }
 
 mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
@@ -132,24 +132,24 @@ mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
     p.amount = amount
     p.at = at
     p.order = order
-  }
+  } returning p
 }
 
-query payments_above(amount: Decimal) {
+stream query payments_above(amount: Decimal) {
   from p in Payment
   where p.amount > amount
   order by p.amount ascending
   select p
 }
 
-query order_payments(id: Int) {
+stream query order_payments(id: Int) {
   from o in Order
   where o.id == id
   select o { payments: { id, at } }
 }
 
 # A set of the one member that is its key.
-query order_payment_ids(id: Int) {
+stream query order_payment_ids(id: Int) {
   from o in Order
   where o.id == id
   select o { payments: id }
@@ -169,7 +169,7 @@ entity Appointment {
 }
 
 mutation create_agenda(id: Int) {
-  insert Agenda a { a.id = id }
+  insert Agenda a { a.id = id } returning a
 }
 
 mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
@@ -177,22 +177,22 @@ mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
     a.id = id
     a.starts = starts
     a.agenda = agenda
-  }
+  } returning a
 }
 
-query appointments_at(starts: LocalDateTime) {
+stream query appointments_at(starts: LocalDateTime) {
   from a in Appointment
   where a.starts == starts
   select a
 }
 
-query appointments_in(starts: List<LocalDateTime>) {
+stream query appointments_in(starts: List<LocalDateTime>) {
   from a in Appointment
   where a.starts in starts
   select a
 }
 
-query agenda_appointments(id: Int) {
+stream query agenda_appointments(id: Int) {
   from a in Agenda
   where a.id == id
   select a { appointments: { id, starts, cancelled } }
@@ -205,7 +205,7 @@ mutation raise_payment(id: Int, by: Decimal) {
   set { p.amount += by / 3 }
 }
 
-query payment_shares(id: Int) {
+stream query payment_shares(id: Int) {
   from p in Payment
   where p.id == id && p.amount % 7 > 1 + 2
   select {
@@ -215,7 +215,7 @@ query payment_shares(id: Int) {
   }
 }
 
-query items_matching(part: String) {
+stream query items_matching(part: String) {
   from i in Item
   where i.name.Contains(part) && i.name.StartsWith("joined") && i.name like "%-%"
   order by i.name.Length + i.quantity
@@ -234,13 +234,13 @@ group items {
     set { i.name = name }
   }
 
-  query by_id(id: Uuid) {
+  stream query by_id(id: Uuid) {
     from i in Item
     where i.id == id
     select i
   }
 
-  query named(name: optional String) {
+  stream query named(name: optional String) {
     from i in Item
     where i.name == name when name
     select i
@@ -343,7 +343,7 @@ entity BasketLine {
 }
 
 mutation create_basket(id: Int) {
-  insert Basket b { b.id = id }
+  insert Basket b { b.id = id } returning b
 }
 
 mutation create_basket_line(id: Int, basket: Int, code: String, position: Int, due: Date, price: Decimal) {
@@ -354,10 +354,10 @@ mutation create_basket_line(id: Int, basket: Int, code: String, position: Int, d
     l.position = position
     l.due = due
     l.price = price
-  }
+  } returning l
 }
 
-query basket_contents(id: Int) {
+stream query basket_contents(id: Int) {
   from b in Basket
   where b.id == id
   select b {
@@ -369,7 +369,7 @@ query basket_contents(id: Int) {
 }
 
 # 026: 'let', a left join, queries in parentheses and aggregates; the Decimal aggregates of SQLite are native callbacks.
-query order_totals(id: Int, factor: Decimal) {
+stream query order_totals(id: Int, factor: Decimal) {
   from o in Order
   let paid = (from p in o.payments select p.amount)
   left join a in Agenda on a.id == o.id
@@ -411,21 +411,21 @@ entity Sticker {
   alarms: Set<Time>;
 }
 
-mutation create_drawer(id: Int) { insert Drawer d { d.id = id } }
+mutation create_drawer(id: Int) { insert Drawer d { d.id = id } returning d }
 
 mutation create_sticker(id: Int, drawer: Int, tags: Set<String>, amounts: List<Decimal>, alarms: Set<Time>) {
-  insert Sticker s { s.id = id s.drawer = drawer s.tags = tags s.amounts = amounts s.alarms = alarms }
+  insert Sticker s { s.id = id s.drawer = drawer s.tags = tags s.amounts = amounts s.alarms = alarms } returning s
 }
 
 mutation change_sticker(id: Int, tag: String, at: DateTime) {
   update Sticker s where s.id == id set { s.tags += tag s.seen["last"] = at }
 }
 
-query sticker(tag: String) {
+stream query sticker(tag: String) {
   from s in Sticker where s.tags.Contains(tag) select s { id, tags, amounts, seen, alarms }
 }
 
-query drawer_stickers(id: Int) {
+stream query drawer_stickers(id: Int) {
   from d in Drawer where d.id == id select d { id, labels: { tags, amounts, seen, alarms } }
 }
 
@@ -444,18 +444,18 @@ entity Booking {
 }
 
 mutation add_seat(row: Int, column: Int, at: DateTime) {
-  insert Seat s { s.row = row, s.column = column, s.at = at }
+  insert Seat s { s.row = row, s.column = column, s.at = at } returning s
 }
 
-mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id, b.seat = seat } }
+mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id, b.seat = seat } returning b }
 
-query seat_bookings(seat: Seat) {
+stream query seat_bookings(seat: Seat) {
   from s in Seat
   where s.bookings.Any(b => b.seat == seat)
   select s { row, column, bookings: { id, seat: { row, column } } }
 }
 
-query bookings_of(seat: Seat) {
+stream query bookings_of(seat: Seat) {
   from b in Booking
   where b.seat == seat
   select b
@@ -477,33 +477,33 @@ entity Loan {
 }
 
 mutation add_locker(tenant: Int, number: Int, label: String) {
-  insert Locker l { l.tenant = tenant, l.number = number, l.label = label }
+  insert Locker l { l.tenant = tenant, l.number = number, l.label = label } returning l
 }
 
 mutation lend(id: Int, tenant: Int, locker: Locker) {
-  insert Loan l { l.id = id, l.tenant = tenant, l.locker = locker }
+  insert Loan l { l.id = id, l.tenant = tenant, l.locker = locker } returning l
 }
 
 mutation move_loan(id: Int, locker: Locker) {
   update Loan l where l.id == id set { l.locker = locker }
 }
 
-mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id, l.tenant = tenant } }
+mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id, l.tenant = tenant } returning l }
 
-query loan_by_id(id: Int) {
+stream query loan_by_id(id: Int) {
   from l in Loan
   where l.id == id
   select l { id, locker: { tenant, number, label } }
 }
 
 # 046: types of the user, a class and structs, filled by a shape and its collections; a Set compares by its key.
-query typed_item(name: String) {
+stream query typed_item(name: String) {
   from i in Item
   where i.name == name
   select i { name, notes: { id, text } into Goodb.Aot.SmokeTests.TypedNote } into Goodb.Aot.SmokeTests.TypedItem
 }
 
-query typed_basket(id: Int) {
+stream query typed_basket(id: Int) {
   from b in Basket
   where b.id == id
   select b {
@@ -512,7 +512,7 @@ query typed_basket(id: Int) {
   } into Goodb.Aot.SmokeTests.TypedBasket
 }
 
-query typed_loan(id: Int) {
+stream query typed_loan(id: Int) {
   from l in Loan
   where l.id == id
   select l { id, locker: { label } into Goodb.Aot.SmokeTests.TypedLocker } into Goodb.Aot.SmokeTests.TypedLoan
@@ -533,7 +533,7 @@ mutation send_parcel(id: ParcelId, tracking: Tracking, speed: Speed) {
   insert Parcel p { p.id = id p.tracking = tracking p.speed = speed } returning p
 }
 
-query parcels(ids: List<ParcelId>, speed: optional Speed) {
+stream query parcels(ids: List<ParcelId>, speed: optional Speed) {
   from p in Parcel
   where p.id in ids
   where p.speed == speed when speed
@@ -560,7 +560,7 @@ entity File {
 }
 
 mutation create_folder(id: Int) {
-  insert Folder f { f.id = id }
+  insert Folder f { f.id = id } returning f
 }
 
 mutation create_file(id: Int, content: Bytes, folder: Int) {
@@ -568,23 +568,23 @@ mutation create_file(id: Int, content: Bytes, folder: Int) {
     f.id = id
     f.content = content
     f.folder = folder
-  }
+  } returning f
 }
 
-query files_of_content(content: List<Bytes>) {
+stream query files_of_content(content: List<Bytes>) {
   from f in File
   where f.content in content
   select f
 }
 
-query folder_files(id: Int) {
+stream query folder_files(id: Int) {
   from f in Folder
   where f.id == id
   select f { files: { id, content, preview } }
 }
 
 # Row locks (059): PostgreSQL holds them until the transaction ends, and SQLite refuses the unit.
-query lockers_locked(tenant: Int) {
+stream query lockers_locked(tenant: Int) {
   from l in Locker
   where l.tenant == tenant
   order by l.number
@@ -603,7 +603,7 @@ entity Receipt {
 
 mutation add_receipt(parcel: ParcelId) { insert Receipt r { r.parcel = parcel } returning r.id }
 
-query receipts_of(parcel: ParcelId) { from r in Receipt where r.parcel == parcel order by r.id select r }
+stream query receipts_of(parcel: ParcelId) { from r in Receipt where r.parcel == parcel order by r.id select r }
 
 mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }
 
@@ -638,10 +638,10 @@ mutation add_crates_returning(crates: List<NewCrate>) {
 }
 
 mutation add_crate(crate: NewCrate) {
-  insert Crate c { c.id = crate.id c.label = crate.label c.weight = crate.weight }
+  insert Crate c { c.id = crate.id c.label = crate.label c.weight = crate.weight } returning c
 }
 
-query crates_from(first: Int) {
+stream query crates_from(first: Int) {
   from c in Crate
   where c.id >= first && c.id < first + 10
   order by c.id

@@ -1,6 +1,6 @@
 module store;
 
-query spent(take: Int) {
+stream query spent(take: Int) {
   from c in Customer
   join o in Order on o.customer.id == c.id
   left join p in Product on p.code == o.code

@@ -38,14 +38,14 @@ mutation open_ticket(id: Int, venue: String, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  }
+  } returning t
 }
 
 mutation delete_ticket(id: Int, at: Int) {
   update Ticket t where t.id == id set { t.deleted_at = at }
 }
 
-query ticket(id: Int) { from t in Ticket where t.id == id select t }
+stream query ticket(id: Int) { from t in Ticket where t.id == id select t }
 
 mutation claim_name(id: Int, venue: String, name: String, code: String) {
   insert Ticket t matched by t.venue, t.name {
@@ -57,7 +57,7 @@ mutation claim_name(id: Int, venue: String, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } else discard
+  } else discard returning t
 }
 
 mutation reopen_name(id: Int, venue: String, name: String, code: String) {
@@ -72,7 +72,7 @@ mutation reopen_name(id: Int, venue: String, name: String, code: String) {
     t.code = code
   } else update {
     t.opened_on = id
-  }
+  } returning t
 }
 
 mutation claim_code(id: Int, name: String, code: String) {
@@ -85,7 +85,7 @@ mutation claim_code(id: Int, name: String, code: String) {
     t.name = name
     t.email = "a@example.com"
     t.code = code
-  } else discard
+  } else discard returning t
 }
 
 # Without a target, a row that conflicts on any unique key is left out, a partial one included.
@@ -115,7 +115,7 @@ mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: Str
     t.email = "a@example.com"
     t.code = code
     t.owner = who
-  } else discard
+  } else discard returning t
 }
 
 # Feature 055: each item of a list meets the unique keys, a partial one included.

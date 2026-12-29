@@ -22,7 +22,7 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime) {
     u.id = id
     u.email = email
     u.created_at = created_at
-  }
+  } returning u
 }
 
 # 003 with-block (FR-021/FR-022): bind an inserted User, then insert a Post whose `author` FK flows from the
@@ -44,14 +44,14 @@ mutation create_user_with_post(
   }
 }
 
-# Full-entity query → IAsyncEnumerable<User> with build-time SQL.
+# Full-entity query → ValueTask<IReadOnlyList<User>> with build-time SQL.
 query users_by_email(email: String) {
   from u in User
   where u.email == email
   select u
 }
 
-# Flat projection → a distinct AppQueries-scoped record exposing exactly id + email.
+# Flat projection → ValueTask<IReadOnlyList<UserContactsResult>> exposing exactly id + email.
 query user_contacts(since: DateTime) {
   from u in User
   where u.created_at >= since

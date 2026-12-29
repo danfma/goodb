@@ -15,14 +15,14 @@ entity Crate extending freight_base.Labelled {
   id: Int @primary;
 }
 
-query north_routes() {
+stream query north_routes() {
   from r in Route
   order by r.id
   select r { id, legs: { port, day } }
 }
 
 mutation north_add_route(id: Int, legs: List<Leg>) {
-  insert Route r { r.id = id, r.legs = legs }
+  insert Route r { r.id = id, r.legs = legs } returning r
 }
 
 mutation north_add_leg(id: Int, leg: Leg) {
@@ -31,14 +31,14 @@ mutation north_add_leg(id: Int, leg: Leg) {
   set { r.legs += leg }
 }
 
-query north_crates() {
+stream query north_crates() {
   from c in Crate
   order by c.id
   select c { id, tags, marks }
 }
 
 mutation north_add_crate(id: Int, tags: Set<String>, marks: List<freight_base.Mark>) {
-  insert Crate c { c.id = id, c.tags = tags, c.marks = marks }
+  insert Crate c { c.id = id, c.tags = tags, c.marks = marks } returning c
 }
 
 mutation north_drop_crate(id: Int) {

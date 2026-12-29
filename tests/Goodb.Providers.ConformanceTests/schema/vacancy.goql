@@ -30,10 +30,10 @@ entity Typed {
   membership: Membership?;
 }
 
-mutation add_account(id: Uuid) { insert Account a { a.id = id } }
+mutation add_account(id: Uuid) { insert Account a { a.id = id } returning a }
 
 mutation add_membership(tenant: Uuid, account: Uuid) {
-  insert Membership m { m.tenant = tenant m.account = account }
+  insert Membership m { m.tenant = tenant m.account = account } returning m
 }
 
 mutation add_typed(
@@ -73,7 +73,7 @@ mutation fill_typed(id: Int, new_email: String?, new_legacy: Uuid?) {
   set { t.email = new_email ?? t.email t.legacy = new_legacy ?? t.external }
 }
 
-query typed() { from t in Typed order by t.id select t }
+stream query typed() { from t in Typed order by t.id select t }
 
 # A policy that compares a member which may hold nothing: the database refuses the row that it would not give.
 @postgres::policy(owner == session::member)
@@ -98,31 +98,31 @@ entity Kept {
   keeper: Keeper?;
 }
 
-mutation add_keeper(id: Int) { insert Keeper k { k.id = id } }
+mutation add_keeper(id: Int) { insert Keeper k { k.id = id } returning k }
 
-mutation add_owned(id: Int, owner: Int?) { insert Owned o { o.id = id o.owner = owner } }
+mutation add_owned(id: Int, owner: Int?) { insert Owned o { o.id = id o.owner = owner } returning o }
 
-mutation add_owned_by_default(id: Int) { insert Owned o { o.id = id } }
+mutation add_owned_by_default(id: Int) { insert Owned o { o.id = id } returning o }
 
-mutation add_disowned(id: Int) { insert Owned o { o.id = id o.owner = null } }
+mutation add_disowned(id: Int) { insert Owned o { o.id = id o.owner = null } returning o }
 
 mutation set_owner(id: Int, owner: Int?) { update Owned o where o.id == id set { o.owner = owner } }
 
 mutation disown(id: Int) { update Owned o where o.id == id set { o.owner = null o.note = "gone" } }
 
-query owned() { from o in Owned order by o.id select o }
+stream query owned() { from o in Owned order by o.id select o }
 
-mutation add_reviewed(id: Int, reviewer: Int?) { insert Reviewed r { r.id = id r.reviewer = reviewer } }
+mutation add_reviewed(id: Int, reviewer: Int?) { insert Reviewed r { r.id = id r.reviewer = reviewer } returning r }
 
 mutation unreview(id: Int) { update Reviewed r where r.id == id set { r.reviewer = null } }
 
-query reviewed() { from r in Reviewed order by r.id select r }
+stream query reviewed() { from r in Reviewed order by r.id select r }
 
-mutation add_kept(id: Int, keeper: Int?) { insert Kept k { k.id = id k.keeper = keeper } }
+mutation add_kept(id: Int, keeper: Int?) { insert Kept k { k.id = id k.keeper = keeper } returning k }
 
 mutation hand_over(id: Int, keeper: Int?) { update Kept k where k.id == id set { k.keeper = keeper } }
 
-query kept() { from k in Kept order by k.id select k }
+stream query kept() { from k in Kept order by k.id select k }
 
 # A shared member (040) that a policy compares, beside a reference that may be missing.
 @postgres::policy(tenant_id == session::tenant)
@@ -149,21 +149,21 @@ entity Enrolment {
   cohort: Cohort(tenant_id: tenant_id)?;
 }
 
-mutation add_cohort(tenant: Uuid, id: Int) { insert Cohort c { c.tenant_id = tenant c.id = id } }
+mutation add_cohort(tenant: Uuid, id: Int) { insert Cohort c { c.tenant_id = tenant c.id = id } returning c }
 
-mutation add_in_cohort(id: Int, cohort: Cohort?) { insert Enrolment e { e.id = id e.cohort = cohort } }
+mutation add_in_cohort(id: Int, cohort: Cohort?) { insert Enrolment e { e.id = id e.cohort = cohort } returning e }
 
-mutation add_student(id: Int) { insert Student s { s.id = id s.name = "s" } }
+mutation add_student(id: Int) { insert Student s { s.id = id s.name = "s" } returning s }
 
 mutation add_enrolment(id: Int, tenant: Uuid, student: Int?) {
-  insert Enrolment e { e.id = id e.tenant_id = tenant e.student = student }
+  insert Enrolment e { e.id = id e.tenant_id = tenant e.student = student } returning e
 }
 
 mutation enrol(id: Int, student: Int?) { update Enrolment e where e.id == id set { e.student = student } }
 
 mutation withdraw(id: Int) { update Enrolment e where e.id == id set { e.student = null } }
 
-query enrolments() { from e in Enrolment order by e.id select e { id, tenant_id, student: { name } } }
+stream query enrolments() { from e in Enrolment order by e.id select e { id, tenant_id, student: { name } } }
 
 # The optional values of 047, over columns and rows that a mutation left without a value.
 @unique(box, locale)
@@ -183,10 +183,10 @@ entity Box {
   text: String?;
 }
 
-mutation add_box(id: Int, chosen: Int?) { insert Box b { b.id = id b.chosen = chosen } }
+mutation add_box(id: Int, chosen: Int?) { insert Box b { b.id = id b.chosen = chosen } returning b }
 
 mutation add_label(id: Int, box: Int, locale: String, text: String) {
-  insert Label l { l.id = id l.box = box l.locale = locale l.text = text }
+  insert Label l { l.id = id l.box = box l.locale = locale l.text = text } returning l
 }
 
 mutation set_word(id: Int, key: String, word: String) { update Box b where b.id == id set { b.words[key] = word } }
@@ -198,7 +198,7 @@ mutation copy_word(id: Int, key: String, fallback: String?) {
 
 mutation empty_box(id: Int) { update Box b where b.id == id set { b.chosen = null b.text = null } }
 
-query boxes(key: String, or_key: String?) {
+stream query boxes(key: String, or_key: String?) {
   from b in Box
   order by b.id
   select b {
@@ -212,7 +212,7 @@ query boxes(key: String, or_key: String?) {
   }
 }
 
-query untitled(key: String) {
+stream query untitled(key: String) {
   from b in Box
   where b.titles[key] is null && b.words[key] is null && b.chosen.id is null
   order by b.id

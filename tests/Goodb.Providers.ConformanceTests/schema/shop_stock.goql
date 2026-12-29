@@ -13,13 +13,13 @@ group products {
     where p.id == id
   }
 
-  query label(id: Int) {
+  stream query label(id: Int) {
     from p in Product
     where p.id == id
     select { title = p.name, units = p.stock }
   }
 
-  query summary(id: Int) {
+  stream query summary(id: Int) {
     from p in Product
     where p.id == id
     select { title = p.name, units = p.stock } into Goodb.Providers.ConformanceTests.ProductSummaryDto

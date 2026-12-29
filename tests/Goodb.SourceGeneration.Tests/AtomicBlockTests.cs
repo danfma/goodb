@@ -48,7 +48,7 @@ public sealed class AtomicBlockTests
 
         await Assert
             .That(generated.IndexOf(Required, StringComparison.Ordinal))
-            .IsLessThan(generated.IndexOf("ExecuteCommandAsync(", StringComparison.Ordinal));
+            .IsLessThan(generated.IndexOf("ExecuteWriteAsync(", StringComparison.Ordinal));
     }
 
     [Test]

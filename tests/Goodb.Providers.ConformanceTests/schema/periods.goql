@@ -16,11 +16,11 @@ entity Stay {
 }
 
 mutation add_stay(id: Int, period: String, note: String) {
-  insert Stay s { s.id = id, s.period = period, s.note = note }
+  insert Stay s { s.id = id, s.period = period, s.note = note } returning s
 }
 
 # A column of the type of the parameter is passed as it is.
-query open_stays() {
+stream query open_stays() {
   from s in Stay
   where open_ended(s.period)
   order by s.id
@@ -28,7 +28,7 @@ query open_stays() {
 }
 
 # A String column, a parameter, a value of the session and a literal are cast.
-query stays_open_by_note() {
+stream query stays_open_by_note() {
   from s in Stay
   where open_ended(s.note)
   order by s.id
@@ -43,7 +43,7 @@ query is_open_period(period: String) {
   }
 }
 
-query stay_hulls(other: String) {
+stream query stay_hulls(other: String) {
   from s in Stay
   let wide = hull(s.period, other)
   order by s.id
@@ -51,7 +51,7 @@ query stay_hulls(other: String) {
 }
 
 # What the result meets is cast to its type.
-query stays_that_cover(other: String) {
+stream query stays_that_cover(other: String) {
   from s in Stay
   where hull(s.period, other) == s.period
   order by s.id
@@ -69,7 +69,7 @@ query uuid_length(value: Uuid) {
 }
 
 # The column keeps its type through a join, a 'let', a fallback and a choice.
-query open_joined_stays() {
+stream query open_joined_stays() {
   from s in Stay
   join o in Stay on o.id == s.id
   let period = o.period
@@ -78,7 +78,7 @@ query open_joined_stays() {
   select s
 }
 
-query stays_with_hull(other: String, hulls: List<String>) {
+stream query stays_with_hull(other: String, hulls: List<String>) {
   from s in Stay
   where hull(s.period, other) in hulls && hull(s.period, other).Contains("2024")
   order by s.id
@@ -86,5 +86,5 @@ query stays_with_hull(other: String, hulls: List<String>) {
 }
 
 mutation add_hull_stay(id: Int, one: String, other: String) {
-  insert Stay s { s.id = id, s.period = hull(one, other), s.note = hull(one, other) }
+  insert Stay s { s.id = id, s.period = hull(one, other), s.note = hull(one, other) } returning s
 }

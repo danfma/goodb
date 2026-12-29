@@ -2024,3 +2024,10 @@ create entity LedgerEntry {
   account: Account @when_deleted(delete);
   lead: Lead? @when_deleted(null);
 }
+
+create module streams;
+create entity StreamBook { id: Int @primary; code: String @unique; title: String; price: Int; }
+create entity StreamTicket { id: Int @primary @generated; note: String; }
+create entity StreamAuthor { id: Int @primary @generated; name: String; }
+create entity StreamPost { id: Int @primary; author: StreamAuthor; title: String; }
+create entity BlindDrop { id: Int @primary; payload: String; }

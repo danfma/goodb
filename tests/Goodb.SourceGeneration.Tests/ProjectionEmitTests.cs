@@ -72,7 +72,7 @@ public sealed class ProjectionEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public global::System.Collections.Generic.IAsyncEnumerable<WidgetNamesResult> WidgetNames(int min,"
+                "public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<WidgetNamesResult>> WidgetNames(int min,"
             );
     }
 
@@ -85,7 +85,7 @@ public sealed class ProjectionEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public global::System.Collections.Generic.IAsyncEnumerable<Widget> AllWidgets(int min,"
+                "public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Widget>> AllWidgets(int min,"
             );
         // Build-time SQL: full-entity column list in declaration order + filter + order by.
         await Assert

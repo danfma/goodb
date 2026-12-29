@@ -70,7 +70,7 @@ mutation retitle(id: Long, title: String) {
 }
 
 # A value of each type, compared with what the schema filled in.
-query entries_as_filled(status: String, note: String, letter: Char, tiny: Byte, small: Short, qty: Int, least: Long, single: Float, ratio: Double, price: Decimal, flag: Bool, ref_id: Uuid, at: DateTime, local: LocalDateTime, day: Date, hour: Time) {
+stream query entries_as_filled(status: String, note: String, letter: Char, tiny: Byte, small: Short, qty: Int, least: Long, single: Float, ratio: Double, price: Decimal, flag: Bool, ref_id: Uuid, at: DateTime, local: LocalDateTime, day: Date, hour: Time) {
   from e in Entry
   where e.status == status && e.note == note && e.letter == letter && e.tiny == tiny && e.small == small
   where e.qty == qty && e.least == least && e.single == single && e.ratio == ratio && e.price == price
@@ -78,7 +78,7 @@ query entries_as_filled(status: String, note: String, letter: Char, tiny: Byte, 
   select e
 }
 
-query entries() {
+stream query entries() {
   from e in Entry
   select e
 }

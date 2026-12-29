@@ -15,7 +15,7 @@ entity Enrolment {
 }
 
 mutation add_student(tenant: Uuid, id: Int, name: String) {
-  insert Student s { s.tenant = tenant, s.id = id, s.name = name }
+  insert Student s { s.tenant = tenant, s.id = id, s.name = name } returning s
 }
 
 mutation add_enrolment(id: Int, tenant: Uuid, student: Int) {
@@ -28,10 +28,10 @@ mutation enrol_literally(id: Int) { update Enrolment e where e.id == id set { e.
 
 mutation enrol_or_move(id: Int, tenant: Uuid, student: Int) {
   insert Enrolment e matched by e.id { e.id = id, e.tenant = tenant, e.student = student }
-  else update { e.student = student }
+  else update { e.student = student } returning e
 }
 
-query enrolments_of(student: Int) {
+stream query enrolments_of(student: Int) {
   from e in Enrolment
   where e.student.id == student
   order by e.id

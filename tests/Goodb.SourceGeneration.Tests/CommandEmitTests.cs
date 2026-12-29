@@ -29,6 +29,7 @@ public sealed class CommandEmitTests
             w.name = name
             w.quantity = quantity
           }
+          returning w
         }
         """;
 

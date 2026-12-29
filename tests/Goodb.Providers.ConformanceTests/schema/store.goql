@@ -30,7 +30,7 @@ mutation add_customer(id: Int, name: String, limit: Decimal) {
     c.id = id
     c.name = name
     c.limit = limit
-  }
+  } returning c
 }
 
 mutation rank_customer(id: Int, rank: Int) {
@@ -47,7 +47,7 @@ mutation add_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: D
     o.quantity = quantity
     o.day = day
     o.code = code
-  }
+  } returning o
 }
 
 mutation add_uncoded_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date) {
@@ -57,7 +57,7 @@ mutation add_uncoded_order(id: Int, customer: Int, total: Decimal, quantity: Int
     o.total = total
     o.quantity = quantity
     o.day = day
-  }
+  } returning o
 }
 
 mutation add_product(id: Int, code: String, price: Decimal) {
@@ -65,12 +65,12 @@ mutation add_product(id: Int, code: String, price: Decimal) {
     p.id = id
     p.code = code
     p.price = price
-  }
+  } returning p
 }
 
 # let
 
-query orders_before_now() {
+stream query orders_before_now() {
   from o in Order
   let now = std::now()
   where o.day < "2100-01-01" && (o.id > 100 || now > "2000-01-01T00:00:00Z")
@@ -78,7 +78,7 @@ query orders_before_now() {
   select { o.id, first = now, again = now }
 }
 
-query latest_clock_of_orders() {
+stream query latest_clock_of_orders() {
   from c in Customer
   join o in Order on o.customer.id == c.id && std::now() > "2000-01-01T00:00:00Z"
   order by c.id, o.id
@@ -89,7 +89,7 @@ query latest_clock_of_orders() {
 }
 
 # The constant of a named collection is one parameter wherever the collection is read, also beside an optional filter.
-query counted_by_code(least: optional Int) {
+stream query counted_by_code(least: optional Int) {
   from c in Customer
   let coded = (from o in c.orders where o.code == "A" select o)
   where coded.Any()
@@ -98,7 +98,7 @@ query counted_by_code(least: optional Int) {
   select { c.id, count = coded.Count(), total = coded.Sum(o => o.total), again = coded.Count() }
 }
 
-query priced_orders(factor: Decimal, least: Decimal) {
+stream query priced_orders(factor: Decimal, least: Decimal) {
   from o in Order
   let gross = o.total * factor
   where gross > least
@@ -106,7 +106,7 @@ query priced_orders(factor: Decimal, least: Decimal) {
   select { id = o.id, gross = gross, again = gross + gross }
 }
 
-query priced_page(factor: Decimal, take: Int) {
+stream query priced_page(factor: Decimal, take: Int) {
   from o in Order
   let gross = o.total * factor
   order by gross descending, o.id
@@ -114,7 +114,7 @@ query priced_page(factor: Decimal, take: Int) {
   select { id = o.id, gross = gross }
 }
 
-query chained(n: Int) {
+stream query chained(n: Int) {
   from o in Order
   let twice = o.quantity * 2
   let four = twice * 2
@@ -125,7 +125,7 @@ query chained(n: Int) {
   select { id = o.id, twice = twice, sum = four + twice, label = label, size = label.Length }
 }
 
-query names_of_owners() {
+stream query names_of_owners() {
   from o in Order
   let owner = o.customer.name
   let shout = owner.ToUpper()
@@ -135,7 +135,7 @@ query names_of_owners() {
 }
 
 # A page, then clauses over the page.
-query cheapest_of_the_biggest(biggest: Int, over: Int) {
+stream query cheapest_of_the_biggest(biggest: Int, over: Int) {
   from o in Order
   order by o.total descending
   take biggest
@@ -144,7 +144,7 @@ query cheapest_of_the_biggest(biggest: Int, over: Int) {
   select o
 }
 
-query filtered_page(biggest: Int) {
+stream query filtered_page(biggest: Int) {
   from o in Order
   order by o.id
   take biggest
@@ -154,7 +154,7 @@ query filtered_page(biggest: Int) {
 
 # A query in parentheses
 
-query recent_orders(take: Int) {
+stream query recent_orders(take: Int) {
   from c in Customer
   order by c.id
   take take
@@ -166,7 +166,7 @@ query recent_orders(take: Int) {
   }
 }
 
-query shaped_orders() {
+stream query shaped_orders() {
   from c in Customer
   let big = (from o in c.orders where o.total > 10 order by o.total select o.total)
   order by c.id
@@ -179,7 +179,7 @@ query shaped_orders() {
 }
 
 # Nulls of a distinct collection are where they are in any other ordered one (FR-012).
-query distinct_codes_with_null() {
+stream query distinct_codes_with_null() {
   from c in Customer
   where c.id == 1
   select {
@@ -192,7 +192,7 @@ query distinct_codes_with_null() {
 }
 
 # A value named after a condition on an earlier one is computed for the rows that the condition keeps.
-query ratios() {
+stream query ratios() {
   from o in Order
   let a = o.quantity * 1
   where a != 0 && a < 1000000000
@@ -203,7 +203,7 @@ query ratios() {
 }
 
 # Distinct values written as members of the row are values too.
-query distinct_members() {
+stream query distinct_members() {
   from c in Customer
   order by c.id
   select {
@@ -214,7 +214,7 @@ query distinct_members() {
 }
 
 # Distinct values written as a shape are what the shape reads: the count is of the elements of that list.
-query distinct_shapes() {
+stream query distinct_shapes() {
   from c in Customer
   let named = (from o in c.orders select distinct o { code, customer: { name } })
   order by c.id
@@ -227,14 +227,14 @@ query distinct_shapes() {
   }
 }
 
-query customers_with_many_items() {
+stream query customers_with_many_items() {
   from c in Customer
   where c.orders.Sum(o => o.quantity) > 0
   order by c.id
   select { c.id }
 }
 
-query distinct_codes() {
+stream query distinct_codes() {
   from c in Customer
   order by c.id
   select {
@@ -247,7 +247,7 @@ query distinct_codes() {
 
 # Aggregates
 
-query totals() {
+stream query totals() {
   from c in Customer
   order by c.id
   select {
@@ -268,7 +268,7 @@ query totals() {
   }
 }
 
-query limit_spent() {
+stream query limit_spent() {
   from c in Customer
   let spent = c.orders.Sum(o => o.total)
   where spent <= c.limit && c.orders.Any(o => o.quantity > 1)
@@ -276,7 +276,7 @@ query limit_spent() {
   select { name = c.name, spent = spent, left = c.limit - spent }
 }
 
-query outer_values() {
+stream query outer_values() {
   from c in Customer
   order by c.id
   select {
@@ -290,21 +290,21 @@ query outer_values() {
   }
 }
 
-query by_count(least: Int) {
+stream query by_count(least: Int) {
   from c in Customer
   where c.orders.Count() >= least
   order by c.orders.Count() descending, c.id
   select c
 }
 
-query codes_used() {
+stream query codes_used() {
   from o in Order
   where o.code is not null
   order by o.code
   select distinct { code = o.code }
 }
 
-query page_of_totals(take: Int) {
+stream query page_of_totals(take: Int) {
   from c in Customer
   let n = c.orders.Count()
   order by n descending, c.id
@@ -314,7 +314,7 @@ query page_of_totals(take: Int) {
 
 # Joins
 
-query priced_by_code(least: Decimal) {
+stream query priced_by_code(least: Decimal) {
   from o in Order
   join p in Product on o.code == p.code
   where p.price > least
@@ -322,14 +322,14 @@ query priced_by_code(least: Decimal) {
   select { id = o.id, price = p.price, cost = p.price * o.quantity }
 }
 
-query with_price() {
+stream query with_price() {
   from o in Order
   left join p in Product on o.code == p.code
   order by o.id
   select { id = o.id, product = p?.id, price = p?.price, or_zero = p?.price ?? 0 }
 }
 
-query unpriced() {
+stream query unpriced() {
   from o in Order
   left join p in Product on o.code == p.code
   where p is null
@@ -337,7 +337,7 @@ query unpriced() {
   select o
 }
 
-query spent_on_priced(take: Int) {
+stream query spent_on_priced(take: Int) {
   from c in Customer
   join o in Order on o.customer.id == c.id
   left join p in Product on p.code == o.code
@@ -350,7 +350,7 @@ query spent_on_priced(take: Int) {
 
 # Edges
 
-query guarded_after_a_query(least: optional Int, prefix: optional String) {
+stream query guarded_after_a_query(least: optional Int, prefix: optional String) {
   from c in Customer
   where c.orders.Any() && c.id >= least when least
   where c.orders.Any(o => o.code == prefix) when prefix
@@ -358,14 +358,14 @@ query guarded_after_a_query(least: optional Int, prefix: optional String) {
   select c
 }
 
-query guarded_after_a_nested_where(least: optional Int) {
+stream query guarded_after_a_nested_where(least: optional Int) {
   from c in Customer
   where (from o in c.orders where o.total > 0 select o).Any() && c.id >= least when least
   order by c.id
   select c
 }
 
-query named_like_references(minimum: Decimal) {
+stream query named_like_references(minimum: Decimal) {
   from o in Order
   join customer in Customer on customer.id == o.customer.id
   where customer.limit >= minimum && o.customer.name == customer.name
@@ -373,7 +373,7 @@ query named_like_references(minimum: Decimal) {
   select { id = o.id, a = customer.name, b = o.customer.name, others = customer.orders.Count() }
 }
 
-query through_a_reference() {
+stream query through_a_reference() {
   from o in Order
   let siblings = o.customer.orders.Count()
   let mine = (from x in o.customer.orders where x.total > o.total order by x.id select x.id)
@@ -382,14 +382,14 @@ query through_a_reference() {
   select { id = o.id, siblings = siblings, bigger = mine, how_many = mine.Count() }
 }
 
-query uncorrelated() {
+stream query uncorrelated() {
   from c in Customer
   where (from o in Order where o.customer.id == c.id && o.quantity > 3 select o).Any()
   order by c.id
   select { name = c.name, biggest = (from o in Order order by o.total descending take 1 select o).Max(o => o.id) }
 }
 
-query any_of_a_page(take: Int) {
+stream query any_of_a_page(take: Int) {
   from c in Customer
   order by c.id
   select {
@@ -400,7 +400,7 @@ query any_of_a_page(take: Int) {
   }
 }
 
-query join_then_children(take: Int) {
+stream query join_then_children(take: Int) {
   from o in Order
   join c in Customer on c.id == o.customer.id
   let owner = c.name
@@ -411,13 +411,13 @@ query join_then_children(take: Int) {
   select { id = o.id, owner = owner, n = n, ids = (from x in c.orders order by x.id select x.id) }
 }
 
-query overflowing_sum() {
+stream query overflowing_sum() {
   from c in Customer
   order by c.id
   select { total = c.orders.Sum(o => o.quantity) }
 }
 
-query decimal_extremes() {
+stream query decimal_extremes() {
   from c in Customer
   order by c.id
   select {
@@ -429,13 +429,13 @@ query decimal_extremes() {
   }
 }
 
-query real_values() {
+stream query real_values() {
   from c in Customer
   order by c.id
   select { sum = c.orders.Sum(o => o.weight), mean = c.orders.Average(o => o.weight), top = c.orders.Max(o => o.weight) }
 }
 
-query codes_of(minimum: Int) {
+stream query codes_of(minimum: Int) {
   from c in Customer
   let codes = (from o in c.orders where o.quantity >= minimum select o.code)
   where codes.Any()
@@ -445,7 +445,7 @@ query codes_of(minimum: Int) {
 
 # Names that meet in the statement
 
-query codes_that_differ() {
+stream query codes_that_differ() {
   from c in Customer
   let mine = (from o in c.orders where o.code is not null select o)
   where mine.Any(x => mine.Any(y => y.code != x.code))
@@ -453,7 +453,7 @@ query codes_that_differ() {
   select c
 }
 
-query members_named_like_rows() {
+stream query members_named_like_rows() {
   from c in Customer
   join p in Product on p.id == c.id
   order by c.id
@@ -463,7 +463,7 @@ query members_named_like_rows() {
   }
 }
 
-query aliases_that_differ_in_case(least: Int) {
+stream query aliases_that_differ_in_case(least: Int) {
   from o in Order
   where o.customer.orders.Count() >= least && (from O in Order where O.quantity > o.quantity select O).Any()
   order by o.id
@@ -471,7 +471,7 @@ query aliases_that_differ_in_case(least: Int) {
 }
 
 # A parameter inside a collection, in a command that a 'when' composes.
-query above(least: Int, id: optional Int) {
+stream query above(least: Int, id: optional Int) {
   from c in Customer
   where c.id >= id when id
   order by c.id
@@ -483,7 +483,7 @@ query above(least: Int, id: optional Int) {
   }
 }
 
-query value_over_a_join() {
+stream query value_over_a_join() {
   from o in Order
   let doubled = o.quantity * 2
   join c in Customer on c.id == doubled
@@ -492,7 +492,7 @@ query value_over_a_join() {
   select { a = next, b = next, c = doubled }
 }
 
-query any_distinct(skip: Int) {
+stream query any_distinct(skip: Int) {
   from c in Customer
   order by c.id
   select {
@@ -512,10 +512,10 @@ mutation add_slot(room: Int, hour: Int, label: String) {
     s.room = room
     s.hour = hour
     s.label = label
-  }
+  } returning s
 }
 
-query customers_without_a_slot() {
+stream query customers_without_a_slot() {
   from c in Customer
   left join s in Slot on s.room == c.id && s.hour == 9
   where s is null
@@ -524,7 +524,7 @@ query customers_without_a_slot() {
 }
 
 # The values computed once keep their own names, as the rows do.
-query values_that_differ() {
+stream query values_that_differ() {
   from c in Customer
   let mine = (from o in c.orders let n = o.quantity * 10 where n > 0 select n)
   where mine.Any(x => mine.Any(y => y != x))
@@ -532,7 +532,7 @@ query values_that_differ() {
   select c
 }
 
-query values_that_differ_in_case() {
+stream query values_that_differ_in_case() {
   from c in Customer
   let x = c.id * 2
   let X = c.id * 3
@@ -542,7 +542,7 @@ query values_that_differ_in_case() {
 }
 
 # Conditions with 'when' around a value computed once, and on either side of a page.
-query guarded_around_a_value(least: optional Int, most: optional Int) {
+stream query guarded_around_a_value(least: optional Int, most: optional Int) {
   from o in Order
   where o.quantity >= least when least
   let k = o.quantity * 3
@@ -551,7 +551,7 @@ query guarded_around_a_value(least: optional Int, most: optional Int) {
   select { id = o.id, k = k }
 }
 
-query guarded_after_a_fixed_condition(least: optional Int) {
+stream query guarded_after_a_fixed_condition(least: optional Int) {
   from o in Order
   where o.quantity > 0
   let k = o.quantity * 3
@@ -561,7 +561,7 @@ query guarded_after_a_fixed_condition(least: optional Int) {
   select { id = o.id }
 }
 
-query guarded_around_a_page(least: optional Int, most: optional Int) {
+stream query guarded_around_a_page(least: optional Int, most: optional Int) {
   from o in Order
   where o.quantity >= least when least
   order by o.id
@@ -571,7 +571,7 @@ query guarded_around_a_page(least: optional Int, most: optional Int) {
 }
 
 # A named collection means what it meant where it was named.
-query named_before_a_lambda() {
+stream query named_before_a_lambda() {
   from c in Customer
   let mine = (from o in c.orders where o.code is not null select o.code)
   order by c.id
@@ -582,7 +582,7 @@ query named_before_a_lambda() {
   }
 }
 
-query named_before_a_join() {
+stream query named_before_a_join() {
   from c in Customer
   let mine = (from p in c.orders select p)
   join p in Product on p.id == c.id
@@ -591,7 +591,7 @@ query named_before_a_join() {
 }
 
 # A source takes no alias of a row that what it is part of reads, whatever names are visible there.
-query named_with_a_join_before_a_join() {
+stream query named_with_a_join_before_a_join() {
   from c in Customer
   let mine = (from o in c.orders join p in Product on p.code == o.code select o)
   join p in Product on p.id == c.id
@@ -599,7 +599,7 @@ query named_with_a_join_before_a_join() {
   select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
 }
 
-query value_of_a_join_beside_a_lambda() {
+stream query value_of_a_join_beside_a_lambda() {
   from c in Customer
   order by c.id
   select {
@@ -609,7 +609,7 @@ query value_of_a_join_beside_a_lambda() {
   }
 }
 
-query any_over_a_value_of_a_join() {
+stream query any_over_a_value_of_a_join() {
   from c in Customer
   order by c.id
   select {
@@ -643,14 +643,14 @@ mutation add_zone(id: Int, code: String, top: Decimal) {
     z.id = id
     z.code = code
     z.top = top
-  }
+  } returning z
 }
 
 mutation add_account(id: Int, zone: Int) {
   insert Account a {
     a.id = id
     a.zone = zone
-  }
+  } returning a
 }
 
 mutation add_ticket(id: Int, account: Int, total: Decimal, quantity: Int) {
@@ -659,10 +659,10 @@ mutation add_ticket(id: Int, account: Int, total: Decimal, quantity: Int) {
     t.account = account
     t.total = total
     t.quantity = quantity
-  }
+  } returning t
 }
 
-query value_of_a_reference_read_by_a_page_inside() {
+stream query value_of_a_reference_read_by_a_page_inside() {
   from c in Account
   let r = c.zone.top
   order by c.id
@@ -673,7 +673,7 @@ query value_of_a_reference_read_by_a_page_inside() {
   }
 }
 
-query count_of_a_page_inside_beside_a_collection() {
+stream query count_of_a_page_inside_beside_a_collection() {
   from c in Account
   let r = c.zone.top
   order by c.id
@@ -686,7 +686,7 @@ query count_of_a_page_inside_beside_a_collection() {
   }
 }
 
-query value_read_twice_beside_its_reference() {
+stream query value_read_twice_beside_its_reference() {
   from c in Account
   let x = c.zone.code + "!"
   order by c.id
@@ -700,7 +700,7 @@ query value_read_twice_beside_its_reference() {
   }
 }
 
-query value_read_twice_of_the_reference_ordered_by() {
+stream query value_read_twice_of_the_reference_ordered_by() {
   from c in Account
   let x = c.zone.top + 1
   order by c.zone.code, c.id
@@ -714,7 +714,7 @@ query value_read_twice_of_the_reference_ordered_by() {
 }
 
 # As many values made of one another, and clauses after a page, as a query takes (026).
-query at_the_limits() {
+stream query at_the_limits() {
   from o in Order
   let v0 = o.quantity + 1
   let v1 = v0 + v0 - v0
@@ -818,7 +818,7 @@ query at_the_limits() {
 }
 
 # A distinct result over a page: the order that chose the page is not one of the result (026).
-query owners_of_the_first_orders() {
+stream query owners_of_the_first_orders() {
   from o in Order
   order by o.id
   take 4
@@ -827,7 +827,7 @@ query owners_of_the_first_orders() {
 }
 
 # An earlier key that the result selects still breaks the ties of its own order (026 FR-003).
-query first_orders_by_owner() {
+stream query first_orders_by_owner() {
   from o in Order
   order by o.id descending
   take 4
@@ -836,39 +836,39 @@ query first_orders_by_owner() {
 }
 
 # A computed key of a distinct result is the value it selects: a constant, a parameter, a Decimal and a collection.
-query distinct_scaled_quantities(factor: Int) {
+stream query distinct_scaled_quantities(factor: Int) {
   from o in Order
   order by o.quantity * factor descending
   select distinct { scaled = o.quantity * factor }
 }
 
-query distinct_order_values() {
+stream query distinct_order_values() {
   from o in Order
   order by o.total * 10
   select distinct { value = o.total * 10 }
 }
 
 # The text of this one is composed at run time, where a parameter has another number each time it is written.
-query distinct_scaled_quantities_from(factor: Int, least: optional Int) {
+stream query distinct_scaled_quantities_from(factor: Int, least: optional Int) {
   from o in Order
   where o.quantity >= least when least
   order by o.quantity * factor descending
   select distinct { scaled = (o.quantity * factor) }
 }
 
-query distinct_order_codes() {
+stream query distinct_order_codes() {
   from o in Order
   order by o.code ?? "-"
   select distinct { code = o.code ?? "-" }
 }
 
-query distinct_order_counts() {
+stream query distinct_order_counts() {
   from c in Customer
   order by c.orders.Count(o => o.quantity > 1) descending
   select distinct { count = c.orders.Count(o => o.quantity > 1) }
 }
 
-query largest_quantities_by_owner(factor: Int) {
+stream query largest_quantities_by_owner(factor: Int) {
   from o in Order
   order by o.quantity * factor descending
   take 4

@@ -8,7 +8,7 @@ public static partial class ShopQueries
 {
     extension(global::Goodb.Abstractions.Sessions.ISession __session)
     {
-        public global::System.Collections.Generic.IAsyncEnumerable<Product> AllNamed(string name, global::System.Threading.CancellationToken cancellationToken = default)
+        public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> AllNamed(string name, global::System.Threading.CancellationToken cancellationToken = default)
         {
             var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
                 __session.Dialect switch
@@ -28,14 +28,14 @@ public static partial class ShopQueries
                     __writer.Write(1, name);
                 });
             var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-            return __session.QueryAsync(__query, cancellationToken);
+            return __session.QueryListAsync(__query, cancellationToken);
         }
     }
 }
 
 public readonly partial struct ProductsGroup
 {
-    public global::System.Collections.Generic.IAsyncEnumerable<Product> ById(int id, global::System.Threading.CancellationToken cancellationToken = default)
+    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> ById(int id, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
             __session.Dialect switch
@@ -55,9 +55,9 @@ public readonly partial struct ProductsGroup
                 __writer.Write(1, id);
             });
         var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-        return __session.QueryAsync(__query, cancellationToken);
+        return __session.QueryListAsync(__query, cancellationToken);
     }
-    public global::System.Collections.Generic.IAsyncEnumerable<Product> Search(string? name = default, global::System.Threading.CancellationToken cancellationToken = default)
+    public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> Search(string? name = default, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __session = this.Session;
         var __sql = new global::System.Text.StringBuilder();
@@ -88,7 +88,7 @@ public readonly partial struct ProductsGroup
             if (name != null) { __writer.Write(++__i, name); }
         });
         var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-        return __session.QueryAsync(__query, cancellationToken);
+        return __session.QueryListAsync(__query, cancellationToken);
     }
 }
 

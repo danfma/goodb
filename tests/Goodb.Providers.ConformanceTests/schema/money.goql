@@ -58,14 +58,14 @@ mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
     b.id = id
     b.total = total
     b.spent = spent
-  }
+  } returning b
 }
 
 mutation add_debt(id: Int, balance: Decimal) {
   insert Debt d {
     d.id = id
     d.balance = balance
-  }
+  } returning d
 }
 
 mutation add_product(id: Int, price: Decimal) {
@@ -73,7 +73,7 @@ mutation add_product(id: Int, price: Decimal) {
     p.id = id
     p.price = price
     p.stock = 0
-  }
+  } returning p
 }
 
 mutation add_item(id: Int, product: Int, cost: Decimal) {
@@ -81,7 +81,7 @@ mutation add_item(id: Int, product: Int, cost: Decimal) {
     i.id = id
     i.product = product
     i.cost = cost
-  }
+  } returning i
 }
 
 mutation purge_cheaper(limit: Decimal) {
@@ -92,82 +92,82 @@ mutation reprice(min: Decimal) {
   update Product p where p.price >= min set { p.stock = 999 }
 }
 
-query products_by_price() {
+stream query products_by_price() {
   from p in Product
   order by p.price ascending
   select p
 }
 
-query products_by_price_down() {
+stream query products_by_price_down() {
   from p in Product
   order by p.price descending
   select p
 }
 
-query above(x: Decimal) {
+stream query above(x: Decimal) {
   from p in Product
   where p.price > x
   order by p.price ascending
   select p
 }
 
-query at_least(x: Decimal) {
+stream query at_least(x: Decimal) {
   from p in Product
   where p.price >= x
   order by p.price ascending
   select p
 }
 
-query below(x: Decimal) {
+stream query below(x: Decimal) {
   from p in Product
   where p.price < x
   order by p.price ascending
   select p
 }
 
-query at_most(x: Decimal) {
+stream query at_most(x: Decimal) {
   from p in Product
   where p.price <= x
   order by p.price ascending
   select p
 }
 
-query priced(x: Decimal) {
+stream query priced(x: Decimal) {
   from p in Product
   where p.price == x
   order by p.id ascending
   select p
 }
 
-query not_priced(x: Decimal) {
+stream query not_priced(x: Decimal) {
   from p in Product
   where p.price != x
   order by p.price ascending
   select p
 }
 
-query search_products(x: optional Decimal) {
+stream query search_products(x: optional Decimal) {
   from p in Product
   where p.price > x when x
   order by p.price ascending
   select p
 }
 
-query items_of_products_above(x: Decimal) {
+stream query items_of_products_above(x: Decimal) {
   from i in Item
   where i.product.price > x
   order by i.cost ascending
   select i { id, product: { price } }
 }
 
-query item_prices_above(x: Decimal) {
+stream query item_prices_above(x: Decimal) {
   from i in Item
   where i.cost > x
   order by i.cost ascending
   select { id = i.id, price = i.product.price }
 }
 
-query product_items(id: Int) {
+stream query product_items(id: Int) {
   from p in Product
   where p.id == id
   select p { items: { id, cost } }
@@ -177,17 +177,17 @@ mutation add_tariff(id: Decimal, label: String) {
   insert Tariff t {
     t.id = id
     t.label = label
-  }
+  } returning t
 }
 
 mutation add_rate(id: Int, tariff: Decimal) {
   insert Rate r {
     r.id = id
     r.tariff = tariff
-  }
+  } returning r
 }
 
-query rate_card(id: Int) {
+stream query rate_card(id: Int) {
   from r in Rate
   where r.id == id
   select r { tariff: { label } }
@@ -197,7 +197,7 @@ mutation add_ledger(id: Int, amount: Decimal) {
   insert Ledger l {
     l.id = id
     l.amount = amount
-  }
+  } returning l
 }
 
 # A literal is the same Decimal as a parameter, however it is spelled.
@@ -205,24 +205,24 @@ mutation add_ledger_literal(id: Int) {
   insert Ledger l {
     l.id = id
     l.amount = 1
-  }
+  } returning l
 }
 
 mutation add_ledger_quoted(id: Int) {
   insert Ledger l {
     l.id = id
     l.amount = "2.500"
-  }
+  } returning l
 }
 
 mutation add_ledger_precise(id: Int) {
   insert Ledger l {
     l.id = id
     l.amount = 0.1234567890123456789012345678
-  }
+  } returning l
 }
 
-query ledger_of(amount: Decimal) {
+stream query ledger_of(amount: Decimal) {
   from l in Ledger
   where l.amount == amount
   select l
@@ -235,17 +235,17 @@ mutation add_limit(id: Int, share: Decimal, large: Decimal, used: Decimal, ceili
     l.large = large
     l.used = used
     l.ceiling = ceiling
-  }
+  } returning l
 }
 
 # Reads no price, so rows whose price is not a number can be listed.
-query product_ids_by_price() {
+stream query product_ids_by_price() {
   from p in Product
   order by p.price ascending
   select { p.id }
 }
 
-query product_ids_above(x: Decimal) {
+stream query product_ids_above(x: Decimal) {
   from p in Product
   where p.price > x
   order by p.price ascending
@@ -253,42 +253,42 @@ query product_ids_above(x: Decimal) {
 }
 
 # Lists, optional bounds and pages of Decimal values, and filters through a relationship on one.
-query priced_in(prices: List<Decimal>) {
+stream query priced_in(prices: List<Decimal>) {
   from p in Product
   where p.price in prices
   order by p.id
   select p
 }
 
-query priced_outside(prices: List<Decimal>) {
+stream query priced_outside(prices: List<Decimal>) {
   from p in Product
   where p.price not in prices
   order by p.id
   select p
 }
 
-query priced_in_literals() {
+stream query priced_in_literals() {
   from p in Product
   where p.price in [2, 10.50]
   order by p.id
   select p
 }
 
-query stocked_in(values: List<Decimal>) {
+stream query stocked_in(values: List<Decimal>) {
   from p in Product
   where p.stock in values
   order by p.id
   select p
 }
 
-query priced_in_counts(values: List<Int>) {
+stream query priced_in_counts(values: List<Int>) {
   from p in Product
   where p.price in values
   order by p.id
   select p
 }
 
-query price_between(min: optional Decimal, max: optional Decimal) {
+stream query price_between(min: optional Decimal, max: optional Decimal) {
   from p in Product
   where p.price >= min when min
   where p.price <= max when max
@@ -296,7 +296,7 @@ query price_between(min: optional Decimal, max: optional Decimal) {
   select p
 }
 
-query price_page(offset: Int, size: Int) {
+stream query price_page(offset: Int, size: Int) {
   from p in Product
   order by p.price descending
   skip offset
@@ -304,7 +304,7 @@ query price_page(offset: Int, size: Int) {
   select p
 }
 
-query price_page_with_items(offset: Int, size: Int) {
+stream query price_page_with_items(offset: Int, size: Int) {
   from p in Product
   order by p.price descending
   skip offset
@@ -312,14 +312,14 @@ query price_page_with_items(offset: Int, size: Int) {
   select p { id, items: { id, cost } }
 }
 
-query priced_under_stock() {
+stream query priced_under_stock() {
   from p in Product
   where p.price < p.stock
   order by p.id
   select p
 }
 
-query stock_under_price() {
+stream query stock_under_price() {
   from p in Product
   where p.stock < p.price
   order by p.id
@@ -327,42 +327,42 @@ query stock_under_price() {
 }
 
 # No id is negative, so what these ask of the values decides alone.
-query priced_when_count_is_below(count: Int, limit: Decimal) {
+stream query priced_when_count_is_below(count: Int, limit: Decimal) {
   from p in Product
   where p.id < 0 || count < limit
   order by p.id
   select p
 }
 
-query priced_when_limit_is_above(count: Int, limit: Decimal) {
+stream query priced_when_limit_is_above(count: Int, limit: Decimal) {
   from p in Product
   where p.id < 0 || limit > count
   order by p.id
   select p
 }
 
-query priced_when_count_is_listed(count: Int, values: List<Decimal>) {
+stream query priced_when_count_is_listed(count: Int, values: List<Decimal>) {
   from p in Product
   where p.id < 0 || count in values
   order by p.id
   select p
 }
 
-query priced_when_limit_is_listed(limit: Decimal, values: List<Int>) {
+stream query priced_when_limit_is_listed(limit: Decimal, values: List<Int>) {
   from p in Product
   where p.id < 0 || limit in values
   order by p.id
   select p
 }
 
-query priced_when_three_is_below() {
+stream query priced_when_three_is_below() {
   from p in Product
   where p.id < 0 || 3 < 2.5
   order by p.id
   select p
 }
 
-query priced_when_one_is_below() {
+stream query priced_when_one_is_below() {
   from p in Product
   where p.id < 0 || 1 < 2.5
   order by p.id
@@ -380,28 +380,28 @@ mutation delete_items_of_products_below(price: Decimal) {
   where i.product.price < price
 }
 
-query priced_when_grouped_count_is_below(count: Int, limit: Decimal) {
+stream query priced_when_grouped_count_is_below(count: Int, limit: Decimal) {
   from p in Product
   where p.id < 0 || (count) < limit
   order by p.id
   select p
 }
 
-query priced_when_grouped_three_is_below() {
+stream query priced_when_grouped_three_is_below() {
   from p in Product
   where p.id < 0 || ((3)) < 2.5
   order by p.id
   select p
 }
 
-query priced_when_grouped_count_is_listed(count: Int, values: List<Decimal>) {
+stream query priced_when_grouped_count_is_listed(count: Int, values: List<Decimal>) {
   from p in Product
   where p.id < 0 || (count) in values
   order by p.id
   select p
 }
 
-query priced_when_grouped_one_is_written(limit: Decimal) {
+stream query priced_when_grouped_one_is_written(limit: Decimal) {
   from p in Product
   where p.id < 0 || (limit) in [1, 2]
   order by p.id

@@ -40,59 +40,59 @@ entity FloatNext { id: Int @primary; count: Int; ratio: Float; }
 entity PriceAbove { id: Int @primary; count: Int; price: Decimal; }
 
 mutation add_byte_product(id: Int, a: Byte, b: Byte) {
-  insert ByteProduct e { e.id = id e.a = a e.b = b }
+  insert ByteProduct e { e.id = id e.a = a e.b = b } returning e
 }
 
 mutation add_short_product(id: Int, a: Short, b: Short) {
-  insert ShortProduct e { e.id = id e.a = a e.b = b }
+  insert ShortProduct e { e.id = id e.a = a e.b = b } returning e
 }
 
 mutation add_short_negation(id: Int, s: Short) {
-  insert ShortNegation e { e.id = id e.s = s }
+  insert ShortNegation e { e.id = id e.s = s } returning e
 }
 
 mutation add_short_sum(id: Int, s: Short) {
-  insert ShortSum e { e.id = id e.s = s }
+  insert ShortSum e { e.id = id e.s = s } returning e
 }
 
 mutation add_long_bound(id: Int, big: Long) {
-  insert LongBound e { e.id = id e.big = big }
+  insert LongBound e { e.id = id e.big = big } returning e
 }
 
 mutation add_long_fraction(id: Int, n: Long) {
-  insert LongFraction e { e.id = id e.n = n }
+  insert LongFraction e { e.id = id e.n = n } returning e
 }
 
 mutation add_double_sum(id: Int, x: Double) {
-  insert DoubleSum e { e.id = id e.x = x }
+  insert DoubleSum e { e.id = id e.x = x } returning e
 }
 
 mutation add_float_next(id: Int, count: Int, ratio: Float) {
-  insert FloatNext e { e.id = id e.count = count e.ratio = ratio }
+  insert FloatNext e { e.id = id e.count = count e.ratio = ratio } returning e
 }
 
 mutation add_price_above(id: Int, count: Int, price: Decimal) {
-  insert PriceAbove e { e.id = id e.count = count e.price = price }
+  insert PriceAbove e { e.id = id e.count = count e.price = price } returning e
 }
 
 mutation add_double_bound(id: Int, x: Double) {
-  insert DoubleBound e { e.id = id e.x = x }
+  insert DoubleBound e { e.id = id e.x = x } returning e
 }
 
 mutation add_below_int(id: Int, big: Long) {
-  insert BelowInt e { e.id = id e.big = big }
+  insert BelowInt e { e.id = id e.big = big } returning e
 }
 
 mutation add_remainder(id: Int, n: Int) {
-  insert Remainder e { e.id = id e.n = n }
+  insert Remainder e { e.id = id e.n = n } returning e
 }
 
 mutation add_computed(id: Int, s: Short, big: Long, d: Double, price: Decimal) {
-  insert Computed e { e.id = id e.s = s e.big = big e.d = d e.price = price }
+  insert Computed e { e.id = id e.s = s e.big = big e.d = d e.price = price } returning e
 }
 
 # Each computation is beyond the type of its literals and fits the type it is computed in.
-query computed_above_constants() {
+stream query computed_above_constants() {
   from e in Computed
   where e.big < 2000000000 * 2 && e.d < 2000000000 * 2 && e.price < 2000000000 * 2 && e.s < 200 * 200
   select e

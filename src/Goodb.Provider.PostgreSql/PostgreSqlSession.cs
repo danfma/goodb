@@ -425,6 +425,7 @@ internal sealed class PostgreSqlSession(
                         .ConfigureAwait(false)
                 )
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     (rows ??= []).Add(materialize(fieldReader));
                 }
 

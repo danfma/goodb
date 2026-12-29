@@ -15,27 +15,27 @@ entity Label {
 }
 
 mutation larder_add_crock(id: Int, name: String) {
-  insert Crock c { c.id = id, c.name = name }
+  insert Crock c { c.id = id, c.name = name } returning c
 }
 
 mutation larder_add_label(id: Int, crock: Int) {
-  insert Label l { l.id = id, l.crock = crock }
+  insert Label l { l.id = id, l.crock = crock } returning l
 }
 
-query larder_labels_of_session() {
+stream query larder_labels_of_session() {
   from l in Label
   where l.crock.id == session::crock_id
   order by l.id
   select l
 }
 
-query larder_label_keys() {
+stream query larder_label_keys() {
   from l in Label
   order by l.crock.id, l.id
   select l { id, crock: { id } }
 }
 
-query larder_label_names() {
+stream query larder_label_names() {
   from l in Label
   order by l.id
   select l { id, crock: { name } }

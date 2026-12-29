@@ -18,6 +18,7 @@ internal static class UnitNameRules
         "Dialect",
         "GetAsync",
         "QueryAsync",
+        "QueryListAsync",
         "QuerySingleOrDefaultAsync",
         "ExecuteCommandAsync",
         "ExecuteWriteAsync",

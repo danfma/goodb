@@ -31,7 +31,7 @@ mutation add_shop(id: Int, opens: LocalDateTime) {
   insert Shop s {
     s.id = id
     s.opens = opens
-  }
+  } returning s
 }
 
 mutation add_visit(id: Int, at: LocalDateTime, shop: Int) {
@@ -39,7 +39,7 @@ mutation add_visit(id: Int, at: LocalDateTime, shop: Int) {
     v.id = id
     v.at = at
     v.shop = shop
-  }
+  } returning v
 }
 
 mutation add_visit_literal(id: Int, shop: Int) {
@@ -47,7 +47,7 @@ mutation add_visit_literal(id: Int, shop: Int) {
     v.id = id
     v.at = "2024-01-01T09:00:00.1234567"
     v.shop = shop
-  }
+  } returning v
 }
 
 mutation add_shop_and_visit(shopId: Int, opens: LocalDateTime, id: Int, at: LocalDateTime) {
@@ -110,101 +110,101 @@ mutation drop_visits_at(at: LocalDateTime) {
 }
 
 mutation add_day(starts: LocalDateTime) {
-  insert Day d { d.starts = starts }
+  insert Day d { d.starts = starts } returning d
 }
 
 mutation add_slot(id: Int, day: LocalDateTime) {
   insert Slot s {
     s.id = id
     s.day = day
-  }
+  } returning s
 }
 
-query visits_in_order() {
+stream query visits_in_order() {
   from v in Visit
   order by v.at ascending
   select v
 }
 
-query visits_at(at: LocalDateTime) {
+stream query visits_at(at: LocalDateTime) {
   from v in Visit
   where v.at == at
   order by v.id ascending
   select v
 }
 
-query visits_after(at: LocalDateTime) {
+stream query visits_after(at: LocalDateTime) {
   from v in Visit
   where v.at > at
   order by v.id ascending
   select v
 }
 
-query search_visits(at: optional LocalDateTime) {
+stream query search_visits(at: optional LocalDateTime) {
   from v in Visit
   where v.at == at when at
   order by v.id ascending
   select v
 }
 
-query visits_of_shops_opening(opens: LocalDateTime) {
+stream query visits_of_shops_opening(opens: LocalDateTime) {
   from v in Visit
   where v.shop.opens == opens
   order by v.id ascending
   select v
 }
 
-query visit_card(id: Int) {
+stream query visit_card(id: Int) {
   from v in Visit
   where v.id == id
   select v { at, ends, shop: { opens } }
 }
 
-query visit_times(id: Int) {
+stream query visit_times(id: Int) {
   from v in Visit
   where v.id == id
   select { at = v.at, ends = v.ends, opens = v.shop.opens }
 }
 
-query visit_columns(id: Int) {
+stream query visit_columns(id: Int) {
   from v in Visit
   where v.id == id
   select { v.at, v.ends }
 }
 
-query visit_into(id: Int) {
+stream query visit_into(id: Int) {
   from v in Visit
   where v.id == id
   select { at = v.at, ends = v.ends } into Goodb.Providers.ConformanceTests.VisitTimesDto
 }
 
-query shop_visits(id: Int) {
+stream query shop_visits(id: Int) {
   from s in Shop
   where s.id == id
   select s { opens, visits: { id, at, ends } }
 }
 
-query slots_of(day: LocalDateTime) {
+stream query slots_of(day: LocalDateTime) {
   from s in Slot
   where s.day.starts == day
   select s
 }
 
-query visits_in(at: List<LocalDateTime>) {
+stream query visits_in(at: List<LocalDateTime>) {
   from v in Visit
   where v.at in at
   order by v.id ascending
   select v
 }
 
-query visits_not_in(at: List<LocalDateTime>) {
+stream query visits_not_in(at: List<LocalDateTime>) {
   from v in Visit
   where v.at not in at
   order by v.id ascending
   select v
 }
 
-query visits_at_when(at: optional LocalDateTime, opens: optional LocalDateTime) {
+stream query visits_at_when(at: optional LocalDateTime, opens: optional LocalDateTime) {
   from v in Visit
   where v.at == at when at
   where v.shop.opens == opens when opens
@@ -218,7 +218,7 @@ mutation drop_visits_in(at: List<LocalDateTime>, opens: LocalDateTime) {
 }
 
 # A choice between a stored time and a bound one, read and compared as the same kind.
-query visit_ends(from: LocalDateTime, until: LocalDateTime) {
+stream query visit_ends(from: LocalDateTime, until: LocalDateTime) {
   from v in Visit
   where (v.ends ?? v.at) >= from && (v.at > from ? v.at : until) == until
   order by v.ends ?? v.at, v.id

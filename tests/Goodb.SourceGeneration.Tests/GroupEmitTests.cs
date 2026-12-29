@@ -89,11 +89,11 @@ public sealed class GroupEmitTests
                     ProductsGroup products = session.Products;
                     ISession same = products.Session;
                     int renamed = await products.Rename(1, "a");
-                    await foreach (Product x in products.ById(1)) { }
-                    await foreach (Product x in products.Search()) { }
-                    await foreach (ProductsTitlesResult x in products.Titles(1)) { }
-                    await foreach (ProductTitlesResult x in session.Product.Titles(1)) { }
-                    await foreach (Product x in session.AllNamed("a")) { }
+                    foreach (Product x in await products.ById(1)) { }
+                    foreach (Product x in await products.Search()) { }
+                    foreach (ProductsTitlesResult x in await products.Titles(1)) { }
+                    foreach (ProductTitlesResult x in await session.Product.Titles(1)) { }
+                    foreach (Product x in await session.AllNamed("a")) { }
                     await session.Products.Twice();
                 }
 

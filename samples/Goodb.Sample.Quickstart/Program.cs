@@ -44,7 +44,7 @@ static async Task RoundTripAsync(ISessionFactory factory)
         Console.WriteLine($"loaded by key: {ada?.Email}");
 
         // Generated DSL query — an ISession extension method carrying build-time SQL.
-        await foreach (var user in session.UsersByEmail("ada@example.com"))
+        foreach (var user in await session.UsersByEmail("ada@example.com"))
         {
             Console.WriteLine($"query result: {user.Email}, recent? {user.IsRecent()}");
         }

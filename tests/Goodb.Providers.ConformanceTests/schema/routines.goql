@@ -30,7 +30,7 @@ mutation add_person(id: Long, given: String, called: String, level: Short, label
     p.nickname = initials(called)
     p.rank = small(level)
     p.tags = labels
-  }
+  } returning p
 }
 
 mutation add_without_nickname(id: Long, given: String, level: Short, labels: List<String>) {
@@ -39,7 +39,7 @@ mutation add_without_nickname(id: Long, given: String, level: Short, labels: Lis
     p.name = given
     p.rank = level
     p.tags = labels
-  }
+  } returning p
 }
 
 mutation refold(id: Long, suffix: String) {
@@ -55,7 +55,7 @@ mutation remove_folded(name: String) {
   delete Person p where fold(p.name) == fold(name)
 }
 
-query by_folded_name(name: String) {
+stream query by_folded_name(name: String) {
   from p in Person
   where fold(p.name) == fold(name)
   order by fold(p.name), p.id
@@ -70,14 +70,14 @@ query by_folded_name(name: String) {
   }
 }
 
-query shaped() {
+stream query shaped() {
   from p in Person
   order by p.id
   select p { id, words = word_count(p.name) }
 }
 
 # The value of a call that a later block reads as a column.
-query small_of_derived() {
+stream query small_of_derived() {
   from p in Person
   let length = length_of(p.name)
   order by p.id
@@ -86,7 +86,7 @@ query small_of_derived() {
   select { id = p.id, length = small(length) }
 }
 
-query let_and_join(minimum: Int) {
+stream query let_and_join(minimum: Int) {
   from p in Person
   let words = word_count(p.name)
   join q in Person on fold(q.name) == fold(p.name) && q.id == p.id
@@ -95,7 +95,7 @@ query let_and_join(minimum: Int) {
   select { id = p.id, words = words, again = words + 1 }
 }
 
-query words_up_to(id: Long) {
+stream query words_up_to(id: Long) {
   from p in Person
   where p.id == id
   select {
@@ -104,14 +104,14 @@ query words_up_to(id: Long) {
   }
 }
 
-query without_initials() {
+stream query without_initials() {
   from p in Person
   where initials(p.nickname) is null
   order by p.id
   select { id = p.id, label = initials(p.nickname) ?? "-" }
 }
 
-query joined_given(values: List<String>) {
+stream query joined_given(values: List<String>) {
   from p in Person
   where joined(values) == joined(p.tags)
   order by p.id
@@ -130,7 +130,7 @@ query ask_hostile(name: String) { select hostile(name) }
 
 query ask_postgres_only(name: String) { select postgres_only(name) }
 
-query hostile_in_where(name: String) {
+stream query hostile_in_where(name: String) {
   from p in Person
   where hostile(p.name) == hostile(name)
   order by p.id

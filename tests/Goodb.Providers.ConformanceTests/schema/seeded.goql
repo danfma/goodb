@@ -68,7 +68,7 @@ of two lines"
     s.document = "{\"a\": [1, \"it's\"]}"
     s.raw = "{ \"b\" :  2 }"
     s.badge = "gold"
-  }
+  } returning s
 }
 
 mutation fill_sample_first() {
@@ -87,10 +87,10 @@ mutation fill_sample_first() {
 }
 
 mutation write_stamp() {
-  insert Stamp s { s.sample = 1 s.said = std::now() s.label = "by hand" }
+  insert Stamp s { s.sample = 1 s.said = std::now() s.label = "by hand" } returning s
 }
 
-query sample_matching(
+stream query sample_matching(
   text: String, letter: Char, tiny: Byte, small: Short, number: Int, big: Long, single: Float, wide: Double,
   exact: Decimal, flag: Bool, key: Uuid, at: DateTime, wall: LocalDateTime, day: Date, hour: Time, document: Json,
   badge: String
@@ -103,7 +103,7 @@ query sample_matching(
   select s
 }
 
-query samples_holding(word: String, count: Int, price: Decimal, instant: DateTime, wall: LocalDateTime, day: Date, hour: Time, key: Uuid, mark: String, total: Int) {
+stream query samples_holding(word: String, count: Int, price: Decimal, instant: DateTime, wall: LocalDateTime, day: Date, hour: Time, key: Uuid, mark: String, total: Int) {
   from s in Sample
   where s.words.Contains(word) && s.counts.Contains(count) && s.prices.Contains(price) && s.instants.Contains(instant)
     && s.walls.Contains(wall) && s.days.Contains(day) && s.hours.Contains(hour) && s.keys.Contains(key)
@@ -112,6 +112,6 @@ query samples_holding(word: String, count: Int, price: Decimal, instant: DateTim
   select s
 }
 
-query samples() { from s in Sample order by s.id select s }
+stream query samples() { from s in Sample order by s.id select s }
 
-query stamps() { from s in Stamp order by s.label select s }
+stream query stamps() { from s in Stamp order by s.label select s }

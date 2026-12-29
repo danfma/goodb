@@ -35,13 +35,13 @@ entity Parcel {
 mutation add_bin(aisle: Int, level: Int, tags: Set<String>, steps: List<String>, marks: Bag<Int>, prices: Map<String, Decimal>) {
   insert Bin b {
     b.aisle = aisle, b.level = level, b.tags = tags, b.steps = steps, b.marks = marks, b.prices = prices
-  }
+  } returning b
 }
 
 mutation add_parcel(id: Int, aisle: Int, bin: Bin, tags: Set<String>, steps: List<String>, marks: Bag<Int>, prices: Map<String, Decimal>) {
   insert Parcel p {
     p.id = id, p.aisle = aisle, p.bin = bin, p.tags = tags, p.steps = steps, p.marks = marks, p.prices = prices
-  }
+  } returning p
 }
 
 mutation change_bin(aisle: Int, level: Int, tag: String, step: String, mark: Int, name: String, price: Decimal) {
@@ -63,26 +63,26 @@ mutation shrink_parcel(bin: Bin, tag: String, step: String, mark: Int, name: Str
   returning p
 }
 
-query bins() {
+stream query bins() {
   from b in Bin
   order by b.aisle, b.level
   select b
 }
 
-query bins_with_parcels() {
+stream query bins_with_parcels() {
   from b in Bin
   order by b.aisle, b.level
   select b { aisle, level, tags, prices, parcels: { id, tags, steps, marks, prices } }
 }
 
-query bins_tagged(tag: String, name: String) {
+stream query bins_tagged(tag: String, name: String) {
   from b in Bin
   where b.tags.Contains(tag) && b.prices.ContainsKey(name)
   order by b.aisle, b.level
   select b { aisle, level }
 }
 
-query parcels_through_bin(tag: String) {
+stream query parcels_through_bin(tag: String) {
   from p in Parcel
   where p.bin.tags.Contains(tag)
   order by p.id

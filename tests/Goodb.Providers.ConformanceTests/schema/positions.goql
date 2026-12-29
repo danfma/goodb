@@ -51,7 +51,7 @@ entity Step {
   note: String?;
 }
 
-mutation add_invoice(id: Int) { insert Invoice i { i.id = id } }
+mutation add_invoice(id: Int) { insert Invoice i { i.id = id } returning i }
 
 mutation touch_invoice(id: Int) {
   update Invoice i
@@ -110,7 +110,7 @@ mutation move_line(id: Long, position: Int) {
   set { l.position = position }
 }
 
-mutation add_plan(id: Uuid) { insert Plan p { p.id = id } }
+mutation add_plan(id: Uuid) { insert Plan p { p.id = id } returning p }
 
 mutation put_step(id: Int, plan: Uuid, name: String, note: String) {
   insert Step s matched by s.plan, s.name { s.id = id s.plan = plan s.name = name s.note = note }
@@ -124,13 +124,13 @@ mutation open_room(plan: Uuid, at: Long) {
   set { s.position = s.position + 1 }
 }
 
-query invoices() {
+stream query invoices() {
   from i in Invoice
   order by i.id
   select i { id, lines: { id, position, text }, notes: { id, seq } }
 }
 
-query plans() {
+stream query plans() {
   from p in Plan
   select p { steps: { name, position, note } }
 }

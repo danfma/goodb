@@ -50,11 +50,11 @@ entity Holder {
   student: Student(tenant: tenant)?;
 }
 
-mutation add_owner(id: Int) { insert Owner o { o.id = id } }
+mutation add_owner(id: Int) { insert Owner o { o.id = id } returning o }
 
-mutation add_seat(row: Int, column: Int) { insert Seat s { s.row = row s.column = column } }
+mutation add_seat(row: Int, column: Int) { insert Seat s { s.row = row s.column = column } returning s }
 
-mutation add_student(id: Int, tenant: Int) { insert Student s { s.id = id s.tenant = tenant } }
+mutation add_student(id: Int, tenant: Int) { insert Student s { s.id = id s.tenant = tenant } returning s }
 
 mutation add_holder(
   id: Int, tenant: Int, text: String?, letter: Char?, tiny: Byte?, small: Short?, whole: Int?, large: Long?,
@@ -69,7 +69,7 @@ mutation add_holder(
     h.instant = instant h.wall = wall h.day = day h.hour = hour h.document = document h.exact = exact
     h.code = code h.rank = rank h.seen = seen
     h.status = status h.owner = owner h.seat = seat h.student = student
-  }
+  } returning h
 }
 
 mutation set_holder(
@@ -100,22 +100,22 @@ mutation clear_holder(id: Int) {
 }
 
 mutation add_empty(id: Int, tenant: Int) {
-  insert Holder h { h.id = id h.tenant = tenant h.status = null h.owner = null h.seat = null }
+  insert Holder h { h.id = id h.tenant = tenant h.status = null h.owner = null h.seat = null } returning h
 }
 
-mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id h.tenant = tenant } }
+mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id h.tenant = tenant } returning h }
 
 # 'on conflict', with a parameter and with the word.
 mutation put_holder(id: Int, tenant: Int, day: Date?, seat: Seat?, student: Int?) {
   insert Holder h matched by h.id { h.id = id h.tenant = tenant h.day = day h.seat = seat h.student = student }
-  else update { h.day = day h.seat = seat h.student = student h.text = null }
+  else update { h.day = day h.seat = seat h.student = student h.text = null } returning h
 }
 
 # A binding before the statement, and what 'returning' reads back.
 mutation add_then_hold(owner: Int, id: Int, instant: DateTime?, wall: LocalDateTime?) {
   atomic {
     with added = (insert Owner o { o.id = owner })
-    insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null }
+    insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null } returning h
   }
 }
 
@@ -130,14 +130,14 @@ mutation raise(id: Int, by: Int?) {
   set { h.whole = (by ?? 0) + 1 h.large = by h.text = by is null ? "none" : "some" }
 }
 
-query holders() { from h in Holder order by h.id select h }
+stream query holders() { from h in Holder order by h.id select h }
 
 # A key of several columns is missing as a whole.
-query held_when_missing(seat: Seat?) { from h in Holder where h.id < 0 || seat is null order by h.id select h }
+stream query held_when_missing(seat: Seat?) { from h in Holder where h.id < 0 || seat is null order by h.id select h }
 
-query held_when_given(seat: Seat?) { from h in Holder where h.id < 0 || seat is not null order by h.id select h }
+stream query held_when_given(seat: Seat?) { from h in Holder where h.id < 0 || seat is not null order by h.id select h }
 
-query echoes(word: String?, number: Int?, when_seen: DateTime?) {
+stream query echoes(word: String?, number: Int?, when_seen: DateTime?) {
   from h in Holder
   order by h.id
   select { word = word, or_text = word ?? h.text, number = number, when_seen = when_seen, absent = number is null }
@@ -165,13 +165,13 @@ entity Booking {
   slot: Slot(at: at)?;
 }
 
-mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant p.id = id } }
+mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant p.id = id } returning p }
 
-mutation add_slot(at: DateTime, id: Int) { insert Slot s { s.at = at s.id = id } }
+mutation add_slot(at: DateTime, id: Int) { insert Slot s { s.at = at s.id = id } returning s }
 
 # Both the part and the member are given by the caller, so C# compares them.
 mutation add_booking(id: Int, tenant: Int, at: DateTime, pupil: Pupil?, slot: Slot?) {
-  insert Booking b { b.id = id b.tenant = tenant b.at = at b.pupil = pupil b.slot = slot }
+  insert Booking b { b.id = id b.tenant = tenant b.at = at b.pupil = pupil b.slot = slot } returning b
 }
 
 # The member is the stored one, so the statement compares them.
@@ -185,7 +185,7 @@ mutation clear_booking(id: Int) {
   set { b.pupil = null b.slot = null }
 }
 
-query bookings() { from b in Booking order by b.id select b }
+stream query bookings() { from b in Booking order by b.id select b }
 
 # 'null' as a branch of '? :', beside a parameter, a literal and another '? :'.
 mutation pick_holder(

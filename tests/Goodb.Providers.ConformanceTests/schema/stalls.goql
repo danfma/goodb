@@ -10,7 +10,7 @@ entity Stall {
   name: String;
 }
 
-query stall_list() {
+stream query stall_list() {
   from s in Stall
   order by s.id
   select s
@@ -20,7 +20,7 @@ mutation add_stall(id: Int, name: String) {
   insert Stall s {
     s.id = id
     s.name = name
-  }
+  } returning s
 }
 
 # Rows of a list (055): a policy holds each of them.

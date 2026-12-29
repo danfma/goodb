@@ -95,7 +95,7 @@ record NewSample {
 }
 
 mutation add_venue(tenant_id: Int, id: Int, name: String) {
-  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name }
+  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name } returning v
 }
 
 mutation add_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -128,7 +128,7 @@ mutation add_shift(tenant_id: Int, venue: Venue, shift: NewShift) {
     s.name = shift.name
     s.starts_at = shift.starts_at
     s.ends_at = shift.ends_at
-  }
+  } returning s
 }
 
 // The venue of each item carries the tenant, which the row already has.
@@ -149,7 +149,7 @@ mutation place_shift(tenant_id: Int, shift: PlacedShift) {
     s.venue = shift.venue
     s.name = shift.name
     s.starts_at = shift.starts_at
-  }
+  } returning s
 }
 
 mutation place_tenant_shifts(shifts: List<TenantShift>) {
@@ -169,7 +169,7 @@ mutation place_tenant_shift(shift: TenantShift) {
     s.venue = shift.venue
     s.name = shift.name
     s.starts_at = shift.starts_at
-  }
+  } returning s
 }
 
 // The owner is of the item, and the key is one for all of them.
@@ -296,16 +296,16 @@ mutation add_sample(sample: NewSample) {
     s.body = sample.body
     s.raw = sample.raw
     s.text = sample.text
-  }
+  } returning s
 }
 
-query shifts() {
+stream query shifts() {
   from s in Shift
   order by s.id
   select s
 }
 
-query samples() {
+stream query samples() {
   from s in Sample
   order by s.id
   select s
@@ -331,7 +331,7 @@ mutation open_venue_in_turns(tenant_id: Int, id: Int, name: String, early: List<
     }
   }
 
-  insert Step p { p.label = step }
+  insert Step p { p.label = step } returning p
 }
 
 # A list by itself between two blocks, and rows that are dropped.
@@ -345,7 +345,7 @@ mutation add_shifts_between_blocks(tenant_id: Int, venue: Venue, first: String, 
     s.starts_at = row.starts_at
   }
   returning s.id
-  atomic { insert Step b { b.label = last } }
+  atomic { insert Step b { b.label = last } returning b }
 }
 
 # A list insert with returning alone inside an atomic block.
@@ -400,7 +400,7 @@ mutation open_and_attach_shift(tenant_id: Int, id: Int, name: String, shift: Ten
     s.venue = opened
     s.name = shift.name
     s.starts_at = shift.starts_at
-  }
+  } returning s
 }
 
 mutation open_and_attach_shifts(tenant_id: Int, id: Int, name: String, shifts: List<TenantShift>) {

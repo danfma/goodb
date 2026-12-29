@@ -24,12 +24,12 @@ entity Post {
   desk: Desk? @column("DeskKey");
 }
 
-mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }
+mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } returning a }
 
-mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id d.label = label } }
+mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id d.label = label } returning d }
 
 mutation add_post(id: Int, title: String, by: Int) {
-  insert Post p { p.id = id p.title = title p.writer = by }
+  insert Post p { p.id = id p.title = title p.writer = by } returning p
 }
 
 mutation assign_post(id: Int, by: Int, desk: Int) {
@@ -42,25 +42,25 @@ mutation assign_post(id: Int, by: Int, desk: Int) {
 mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {
   atomic {
     with a = (insert Author x { x.id = id x.name = name })
-    insert Post p { p.id = post p.title = title p.writer = a }
+    insert Post p { p.id = post p.title = title p.writer = a } returning p
   }
 }
 
 mutation remove_post(id: Int) { delete Post p where p.id == id }
 
-query post_by_id(id: Int) { from p in Post where p.id == id select p }
+stream query post_by_id(id: Int) { from p in Post where p.id == id select p }
 
-query posts_by(name: String) {
+stream query posts_by(name: String) {
   from p in Post
   where p.writer.name == name
   order by p.title ascending
   select { title = p.title, writer = p.writer.name }
 }
 
-query post_shapes() {
+stream query post_shapes() {
   from p in Post
   order by p.id ascending
   select p { title, writer: { name }, desk: { label } }
 }
 
-query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { id, title } } }
+stream query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { id, title } } }

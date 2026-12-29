@@ -12,17 +12,17 @@ entity Person {
 
 mutation sign_up(id: Int, email: String?) {
   insert Person p matched by p.email { p.id = id p.email = email p.name = "first" }
-  else discard
+  else discard returning p
 }
 
 mutation sign_up_anyway(id: Int, email: String?) {
   insert Person p { p.id = id p.email = email p.name = "first" }
-  else discard
+  else discard returning p
 }
 
 mutation sign_up_again(id: Int, email: String?, name: String) {
   insert Person p matched by p.email { p.id = id p.email = email p.name = name }
-  else update { p.name = name }
+  else update { p.name = name } returning p
 }
 
 mutation leave_person(id: Int) { update Person p where p.id == id set { p.left_at = 1 } }
@@ -39,17 +39,17 @@ entity Host {
 
 mutation claim_address(id: Int, address: String, label: String) {
   insert Host h matched by h.address { h.id = id h.address = address h.label = label }
-  else discard
+  else discard returning h
 }
 
 mutation claim_label(id: Int, address: String, label: String) {
   insert Host h matched by h.label { h.id = id h.address = address h.label = label }
-  else discard
+  else discard returning h
 }
 
 mutation move_label(id: Int, address: String, label: String) {
   insert Host h matched by h.label { h.id = id h.address = address h.label = label }
-  else update { h.address = address }
+  else update { h.address = address } returning h
 }
 
 # Conditions in SQL that 'on conflict' has to repeat: each unique over a member of its own.
@@ -74,40 +74,40 @@ entity Slot {
 }
 
 mutation add_slot(id: Int, key: Int, state: String, hits: Int) {
-  insert Slot s { s.id = id s.a = key s.b = key s.c = key s.d = key s.e = key s.state = state s.hits = hits }
+  insert Slot s { s.id = id s.a = key s.b = key s.c = key s.d = key s.e = key s.state = state s.hits = hits } returning s
 }
 
 mutation put_slot_a(id: Int, key: Int, state: String) {
   insert Slot s matched by s.a { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
-  else update { s.hits += 1 }
+  else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_b(id: Int, key: Int, state: String) {
   insert Slot s matched by s.b { s.id = id s.b = key s.a = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
-  else update { s.hits += 1 }
+  else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_c(id: Int, key: Int, state: String) {
   insert Slot s matched by s.c { s.id = id s.c = key s.a = -id s.b = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
-  else update { s.hits += 1 }
+  else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_d(id: Int, key: Int, state: String) {
   insert Slot s matched by s.d { s.id = id s.d = key s.a = -id s.b = -id s.c = -id s.e = -id s.state = state s.hits = 0 }
-  else update { s.hits += 1 }
+  else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_e(id: Int, key: Int, state: String) {
   insert Slot s matched by s.e { s.id = id s.e = key s.a = -id s.b = -id s.c = -id s.d = -id s.state = state s.hits = 0 }
-  else update { s.hits += 1 }
+  else update { s.hits += 1 } returning s
 }
 
 mutation claim_slot_a(id: Int, key: Int, state: String) {
   insert Slot s matched by s.a { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
-  else discard
+  else discard returning s
 }
 
 mutation claim_slot_code(id: Int, code: String?) {
   insert Slot s matched by s.code { s.id = id s.a = -id s.b = -id s.c = -id s.d = -id s.e = -id s.state = "closed" s.hits = 9 s.code = code }
-  else discard
+  else discard returning s
 }

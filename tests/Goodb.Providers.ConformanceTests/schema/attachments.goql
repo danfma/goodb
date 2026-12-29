@@ -39,7 +39,7 @@ entity Scan {
   code: String;
 }
 
-mutation add_folder(id: Int) { insert Folder f { f.id = id } }
+mutation add_folder(id: Int) { insert Folder f { f.id = id } returning f }
 
 mutation seal_folder(id: Int, seal: Bytes) { update Folder f where f.id == id set { f.seal = seal } }
 
@@ -49,7 +49,7 @@ mutation add_attachment(id: Int, folder: Int, content: Content, digest: Bytes) {
     a.folder = folder
     a.content = content
     a.digest = digest
-  }
+  } returning a
 }
 
 mutation add_page(id: Int, folder: Int, number: Int, image: Bytes) {
@@ -58,7 +58,7 @@ mutation add_page(id: Int, folder: Int, number: Int, image: Bytes) {
     p.folder = folder
     p.number = number
     p.image = image
-  }
+  } returning p
 }
 
 mutation add_scan(page: Int, code: String, image: Bytes) {
@@ -66,7 +66,7 @@ mutation add_scan(page: Int, code: String, image: Bytes) {
     s.page = page
     s.code = code
     s.image = image
-  }
+  } returning s
 }
 
 mutation set_thumbnail(id: Int, thumbnail: Bytes) {
@@ -89,50 +89,50 @@ mutation returned_preview(id: Int, preview: Bytes) {
 
 mutation put_attachment(id: Int, folder: Int, content: Bytes, digest: Bytes) {
   insert Attachment a matched by a.digest { a.id = id a.folder = folder a.content = content a.digest = digest }
-  else update { a.content = content }
+  else update { a.content = content } returning a
 }
 
-query attachments_of_content(content: Bytes) {
+stream query attachments_of_content(content: Bytes) {
   from a in Attachment where a.content == content order by a.id ascending select a
 }
 
-query attachments_without_content(content: Bytes) {
+stream query attachments_without_content(content: Bytes) {
   from a in Attachment where a.content != content order by a.id ascending select a
 }
 
-query attachments_of_preview(preview: optional Bytes) {
+stream query attachments_of_preview(preview: optional Bytes) {
   from a in Attachment where a.preview == preview when preview order by a.id ascending select a
 }
 
-query attachments_without_preview() { from a in Attachment where a.preview is null order by a.id ascending select { id = a.id } }
+stream query attachments_without_preview() { from a in Attachment where a.preview is null order by a.id ascending select { id = a.id } }
 
-query attachments_in(digests: List<Bytes>) {
+stream query attachments_in(digests: List<Bytes>) {
   from a in Attachment where a.digest in digests order by a.id ascending select { id = a.id }
 }
 
-query attachments_not_in(digests: List<Bytes>) {
+stream query attachments_not_in(digests: List<Bytes>) {
   from a in Attachment where a.digest not in digests order by a.id ascending select { id = a.id }
 }
 
-query attachment_sizes() {
+stream query attachment_sizes() {
   from a in Attachment
   order by a.id ascending
   select { id = a.id, content = a.content.Length, preview = a.preview.Length() }
 }
 
-query attachment_bytes() {
+stream query attachment_bytes() {
   from a in Attachment order by a.id ascending select { content = a.content, preview = a.preview }
 }
 
-query attachment_contents() { from a in Attachment order by a.id ascending select { content = a.content } }
+stream query attachment_contents() { from a in Attachment order by a.id ascending select { content = a.content } }
 
-query attachment_previews_or(other: Bytes) {
+stream query attachment_previews_or(other: Bytes) {
   from a in Attachment order by a.id ascending select { value = a.preview ?? other }
 }
 
-query distinct_previews() { from a in Attachment where a.preview is not null select distinct { size = a.preview.Length() } }
+stream query distinct_previews() { from a in Attachment where a.preview is not null select distinct { size = a.preview.Length() } }
 
-query attachment_twins(id: Int) {
+stream query attachment_twins(id: Int) {
   from a in Attachment
   where a.id == id
   let body = a.content
@@ -141,13 +141,13 @@ query attachment_twins(id: Int) {
   select { id = b.id }
 }
 
-query attachment_records() {
+stream query attachment_records() {
   from a in Attachment
   order by a.id ascending
   select { content = a.content, preview = a.preview } into Goodb.Providers.ConformanceTests.AttachmentDto
 }
 
-query folder_contents(id: Int) {
+stream query folder_contents(id: Int) {
   from f in Folder
   where f.id == id
   select f {
@@ -159,11 +159,11 @@ query folder_contents(id: Int) {
   }
 }
 
-query pages_with_folder() {
+stream query pages_with_folder() {
   from p in Page order by p.id ascending select p { id, image, folder: { id, seal } }
 }
 
-query folder_scans(id: Int, code: String) {
+stream query folder_scans(id: Int, code: String) {
   from f in Folder
   where f.id == id
   select f {

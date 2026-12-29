@@ -238,7 +238,7 @@ mutation record_reading_discard_count(id: Int, seen_at: Int, val: String) {
     r.id = id
     r.seen_at = seen_at
     r.val = val
-  } else update same if r.seen_at <= seen_at
+  } else update same if r.seen_at <= seen_at returning r
 }
 
 mutation record_reading_keep(id: Int, seen_at: Int, val: String) {
@@ -479,19 +479,19 @@ mutation upsert_keyword_row_update(
 
 # --- Queries ---
 
-query all_pages() {
+stream query all_pages() {
   from p in Page
   order by p.id
   select p
 }
 
-query all_readings() {
+stream query all_readings() {
   from r in Reading
   order by r.id
   select r
 }
 
-query all_vault_entries() {
+stream query all_vault_entries() {
   from v in VaultEntry
   order by v.id
   select v

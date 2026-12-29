@@ -25,21 +25,21 @@ entity Stay {
 }
 
 mutation add_child(tenant_id: Int, id: Int) {
-  insert Child c { c.tenant_id = tenant_id c.id = id }
+  insert Child c { c.tenant_id = tenant_id c.id = id } returning c
 }
 
 mutation add_room(tenant_id: Int, id: Int) {
-  insert Room r { r.tenant_id = tenant_id r.id = id }
+  insert Room r { r.tenant_id = tenant_id r.id = id } returning r
 }
 
 mutation place_stay(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
   insert Stay s matched by s.tenant_id, s.child, s.room { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
-  else discard
+  else discard returning s
 }
 
 mutation place_stay_short(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
   insert Stay s matched by s.child, s.room { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
-  else discard
+  else discard returning s
 }
 
 # Used on PostgreSQL with a hand-written EXCLUDE USING gist constraint.
@@ -51,5 +51,5 @@ entity Reservation {
 
 mutation reserve_slot(id: Int, starts_at: Int, ends_at: Int) {
   insert Reservation r { r.id = id r.starts_at = starts_at r.ends_at = ends_at }
-  else discard
+  else discard returning r
 }

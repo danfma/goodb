@@ -42,7 +42,7 @@ mutation insert_literal_sample() {
     s.hour = "23:59:59.9999999"
     s.doc = "[1, {}, true, null]"
     s.raw = "[ 1 ]"
-  }
+  } returning s
 }
 
 mutation insert_negative_sample() {
@@ -64,7 +64,7 @@ mutation insert_negative_sample() {
     s.hour = "00:00"
     s.doc = "-1"
     s.raw = "-1"
-  }
+  } returning s
 }
 
 # A literal of a Uuid, a Date or a Time written by an update, the Uuid in capitals and between braces.
@@ -76,13 +76,13 @@ mutation update_literal_sample(id: Uuid) {
   }
 }
 
-query samples_by_code(code: Uuid) {
+stream query samples_by_code(code: Uuid) {
   from s in Sample
   where s.code == code
   select s
 }
 
-query sample_by_id(id: Uuid) {
+stream query sample_by_id(id: Uuid) {
   from s in Sample
   where s.id == id
   select s
@@ -99,18 +99,18 @@ mutation insert_literal_device() {
   insert Device d {
     d.id = "dddddddd-0000-0000-0000-000000000001"
     d.model = "0000000a-0000-0000-0000-00000000000b"
-  }
+  } returning d
 }
 
-mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } }
+mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } returning d }
 
-query device_by_id(id: Uuid) {
+stream query device_by_id(id: Uuid) {
   from d in Device
   where d.id == id
   select d
 }
 
-query devices_by_model(model: Uuid) {
+stream query devices_by_model(model: Uuid) {
   from d in Device
   where d.model == model
   select d
@@ -128,15 +128,15 @@ entity Horizon {
 }
 
 mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.at_most = at h.wall_at_most = wall }
+  insert Horizon h { h.id = id h.at_most = at h.wall_at_most = wall } returning h
 }
 
 mutation insert_below(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.below = at h.wall_below = wall }
+  insert Horizon h { h.id = id h.below = at h.wall_below = wall } returning h
 }
 
 mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall }
+  insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall } returning h
 }
 
 # Bounds of a Date and a Time.
@@ -150,12 +150,12 @@ entity Term {
   noon: Time? @check(noon == "12:00");
 }
 
-mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } }
-mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id t.inside = value } }
-mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.opens = value } }
-mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } }
-mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } }
-mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } }
+mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } returning t }
+mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id t.inside = value } returning t }
+mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.opens = value } returning t }
+mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } returning t }
+mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } returning t }
+mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } returning t }
 
 # Bounds at the smallest value of each type, which PostgreSQL holds as -infinity, and the largest date, as infinity.
 entity Dawn {
@@ -171,13 +171,13 @@ entity Dawn {
 }
 
 mutation add_dawn_at_least(id: Int, at: DateTime, wall: LocalDateTime, first: Date, last: Date) {
-  insert Dawn d { d.id = id d.at_least = at d.wall_at_least = wall d.day_at_least = first d.day_at_most = last }
+  insert Dawn d { d.id = id d.at_least = at d.wall_at_least = wall d.day_at_least = first d.day_at_most = last } returning d
 }
 
-mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.above = at } }
-mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } }
-mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } }
-mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } }
+mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.above = at } returning d }
+mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } returning d }
+mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } returning d }
+mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } returning d }
 
 mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int, query: Long) {
   insert Sample s {
@@ -198,10 +198,10 @@ mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int,
     s.hour = "10:00:00"
     s.doc = "1"
     s.raw = "1"
-  }
+  } returning s
 }
 
-query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
+stream query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
   from s in Sample
   where s.text == sql when sql
   where s.whole == i when i
@@ -231,7 +231,7 @@ mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick
     g.ratio = ratio
     g.balance = balance
     g.pick = pick
-  }
+  } returning g
 }
 
 # Bounds of a Time at the microsecond, against the seven decimals a TimeOnly has.
@@ -244,22 +244,22 @@ entity Shift {
 }
 
 mutation insert_shift_at_most(id: Int, time: Time) {
-  insert Shift s { s.id = id s.at_most = time }
+  insert Shift s { s.id = id s.at_most = time } returning s
 }
 
 mutation insert_shift_below(id: Int, time: Time) {
-  insert Shift s { s.id = id s.below = time }
+  insert Shift s { s.id = id s.below = time } returning s
 }
 
 mutation insert_shift_above(id: Int, time: Time) {
-  insert Shift s { s.id = id s.above = time }
+  insert Shift s { s.id = id s.above = time } returning s
 }
 
 mutation insert_shift_chosen(id: Int, time: Time) {
-  insert Shift s { s.id = id s.chosen = time }
+  insert Shift s { s.id = id s.chosen = time } returning s
 }
 
-query shifts_choosing(time: Time) {
+stream query shifts_choosing(time: Time) {
   from s in Shift
   where s.chosen == time
   select s

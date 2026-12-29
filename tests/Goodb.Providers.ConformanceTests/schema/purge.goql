@@ -29,27 +29,27 @@ entity Folder {
   title: String;
 }
 
-query purge_notes() {
+stream query purge_notes() {
   from n in Note
   order by n.id
   select n
 }
 
-query purge_locked_notes() {
+stream query purge_locked_notes() {
   from n in Note
   order by n.id
   for update
   select n
 }
 
-query purge_shared_notes() {
+stream query purge_shared_notes() {
   from n in Note
   order by n.id
   for share
   select n
 }
 
-query purge_filed_notes() {
+stream query purge_filed_notes() {
   from n in Note
   join f in Folder on f.id == n.folder.id
   order by n.id
@@ -57,7 +57,7 @@ query purge_filed_notes() {
 }
 
 # The rows of the folders are read, and not locked.
-query purge_locked_filed_notes() {
+stream query purge_locked_filed_notes() {
   from n in Note
   join f in Folder on f.id == n.folder.id
   order by n.id
@@ -71,7 +71,7 @@ mutation purge_add(id: Int, tenant: Uuid, body: String) {
     n.tenant_id = tenant
     n.folder = 1
     n.body = body
-  }
+  } returning n
 }
 
 record NewNote {
@@ -162,7 +162,7 @@ mutation purge_add_folder(id: Int, tenant: Uuid, title: String) {
     f.id = id
     f.tenant_id = tenant
     f.title = title
-  }
+  } returning f
 }
 
 # It writes one table and reads another.

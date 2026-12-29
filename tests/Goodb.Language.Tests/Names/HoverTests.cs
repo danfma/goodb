@@ -184,7 +184,29 @@ public sealed class HoverTests
         await Assert
             .That(hover.Signature)
             .IsEqualTo(
-                "public global::System.Collections.Generic.IAsyncEnumerable<Customer> ByEmail(string email, int? limit = default, global::System.Threading.CancellationToken cancellationToken = default)"
+                "public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Customer>> ByEmail(string email, int? limit = default, global::System.Threading.CancellationToken cancellationToken = default)"
+            );
+    }
+
+    [Test]
+    public async Task A_stream_query_shows_its_signature()
+    {
+        const string units = """
+            module shop;
+
+            entity Customer { id: Uuid @primary; email: String; }
+
+            stream query all_customers() { from c in Customer select c }
+            """;
+
+        var hover = HoverOn(units, "all_customers(");
+
+        await Assert.That(hover.Declaration).IsEqualTo("stream query all_customers()");
+
+        await Assert
+            .That(hover.Signature)
+            .IsEqualTo(
+                "public global::System.Collections.Generic.IAsyncEnumerable<Customer> AllCustomers(global::System.Threading.CancellationToken cancellationToken = default)"
             );
     }
 

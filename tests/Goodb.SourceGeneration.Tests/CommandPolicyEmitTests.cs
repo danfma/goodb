@@ -55,6 +55,14 @@ public sealed class CommandPolicyEmitTests
             }
         }
 
+        mutation enroll_returning(id: Uuid, name: String) {
+            insert Student s {
+                s.id = id,
+                s.name = name
+            }
+            returning s
+        }
+
         mutation enroll_again(id: Uuid, name: String) {
             insert Student s matched by s.id {
                 s.id = id,
@@ -98,7 +106,8 @@ public sealed class CommandPolicyEmitTests
     [Test]
     [Arguments("Students", "Select")]
     [Arguments("LockedStudents", "Select|Update")]
-    [Arguments("Enroll", "Select|Insert")]
+    [Arguments("Enroll", "Insert")]
+    [Arguments("EnrollReturning", "Select|Insert")]
     [Arguments("EnrollAgain", "Select|Insert|Update")]
     [Arguments("Rename", "Select|Update")]
     [Arguments("Leave", "Select|Delete")]

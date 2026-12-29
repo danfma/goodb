@@ -50,14 +50,14 @@ entity Pin {
 }
 
 mutation pantry_add_slot(buffet: Int, shelf: Shelf, note: String) {
-  insert Slot s { s.buffet = buffet, s.shelf = shelf, s.note = note }
+  insert Slot s { s.buffet = buffet, s.shelf = shelf, s.note = note } returning s
 }
 
 mutation pantry_add_pin(id: Int, slot: Slot) {
-  insert Pin p { p.id = id, p.slot = slot }
+  insert Pin p { p.id = id, p.slot = slot } returning p
 }
 
-query pantry_pins() {
+stream query pantry_pins() {
   from p in Pin
   order by p.id
   select { id = p.id, number = p.slot.shelf.number }
@@ -67,40 +67,40 @@ mutation pantry_remove_pins(number: Int) {
   delete Pin p where p.slot.shelf.number == number
 }
 
-query pantry_buffets_of_lines() {
+stream query pantry_buffets_of_lines() {
   from l in Line
   order by l.buffet.id descending
   select distinct l { buffet: { id, name } }
 }
 
-query pantry_shelves_of_jars() {
+stream query pantry_shelves_of_jars() {
   from j in Jar
   order by j.shelf.number descending, j.shelf.buffet.id
   select distinct j { shelf: { number, label, buffet: { id } } }
 }
 
-query pantry_shelves_of_tins() {
+stream query pantry_shelves_of_tins() {
   from t in Tin
   select distinct t { shelf: { number, buffet: { id } } }
 }
 
 mutation pantry_add_tin(id: Int, buffet: Int, shelf: Shelf?) {
-  insert Tin t { t.id = id, t.buffet = buffet, t.shelf = shelf }
+  insert Tin t { t.id = id, t.buffet = buffet, t.shelf = shelf } returning t
 }
 
-query pantry_tins() {
+stream query pantry_tins() {
   from t in Tin
   order by t.id
   select t { id, shelf: { number, buffet: { id } } }
 }
 
-query pantry_tin_keys() {
+stream query pantry_tin_keys() {
   from t in Tin
   order by t.id
   select { id = t.id, buffet = t.shelf.buffet.id, number = t.shelf.number }
 }
 
-query pantry_tins_in(buffet: Int) {
+stream query pantry_tins_in(buffet: Int) {
   from t in Tin
   where t.shelf.buffet.id == buffet
   order by t.id
@@ -108,49 +108,49 @@ query pantry_tins_in(buffet: Int) {
 }
 
 mutation pantry_add_buffet(id: Int, name: String) {
-  insert Buffet b { b.id = id, b.name = name }
+  insert Buffet b { b.id = id, b.name = name } returning b
 }
 
 mutation pantry_add_line(id: Int, buffet: Int, spare: Int?, servings: Int) {
-  insert Line l { l.id = id, l.buffet = buffet, l.spare = spare, l.servings = servings }
+  insert Line l { l.id = id, l.buffet = buffet, l.spare = spare, l.servings = servings } returning l
 }
 
 mutation pantry_add_shelf(buffet: Int, number: Int, label: String) {
-  insert Shelf s { s.buffet = buffet, s.number = number, s.label = label }
+  insert Shelf s { s.buffet = buffet, s.number = number, s.label = label } returning s
 }
 
 mutation pantry_add_jar(id: Int, shelf: Shelf, spare: Shelf?) {
-  insert Jar j { j.id = id, j.shelf = shelf, j.spare = spare }
+  insert Jar j { j.id = id, j.shelf = shelf, j.spare = spare } returning j
 }
 
-query pantry_lines_of(buffet: Int) {
+stream query pantry_lines_of(buffet: Int) {
   from l in Line
   where l.buffet.id == buffet
   order by l.id
   select l
 }
 
-query pantry_lines_of_session() {
+stream query pantry_lines_of_session() {
   from l in Line
   where l.buffet.id == session::buffet_id
   order by l.id
   select l
 }
 
-query pantry_lines_by_spare() {
+stream query pantry_lines_by_spare() {
   from l in Line
   order by l.spare.id, l.id
   select { id = l.id, buffet = l.buffet.id, spare = l.spare.id }
 }
 
-query pantry_lines_without_spare() {
+stream query pantry_lines_without_spare() {
   from l in Line
   where l.spare.id is null || l.spare.id != l.buffet.id
   order by l.id
   select { id = l.id }
 }
 
-query pantry_lines_let() {
+stream query pantry_lines_let() {
   from l in Line
   let buffet = l.buffet.id
   where buffet > 0
@@ -158,19 +158,19 @@ query pantry_lines_let() {
   select { id = l.id, buffet = buffet }
 }
 
-query pantry_line_shapes() {
+stream query pantry_line_shapes() {
   from l in Line
   order by l.id
   select l { id, buffet: { id }, spare: { id } }
 }
 
-query pantry_line_names() {
+stream query pantry_line_names() {
   from l in Line
   order by l.id
   select l { id, buffet: { name } }
 }
 
-query pantry_line_figures() {
+stream query pantry_line_figures() {
   from l in Line
   order by l.id
   take 1
@@ -181,7 +181,7 @@ query pantry_line_figures() {
   }
 }
 
-query pantry_jars(buffet: Int) {
+stream query pantry_jars(buffet: Int) {
   from j in Jar
   where j.shelf.buffet.id == buffet
   order by j.id

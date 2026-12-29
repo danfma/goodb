@@ -90,7 +90,7 @@ public sealed class CompositionEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "global::System.Collections.Generic.IAsyncEnumerable<global::App.FeedDto> FeedDto("
+                "global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<global::App.FeedDto>> FeedDto("
             );
         await Assert
             .That(generated)

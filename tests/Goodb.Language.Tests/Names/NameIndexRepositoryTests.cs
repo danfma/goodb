@@ -20,6 +20,7 @@ public sealed class NameIndexRepositoryTests
         "function",
         "group",
         "extension",
+        "stream",
         "query",
         "mutation",
         "from",

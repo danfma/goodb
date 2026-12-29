@@ -205,7 +205,8 @@ public sealed class UpsertTests
     public async Task Discard_returns_a_value_that_may_be_missing()
     {
         var source = $$"""
-            mutation whole({{Parameters}}) { {{Insert("i.id")}} else discard }
+            mutation whole({{Parameters}}) { {{Insert("i.id")}} else discard returning i }
+            mutation counted({{Parameters}}) { {{Insert("i.id")}} else discard }
             mutation key({{Parameters}}) { {{Insert("i.id")}} else discard returning i.id }
             mutation part({{Parameters}}) { {{Insert(
                 "i.id"
@@ -215,6 +216,7 @@ public sealed class UpsertTests
         var generated = Generated(source);
 
         await Assert.That(generated).Contains("ValueTask<Item?> Whole(");
+        await Assert.That(generated).Contains("ValueTask<int> Counted(");
         await Assert.That(generated).Contains("ValueTask<int?> Key(");
         await Assert.That(generated).Contains("ValueTask<PartResult?> Part(");
         await Assert.That(generated).Contains("DO NOTHING RETURNING \"id\"");
@@ -363,13 +365,15 @@ public sealed class UpsertTests
     public async Task Discard_without_a_target_leaves_any_row_that_conflicts()
     {
         var source = $$"""
-            mutation whole({{Parameters}}) { {{Insert()}} else discard }
+            mutation whole({{Parameters}}) { {{Insert()}} else discard returning i }
+            mutation counted({{Parameters}}) { {{Insert()}} else discard }
             mutation key({{Parameters}}) { {{Insert()}} else discard returning i.id }
             """;
 
         var generated = Generated(source);
 
         await Assert.That(generated).Contains("ValueTask<Item?> Whole(");
+        await Assert.That(generated).Contains("ValueTask<int> Counted(");
         await Assert.That(generated).Contains("ValueTask<int?> Key(");
         await Assert.That(generated).Contains("ON CONFLICT DO NOTHING RETURNING \"id\"");
 

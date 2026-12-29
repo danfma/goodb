@@ -10,7 +10,7 @@ entity Product {
 
 
 # Filtered multi-row read: all products in a category.
-query products_by_category(category: String) {
+stream query products_by_category(category: String) {
   from p in Product
   where p.category == category
   select p
@@ -24,7 +24,7 @@ mutation create_product(id: Uuid, name: String, category: String, price: Decimal
     p.category = category
     p.price = price
     p.quantity = quantity
-  }
+  } returning p
 }
 
 # Update a single product's quantity by key (returns affected-row count).

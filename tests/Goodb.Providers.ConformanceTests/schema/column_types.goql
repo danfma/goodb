@@ -62,11 +62,11 @@ mutation add_note(id: Uuid, account: Uuid, label: String) {
 }
 
 mutation add_membership(tenant: Uuid, account: Uuid, role: String) {
-  insert Membership m { m.tenant = tenant, m.account = account, m.role = role }
+  insert Membership m { m.tenant = tenant, m.account = account, m.role = role } returning m
 }
 
 mutation add_grant(id: Int, membership: Membership, email: String) {
-  insert Grant g { g.id = id, g.membership = membership, g.email = email }
+  insert Grant g { g.id = id, g.membership = membership, g.email = email } returning g
 }
 
 mutation upsert_account(id: Uuid, mail: String, mood: String) {
@@ -91,105 +91,105 @@ mutation forget(id: Uuid) {
   delete Account a where a.id == id returning a.id
 }
 
-query account_by_id(id: Uuid) {
+stream query account_by_id(id: Uuid) {
   from a in Account
   where a.id == id
   select a
 }
 
-query account_by_email(email: String) {
+stream query account_by_email(email: String) {
   from a in Account
   where a.email == email
   select a
 }
 
-query accounts_by_ids(ids: List<Uuid>) {
+stream query accounts_by_ids(ids: List<Uuid>) {
   from a in Account
   where a.id in ids
   order by a.email
   select a
 }
 
-query accounts_by_feelings(feelings: List<String>) {
+stream query accounts_by_feelings(feelings: List<String>) {
   from a in Account
   where a.feeling in feelings
   order by a.feeling, a.email
   select a { email, feeling }
 }
 
-query accounts_of_literals() {
+stream query accounts_of_literals() {
   from a in Account
   where a.feeling in ["calm", "bored"]
   order by a.feeling descending
   select { feeling = a.feeling }
 }
 
-query accounts_by_address(address: String) {
+stream query accounts_by_address(address: String) {
   from a in Account
   where a.address == address
   select a { email, address }
 }
 
-query accounts_by_legacy(legacy: Uuid) {
+stream query accounts_by_legacy(legacy: Uuid) {
   from a in Account
   where a.legacy == legacy || a.external == legacy
   order by a.email
   select { email = a.email }
 }
 
-query accounts_by_text(part: String) {
+stream query accounts_by_text(part: String) {
   from a in Account
   where a.email.Contains(part) || a.address.StartsWith(part)
   order by a.email
   select a { email, shout = a.email.ToUpper(), size = a.email.Length, both = a.email + " " + a.feeling }
 }
 
-query accounts_like_lowered(email: String) {
+stream query accounts_like_lowered(email: String) {
   from a in Account
   where a.email == email.ToLower() && a.email != ""
   select { email = a.email }
 }
 
-query accounts_with_notes() {
+stream query accounts_with_notes() {
   from a in Account
   order by a.email
   select a { id, email, notes: { id, label, account: { id, email } } }
 }
 
-query notes_of_account(email: String) {
+stream query notes_of_account(email: String) {
   from n in Note
   where n.account.email == email
   order by n.label
   select n { id, label }
 }
 
-query notes_joined() {
+stream query notes_joined() {
   from n in Note
   join a in Account on n.account.id == a.id
   order by n.label
   select { note = n.id, account = a.id, email = a.email }
 }
 
-query joined_on_native() {
+stream query joined_on_native() {
   from n in Note
   join a in Account on n.account.id == a.native
   select { label = n.label }
 }
 
-query joined_on_text() {
+stream query joined_on_text() {
   from a in Account
   join b in Account on a.backup_email == b.email
   order by a.email
   select { one = a.email, other = b.email }
 }
 
-query feelings_once() {
+stream query feelings_once() {
   from a in Account
   order by a.feeling
   select distinct { feeling = a.feeling }
 }
 
-query extremes() {
+stream query extremes() {
   from a in Account
   select {
     first = (from x in Account select x.feeling).Min(),
@@ -198,7 +198,7 @@ query extremes() {
   }
 }
 
-query first_note_of() {
+stream query first_note_of() {
   from a in Account
   order by a.email
   select {
@@ -208,7 +208,7 @@ query first_note_of() {
   }
 }
 
-query grants() {
+stream query grants() {
   from g in Grant
   join a in Account on g.email == a.email
   order by g.id
@@ -222,14 +222,14 @@ mutation copy_into_native(id: Uuid) {
   returning a
 }
 
-query with_lowered_emails(email: String) {
+stream query with_lowered_emails(email: String) {
   from a in Account
   let wanted = a.email
   where wanted == email
   select a { email, wanted = wanted }
 }
 
-query emails_of_derived(email: String) {
+stream query emails_of_derived(email: String) {
   from a in Account
   order by a.email
   take 10
@@ -237,7 +237,7 @@ query emails_of_derived(email: String) {
   select a { email }
 }
 
-query reversed_addresses() {
+stream query reversed_addresses() {
   from a in Account
   select { address = reversed(a.address), feeling = reversed(a.feeling) }
 }
@@ -258,11 +258,11 @@ entity Seating {
 }
 
 mutation add_pupil(tenant: Uuid, id: Uuid, name: String) {
-  insert Pupil p { p.tenant = tenant, p.id = id, p.name = name }
+  insert Pupil p { p.tenant = tenant, p.id = id, p.name = name } returning p
 }
 
 mutation add_seating(id: Int, tenant: Uuid, pupil: Pupil) {
-  insert Seating s { s.id = id, s.tenant = tenant, s.pupil = pupil }
+  insert Seating s { s.id = id, s.tenant = tenant, s.pupil = pupil } returning s
 }
 
 # The tenant is the row's: the statement compares it with that of the key.
@@ -274,7 +274,7 @@ mutation seat_pupil(id: Int, pupil: Pupil) {
 
 mutation reseat(id: Int, tenant: Uuid, pupil: Pupil) {
   insert Seating s matched by s.id { s.id = id, s.tenant = tenant }
-  else update { s.pupil = pupil }
+  else update { s.pupil = pupil } returning s
 }
 
 # No value of 'text' is assigned to an 'enum' without a cast.
@@ -292,20 +292,20 @@ entity Vote {
 }
 
 mutation add_ballot(feeling: String, round: Int) {
-  insert Ballot b { b.feeling = feeling, b.round = round }
+  insert Ballot b { b.feeling = feeling, b.round = round } returning b
 }
 
 mutation add_vote(id: Int, ballot: Ballot) {
-  insert Vote v { v.id = id, v.ballot = ballot }
+  insert Vote v { v.id = id, v.ballot = ballot } returning v
 }
 
-query votes_of(ballot: Ballot) {
+stream query votes_of(ballot: Ballot) {
   from v in Vote
   where v.ballot == ballot
   select { id = v.id }
 }
 
-query seatings_of(pupil: Pupil) {
+stream query seatings_of(pupil: Pupil) {
   from s in Seating
   where s.pupil == pupil
   order by s.pupil
@@ -313,13 +313,13 @@ query seatings_of(pupil: Pupil) {
 }
 
 # The key is not the side that is converted, or its index is lost.
-query pupils_of_accounts() {
+stream query pupils_of_accounts() {
   from a in Account
   join p in Pupil on a.external == p.tenant
   select { name = p.name }
 }
 
-query memberships_of_externals() {
+stream query memberships_of_externals() {
   from a in Account
   join m in Membership on a.external == m.account.id
   select { role = m.role }
@@ -345,20 +345,20 @@ entity Token {
   id: Uuid @primary;
 }
 
-query badges_of_externals() {
+stream query badges_of_externals() {
   from a in Account
   join b in Badge on a.external == b.pupil.tenant
   select { label = b.label }
 }
 
-query desks_of_externals() {
+stream query desks_of_externals() {
   from a in Account
   join d in Desk on a.external == d.pupil.tenant
   select { id = d.id }
 }
 
 # A key of one column keeps its index before a part of a key, which its own index may not serve.
-query tokens_of_memberships() {
+stream query tokens_of_memberships() {
   from t in Token
   join m in Membership on t.id == m.account.id
   select { role = m.role }
@@ -373,13 +373,13 @@ entity Locker {
 }
 
 # The column of the member is one of the key, which holds it through the reference.
-query lockers_of_externals() {
+stream query lockers_of_externals() {
   from a in Account
   join l in Locker on a.external == l.tenant
   select { label = l.label }
 }
 
-query accounts_typed() {
+stream query accounts_typed() {
   from a in Account
   order by a.email
   select a {
@@ -415,17 +415,17 @@ entity Mail {
   address: Email;
 }
 
-mutation add_catalog(id: Int) { insert Catalog c { c.id = id } }
+mutation add_catalog(id: Int) { insert Catalog c { c.id = id } returning c }
 
 mutation add_price(id: Uuid, catalog: Int, code: Uuid, replacement: Uuid, maker: Uuid) {
-  insert Price p { p.id = id, p.catalog = catalog, p.code = code, p.replacement = replacement, p.maker = maker }
+  insert Price p { p.id = id, p.catalog = catalog, p.code = code, p.replacement = replacement, p.maker = maker } returning p
 }
 
 mutation add_mail(id: Uuid, catalog: Int, address: String) {
-  insert Mail m { m.id = id, m.catalog = catalog, m.address = address }
+  insert Mail m { m.id = id, m.catalog = catalog, m.address = address } returning m
 }
 
-query price_of(id: Int, code: Uuid, address: String) {
+stream query price_of(id: Int, code: Uuid, address: String) {
   from c in Catalog
   where c.id == id
   select {
@@ -436,19 +436,19 @@ query price_of(id: Int, code: Uuid, address: String) {
   }
 }
 
-query catalogs_with_price(code: Uuid, replacement: Uuid) {
+stream query catalogs_with_price(code: Uuid, replacement: Uuid) {
   from c in Catalog
   where c.replacements[code] == replacement && c.prices[code] is not null
   select { id = c.id }
 }
 
-query catalogs_with_items(code: Uuid) {
+stream query catalogs_with_items(code: Uuid) {
   from c in Catalog
   order by c.id
   select c { id, price = c.prices[code] { id, code } }
 }
 
-query items_in_a_collection(code: Uuid) {
+stream query items_in_a_collection(code: Uuid) {
   from a in Account
   select {
     catalogs = (
@@ -460,7 +460,7 @@ query items_in_a_collection(code: Uuid) {
 }
 
 # Feature 059: rows that are found by columns of another type, and locked.
-query account_of_note_locked(mail: String) {
+stream query account_of_note_locked(mail: String) {
   from n in Note
   join a in Account on a.id == n.account.id
   where a.email == mail
@@ -469,14 +469,14 @@ query account_of_note_locked(mail: String) {
   select { note = n.id, account = a.id }
 }
 
-query account_locked_by_id(id: Uuid) {
+stream query account_locked_by_id(id: Uuid) {
   from a in Account
   where a.id == id
   for update nowait
   select a
 }
 
-query note_locked_by_id(id: Uuid) {
+stream query note_locked_by_id(id: Uuid) {
   from n in Note
   where n.id == id
   for update nowait

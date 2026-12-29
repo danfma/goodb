@@ -41,21 +41,21 @@ entity Link { // after a brace
 # special characters inside string literals, and operators packed without spaces.
 
 # String literal containing escaped quotes, backslashes and a newline escape.
-query notes_by_title(needle: String) {
+stream query notes_by_title(needle: String) {
   from n in Note
   where n.title == "a \"quoted\" word, a backslash \\ and a tab \t end" || n.title == needle
   select n
 }
 
 # Operators with no surrounding whitespace.
-query dense(min: Int, max: Int) {
+stream query dense(min: Int, max: Int) {
   from n in Note
   where n.version>=min&&n.version<=max
   select { n.id n.title }
 }
 
 # Every clause and predicate form of 016.
-query search_notes(ids: List<Uuid>, text: optional String, offset: optional Int, size: Int) {
+stream query search_notes(ids: List<Uuid>, text: optional String, offset: optional Int, size: Int) {
   from n in Note
   where !(n.title is null) && n.title is not null
   where n.id in ids && n.version not in [1, -2, 3]
@@ -73,7 +73,7 @@ mutation purge(name: String) {
 }
 
 # Text, arithmetic and choices (025).
-query text_and_numbers(x: String, n: Int) {
+stream query text_and_numbers(x: String, n: Int) {
   from b in Book
   where !b.title.Contains(x) && b.title like "a\\%_%" && b.pages -1 > -n * (b.pages + 2) % 3
   where (n > 0 ? b.title.Trim().ToLower() : b.subtitle ?? "none").StartsWith("a")
@@ -93,7 +93,7 @@ mutation change_in_place(id: Int, n: Int) {
 
 # 022: a group of units. `group` is a keyword only where a declaration starts.
 group old_entries {
-  query by_id(group: Int) {
+  stream query by_id(group: Int) {
     from group in Entry
     where group.id == group
     select group
@@ -123,11 +123,11 @@ mutation upsert_entry(id: Int, n: Int) {
 
 mutation keep_entry(id: Int) {
   insert Entry e matched by e.id { e.id = id }
-  else discard
+  else discard returning e
 }
 
 # A parameter is written by its name alone, also when it is a word of the language.
-query words_as_names(from: Int, order: optional Int, by: Int, skip: Int, take: Int, ids: List<Int>) {
+stream query words_as_names(from: Int, order: optional Int, by: Int, skip: Int, take: Int, ids: List<Int>) {
   from b in Book
   where b.pages >= from
   where b.id != order when order
@@ -177,7 +177,7 @@ mutation import_order(id: Long, overwrite: Bool) {
     overwrite o.version = 1
     o.overwrite = overwrite
     overwrite.created_at = std::now()
-  }
+  } returning o
 }
 
 // 035: another name for a type, and members that entities reuse.
@@ -206,7 +206,7 @@ entity LedgerLine {
   code: String;
 }
 
-query ledger_codes(owner: Long) {
+stream query ledger_codes(owner: Long) {
   from l in Ledger
   where l.id == owner
   select l { l.id, order: code, key: ledger.id }

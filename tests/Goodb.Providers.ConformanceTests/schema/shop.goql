@@ -20,7 +20,7 @@ group products {
       p.id = id
       p.name = name
       p.stock = stock
-    }
+    } returning p
   }
 
   mutation rename(id: Int, name: String) {
@@ -29,14 +29,14 @@ group products {
     set { p.name = name }
   }
 
-  query by_id(id: Int) {
+  stream query by_id(id: Int) {
     from p in Product
     where p.id == id
     select p
   }
 
   # Optional filters: the SQL is assembled when the unit runs.
-  query search(name: optional String, minStock: optional Int) {
+  stream query search(name: optional String, minStock: optional Int) {
     from p in Product
     where p.name == name when name
     where p.stock >= minStock when minStock
@@ -45,7 +45,7 @@ group products {
   }
 
   # A shape with a collection: the group also holds its readers.
-  query with_reviews(id: Int) {
+  stream query with_reviews(id: Int) {
     from p in Product
     where p.id == id
     select p {
@@ -61,10 +61,10 @@ group reviews {
       r.id = id
       r.product = product
       r.stars = stars
-    }
+    } returning r
   }
 
-  query by_id(id: Int) {
+  stream query by_id(id: Int) {
     from r in Review
     where r.id == id
     select r
@@ -72,7 +72,7 @@ group reviews {
 }
 
 # Outside every group: still a member of the session.
-query products_in_stock(stock: Int) {
+stream query products_in_stock(stock: Int) {
   from p in Product
   where p.stock >= stock
   order by p.id ascending

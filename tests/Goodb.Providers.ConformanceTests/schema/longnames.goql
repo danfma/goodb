@@ -29,7 +29,7 @@ mutation add_record(invitation: Int, attempt: Int) {
   insert OrganizationMembershipInvitationRevocationAuditTrailEntryRecord r {
     r.invitation = invitation
     r.attempt = attempt
-  }
+  } returning r
 }
 
 mutation add_revocation(id: Int, first: Int, second: Int) {
@@ -37,7 +37,7 @@ mutation add_revocation(id: Int, first: Int, second: Int) {
     r.id = id
     r.approving_manager_primary_code = first
     r.approving_manager_secondary_code = second
-  }
+  } returning r
 }
 
 # A key of one column of a table with the longest name: PostgreSQL shortens the name of the table in `…_pkey`.
@@ -46,4 +46,4 @@ entity LongestTable {
   id: Int @primary;
 }
 
-mutation add_longest(id: Int) { insert LongestTable t { t.id = id } }
+mutation add_longest(id: Int) { insert LongestTable t { t.id = id } returning t }

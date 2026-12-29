@@ -19,7 +19,7 @@ mutation add_gauge(id: Int, n: Byte) {
     g.n = n
     g.level = 3
     g.grade = "b"
-  }
+  } returning g
 }
 
 mutation set_spare(id: Int, spare: Byte) {
@@ -63,7 +63,7 @@ mutation regrade(id: Int, high: Bool, other: Char) {
   update Gauge g where g.id == id set { g.grade = (high ? g.grade : other) }
 }
 
-query gauges() {
+stream query gauges() {
   from g in Gauge
   order by g.id
   select g

@@ -108,7 +108,7 @@ record NewTagged {
 }
 
 mutation add_venue(tenant_id: Int, id: Int, name: String) {
-  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name }
+  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name } returning v
 }
 
 mutation add_shifts_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -306,19 +306,19 @@ mutation with_venue_then_shifts_ordered(tenant_id: Int, id: Int, name: String, s
   order by row
 }
 
-query all_shifts() {
+stream query all_shifts() {
   from s in Shift
   order by s.id
   select s
 }
 
-query all_steps() {
+stream query all_steps() {
   from s in Step
   order by s.id
   select s
 }
 
-query all_volatile() {
+stream query all_volatile() {
   from v in VolatileItem
   select v
 }

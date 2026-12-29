@@ -17,7 +17,7 @@ entity Crate {
   owner: Depositor @column("holder_ref");
 }
 
-mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } }
+mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } returning d }
 
 mutation store_crate(id: Int, owner: Int, code: String, amount: Int) {
   insert Crate c matched by c.owner, c.code { c.id = id c.owner = owner c.code = code c.stock = amount }
@@ -25,7 +25,7 @@ mutation store_crate(id: Int, owner: Int, code: String, amount: Int) {
   returning c.stock
 }
 
-query depositor_page(after: Int, size: Int) {
+stream query depositor_page(after: Int, size: Int) {
   from d in Depositor
   order by d.id ascending
   skip after
@@ -33,7 +33,7 @@ query depositor_page(after: Int, size: Int) {
   select d { name, crates: { id, code, stock } }
 }
 
-query crates_held_by(name: String) {
+stream query crates_held_by(name: String) {
   from c in Crate
   where c.owner.name == name
   order by c.id ascending

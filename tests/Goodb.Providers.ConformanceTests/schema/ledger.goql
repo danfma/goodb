@@ -80,7 +80,7 @@ mutation inherit_memo(opened: Int, existing: Int) {
   }
 }
 
-query accounts() {
+stream query accounts() {
   from a in Account
   order by a.id
   select a

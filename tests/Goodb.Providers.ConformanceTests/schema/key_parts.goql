@@ -47,12 +47,12 @@ record NewSheet {
 }
 
 mutation add_enrollment(tenant: Int, id: Int, student: Int) {
-  insert Enrollment e { e.tenant_id = tenant, e.id = id, e.student_id = student }
+  insert Enrollment e { e.tenant_id = tenant, e.id = id, e.student_id = student } returning e
 }
 
 mutation save_sheet(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment, marks: Int) {
   insert Sheet s matched by s.tenant_id, s.enrollment.id, s.sheet_date { s.id = id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = day, s.enrollment = enrollment, s.marks = marks }
-  else update { s.marks = marks }
+  else update { s.marks = marks } returning s
 }
 
 // The rows of a list (055) meet the key of the part, each by itself.
@@ -65,24 +65,24 @@ mutation save_sheets(tenant: Int, student: Int, sheets: List<NewSheet>) {
 
 mutation save_wide(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment) {
   insert Wide w matched by w.tenant_id, w.enrollment, w.sheet_date { w.id = id, w.tenant_id = tenant, w.student_id = student, w.sheet_date = day, w.enrollment = enrollment }
-  else discard
+  else discard returning w
 }
 
 mutation add_grade(tenant: Int, student: Int, enrollment: Enrollment, score: Int) {
-  insert Grade g { g.tenant_id = tenant, g.student_id = student, g.enrollment = enrollment, g.score = score }
+  insert Grade g { g.tenant_id = tenant, g.student_id = student, g.enrollment = enrollment, g.score = score } returning g
 }
 
 mutation add_remark(id: Int, tenant: Int, grade: Grade) {
-  insert Remark r { r.id = id, r.tenant_id = tenant, r.grade = grade }
+  insert Remark r { r.id = id, r.tenant_id = tenant, r.grade = grade } returning r
 }
 
-query sheets() {
+stream query sheets() {
   from s in Sheet
   order by s.id
   select s { id, marks }
 }
 
-query remarks() {
+stream query remarks() {
   from r in Remark
   order by r.id
   select r { id, grade: { score } }

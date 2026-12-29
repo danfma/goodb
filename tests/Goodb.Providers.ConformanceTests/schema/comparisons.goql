@@ -31,12 +31,12 @@ entity Ceiling {
   id: Int @primary;
 }
 
-mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } }
+mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } returning t }
 
-mutation add_floor(id: Int) { insert Floor f { f.id = id } }
+mutation add_floor(id: Int) { insert Floor f { f.id = id } returning f }
 
-mutation add_step(id: Int) { insert Step s { s.id = id } }
+mutation add_step(id: Int) { insert Step s { s.id = id } returning s }
 
-mutation add_choice(id: Int) { insert Choice c { c.id = id } }
+mutation add_choice(id: Int) { insert Choice c { c.id = id } returning c }
 
-mutation add_ceiling(id: Int) { insert Ceiling c { c.id = id } }
+mutation add_ceiling(id: Int) { insert Ceiling c { c.id = id } returning c }

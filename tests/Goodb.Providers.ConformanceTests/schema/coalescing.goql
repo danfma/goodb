@@ -61,23 +61,23 @@ mutation save_slots(rows: List<NewSlot>) {
   else update { s.amount ??= row.amount }
 }
 
-query slots() { from s in Slot order by s.id ascending select s }
+stream query slots() { from s in Slot order by s.id ascending select s }
 
 mutation add_fallbacks(id: Int, level: Int?, ratio: Double?, score: Long?, note: String?, mail: String?, due: Date?, seen: DateTime?, open: Bool?) {
   insert Fallbacks f {
     f.id = id f.level = level f.ratio = ratio f.score = score f.note = note f.mail = mail f.due = due
     f.seen = seen f.open = open
-  }
+  } returning f
 }
 
-query fallback_ids() { from f in Fallbacks order by f.id ascending select f }
+stream query fallback_ids() { from f in Fallbacks order by f.id ascending select f }
 
-mutation add_shelf(id: Int, owner: String?) { insert Shelf s { s.id = id s.owner = owner } }
+mutation add_shelf(id: Int, owner: String?) { insert Shelf s { s.id = id s.owner = owner } returning s }
 
-query shelves() { from s in Shelf order by s.id ascending select s }
+stream query shelves() { from s in Shelf order by s.id ascending select s }
 
 mutation add_lease(id: Int, note: String?, title: String) {
-  insert Lease l { l.id = id l.note = note l.title = title }
+  insert Lease l { l.id = id l.note = note l.title = title } returning l
 }
 
 mutation touch_lease(id: Int, note: String?) {
@@ -91,10 +91,10 @@ mutation touch_lease(id: Int, note: String?) {
 
 mutation put_lease(id: Int, note: String?) {
   insert Lease l matched by l.id { l.id = id l.title = "new" l.note = note }
-  else update { l.note ??= note ?? "kept" }
+  else update { l.note ??= note ?? "kept" } returning l
 }
 
-query lease_by_id(id: Int) { from l in Lease where l.id == id select l }
+stream query lease_by_id(id: Int) { from l in Lease where l.id == id select l }
 
 query lease_note_or_default(note: String?) {
   select note ?? "none"

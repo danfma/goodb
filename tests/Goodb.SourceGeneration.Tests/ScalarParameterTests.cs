@@ -25,22 +25,22 @@ public sealed class ScalarParameterTests
     private const string Units = """
         module app;
 
-        query by_id(id: AccountId) { from a in Account where a.id == id select a }
+        stream query by_id(id: AccountId) { from a in Account where a.id == id select a }
 
-        query by_name(name: Title, rank: optional Rank) {
+        stream query by_name(name: Title, rank: optional Rank) {
           from a in Account
           where a.name == name
           where a.rank == rank when rank
           select a
         }
 
-        query by_names(names: List<Name>, ranks: List<Rank>) {
+        stream query by_names(names: List<Name>, ranks: List<Rank>) {
           from a in Account
           where a.name in names || a.rank in ranks
           select a
         }
 
-        query page(rank: Rank) { from a in Account order by a.id take rank select a }
+        stream query page(rank: Rank) { from a in Account order by a.id take rank select a }
 
         mutation retag(id: AccountId, tags: List<Name>) {
           update Account a where a.id == id set { a.tags = tags } returning a
@@ -89,7 +89,7 @@ public sealed class ScalarParameterTests
             new TestAdditionalText("schema/app1.goql", "module app;\nscalar Key extending Long;"),
             new TestAdditionalText(
                 "schema/app2.goql",
-                "module app;\nentity A { id: Int @primary; }\nquery q(key: Key) { from a in A select a }"
+                "module app;\nentity A { id: Int @primary; }\nstream query q(key: Key) { from a in A select a }"
             ),
         ]);
 
@@ -112,7 +112,7 @@ public sealed class ScalarParameterTests
             ),
             new TestAdditionalText(
                 "schema/app1.goql",
-                "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }"
+                "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
             ),
         ]);
 
@@ -139,7 +139,7 @@ public sealed class ScalarParameterTests
     {
         var diagnostics = Diagnostics(
             "module app;\n" + scalar,
-            "module app;\nentity A { id: Int @primary; code: String; }\nquery q(id: Int) { from a in A where a.id == id select a }"
+            "module app;\nentity A { id: Int @primary; code: String; }\nstream query q(id: Int) { from a in A where a.id == id select a }"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM323"]);
@@ -155,7 +155,7 @@ public sealed class ScalarParameterTests
         var files = new[]
         {
             "module app;\n" + declarations,
-            "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }\nquery kept() { from a in A select a }",
+            "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }\nstream query kept() { from a in A select a }",
         };
 
         await Assert.That(Diagnostics(files).Select(x => x.Id)).IsEquivalentTo([told]);
@@ -167,7 +167,7 @@ public sealed class ScalarParameterTests
         var diagnostics = Diagnostics(
             "module app;\nscalar Key extending Missing;",
             "module app;\nscalar Key extending Int;",
-            "module app;\nentity A { id: Int @primary; }\nquery picked(key: Key) { from a in A where a.id == key select a }"
+            "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM033"]);

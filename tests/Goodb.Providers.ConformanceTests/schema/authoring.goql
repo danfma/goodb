@@ -67,38 +67,38 @@ entity Slot {
   text: String;
 }
 
-mutation add_user(id: Int, name: String) { insert User u { u.id = id u.name = name } }
+mutation add_user(id: Int, name: String) { insert User u { u.id = id u.name = name } returning u }
 
 mutation add_post(id: Int, writer: Int, editor: Int, title: String) {
-  insert Post p { p.id = id p.writer = writer p.editor = editor p.title = title }
+  insert Post p { p.id = id p.writer = writer p.editor = editor p.title = title } returning p
 }
 
-mutation add_team(id: Int) { insert Team t { t.id = id } }
+mutation add_team(id: Int) { insert Team t { t.id = id } returning t }
 
 mutation add_job(id: Int, assignee: Int, reviewer: Int) {
-  insert Job j { j.id = id j.assignee = assignee j.reviewer = reviewer }
+  insert Job j { j.id = id j.assignee = assignee j.reviewer = reviewer } returning j
 }
 
-mutation add_root(id: Int, name: String) { insert Folder f { f.id = id f.name = name } }
+mutation add_root(id: Int, name: String) { insert Folder f { f.id = id f.name = name } returning f }
 
 mutation add_folder(id: Int, name: String, parent: Int, previous: Int) {
-  insert Folder f { f.id = id f.name = name f.parent = parent f.previous = previous }
+  insert Folder f { f.id = id f.name = name f.parent = parent f.previous = previous } returning f
 }
 
-query authors() {
+stream query authors() {
   from u in User order by u.id select u { id, written: { id, title }, edited: { id, title } }
 }
 
-query teams() { from t in Team order by t.id select t { id, assigned: { id } } }
+stream query teams() { from t in Team order by t.id select t { id, assigned: { id } } }
 
-query folders() {
+stream query folders() {
   from f in Folder order by f.id select f { id, children: { id, name }, successors: { id } }
 }
 
-mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }
 
 mutation add_label(id: Int, shelf: Int, code: String, text: String) {
-  insert Label l { l.id = id l.shelf = shelf l.code = code l.text = text }
+  insert Label l { l.id = id l.shelf = shelf l.code = code l.text = text } returning l
 }
 
 mutation note_label(id: Int, note: String) {
@@ -108,30 +108,30 @@ mutation note_label(id: Int, note: String) {
 }
 
 mutation add_slot(shelf: Int, number: Int, text: String) {
-  insert Slot s { s.shelf = shelf s.number = number s.text = text }
+  insert Slot s { s.shelf = shelf s.number = number s.text = text } returning s
 }
 
-query shelves() {
+stream query shelves() {
   from s in Shelf order by s.id select s { id, labels: { code, text }, slots: { shelf: { id }, number, text } }
 }
 
 # One member instead of an object for each element.
-query writer_titles() {
+stream query writer_titles() {
   from p in Post order by p.id select p { id, writer: { written: id, edited: title }, editor: { written: id } }
 }
 
-query author_ids() {
+stream query author_ids() {
   from u in User order by u.id select u { id, written: id, edited: editor.id }
 }
 
-query shelf_values() {
+stream query shelf_values() {
   from s in Shelf order by s.id select s { id, labels: code, slots: { shelf: { id }, number } }
 }
 
-query shelf_notes() {
+stream query shelf_notes() {
   from s in Shelf order by s.id select s { id, notes: note, texts: note, marks: note }
 }
 
-query label_shelves() {
+stream query label_shelves() {
   from l in Label order by l.id select l { id, shelf: { notes: note, texts: note } }
 }

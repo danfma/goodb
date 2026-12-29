@@ -18,18 +18,18 @@ entity Meter {
   r: Double;
 }
 
-query quota_gauges() {
+stream query quota_gauges() {
   from g in Gauge
   order by g.id
   select g
 }
 
-query quota_meters() {
+stream query quota_meters() {
   from m in Meter
   order by m.id
   select m
 }
 
 mutation quota_add_gauge(id: Int, n: Int) {
-  insert Gauge g { g.id = id g.n = n }
+  insert Gauge g { g.id = id g.n = n } returning g
 }

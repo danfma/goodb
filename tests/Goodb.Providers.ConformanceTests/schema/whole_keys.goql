@@ -23,21 +23,21 @@ mutation put_booking(tenant: Int, id: Int, note: String) {
 
 mutation keep_booking(tenant: Int, id: Int, note: String) {
   insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant, b.id = id, b.note = note }
-  else discard
+  else discard returning b
 }
 
 mutation keep_voucher(tenant: Int, id: Long, code: String) {
   insert Voucher v matched by v.id, v.code, v.tenant_id { v.tenant_id = tenant, v.id = id, v.code = code }
-  else discard
+  else discard returning v
 }
 
 # The tenant is left out, and so is missing in the row and in the key that the insert gives.
 mutation keep_loose_voucher(id: Long, code: String) {
   insert Voucher v matched by v.tenant_id, v.code, v.id { v.id = id, v.code = code }
-  else discard
+  else discard returning v
 }
 
-query bookings() {
+stream query bookings() {
   from b in Booking
   order by b.id
   select b { id, tenant_id, note }

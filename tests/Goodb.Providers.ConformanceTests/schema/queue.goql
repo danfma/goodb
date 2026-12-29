@@ -21,15 +21,15 @@ entity Step {
 }
 
 mutation add_worker(id: Int, name: String) {
-  insert Worker w { w.id = id w.name = name }
+  insert Worker w { w.id = id w.name = name } returning w
 }
 
 mutation add_chore(id: Int, weight: Int, worker: Int) {
-  insert Chore c { c.id = id c.weight = weight c.worker = worker }
+  insert Chore c { c.id = id c.weight = weight c.worker = worker } returning c
 }
 
 mutation add_step(id: Int, chore: Int, note: String) {
-  insert Step s { s.id = id s.chore = chore s.note = note }
+  insert Step s { s.id = id s.chore = chore s.note = note } returning s
 }
 
 mutation take_chore(id: Int, by: String) {
@@ -44,13 +44,13 @@ mutation drop_chore(id: Int) {
   delete Chore c where c.id == id
 }
 
-query chores() {
+stream query chores() {
   from c in Chore
   order by c.id
   select c
 }
 
-query take_chores(count: Int) {
+stream query take_chores(count: Int) {
   from c in Chore
   where c.taken_by is null
   order by c.id
@@ -59,42 +59,42 @@ query take_chores(count: Int) {
   select c
 }
 
-query chore_waiting(id: Int) {
+stream query chore_waiting(id: Int) {
   from c in Chore
   where c.id == id
   for update
   select c
 }
 
-query chore_for_update(id: Int) {
+stream query chore_for_update(id: Int) {
   from c in Chore
   where c.id == id
   for update nowait
   select c
 }
 
-query chore_for_no_key_update(id: Int) {
+stream query chore_for_no_key_update(id: Int) {
   from c in Chore
   where c.id == id
   for no key update nowait
   select c
 }
 
-query chore_for_share(id: Int) {
+stream query chore_for_share(id: Int) {
   from c in Chore
   where c.id == id
   for share nowait
   select c
 }
 
-query chore_for_key_share(id: Int) {
+stream query chore_for_key_share(id: Int) {
   from c in Chore
   where c.id == id
   for key share nowait
   select c
 }
 
-query chore_page_with_steps(count: Int) {
+stream query chore_page_with_steps(count: Int) {
   from c in Chore
   order by c.id
   take count
@@ -102,14 +102,14 @@ query chore_page_with_steps(count: Int) {
   select c { id, steps: { id, note } }
 }
 
-query chore_with_steps_waiting(id: Int) {
+stream query chore_with_steps_waiting(id: Int) {
   from c in Chore
   where c.id == id
   for update
   select c { id, taken_by, steps: { id, note } }
 }
 
-query chores_heavier(more_than: optional Int) {
+stream query chores_heavier(more_than: optional Int) {
   from c in Chore
   where c.weight > more_than when more_than
   order by c.id
@@ -117,14 +117,14 @@ query chores_heavier(more_than: optional Int) {
   select c
 }
 
-query worker_of_chore(id: Int) {
+stream query worker_of_chore(id: Int) {
   from c in Chore
   where c.id == id
   for update nowait
   select { chore = c.id, name = c.worker.name }
 }
 
-query chore_and_worker_locked(id: Int) {
+stream query chore_and_worker_locked(id: Int) {
   from c in Chore
   join w in Worker on w.id == c.worker.id
   where c.id == id
@@ -132,7 +132,7 @@ query chore_and_worker_locked(id: Int) {
   select { chore = c.id, name = w.name }
 }
 
-query worker_of_chore_locked(id: Int) {
+stream query worker_of_chore_locked(id: Int) {
   from c in Chore
   join w in Worker on w.id == c.worker.id
   where c.id == id
@@ -140,14 +140,14 @@ query worker_of_chore_locked(id: Int) {
   select { chore = c.id, name = w.name }
 }
 
-query worker_for_update(id: Int) {
+stream query worker_for_update(id: Int) {
   from w in Worker
   where w.id == id
   for update nowait
   select w
 }
 
-query step_for_update(id: Int) {
+stream query step_for_update(id: Int) {
   from s in Step
   where s.id == id
   for update nowait

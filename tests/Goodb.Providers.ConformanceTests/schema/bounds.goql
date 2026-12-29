@@ -8,7 +8,7 @@ entity Shift {
 }
 
 mutation add_shift(id: Int, day: Date, starts: Time) {
-  insert Shift s { s.id = id s.day = day s.starts = starts }
+  insert Shift s { s.id = id s.day = day s.starts = starts } returning s
 }
 
 entity Break {
@@ -16,7 +16,7 @@ entity Break {
   ends: Time @max("18:00:00.500");
 }
 
-mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } }
+mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } returning b }
 
 @check(drift > -2.5e-3 && drift < 1E2)
 entity Reading {
@@ -28,5 +28,5 @@ entity Reading {
 }
 
 mutation add_reading(id: Int, level: Double, visits: Int, price: Decimal, drift: Float) {
-  insert Reading r { r.id = id r.level = level r.visits = visits r.price = price r.drift = drift }
+  insert Reading r { r.id = id r.level = level r.visits = visits r.price = price r.drift = drift } returning r
 }

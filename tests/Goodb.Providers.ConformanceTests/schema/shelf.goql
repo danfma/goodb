@@ -15,10 +15,10 @@ entity Work {
   writer: Writer;
 }
 
-mutation add_writer(id: Int, name: String) { insert Writer w { w.id = id w.name = name } }
+mutation add_writer(id: Int, name: String) { insert Writer w { w.id = id w.name = name } returning w }
 
 mutation add_work(id: Int, title: String, owner: Int) {
-  insert Work x { x.id = id x.title = title x.writer = owner }
+  insert Work x { x.id = id x.title = title x.writer = owner } returning x
 }
 
 mutation retitle_work(id: Int, title: String) {
@@ -29,9 +29,9 @@ mutation retitle_work(id: Int, title: String) {
 
 mutation remove_work(id: Int) { delete Work x where x.id == id }
 
-query writers() { from w in Writer order by w.id ascending select w { name, works: { id, title } } }
+stream query writers() { from w in Writer order by w.id ascending select w { name, works: { id, title } } }
 
-query works_of(name: String) {
+stream query works_of(name: String) {
   from x in Work
   where x.writer.name == name
   order by x.id ascending

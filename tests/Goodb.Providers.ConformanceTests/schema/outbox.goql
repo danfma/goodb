@@ -43,30 +43,30 @@ entity Job {
   tenant: Tenant;
 }
 
-query outbox_jobs() {
+stream query outbox_jobs() {
   from j in Job
   order by j.tenant.id, j.id
   select { id = j.id, tenant_id = j.tenant.id }
 }
 
-query outbox_jobs_of(tenant: Uuid) {
+stream query outbox_jobs_of(tenant: Uuid) {
   from j in Job
   where j.tenant.id == tenant
   select { id = j.id }
 }
 
-query outbox_job_tenants() {
+stream query outbox_job_tenants() {
   from j in Job
   select { id = j.id, name = j.tenant.name }
 }
 
-query outbox_messages() {
+stream query outbox_messages() {
   from m in Message
   order by m.id
   select m
 }
 
-query outbox_pending(count: Int) {
+stream query outbox_pending(count: Int) {
   from m in Message
   where m.sent == false
   order by m.id
@@ -75,7 +75,7 @@ query outbox_pending(count: Int) {
   select m
 }
 
-query outbox_messages_of_session() {
+stream query outbox_messages_of_session() {
   from m in Message
   where m.tenant_id == session::tenant_id
   order by m.id
@@ -87,7 +87,7 @@ mutation outbox_add(id: Int, body: String) {
     m.id = id
     m.body = body
     m.sent = false
-  }
+  } returning m
 }
 
 mutation outbox_add_of(id: Int, tenant: Uuid, body: String) {
@@ -96,7 +96,7 @@ mutation outbox_add_of(id: Int, tenant: Uuid, body: String) {
     m.tenant_id = tenant
     m.body = body
     m.sent = false
-  }
+  } returning m
 }
 
 mutation outbox_mark_sent(id: Int) {
@@ -115,7 +115,7 @@ mutation outbox_note_and_send(id: Int, note: String) {
   }
 }
 
-query outbox_events() {
+stream query outbox_events() {
   from e in Event
   order by e.id
   select e
@@ -126,21 +126,21 @@ mutation outbox_add_event(id: Int, tenant: Uuid, kind: Int) {
     e.id = id
     e.tenant_id = tenant
     e.kind = kind
-  }
+  } returning e
 }
 
 mutation outbox_add_note(id: Int, note: String) {
   insert Journal j {
     j.id = id
     j.note = note
-  }
+  } returning j
 }
 
 # Feature 053: statements over tables with a policy that go in one batch. The tenant is the caller's.
 mutation outbox_add_pair(message: Int, event: Int, tenant: Uuid) {
   atomic {
     with sent = (insert Message m { m.id = message, m.tenant_id = tenant, m.body = "pair", m.sent = false })
-    insert Event e { e.id = event, e.tenant_id = tenant, e.kind = 1 }
+    insert Event e { e.id = event, e.tenant_id = tenant, e.kind = 1 } returning e
   }
 }
 
@@ -148,14 +148,14 @@ mutation outbox_add_pair(message: Int, event: Int, tenant: Uuid) {
 mutation outbox_add_own_pair(message: Int, event: Int) {
   atomic {
     with sent = (insert Message m { m.id = message, m.body = "pair", m.sent = false })
-    insert Event e { e.id = event, e.kind = 1 }
+    insert Event e { e.id = event, e.kind = 1 } returning e
   }
 }
 
 mutation outbox_add_two_messages(first: Int, second: Int, tenant: Uuid) {
   atomic {
     with one = (insert Message m { m.id = first, m.tenant_id = tenant, m.body = "one", m.sent = false })
-    insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false }
+    insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false } returning m
   }
 }
 
@@ -197,7 +197,7 @@ mutation outbox_add_own_messages(deliveries: List<NewDelivery>) {
   }
 }
 
-query outbox_deliveries() {
+stream query outbox_deliveries() {
   from d in Delivery
   order by d.id
   select d

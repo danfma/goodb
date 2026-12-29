@@ -7,11 +7,11 @@ scalar Handle extending String @max_length(8);
 entity User { id: UserId @primary @generated; name: String; handle: Handle? @unique; }
 entity Badge { id: Long @primary @generated; owner: User; }
 
-mutation add_user(name: String) { insert User u { u.name = name } }
+mutation add_user(name: String) { insert User u { u.name = name } returning u }
 
 mutation add_user_returning(name: String) { insert User u { u.name = name } returning u.id }
 
-mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } }
+mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } returning u }
 
 mutation save_user(id: UserId, name: String) {
   insert User u matched by u.id { overwrite u.id = id, u.name = name }
@@ -31,7 +31,7 @@ mutation claim_handle(handle: Handle, name: String) {
   returning u.id
 }
 
-mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } }
+mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } returning b }
 
 mutation join_with_badge(name: String) {
   atomic {
@@ -54,13 +54,13 @@ mutation leave(id: UserId) {
   }
 }
 
-query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
+stream query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
 
-query users_of(ids: List<UserId>) { from u in User where u.id in ids order by u.id select u }
+stream query users_of(ids: List<UserId>) { from u in User where u.id in ids order by u.id select u }
 
-query user_by_handle(handle: Handle) { from u in User where u.handle == handle select u }
+stream query user_by_handle(handle: Handle) { from u in User where u.handle == handle select u }
 
-query users_by_handles(handles: List<Handle>, handle: optional Handle) {
+stream query users_by_handles(handles: List<Handle>, handle: optional Handle) {
   from u in User
   where u.handle in handles
   where u.handle == handle when handle
@@ -87,4 +87,4 @@ mutation put_pass(holder: UserId, note: String) {
 
 mutation retire_passes(holder: UserId) { update Pass p where p.holder == holder set { p.retired = 1 } }
 
-query passes_of(holder: UserId) { from p in Pass where p.holder == holder order by p.number select p }
+stream query passes_of(holder: UserId) { from p in Pass where p.holder == holder order by p.number select p }

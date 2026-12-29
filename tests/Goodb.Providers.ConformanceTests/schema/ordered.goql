@@ -23,10 +23,10 @@ entity Mark {
   piece: Piece;
 }
 
-mutation add_maker(id: Int, name: String) { insert Maker m { m.id = id m.name = name } }
+mutation add_maker(id: Int, name: String) { insert Maker m { m.id = id m.name = name } returning m }
 
 mutation add_mark(id: Int, label: String, piece: Int) {
-  insert Mark m { m.id = id m.label = label m.piece = piece }
+  insert Mark m { m.id = id m.label = label m.piece = piece } returning m
 }
 
 mutation add_piece(id: Int, title: String, code: String, pages: Int, maker: Int, editor: Int) {
@@ -37,7 +37,7 @@ mutation add_piece(id: Int, title: String, code: String, pages: Int, maker: Int,
 }
 
 mutation add_piece_quietly(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker }
+  insert Piece p { p.id = id p.title = title p.code = code p.pages = pages p.maker = maker } returning p
 }
 
 mutation retitle_piece(id: Int, title: String) {
@@ -61,9 +61,9 @@ mutation keep_piece(id: Int, title: String, code: String, pages: Int, maker: Int
   returning p
 }
 
-query all_pieces() { from p in Piece order by p.id ascending select p }
+stream query all_pieces() { from p in Piece order by p.id ascending select p }
 
-query first_pieces(n: Int) {
+stream query first_pieces(n: Int) {
   from p in Piece
   order by p.pages descending, p.editor.name ascending
   take n

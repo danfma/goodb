@@ -19,18 +19,18 @@ entity Parcel {
   stops: List<Stop>(table: "parcel_stops");
 }
 
-query parcels_all() {
+stream query parcels_all() {
   from p in Parcel
   order by p.id
   select p { id, labels, stops: { place } }
 }
 
 mutation parcels_add(id: Int, labels: Set<String>, stops: List<Stop>) {
-  insert Parcel p { p.id = id, p.labels = labels, p.stops = stops }
+  insert Parcel p { p.id = id, p.labels = labels, p.stops = stops } returning p
 }
 
 mutation parcels_add_of(id: Int, tenant: Uuid, labels: Set<String>) {
-  insert Parcel p { p.id = id, p.tenant_id = tenant, p.labels = labels }
+  insert Parcel p { p.id = id, p.tenant_id = tenant, p.labels = labels } returning p
 }
 
 mutation parcels_label(id: Int, label: String) {

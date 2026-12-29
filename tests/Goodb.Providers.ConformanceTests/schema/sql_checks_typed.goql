@@ -31,7 +31,7 @@ entity Letter {
 }
 
 mutation add_box(id: Int) {
-  insert Box b { b.id = id }
+  insert Box b { b.id = id } returning b
 }
 
 mutation add_letter(id: Uuid, box: Int, number: Int, sender: Mail, note: String, digest: Bytes) {
@@ -42,10 +42,10 @@ mutation add_letter(id: Uuid, box: Int, number: Int, sender: Mail, note: String,
     l.sender = sender
     l.note = note
     l.digest = digest
-  }
+  } returning l
 }
 
-query letter_of_box(box: Int, number: Int) {
+stream query letter_of_box(box: Int, number: Int) {
   from b in Box
   where b.id == box
   select { item = b.letters[number] { sender, note, digest }, notes = b.senders }

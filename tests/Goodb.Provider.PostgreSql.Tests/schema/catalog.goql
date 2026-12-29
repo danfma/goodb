@@ -40,7 +40,7 @@ mutation create_widget(id: Uuid, name: String, quantity: Int) {
     w.id = id
     w.name = name
     w.quantity = quantity
-  }
+  } returning w
 }
 
 # 003 with-block (FR-021/FR-022): bind an inserted Author, then insert an Article whose `writer` FK flows
@@ -64,21 +64,21 @@ mutation create_account(id: Uuid, balance: Int) {
   insert Account a {
     a.id = id
     a.balance = balance
-  }
+  } returning a
 }
 
 mutation create_stock_item(id: Uuid, itemName: String) {
   insert StockItem s {
     s.id = id
     s.itemName = itemName
-  }
+  } returning s
 }
 
 mutation create_document(id: Uuid, data: Json) {
   insert Document d {
     d.id = id
     d.data = data
-  }
+  } returning d
 }
 
 # update with optimistic concurrency: matches the expected version; stale → 0 rows affected.
@@ -96,7 +96,7 @@ mutation delete_widget(id: Uuid) {
 }
 
 # Full-entity query: returns Widget with all mapped columns (FR-006).
-query widgets_by_min_quantity(min: Int) {
+stream query widgets_by_min_quantity(min: Int) {
   from w in Widget
   where w.quantity >= min
   order by w.quantity descending
@@ -104,7 +104,7 @@ query widgets_by_min_quantity(min: Int) {
 }
 
 # Flat projection: a distinct type exposing exactly id + name (FR-007/FR-008).
-query widget_names(min: Int) {
+stream query widget_names(min: Int) {
   from w in Widget
   where w.quantity >= min
   order by w.name ascending
@@ -116,7 +116,7 @@ query widget_names(min: Int) {
 
 # Optional parameters (FR-012/FR-031): each filter is included only when its parameter is supplied;
 # the result type is the same for every combination.
-query search_widgets(minQuantity: optional Int, name: optional String) {
+stream query search_widgets(minQuantity: optional Int, name: optional String) {
   from w in Widget
   where w.quantity >= minQuantity when minQuantity
   where w.name == name when name

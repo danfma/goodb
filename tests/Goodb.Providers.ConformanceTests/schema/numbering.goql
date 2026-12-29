@@ -80,7 +80,7 @@ mutation issue_badge(holder: String) {
   returning b.number
 }
 
-query tickets() {
+stream query tickets() {
   from t in Ticket
   order by t.id
   select t

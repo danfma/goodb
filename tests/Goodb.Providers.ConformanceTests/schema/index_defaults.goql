@@ -16,15 +16,15 @@ entity Item {
 
 mutation add_item(id: Int, label: String) {
   insert Item i matched by i.code { i.id = id i.label = label }
-  else discard
+  else discard returning i
 }
 
 mutation add_labelled(id: Int, code: String, label: String) {
   insert Item i matched by i.label { i.id = id i.code = code i.label = label }
-  else discard
+  else discard returning i
 }
 
 mutation add_item_anyway(id: Int, label: String) {
   insert Item i { i.id = id i.label = label }
-  else discard
+  else discard returning i
 }

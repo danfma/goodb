@@ -40,280 +40,280 @@ mutation add_sample(id: Int, byte_v: Byte, short_v: Short, int_v: Int, long_v: L
     s.date_v = date_v
     s.time_v = time_v
     s.json_v = json_v
-  }
+  } returning s
 }
 
-query byte_by_short(x: Short) {
+stream query byte_by_short(x: Short) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query byte_by_int(x: Int) {
+stream query byte_by_int(x: Int) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query byte_by_long(x: Long) {
+stream query byte_by_long(x: Long) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query byte_by_float(x: Float) {
+stream query byte_by_float(x: Float) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query byte_by_double(x: Double) {
+stream query byte_by_double(x: Double) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query byte_by_decimal(x: Decimal) {
+stream query byte_by_decimal(x: Decimal) {
   from s in Sample
   where s.byte_v == x
   select s
 }
 
-query short_by_byte(x: Byte) {
+stream query short_by_byte(x: Byte) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query short_by_int(x: Int) {
+stream query short_by_int(x: Int) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query short_by_long(x: Long) {
+stream query short_by_long(x: Long) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query short_by_float(x: Float) {
+stream query short_by_float(x: Float) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query short_by_double(x: Double) {
+stream query short_by_double(x: Double) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query short_by_decimal(x: Decimal) {
+stream query short_by_decimal(x: Decimal) {
   from s in Sample
   where s.short_v == x
   select s
 }
 
-query int_by_byte(x: Byte) {
+stream query int_by_byte(x: Byte) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query int_by_short(x: Short) {
+stream query int_by_short(x: Short) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query int_by_long(x: Long) {
+stream query int_by_long(x: Long) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query int_by_float(x: Float) {
+stream query int_by_float(x: Float) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query int_by_double(x: Double) {
+stream query int_by_double(x: Double) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query int_by_decimal(x: Decimal) {
+stream query int_by_decimal(x: Decimal) {
   from s in Sample
   where s.int_v == x
   select s
 }
 
-query long_by_byte(x: Byte) {
+stream query long_by_byte(x: Byte) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query long_by_short(x: Short) {
+stream query long_by_short(x: Short) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query long_by_int(x: Int) {
+stream query long_by_int(x: Int) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query long_by_float(x: Float) {
+stream query long_by_float(x: Float) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query long_by_double(x: Double) {
+stream query long_by_double(x: Double) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query long_by_decimal(x: Decimal) {
+stream query long_by_decimal(x: Decimal) {
   from s in Sample
   where s.long_v == x
   select s
 }
 
-query float_by_byte(x: Byte) {
+stream query float_by_byte(x: Byte) {
   from s in Sample
   where s.float_v == x
   select s
 }
 
-query float_by_short(x: Short) {
+stream query float_by_short(x: Short) {
   from s in Sample
   where s.float_v == x
   select s
 }
 
-query float_by_int(x: Int) {
+stream query float_by_int(x: Int) {
   from s in Sample
   where s.float_v == x
   select s
 }
 
-query float_by_long(x: Long) {
+stream query float_by_long(x: Long) {
   from s in Sample
   where s.float_v == x
   select s
 }
 
-query float_by_double(x: Double) {
+stream query float_by_double(x: Double) {
   from s in Sample
   where s.float_v == x
   select s
 }
 
-query double_by_byte(x: Byte) {
+stream query double_by_byte(x: Byte) {
   from s in Sample
   where s.double_v == x
   select s
 }
 
-query double_by_short(x: Short) {
+stream query double_by_short(x: Short) {
   from s in Sample
   where s.double_v == x
   select s
 }
 
-query double_by_int(x: Int) {
+stream query double_by_int(x: Int) {
   from s in Sample
   where s.double_v == x
   select s
 }
 
-query double_by_long(x: Long) {
+stream query double_by_long(x: Long) {
   from s in Sample
   where s.double_v == x
   select s
 }
 
-query double_by_float(x: Float) {
+stream query double_by_float(x: Float) {
   from s in Sample
   where s.double_v == x
   select s
 }
 
-query decimal_by_byte(x: Byte) {
+stream query decimal_by_byte(x: Byte) {
   from s in Sample
   where s.decimal_v == x
   select s
 }
 
-query decimal_by_short(x: Short) {
+stream query decimal_by_short(x: Short) {
   from s in Sample
   where s.decimal_v == x
   select s
 }
 
-query decimal_by_int(x: Int) {
+stream query decimal_by_int(x: Int) {
   from s in Sample
   where s.decimal_v == x
   select s
 }
 
-query decimal_by_long(x: Long) {
+stream query decimal_by_long(x: Long) {
   from s in Sample
   where s.decimal_v == x
   select s
 }
 
-query string_by_char(x: Char) {
+stream query string_by_char(x: Char) {
   from s in Sample
   where s.string_v == x
   select s
 }
 
-query string_by_json(x: Json) {
+stream query string_by_json(x: Json) {
   from s in Sample
   where s.string_v == x
   select s
 }
 
-query string_by_json_text(x: JsonText) {
+stream query string_by_json_text(x: JsonText) {
   from s in Sample
   where s.string_v == x
   select s
 }
 
-query char_by_string(x: String) {
+stream query char_by_string(x: String) {
   from s in Sample
   where s.char_v == x
   select s
 }
 
-query char_by_json(x: Json) {
+stream query char_by_json(x: Json) {
   from s in Sample
   where s.char_v == x
   select s
 }
 
-query char_by_json_text(x: JsonText) {
+stream query char_by_json_text(x: JsonText) {
   from s in Sample
   where s.char_v == x
   select s
 }
 
-query json_by_string(x: String) {
+stream query json_by_string(x: String) {
   from s in Sample
   where s.json_v == x
   select s
 }
 
-query json_by_json_text(x: JsonText) {
+stream query json_by_json_text(x: JsonText) {
   from s in Sample
   where s.json_v == x
   select s
@@ -324,7 +324,7 @@ mutation raise_by_long(limit: Long, value: Int) {
 }
 
 # A sum and an average of single precision keep their fractions on both databases (026).
-query float_aggregates(id: Int) {
+stream query float_aggregates(id: Int) {
   from s in Sample
   where s.id == id
   select {

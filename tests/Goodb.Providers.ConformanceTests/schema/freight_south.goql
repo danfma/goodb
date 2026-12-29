@@ -10,12 +10,12 @@ entity Route {
   legs: Map<String, Leg>(table: "south_legs", key: "name");
 }
 
-query south_routes() {
+stream query south_routes() {
   from r in Route
   order by r.id
   select r { id, legs }
 }
 
 mutation south_add_route(id: Int, legs: Map<String, Leg>) {
-  insert Route r { r.id = id, r.legs = legs }
+  insert Route r { r.id = id, r.legs = legs } returning r
 }

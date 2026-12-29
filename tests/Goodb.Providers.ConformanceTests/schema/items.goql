@@ -47,10 +47,10 @@ entity WareTitle {
   note: String?;
 }
 
-mutation add_maker(id: Int) { insert Maker m { m.id = id } }
+mutation add_maker(id: Int) { insert Maker m { m.id = id } returning m }
 
 mutation add_contact(id: Int, maker: Int, address: String) {
-  insert Contact c { c.id = id c.maker = maker c.address = address }
+  insert Contact c { c.id = id c.maker = maker c.address = address } returning c
 }
 
 mutation add_ware(
@@ -72,7 +72,7 @@ mutation add_ware(
     w.weights = weights
     w.flags = flags
     w.seen = seen
-  }
+  } returning w
 }
 
 mutation give_maker(id: Int, maker: Int) {
@@ -80,11 +80,11 @@ mutation give_maker(id: Int, maker: Int) {
 }
 
 mutation add_ware_title(id: Int, ware: Int, locale: String, text: String) {
-  insert WareTitle t { t.id = id t.ware = ware t.locale = locale t.text = text }
+  insert WareTitle t { t.id = id t.ware = ware t.locale = locale t.text = text } returning t
 }
 
 mutation add_maker_title(id: Int, maker: Int, locale: String, text: String) {
-  insert MakerTitle t { t.id = id t.maker = maker t.locale = locale t.text = text }
+  insert MakerTitle t { t.id = id t.maker = maker t.locale = locale t.text = text } returning t
 }
 
 mutation relabel(id: Int, key: String, value: String) {
@@ -95,7 +95,7 @@ mutation relabel_read(id: Int, from: String, to: String) {
   update Ware w where w.id == id && w.labels[from] is not null set { w.labels[to] = "copied" }
 }
 
-query item_values(id: Int, label: String, day: Date, code: Uuid, weight: Int) {
+stream query item_values(id: Int, label: String, day: Date, code: Uuid, weight: Int) {
   from w in Ware
   where w.id == id
   select {
@@ -113,7 +113,7 @@ query item_values(id: Int, label: String, day: Date, code: Uuid, weight: Int) {
   }
 }
 
-query item_entity(id: Int, locale: String) {
+stream query item_entity(id: Int, locale: String) {
   from w in Ware
   where w.id == id
   select {
@@ -129,7 +129,7 @@ query item_entity(id: Int, locale: String) {
   }
 }
 
-query item_shaped(id: Int, locale: String) {
+stream query item_shaped(id: Int, locale: String) {
   from w in Ware
   where w.id == id
   select w {
@@ -139,7 +139,7 @@ query item_shaped(id: Int, locale: String) {
   }
 }
 
-query item_let(locale: String) {
+stream query item_let(locale: String) {
   from w in Ware
   let title = w.titles[locale]
   let label = w.labels[locale]
@@ -154,28 +154,28 @@ query item_let(locale: String) {
   }
 }
 
-query wares_titled(locale: String, text: String) {
+stream query wares_titled(locale: String, text: String) {
   from w in Ware
   where w.titles[locale]?.text == text
   order by w.id
   select { id = w.id }
 }
 
-query wares_untitled(locale: String, label: String) {
+stream query wares_untitled(locale: String, label: String) {
   from w in Ware
   where w.titles[locale] is null || w.labels["a"] == label
   order by w.id
   select { id = w.id }
 }
 
-query wares_not_labelled(locale: String, label: String) {
+stream query wares_not_labelled(locale: String, label: String) {
   from w in Ware
   where !(w.labels[locale] == label)
   order by w.id
   select { id = w.id }
 }
 
-query wares_by_title(locale: String) {
+stream query wares_by_title(locale: String) {
   from w in Ware
   order by w.titles[locale]?.text descending, w.id
   skip 0
@@ -183,20 +183,20 @@ query wares_by_title(locale: String) {
   select w { id, heading = w.titles[locale] { text } }
 }
 
-query wares_maybe(text: String, locale: optional String) {
+stream query wares_maybe(text: String, locale: optional String) {
   from w in Ware
   where w.titles[locale]?.text == text when locale
   order by w.id
   select { id = w.id }
 }
 
-query ware_collections(id: Int) {
+stream query ware_collections(id: Int) {
   from w in Ware
   where w.id == id
   select w { id, names, texts, every_text, ordered, maker: { id, emails } }
 }
 
-query ware_composed(id: Int) {
+stream query ware_composed(id: Int) {
   from w in Ware
   where w.id == id
   let written = w.texts
@@ -207,7 +207,7 @@ query ware_composed(id: Int) {
   }
 }
 
-query ware_asked(id: Int, text: String, key: String, address: String) {
+stream query ware_asked(id: Int, text: String, key: String, address: String) {
   from w in Ware
   where w.id == id
   let written = w.texts
@@ -230,21 +230,21 @@ query ware_asked(id: Int, text: String, key: String, address: String) {
   }
 }
 
-query wares_writing(text: String) {
+stream query wares_writing(text: String) {
   from w in Ware
   where w.texts.Contains(text) && text in w.every_text
   order by w.id
   select { id = w.id }
 }
 
-query makers_of(address: String) {
+stream query makers_of(address: String) {
   from w in Ware
   where w.maker.emails.Contains(address)
   order by w.id
   select { id = w.id }
 }
 
-query items_of_two_owners(locale: String, ware: String, maker: String) {
+stream query items_of_two_owners(locale: String, ware: String, maker: String) {
   from w in Ware
   where w.id == 1
   select {
@@ -254,7 +254,7 @@ query items_of_two_owners(locale: String, ware: String, maker: String) {
 }
 
 # In a collection, an owner without the item leaves a gap in every column of it, the required ones included.
-query items_in_a_collection(locale: String) {
+stream query items_in_a_collection(locale: String) {
   from m in Maker
   select {
     wares = (
@@ -266,7 +266,7 @@ query items_in_a_collection(locale: String) {
 }
 
 # Feature 059: the row of 'from' is locked, and neither the item of a map nor the values read beside it.
-query ware_locked(id: Int, locale: String) {
+stream query ware_locked(id: Int, locale: String) {
   from w in Ware
   let title = w.titles[locale]
   where w.id == id
@@ -279,7 +279,7 @@ query ware_locked(id: Int, locale: String) {
   }
 }
 
-query ware_page_locked(locale: String, count: Int) {
+stream query ware_page_locked(locale: String, count: Int) {
   from w in Ware
   order by w.titles[locale]?.text descending, w.id
   take count
@@ -287,14 +287,14 @@ query ware_page_locked(locale: String, count: Int) {
   select w { id, heading = w.titles[locale] { text }, maker: { id, emails } }
 }
 
-query ware_only_locked(id: Int) {
+stream query ware_only_locked(id: Int) {
   from w in Ware
   where w.id == id
   for update nowait
   select w
 }
 
-query ware_title_locked(id: Int) {
+stream query ware_title_locked(id: Int) {
   from t in WareTitle
   where t.id == id
   for update nowait
@@ -302,7 +302,7 @@ query ware_title_locked(id: Int) {
 }
 
 # How many values a column holds is read from the row, so it is no aggregate that keeps the row from being locked.
-query wares_labelled_locked(least: Int) {
+stream query wares_labelled_locked(least: Int) {
   from w in Ware
   let labels = w.labels.Count()
   where labels >= least && w.weights.Count() == 0

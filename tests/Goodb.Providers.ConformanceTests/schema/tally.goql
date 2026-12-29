@@ -14,7 +14,7 @@ mutation add_tally(id: Int, n: Int) {
     t.id = id
     t.n = n
     t.label = "new"
-  }
+  } returning t
 }
 
 mutation bump_row(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t }
@@ -84,14 +84,14 @@ group tallies {
   mutation drop(id: Int) { delete Tally t where t.id == id returning { t.id, t.n } }
 }
 
-query page_of_tallies(size: Int) {
+stream query page_of_tallies(size: Int) {
   from t in Tally
   order by t.id
   take size
   select t
 }
 
-query tallies_in_order() {
+stream query tallies_in_order() {
   from t in Tally
   order by t.id
   select t

@@ -161,13 +161,13 @@ mutation keep_gen_tags_ordered(tags: List<NewGenTag>) {
   order by row
 }
 
-query all_tags() {
+stream query all_tags() {
   from t in Tag
   order by t.id
   select t
 }
 
-query all_secret_tags() {
+stream query all_secret_tags() {
   from t in SecretTag
   order by t.id
   select t

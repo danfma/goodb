@@ -9,66 +9,66 @@ entity Paper {
   stamp: Json @default("{\"kind\": \"it's new\"}");
 }
 
-mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id p.body = body } }
+mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id p.body = body } returning p }
 
 mutation add_spared_paper(id: Int, body: Json, spare: Json) {
-  insert Paper p { p.id = id p.body = body p.spare = spare }
+  insert Paper p { p.id = id p.body = body p.spare = spare } returning p
 }
 
-query paper_by_id(id: Int) { from p in Paper where p.id == id select p }
+stream query paper_by_id(id: Int) { from p in Paper where p.id == id select p }
 
-query papers_are(doc: Json) { from p in Paper where p.body == doc order by p.id ascending select p }
-query papers_are_not(doc: Json) { from p in Paper where p.body != doc order by p.id ascending select p }
+stream query papers_are(doc: Json) { from p in Paper where p.body == doc order by p.id ascending select p }
+stream query papers_are_not(doc: Json) { from p in Paper where p.body != doc order by p.id ascending select p }
 
-query papers_exactly() {
+stream query papers_exactly() {
   from p in Paper where p.body == "{\"a\": 1, \"b\": [true, null]}" order by p.id ascending select p
 }
-query papers_exactly_not() {
+stream query papers_exactly_not() {
   from p in Paper where p.body != "{\"a\": 1, \"b\": [true, null]}" order by p.id ascending select p
 }
-query papers_reordered() {
+stream query papers_reordered() {
   from p in Paper where p.body == "{\"b\": [true, null], \"a\": 1}" order by p.id ascending select p
 }
-query papers_reordered_not() {
+stream query papers_reordered_not() {
   from p in Paper where p.body != "{\"b\": [true, null], \"a\": 1}" order by p.id ascending select p
 }
-query papers_spaced() {
+stream query papers_spaced() {
   from p in Paper where p.body == " {  \"a\" : 1 ,\n\t\"b\" : [ true , null ] } " order by p.id ascending select p
 }
-query papers_spaced_not() {
+stream query papers_spaced_not() {
   from p in Paper where p.body != " {  \"a\" : 1 ,\n\t\"b\" : [ true , null ] } " order by p.id ascending select p
 }
-query papers_escaped() {
+stream query papers_escaped() {
   from p in Paper where p.body == "{\"name\": \"say \\\"hi\\\" \\u00e9\"}" order by p.id ascending select p
 }
-query papers_escaped_not() {
+stream query papers_escaped_not() {
   from p in Paper where p.body != "{\"name\": \"say \\\"hi\\\" \\u00e9\"}" order by p.id ascending select p
 }
 
-query papers_in() {
+stream query papers_in() {
   from p in Paper where p.body in ["{\"b\": [true, null], \"a\": 1}", "[1, \"two\"]"] order by p.id ascending select p
 }
-query papers_in_parameters(first: Json, second: Json) {
+stream query papers_in_parameters(first: Json, second: Json) {
   from p in Paper where p.body == first || p.body == second order by p.id ascending select p
 }
-query papers_not_in() {
+stream query papers_not_in() {
   from p in Paper where p.body not in ["{\"b\": [true, null], \"a\": 1}", "[1, \"two\"]"] order by p.id ascending select p
 }
-query papers_not_in_parameters(first: Json, second: Json) {
+stream query papers_not_in_parameters(first: Json, second: Json) {
   from p in Paper where p.body != first && p.body != second order by p.id ascending select p
 }
 
-query papers_spare_or() {
+stream query papers_spare_or() {
   from p in Paper where (p.spare ?? "{\"b\": [true, null], \"a\": 1}") == p.body order by p.id ascending select p
 }
-query papers_spare_or_parameter(doc: Json) {
+stream query papers_spare_or_parameter(doc: Json) {
   from p in Paper where (p.spare ?? doc) == p.body order by p.id ascending select p
 }
 
-query papers_chosen() {
+stream query papers_chosen() {
   from p in Paper where p.body == (p.id == 1 ? "{\"b\": [true, null], \"a\": 1}" : "[1, \"two\"]") order by p.id ascending select p
 }
-query papers_chosen_parameters(first: Json, second: Json) {
+stream query papers_chosen_parameters(first: Json, second: Json) {
   from p in Paper where p.body == (p.id == 1 ? first : second) order by p.id ascending select p
 }
 
@@ -77,9 +77,9 @@ mutation fill_spare(id: Int) {
   update Paper p where p.id == id set { p.spare = p.spare ?? "{\"b\": 2, \"a\": 1}" }
 }
 mutation add_computed_paper(id: Int) {
-  insert Paper p { p.id = id p.body = ("{ \"z\" : \"x\" }") }
+  insert Paper p { p.id = id p.body = ("{ \"z\" : \"x\" }") } returning p
 }
 
 # The largest and the smallest numbers that a jsonb holds.
-query papers_of_the_largest_number() { from p in Paper where p.body == "1e131071" select p }
-query papers_of_the_smallest_number() { from p in Paper where p.body == "1e-16383" select p }
+stream query papers_of_the_largest_number() { from p in Paper where p.body == "1e131071" select p }
+stream query papers_of_the_smallest_number() { from p in Paper where p.body == "1e-16383" select p }

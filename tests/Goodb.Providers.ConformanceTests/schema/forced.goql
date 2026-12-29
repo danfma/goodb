@@ -37,44 +37,44 @@ entity ForcedDispatch {
   body: String;
 }
 
-query forced_venues() {
+stream query forced_venues() {
   from v in Venue
   order by v.id
   select v { id, name, tags }
 }
 
 mutation forced_add_venue(id: Int, name: String, tags: Set<String>) {
-  insert Venue v { v.id = id, v.name = name, v.tags = tags }
+  insert Venue v { v.id = id, v.name = name, v.tags = tags } returning v
 }
 
 mutation forced_add_booking(id: Int, venue_id: Int) {
-  insert Booking b { b.id = id, b.venue = venue_id }
+  insert Booking b { b.id = id, b.venue = venue_id } returning b
 }
 
-query forced_bookings() {
+stream query forced_bookings() {
   from b in Booking
   order by b.id
   select b
 }
 
-query unforced_notes() {
+stream query unforced_notes() {
   from n in UnforcedNote
   order by n.id
   select n
 }
 
 mutation unforced_add_note(id: Int, body: String) {
-  insert UnforcedNote n { n.id = id, n.body = body }
+  insert UnforcedNote n { n.id = id, n.body = body } returning n
 }
 
-query forced_dispatches() {
+stream query forced_dispatches() {
   from d in ForcedDispatch
   order by d.id
   select d
 }
 
 mutation forced_add_dispatch(id: Int, body: String) {
-  insert ForcedDispatch d { d.id = id, d.body = body }
+  insert ForcedDispatch d { d.id = id, d.body = body } returning d
 }
 
 mutation forced_rename_dispatch(id: Int, body: String) {

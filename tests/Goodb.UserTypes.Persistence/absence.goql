@@ -102,7 +102,7 @@ mutation upsert_sheet(
   else update {
     s.email = email s.handle = handle s.member = member s.token = token s.visit = visit s.deadline = deadline
     s.raw = raw s.digest = digest
-  }
+  } returning s
 }
 
 mutation upsert_empty_sheet(id: Int) {
@@ -110,7 +110,7 @@ mutation upsert_empty_sheet(id: Int) {
   else update {
     s.email = null s.handle = null s.member = null s.token = null s.visit = null s.deadline = null s.raw = null
     s.digest = null
-  }
+  } returning s
 }
 
 # What stands for a missing value is the stored one.
@@ -138,9 +138,9 @@ mutation default_sheet(id: Int, mail: Email?, owner: MemberId?, seen: Visit?, ni
   } returning s
 }
 
-query sheets() { from s in Sheet order by s.id select s }
+stream query sheets() { from s in Sheet order by s.id select s }
 
-query sheets_or(
+stream query sheets_or(
   email: Email?, handle: Handle?, member: MemberId?, token: TokenId?, visit: Visit?, deadline: Deadline?,
   raw: Bytes?, digest: Digest?
 ) {
@@ -153,14 +153,14 @@ query sheets_or(
 }
 
 # '??' gives a value that may be missing back its use in a comparison.
-query sheets_of(email: Email?, visit: Visit?, raw: Bytes?) {
+stream query sheets_of(email: Email?, visit: Visit?, raw: Bytes?) {
   from s in Sheet
   where s.email == (email ?? s.email) && s.visit == (visit ?? s.visit) && s.raw == (raw ?? s.raw)
   order by s.id
   select s
 }
 
-mutation add_person(id: TokenId) { insert Person p { p.id = id } }
+mutation add_person(id: TokenId) { insert Person p { p.id = id } returning p }
 
 mutation add_visitor(id: Int, person: TokenId?) { insert Visitor v { v.id = id v.person = person } returning v }
 
@@ -170,15 +170,15 @@ mutation set_visitor(id: Int, person: TokenId?) {
 
 mutation upsert_visitor(id: Int, person: TokenId?) {
   insert Visitor v matched by v.id { v.id = id }
-  else update { v.person = person }
+  else update { v.person = person } returning v
 }
 
 mutation add_slot(owner: MemberId, at: Visit, number: Int) {
-  insert Slot s { s.owner = owner s.at = at s.number = number }
+  insert Slot s { s.owner = owner s.at = at s.number = number } returning s
 }
 
 mutation add_seat(holder: TokenId, due: Deadline, code: Email) {
-  insert Seat s { s.holder = holder s.due = due s.code = code }
+  insert Seat s { s.holder = holder s.due = due s.code = code } returning s
 }
 
 mutation add_booking(
@@ -206,7 +206,7 @@ mutation upsert_booking(
   id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?
 ) {
   insert Booking b matched by b.id { b.id = id b.owner = owner b.at = at b.holder = holder b.due = due }
-  else update { b.slot = slot b.seat = seat }
+  else update { b.slot = slot b.seat = seat } returning b
 }
 
 # Two statements: the parts of the keys are checked before the first of them runs.
@@ -217,7 +217,7 @@ mutation move_booking(id: Int, next: Int, spare: Slot?, spare_seat: Seat?) {
   }
 }
 
-query bookings() { from b in Booking order by b.id select b }
+stream query bookings() { from b in Booking order by b.id select b }
 
 mutation pick_sheet(
   id: Int, keep: Bool, mail: Email, who: MemberId, seen_at: Visit, blob: Digest

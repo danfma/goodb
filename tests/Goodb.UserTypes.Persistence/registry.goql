@@ -43,11 +43,11 @@ entity Document {
   folder: Folder;
 }
 
-mutation add_account(id: AccountId, label: String) { insert Account a { a.id = id a.label = label } }
+mutation add_account(id: AccountId, label: String) { insert Account a { a.id = id a.label = label } returning a }
 
-mutation add_mailbox(id: Address, label: String) { insert Mailbox m { m.id = id m.label = label } }
+mutation add_mailbox(id: Address, label: String) { insert Mailbox m { m.id = id m.label = label } returning m }
 
-mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id l.label = label } }
+mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id l.label = label } returning l }
 
 mutation add_entry(account: AccountId, mailbox: Address, locker: Slot, print: Print) {
   insert Entry e {
@@ -64,14 +64,14 @@ mutation file_entry(id: FolderId, mailbox: Address) {
   update Entry e where e.id == id set { e.mailbox = mailbox } returning e
 }
 
-query entries_of(account: AccountId) { from e in Entry where e.account == account order by e.id select e }
+stream query entries_of(account: AccountId) { from e in Entry where e.account == account order by e.id select e }
 
-query entries_of_base(account: Uuid) { from e in Entry where e.account == account order by e.id select e }
+stream query entries_of_base(account: Uuid) { from e in Entry where e.account == account order by e.id select e }
 
-query entries_outside(account: AccountId) { from e in Entry where e.account != account order by e.id select e }
+stream query entries_outside(account: AccountId) { from e in Entry where e.account != account order by e.id select e }
 
 # The lock (059) is of the entry alone: the comparison joins nothing.
-query entries_to_file(account: AccountId) {
+stream query entries_to_file(account: AccountId) {
   from e in Entry
   where e.account == account
   order by e.id
@@ -79,18 +79,18 @@ query entries_to_file(account: AccountId) {
   select e
 }
 
-query entries_in_mailbox(mailbox: optional Address) {
+stream query entries_in_mailbox(mailbox: optional Address) {
   from e in Entry
   where e.mailbox == mailbox when mailbox
   order by e.id
   select e
 }
 
-query entries_in_locker(locker: Slot) { from e in Entry where e.locker == locker order by e.id select e }
+stream query entries_in_locker(locker: Slot) { from e in Entry where e.locker == locker order by e.id select e }
 
-query entries_printed(print: Print) { from e in Entry where e.print == print order by e.id select e }
+stream query entries_printed(print: Print) { from e in Entry where e.print == print order by e.id select e }
 
-query entries_printed_in(prints: List<Print>) { from e in Entry where e.print in prints order by e.id select e }
+stream query entries_printed_in(prints: List<Print>) { from e in Entry where e.print in prints order by e.id select e }
 
 mutation close_account(id: AccountId, label: String) {
   atomic {
@@ -105,7 +105,7 @@ mutation assign_folder(id: FolderId, account: AccountId) {
   update Folder f where f.id == id set { f.account = account } returning f
 }
 
-query folders_of(account: AccountId) { from f in Folder where f.account == account order by f.id select f }
+stream query folders_of(account: AccountId) { from f in Folder where f.account == account order by f.id select f }
 
 mutation open_folder(name: String, title: Title) {
   atomic {
@@ -120,22 +120,22 @@ mutation add_document(folder: FolderId, title: Title) {
 
 mutation empty_folder(folder: FolderId) { delete Document d where d.folder == folder }
 
-query documents_of(folder: FolderId) { from d in Document where d.folder == folder order by d.id select d }
+stream query documents_of(folder: FolderId) { from d in Document where d.folder == folder order by d.id select d }
 
-query folder_contents(id: FolderId) {
+stream query folder_contents(id: FolderId) {
   from f in Folder
   where f.id == id
   select f { id, tenant, titles, documents: { id, title } }
 }
 
-query folder_document(id: FolderId, title: Title) {
+stream query folder_document(id: FolderId, title: Title) {
   from f in Folder
   where f.id == id
   select { id = f.id  document = f.documents[title] { id, title } }
 }
 
 # The item is a row once a 'let' names it, and its reference is compared with the key.
-query folders_holding(title: Title, folder: FolderId) {
+stream query folders_holding(title: Title, folder: FolderId) {
   from f in Folder
   let d = f.documents[title]
   where d?.folder == folder
@@ -154,7 +154,7 @@ entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: St
 @primary(tenant, number)
 entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack(tenant: tenant)?; }
 
-mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } }
+mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } returning r }
 
 mutation put_rack(number: Int, label: String) {
   insert Rack r matched by r.tenant, r.number { r.number = number r.label = label }
@@ -162,18 +162,18 @@ mutation put_rack(number: Int, label: String) {
   returning r
 }
 
-mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number c.rack = rack } }
+mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number c.rack = rack } returning c }
 
 mutation add_rack_with_crate(number: Int, label: String, crate: Int) {
   atomic {
     with rack = (insert Rack r { r.number = number r.label = label })
-    insert Crate c { c.number = crate c.rack = rack }
+    insert Crate c { c.number = crate c.rack = rack } returning c
   }
 }
 
-query crates_on(rack: Rack) { from c in Crate where c.rack == rack order by c.number select c }
+stream query crates_on(rack: Rack) { from c in Crate where c.rack == rack order by c.number select c }
 
-query account_lengths(other: AccountId, missing: AccountId?) {
+stream query account_lengths(other: AccountId, missing: AccountId?) {
   from a in Account
   order by a.id
   select { stored = written_length(a.id), given = written_length(other), missing = written_length(missing) }

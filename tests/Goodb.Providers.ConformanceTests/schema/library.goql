@@ -28,7 +28,7 @@ mutation add_author(id: Int, name: String) {
   insert Author a {
     a.id = id
     a.name = name
-  }
+  } returning a
 }
 
 mutation add_book(id: Int, title: String, initial: Char, pages: Int, price: Decimal, author: Int) {
@@ -39,7 +39,7 @@ mutation add_book(id: Int, title: String, initial: Char, pages: Int, price: Deci
     b.pages = pages
     b.price = price
     b.author = author
-  }
+  } returning b
 }
 
 mutation describe_book(id: Int, subtitle: String, extra: Int, editor: Int) {
@@ -57,143 +57,143 @@ mutation add_note(id: Int, body: String, book: Int) {
     n.id = id
     n.body = body
     n.book = book
-  }
+  } returning n
 }
 
-query titles_containing(x: String) {
+stream query titles_containing(x: String) {
   from b in Book
   where b.title.Contains(x)
   order by b.id
   select b
 }
 
-query titles_not_containing(x: String) {
+stream query titles_not_containing(x: String) {
   from b in Book
   where !b.title.Contains(x)
   order by b.id
   select b
 }
 
-query titles_starting(x: String) {
+stream query titles_starting(x: String) {
   from b in Book
   where b.title.StartsWith(x)
   order by b.id
   select b
 }
 
-query titles_ending(x: String) {
+stream query titles_ending(x: String) {
   from b in Book
   where b.title.EndsWith(x)
   order by b.id
   select b
 }
 
-query subtitles_containing(x: String) {
+stream query subtitles_containing(x: String) {
   from b in Book
   where b.subtitle.Contains(x)
   order by b.id
   select b
 }
 
-query subtitles_ending_empty() {
+stream query subtitles_ending_empty() {
   from b in Book
   where b.subtitle.EndsWith("")
   order by b.id
   select b
 }
 
-query titles_ending_with_subtitle() {
+stream query titles_ending_with_subtitle() {
   from b in Book
   where b.title.EndsWith(b.subtitle)
   order by b.id
   select b
 }
 
-query titles_not_ending_with_subtitle() {
+stream query titles_not_ending_with_subtitle() {
   from b in Book
   where !b.title.EndsWith(b.subtitle)
   order by b.id
   select b
 }
 
-query subtitles_not_ending(x: String) {
+stream query subtitles_not_ending(x: String) {
   from b in Book
   where !b.subtitle.EndsWith(x)
   order by b.id
   select b
 }
 
-query titles_holding_author() {
+stream query titles_holding_author() {
   from b in Book
   where b.title.Contains(b.author.name) || b.title.StartsWith(b.initial) && b.title.EndsWith("!")
   order by b.id
   select b
 }
 
-query titles_holding_initial(c: Char) {
+stream query titles_holding_initial(c: Char) {
   from b in Book
   where b.title.Contains(c)
   order by b.id
   select b
 }
 
-query titles_like_prefix() {
+stream query titles_like_prefix() {
   from b in Book
   where b.title like "Ab%"
   order by b.id
   select b
 }
 
-query titles_like_one() {
+stream query titles_like_one() {
   from b in Book
   where b.title like "_b_" || b.title like "%\\%%" || b.title like "%\\_%"
   order by b.id
   select b
 }
 
-query titles_like_glob_characters() {
+stream query titles_like_glob_characters() {
   from b in Book
   where b.title like "%*?[%" || b.title like "it's%"
   order by b.id
   select b
 }
 
-query titles_by_case(lower: String, upper: String) {
+stream query titles_by_case(lower: String, upper: String) {
   from b in Book
   where b.title.ToLower() == lower || b.title.ToUpper() == upper
   order by b.id
   select b
 }
 
-query titles_of_length(n: Int) {
+stream query titles_of_length(n: Int) {
   from b in Book
   where b.title.Length == n
   order by b.id
   select b
 }
 
-query titles_trimmed_to(x: String) {
+stream query titles_trimmed_to(x: String) {
   from b in Book
   where b.title.Trim() == x && b.title.Trim().Length > 0
   order by b.id
   select b
 }
 
-query titles_joined(x: String) {
+stream query titles_joined(x: String) {
   from b in Book
   where b.initial + "-" + b.title == x
   order by b.id
   select b
 }
 
-query chosen_over(n: Int, short: Bool) {
+stream query chosen_over(n: Int, short: Bool) {
   from b in Book
   where (short ? b.pages : b.pages + b.extra ?? 0) > n
   order by b.id
   select b
 }
 
-query book_facts() {
+stream query book_facts() {
   from b in Book
   order by b.id
   select {
@@ -214,37 +214,37 @@ query book_facts() {
   }
 }
 
-query by_pages_times_price() {
+stream query by_pages_times_price() {
   from b in Book
   order by b.pages * b.price descending, b.id
   select b
 }
 
-query by_total_ascending() {
+stream query by_total_ascending() {
   from b in Book
   order by b.pages + b.extra, b.id
   select b
 }
 
-query by_total_descending() {
+stream query by_total_descending() {
   from b in Book
   order by b.pages + b.extra descending, b.id
   select b
 }
 
-query by_editor_name() {
+stream query by_editor_name() {
   from b in Book
   order by b.editor.name, b.id
   select b
 }
 
-query by_author_name_length() {
+stream query by_author_name_length() {
   from b in Book
   order by b.author.name.Length descending, b.title.ToLower(), b.id
   select b
 }
 
-query page_by_editor_name(skip: Int, take: Int) {
+stream query page_by_editor_name(skip: Int, take: Int) {
   from b in Book
   order by b.editor.name, b.id
   skip skip
@@ -252,7 +252,7 @@ query page_by_editor_name(skip: Int, take: Int) {
   select b { id, notes: { id, body } }
 }
 
-query page_by_editor_name_descending(take: Int, author: optional String) {
+stream query page_by_editor_name_descending(take: Int, author: optional String) {
   from b in Book
   where b.author.name == author when author
   order by b.editor.name descending, b.id
@@ -276,7 +276,7 @@ mutation drop_short(n: Int) {
 }
 
 # Values bound in the select list and in the keys of a statement assembled at run time.
-query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
+stream query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
   from b in Book
   where b.title.Contains(x) when x
   where b.pages > bonus - bonus
@@ -285,7 +285,7 @@ query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
   select { score = b.pages * weight + bonus, id = b.id }
 }
 
-query subtitles_without_length() {
+stream query subtitles_without_length() {
   from b in Book
   where b.subtitle.Length is null
   order by b.id
@@ -313,7 +313,7 @@ mutation shout_edited_by(name: String) {
 mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
   atomic {
     with a = (insert Author x { x.name = title.Trim() x.id = writer })
-    insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" }
+    insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" } returning b
   }
 }
 
@@ -382,7 +382,7 @@ mutation reorder_book(order: Int, by: Int, from: Int) {
   returning b.pages
 }
 
-query books_from(from: Int, skip: Int, take: Int, order: optional Int) {
+stream query books_from(from: Int, skip: Int, take: Int, order: optional Int) {
   from b in Book
   where b.pages >= from
   where b.id != order when order
@@ -419,7 +419,7 @@ mutation drop_all_or_one(all: Bool, id: Int) {
   delete Book b where all || b.id == id
 }
 
-query books_named(id: optional Int) {
+stream query books_named(id: optional Int) {
   from b in Book
   where b.id == id when id
   order by b.id
