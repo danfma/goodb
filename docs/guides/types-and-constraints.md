@@ -418,6 +418,45 @@ Two types hold a JSON document. Both are `string` in C#, and both take any valid
 Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
 same document with its keys in another order is different.
 
+### Reading Values Inside A `Json`
+
+A `query` or `mutation` reads a field inside a `Json` document by naming its object keys in brackets and declaring its expected type with `as`:
+
+```goql
+entity Event {
+  id: Uuid @primary;
+  payload: Json;
+}
+
+query high_value_events(city: String, minimum: Decimal) {
+  from e in Event
+  let total = e.payload["totals"]["gross"] as Decimal
+  where e.payload["customer"]["city"] as String == city && total >= minimum
+  order by total descending
+  select {
+    id = e.id,
+    city = e.payload["customer"]["city"] as String,
+    total = total,
+    label = e.payload["label"] as String ?? "unlabeled"
+  }
+}
+```
+
+- **Supported types:** `String`, `Bool`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, and `Decimal`. Any other type is a build error (`ORM671`), and leaving out `as Type` is `ORM670`.
+- **Always optional:** the result is `Type?`, so it works in comparisons, joins, `let`, `??`, `is null` / `is not null`, `order by`, `distinct`, `into` records with an optional member, and `where` or assigned values of mutations. It also works through a reference (`o.event.payload["city"] as String`) and on a `let` holding a `Json`.
+- **No failures and no coercion:** the database never throws because of what a document holds. It returns `null` when the column is SQL `NULL`, a key is missing, any step on the path is not a JSON object (including arrays: `["0"]` reads the object key `"0"`, never an array position), the value is JSON `null`, the value has another JSON type (`"12"` as `Int`, `12` as `String`, or `true` as a number are all `null`), or a number cannot be held by the target type (such as `1.5` as `Int`, overflow, underflow, or a number whose precision or scale exceeds `Decimal`).
+- **PostgreSQL and SQLite match:** both databases return the same answer for object keys with quotes, dots, `$`, brackets, spaces, non-ASCII characters, empty keys (`[""]`), numeric-looking keys (`["0"]`), duplicate keys (the last one wins), scientific notation (`1e2` as `Int` is `100`), and exact `Decimal` digits.
+- **Where it is refused:**
+  - `JsonText` cannot be read by key (`ORM673`); declare the member as `Json`.
+  - Schema constraints and migrations — `@check`, `@postgres::policy`, `@index`, `@unique`, `@default`, and `.goml` migrations — do not allow reading inside a `Json` (`ORM674`).
+  - `as Type` only applies to a keyed `Json` member (`ORM675`).
+- **Not in this version:**
+  - Array positions (`[0]`) and dynamic keys from parameters (`[key]`) (`ORM672`).
+  - `Uuid`, `DateTime`, `LocalDateTime`, `Date`, `Time`, `Char`, `Bytes`, or custom scalars as the target of `as` (`ORM671`).
+  - Extracting a nested object or array as `as Json` (`ORM671`).
+  - Writing a key inside a `Json` document (`e.payload["city"] = city`, `ORM676`); assign the whole `Json` member instead.
+  - Expression indexes over a JSON key.
+
 ## Bytes
 
 `Bytes` is binary content, such as a file, a digest or a key of a cipher: `bytea` on PostgreSQL and `BLOB` on SQLite.

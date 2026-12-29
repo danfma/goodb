@@ -1,0 +1,68 @@
+==================
+Reading a typed value inside a Json document (089)
+==================
+
+query orders_of(city: String) {
+  from e in Event
+  where e.payload["customer"]["city"] as String == city
+  select e { id, total = e.payload["total"] as Decimal }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (cast_expression
+                (index_expression
+                  (expression
+                    (index_expression
+                      (expression
+                        (member_expression
+                          (expression
+                            (identifier))
+                          (identifier)))
+                      (expression
+                        (string_literal))))
+                  (expression
+                    (string_literal)))
+                (primitive_type)))
+            (binary_operator)
+            (expression
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))
+        (shape_expression
+          (shape_field
+            (expression
+              (identifier)))
+          (shape_field
+            (identifier)
+            (expression
+              (cast_expression
+                (index_expression
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier)))
+                  (expression
+                    (string_literal)))
+                (primitive_type)))))))))

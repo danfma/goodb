@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Language — read a typed optional value inside a `Json` (089)
+
+- Read object fields inside a `Json` column with `member["key"]…["key"] as Type` (also through references and `let`)
+  in queries and mutations (`where` and assigned values). Keys must be text literals and `as Type` is required (`ORM670`,
+  `ORM672`).
+- Supported types are `String`, `Bool`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, and `Decimal` (`ORM671`).
+  The result is always optional (`Type?`) and returns `null` without failing when the column is `NULL`, a key is
+  missing, any step is not a JSON object (including arrays: `["0"]` is an object key), the JSON value is `null`, the
+  JSON type differs (no coercion), or a number does not fit the target type.
+- PostgreSQL (nested `CASE` with `->` object lookup and exact type/range guards) and SQLite (`goodb_json_*` SQLite
+  functions registered per connection) return identical results, including special/empty/numeric/duplicate keys,
+  scientific notation, and exact `Decimal` digits.
+- Refused on `JsonText` (`ORM673`), in checks, policies, indexes, `@default`, and migrations (`ORM674`), on non-keyed
+  or non-`Json` receivers (`ORM675`), and on keyed writes (`e.payload["k"] = v`, `ORM676`).
+- **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammars, completion (offering `as` after `["k"]`
+  and the 9 types after `as`), hover, and semantic tokens support `as Type`.
+
 ### Editors — completion offers no record and no time that the build refuses
 
 - A record is no longer offered as the element of a `Bag`, or of an optional `Set` or `Map`, parameter.

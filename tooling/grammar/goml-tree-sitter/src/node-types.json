@@ -335,6 +335,36 @@
     }
   },
   {
+    "type": "cast_expression",
+    "named": true,
+    "fields": {
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "primitive_type",
+            "named": true
+          },
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "index_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "collection_option",
     "named": true,
     "fields": {
@@ -837,6 +867,10 @@
         },
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "cast_expression",
           "named": true
         },
         {
@@ -1950,7 +1984,7 @@
     },
     "children": {
       "multiple": false,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "identifier",
@@ -2283,6 +2317,10 @@
   },
   {
     "type": "alter",
+    "named": false
+  },
+  {
+    "type": "as",
     "named": false
   },
   {

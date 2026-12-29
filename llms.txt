@@ -83,6 +83,7 @@ entity Book extending Versioned {
   pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
   price: Money;
   tags: Set<String>;
+  metadata: Json?;
   author: Author;
   translator: Author?;
   chapters: List<Chapter>(order: number);
@@ -127,6 +128,7 @@ Grammar: `from alias in Entity` -> `(where | let | join | left join | order by |
 - **Row locks** (PostgreSQL only, inside an explicit transaction, or one given with your own connection): `for update|no key update|share|key share [of a, b] [skip locked|nowait]` after `take`, before `select`. Locks the `from` rows only unless `of` names joined ones. Not with `skip`, `distinct`, aggregates, subqueries or mutations (`ORM490`–`ORM494`). SQLite throws `NotSupportedException`.
 - **Optional filters & paging**: declare `optional Type` parameters after required ones; gate clauses with `when param` (or `when a && b`). `skip` comes before `take`; `order by` uses `ascending` (default) or `descending`.
 - **`let`, `join`, subqueries, aggregates**: `let` names a computed value or subquery; `left join` aliases require `?.` for member access; subqueries in `(...)` can appear in `let`, `where`, or `select`; aggregates are functions: `count`, `any`, `all`, `sum`, `average`, `min`, `max` taking a collection, a `let` collection, or a query directly without inner parentheses (`count(c.orders)`, `any(from o in c.orders where o.paid)`, `sum(from o in c.orders select o.total)`, `count(from o in c.orders select distinct o.code)`). `count` and `any` need no `select`; `all` selects `Bool`; the others select one value. Aggregate names stay free as names except schema `function` declarations (`ORM614`); invalid forms are `ORM610`–`ORM613`.
+- **Reading inside a `Json`**: `member["key"]…["key"] as Type` reads an optional (`Type?`) value from a `Json` column (also through references and `let`, and in mutation `where` and assigned values). Keys must be text literals; supported types are `String`, `Bool`, `Byte`, `Short`, `Int`, `Long`, `Float`, `Double`, and `Decimal` (`ORM670`–`672`). Returns `null` without failing when the column is `NULL`, a key is missing, any step is not a JSON object (arrays included: `["0"]` is an object key), the value is JSON `null`, the JSON type differs (no coercion), or a number does not fit the type. PostgreSQL and SQLite match. Refused on `JsonText` (`ORM673`), in schema rules (`check`, `postgres::policy`, `index`, `unique`), `@default`, and migrations (`ORM674`), on non-keyed/non-`Json` receivers (`ORM675`), and on keyed writes (`ORM676`). Not in this version: array positions, dynamic keys, `Uuid`/date/time/`as Json`, keyed writes, expression indexes.
 - **Lists & explicit streams (`stream query`)**: a `query` with `from` returns `ValueTask<IReadOnlyList<T>>` (sent immediately, all rows read without boxing or copying, empty list when none, reader closed before returning so the next command of a transaction can run). Prefix with `stream query` (at module level or in a `group`) to get `IAsyncEnumerable<T>` (deferred until enumerated, sent again on each enumeration, holds the connection while open). `stream` before a query without `from` or before a `mutation` is `ORM584`; `stream` stays free as a name elsewhere. `session.QueryAsync(...)` stays a stream.
 - **Queries without `from`**: omit `from` to return several results or a single aggregate/value in one statement, one round trip, and one snapshot (`ValueTask<{Unit}Result>` or `ValueTask<T>`). Supports `let` before `select`, `into` (root and nested), optional filters (`when` inside its parenthesized queries), `group`, `session::`, and `@postgres::policy`. Queries that select only calls of declared functions are the same; a function that returns several rows (`SETOF`), or none, throws `InvalidOperationException`.
 - **`group`**: wraps units into a `readonly struct` property on `ISession` (`session.Customers.ByEmail(...)`).
@@ -195,6 +197,13 @@ query book_page_with_total(offset: Int, status: optional String) {
 
 query book_count() {
   select count(from b in Book)
+}
+
+query books_by_publisher(city: String) {
+  from b in Book
+  let edition = b.metadata["edition"] as Int
+  where b.metadata["publisher"]["city"] as String == city && (edition ?? 0) >= 2
+  select { title = b.title, edition = edition }
 }
 
 group customers {

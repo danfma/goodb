@@ -68,6 +68,8 @@
   "is"
   "not"
   "null"
+  ; 089: reading a typed value inside a Json document
+  "as"
 ] @keyword
 
 ((assignment modifier: (identifier) @keyword)

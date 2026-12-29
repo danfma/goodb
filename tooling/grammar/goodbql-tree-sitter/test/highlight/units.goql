@@ -343,3 +343,18 @@ stream query stream(stream: String) {
 #                           ^ property
 #                                     ^ variable.special
 }
+
+query json_values(city: String, as: String) {
+#                               ^ variable.special
+  from e in Event
+  where e.payload["customer"]["city"] as String == city && e.as == as
+#                 ^ string
+#                             ^ string
+#                                     ^ keyword
+#                                        ^ type.builtin
+#                                                            ^ property
+#                                                                  ^ variable.special
+  select e { id, total = e.payload["total"] as Decimal }
+#                                           ^ keyword
+#                                              ^ type.builtin
+}

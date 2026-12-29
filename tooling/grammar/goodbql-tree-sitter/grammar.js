@@ -608,6 +608,7 @@ module.exports = grammar({
       $.prefix_expression,
       $.call_expression,
       $.index_expression,
+      $.cast_expression,
       $.null_test,
       $.membership_expression,
       $.subquery_expression,
@@ -691,6 +692,13 @@ module.exports = grammar({
       '[',
       field('key', $.expression),
       ']',
+    )),
+
+    // Reading a typed optional value inside a Json document (089): `e.payload["customer"]["city"] as String`.
+    cast_expression: $ => prec(10, seq(
+      $.index_expression,
+      'as',
+      field('type', choice($.primitive_type, alias($.identifier, $.type_identifier))),
     )),
 
     // --- Tokens -----------------------------------------------------------

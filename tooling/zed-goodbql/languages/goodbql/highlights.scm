@@ -110,6 +110,8 @@
   "if"
   ; 070: commands that are all or nothing
   "atomic"
+  ; 089: reading a typed value inside a Json document
+  "as"
 ] @keyword
 
 (atomic_block "mode" @property)
