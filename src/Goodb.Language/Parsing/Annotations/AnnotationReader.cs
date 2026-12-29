@@ -517,8 +517,7 @@ internal static class AnnotationReader
             tokens.Previous.Kind == TokenKind.Comma && tokens.Current.Kind == TokenKind.RightParen;
 
         var isMalformed =
-            !isRead
-            || !tokens.Expect(TokenKind.RightParen, $"')' to close '{prefix}{name.Text}('");
+            !isRead || !tokens.Expect(TokenKind.RightParen, $"')' to close '{prefix}{name.Text}('");
 
         if (isMalformed)
         {

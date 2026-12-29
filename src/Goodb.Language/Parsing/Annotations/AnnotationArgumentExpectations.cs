@@ -37,7 +37,7 @@ internal static class AnnotationArgumentExpectations
                     asked.DatabaseWritten
                 )
                 {
-                    IsRule = target.IsRuleBlock || asked.IsRule,
+                    IsRule = target?.IsRuleBlock == true || asked.IsRule,
                 }
             );
 
