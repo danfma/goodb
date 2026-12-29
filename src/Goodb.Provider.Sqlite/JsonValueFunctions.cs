@@ -50,7 +50,28 @@ internal static class JsonValueFunctions
         SqliteException.ThrowExceptionForRC(result, handle);
     }
 
+    // Native SQLite calls this, so an exception that leaves it ends the process.
     private static void Evaluate(
+        sqlite3_context context,
+        Action<sqlite3_context, JsonElement> writer,
+        sqlite3_value[] values
+    )
+    {
+        try
+        {
+            ReadValue(context, writer, values);
+        }
+        catch (JsonException)
+        {
+            raw.sqlite3_result_null(context);
+        }
+        catch (Exception exception)
+        {
+            raw.sqlite3_result_error(context, exception.Message);
+        }
+    }
+
+    private static void ReadValue(
         sqlite3_context context,
         Action<sqlite3_context, JsonElement> writer,
         sqlite3_value[] values
@@ -79,45 +100,88 @@ internal static class JsonValueFunctions
 
         var bytes = raw.sqlite3_value_blob(values[0]);
 
+        using var document = JsonDocument.Parse(bytes.ToArray(), DocumentOptions);
+        var current = document.RootElement;
+
+        foreach (var key in keys)
+        {
+            if (!TryGetMember(current, key, out current))
+            {
+                raw.sqlite3_result_null(context);
+
+                return;
+            }
+        }
+
+        writer(context, current);
+    }
+
+    // Not TryGetProperty, which fails on a name that is no text, wherever it is in the object. The last one wins.
+    private static bool TryGetMember(JsonElement element, string key, out JsonElement member)
+    {
+        member = default;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var found = false;
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (IsNamed(property, key))
+            {
+                member = property.Value;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsNamed(JsonProperty property, string key)
+    {
         try
         {
-            using var document = JsonDocument.Parse(bytes.ToArray(), DocumentOptions);
-            var current = document.RootElement;
-
-            for (var i = 0; i < keys.Length; i++)
-            {
-                if (
-                    current.ValueKind != JsonValueKind.Object
-                    || !current.TryGetProperty(keys[i], out current)
-                )
-                {
-                    raw.sqlite3_result_null(context);
-
-                    return;
-                }
-            }
-
-            writer(context, current);
+            return property.NameEquals(key);
         }
-        catch (JsonException)
+        catch (InvalidOperationException)
         {
-            raw.sqlite3_result_null(context);
-        }
-        catch (ArgumentException)
-        {
-            raw.sqlite3_result_null(context);
+            return false;
         }
     }
 
     private static void WriteString(sqlite3_context context, JsonElement value)
     {
-        if (value.ValueKind == JsonValueKind.String)
+        var text = value.ValueKind == JsonValueKind.String ? ReadText(value) : null;
+
+        if (text is null)
         {
-            raw.sqlite3_result_text(context, value.GetString()!);
+            raw.sqlite3_result_null(context);
+        }
+        else if (text.Length == 0)
+        {
+            // A span of no bytes has no address, which SQLite reads as NULL.
+            raw.sqlite3_result_text(context, text);
         }
         else
         {
-            raw.sqlite3_result_null(context);
+            // With the length, so that a character zero does not end the text.
+            raw.sqlite3_result_text(context, Encoding.UTF8.GetBytes(text));
+        }
+    }
+
+    // A lone surrogate, or bytes that are not UTF-8, are no text that C# holds.
+    private static string? ReadText(JsonElement value)
+    {
+        try
+        {
+            return value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

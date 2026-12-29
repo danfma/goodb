@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.JsonValues;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -282,13 +283,19 @@ public sealed class JsonValueConformanceTests
 
         await Assert
             .That(asc.Select(x => (x.Id, x.Value)))
-            .IsEquivalentTo([(4, (decimal?)null), (5, null), (2, 2m), (1, 10m), (3, 100m)]);
+            .IsEquivalentTo(
+                [(4, (decimal?)null), (5, null), (2, 2m), (1, 10m), (3, 100m)],
+                CollectionOrdering.Matching
+            );
 
         var desc = await session.OrdersByDecimalDesc();
 
         await Assert
             .That(desc.Select(x => (x.Id, x.Value)))
-            .IsEquivalentTo([(3, 100m), (1, 10m), (2, 2m), (4, (decimal?)null), (5, null)]);
+            .IsEquivalentTo(
+                [(3, 100m), (1, 10m), (2, 2m), (4, (decimal?)null), (5, null)],
+                CollectionOrdering.Matching
+            );
 
         // is null / is not null / in / Trim
         var hasInt = await session.OrdersNullAndNotNull();
@@ -305,7 +312,7 @@ public sealed class JsonValueConformanceTests
 
         await Assert
             .That(cities.Select(x => x.City))
-            .IsEquivalentTo([(string?)"Curitiba", "Recife"]);
+            .IsEquivalentTo([(string?)"Curitiba", "Recife"], CollectionOrdering.Matching);
 
         // Through required & optional references
         var refs = await session.ThroughReferences();
@@ -439,6 +446,89 @@ public sealed class JsonValueConformanceTests
         await Assert.That(row.AsLong).IsNull();
         await Assert.That(row.AsInt).IsNull();
     }
+
+    // PostgreSQL stores none of the documents of the tests below, so SQLite alone answers for them.
+    [Test]
+    public async Task SQLite_reads_a_lone_surrogate_as_a_missing_value()
+    {
+        var row = await ReadStoredAsync("""'{"v": "\ud800"}'""");
+
+        await Assert.That(row.AsString).IsNull();
+    }
+
+    [Test]
+    public async Task SQLite_reads_the_last_of_a_key_past_one_that_is_a_lone_surrogate()
+    {
+        var row = await ReadStoredAsync("""'{"v": "first", "v": "last", "\ud800": 1}'""");
+
+        await Assert.That(row.AsString).IsEqualTo("last");
+    }
+
+    [Test]
+    public async Task SQLite_reads_a_nested_path_past_keys_that_are_lone_surrogates()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+
+        await InsertStoredAsync(
+            harness,
+            """'{"customer": {"city": "Recife", "\udc00": 2}, "\ud800": 1}'"""
+        );
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var row = (await session.ReadSpecialKeys()).Single();
+
+        await Assert.That(row.NestedCity).IsEqualTo("Recife");
+    }
+
+    // {"v": "<FF>"}
+    [Test]
+    public async Task SQLite_reads_a_text_that_is_not_utf_8_as_a_missing_value()
+    {
+        var row = await ReadStoredAsync("CAST(X'7B2276223A22FF227D' AS TEXT)");
+
+        await Assert.That(row.AsString).IsNull();
+    }
+
+    // {"v": "ok", "<FF>": 1}
+    [Test]
+    public async Task SQLite_reads_past_a_key_that_is_not_utf_8()
+    {
+        var row = await ReadStoredAsync("CAST(X'7B2276223A226F6B222C22FF223A317D' AS TEXT)");
+
+        await Assert.That(row.AsString).IsEqualTo("ok");
+    }
+
+    [Test]
+    public async Task SQLite_reads_the_whole_of_a_text_with_the_character_zero()
+    {
+        var row = await ReadStoredAsync("""'{"v": "a\u0000b"}'""");
+
+        await Assert.That(row.AsString).IsEqualTo("a\0b");
+    }
+
+    [Test]
+    public async Task SQLite_reads_an_empty_text_as_a_text()
+    {
+        var row = await ReadStoredAsync("""'{"v": ""}'""");
+
+        await Assert.That(row.AsString).IsEqualTo(string.Empty);
+    }
+
+    private static async Task<ReadAllTypesResult> ReadStoredAsync(string payload)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await InsertStoredAsync(harness, payload);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        return (await session.ReadAllTypes()).Single();
+    }
+
+    // As SQL, so that what is stored is what another tool may have written.
+    private static Task InsertStoredAsync(ProviderHarness harness, string payload) =>
+        harness.ExecuteAsync(
+            "INSERT INTO \"json_values.json_event\" (\"id\", \"label\", \"payload\", \"required_city\") "
+                + $"VALUES (1, 'stored', {payload}, 'x')"
+        );
 
     private static async Task<IReadOnlyList<ReadAllTypesResult>> RunSharedTableAsync(
         string provider
