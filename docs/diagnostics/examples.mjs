@@ -93,10 +93,11 @@ export function readMissingExamples(docsDir) {
 export function readExamples(docsDir) {
   const dir = join(docsDir, EXAMPLES_DIR);
   const examples = new Map();
+  const invalidIds = new Set();
   const errors = [];
 
   if (!existsSync(dir)) {
-    return { examples, errors };
+    return { examples, invalidIds, errors };
   }
 
   for (const entry of readdirSync(dir).sort()) {
@@ -105,17 +106,18 @@ export function readExamples(docsDir) {
     }
 
     const id = entry.slice(0, -'.md'.length);
-    const relative = `${EXAMPLES_DIR}/${entry}`;
-    const parsed = parseExample(readFileSync(join(dir, entry), 'utf8'), `docs/${relative}`);
+    const relative = `docs/${EXAMPLES_DIR}/${entry}`;
+    const parsed = parseExample(readFileSync(join(dir, entry), 'utf8'), relative);
 
     if (parsed.error) {
+      invalidIds.add(id);
       errors.push({ file: relative, message: parsed.error });
     } else {
       examples.set(id, parsed);
     }
   }
 
-  return { examples, errors };
+  return { examples, invalidIds, errors };
 }
 
 /**
@@ -125,21 +127,22 @@ export function readExamples(docsDir) {
 export function checkDiagnostics(repositoryRoot, docsDir) {
   const descriptors = readDescriptors(repositoryRoot);
   const declared = new Map(descriptors.map((d) => [d.id, d]));
-  const { examples, errors } = readExamples(docsDir);
+  const { examples, invalidIds, errors } = readExamples(docsDir);
   const { ids: missingIds, duplicates } = readMissingExamples(docsDir);
   const missing = new Set(missingIds);
+  const missingFile = `docs/${MISSING_FILE}`;
 
   for (const duplicate of duplicates) {
     errors.push({
-      file: MISSING_FILE,
-      message: `${duplicate} is listed more than once in docs/${MISSING_FILE}`,
+      file: missingFile,
+      message: `${duplicate} is listed more than once in ${missingFile}`,
     });
   }
 
-  for (const id of examples.keys()) {
+  for (const id of [...examples.keys(), ...invalidIds]) {
     if (!declared.has(id)) {
       errors.push({
-        file: `${EXAMPLES_DIR}/${id}.md`,
+        file: `docs/${EXAMPLES_DIR}/${id}.md`,
         message: `docs/${EXAMPLES_DIR}/${id}.md does not match any declared ORM descriptor`,
       });
     }
@@ -148,19 +151,19 @@ export function checkDiagnostics(repositoryRoot, docsDir) {
   for (const id of missingIds) {
     if (!declared.has(id)) {
       errors.push({
-        file: MISSING_FILE,
-        message: `docs/${MISSING_FILE} lists ${id}, which does not match any declared ORM descriptor`,
+        file: missingFile,
+        message: `${missingFile} lists ${id}, which does not match any declared ORM descriptor`,
       });
-    } else if (examples.has(id)) {
+    } else if (examples.has(id) || invalidIds.has(id)) {
       errors.push({
-        file: MISSING_FILE,
-        message: `docs/${MISSING_FILE} lists ${id}, which already has docs/${EXAMPLES_DIR}/${id}.md; remove it from ${MISSING_FILE}`,
+        file: missingFile,
+        message: `${missingFile} lists ${id}, which already has docs/${EXAMPLES_DIR}/${id}.md; remove it from ${MISSING_FILE}`,
       });
     }
   }
 
   for (const descriptor of descriptors) {
-    if (!examples.has(descriptor.id) && !missing.has(descriptor.id)) {
+    if (!examples.has(descriptor.id) && !invalidIds.has(descriptor.id) && !missing.has(descriptor.id)) {
       errors.push({
         file: 'src/Goodb.Language/Diagnostics',
         message: `${descriptor.id} (${descriptor.title}) has no example: add docs/${EXAMPLES_DIR}/${descriptor.id}.md`,
@@ -239,14 +242,24 @@ function unescapeFormatBraces(messageFormat) {
 function fallbackExplanation(descriptor) {
   const descriptions = descriptor.variants
     .map((v) => v.description ?? v.summary)
-    .filter((text) => Boolean(text));
+    .filter((text) => Boolean(text))
+    .map(escapeAngleBracketsOutsideCode);
 
   const unique = [...new Set(descriptions)];
   if (unique.length === 0) {
-    return `${descriptor.title}.`;
+    return `${escapeAngleBracketsOutsideCode(descriptor.title)}.`;
   }
 
   return unique.join('\n\n');
+}
+
+function escapeAngleBracketsOutsideCode(text) {
+  return text
+    .split(/(`[^`]*`)/g)
+    .map((segment, index) =>
+      index % 2 === 1 ? segment : segment.replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+    )
+    .join('');
 }
 
 function formatCodeSection(sectionText) {

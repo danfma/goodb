@@ -167,3 +167,37 @@ test('unescapes C# format braces in displayed message formats', () => {
 
   assert.match(page, /Wrap in 'atomic \{ \.\.\. \}'/);
 });
+
+test('malformed example reports only the parse error with repo-root path, not missing-example', () => {
+  const broken = 'Only prose, no sections.\n';
+  const fixture = makeFixtureRepo(SAMPLE_DESCRIPTORS, { ORM001: broken }, 'ORM002\n');
+  try {
+    const result = checkDiagnostics(fixture.root, fixture.docsDir);
+    assert.equal(result.errors.length, 1);
+    assert.equal(result.errors[0].file, 'docs/diagnostics/examples/ORM001.md');
+    assert.match(result.errors[0].message, /missing "## Example" section/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('escapes raw angle brackets outside inline code in fallback explanations', () => {
+  const page = renderDiagnosticPage(
+    {
+      id: 'ORM597',
+      title: 'Requires PostgreSQL alone',
+      severity: 'Error',
+      variants: [
+        {
+          title: 'Requires PostgreSQL alone',
+          messageFormat: 'Set <GoodbDatabase>PostgreSql</GoodbDatabase>',
+          description: null,
+          summary: 'Set <GoodbDatabase>PostgreSql</GoodbDatabase> when using `List<T>`.',
+        },
+      ],
+    },
+    null,
+  );
+
+  assert.match(page, /Set &lt;GoodbDatabase&gt;PostgreSql&lt;\/GoodbDatabase&gt; when using `List<T>`\./);
+});

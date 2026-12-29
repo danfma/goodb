@@ -118,69 +118,7 @@ public sealed partial class DiagnosticExamplesTests
 
         foreach (var filePath in files)
         {
-            var id = Path.GetFileNameWithoutExtension(filePath);
-            var parsed = ParseExampleFile(File.ReadAllText(filePath));
-
-            var exampleDiagnostics = RunSection(parsed.ExampleBlocks, parsed.Settings);
-            var matched = exampleDiagnostics.FirstOrDefault(x => x.Id == id);
-
-            if (matched is null)
-            {
-                var found = string.Join(
-                    ", ",
-                    exampleDiagnostics.Select(x =>
-                        $"{x.Id}: {x.GetMessage(CultureInfo.InvariantCulture)}"
-                    )
-                );
-
-                failures.Add($"{id} Example: expected {id}, got [{found}]");
-            }
-            else
-            {
-                var expectedUri =
-                    $"{Goodb.SourceGeneration.Diagnostics.DiagnosticDescriptor.HelpLinkBase}{id}";
-
-                if (matched.Descriptor.HelpLinkUri != expectedUri)
-                {
-                    failures.Add(
-                        $"{id} HelpLinkUri: expected '{expectedUri}', got '{matched.Descriptor.HelpLinkUri}'"
-                    );
-                }
-            }
-
-            var fixDiagnostics = RunSection(parsed.FixBlocks, parsed.Settings);
-
-            if (fixDiagnostics.Count > 0)
-            {
-                var found = string.Join(
-                    ", ",
-                    fixDiagnostics.Select(x =>
-                        $"{x.Id}: {x.GetMessage(CultureInfo.InvariantCulture)}"
-                    )
-                );
-
-                failures.Add($"{id} Fix: expected no diagnostics, got [{found}]");
-            }
-
-            var fixCSharp = JoinCSharp(parsed.FixBlocks);
-
-            if (fixCSharp.Length > 0 && fixDiagnostics.Count == 0)
-            {
-                var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, parsed.Settings);
-
-                var csharpErrors = GeneratedCodeCompilation.Errors(
-                    fixFiles,
-                    fixCSharp,
-                    BuildProperties(parsed.Settings)
-                );
-
-                if (csharpErrors.Count > 0)
-                {
-                    failures.Add(
-                        $"{id} Fix C#: {string.Join("; ", csharpErrors.Select(x => x.ToString()))}"
-                    );
-                }
-            }
+            VerifyExample(filePath, failures);
         }
 
         if (failures.Count > 0)
@@ -191,7 +129,82 @@ public sealed partial class DiagnosticExamplesTests
         }
     }
 
-    private static IReadOnlyList<Diagnostic> RunSection(
+    private static void VerifyExample(string filePath, List<string> failures)
+    {
+        var id = Path.GetFileNameWithoutExtension(filePath);
+        var parsed = ParseExampleFile(File.ReadAllText(filePath));
+
+        var exampleRun = RunSection(parsed.ExampleBlocks, parsed.Settings);
+
+        if (!exampleRun.HasSources)
+        {
+            failures.Add($"{id} Example: contains no compilable goql, goml, or csharp block");
+            return;
+        }
+
+        var matched = exampleRun.Diagnostics.FirstOrDefault(x => x.Id == id);
+
+        if (matched is null)
+        {
+            var found = FormatDiagnostics(exampleRun.Diagnostics);
+            failures.Add($"{id} Example: expected {id}, got [{found}]");
+        }
+        else
+        {
+            var expectedUri =
+                $"{Goodb.SourceGeneration.Diagnostics.DiagnosticDescriptor.HelpLinkBase}{id}";
+
+            if (matched.Descriptor.HelpLinkUri != expectedUri)
+            {
+                failures.Add(
+                    $"{id} HelpLinkUri: expected '{expectedUri}', got '{matched.Descriptor.HelpLinkUri}'"
+                );
+            }
+        }
+
+        var fixRun = RunSection(parsed.FixBlocks, parsed.Settings);
+
+        if (!fixRun.HasSources)
+        {
+            failures.Add($"{id} Fix: contains no compilable goql, goml, or csharp block");
+            return;
+        }
+
+        if (fixRun.Diagnostics.Count > 0)
+        {
+            var found = FormatDiagnostics(fixRun.Diagnostics);
+            failures.Add($"{id} Fix: expected no diagnostics, got [{found}]");
+            return;
+        }
+
+        var fixCSharp = JoinCSharp(parsed.FixBlocks);
+
+        if (fixCSharp.Length > 0)
+        {
+            var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, parsed.Settings);
+
+            var csharpErrors = GeneratedCodeCompilation.Errors(
+                fixFiles,
+                fixCSharp,
+                BuildProperties(parsed.Settings)
+            );
+
+            if (csharpErrors.Count > 0)
+            {
+                failures.Add(
+                    $"{id} Fix C#: {string.Join("; ", csharpErrors.Select(x => x.ToString()))}"
+                );
+            }
+        }
+    }
+
+    private static string FormatDiagnostics(IReadOnlyList<Diagnostic> diagnostics) =>
+        string.Join(
+            ", ",
+            diagnostics.Select(x => $"{x.Id}: {x.GetMessage(CultureInfo.InvariantCulture)}")
+        );
+
+    private static SectionRun RunSection(
         IReadOnlyList<CodeFence> blocks,
         Dictionary<string, string> settings
     )
@@ -200,6 +213,11 @@ public sealed partial class DiagnosticExamplesTests
         var properties = BuildProperties(settings);
         var csharp = JoinCSharp(blocks);
 
+        if (files.Length == 0 && csharp.Length == 0)
+        {
+            return new SectionRun(false, []);
+        }
+
         var trees =
             csharp.Length > 0
                 ? new[] { CSharpSyntaxTree.ParseText(csharp) }
@@ -207,14 +225,13 @@ public sealed partial class DiagnosticExamplesTests
 
         var compilation = CSharpCompilation.Create("DiagnosticExample", trees);
 
-        return
-        [
-            .. GeneratorTestHarness
-                .CreateUntrackedDriver(properties, files)
-                .RunGenerators(compilation)
-                .GetRunResult()
-                .Diagnostics,
-        ];
+        var diagnostics = GeneratorTestHarness
+            .CreateUntrackedDriver(properties, files)
+            .RunGenerators(compilation)
+            .GetRunResult()
+            .Diagnostics;
+
+        return new SectionRun(true, [.. diagnostics]);
     }
 
     private static AdditionalText[] BuildAdditionalTexts(
@@ -389,38 +406,11 @@ public sealed partial class DiagnosticExamplesTests
 
     private static ParsedExample ParseExampleFile(string raw)
     {
-        var text = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
-        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var normalized = raw.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var (settings, body) = ReadFrontmatter(normalized);
 
-        if (text.StartsWith("---\n", StringComparison.Ordinal))
-        {
-            var end = text.IndexOf("\n---\n", 4, StringComparison.Ordinal);
-
-            if (end >= 0)
-            {
-                foreach (var line in text[4..end].Split('\n'))
-                {
-                    var trimmed = line.Trim();
-
-                    if (trimmed.Length == 0 || trimmed.StartsWith('#'))
-                    {
-                        continue;
-                    }
-
-                    var colon = trimmed.IndexOf(':');
-
-                    if (colon > 0)
-                    {
-                        settings[trimmed[..colon].Trim()] = trimmed[(colon + 1)..].Trim();
-                    }
-                }
-
-                text = text[(end + 5)..];
-            }
-        }
-
-        var exampleMatch = ExampleHeading().Match(text);
-        var fixMatch = FixHeading().Match(text);
+        var exampleMatch = ExampleHeading().Match(body);
+        var fixMatch = FixHeading().Match(body);
 
         if (!exampleMatch.Success || !fixMatch.Success || fixMatch.Index < exampleMatch.Index)
         {
@@ -429,14 +419,50 @@ public sealed partial class DiagnosticExamplesTests
             );
         }
 
-        var exampleSection = text[(exampleMatch.Index + exampleMatch.Length)..fixMatch.Index];
-        var fixSection = text[(fixMatch.Index + fixMatch.Length)..];
+        var exampleSection = body[(exampleMatch.Index + exampleMatch.Length)..fixMatch.Index];
+        var fixSection = body[(fixMatch.Index + fixMatch.Length)..];
 
         return new ParsedExample(
             settings,
             ExtractFences(exampleSection),
             ExtractFences(fixSection)
         );
+    }
+
+    private static (Dictionary<string, string> Settings, string Body) ReadFrontmatter(string text)
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (!text.StartsWith("---\n", StringComparison.Ordinal))
+        {
+            return (settings, text);
+        }
+
+        var end = text.IndexOf("\n---\n", 4, StringComparison.Ordinal);
+
+        if (end < 0)
+        {
+            return (settings, text);
+        }
+
+        foreach (var line in text[4..end].Split('\n'))
+        {
+            var trimmed = line.Trim();
+
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var colon = trimmed.IndexOf(':');
+
+            if (colon > 0)
+            {
+                settings[trimmed[..colon].Trim()] = trimmed[(colon + 1)..].Trim();
+            }
+        }
+
+        return (settings, text[(end + 5)..]);
     }
 
     private static List<CodeFence> ExtractFences(string markdown)
@@ -496,6 +522,8 @@ public sealed partial class DiagnosticExamplesTests
     private static partial Regex MigrationFilePattern();
 
     private sealed record CodeFence(string Language, string? Filename, string Content);
+
+    private sealed record SectionRun(bool HasSources, IReadOnlyList<Diagnostic> Diagnostics);
 
     private sealed record ParsedExample(
         Dictionary<string, string> Settings,
