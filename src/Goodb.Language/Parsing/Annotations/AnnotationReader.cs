@@ -626,6 +626,15 @@ internal static class AnnotationReader
             tokens.Advance();
         }
 
+        if (
+            forms.TakesDirection
+            && tokens.Current.Kind == TokenKind.Identifier
+            && tokens.Current.Text is "asc" or "desc"
+        )
+        {
+            tokens.Advance();
+        }
+
         var place =
             forms.Annotation == AnnotationCatalog.Unique ? "a unique constraint"
             : forms.IsOfAnIndex ? "an index"

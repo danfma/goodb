@@ -31,7 +31,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             scope.Report(
                 DiagnosticDescriptors.JsonValueSourceNotJson,
                 json.Location,
-                "'as' only applies to a 'Json' member; a Map item already has its own type"
+                "'as' only applies to a keyed 'Json' member, not to a collection"
             );
 
             return null;

@@ -222,6 +222,14 @@ internal sealed class TableCollectionTranslator(
             );
         }
 
+        if (assignment.HasChainedKeys)
+        {
+            return Refuse(
+                key.Location,
+                $"'{assignment.Column}' takes one key; chained keys are not supported on a Map"
+            );
+        }
+
         if (assignment.Operator != AssignmentOperator.Replace)
         {
             return Refuse(assignment.Location, "an item of a Map is set with '='");

@@ -326,6 +326,9 @@ public sealed class JsonValueTests
         "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String); } }"
     )]
     [Arguments(
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String desc); } }"
+    )]
+    [Arguments(
         "entity Bad { id: Uuid @primary; payload: Json; rules { unique(payload[\"city\"] as String); } }"
     )]
     [Arguments(
@@ -335,7 +338,7 @@ public sealed class JsonValueTests
     {
         var diagnostics = Run(declaration).Diagnostics;
 
-        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM674");
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM674"]);
     }
 
     [Test]
@@ -401,6 +404,51 @@ public sealed class JsonValueTests
 
         await Assert.That(ids).DoesNotContain("ORM671");
         await Assert.That(ids).Contains("ORM001");
+    }
+
+    [Test]
+    public async Task Chained_keys_on_table_backed_map_write_are_refused()
+    {
+        var diagnostics = Run(
+            """
+            entity Catalog {
+              id: Uuid @primary;
+              items: Map<String, String>(table: "catalog_items");
+            }
+
+            mutation set_item(id: Uuid) {
+              update Catalog c where c.id == id set { c.items["a"]["b"] = "x" }
+            }
+            """
+        ).Diagnostics;
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("chained keys");
+    }
+
+    [Test]
+    public async Task As_on_set_collection_reports_ORM675_without_calling_it_a_map()
+    {
+        var diagnostics = Run(
+            """
+            entity Tagged {
+              id: Uuid @primary;
+              tags: Set<String>;
+            }
+
+            query q() {
+              from t in Tagged
+              select t { id, v = t.tags["k"] as String }
+            }
+            """
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM675"]);
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .DoesNotContain("Map");
     }
 
     [Test]
