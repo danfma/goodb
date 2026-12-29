@@ -2,6 +2,3 @@
 # Remove an ID from this file when adding docs/diagnostics/examples/<ID>.md.
 # Adding a new ORM descriptor without an example (and not listed here) fails the check.
 
-ORM023
-ORM027
-ORM513

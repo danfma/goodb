@@ -9,7 +9,7 @@ test('reads every ORM descriptor from C# sources with expanded constants and hel
   const descriptors = readDescriptors(repositoryRoot);
   const byId = new Map(descriptors.map((d) => [d.id, d]));
 
-  assert.ok(descriptors.length >= 270, `expected at least 270 unique ORM IDs, got ${descriptors.length}`);
+  assert.ok(descriptors.length >= 267, `expected at least 267 unique ORM IDs, got ${descriptors.length}`);
 
   const orm003 = byId.get('ORM003');
   assert.ok(orm003);
