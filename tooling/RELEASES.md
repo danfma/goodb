@@ -36,6 +36,7 @@
   `ORM105` (old `@`-prefixed entity rules before `entity`, inside `rules`, or in `.goml`).
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), Zed queries (`highlights.scm`, `outline.scm`,
   `indents.scm` for folding `rules`), TextMate grammars, completion, hover, and document outline support `rules { … }`.
+  The Zed extension pins them, as version 0.26.0.
 
 ### Language — sizes of types, and `column_type` over every type (079)
 
