@@ -545,7 +545,9 @@ alter entity Ticket {
 
 `adopt` takes what `add` takes: `index`, `postgres::index` and `unique(…, where: …)`. `apply` looks for the index by its
 name before anything of that migration runs, and [compares it](#what-is-compared-of-an-index); it runs no SQL and records.
-One that is missing or is another is `ORM575`, which says what differs. For the replay it is `add`.
+One that is missing or is another, its condition included, is `ORM575`, which says what differs. For the replay it is `add`.
+When the condition means the same and is written in a way that is not taken for the same, make the index again as the
+migration says it, or say it in the schema and in the `adopt` as SQL (`where: "…", language: "sql"`).
 The file is not the one that `create` hashed any more: run `goodb migration lock`, or `status --strict` fails for the stale
 hash (`ORM235`).
 
@@ -553,7 +555,8 @@ The database is compared as the migrations before it left it, so the migration o
 over as it was: one that makes, drops, renames or moves its table, renames, drops or makes again a column of its key, `include:` or condition, or
 removes an index of that name from the table is refused. Rename in a migration after it. An index that the database has
 under another name is not found: write its `name:`. For a `create entity`, the table is new and has no index to
-adopt. `script` neither writes nor checks anything for an `adopt`, and it is
+adopt. `script` neither writes nor checks anything for an `adopt`, and says that the condition of an adopted index is not
+compared. `adopt` is
 not part of `declare`.
 
 ### What Is Compared Of An Index
@@ -562,13 +565,23 @@ The index is looked for by its name, and what the catalog of the database says o
 order with their direction and the place of NULL, whether it is unique, its access method and `include:` (PostgreSQL),
 `NULLS NOT DISTINCT` (which no index of Goodb says), whether it is valid, and whether it has a condition.
 
-In `status`, when a partial index matches structurally, its `where` condition is also compared and a difference is
-reported as a **warning** (leaving `State: UpToDate` and exit code `0` without `--strict`). On PostgreSQL, Goodb
-compares `pg_get_expr` of the existing index against that of the declared one built over a temporary copy of the table
-inside a rolled-back transaction, leaving nothing in the database; if the role cannot create a temporary table, `status`
-says that the condition was not compared. On SQLite, it compares the tokens of `WHERE` from `sqlite_schema`, ignoring
-whitespace, comments, quoting and keyword/identifier case. `apply`, `baseline` and `adopt` do not compare the text of a
-condition. Operator classes and collations are not compared either.
+When a partial index matches structurally, its `where` condition is compared too, by `status`, by `baseline` and, for an
+adopted index, by `apply`. On PostgreSQL, Goodb compares `pg_get_expr` of the existing index against that of the declared
+one built over a temporary copy of the table inside a rolled-back transaction, leaving nothing in the database. So what
+PostgreSQL writes in one way is one condition, such as `IN` and `= ANY`, or the casts that it adds. On SQLite, it
+compares the tokens of `WHERE` from `sqlite_schema`, ignoring whitespace, comments, quoting, keyword/identifier case, the
+outer parentheses and `!=` for `<>`. Nothing more is taken for the same: conditions that only mean the same, such as the
+two sides of an `AND` exchanged, differ. So does, on SQLite, a parenthesis more or less inside the condition.
+
+What a difference does depends on who asks:
+
+- `apply`, for an [adopted index](#adopting-an-index), refuses the migration (`ORM575`) before anything of it runs, with
+  the condition of the database and that of the migration.
+- `status` and `baseline` **warn**, with both conditions (`status` leaves `State: UpToDate` and exit code `0` without
+  `--strict`).
+
+A condition that cannot be compared, as when the PostgreSQL role cannot create a temporary table, is a warning with the
+reason, and never a refusal. Operator classes and collations are not compared.
 
 The message names the table, the index, what differs, and the statement that makes the index of the migrations.
 

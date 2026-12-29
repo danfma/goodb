@@ -7,6 +7,18 @@
 - A record is no longer offered as the element of a `Bag`, or of an optional `Set` or `Map`, parameter.
 - A `DateTime` parameter is no longer offered as the value of a `LocalDateTime` member, nor the reverse (`ORM048`).
 
+### Tool — `adopt` compares the condition of a partial index (063)
+
+- **Break:** `goodb migration apply` refuses (`ORM575`), before anything of the migration runs, an adopted partial index
+  whose condition is another one than that of the migration. It recorded it, and `status` then warned. A condition that
+  only means the same, such as the two sides of an `AND` exchanged, is another one; on SQLite also one with a parenthesis
+  more or less inside.
+- A condition that cannot be compared is a warning of `apply`, with the reason. The general warning, that conditions of
+  adopted indexes are not compared, is no longer said by `apply` and `status`; `script` still says it.
+- `goodb migration baseline` compares the conditions of partial indexes, and lists those that differ.
+- On PostgreSQL, a condition written by a restored dump, such as `IN` over a `varchar` column, is the same as the declared
+  one.
+
 ### Language — the hour 24 is refused by every SDK
 
 - `"24:00"` and `"2026-12-31T24:00:00"` are refused (`ORM271`, `ORM272`, `ORM274`) also under the .NET 11 SDK, which read

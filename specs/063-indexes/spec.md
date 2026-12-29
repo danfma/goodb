@@ -202,9 +202,14 @@ that it records. `mark` looks at nothing.
 The index of that name is looked for in the schema of the table (SQLite: in the file). Compared are: the table; the columns
 of the key in order, with their direction and the place of NULL; unique or not; the access method and `include:`, as a set
 (PostgreSQL); `NULLS NOT DISTINCT`, which no index of Goodb says; validity (`indisvalid`); and whether there is a
-condition. **The text of a condition is not compared**, on either database: PostgreSQL rewrites it, SQL of a `where:`
-keeps the names of before a column was renamed, and an index made by hand may write the same with other parentheses.
-The diagnostic of an index with a condition says so. Operator classes and collations are not compared.
+condition. Operator classes and collations are not compared.
+
+**The text of a condition** is compared when the rest of the index agrees (issue 70). On PostgreSQL, what `pg_get_expr`
+says of the index is compared with what it says of the declared one, built over a temporary copy of the table inside a
+transaction that is rolled back; two texts that differ are read once more, for PostgreSQL does not always write a text as
+it writes what it read from it. On SQLite the tokens of the `WHERE` are compared (layout, comments, quoting, case, outer
+parentheses, `!=`). In `status` and `baseline` a condition that differs is a warning, and in `apply`, for an adopted
+index, `ORM575`. One that cannot be compared is a warning with its reason.
 
 So no index that Goodb creates is ever told as another one.
 
@@ -232,8 +237,9 @@ alter entity Sale {
 - An `adopt entity` of the same migration that declares again a member of the index over the same column is refused in the
   same words, as if the column were renamed: write the `adopt @index(…)` in a migration of its own, after that one.
 - It runs no SQL. `script` writes none either, and looks for nothing: `status` says afterwards what is missing.
-- The condition is not compared, and `apply` and `status` say so of an adopted index that has one. Nor are the operator
-  classes and collations of a unique one, which changes what it takes for one value, and is said too.
+- The condition is compared, as `status` compares it, and one that differs is `ORM575` (issue 70). One that cannot be
+  compared is a warning with its reason. `script`, which looks at no database, says that it was not compared. The operator
+  classes and collations of a unique one are not compared, which changes what it takes for one value, and is said.
 - `@postgres::index` adopts nothing on SQLite, which holds none.
 - It is not part of `declare` (`ORM243`).
 - The error of a `CREATE INDEX` that finds its name taken says that `adopt` exists.

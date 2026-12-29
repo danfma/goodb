@@ -268,8 +268,9 @@ The baseline writes only the history: `"goodb"."migration_history"` on PostgreSQ
   applies to the role of the program is what the program asks, when it starts to use the table. See
   [multi-tenancy](multi-tenancy.md#migrations).
 - It **lists** too, without refusing, each index of the recorded migrations that is not in the database, or is another one,
-  with what differs and the statement that makes it. What a condition says is not compared
-  ([what is](migrations.md#what-is-compared-of-an-index)). `status` goes on saying it (`ORM574`) until the database has it.
+  with what differs and the statement that makes it. `status` goes on saying it (`ORM574`) until the database has it. The
+  condition of a partial index is compared too, and one that differs is listed with both
+  ([what is](migrations.md#what-is-compared-of-an-index)); `status` goes on warning of it.
 - It **lists** too, without refusing, each foreign key whose `ON DELETE` rule differs from `@when_deleted` in the schema
   (or is missing when `@when_deleted` or a collection table's `ON DELETE CASCADE` is declared), together with the
   PostgreSQL `ALTER TABLE` statement (using that database's existing constraint name) or SQLite table-rebuild
