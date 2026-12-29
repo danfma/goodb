@@ -31,6 +31,11 @@ internal static class StatementTables
                     {
                         VisitValue(assignment.Value, tables);
                     }
+
+                    if (conflictUpdate.Condition is { } condition)
+                    {
+                        VisitExpr(condition, tables);
+                    }
                 }
 
                 break;
