@@ -1,0 +1,82 @@
+# Every way that a value of C# takes to a column that would round it. The domain is made by the tests.
+module guarded_decimals;
+
+session guarded_fee: Decimal;
+
+@table("guarded_prices")
+entity Price {
+  id: Int @primary;
+  amount: Decimal(5, 2)?;
+  fee: Decimal(5, 2) @default(session::guarded_fee);
+}
+
+@table("guarded_sources")
+entity Source {
+  id: Int @primary;
+  precise: Decimal(8, 4);
+  taken: Bool;
+}
+
+record NewPrice {
+  id: Int;
+  amount: Decimal?;
+}
+
+mutation choose_price(id: Int, dear: Bool, high: Decimal, low: Decimal) {
+  insert Price p { p.id = id, p.amount = dear ? high : low, p.fee = 1 }
+}
+
+mutation price_or(id: Int, given: Decimal?, fallback: Decimal) {
+  insert Price p { p.id = id, p.amount = given ?? fallback, p.fee = 1 }
+}
+
+mutation price_nested(id: Int, dear: Bool, given: Decimal?, fallback: Decimal) {
+  insert Price p { p.id = id, p.amount = dear ? (given ?? fallback) : 2, p.fee = 1 }
+}
+
+mutation fill_price(id: Int, given: Decimal) {
+  update Price p where p.id == id set { p.amount ??= given }
+}
+
+mutation add_source(id: Int, precise: Decimal) {
+  insert Source s { s.id = id, s.precise = precise, s.taken = false }
+}
+
+mutation copy_price(id: Int, source: Int) {
+  with precise = (update Source s where s.id == source set { s.taken = true } returning s.precise)
+  update Price p where p.id == id set { p.amount = precise }
+}
+
+mutation price_from_session(id: Int) {
+  insert Price p { p.id = id, p.amount = session::guarded_fee, p.fee = 1 }
+}
+
+mutation price_of_session(id: Int) {
+  update Price p where p.id == id set { p.amount = session::guarded_fee }
+}
+
+mutation price_by_default(id: Int) {
+  insert Price p { p.id = id }
+}
+
+mutation price_twice_by_default(id: Int, other: Int, amount: Decimal) {
+  insert Price p { p.id = id, p.amount = amount, p.fee = 1 }
+  insert Price q { q.id = other }
+}
+
+mutation add_prices(rows: List<NewPrice>, fallback: Decimal) {
+  insert Price p from row in rows { p.id = row.id, p.amount = row.amount ?? fallback, p.fee = 1 }
+}
+
+mutation add_prices_in_order(rows: List<NewPrice>) {
+  insert Price p from row in rows { p.id = row.id, p.amount = row.amount }
+  returning p order by row
+}
+
+query prices() {
+  from p in Price order by p.id select { p.id, p.amount }
+}
+
+query source_of(id: Int) {
+  from s in Source where s.id == id select s
+}

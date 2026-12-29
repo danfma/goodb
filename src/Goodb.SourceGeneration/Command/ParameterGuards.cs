@@ -5,7 +5,10 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
-/// <summary>The checks of the values of a mutation of several statements, all made before the first one runs.</summary>
+/// <summary>
+/// The checks of the values of a mutation: those of what the caller and the session give, made before the first statement
+/// runs, and that of a binding, which C# only holds once its statement ran.
+/// </summary>
 internal static class ParameterGuards
 {
     // A bound date and time of the wrong kind, or a null in a list, is refused when its statement is
@@ -24,7 +27,7 @@ internal static class ParameterGuards
 
         EmitRecordNullGuards(w, mutation);
         EmitKeyPartGuards(w, mutation);
-        EmitDecimalGuards(w, mutation);
+        EmitDecimalGuards(w, mutation, static x => x is ParameterInput { Limit: not null });
 
         var items = new CollectionItemLocals(w);
         items.DeclareOfParameters(mutation);
@@ -69,12 +72,55 @@ internal static class ParameterGuards
         return items;
     }
 
+    // What C# holds of an earlier statement is looked at before the statements that send it (079). One ran by then, so
+    // the transaction of the session is not to be committed (070). No item of a collection takes a binding that has a
+    // limit: only a member of a record has a size, and an item of a record is a parameter.
+    internal static void EmitDecimalGuardsOfBindings(
+        SourceWriter w,
+        IEnumerable<PlannedCommand> steps
+    )
+    {
+        var values = steps
+            .SelectMany(x => x.Binds)
+            .Where(x => x.Input is BindingInput { Limit: not null })
+            .Select(x => BoundExpression.Of(x, UnitWriter.SessionName))
+            .Distinct()
+            .ToList();
+
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        w.Open("try");
+
+        foreach (var value in values)
+        {
+            w.Line($"_ = {value};");
+        }
+
+        w.Close();
+        w.Open("catch");
+        w.Line($"{UnitWriter.SessionName}.ForbidCommit();");
+        w.Line("throw;");
+        w.Close();
+    }
+
+    // A value of the session that a column would round is refused before the first statement too (079). It is read of
+    // the locals that the requirements of the unit declare, so it comes after them.
+    internal static void EmitDecimalGuardsOfSession(SourceWriter w, PlannedMutation mutation) =>
+        EmitDecimalGuards(w, mutation, static x => x is SessionInput { Limit: not null });
+
     // A value that a column would round is refused when its statement is bound, as a kind is (079).
-    private static void EmitDecimalGuards(SourceWriter w, PlannedMutation mutation)
+    private static void EmitDecimalGuards(
+        SourceWriter w,
+        PlannedMutation mutation,
+        System.Func<SqlInput, bool> isHeld
+    )
     {
         var limited = mutation
             .Statements.SelectMany(x => x.Binds)
-            .Where(x => x.Input is ParameterInput { Limit: not null })
+            .Where(x => isHeld(x.Input))
             .Select(x => BoundExpression.Of(x, UnitWriter.SessionName))
             .Distinct();
 

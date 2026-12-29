@@ -2353,3 +2353,18 @@ create module job_queue;
 create entity Job { id: Int @primary; status: String; run_at: Int; worker: String?; version: Int @concurrency; }
 create entity ShardJob { shard: String; seq: Int; status: String; priority: Int; worker: String?; rules { primary(shard, seq); } }
 create entity JobAudit { id: Int @primary; worker: String; claimed: Int; }
+
+create module guarded_decimals;
+create session guarded_fee: Decimal;
+create @table("guarded_prices")
+entity Price {
+  id: Int @primary;
+  amount: Decimal(5, 2)?;
+  fee: Decimal(5, 2) @default(session::guarded_fee);
+}
+create @table("guarded_sources")
+entity Source {
+  id: Int @primary;
+  precise: Decimal(8, 4);
+  taken: Bool;
+}

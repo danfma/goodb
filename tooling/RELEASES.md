@@ -67,6 +67,14 @@
   `indents.scm` for folding `rules`), TextMate grammars, completion, hover, and document outline support `rules { … }`.
   The Zed extension pins them, as version 0.26.0.
 
+### Break — every value of C# that a column would round is refused (#72)
+
+- **Breaking**: a parameter in a branch of `? :` or on a side of `??` and `??=`, a session value (also of
+  `@default(session::x)`) and the value of a `with` binding now throw `ArgumentException` where they have more decimals
+  than the column holds, also when the database would not take them. PostgreSQL rounded them, and SQLite kept them with
+  the extra digits. A refused binding
+  forbids the commit of the session's transaction.
+
 ### Language — sizes of types, and `column_type` over every type (079)
 
 - `String(n)` is `varchar(n)` and `Decimal(p, s)` is `numeric(p, s)`, in a member, a `scalar` and an `alias`. New

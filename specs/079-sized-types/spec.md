@@ -107,9 +107,12 @@ which always fits. A filter `price == 1.239` over `numeric(18,2)` finds no row.
 PostgreSQL rounds in silence what is written to `numeric(p, s)`. A parameter assigned to such a column that has more
 decimals than it holds (zeros at the end do not count) is refused in C#, before anything is sent, with the member, the
 number of decimals of the value and the size, never the value. It is for `Decimal(p, s)` and for a `numeric(p, s)` of
-`column_type`. On SQLite the limit is that of the type. What SQL computes is rounded by the database, and so are the
-value of a `with` binding, that of a session, and a parameter that may not be the one that is stored: a branch of `? :`,
-or what is after `??`. C# would refuse it where it is not written.
+`column_type`. On SQLite the limit is that of the type. What SQL computes is rounded by the database.
+
+Since issue #72, every value of C# that may reach the column is held: a parameter in a branch of `? :` or on a side of
+`??` and `??=`, a session value (also of `@default(session::x)`) and the value of a `with` binding, although the
+database may not take it. A binding is looked at before the statement that sends it, and the refusal then forbids the
+commit (070).
 
 - A member of a `record` is held as a parameter is, be it a parameter itself, an item of a list that is inserted (055) or
   an item of a collection (048): every item before the first statement runs. An insert from a list holds it to the column

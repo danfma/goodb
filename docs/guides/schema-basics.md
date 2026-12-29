@@ -153,13 +153,21 @@ both (`ORM394`).
 **What the database refuses.** A text longer than `n`, and a number with more digits before the point than the column
 holds. PostgreSQL drops the spaces that a `varchar(n)` has beyond its end, without an error.
 
-**Decimals that would be rounded.** PostgreSQL rounds in silence what is written to `numeric(p, s)`. A parameter assigned
-to such a column that has more decimals than it holds (zeros at the end do not count) is refused in C#, before anything
-is sent, with the member and the size and not the value (`ArgumentException`), and so is a member of a `record`,
-whether it is a parameter, an item of a list or an item of a collection. A value written in a unit is told at the build (`p.price = 1.239` is `ORM570`). What
-SQL computes (`set { p.price = p.price * p.rate }`) is rounded by PostgreSQL, and so is a parameter that may not be the
-one that is stored: a branch of `? :`, or what is after `??`. A filter is never rounded: `price == 1.239` over
-`numeric(18, 2)` finds no row.
+**Decimals that would be rounded.** PostgreSQL rounds in silence what is written to `numeric(p, s)`. A value of C# that
+may reach such a column, and has more decimals than it holds (zeros at the end do not count), is refused in C#
+(`ArgumentException`), with the member and the size and not the value. So is, in an `insert` or an `update`:
+
+- a parameter, alone, in a branch of `? :`, or on either side of `??` and `??=`;
+- a member of a `record`, whether it is a parameter, an item of a list or an item of a collection;
+- a session value (`session::x`), assigned or taken by `@default(session::x)`;
+- the value of a `with` binding.
+
+It does not matter which branch or side the database would take: a parameter may be refused although it would not be
+used. What the caller and the session give is looked at before anything is sent. The value of a `with` binding is known
+only after its statement ran, and is looked at before the statement that sends it: the transaction of the session is then
+not to be committed, and without a transaction what already ran stays. A value written in a unit is told at the build
+(`p.price = 1.239` is `ORM570`). What SQL computes (`set { p.price = p.price * p.rate }`) is rounded by PostgreSQL. A
+filter is never rounded: `price == 1.239` over `numeric(18, 2)` finds no row.
 
 ## Comments
 

@@ -65,6 +65,7 @@ internal static class StatementSequenceEmitter
         var readsValues = SessionRequirements.ReadsValues(steps.Select(x => x.Step.Binds));
 
         var items = ParameterGuards.Emit(w, mutation);
+        ParameterGuards.EmitDecimalGuardsOfSession(w, mutation);
 
         foreach (var statement in mutation.Statements)
         {
@@ -179,6 +180,8 @@ internal static class StatementSequenceEmitter
         {
             EmitChecksOfBindings(w, step.Run.Step);
         }
+
+        ParameterGuards.EmitDecimalGuardsOfBindings(w, steps.Select(x => x.Run.Step));
 
         if (steps[0].Run.Step.Collections.Count > 0)
         {

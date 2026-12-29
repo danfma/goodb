@@ -49,7 +49,12 @@ internal static class SchemaFill
         NamingConvention convention,
         UnitScope scope
     ) =>
-        scope.SessionDefault(root.Module, member.Default!.Session!) is { } value
+        scope.SessionDefault(
+            root.Module,
+            member.Default!.Session!,
+            DecimalLimit.Of($"{root.Model.Name}.{member.Name}", member.Stored, member.Size)
+        )
+            is { } value
             ? new SqlAssignment(
                 EntityColumns.ValueColumn(member, convention),
                 value with

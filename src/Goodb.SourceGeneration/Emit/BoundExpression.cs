@@ -56,7 +56,7 @@ internal static class BoundExpression
     /// (079).
     /// </summary>
     public static string Of(SqlBind bind, string session) =>
-        bind.Input is ParameterInput { Limit: { } limit }
+        bind.Input is LimitableInput { Limit: { } limit }
             ? Within(Of(bind), limit, session)
             : Of(bind);
 

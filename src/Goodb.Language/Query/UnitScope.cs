@@ -248,10 +248,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     /// <summary>
-    /// The session value that a member of an entity of <paramref name="module"/> takes by default; null without a
-    /// declaration of it, which is said of the schema, and the unit is then left out.
+    /// The session value that a member of an entity of <paramref name="module"/> takes by default, held to the
+    /// <paramref name="limit"/> of its column (079). Null without a declaration of the value, which is said of the schema,
+    /// and the unit is then left out.
     /// </summary>
-    public ParamValue? SessionDefault(string module, string name)
+    public ParamValue? SessionDefault(string module, string name, DecimalLimit? limit)
     {
         if (unit.Entities.SessionValue(module, name) is not { } access)
         {
@@ -262,7 +263,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         var type = GoodbType.From(access.Declared.DslType);
 
-        return new ParamValue(Add(access.Input, type), type);
+        return new ParamValue(Add(access.Input with { Limit = limit }, type), type);
     }
 
     public override Operand? Name(NameExpression name)

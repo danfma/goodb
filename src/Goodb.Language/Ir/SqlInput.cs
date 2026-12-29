@@ -25,6 +25,18 @@ internal sealed record ConvertedValue(CSharpType Type, bool MayBeNull)
         type is null ? null : new ConvertedValue(type, mayBeNull);
 }
 
+/// <summary>
+/// A value that C# holds and sends as it is, which a column that would round it refuses (079). What SQL computes is not
+/// one. The values of a <see cref="RowColumnInput"/> are not here: one column of rows may have several limits.
+/// </summary>
+internal abstract record LimitableInput(ConvertedValue? Converted) : SqlInput(Converted)
+{
+    /// <summary>
+    /// The digits after the point that the column holds which it is assigned to, or null where nothing is refused of it.
+    /// </summary>
+    public DecimalLimit? Limit { get; init; }
+}
+
 /// <summary>A parameter of the unit.</summary>
 /// <param name="Name">The name it is declared with.</param>
 /// <param name="ReadsValue">
@@ -37,18 +49,12 @@ internal sealed record ParameterInput(
     bool ReadsValue,
     ConvertedValue? Converted,
     ReferenceKeyPart? Part
-) : SqlInput(Converted)
+) : LimitableInput(Converted)
 {
     /// <summary>
     /// Whether it is declared <c>name: Type?</c> (052), so that it, or a <see cref="Part"/> of it, may not be there.
     /// </summary>
     public bool MayBeMissing { get; init; }
-
-    /// <summary>
-    /// The digits after the point that the column holds which it is assigned to (079), or null where nothing is refused
-    /// of it.
-    /// </summary>
-    public DecimalLimit? Limit { get; init; }
 }
 
 /// <summary>The digits after the point that a column holds, in each database (079).</summary>
@@ -110,7 +116,7 @@ internal sealed record DecimalHeld(int Places, string Size);
 /// <param name="Converted">What the value, or the part of it that is bound, is in C# where the user gives it a type.</param>
 /// <param name="Part">The property of the composite key it holds that is bound; null for a binding of one value.</param>
 internal sealed record BindingInput(string Name, ConvertedValue? Converted, ReferenceKeyPart? Part)
-    : SqlInput(Converted);
+    : LimitableInput(Converted);
 
 /// <summary>The values of one member over the items of a list that an insert writes rows from (055).</summary>
 /// <param name="Parameter">The parameter that holds the list.</param>
@@ -134,7 +140,7 @@ internal sealed record RowColumnInput(string Parameter, string Member, Converted
 /// <param name="Property">The property of the record.</param>
 /// <param name="Converted">What the property is in C#, where the user gives it a type.</param>
 internal sealed record SessionInput(string RecordType, string Property, ConvertedValue? Converted)
-    : SqlInput(Converted);
+    : LimitableInput(Converted);
 
 /// <summary>The one value that <c>+=</c> or <c>-=</c> gives a collection, bound as a collection of one (037).</summary>
 internal sealed record ElementInput(SqlInput Value) : SqlInput;

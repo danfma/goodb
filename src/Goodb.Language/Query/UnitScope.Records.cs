@@ -33,9 +33,9 @@ internal sealed partial class UnitScope
     private string PathOf(int bind) => ((RowColumnInput)_binds[bind - 1].Input).Member;
 
     /// <summary>
-    /// The <paramref name="value"/> that a column of <paramref name="limit"/> is assigned, whose parameter is refused what
-    /// the column would round (079). What is computed of one is the database's to round, and so is a choice, which may
-    /// not take it.
+    /// The <paramref name="value"/> that a column of <paramref name="limit"/> is assigned, refusing of every value of C#
+    /// that may be the one stored what the column would round (079): a branch of '? :' and a side of '??' too, whichever
+    /// the database takes. What is computed of one is the database's to round.
     /// </summary>
     public SqlExpr Limited(SqlExpr value, DecimalLimit? limit)
     {
@@ -48,9 +48,18 @@ internal sealed partial class UnitScope
         {
             case GroupExpr group:
                 return group with { Inner = Limited(group.Inner, limit) };
-            // It is stored whenever it is there.
             case CoalesceExpr coalesce:
-                return coalesce with { Value = Limited(coalesce.Value, limit) };
+                return coalesce with
+                {
+                    Value = Limited(coalesce.Value, limit),
+                    Fallback = Limited(coalesce.Fallback, limit),
+                };
+            case CaseExpr choice:
+                return choice with
+                {
+                    Then = Limited(choice.Then, limit),
+                    Otherwise = Limited(choice.Otherwise, limit),
+                };
             case ParamExpr parameter:
                 return parameter with { Index = LimitedParameter(parameter.Index, limit) };
             case RowValueExpr row:
@@ -71,14 +80,14 @@ internal sealed partial class UnitScope
     {
         var bind = _binds[index - 1];
 
-        if (bind is not { IsList: false, Type.Name: "Decimal", Input: ParameterInput parameter })
+        if (bind is not { IsList: false, Type.Name: "Decimal", Input: LimitableInput value })
         {
             return index;
         }
 
-        var limited = parameter with { Limit = limit };
+        var limited = value with { Limit = limit };
 
-        if (parameter.Limit is not null && parameter.Limit != limit)
+        if (value.Limit is not null && value.Limit != limit)
         {
             return Number(limited, bind.Type, isList: false);
         }

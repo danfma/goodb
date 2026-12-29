@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Ir;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -32,6 +33,26 @@ public sealed class SizedTypeEmitTests
         }
 
         query cheaper(price: Decimal) { from p in Product where p.price == price select p }
+        """;
+
+    // Each way that a value of C# takes to the column, one mutation for each.
+    private const string Guarded = """
+        module app;
+
+        session rate: Decimal;
+
+        record NewPriced { id: Int; amount: Decimal?; }
+
+        entity Priced {
+          id: Int @primary;
+          amount: Decimal(5, 2)?;
+          fee: Decimal(5, 2) @default(session::rate);
+        }
+
+        entity Source {
+          id: Int @primary;
+          precise: Decimal(8, 4);
+        }
         """;
 
     // The cast of an assigned value and of one that is compared has no size, so that nothing is cut or rounded.
@@ -332,6 +353,173 @@ public sealed class SizedTypeEmitTests
             .Contains("DecimalPlaces.Within(price, 2, \"Product.price\", \"Decimal(18, 2)\")");
 
         await Assert.That(commands).DoesNotContain("DialectId.Sqlite");
+    }
+
+    [Test]
+    [Arguments(
+        "insert Priced p { p.id = id, p.amount = yes ? value : other }",
+        "Within(value,",
+        "Within(other,"
+    )]
+    [Arguments(
+        "insert Priced p { p.id = id, p.amount = missing ?? other }",
+        "Within(missing,",
+        "Within(other,"
+    )]
+    [Arguments(
+        "update Priced p where p.id == id set { p.amount ??= value }",
+        "Within(value,",
+        "\"Priced.amount\""
+    )]
+    [Arguments(
+        "insert Priced p { p.id = id, p.amount = yes ? (missing ?? other) : value }",
+        "Within(missing,",
+        "Within(other,"
+    )]
+    [Arguments(
+        "insert Priced p { p.id = id, p.amount = session::rate }",
+        "Within(__appSessionValues.Rate,",
+        "\"Priced.amount\""
+    )]
+    [Arguments(
+        "update Priced p where p.id == id set { p.amount = session::rate }",
+        "Within(__appSessionValues.Rate,",
+        "\"Priced.amount\""
+    )]
+    [Arguments(
+        "insert Priced p { p.id = id }",
+        "Within(__appSessionValues.Rate,",
+        "\"Priced.fee\""
+    )]
+    public async Task Every_value_of_the_caller_that_may_be_stored_is_held(
+        string statement,
+        string first,
+        string second
+    )
+    {
+        var unit =
+            "mutation write(id: Int, yes: Bool, value: Decimal, missing: Decimal?, other: Decimal) { "
+            + statement
+            + " }";
+
+        await Assert.That(Filled.CompileErrors(Guarded, unit)).IsEmpty();
+
+        var generated = Filled.Generated(Guarded, unit);
+
+        await Assert.That(generated).Contains("DecimalPlaces." + first);
+        await Assert.That(generated).Contains(second);
+    }
+
+    // What C# holds of an earlier statement is looked at before the statement that sends it (070).
+    [Test]
+    public async Task A_binding_is_held_and_forbids_the_commit()
+    {
+        var unit =
+            "mutation copy(id: Int) { with read = (update Source s where s.id == id set { s.id = id } "
+            + "returning s.precise) "
+            + "update Priced p where p.id == id set { p.amount = read } }";
+
+        await Assert.That(Filled.CompileErrors(Guarded, unit)).IsEmpty();
+
+        var generated = Filled.Generated(Guarded, unit);
+
+        await Assert
+            .That(generated)
+            .Contains("_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read,");
+
+        await Assert.That(generated).Contains("ForbidCommit();");
+    }
+
+    // A list in the order of its items is bound by other code than a statement of one row.
+    [Test]
+    public async Task An_ordered_insert_from_a_list_holds_what_every_row_takes()
+    {
+        const string Add = """
+            mutation add_all(rows: List<NewPriced>, other: Decimal) {
+              insert Priced p from row in rows { p.id = row.id, p.amount = row.amount ?? other }
+              returning p order by row
+            }
+            """;
+
+        await Assert.That(Filled.CompileErrors(Guarded, Add)).IsEmpty();
+
+        var generated = Filled.Generated(Guarded, Add);
+
+        await Assert
+            .That(generated)
+            .Contains("_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(other,");
+
+        await Assert
+            .That(generated)
+            .Contains(
+                "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(__appSessionValues.Rate,"
+            );
+
+        await Assert
+            .That(generated)
+            .Contains("_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(__item.Amount,");
+    }
+
+    // A part of a key, the update of a conflict and a list after a binding reach the column by other code.
+    [Test]
+    [Arguments(
+        "mutation write(id: Int) { with read = (insert Rate r { r.code = id, r.value = 1 }) "
+            + "insert Charge c { c.id = id, c.rate = read } }",
+        "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read.Value,"
+    )]
+    [Arguments(
+        "mutation write(id: Int, given: Decimal?) { insert Priced p matched by p.id { p.id = id, p.amount = 1 } "
+            + "else update { p.amount = given ?? session::rate } }",
+        "DecimalPlaces.Within(__appSessionValues.Rate, 2, \"Priced.amount\""
+    )]
+    [Arguments(
+        "mutation write(rows: List<NewPriced>) { with read = (update Source s where s.id == 1 set { s.id = 1 } "
+            + "returning s.precise) insert Priced p from row in rows { p.id = row.id, p.amount = read } }",
+        "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read,"
+    )]
+    public async Task Other_statements_hold_their_values_too(string unit, string held)
+    {
+        const string Keyed = """
+
+            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value); } }
+
+            entity Charge { id: Int @primary; rate: Rate; }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Guarded + Keyed, unit)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Guarded + Keyed, unit)).IsEmpty();
+        await Assert.That(Filled.Generated(Guarded + Keyed, unit)).Contains(held);
+    }
+
+    // A new way to bind a value has to say here what holds it to the digits of its column.
+    [Test]
+    public async Task Every_way_that_a_value_is_bound_is_told_about_the_limit()
+    {
+        var ways = typeof(SqlInput)
+            .Assembly.GetTypes()
+            .Where(x => !x.IsAbstract && x.IsSubclassOf(typeof(SqlInput)))
+            .Where(x => !x.IsSubclassOf(typeof(ConstantInput)))
+            .ToList();
+
+        // Values of C#, each held by the limit of its column.
+        var held = ways.Where(x => x.IsSubclassOf(typeof(LimitableInput))).Select(x => x.Name);
+
+        // The columns of the rows of a list have limits of their own; the others only wrap a value for a collection in
+        // one column, which takes no size.
+        var told = ways.Where(x => !x.IsSubclassOf(typeof(LimitableInput))).Select(x => x.Name);
+
+        await Assert
+            .That(held)
+            .IsEquivalentTo([nameof(ParameterInput), nameof(BindingInput), nameof(SessionInput)]);
+
+        await Assert
+            .That(told)
+            .IsEquivalentTo([
+                nameof(RowColumnInput),
+                nameof(ElementInput),
+                nameof(MapKeyInput),
+                nameof(MapValueInput),
+            ]);
     }
 
     // 062: typed parameters and results of functions follow the column type table and force: true, and casts strip sizes.

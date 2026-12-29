@@ -40,6 +40,7 @@ internal static class ListInsertEmitter
         EmitItemGuards(w, step);
         WriteNothingForNone(w, result, command.Rows!);
         MutationMethods.Require(w, [step], policed);
+        ParameterGuards.EmitDecimalGuardsOfSession(w, mutation);
         SharedPartCheckWriter.Write(w, step.Checks);
 
         var readsValues = SessionRequirements.ReadsValues([step.Binds]);
