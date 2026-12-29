@@ -1,0 +1,55 @@
+# SQL And Dialects
+
+For who changes the SQL of a query or of a command. Why the parts are these ones is in
+[the design decisions](../docs/design-decisions.md) and [the architecture](../docs/architecture.md).
+
+## The tree and its renderers
+
+- Everything lowers to the tree of `src/Goodb.Language/Ir/SqlIr.cs`, which says nothing of a dialect. A word of
+  PostgreSQL or of SQLite is written only in `PostgreSqlRenderer` and `SqliteRenderer`, over `SqlDialectRendererBase`, in
+  `src/Goodb.Language/Ir/Dialects` (`DialectBoundaryTests` looks for it elsewhere).
+- A new `SqlExpr` needs an arm in `SqlRewriter`, which throws for what it does not know, in the renderers, and in
+  `CheckSqlWriter` if a check or a policy may hold it.
+- The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
+  constraints in databases that nobody migrated.
+- Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of
+  SQLite, and no error about it ([077](../specs/077-postgres-only/spec.md)).
+- The database of a project is what `GoodbDatabase` says (`TargetDatabase`), and never what packages it has.
+- Every query is a `SelectBlock` over a table or over another block. Clauses apply in the order they are written, and
+  one that cannot go in the present block seals it (`BlockSealer`, [026](../specs/026-let-and-subqueries/spec.md)).
+- The tests of the generator assert the text of PostgreSQL. A change that was not meant to alter it has to leave it byte
+  for byte.
+
+## Columns, types and casts
+
+- `ColumnTypeTable` is the one place that says the column of a type. A column of another type (`@postgres::column_type`)
+  is a `StoredColumn` in the tree. What is computed from it has none.
+- Cast what meets a column, and never the column: a cast column does not use its index (`PostgreSqlColumnCasts`,
+  [044](../specs/044-column-types/spec.md)).
+- A cast has no size (`ColumnCast`). PostgreSQL rounds a value that is cast to `numeric(10, 2)` and says nothing.
+- For the same reason a `Decimal` with more places than its column is refused in C# (`DecimalPlaces.Within`,
+  `DecimalLimit`). A new way to send a decimal has to pass there ([079](../specs/079-sized-types/spec.md)).
+- The type of C# that the user gave to a scalar follows a value through `SqlInput.Converted`. A value that is computed,
+  or of a wider type, has none ([045](../specs/045-csharp-types/spec.md)).
+- Values of a query are parameters, literals included. Only checks, defaults and migrations write a value in their text.
+- The column order of an entity is that of `EntityColumns`, for the DDL, the reader and the `INSERT`.
+
+## Constraints and checks
+
+- `@postgres::check` and `@sqlite::check` hold in one database. What lists the constraints of a database asks
+  `ConstraintDef.IsIn` (in the model, `ConstraintModel.Database`).
+- `@check(…, language: "sql")` is SQL that Goodb does not read. `CheckSql` keeps it inside its parentheses, and nothing
+  else is looked for in it ([061](../specs/061-sql-checks/spec.md)).
+- `SqlPieces` reads the quotes, the comments and the parentheses of SQL for those checks and for the `sql` blocks of
+  migrations. The scanner of the migration grammar (`tooling/grammar/goml-tree-sitter/src/scanner.c`) is the same rules
+  in C, and both are held by `tests/Goodb.Language.Tests/Migrations/sql-block-cases.json`.
+
+## One database is not the other
+
+- SQLite has no function of its own for part of the language. The provider registers `goodb_*` on each connection
+  (`ConnectionFunctions.Register`), and SQL that uses a new one works only after it is registered there.
+- A row lock belongs to the block that chooses the page, and `skip` is refused with it, since PostgreSQL locks the rows
+  that `OFFSET` passes over (`RowLockRefusals`, [059](../specs/059-row-locks/spec.md)).
+- A target of `matched by` that is a partial index repeats the condition of the index (`ConflictTarget`).
+- Prove a change on both databases: a test in `tests/Goodb.Providers.ConformanceTests` runs on the two
+  ([testing](testing.md)).

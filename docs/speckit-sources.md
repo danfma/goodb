@@ -7,8 +7,8 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | Source | Used for |
 | --- | --- |
 | `.specify/memory/constitution.md` | Governing principles, compatibility surfaces, AOT/performance constraints, documentation and tooling expectations. |
-| `AGENTS.md` | Current local agent context pointer to the active plan. |
-| `CLAUDE.md` | Legacy/current agent-context source named by the feature spec. |
+| `AGENTS.md` | What every coding agent reads first: the map of the projects, the commands and the conventions. |
+| `contributing/` | What the code does not say, by subject. |
 | `specs/001-orm-aot-sourcegen/` | AOT-first ORM direction, GoodbQL schema model, generated entities, `Ref*` relationship model, PostgreSQL reference provider, source layout. |
 | `specs/002-immutable-command-dml/` | Immutable command-driven write direction, reduced mutable change-tracking model, authored write units. |
 | `specs/003-linq-dql-grammar/` | Query/mutation grammar (amended by `016`: `from alias in Entity`, parameters by name), generated method naming, removed forms, `returning`, operator status, `with` design history. |

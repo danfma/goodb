@@ -90,6 +90,9 @@ jobs:
       - name: Test the CI scripts
         run: python3 -B -m unittest discover -s tooling/ci -v
 
+      - name: Check the notes for agents
+        run: python3 tooling/ci/check-agent-notes.py
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:

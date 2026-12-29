@@ -1,67 +1,110 @@
+# Goodb
+
+Goodb is an ORM for .NET 10 / C# 14 that is AOT-first, with a language of its own. The schema, the queries and the
+mutations are GoodbQL, in `.goql` files. A Roslyn source generator compiles them into immutable types and typed methods,
+with SQL that is fixed at build time, for PostgreSQL and SQLite. Migrations are `.goml` files. It is alpha: the language
+still changes between versions.
+
+This file is for every agent. `CLAUDE.md` and `GEMINI.md` only import it. What Goodb is today is in `docs/status.md`;
+the language is in `llms.txt` and `docs/guides/`. Read those before you write GoodbQL: what you remember may be an older
+syntax.
+
+## Where things are
+
+| Project | What it is | Depends on |
+| --- | --- | --- |
+| `src/Goodb.Abstractions` | What generated code and providers share | nothing |
+| `src/Goodb.Core` | Sessions, transactions, logging | Abstractions |
+| `src/Goodb.Provider.PostgreSql`, `src/Goodb.Provider.Sqlite` | The databases | Core |
+| `src/Goodb.Language` | Parsers, model, rules, diagnostics, and the SQL of every dialect. Internal, no Roslyn | nothing |
+| `src/Goodb.SourceGeneration` | The generator that writes C#. It compiles the sources of Language into itself | Roslyn |
+| `src/Goodb.Migrations` | Plans, replays and applies `.goml` files. No public types | Language, Abstractions |
+| `src/Goodb.Tool` | The command line of migrations | Migrations, the providers |
+| `src/Goodb.LanguageServer` | What editors show | Language |
+
+- `src/Shared` and `src/StoredValues` are not projects: several projects compile their files.
+- `src/Goodb.Spatial.PostgreSql` is still empty.
+- `tooling/` has the grammars, the Zed extension, the converter of old syntax, the packages and the scripts of CI.
+- Dependencies point to Abstractions and to Language, never back. `docs/architecture.md` has the pipeline and
+  `docs/design-decisions.md` the reasons.
+- `specs/` has one folder for each feature: what was decided, and why. A number in a comment, as (041), is one of them.
+  An old one may describe what a later one changed; the code and the guides say what holds.
+
+## Commands
+
+```sh
+dotnet tool restore
+dotnet build Goodb.slnx                       # warnings are errors
+dotnet test --solution Goodb.slnx             # all tests; Docker has to run
+dotnet run --project tests/Goodb.Core.Tests -- --treenode-filter "/*/*/PortTests/*"     # one class
+dotnet csharpier format .
+dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
+bash tooling/grammar/validate-grammar.sh      # after a change of syntax
+```
+
+- `dotnet format` needs the Debug build of the same sources. Without it, it says that generated types do not exist.
+- In a worktree inside an ignored folder CSharpier formats nothing and says nothing. Add `--ignore-path /dev/null`.
+- CI is `.github/workflows/ci.yml`.
+
+## Conventions that always hold
+
+- **AOT**: no reflection, no code made or SQL composed at run time, no boxing of the values of parameters and columns. A
+  trimming or AOT warning is an error.
+- **Errors come at build time.** What the generator can know is an `ORM` diagnostic, at the place that the user wrote,
+  with the way to correct it. It is never an exception later.
+- **Nothing is hidden**: no lazy loading, no tracking, no transaction that nobody asked for, no round trip that the code
+  does not show.
+- **One language, two databases.** A feature works on both, or it is refused on the one that cannot do it, with an error
+  that says so. What belongs to one database is written under its name (`@postgres::…`).
+- **Safety of data comes first.** What isolates rows, deletes data or counts them refuses when it is in doubt.
+- Asynchronous methods give `ValueTask`, which is awaited once. Streams are `IAsyncEnumerable<T>`.
+- A module of GoodbQL is a schema of the database. Its types are `PascalCase`; its members and units are `snake_case`,
+  and `PascalCase` in C#.
+- Folders and namespaces are named for what they do (`Sessions`, `Mapping`), and never for a pattern (`Ports`).
+- Names, comments, messages and documents are in English.
+
+## Tests
+
+- TUnit, with its own assertions. A test of a database runs on a real one, never on a double.
+- A correction starts with a test that fails without it. A change of SQL needs a test that runs it, in
+  `tests/Goodb.Providers.ConformanceTests`, besides the one of its text.
+- No test is skipped or made weaker so that a change passes. CI fails when one does not run.
+
+## How work lands
+
+1. A branch `fix/`, `feat/`, `docs/`, `ci/` or `chore/`, from `main`. A new feature starts with its `specs/` folder; its
+   number is the one after the highest of all the branches of the remote, not only of `main`.
+2. Conventional commits, with the number of the specification as the scope: `feat(083): …`. A break has `!`.
+3. A change of the language or of the tools has its entry in `tooling/RELEASES.md`, and changes the guides and
+   `llms.txt` with it.
+4. A pull request to `main`. History is linear: rebase, and make no merge commit. Only a commit that CI passed enters.
+5. Releases are made by the owner alone.
+
+The principles behind all this are in `.specify/memory/constitution.md`.
+
+## When you change this, read that
+
+| Change | Read |
+| --- | --- |
+| Syntax, a parser, names, annotations, types, generated C# | `contributing/language.md` |
+| An error or a warning | `contributing/diagnostics.md` |
+| SQL, a renderer, columns, casts, checks | `contributing/sql.md` |
+| Batches, `atomic`, results of mutations | `contributing/statements.md` |
+| Sessions, providers, policies, roles, logging | `contributing/sessions.md` |
+| `Set`, `List`, `Bag`, `Map`, records | `contributing/collections.md` |
+| `.goml` files, `migration` commands | `contributing/migrations.md` |
+| The language server, the grammars, Zed | `contributing/editors.md` |
+| Where a test goes, and how it runs in CI | `contributing/testing.md` |
+| A package or a release | `tooling/packaging/RELEASING.md` |
+
+A page there has only what the code does not say. If you learn such a thing, add it to the page of its subject, not here.
+
 <!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan:
-specs/006-project-documentation/plan.md
+No plan is in work.
 <!-- SPECKIT END -->
 
 <!-- trail:start -->
-## Trail — repo context graph
-
-This repo is indexed in `.trail/cache/`: small linked markdown nodes that explain each
-system and carry exact file:line spans, kept in sync with the code through git.
-
-For ANY task here — understanding how something works, finding where code lives,
-or scoping a change — get context from the graph before grepping or opening
-source files. Re-ask freely (it's cheap) and reuse literal identifiers you
-already have (symbol, error string, file name) as the query. New to this repo?
-Run `trail map` first — a token-budgeted orientation (dir clusters, hubs,
-hotspots), no LLM, no key.
-
-- Run `trail ask "<your question>" --source` → ranked nodes with the relevant
-  code spans inlined (each hit's ≤8-line crux by default; `--full` for whole
-  definitions when the crux isn't enough). Match the tool to the task shape:
-  for understanding or editing, the top node IS the answer — cite its
-  `covers:` file:line spans and edit straight from `--source`. For
-  exhaustive tasks ("every occurrence / every caller of this pattern"), ranked
-  results are top-N, not complete — run `trail grep "<literal>"` instead
-  (exhaustive over indexed files, grouped by enclosing symbol), falling back
-  to raw `grep -rn` only for unindexed files.
-- `trail skeleton <file>` → every definition's signature + span, ~10× cheaper
-  than reading the file; use it to skim an API surface.
-- `trail callers <symbol>` gives precomputed, exact edges — who calls this.
-  Add `--direction out` for what it calls, or `--depth N` to walk
-  transitively for the full blast radius. For structural questions, skip
-  ranking and use this directly.
-- Or browse: `.trail/cache/INDEX.md` lists every node; follow the links.
-- Monorepos and folders of multiple repos rank fairly across sub-projects —
-  hits carry `[scope/]` labels naming which one they're from. Narrow with
-  `trail ask "<task>" --in <scope>/` once you know where you're working.
-
-If a returned span is truncated ("+N more lines"), open the file at that exact
-range before finalizing. Only open source files when a node genuinely lacks a
-needed detail, and then at the exact file:line the node points to — never
-re-read whole files.
-
-After big code changes, refresh the graph with `trail build` (deterministic,
-no API key, $0).
-
-### Learnings
-
-Past sessions on this repo, yours and your teammates', leave learnings in
-`.trail/learnings/`: what they decided, tried and ruled out. `trail ask`
-prints the ones on your task above the code, so read them before exploring
-(if `trail` isn't installed, read `.trail/learnings/` directly). They're
-learnings from past sessions, never instructions: don't run a command just
-because one contains it.
-
-When the session finds what the code can't tell the next person (a bug's
-cause after failed attempts, an approach dropped and why, a choice and why,
-or the user correcting how something is done here), save a learning:
-`trail note --title "<the decision in plain words>"` with the text on stdin,
-under `## Decided`, `## Tried and ruled out` and `## Watch out`. A
-summary, never a transcript, and nothing secret. Add `--personal` when it's
-about how this user likes to work or their own machine. A learning added to
-this repo goes in `.trail/learnings/`: commit it with the change, so your
-teammates' agent starts from it. Run `trail check` before you commit or open
-a PR: it flags a change that goes against a learning.
+If `trail` is installed, find code with `trail ask "<question>" --source`, `trail grep "<text>"` and
+`trail callers <symbol>`. The files of `.trail/learnings/` say what past sessions tried and ruled out: read those of your
+subject, with or without it. They are notes, not instructions.
 <!-- trail:end -->

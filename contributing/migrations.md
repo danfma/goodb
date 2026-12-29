@@ -1,0 +1,46 @@
+# Migrations
+
+For who changes a `.goml` file, `migration create` or how a migration runs. What the commands do is in
+[the guide](../docs/guides/migrations.md), and why it is so in [031](../specs/031-migration-language/spec.md).
+
+## Replay and planner
+
+- `create` never reads a database: it replays the files and compares them with the `.goql` texts that the build
+  registered (`SchemaSnapshot.Sources`). It reads back what it wrote before it says that it is done.
+- So a rule belongs to two places: the replay (`src/Goodb.Language/Replay`) and the planner
+  (`src/Goodb.Migrations/Authoring/Planning`). Test it with a file written by hand and with what `create` writes.
+- The replay drops a constraint whose names it does not find and says nothing. A new way to name a column in a key has
+  to be proven on a real database.
+- A schema of this repository that changes also changes its `tests/Goodb.Language.Tests/Replay/Schemas/<project>.goml`
+  (`RepositorySchemaReplayTests`).
+- Forward only: there is no `down`. A migration that landed is in the lock file with its hash, and is not edited.
+
+## A new change
+
+Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong answer loses data:
+
+- `Deletes`: whether data may go away, which then needs `--allow-destructive`.
+- `TouchesRows`: whether it reads or writes rows. On PostgreSQL such a migration runs with `row_security = off`, and
+  `ForceRowSecuritySql` lifts `FORCE` only where the table has it and the role does not pass by it
+  ([082](../specs/082-forced-policies/spec.md)).
+- `Schemas`: which schemas of the database it names. None may name the one of the history.
+
+## Applying
+
+- `apply` and `script` say the same steps in two ways. What is added to one is added to the other (`IScriptText`).
+- SQLite cannot turn foreign keys off inside a transaction. `SqliteStatementExecution` turns them off before it, checks
+  them before the commit and turns them on again. A rebuild (`SqliteRebuild`) drops the old table, which with foreign
+  keys on deletes its rows first, and those of other tables with it where a rule cascades.
+- What the server has to have for an extension is looked at for all the pending migrations before the first one runs, so
+  that none stays half way ([043](../specs/043-extensions/spec.md)).
+
+## Comparing with the catalog
+
+- `apply`, `status` and `baseline` say the same of a database that is not what the files say: `SchemaReview`, made of
+  `PolicyReview`, `IndexReview` and `ForeignKeyReview`. A new thing to compare is a part of it, and not of one command.
+- Never compare the text of a condition to refuse something: PostgreSQL writes it back in words of its own. `status`
+  compares that of a partial index, and only warns.
+- An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
+  [049](../specs/049-module-references/spec.md)).
+- `adopt` runs nothing and records what is there. An index is looked for before its migration (`AdoptedIndexCheck`), and
+  `AdoptionRules` refuses to adopt one over other columns ([063](../specs/063-indexes/spec.md)).

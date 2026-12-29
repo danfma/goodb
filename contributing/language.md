@@ -1,0 +1,84 @@
+# The Language And Its Parsers
+
+For who changes what GoodbQL reads: syntax, names, annotations, types and their rules, in `src/Goodb.Language`. How the
+front end reaches the generator, the tool and the language server is in [the architecture](../docs/architecture.md).
+
+## Two compilations, one source
+
+- `Goodb.SourceGeneration` compiles the files of `src/Goodb.Language` into itself. They have to build for
+  `netstandard2.0` and `net10.0`, use no Roslyn, and stay in the `Goodb.SourceGeneration` namespaces.
+- `ProjectCheck.Run` (the library, for the language server) and `GoodbGenerator` (the build) each put the rules
+  together. A new pass over files is called from both, and `MigrationCheck.Run` with `MigrationChecks` are the pair for
+  migrations. `ParityTests` compares the two.
+- What passes between the steps of `GoodbGenerator` is compared by value, or every key pressed generates everything
+  again: use `EquatableArray<T>` in a model, never a list or an array.
+- A new build property goes in four places: `ProjectSettings`, `GoodbGenerator`, the `CompilerVisibleProperty` items of
+  `src/Goodb.SourceGeneration/build/Goodb.SourceGeneration.targets`, and `ProjectBuild` of the language server, which
+  reads project files without MSBuild.
+
+## Reading files
+
+- An `alias` serves its whole module, so names are read from all files before any file is parsed. Read files with
+  `SchemaReader.ReadAll`; `SchemaReader.Read` knows the aliases of its own file alone
+  ([035](../specs/035-alias-and-trait/spec.md)).
+- One file cannot say what a name of another file is. `SchemaLinker` gives each reference the module of its target.
+  Never look for an entity by its bare name after that: two modules may have the same one
+  ([049](../specs/049-module-references/spec.md)).
+- A schema or a migration file with any diagnostic is not read further (`SchemaModel.IsValid`, `MigrationFile.IsValid`),
+  a warning included. A warning is a pass of its own over the text, as `LineEndWarnings` is.
+- The text in quotes keeps the line ends of its file. What compares or hashes texts reads CRLF as LF
+  (`LineEnds.AsLineFeeds`).
+
+## Words and forms
+
+- A new word is contextual: it is a word only where the grammar expects it, and stays free as the name of a member, a
+  parameter or a unit. `ClauseWords` lists those that open a clause, and there a missing value would otherwise take the
+  next word as its name.
+- A parser tells the cursor what it takes (`AskedCursor.Expects`, an `Expectation`), and completion knows nothing else.
+  A place that says nothing completes nothing.
+- A parser that reads the value of an assignment notes where the text ended (`UnitParser.NoteCutShort`), or
+  `UnfinishedConsequences` cannot hold back the errors that only follow from a unit that is still being written.
+- Every name that is read goes to `ParserNames`. Definition, hover, references and highlights are lookups in the
+  `NameIndex` made of them, and a name that was not recorded is not found.
+- A form that is taken away stays an error with its replacement (`ORM105`, `RemovedFormSuggestion`), and
+  `tooling/convert-annotations/convert-annotations.cs` rewrites it. The converter also takes GoodbQL in C# strings and
+  in Markdown.
+- `a.x ??= v` is read as `a.x = a.x ?? v`. Only `Assignment.IsCoalescing` still knows, for the messages
+  ([078](../specs/078-coalesce-assignment/spec.md)).
+- `null` is a value only where one is assigned (`PredicateTranslator.Assigned`, `NullExpression`). `Type?` on a
+  parameter is a value that may be missing, and `optional` is a filter that is left out: they are not the same thing
+  ([052](../specs/052-missing-values/spec.md)).
+
+## The model
+
+- `trait` and `abstract entity` are one declaration. Ask `EntityKinds` where they differ; do not compare the kind.
+- A collection with a table of its own is an `EntityModel` that no file declares. What goes over the tables of a schema
+  has to add `CollectionTables.Of(entity)` ([collections](collections.md)).
+- A target of a constraint or of an index may be `reference.part`, one dotted name (`PartName`). What filters or
+  compares such names takes `PartName.MemberOf` first. `EntityColumns.KeyNames` gives the names as they are written, and
+  `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
+- Ask `GoodbType` what a type can do (`CanIdentify`, `IsComparable`, `IsSortable`, `IsSmall`), and never compare its
+  name. `Json`, `JsonText`, `Bytes` and the collections of values each lack some of it.
+- `@unique` with `where:` is an index (`EntityModel.Indexes`) and never a constraint. No foreign key, `Map` key or
+  `GetAsync` may rely on it ([063](../specs/063-indexes/spec.md)).
+- `DefaultCall` judges the call of a function in `@default`, and `ModuleFunctions` says which functions a file may call.
+  The function is that of the module where the default is written, also for a `trait` that another module extends
+  (`DefaultCallModules`, [072](../specs/072-defaults-across/spec.md)).
+- `SameAssignmentExpander` copies the assignments of `same` with their positions, so that an error points at what the
+  user wrote ([083](../specs/083-matched-by/spec.md)). Keep the position in any other expansion too.
+
+## Generated C#
+
+- Every generated type takes `TypeAccessibility` from `ProjectSettings`. The records of results are written by
+  `UnitWriter.WriteRecords` alone ([060](../specs/060-internal-types/spec.md)).
+- A new generated type or file name has to be known to `GeneratedNameRules` (`ORM548`). Otherwise the user sees
+  `CS0101`, or the generator fails with `CS8785`.
+- A new member of `ISession` hides the unit of the same name, so it goes in `UnitNameRules` as well.
+- Names that the generator declares in a method start with `__` (`ReservedNames`).
+- The signature of a unit is derived once, in `UnitSignature`, for the generator and for a hover.
+
+## A change of syntax touches
+
+The parser, both Tree-sitter grammars and the TextMate ones ([editors](editors.md)), completion, hover, `llms.txt`, the
+guides in `docs/guides/`, `tooling/RELEASES.md`, and the converter when a form goes away. A new error is in
+[diagnostics](diagnostics.md).
