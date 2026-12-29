@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Projects;
 
@@ -166,7 +167,7 @@ public sealed partial class CompletionAcceptanceTests
                     && x.Location?.FilePath == file.Path
                     && IsThere(x.Location.TextSpan.Start, word.Start, written)
                     && IsAboutTheName(x.Descriptor.Id, x.Message, isClause && item.Label != "into")
-                    && !IsEmptyAggregate(x.Descriptor.Id, item)
+                    && !IsEmptyAggregate(x, item, word.Start)
                 )
                 .Select(x =>
                     $"{x.Descriptor.Id} [{item.Kind} {item.Label}] {path}@{offset} {x.Message}"
@@ -216,10 +217,25 @@ public sealed partial class CompletionAcceptanceTests
     private static bool IsThere(int error, int start, string written) =>
         error >= start && error <= start + written.Length;
 
-    // A function is written with no argument yet, which an aggregate refuses with the code that it also gives a wrong
-    // collection, so it passes for a function alone.
-    private static bool IsEmptyAggregate(string code, Completion item) =>
-        code == "ORM610" && item.Kind == CompletionKind.Function;
+    // A function is written with no argument yet, which an empty aggregate refuses where its name begins. A wrong
+    // argument is told with the same code and, in part, the same words, but over the argument.
+    private static bool IsEmptyAggregate(DiagnosticInfo diagnostic, Completion item, int start)
+    {
+        var name = item.Label;
+
+        string[] said =
+        [
+            $"'{name}' takes a collection or a query, as in '{name}(c.orders)'",
+            $"'{name}' takes a query that selects a Bool condition, as in '{name}(from x in … select …)'",
+            $"'{name}' takes a query that selects one value, as in '{name}(from x in … select …)'",
+        ];
+
+        return diagnostic.Descriptor.Id == "ORM610"
+            && item.Kind == CompletionKind.Function
+            && AggregateFunctions.IsName(name)
+            && diagnostic.Location?.TextSpan.Start == start
+            && said.Contains(diagnostic.Message);
+    }
 
     // Where a clause is put, what is wrong is that it comes out of order.
     private static bool IsAboutTheName(string code, string message, bool isClause) =>

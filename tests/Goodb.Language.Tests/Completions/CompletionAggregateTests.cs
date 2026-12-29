@@ -57,6 +57,28 @@ public sealed class CompletionAggregateTests
         }
     }
 
+    // Their names are offered to a query alone: a mutation, a check, a default and a policy are offered none.
+    [Test]
+    [Arguments("mutation m() { insert Order o { o.total = | } }")]
+    [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = | } }")]
+    [Arguments("mutation m() { update Order o where | set { o.total = 1 } }")]
+    [Arguments("mutation m() { delete Order o where | }")]
+    [Arguments("entity E { id: Int @primary; n: Int @check(|); }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { check(|); } }")]
+    [Arguments("entity E { id: Int @primary; made: DateTime @default(|); }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { postgres::policy(|); } }")]
+    public async Task No_aggregate_function_is_offered_outside_a_query(string written)
+    {
+        var labels = Asked.Labels(Schema + written);
+
+        await Assert.That(labels).IsNotEmpty();
+
+        foreach (var aggregate in Aggregates)
+        {
+            await Assert.That(labels).DoesNotContain(aggregate);
+        }
+    }
+
     [Test]
     public async Task Row_and_value_collections_no_longer_offer_removed_PascalCase_methods()
     {
