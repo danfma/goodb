@@ -74,6 +74,7 @@ public sealed partial class CompletionAcceptanceTests
             .AsOrdered()
             .Select(RefusalsOf)
             .ToList();
+
         var failures = refused.SelectMany(x => x).ToList();
 
         Console.WriteLine($"items judged: {refused.Count}; refused: {failures.Count}");

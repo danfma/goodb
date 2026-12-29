@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -199,5 +201,44 @@ public sealed class AliasReadingTests
         var removed = schema.Diagnostics.Single(x => x.Descriptor.Id == "ORM105");
 
         await Assert.That(string.Join(" ", removed.MessageArgs)).DoesNotContain("@max_length(");
+    }
+
+    [Test]
+    public async Task Two_units_over_an_entity_whose_composite_key_reaches_a_broken_alias_both_stay_silent()
+    {
+        var files = new ProjectFile[]
+        {
+            new("/sample/types.goql", "module app; alias Broken = Nothing;"),
+            new("/sample/parent.goql", "module app; entity Parent { id: Broken @primary; }"),
+            new(
+                "/sample/child.goql",
+                """
+                module app;
+
+                @primary(parent, seq)
+                entity Child {
+                    parent: Parent;
+                    seq: Int;
+                }
+                """
+            ),
+            new(
+                "/sample/queries.goql",
+                """
+                module app;
+
+                query first_query() { from c in Child where c.seq == 1 && c.missing == 1 select c { seq } }
+                query second_query() { from c in Child where c.seq == 2 && c.missing == 2 select c { seq } }
+                """
+            ),
+        };
+
+        var result = ProjectCheck.Run(files, RepositoryProjects.Settings);
+
+        var queryDiagnostics = result
+            .Files.Single(x => x.Path == "/sample/queries.goql")
+            .Diagnostics;
+
+        await Assert.That(queryDiagnostics).IsEmpty();
     }
 }

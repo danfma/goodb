@@ -25,70 +25,11 @@ public sealed class CompletionRepositoryTests
     {
         var isWhole = Environment.GetEnvironmentVariable("GOODB_ALL_CUTS") == "1";
         var random = new Random(Seed);
-        var cuts = new List<Cut>();
 
-        foreach (var files in RepositoryProjects.All())
-        {
-            var names = new NameIndex();
-            var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
-            var texts = files.ToDictionary(x => x.Path, x => x.Text, StringComparer.Ordinal);
-
-            foreach (var file in files)
-            {
-                var isBroken = checkedOnce.Files.Any(x =>
-                    x.Path == file.Path && x.Diagnostics.Count > 0
-                );
-
-                var others = checkedOnce with
-                {
-                    Files = [.. checkedOnce.Files.Where(x => x.Path != file.Path)],
-                };
-
-                foreach (var name in names.Of(file.Path).OrderBy(x => x.Location.TextSpan.Start))
-                {
-                    // The type of 'into' is a record of C#, and an extension is the database's: no file declares either.
-                    // In a condition written in quotes the cursor stands in a text, where nothing is offered.
-                    if (
-                        name.Kind is NameKind.RecordType or NameKind.Extension
-                        || IsDeclaration(name, file.Path)
-                        || IsInQuotes(file.Text, name.Location.TextSpan.Start)
-                        || IsModuleOfType(file, name)
-                    )
-                    {
-                        continue;
-                    }
-
-                    var span = name.Location.TextSpan;
-                    var written = file.Text.Substring(span.Start, span.Length);
-
-                    // The middle of a qualified name is that of its last part: between the two ':' stands no word.
-                    var last = written.LastIndexOf(':') + 1;
-                    var middle = span.Start + last + (written.Length - last) / 2;
-
-                    foreach (var offset in new[] { span.Start, middle })
-                    {
-                        if (random.NextDouble() >= SampledShare && !isWhole)
-                        {
-                            continue;
-                        }
-
-                        cuts.Add(
-                            new Cut(
-                                texts,
-                                others,
-                                file,
-                                isBroken,
-                                name.Kind,
-                                span,
-                                offset,
-                                written,
-                                name.Location.LineSpan.Start.Line + 1
-                            )
-                        );
-                    }
-                }
-            }
-        }
+        var cuts = RepositoryProjects
+            .All()
+            .SelectMany(files => CutsIn(files, isWhole, random))
+            .ToList();
 
         // Chosen in order, so that the seed says which, and judged side by side: CheckedProject is immutable and each
         // worker keeps its own DeclarationComments so unchanged files are read once per thread.
@@ -112,6 +53,71 @@ public sealed class CompletionRepositoryTests
 
         await Assert.That(cuts.Count).IsGreaterThan(1000);
         await Assert.That(string.Join("\n", failures)).IsEqualTo(string.Empty);
+    }
+
+    private static IEnumerable<Cut> CutsIn(
+        IReadOnlyList<ProjectFile> files,
+        bool isWhole,
+        Random random
+    )
+    {
+        var names = new NameIndex();
+        var checkedOnce = ProjectCheck.Run(files, RepositoryProjects.Settings, names);
+        var texts = files.ToDictionary(x => x.Path, x => x.Text, StringComparer.Ordinal);
+
+        foreach (var file in files)
+        {
+            var isBroken = checkedOnce.Files.Any(x =>
+                x.Path == file.Path && x.Diagnostics.Count > 0
+            );
+
+            var others = checkedOnce with
+            {
+                Files = [.. checkedOnce.Files.Where(x => x.Path != file.Path)],
+            };
+
+            foreach (var name in names.Of(file.Path).OrderBy(x => x.Location.TextSpan.Start))
+            {
+                // The type of 'into' is a record of C#, and an extension is the database's: no file declares either.
+                // In a condition written in quotes the cursor stands in a text, where nothing is offered.
+                if (
+                    name.Kind is NameKind.RecordType or NameKind.Extension
+                    || IsDeclaration(name, file.Path)
+                    || IsInQuotes(file.Text, name.Location.TextSpan.Start)
+                    || IsModuleOfType(file, name)
+                )
+                {
+                    continue;
+                }
+
+                var span = name.Location.TextSpan;
+                var written = file.Text.Substring(span.Start, span.Length);
+
+                // The middle of a qualified name is that of its last part: between the two ':' stands no word.
+                var last = written.LastIndexOf(':') + 1;
+                var middle = span.Start + last + (written.Length - last) / 2;
+
+                foreach (var offset in new[] { span.Start, middle })
+                {
+                    if (random.NextDouble() >= SampledShare && !isWhole)
+                    {
+                        continue;
+                    }
+
+                    yield return new Cut(
+                        texts,
+                        others,
+                        file,
+                        isBroken,
+                        name.Kind,
+                        span,
+                        offset,
+                        written,
+                        name.Location.LineSpan.Start.Line + 1
+                    );
+                }
+            }
+        }
     }
 
     private static CutResult Judge(Cut cut, DeclarationComments comments)

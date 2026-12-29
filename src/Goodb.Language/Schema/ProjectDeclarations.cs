@@ -35,6 +35,14 @@ internal sealed record ProjectDeclarations(
     // Told by what is declared alone, so it is made once for all the files that ask.
     private NameResolution? _resolution;
 
+    private ProjectDeclarations(ProjectDeclarations original)
+    {
+        Scalars = original.Scalars;
+        Entities = original.Entities;
+        Declared = original.Declared;
+        Records = original.Records;
+    }
+
     /// <summary>The records of every file, each with its module.</summary>
     public EquatableArray<RecordModel> Records { get; init; } = new([]);
 
@@ -307,10 +315,7 @@ internal sealed record ProjectDeclarations(
                 break;
             }
 
-            project = new ProjectDeclarations(project.Scalars, read, project.Declared)
-            {
-                Records = project.Records,
-            };
+            project = project with { Entities = read };
         }
 
         return project;

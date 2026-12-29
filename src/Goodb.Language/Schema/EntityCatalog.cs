@@ -64,7 +64,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         ReferenceIdentity<ProjectEntity>.Instance
     );
 
-    private readonly Dictionary<CatalogEntity, EntityKey> _keys = new(
+    private readonly Dictionary<CatalogEntity, (EntityKey Key, bool ReachedLacking)> _keys = new(
         ReferenceIdentity<CatalogEntity>.Instance
     );
 
@@ -222,11 +222,20 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
             _keysConvention = convention;
         }
 
-        if (!_keys.TryGetValue(entity, out var key))
+        if (_keys.TryGetValue(entity, out var cached))
         {
-            key = KeyColumns.Of(entity, x => x.Model, Target, convention);
-            _keys[entity] = key;
+            if (cached.ReachedLacking)
+            {
+                LackingEntitiesReached++;
+            }
+
+            return cached.Key;
         }
+
+        var before = LackingEntitiesReached;
+        var key = KeyColumns.Of(entity, x => x.Model, Target, convention);
+
+        _keys[entity] = (key, LackingEntitiesReached > before);
 
         return key;
     }

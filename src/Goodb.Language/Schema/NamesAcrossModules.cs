@@ -280,30 +280,57 @@ internal sealed class NamesAcrossModules
             .Where(x => x.To.Module is not null)
             .ToLookup(x => x.From, x => x.To.Qualified, System.StringComparer.Ordinal);
 
-        // Iterative Tarjan's SCC: O(V + E) and safe on deep alias chains without recursion.
+        foreach (var component in StrongComponents(named))
+        {
+            if (
+                component.Count <= 1
+                || component.Select(x => QualifiedTypeName.Parse(x).Module).Distinct().Count() <= 1
+            )
+            {
+                continue;
+            }
+
+            var members = new HashSet<string>(component, System.StringComparer.Ordinal);
+
+            foreach (var alias in component)
+            {
+                _cycles[alias] = ReachedIn(named, alias, members);
+            }
+        }
+    }
+
+    // Iterative Tarjan's SCC: O(V + E) and safe on deep alias chains without recursion.
+    private static List<List<string>> StrongComponents(ILookup<string, string> edges)
+    {
+        var components = new List<List<string>>();
         var nextIndex = 0;
         var indices = new Dictionary<string, int>(System.StringComparer.Ordinal);
         var lowLink = new Dictionary<string, int>(System.StringComparer.Ordinal);
         var onStack = new HashSet<string>(System.StringComparer.Ordinal);
         var stack = new Stack<string>();
-        var frames = new Stack<(string Node, IEnumerator<string> Edges)>();
+        var frames = new Stack<(string Node, IEnumerator<string> Neighbors)>();
 
-        foreach (var start in named.Select(x => x.Key))
+        foreach (var start in edges.Select(x => x.Key))
         {
-            if (indices.ContainsKey(start))
+            if (!indices.ContainsKey(start))
             {
-                continue;
+                VisitFrom(start);
             }
+        }
 
+        return components;
+
+        void VisitFrom(string start)
+        {
             Enter(start);
 
             while (frames.Count > 0)
             {
-                var (node, edges) = frames.Peek();
+                var (node, neighbors) = frames.Peek();
 
-                if (edges.MoveNext())
+                if (neighbors.MoveNext())
                 {
-                    var next = edges.Current;
+                    var next = neighbors.Current;
 
                     if (!indices.TryGetValue(next, out var seenIndex))
                     {
@@ -313,42 +340,11 @@ internal sealed class NamesAcrossModules
                     {
                         lowLink[node] = System.Math.Min(lowLink[node], seenIndex);
                     }
+
+                    continue;
                 }
-                else
-                {
-                    edges.Dispose();
-                    frames.Pop();
 
-                    if (frames.Count > 0)
-                    {
-                        var parent = frames.Peek().Node;
-                        lowLink[parent] = System.Math.Min(lowLink[parent], lowLink[node]);
-                    }
-
-                    if (lowLink[node] == indices[node])
-                    {
-                        var component = PopComponent(node);
-
-                        if (
-                            component.Count > 1
-                            && component
-                                .Select(x => QualifiedTypeName.Parse(x).Module)
-                                .Distinct()
-                                .Count() > 1
-                        )
-                        {
-                            var members = new HashSet<string>(
-                                component,
-                                System.StringComparer.Ordinal
-                            );
-
-                            foreach (var alias in component)
-                            {
-                                _cycles[alias] = ReachedIn(alias, members);
-                            }
-                        }
-                    }
-                }
+                Leave(node, neighbors);
             }
         }
 
@@ -357,7 +353,24 @@ internal sealed class NamesAcrossModules
             indices[node] = lowLink[node] = nextIndex++;
             stack.Push(node);
             onStack.Add(node);
-            frames.Push((node, named[node].GetEnumerator()));
+            frames.Push((node, edges[node].GetEnumerator()));
+        }
+
+        void Leave(string node, IEnumerator<string> neighbors)
+        {
+            neighbors.Dispose();
+            frames.Pop();
+
+            if (frames.Count > 0)
+            {
+                var parent = frames.Peek().Node;
+                lowLink[parent] = System.Math.Min(lowLink[parent], lowLink[node]);
+            }
+
+            if (lowLink[node] == indices[node])
+            {
+                components.Add(PopComponent(node));
+            }
         }
 
         List<string> PopComponent(string root)
@@ -376,32 +389,36 @@ internal sealed class NamesAcrossModules
                 }
             }
         }
+    }
 
-        List<string> ReachedIn(string from, HashSet<string> members)
+    private static List<string> ReachedIn(
+        ILookup<string, string> edges,
+        string from,
+        HashSet<string> members
+    )
+    {
+        var reached = new List<string>(members.Count);
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        var pending = new Queue<string>(edges[from].Where(members.Contains));
+
+        while (pending.Count > 0)
         {
-            var reached = new List<string>(members.Count);
-            var seen = new HashSet<string>(System.StringComparer.Ordinal);
-            var pending = new Queue<string>(named[from].Where(members.Contains));
+            var next = pending.Dequeue();
 
-            while (pending.Count > 0)
+            if (!seen.Add(next))
             {
-                var next = pending.Dequeue();
-
-                if (!seen.Add(next))
-                {
-                    continue;
-                }
-
-                reached.Add(next);
-
-                foreach (var further in named[next].Where(members.Contains))
-                {
-                    pending.Enqueue(further);
-                }
+                continue;
             }
 
-            return reached;
+            reached.Add(next);
+
+            foreach (var further in edges[next].Where(members.Contains))
+            {
+                pending.Enqueue(further);
+            }
         }
+
+        return reached;
     }
 
     private static IEnumerable<string> NamesOf(TypeReference type) =>
