@@ -304,6 +304,24 @@ public sealed class ExplicitStreamsTests
             .IsEqualTo(listTree);
     }
 
+    [Test]
+    public async Task Recovery_after_incomplete_schema_declaration_preserves_stream_modifier()
+    {
+        var result = UnitRun.Of(
+            """
+            record Broken
+
+            stream query all_articles() {
+              from a in Article select a
+            }
+            """
+        );
+
+        await Assert
+            .That(QueriesTree(result))
+            .Contains("global::System.Collections.Generic.IAsyncEnumerable<Article> AllArticles(");
+    }
+
     private static string QueriesTree(Microsoft.CodeAnalysis.GeneratorDriverRunResult result) =>
         result.GeneratedTrees.Single(x => x.FilePath.Contains("Queries.")).ToString();
 }

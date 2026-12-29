@@ -1017,7 +1017,10 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        ExpectAtCursor("let", "select");
+        if (streamToken is null)
+        {
+            ExpectAtCursor("let", "select");
+        }
 
         if (RefuseAtomicBlockOfQuery())
         {
@@ -4946,6 +4949,7 @@ internal sealed partial class UnitParser
                     || IsKeyword("mutation")
                     || IsKeyword("command")
                     || IsKeyword("group")
+                    || (IsKeyword("stream") && Peek().Text is "query" or "mutation")
                 )
             )
             {

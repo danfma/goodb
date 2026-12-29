@@ -55,4 +55,14 @@ public sealed class CompletionExplicitStreamsTests
         await Assert.That(members).Contains("id");
         await Assert.That(members).Contains("title");
     }
+
+    [Test]
+    public async Task Start_of_stream_query_body_offers_from_and_not_let_or_select()
+    {
+        var labels = Asked.Labels(Schema + "stream query all_books() {\n  |\n}\n");
+
+        await Assert.That(labels).Contains("from");
+        await Assert.That(labels).DoesNotContain("let");
+        await Assert.That(labels).DoesNotContain("select");
+    }
 }
