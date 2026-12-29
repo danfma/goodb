@@ -30,6 +30,20 @@ means that declaration and no other. `module.Name` is read wherever such a name 
 collection, `extending`, `alias Name = module.Type;`, the type of a parameter, `from x in module.Entity`, `join`,
 `insert`, `update` and `delete`.
 
+<!-- example:goql schema/class_group.goql
+module academic;
+
+entity ClassGroup {
+  id: Uuid @primary;
+}
+-->
+<!-- example:goql schema/platform.goql
+module platform;
+
+external entity Operator {
+  id: Uuid @primary;
+}
+-->
 ```goql
 module academic;
 
@@ -54,6 +68,12 @@ that extends it declares it, as it does a `trait`.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
+<!-- example:goql
+entity Post {
+  id: Uuid @primary;
+  author: User;
+}
+-->
 ```goql
 entity User {
   id: Uuid @primary;
@@ -134,6 +154,7 @@ migrations. Line ends outside a text and the escape `\r` of a query or mutation 
 
 ## Primary Keys And Concurrency
 
+<!-- example:name account -->
 ```goql
 entity Account {
   id: Uuid @primary;
@@ -152,6 +173,7 @@ the insert and adds 1 in every `update` of the entity, in the same statement, so
 does not add a condition: the mutation says which version it expects, and a result of zero rows, or `null` with
 `returning`, means that someone else changed the row first.
 
+<!-- example:uses account -->
 ```goql
 mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
   update Account a
@@ -273,6 +295,11 @@ member is `required` in C#, because an entity is what a query returns.
 
 A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
 
+<!-- example:goql
+entity Warehouse {
+  id: Int @primary;
+}
+-->
 ```goql
 @unique(warehouse, code)
 entity Shelf {

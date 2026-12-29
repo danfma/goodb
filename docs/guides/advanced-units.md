@@ -6,6 +6,12 @@ Organizing units into groups, reading and updating value collections and collect
 
 `group` gathers units under one property of the session:
 
+<!-- example:goql
+entity Product {
+  id: Int @primary;
+  name: String;
+}
+-->
 ```goodbql
 group products {
   query by_id(id: Int) {
@@ -83,6 +89,16 @@ var products = new CatalogProducts(session);
 [A collection of values](references-and-collections.md#collections-of-values) is a column, and these statements read, write and search it.
 `Set<V>`, `List<V>`, `Bag<V>` and `Map<K, V>` are also types of a parameter, with the C# types of the member.
 
+<!-- example:define product_values goql
+entity Product {
+  id: Long @primary;
+  tags: Set<String>;
+  images: List<String>;
+  titles: Map<String, String>;
+}
+-->
+
+<!-- example:uses product_values -->
 ```goql
 mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title: String) {
   update Product p where p.id == id set {
@@ -132,6 +148,7 @@ through that entity.
 
 `map[key]` is the item of the key, in `select`, `where` and `let`. There may be none, so it is **always optional**:
 
+<!-- example:uses product_values -->
 ```goql
 query titled(locale: String) {
   from p in Product
@@ -155,6 +172,17 @@ query titled(locale: String) {
 [A collection with `table`](references-and-collections.md#collections-with-a-table-of-their-own) is written with the spellings above: `=`,
 `+=`, `-=`, `p.titles[key] = value` and `p.titles -= key`. A `record` and the collections of it are types of a parameter.
 
+<!-- example:goql
+record Address {
+  street: String;
+  zip: String?;
+}
+
+entity Customer {
+  id: Long @primary;
+  addresses: List<Address>(table: "customer_addresses");
+}
+-->
 ```goql
 mutation move_in(id: Long, address: Address) {
   update Customer c where c.id == id set { c.addresses += address }
@@ -191,6 +219,14 @@ A [declared function](custom-types-and-database-features.md#functions-of-the-dat
 `order by`, `let`, `join … on`, aggregates, shapes, the values of an `insert` or an `update`, and as an argument of another
 call.
 
+<!-- example:goql
+function unaccent(value: String): String = "public.unaccent";
+
+entity User {
+  id: Uuid @primary;
+  name: String;
+}
+-->
 ```goql
 query by_name(name: String) {
   from u in User
@@ -209,6 +245,9 @@ record `{Unit}Result`. Its method returns a `ValueTask`, as that of every query 
 several rows in the database (`RETURNS SETOF`), or none, makes such a query throw `InvalidOperationException`: read its rows
 with a [statement of your own](#sql-of-your-own).
 
+<!-- example:goql
+function next_number_of(seq: String): Long = "public.next_number_of";
+-->
 ```goql
 query next_number(seq: String) {
   select next_number_of(seq)

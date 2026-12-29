@@ -104,6 +104,17 @@ Goodb does not read the database to check it against the schema, so these are yo
 A single reference holds the key of its target, in one column for each member of that key, and needs no foreign key in the
 database to be queried: filters, shapes and collections join on the columns. With a key of one member, declare the reference with the type of the target and name its column:
 
+<!-- example:goql
+entity Writer {
+  id: Int @primary;
+}
+-->
+<!-- example:wrap
+entity Work {
+  id: Int @primary;
+  /* block */
+}
+-->
 ```goql
 writer: Writer @column("author_ref");
 ```
@@ -153,6 +164,15 @@ entity Brand { tenant_id: Uuid; id: Uuid; color: String; }
 **2. Run `goodb migration create`.** `adopt` says that the table is there, and makes nothing in it. The policy is another
 statement, which makes it:
 
+<!-- example:goml
+create module app;
+
+external @table("brand") @primary(tenant_id, id) entity Brand {
+  tenant_id: Uuid;
+  id: Uuid;
+  color: String;
+}
+-->
 ```goml
 module app;
 

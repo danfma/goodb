@@ -136,6 +136,7 @@ The exact connection string depends on your local PostgreSQL setup.
 
 Schema modules use `.goql` files:
 
+<!-- example:name schema -->
 ```goql
 module app;
 
@@ -171,6 +172,7 @@ More detail: [schema basics](guides/schema-basics.md), [types, constraints, and 
 
 Write units live in `.goql` files and use `mutation`:
 
+<!-- example:uses schema -->
 ```goql
 module app;
 
@@ -189,6 +191,7 @@ This unit generates a C# method named `CreateUser`. Insert result inference and 
 
 Read units use `query`:
 
+<!-- example:uses schema -->
 ```goql
 query users_by_email(email: String) {
   from u in User
@@ -201,6 +204,7 @@ This unit generates a C# method named `UsersByEmail`. The selected shape is a fu
 
 Projection queries select exactly the requested fields:
 
+<!-- example:uses schema -->
 ```goql
 query user_contacts(since: DateTime) {
   from u in User

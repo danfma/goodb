@@ -7,6 +7,44 @@ Mapping C# types with `@csharp`, database and column names, PostgreSQL column ty
 A `scalar` may name a C# type of yours. The generated code then has that type wherever it had the type of the base. The
 database does not change: the column, its constraints and the migrations are those of the base.
 
+<!-- example:csharp
+using Goodb.Abstractions.Mapping;
+
+namespace Domain
+{
+    public readonly record struct Email(string Value)
+    {
+        public static Email From(string value) => new(value);
+    }
+
+    public enum TicketState
+    {
+        Open,
+        Closed,
+    }
+}
+
+namespace App.Persistence
+{
+    public sealed class EmailConverter : IDatabaseConverter<Domain.Email, string>
+    {
+        public static Domain.Email FromDatabase(string value) => Domain.Email.From(value);
+        public static string ToDatabase(Domain.Email value) => value.Value;
+    }
+
+    public sealed class StateConverter : IDatabaseConverter<Domain.TicketState, string>
+    {
+        public static Domain.TicketState FromDatabase(string value) => value == "closed" ? Domain.TicketState.Closed : Domain.TicketState.Open;
+        public static string ToDatabase(Domain.TicketState value) => value == Domain.TicketState.Closed ? "closed" : "open";
+    }
+
+    public readonly record struct Code(string Value) : IDatabaseConverter<Code, string>
+    {
+        public static Code FromDatabase(string value) => new(value);
+        public static string ToDatabase(Code value) => value.Value;
+    }
+}
+-->
 ```goodbql
 scalar Email extending String @csharp("Domain.Email", converter: "App.Persistence.EmailConverter");
 scalar State extending String @one_of("open", "closed") @csharp("Domain.TicketState", converter: "App.Persistence.StateConverter");
@@ -92,6 +130,26 @@ The C# compiler does.
 The column of a key of your type is that of the base of the scalar, so the database fills it as it fills any other: say the
 type of the column by what the scalar extends.
 
+<!-- example:csharp
+using Goodb.Abstractions.Mapping;
+
+namespace Domain
+{
+    public readonly record struct UserId(long Number)
+    {
+        public static UserId From(long value) => new(value);
+    }
+}
+
+namespace App
+{
+    public sealed class UserIdConverter : IDatabaseConverter<Domain.UserId, long>
+    {
+        public static Domain.UserId FromDatabase(long value) => Domain.UserId.From(value);
+        public static long ToDatabase(Domain.UserId value) => value.Number;
+    }
+}
+-->
 ```goodbql
 scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter");
 
@@ -210,6 +268,11 @@ table of the database has, so a table may hold its columns in any order and hold
 
 Within each of the two, the members of the bases come before the entity's own, in the order `extending` lists them.
 
+<!-- example:goql
+entity User {
+  id: Uuid @primary;
+}
+-->
 ```goql
 abstract entity Audited {
   created_at: DateTime;
@@ -281,6 +344,17 @@ What `declare` runs is your SQL, so a default, a foreign key and an index in the
 A `declare` cannot change a column that a policy reads (`ORM243`): the same file takes the policy off and puts it back.
 The tenant of this table goes from `text` to `inet`, whose old default PostgreSQL would not convert:
 
+<!-- example:goml
+create module app;
+
+create session tenant: String;
+
+create @postgres::policy(tenant == session::tenant)
+entity Note {
+  id: Uuid @primary;
+  tenant: String @default(session::tenant);
+}
+-->
 ```goml
 module app;
 
@@ -434,7 +508,7 @@ function unaccent(value: String): String = "public.unaccent";
 One that no extension brings is created by a migration, in a `sql` block of [`migration create`](migrations.md)'s file or of
 one written by hand:
 
-```
+```goml
 postgres::sql {
   CREATE FUNCTION public.initials(value text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT left(value, 1) $$;
 }

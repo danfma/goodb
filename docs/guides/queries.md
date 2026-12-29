@@ -6,6 +6,43 @@ This guide covers reading data with `query` and `stream query`: aliases, paramet
 
 ## Query
 
+<!-- example:define user goql
+entity User {
+  id: Uuid @primary;
+  email: String;
+  name: String;
+  created_at: DateTime;
+}
+-->
+
+<!-- example:define post goql
+entity Post {
+  id: Uuid @primary;
+  title: String;
+  summary: String?;
+  status: String;
+  deleted_at: DateTime?;
+  author: User;
+}
+-->
+
+<!-- example:define order goql
+entity Customer {
+  id: Uuid @primary;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  total: Decimal;
+  placed_at: DateTime;
+  due: Date;
+  day: Date;
+  open: Bool;
+}
+-->
+
+<!-- example:uses user -->
 ```goql
 query users_by_email(email: String) {
   from u in User
@@ -23,6 +60,7 @@ from -> (where | let | join | left join | order by | skip | take)* -> select [di
 Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their
 order as a tiebreaker:
 
+<!-- example:uses order -->
 ```goql
 query cheapest_of_the_biggest() {
   from o in Order
@@ -42,8 +80,14 @@ Members are always read through their alias, such as `u.email`. See [Names](#nam
 A member has the alias of its entity in front (`p.name`), so a bare name in an expression is never a member. It is a parameter, a
 `with` binding, or a name that a clause introduces.
 
+<!-- example:goql
+entity Product {
+  id: Int @primary;
+  name: String;
+}
+-->
 ```goql
-query search(name: optional String, ids: List<Int>, page: Int) {
+query search(ids: List<Int>, page: Int, name: optional String) {
   from p in Product
   where p.name == name when name
   where p.id in ids
@@ -94,6 +138,7 @@ than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
 
 ## Projection Query
 
+<!-- example:uses user -->
 ```goql
 query user_contacts(since: DateTime) {
   from u in User
@@ -134,6 +179,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 
 `where` may be repeated, and every clause applies:
 
+<!-- example:uses user, post -->
 ```goql
 query posts_to_review(author: String) {
   from p in Post
@@ -155,6 +201,7 @@ another side of `||` matches.
 
 A text is a `Uuid`, a date, a time or a JSON document where the other side of a comparison, or the member it is stored in, has that type:
 
+<!-- example:uses order -->
 ```goql
 query recent_orders() {
   from o in Order
@@ -196,6 +243,13 @@ compared with each other are texts.
 
 `std::now()` is the instant by the clock of the database, compared and computed with as a `DateTime`:
 
+<!-- example:goql
+entity Session {
+  id: Uuid @primary;
+  expires_at: DateTime;
+  closed_at: DateTime?;
+}
+-->
 ```goql
 query expired_sessions() {
   from s in Session
@@ -323,6 +377,7 @@ written in a [check and a policy](types-and-constraints.md#check-constraints), a
 
 `order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:
 
+<!-- example:uses user, post -->
 ```goql
 query posts_by_weight(bonus: Int) {
   from p in Post
@@ -345,6 +400,12 @@ The order of texts is the database's: Goodb writes no `COLLATE`, for `order by` 
 PostgreSQL follows the collation of the database; SQLite compares bytes, so capital letters come before small ones and accented
 letters come last. With the words `ana`, `Bruno` and `Álvaro`:
 
+<!-- example:goql
+entity Word {
+  id: Int @primary;
+  text: String;
+}
+-->
 ```goql
 query words_in_order() { from w in Word order by w.text select { w.text } }
 
@@ -364,6 +425,7 @@ database depends on where it was created: the `-alpine` images, for one, order `
 
 A clause that depends on an `optional` parameter says so with `when`:
 
+<!-- example:uses user, post -->
 ```goql
 query search_posts(status: String, author: optional String, title: optional String) {
   from p in Post
@@ -382,6 +444,7 @@ assembled from pieces fixed at build time.
 
 ## Paging
 
+<!-- example:uses user -->
 ```goql
 query user_page(offset: Int, size: Int) {
   from u in User
@@ -402,6 +465,7 @@ only the children of the page's rows are read.
 To fetch a page of rows together with the total count in one statement and one snapshot of the database, omit `from` and select
 both in one object:
 
+<!-- example:uses order -->
 ```goql
 query order_page(customer: Uuid, offset: Int, size: Int) {
   select {
@@ -434,6 +498,12 @@ var user = users.SingleOrDefault();
 When you want to stream rows one by one — for a large export or early exit — declare `stream query` (at module level or inside
 a `group`):
 
+<!-- example:goql
+entity Book {
+  id: Int @primary;
+  title: String;
+}
+-->
 ```goql
 stream query all_books() {
   from b in Book order by b.id select b
@@ -459,6 +529,7 @@ var count = await session.OrderCount(customerId);
 
 To ask only whether a matching row exists without reading any row back, write a query without `from` using `.Any()`:
 
+<!-- example:uses order -->
 ```goql
 query has_open_order(customer: Uuid) {
   select (from o in Order where o.customer.id == customer && o.open select o).Any()

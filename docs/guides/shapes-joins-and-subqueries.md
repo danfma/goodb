@@ -6,6 +6,28 @@ Loading related entities with shapes, projecting into your own C# types with `in
 
 A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
 
+<!-- example:define article goql
+entity Person {
+  id: Uuid @primary;
+  name: String;
+}
+
+entity Article {
+  id: Uuid @primary;
+  title: String;
+  writer: Person;
+  tags: Bag<Tag>;
+}
+
+entity Tag {
+  id: Uuid @primary;
+  article: Article;
+  label: String;
+  owner: Person;
+}
+-->
+
+<!-- example:uses article -->
 ```goql
 query article_with_tags(id: Uuid) {
   from a in Article
@@ -37,6 +59,7 @@ member is null for a row without one, so a record named in `into` has to declare
 
 A collection can give one member of its elements, without a record around it. Where `Article` has `tags: Bag<Tag>`:
 
+<!-- example:uses article -->
 ```goql
 query article_labels(id: Uuid) {
   from a in Article
@@ -54,6 +77,12 @@ which gives an `IReadOnlySet` of the ids.
 
 A composition may build a type you declare, such as a record of your application layer:
 
+<!-- example:uses article -->
+<!-- example:csharp
+namespace MyApp;
+
+public sealed record ArticleFeedDto(string AuthorName, string Headline);
+-->
 ```goql
 query article_feed(id: Uuid) {
   from a in Article
@@ -76,6 +105,34 @@ on the generated call.
 
 The root of a shape, and each nested object, to-one or to-many, may name the type that it builds, after its `}`:
 
+<!-- example:goql
+entity Customer {
+  id: Uuid @primary;
+  name: String;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  items: Set<OrderItem>;
+}
+
+entity OrderItem {
+  id: Uuid @primary;
+  order: Order;
+  quantity: Int;
+}
+-->
+<!-- example:csharp
+using System;
+using System.Collections.Generic;
+
+namespace Domain;
+
+public sealed record Customer(Guid Id, string Name);
+public sealed record OrderItem(Guid Id, int Quantity);
+public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> Items);
+-->
 ```goql
 query order(id: Uuid) {
   from o in Order
@@ -108,6 +165,32 @@ public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> I
 
 A query in parentheses names the type of its rows in the same way, after its shape or its composition:
 
+<!-- example:goql
+entity Customer {
+  id: Uuid @primary;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  day: Date;
+  total: Decimal;
+}
+-->
+<!-- example:csharp
+using System;
+
+namespace Domain;
+
+public sealed record OrderSummary(Guid Id, decimal Total);
+-->
+<!-- example:wrap
+query recent_orders() {
+  from c in Customer
+  /* block */
+}
+-->
 ```goql
 select {
   recent = (from o in c.orders order by o.day descending take 3 select o { id, total } into Domain.OrderSummary)
@@ -126,6 +209,18 @@ A member called `into` that follows a nested shape needs the comma: `writer: { n
 
 The row that refers holds the key of its target, so reading members of that key alone joins nothing:
 
+<!-- example:define badge goql
+entity User {
+  id: Long @primary;
+}
+
+entity Badge {
+  id: Long @primary;
+  owner: User;
+}
+-->
+
+<!-- example:uses badge -->
 ```goql
 query badges_of(owner: Long) {
   from b in Badge
@@ -158,6 +253,19 @@ reading the key alone keeps it:
 A [reference to an entity with a composite key](references-and-collections.md#references-to-a-composite-key) is used as any other. Each
 form works on every column of it:
 
+<!-- example:goql
+@primary(row, column)
+entity Slot {
+  row: Int;
+  column: Int;
+  label: String;
+}
+
+entity Reservation {
+  id: Uuid @primary;
+  slot: Slot;
+}
+-->
 ```goql
 query by_slot(slot: Slot) {
   from r in Reservation
@@ -189,6 +297,7 @@ A reference to an entity with a key of one member is compared, with `==` and `!=
 the type of that key, or of a scalar over it. It reads the foreign key column of the row, without a join. A reference declared
 with [members that it shares](references-and-collections.md#references-that-share-members-of-the-owner) is not compared so: name its key.
 
+<!-- example:uses badge -->
 ```goql
 query badges_of(owner: Long) { from b in Badge where b.owner == owner select b }
 ```
@@ -201,6 +310,19 @@ Everything else names the member: a literal, another reference, `<`, `in`, `orde
 A [reference that shares members of its owner](references-and-collections.md#references-that-share-members-of-the-owner) is read,
 compared and followed with every pair of columns. It is written with its own columns only:
 
+<!-- example:goql
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);
+}
+-->
 ```goql
 mutation move(id: Uuid, tenant: Uuid, student: Uuid) {
   update Enrollment e where e.id == id && e.tenant_id == tenant set { e.student = student }
@@ -261,6 +383,18 @@ list, or when the database found the mismatch, `Position` is `null`.
 
 ## Joins
 
+<!-- example:goql
+entity Order {
+  id: Uuid @primary;
+  code: String;
+}
+
+entity Product {
+  id: Uuid @primary;
+  code: String;
+  price: Decimal;
+}
+-->
 ```goql
 query priced_orders() {
   from o in Order
@@ -283,6 +417,26 @@ as is every form of this section in a `check`.
 `let name = value` names a value that every later clause, and the result, can read. A value read more than once is computed once.
 `let` of a collection or of a query in parentheses names the query, which is read where it is used.
 
+<!-- example:define customer_orders goql
+entity Customer {
+  id: Uuid @primary;
+  name: String;
+  limit: Decimal;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Uuid @primary;
+  customer: Customer;
+  day: Date;
+  total: Decimal;
+  code: String;
+  status: String;
+  open: Bool;
+}
+-->
+
+<!-- example:uses customer_orders -->
 ```goql
 query spent_within_limit() {
   from c in Customer
@@ -298,6 +452,7 @@ query spent_within_limit() {
 A query in parentheses reads a collection of a row (`c.orders`) or an entity (`Order`). It can be a member of the result, with its
 own `where`, `order by`, `skip`, `take` and `distinct`, read in the same round trip:
 
+<!-- example:uses customer_orders -->
 ```goql
 query recent_orders() {
   from c in Customer
@@ -349,6 +504,7 @@ Two calls are two statements, and may see different data. The exception is what 
 PostgreSQL a `VOLATILE` function, which is the default of `CREATE FUNCTION`, takes a new snapshot for its own queries at
 `read committed`. Declare one that only reads as `STABLE`.
 
+<!-- example:uses customer_orders -->
 ```goql
 query orders_page(customer: Uuid, offset: Int, status: optional String) {
   let matching = (
@@ -392,6 +548,12 @@ query order_count(customer: Uuid) {
 
 A query can lock the rows that it reads until its transaction ends. PostgreSQL only.
 
+<!-- example:goql
+entity Job {
+  id: Long @primary;
+  taken_on: DateTime?;
+}
+-->
 ```goql
 query take_jobs(count: Int) {
   from j in Job

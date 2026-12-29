@@ -33,6 +33,24 @@ entity Student extending TenantOwned {
 - All the policies without [`to:`](#a-role-that-serves-every-tenant) that an entity declares or inherits are **one**
   policy, joined with `AND`: a second one narrows.
 
+<!-- example:define tenant_session goql
+module school;
+
+session tenant_id: Uuid;
+-->
+
+<!-- example:define tenant_owned goql
+module school;
+
+session tenant_id: Uuid;
+
+@postgres::policy(tenant_id == session::tenant_id)
+trait TenantOwned {
+  tenant_id: Uuid @default(session::tenant_id);
+}
+-->
+
+<!-- example:uses tenant_owned -->
 ```goql
 session clearance: Int;
 
@@ -84,6 +102,7 @@ exception, and [its transaction is over](shapes-joins-and-subqueries.md#a-key-of
 
 The tenant may lead a key of several members, and still be left to the session:
 
+<!-- example:uses tenant_session -->
 ```goql
 @postgres::policy(tenant_id == session::tenant_id)
 @primary(tenant_id, id)
@@ -194,6 +213,7 @@ var sessions = GoodbPostgres.CreateSessionFactory(
 Where the application connects as the owner of its tables (a role with `NOSUPERUSER NOBYPASSRLS`), or where defense in
 depth requires the owner to be held by the policy too, add `force: true` to a general `@postgres::policy`:
 
+<!-- example:uses tenant_session -->
 ```goql
 @postgres::policy(tenant_id == session::tenant_id, force: true)
 entity Venue {
@@ -250,6 +270,7 @@ entity Message {
 query pending_messages(count: Int) {
   from m in Message
   where m.sent == false
+  order by m.id
   take count
   for update skip locked
   select m
@@ -358,6 +379,7 @@ such collection (`ORM552`).
 PostgreSQL checks foreign keys **without** policies. A reference to a policed entity by its id alone lets one tenant
 point at a row of another. Put the tenant in the reference and in the key that it refers to:
 
+<!-- example:uses tenant_owned -->
 ```goql
 @unique(tenant_id, id)
 entity Student extending TenantOwned {
@@ -373,6 +395,13 @@ entity Mark extending TenantOwned {
 The tenant may be a reference itself, and part of the key. The policy names the reference, which stands for the key that it
 holds; `shop.id` is not accepted there:
 
+<!-- example:goql
+session shop_id: Uuid;
+
+entity Shop {
+  id: Uuid @primary;
+}
+-->
 ```goql
 @postgres::policy(shop == session::shop_id)
 @primary(shop, id)

@@ -6,6 +6,15 @@ GoodbQL is authored in a database-friendly style, while generated C# uses .NET n
 
 GoodbQL unit names are snake_case:
 
+<!-- example:define user goql
+entity User {
+  id: Uuid @primary;
+  email: String;
+  created_at: DateTime;
+}
+-->
+
+<!-- example:uses user -->
 ```goql
 query users_by_email(email: String) {
   from u in User
@@ -124,6 +133,7 @@ packages make it visible to the generator; a project that refers to the generato
 
 `select u` returns full immutable entities:
 
+<!-- example:uses user -->
 ```goql
 query users_by_email(email: String) {
   from u in User
@@ -134,6 +144,7 @@ query users_by_email(email: String) {
 
 `select { ... }` returns a distinct projection type with exactly the selected members:
 
+<!-- example:uses user -->
 ```goql
 query user_contacts(since: DateTime) {
   from u in User

@@ -6,6 +6,15 @@ To-one references, foreign-key delete rules, composite and shared-member keys, e
 
 A single reference is written as the target entity type, with `?` when it may be missing:
 
+<!-- example:define user goql
+entity User {
+  id: Uuid @primary;
+  email: String;
+}
+-->
+
+<!-- example:name post_refs -->
+<!-- example:uses user -->
 ```goql
 entity Post {
   id: Uuid @primary;
@@ -18,6 +27,7 @@ The generated entity holds the key of the target, not the target: `Guid AuthorId
 for each part of a [composite key](#references-to-a-composite-key). To read the target,
 a query names what it needs of it, and gets it in the same round trip:
 
+<!-- example:uses user, post_refs -->
 ```goql
 query posts_with_author() {
   from p in Post
@@ -35,8 +45,18 @@ not exist fails, and so does the delete of a row that is referred to (the defaul
 
 `@when_deleted(delete)` and `@when_deleted(null)` choose the `ON DELETE` rule of the foreign key:
 
+<!-- example:goql
+entity Account {
+  id: Uuid @primary;
+}
+
+entity Lead {
+  id: Uuid @primary;
+}
+-->
 ```goql
 entity Contract {
+  id: Uuid @primary;
   account: Account @when_deleted(delete);   # ON DELETE CASCADE: deleting the account deletes its contracts
   lead: Lead? @when_deleted(null);          # ON DELETE SET NULL: deleting the lead clears lead_id
 }
@@ -217,6 +237,14 @@ A key that names a reference has all its columns, the shared ones too. With
 `UNIQUE (tenant_id, enrollment_id, student_id, sheet_date)`. A table made by hand with a unique constraint over
 `(tenant_id, enrollment_id, sheet_date)` does not have that constraint, so write the part alone:
 
+<!-- example:goql
+@unique(tenant_id, student_id, id)
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student_id: Uuid;
+}
+-->
 ```goql
 @unique(tenant_id, enrollment.id, sheet_date)
 entity Sheet {
@@ -243,6 +271,19 @@ entity Sheet {
 A collection is the other side of a reference: `posts: Set<Post>` of `User` holds the posts whose reference points to that user.
 It has no column, and the generated entity has no member for it. A query reads it by naming it in a shape:
 
+<!-- example:goql
+entity User {
+  id: Uuid @primary;
+  email: String;
+  posts: Set<Post>;
+}
+
+entity Post {
+  id: Uuid @primary;
+  title: String;
+  author: User;
+}
+-->
 ```goql
 query users_with_posts() {
   from u in User
@@ -261,6 +302,7 @@ There are four kinds of collection.
 
 What is about the collection stands in parentheses after its type. A name there, without quotes, is a member of the element:
 
+<!-- example:name invoice_collections -->
 ```goql
 entity Invoice {
   id: Long @primary;
@@ -328,6 +370,14 @@ the same text are two elements. `Contains`, `SetEquals`, `IsSubsetOf` and the re
 A `List<T>` has the order that `order` gives it: one or more members of the element, each ascending unless `desc` follows it.
 Several go in brackets.
 
+<!-- example:goql
+entity InvoiceLine {
+  id: Long @primary;
+  invoice: Invoice;
+  priority: Int;
+  position: Int;
+}
+-->
 ```goql
 entity Invoice {
   id: Long @primary;
@@ -353,6 +403,7 @@ The database sorts the elements of each parent. Where the collection is large, a
 `index` names a member of the element that keeps its position. `start` says the first position of an owner; it is 0 when not
 written.
 
+<!-- example:name indexed_invoice -->
 ```goql
 entity Invoice {
   id: Long @primary;
@@ -379,6 +430,7 @@ INSERT INTO "billing"."invoice_line" ("invoice_id", "description", "position")
 VALUES ($1, $2, COALESCE((SELECT max("position") + 1 FROM "billing"."invoice_line" WHERE "invoice_id" = $1), 0))
 ```
 
+<!-- example:uses indexed_invoice -->
 ```goql
 mutation add_line(invoice: Long, description: String) {
   insert InvoiceLine l { l.invoice = invoice l.description = description }
@@ -396,6 +448,7 @@ mutation add_line(invoice: Long, description: String) {
 **Nothing else maintains the positions.** A gap stays a gap, and a `delete` or an `update` of one element changes no other.
 To open room, shift the later elements yourself:
 
+<!-- example:uses indexed_invoice -->
 ```goql
 mutation open_room(invoice: Long, at: Int) {
   update InvoiceLine l
@@ -411,6 +464,12 @@ A position does not have to be unique, and Goodb neither asks for a `@unique` no
 other. Both rows are kept, and the primary key decides which comes first. Where that matters, update the owner first, in the
 same transaction, so that the second insert waits for the first:
 
+<!-- example:goql
+entity Invoice {
+  id: Long @primary;
+  changed_at: DateTime?;
+}
+-->
 ```goql
 # With a member 'changed_at: DateTime?' in Invoice.
 mutation touch_invoice(id: Long) {
@@ -441,6 +500,7 @@ an `Int` is stored and fails when it is read, as with other computed values. The
 
 A `Map<K, V>` is looked up by the member that `key` names, and is an `IReadOnlyDictionary<K, …>` in the result:
 
+<!-- example:uses invoice_collections -->
 ```goql
 query invoice_discounts(id: Long) {
   from i in Invoice
@@ -548,6 +608,7 @@ entity ProductTitle { id: Long @primary; product: Product; locale: String; text:
 `table:` gives a collection of values a table that the collection declares, with one row for each item. A `record` says the
 members of an item that is more than one value:
 
+<!-- example:name customer_tables -->
 ```goql
 record Address {
   street: String @max_length(40);
@@ -614,6 +675,7 @@ that the table adds, which a query uses wherever it can name a member of the ite
 | `key` | the key, whatever `key:` calls its column | `Map` |
 | the owner entity, in lower camel case (`customer`) | the reference back to the owner, with `.id` or the members of its key | all |
 
+<!-- example:uses customer_tables -->
 ```goql
 query customers_first_street(street: String) {
   from c in Customer

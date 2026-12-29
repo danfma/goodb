@@ -4,6 +4,24 @@ Writing data with `mutation`: `insert`, `update`, `delete`, missing values, sche
 
 ## Mutation
 
+<!-- example:define user goql
+entity User {
+  id: Uuid @primary;
+  email: String;
+  created_at: DateTime;
+}
+-->
+
+<!-- example:define post goql
+entity Post {
+  id: Uuid @primary;
+  title: String;
+  status: String;
+  author: User;
+}
+-->
+
+<!-- example:uses user -->
 ```goql
 mutation create_user(id: Uuid, email: String, created_at: DateTime) {
   insert User u {
@@ -19,6 +37,13 @@ Mutations support `insert`, `update`, and `delete`. Assignment uses a single `=`
 The right side may be computed. In `set`, it may read members of the row being changed (not through a reference), and `+=` and `-=` add to
 and subtract from the stored value:
 
+<!-- example:goql
+entity Product {
+  id: Uuid @primary;
+  stock: Int;
+  sold: Int;
+}
+-->
 ```goql
 mutation take_stock(id: Uuid, n: Int) {
   update Product p
@@ -36,6 +61,7 @@ missing stored value stays missing. An `insert` has no stored row, so it takes c
 
 The `where` of an `update` or `delete` takes the same predicates as a query, including references:
 
+<!-- example:uses user, post -->
 ```goql
 mutation archive_posts_of(email: String) {
   update Post p
@@ -55,6 +81,13 @@ declares, so write there what an existing database fills: `@generated` for a key
 
 `??=` writes a value where none is stored, and leaves the one that is:
 
+<!-- example:goql
+entity Lease {
+  id: Uuid @primary;
+  touched_at: DateTime?;
+  note: String?;
+}
+-->
 ```goql
 mutation touch_lease(id: Uuid, note: String?) {
   update Lease l where l.id == id
@@ -75,6 +108,12 @@ take none, and `??= null` is refused.
 
 A parameter written `name: Type?` may have no value, and `null` is that value where one is assigned:
 
+<!-- example:goql
+entity Membership {
+  id: Uuid @primary;
+  valid_to: Date?;
+}
+-->
 ```goql
 mutation end_membership(id: Uuid, last_day: Date?) {
   update Membership m where m.id == id
@@ -94,6 +133,12 @@ key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or
 `null` is also a branch of a `? :` that is itself the value assigned, in the same places, nested ones included. Its type is that
 of the member and of the other branch:
 
+<!-- example:goql
+entity Account {
+  id: Uuid @primary;
+  locked_until: DateTime?;
+}
+-->
 ```goql
 mutation lock(id: Uuid, keep: Bool, until: DateTime) {
   update Account a where a.id == id
@@ -119,6 +164,7 @@ may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Con
 
 ## Values The Schema Fills
 
+<!-- example:name order_entity -->
 ```goql
 entity Order {
   id: Long @primary @generated;
@@ -139,6 +185,7 @@ entity Order {
 A `@default(session::name)` is such a default, also on a member of a
 [key of several members](multi-tenancy.md#the-tenant-in-the-key): the `insert` still returns the whole key.
 
+<!-- example:uses order_entity -->
 ```goql
 mutation place_order(total: Decimal) {
   insert Order o { o.total = total }
@@ -160,6 +207,7 @@ command did not write: "Filled by the database: `id`. Filled by the schema: `cre
 
 An import carries the keys and versions that the rows already have:
 
+<!-- example:uses order_entity -->
 ```goql
 mutation import_order(id: Long, total: Decimal, version: Int) {
   insert Order o {
@@ -187,6 +235,7 @@ Without `returning`, every write command — plain `insert`, `update`, `delete`,
 
 To read back a `@generated` key or any columns, write `returning`:
 
+<!-- example:uses user -->
 ```goql
 mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
   insert User u {
@@ -220,6 +269,21 @@ An `insert` with `returning`, without `else`, with `else keep`, or with an uncon
 A write by a key comes from one of two sides: an `insert` that may meet a row, or an `update` that may meet none. The
 command says what is tried, `matched by` how a row is recognised, and `else` what happens otherwise:
 
+<!-- example:goql
+entity Page {
+  id: Int @primary;
+  path: String @unique;
+  first_visit: DateTime;
+  last_visit: DateTime;
+  visits: Int;
+}
+
+entity Reading {
+  id: Int @primary;
+  seen_at: DateTime;
+  value: Decimal;
+}
+-->
 ```goodbql
 # An insert that may meet a row: count the visit and keep the first one.
 mutation visit_page(id: Int, path: String, at: DateTime) {
@@ -343,6 +407,34 @@ in these clauses and stay usable as names of members, parameters, and aliases. S
 A `record` is a type with members and no table, key or life of its own. It is declared at the level of a module, and a
 mutation takes one, or a list of them, as a parameter:
 
+<!-- example:define venue_shift goql
+@primary(tenant_id, id)
+entity Venue {
+  tenant_id: Uuid;
+  id: Uuid;
+}
+
+@primary(tenant_id, id)
+entity VenueShift {
+  tenant_id: Uuid;
+  id: Uuid;
+  venue: Venue(tenant_id: tenant_id);
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+}
+-->
+
+<!-- example:define new_shift goql
+record NewShift {
+  id: Uuid;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+}
+-->
+
+<!-- example:uses venue_shift -->
 ```goql
 record NewShift {
   id: Uuid;
@@ -372,6 +464,7 @@ and a query takes no record but as a [collection of records](references-and-coll
 
 `from item in list` writes one row for each item of a parameter of type `List<Record>`:
 
+<!-- example:uses venue_shift, new_shift -->
 ```goql
 mutation add_shifts(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
   insert VenueShift s from row in shifts {
@@ -394,6 +487,7 @@ every row is written or none.
   tells which item a row came from, along. Append `order by row` (using the alias of the item) after `returning` to get
   the rows in the exact order of the input list:
 
+  <!-- example:uses venue_shift, new_shift -->
   ```goql
   mutation add_shifts_ordered(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
     insert VenueShift s from row in shifts {
@@ -465,6 +559,32 @@ suppresses it, throws `InvalidOperationException`, because nobody would see its 
 **Several commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a
 later one fails. `atomic { … }` says which commands are all or nothing:
 
+<!-- example:goql
+entity Audit {
+  id: Long @primary @generated;
+  note: String;
+}
+
+entity Order {
+  id: Uuid @primary;
+}
+
+entity Item {
+  id: Uuid @primary;
+  order: Order;
+}
+
+entity Seat {
+  id: Uuid @primary;
+  taken: Bool;
+}
+
+entity Reservation {
+  id: Long @primary @generated;
+  seat: Seat;
+}
+-->
+<!-- example:allow-warning ORM585 -->
 ```goql
 mutation place_order(id: Uuid, item: Uuid, note: String) {
   insert Audit a { a.note = note }   # commits on its own when the caller has no transaction
@@ -507,6 +627,7 @@ What each mode sends and what a failure leaves is in
 
 `with` binds the result of a command so that a later one can use it:
 
+<!-- example:uses user, post -->
 ```goql
 mutation create_user_with_post(
   uid: Uuid, email: String, created_at: DateTime, pid: Uuid, title: String) {

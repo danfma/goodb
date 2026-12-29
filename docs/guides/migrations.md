@@ -39,7 +39,7 @@ A program that queries the database references a provider instead, such as `Good
 
 Write `schema/planner.goql`:
 
-```dql
+```goql
 module planner;
 
 entity Task {
@@ -82,7 +82,7 @@ create entity Task {
 
 Change `schema/planner.goql`, adding an optional member:
 
-```dql
+```goql
 module planner;
 
 entity Task {
@@ -199,6 +199,9 @@ made yourself, with the next number in its name, `goodb migration lock` adds the
 A migration declares an [external entity](custom-types-and-database-features.md#external-entities) with a statement that does nothing to the
 database. The replay needs it, since a reference to it takes the type of its key.
 
+<!-- example:goml
+create module platform;
+-->
 ```goml
 external entity platform.Operator {
   id: Uuid @primary;
@@ -242,6 +245,18 @@ where it is, since it belongs to its own member.
 A migration writes [such a collection](references-and-collections.md#collections-with-a-table-of-their-own) as the schema does, with the
 `record` of its items written where it stands:
 
+<!-- example:goml
+create module app;
+
+create entity Customer {
+  id: Long @primary;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
 ```goml
 alter entity Customer {
   add addresses: List<record { street: String; zip: String?; }>(table: "customer_addresses");
@@ -296,6 +311,20 @@ Renaming a column does not change the text of a check. The database rewrites the
 and the migrations keep the old name. `create` says so in a comment where it writes or suggests a rename. Change the SQL
 in the same migration:
 
+<!-- example:goml
+create module app;
+
+create @check("length(code) = 3", language: "sql", name: "code_length")
+entity Item {
+  id: Long @primary;
+  code: String;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
 ```goml
 alter entity Item {
   rename code to sku;
@@ -318,7 +347,30 @@ A migration writes rows with the `insert`, `update` and `delete` of a
 [mutation](mutations.md), with literals and `std::now()`; `set` takes `+=`, `-=` and
 [`??=`](mutations.md#assigning-only-what-is-missing):
 
-```goodbql
+<!-- example:goml
+create module app;
+
+create entity Plan {
+  id: Int @primary;
+  name: String;
+}
+
+create entity Customer {
+  id: Int @primary;
+  plan: Int?;
+}
+
+create entity Coupon {
+  id: Int @primary;
+  code: String;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
 insert Plan p { p.id = 1 p.name = "free" }
 update Customer c where c.plan is null set { c.plan = 1 }
 delete Coupon c where c.code == "expired";
@@ -360,7 +412,7 @@ that would lose a column, a view or a trigger that the files do not know (`ORM24
 `create` writes the [extensions](custom-types-and-database-features.md#extensions-of-postgresql) of the schema before the modules and tables, in
 the order of their declarations:
 
-```
+```goml
 create postgres::extension unaccent @schema("public");
 ```
 
@@ -393,7 +445,15 @@ catalogue allows; `apply` then says the error of the database with the same code
 
 A migration says an [index](types-and-constraints.md#indexes) in the words of the schema:
 
-```goql
+<!-- example:goml
+create module app;
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
 create @index(status, where: status == "open", name: "ix_ticket_open")
 entity Ticket {
   id: Long @primary;
@@ -403,7 +463,23 @@ entity Ticket {
 }
 ```
 
-```goql
+<!-- example:goml
+create module app;
+
+create @index(status, where: status == "open", name: "ix_ticket_open")
+entity Ticket {
+  id: Long @primary;
+  status: String;
+  tenant_id: Long;
+  created_at: DateTime;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
 alter entity Ticket {
   add @index(tenant_id, created_at desc);
   remove @index(name: "ix_ticket_open");
@@ -432,6 +508,20 @@ alter entity Ticket {
 `create` looks at no database, so for an index that the database already has it writes `add @index` (or `create @index`),
 which fails with `42P07`, or `already exists` on SQLite. Change the word:
 
+<!-- example:goml
+create module app;
+
+create entity Ticket {
+  id: Long @primary;
+  tenant_id: Long;
+  created_at: DateTime;
+}
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
 ```goml
 alter entity Ticket {
   adopt @index(tenant_id, created_at desc);
@@ -472,7 +562,15 @@ The message names the table, the index, what differs, and the statement that mak
 `create` writes the [session values and policies](multi-tenancy.md) of the schema: a session value before what reads it, and
 a policy in front of the entity it holds.
 
-```
+<!-- example:goml
+create module app;
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
 create session tenant_id: Uuid;
 
 create @postgres::policy(tenant_id == session::tenant_id)
@@ -521,7 +619,15 @@ or without `force: true`), and refuses the migration that brings a `@policy`.
 A [default that a function gives](schema-basics.md#a-default-that-a-function-gives) is in a migration with the
 declaration of its function, which `create` writes before what calls it:
 
-```
+<!-- example:goml
+create module app;
+-->
+<!-- example:wrap
+module app;
+
+/* block */
+-->
+```goml
 create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
 
 create entity Product { id: Uuid @primary @default(uuidv7()); }

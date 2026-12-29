@@ -12,6 +12,7 @@ An annotation is `@name` or `@name(arguments)`. It has one place:
 
 A member with several may continue on the lines below, indented under it:
 
+<!-- example:name customer -->
 ```goql
 entity Customer {
   id: Long @primary;
@@ -21,6 +22,7 @@ entity Customer {
 }
 ```
 
+<!-- example:uses customer -->
 ```goql
 scalar Money extending Decimal @min(0);
 
