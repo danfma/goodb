@@ -396,6 +396,13 @@ internal sealed class ExpressionParser(
 
         if (Current.Kind == TokenKind.Cursor)
         {
+            if (inCheck)
+            {
+                cursor?.Takes(new ExpectedWords([]));
+
+                return Fail(Current, "expected '[' to start a list of literals");
+            }
+
             return ParsePrimary();
         }
 
@@ -1411,6 +1418,7 @@ internal sealed class ExpressionParser(
             if (Current.Kind == TokenKind.Cursor)
             {
                 cursor?.Takes(new ExpectedWords([]));
+
                 Fail(
                     Current,
                     "a list in brackets holds literals; pass other values as a list parameter"

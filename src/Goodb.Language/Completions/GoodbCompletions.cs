@@ -35,7 +35,9 @@ internal static class GoodbCompletions
     {
         var (asked, expected) = AsWritten(question, offset);
 
-        return asked.Items.Count > 0 || expected.Any(x => x is ExpectedFunction)
+        return
+            asked.Items.Count > 0
+            || expected.Any(x => x is ExpectedFunction or ExpectedWords { Words.Count: 0 })
             ? asked
             : AfterModule(question, offset) ?? asked;
     }

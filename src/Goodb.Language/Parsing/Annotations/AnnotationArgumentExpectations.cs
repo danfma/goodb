@@ -190,6 +190,8 @@ internal static class AnnotationArgumentExpectations
             definition is null
             || cursorArgument.Listed is not null
             || cursorArgument.ExpectsClosing
+            || annotation.Arguments.Count(x => x.Name == argumentName) > 1
+            || AnnotationPlacement.LacksPositionalArgument(definition, annotation, target)
         )
         {
             return new ExpectedWords([]);
@@ -198,10 +200,12 @@ internal static class AnnotationArgumentExpectations
         if (definition.Name == AnnotationCatalog.Policy)
         {
             var hasRoles = annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles);
+            var hasForce = annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Force);
 
             return argumentName switch
             {
-                AnnotationCatalog.Command when annotation.Database is not null && hasRoles =>
+                AnnotationCatalog.Command
+                    when annotation.Database is not null && hasRoles && !hasForce =>
                     new ExpectedPolicyCommand(),
                 AnnotationCatalog.Force when annotation.Database is not null && !hasRoles =>
                     new ExpectedPolicyForce(),

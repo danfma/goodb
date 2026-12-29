@@ -235,6 +235,11 @@ internal static class AnnotationPlacement
         AnnotationTarget? target
     )
     {
+        if (definition.HasCondition && !annotation.IsConditional)
+        {
+            return true;
+        }
+
         var positional = annotation.Arguments.Count(x => x.Name is null);
 
         var required =
