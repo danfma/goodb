@@ -278,6 +278,26 @@ public sealed class WhenDeletedTests
         await Assert.That(errors).DoesNotContain("ORM597");
     }
 
+    [Test]
+    public async Task Shared_part_null_inherited_across_files_is_ORM597()
+    {
+        const string declared = """
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead { tenant_id: Int; id: Int; }
+
+            abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
+            """;
+
+        var result = Run(
+            declared,
+            second: "module app;\nentity Contract extending Signed { id: Int @primary; }"
+        );
+
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).IsEquivalentTo(["ORM597"]);
+    }
+
     // The setting does help the one that nothing else refuses, so it is told.
     [Test]
     public async Task Shared_part_null_of_an_heir_that_ORM596_does_not_refuse_is_ORM597()

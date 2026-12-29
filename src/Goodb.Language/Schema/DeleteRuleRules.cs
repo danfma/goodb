@@ -137,14 +137,25 @@ internal static class DeleteRuleRules
             && !database.IsPostgreSqlAlone()
         )
         {
-            var own = OwnColumnList(entity, reference, referred, convention);
-
-            yield return new DiagnosticInfo(
-                DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
-                location,
-                new EquatableArray<string>([entity.Name, reference.Name, own])
-            );
+            yield return SharedNullOnSqlite(entity, reference, location, referred, convention);
         }
+    }
+
+    private static DiagnosticInfo SharedNullOnSqlite(
+        EntityModel entity,
+        ReferenceModel reference,
+        LocationInfo location,
+        ReferenceTargets referred,
+        NamingConvention convention
+    )
+    {
+        var own = OwnColumnList(entity, reference, referred, convention);
+
+        return new DiagnosticInfo(
+            DiagnosticDescriptors.SharedWhenDeletedNullOnSqlite,
+            location,
+            new EquatableArray<string>([entity.Name, reference.Name, own])
+        );
     }
 
     private static HashSet<string> PrimaryKeyColumns(
