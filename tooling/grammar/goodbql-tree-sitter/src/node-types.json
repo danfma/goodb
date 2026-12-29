@@ -1821,6 +1821,11 @@
     }
   },
   {
+    "type": "skip_locked_clause",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -2083,6 +2088,18 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "order_by_clause",
+          "named": true
+        },
+        {
+          "type": "skip_locked_clause",
+          "named": true
+        },
+        {
+          "type": "take_clause",
           "named": true
         },
         {

@@ -1,0 +1,14 @@
+module app;
+
+entity Job {
+  id: Int @primary;
+  status: String;
+  run_at: Int;
+}
+
+mutation bad(count: Int) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at
+  set { j.status = "running" }
+}

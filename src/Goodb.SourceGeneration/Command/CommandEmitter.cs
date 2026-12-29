@@ -129,12 +129,29 @@ internal static class CommandEmitter
 
         var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+
+        if (mutation.UsesSkipLocked)
+        {
+            UnitWriter.WriteSkipLockedRefusal(w, command.Name);
+        }
+
         ParameterGuards.EmitRecordNullGuards(w, mutation);
+        UnitWriter.WriteNonNegative(w, mutation.NonNegative);
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);
 
-        if (mayReturnNoRow)
+        if (step.ReturnsRowList)
+        {
+            w.Line(
+                    $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}>({MethodScope.Statement}, {materializer});"
+                )
+                .Line(
+                    $"return await {UnitWriter.SessionName}.QueryListAsync({MethodScope.Query}, {UnitSignature.CancellationToken(command)}).ConfigureAwait(false);"
+                )
+                .Close();
+        }
+        else if (mayReturnNoRow)
         {
             w.Line(
                     $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}?>({MethodScope.Statement}, {materializer});"
@@ -186,7 +203,14 @@ internal static class CommandEmitter
         var command = step.Command;
         var w = MutationMethods.Open(mutation, database);
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
+
+        if (mutation.UsesSkipLocked)
+        {
+            UnitWriter.WriteSkipLockedRefusal(w, command.Name);
+        }
+
         ParameterGuards.EmitRecordNullGuards(w, mutation);
+        UnitWriter.WriteNonNegative(w, mutation.NonNegative);
         MutationMethods.Require(w, [step], policed);
         SharedPartCheckWriter.Write(w, step.Checks);
         EmitStatement(w, step.Statement, step.Binds, policed);

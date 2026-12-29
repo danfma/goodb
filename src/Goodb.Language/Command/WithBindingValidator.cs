@@ -150,12 +150,14 @@ internal sealed class WithBindingValidator(
         );
 
     private static string Returned(CommandModel command) =>
-        command.Returning?.Kind switch
-        {
-            ReturningKind.Entity => "a whole entity",
-            ReturningKind.Projection => "a projection",
-            _ => "a new row without a single primary key",
-        };
+        command.Take is not null
+            ? "a list of rows"
+            : command.Returning?.Kind switch
+            {
+                ReturningKind.Entity => "a whole entity",
+                ReturningKind.Projection => "a projection",
+                _ => "a new row without a single primary key",
+            };
 
     private bool Report(
         DiagnosticDescriptor descriptor,

@@ -10,6 +10,13 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
+/// <summary>Translated <c>order by</c> and <c>take</c> clauses of a bounded <c>update</c>.</summary>
+internal sealed record TranslatedUpdateSelection(
+    IReadOnlyList<SqlOrderExpr> OrderBy,
+    IReadOnlyList<SqlJoin> OrderJoins,
+    SqlLimit Take
+);
+
 /// <summary>What a command writes and filters by, with the values it binds.</summary>
 /// <param name="Assignments">What it assigns.</param>
 /// <param name="OnConflict">What its <c>on conflict … update</c> assigns.</param>
@@ -38,6 +45,9 @@ internal sealed record TranslatedCommand(
 
     /// <summary>The <c>if</c> condition of <c>else update</c> (083 FR-010..FR-012), or null.</summary>
     public SqlExpr? ConflictCondition { get; init; }
+
+    /// <summary>The <c>order by</c> and <c>take</c> selection of a bounded <c>update</c>, or null.</summary>
+    public TranslatedUpdateSelection? Selection { get; init; }
 }
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -104,7 +114,11 @@ internal static class CommandStatements
         }
 
         // A subquery in the condition is correlated with the row through its alias.
-        var rowAlias = translated.Where.Any(x => x is ExistsExpr) ? cmd.Alias : null;
+        var rowAlias =
+            translated.Selection is not null || translated.Where.Any(x => x is ExistsExpr)
+                ? cmd.Alias
+                : null;
+
         var returning = shape is null ? null : ReturningColumns(shape, root, entities, convention);
 
         if (cmd.Kind != CommandKind.Update)
@@ -117,6 +131,25 @@ internal static class CommandStatements
             .. translated.Assignments,
             .. SchemaFill.OfUpdate(entity, convention, rowAlias: null),
         ];
+
+        if (translated.Selection is { } selection)
+        {
+            var keyColumns = entities
+                .KeyOf(root, convention)
+                .Columns.Select(x => x.Column)
+                .ToList();
+
+            return new UpdateStatement(table, assignments, translated.Where, returning, rowAlias)
+            {
+                Selection = new UpdateSelection(
+                    keyColumns,
+                    selection.OrderBy,
+                    selection.OrderJoins,
+                    selection.Take,
+                    cmd.SkipLocked is not null
+                ),
+            };
+        }
 
         var key = OwnerKeyOf(root, entities, convention, translated);
 

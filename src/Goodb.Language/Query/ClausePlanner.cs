@@ -75,46 +75,16 @@ internal sealed class ClausePlanner(
     {
         _isOrdered = true;
         scope.Joins = stages.Current.OrderJoins;
-        var translator = new PredicateTranslator(scope);
 
-        foreach (var term in clause.Terms)
-        {
-            RefuseOptional(term.Key, "order by");
-
-            if (translator.ReadWhole(term.Key) is not { } key)
-            {
-                continue;
-            }
-
-            if (!scope.ReadsAnyRow(term.Key) && !term.Key.ReadsCollection)
-            {
-                scope.Invalid(
-                    term.Key.Location,
-                    "'order by' takes a value of the row, not a fixed one"
-                );
-            }
-            else if (key.Key is null && !key.Type.IsSortable)
-            {
-                context.Diagnostics.Add(
-                    ValueComparison.Unsortable(
-                        context.Query.Name,
-                        term.Key.Location,
-                        key.Member?.Name,
-                        key.Type
-                    )
-                );
-            }
-
-            // A composite key orders by each of its columns, in the order of the key.
-            stages.Current.OrderBy.AddRange(
-                (key.Key?.Parts ?? [key]).Select(x => new SqlOrderExpr(
-                    x.Sql,
-                    term.Descending,
-                    x.Type,
-                    x.CanBeNull
-                ))
-            );
-        }
+        stages.Current.OrderBy.AddRange(
+            RowSelectionClauses.TranslateOrderBy(
+                context.Query.Name,
+                clause.Terms,
+                scope,
+                context.Query.DeclaredParameters,
+                context.Diagnostics
+            )
+        );
     }
 
     private void Let(LetClause clause)
@@ -338,51 +308,15 @@ internal sealed class ClausePlanner(
             [.. context.Query.DeclaredParameters]
         );
 
-        if (bound.Parameter is not { } parameter)
-        {
-            return new SqlLimit(false, 0, bound.Literal, guards);
-        }
-
-        var around = scope.Guards;
-        scope.Guards = guards;
-        var operand = scope.Parameter(parameter);
-        scope.Guards = around;
-
-        if (operand?.Sql is not ParamExpr bind || scope.RefusesMissing(operand, parameter.Location))
-        {
-            return null;
-        }
-
-        if (!operand.Type.IsInteger)
-        {
-            scope.Invalid(
-                parameter.Location,
-                $"'{keyword}' takes an integer, and '{parameter.Name}' is {operand.Type.Name}"
-            );
-        }
-        // The generated method refuses a negative number before it runs, which only a number can be asked (045).
-        else if (
-            context.Query.Parameters.FirstOrDefault(x => x.Name == parameter.Name) is
-            { CSharp: not null } converted
-        )
-        {
-            context.Report(
-                DiagnosticDescriptors.CSharpTypeAsRowCount,
-                parameter.Location,
-                keyword,
-                converted.Name,
-                converted.DslType
-            );
-        }
-
-        if (context.NonNegative.All(x => x.Name != parameter.Name))
-        {
-            context.NonNegative.AddRange(
-                context.Query.Parameters.Where(x => x.Name == parameter.Name)
-            );
-        }
-
-        return new SqlLimit(true, bind.Index, 0, guards);
+        return RowSelectionClauses.TranslateBound(
+            bound,
+            keyword,
+            scope,
+            [.. context.Query.Parameters],
+            guards,
+            context.NonNegative,
+            context.Diagnostics
+        );
     }
 
     private void CheckOrderOfPage(PageBound bound)

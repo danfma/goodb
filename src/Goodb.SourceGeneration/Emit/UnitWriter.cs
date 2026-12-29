@@ -144,6 +144,40 @@ internal static class UnitWriter
         }
     }
 
+    /// <summary>
+    /// Refuses, before any statement runs, a session of a database that has no row lock for a mutation that uses
+    /// <c>skip locked</c>.
+    /// </summary>
+    public static void WriteSkipLockedRefusal(SourceWriter writer, string unit)
+    {
+        foreach (var renderer in writer.Renderers.Where(x => !x.LocksRows))
+        {
+            WriteRefusal(
+                writer,
+                "==",
+                renderer.EnumMember,
+                $"Goodb: mutation '{unit}' uses 'skip locked', which {renderer.Database.Value} does not do."
+            );
+        }
+    }
+
+    /// <summary>Refuses negative row-count parameters before anything is sent.</summary>
+    public static void WriteNonNegative(
+        SourceWriter writer,
+        IReadOnlyList<QueryParameter> nonNegative
+    )
+    {
+        foreach (var bounded in nonNegative)
+        {
+            var name = MethodScope.Identifier(bounded.Name);
+            var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
+
+            writer.Line(
+                $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, {SymbolDisplay.FormatLiteral(bounded.Name, quote: true)});"
+            );
+        }
+    }
+
     private static void WriteRefusal(
         SourceWriter writer,
         string comparison,

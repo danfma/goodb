@@ -1,0 +1,14 @@
+module app;
+
+entity Job {
+  id: Int @primary;
+  status: String;
+  tags: Set<String>(table: "job_tag");
+}
+
+mutation bad(tags: Set<String>) {
+  update Job j
+  where j.status == "ready"
+  take 1
+  set { j.tags = tags }
+}

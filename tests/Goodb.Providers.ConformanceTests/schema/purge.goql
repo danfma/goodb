@@ -208,3 +208,22 @@ query purge_summary() {
     folders = (from f in Folder select f).Count()
   }
 }
+
+mutation purge_claim_notes(count: Int) {
+  update Note n
+  where n.body != "claimed"
+  order by n.id
+  take count
+  skip locked
+  set { n.body = "claimed" }
+  returning n.id
+}
+
+mutation purge_claim_notes_count(count: Int) {
+  update Note n
+  where n.body != "claimed"
+  order by n.id
+  take count
+  skip locked
+  set { n.body = "claimed" }
+}

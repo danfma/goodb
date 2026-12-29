@@ -49,8 +49,8 @@ internal static class UnitSignature
 
         var optional = step.MayReturnNoRow ? "?" : string.Empty;
 
-        // The rows of an insert from a list are many, returned as a list once written (055).
-        var result = step.ReturnsRowsFromList
+        // The rows of an insert from a list or a bounded update are returned as a list once written (055).
+        var result = step.ReturnsRowList
             ? $"global::System.Collections.Generic.IReadOnlyList<{clr}>"
             : clr + optional;
 

@@ -49,9 +49,12 @@ internal sealed record PlannedCommand(
     /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
     public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
 
+    /// <summary>Whether this step returns a list of rows (an insert from a list or a bounded update with returning).</summary>
+    public bool ReturnsRowList =>
+        (Command.Rows is not null || Command.Take is not null) && Result is not null;
+
     /// <summary>Whether this step returns a single row that may be absent (nullable result when terminal).</summary>
-    public bool MayReturnNoRow =>
-        Result is not null && !ReturnsRowsFromList && Command.MayWriteNoRow;
+    public bool MayReturnNoRow => Result is not null && !ReturnsRowList && Command.MayWriteNoRow;
 
     /// <summary>
     /// Whether the command counts its rows (081) and a count of none is a failure, not an answer: an insert that neither
@@ -83,6 +86,12 @@ internal sealed record PlannedMutation(
 {
     /// <summary>The databases that have no name for a function that one of its commands calls (042).</summary>
     public IReadOnlyList<UnavailableOn> Unavailable { get; init; } = [];
+
+    /// <summary>Parameters used as row counts in <c>take</c> that must not be negative.</summary>
+    public IReadOnlyList<QueryParameter> NonNegative { get; init; } = [];
+
+    /// <summary>Whether any command of the mutation uses <c>skip locked</c> (PostgreSQL only).</summary>
+    public bool UsesSkipLocked { get; init; }
 
     /// <summary>Every statement, in the order they run.</summary>
     public IEnumerable<PlannedCommand> Statements => Preceding.Select(x => x.Step).Append(Terminal);

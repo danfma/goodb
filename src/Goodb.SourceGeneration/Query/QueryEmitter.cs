@@ -153,15 +153,7 @@ internal static class QueryEmitter
             UnitWriter.SessionName
         );
 
-        foreach (var bounded in plan.NonNegative)
-        {
-            var name = MethodScope.Identifier(bounded.Name);
-            var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
-
-            writer.Line(
-                $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, {SymbolDisplay.FormatLiteral(bounded.Name, quote: true)});"
-            );
-        }
+        UnitWriter.WriteNonNegative(writer, plan.NonNegative);
 
         PreparedStatementWriter.Write(
             writer,

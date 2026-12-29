@@ -255,6 +255,22 @@ internal sealed record DeleteItemsStatement(
 /// <summary>A SET assignment in an UPDATE: <c>"column" = &lt;value&gt;</c> (value rendered per dialect).</summary>
 internal sealed record SqlAssignment(string Column, SqlValue Value);
 
+/// <summary>
+/// Selects a bounded set of rows of an <c>update</c> in a materialized CTE before updating them by primary key.
+/// </summary>
+/// <param name="KeyColumns">The columns of the table's primary key, in key order.</param>
+/// <param name="OrderBy">Optional <c>ORDER BY</c> terms for choosing the rows.</param>
+/// <param name="OrderJoins">Joins introduced by navigations in <paramref name="OrderBy"/>.</param>
+/// <param name="Take">The <c>LIMIT</c> bound.</param>
+/// <param name="SkipLocked">Whether PostgreSQL adds <c>SKIP LOCKED</c> to <c>FOR UPDATE</c>.</param>
+internal sealed record UpdateSelection(
+    IReadOnlyList<string> KeyColumns,
+    IReadOnlyList<SqlOrderExpr> OrderBy,
+    IReadOnlyList<SqlJoin> OrderJoins,
+    SqlLimit Take,
+    bool SkipLocked
+);
+
 /// <summary>An UPDATE with SET assignments, a WHERE clause, and an optional <c>RETURNING</c> list (003 FR-017).</summary>
 internal sealed record UpdateStatement(
     TableRef Table,
@@ -262,7 +278,11 @@ internal sealed record UpdateStatement(
     IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<ColumnExpr>? Returning = null,
     string? Alias = null
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>When set, selects the rows to update in a materialized CTE bounded by <c>take</c>.</summary>
+    public UpdateSelection? Selection { get; init; }
+}
 
 /// <summary>A <c>CREATE SCHEMA IF NOT EXISTS</c> for a module's database schema (FR-045).</summary>
 internal sealed record CreateSchemaStatement(string Schema) : SqlStatement;

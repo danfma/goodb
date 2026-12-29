@@ -81,7 +81,7 @@ internal sealed class CallerValues
         {
             // With 'on conflict', the row that was there may be the one returned.
             InsertStatement { OnConflict: null, Returning: { } returning } => returning,
-            UpdateStatement { Returning: { } returning } => returning,
+            UpdateStatement { Selection: null, Returning: { } returning } => returning,
             _ => [],
         };
 

@@ -1701,6 +1701,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     private string RenderUpdate(UpdateStatement update)
     {
+        if (update.Selection is { } selection)
+        {
+            return RenderBoundedUpdate(update, selection);
+        }
+
         var sb = new StringBuilder();
         sb.Append("UPDATE ").Append(QualifyTable(update.Table));
         AppendAlias(sb, update.Alias);
@@ -1708,6 +1713,78 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         sb.Append(RenderAssignments(update.Assignments));
         AppendWhere(sb, update.Where, numbered: true);
         AppendReturning(sb, update.Returning);
+        return sb.ToString();
+    }
+
+    private string RenderBoundedUpdate(UpdateStatement update, UpdateSelection selection)
+    {
+        var alias = update.Alias!;
+        var chosen = alias == "__chosen" ? "__chosen_rows" : "__chosen";
+        var quotedAlias = Quote(alias);
+        var quotedChosen = Quote(chosen);
+        var table = QualifyTable(update.Table);
+        var sb = new StringBuilder();
+
+        sb.Append("WITH ").Append(quotedChosen).Append(" AS MATERIALIZED (SELECT ");
+
+        for (var i = 0; i < selection.KeyColumns.Count; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            sb.Append(quotedAlias)
+                .Append('.')
+                .Append(Quote(selection.KeyColumns[i]))
+                .Append(" AS ")
+                .Append(Quote("__k" + i.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        sb.Append(" FROM ").Append(table).Append(" AS ").Append(quotedAlias);
+        AppendJoins(sb, selection.OrderJoins, numbered: true);
+        AppendWhere(sb, update.Where, numbered: true);
+        sb.Append(OrderByClause(selection.OrderBy, numbered: true));
+        sb.Append(" LIMIT ").Append(Value(selection.Take, numbered: true));
+
+        if (LocksRows)
+        {
+            sb.Append(" FOR UPDATE OF ").Append(quotedAlias);
+
+            if (selection.SkipLocked)
+            {
+                sb.Append(" SKIP LOCKED");
+            }
+        }
+
+        sb.Append(")\nUPDATE ")
+            .Append(table)
+            .Append(" AS ")
+            .Append(quotedAlias)
+            .Append(" SET ")
+            .Append(RenderAssignments(update.Assignments))
+            .Append(" FROM ")
+            .Append(quotedChosen)
+            .Append(" WHERE ");
+
+        for (var i = 0; i < selection.KeyColumns.Count; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(" AND ");
+            }
+
+            sb.Append(quotedAlias)
+                .Append('.')
+                .Append(Quote(selection.KeyColumns[i]))
+                .Append(" = ")
+                .Append(quotedChosen)
+                .Append('.')
+                .Append(Quote("__k" + i.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        AppendReturning(sb, update.Returning);
+
         return sb.ToString();
     }
 

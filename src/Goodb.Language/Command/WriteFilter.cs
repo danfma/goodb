@@ -22,7 +22,8 @@ internal static class WriteFilter
     public static IReadOnlyList<SqlExpr> Translate(
         IEnumerable<WhereClause> clauses,
         UnitScope scope,
-        IReadOnlyList<QueryParameter> parameters
+        IReadOnlyList<QueryParameter> parameters,
+        bool qualifyRoot = false
     )
     {
         var translator = new PredicateTranslator(scope);
@@ -39,7 +40,7 @@ internal static class WriteFilter
                 var navigates = scope.Navigates(condition);
 
                 // Next to a joined source, a bare column name could mean either row.
-                scope.QualifiesRoot = navigates;
+                scope.QualifiesRoot = qualifyRoot || navigates;
 
                 if (translator.Condition(condition) is { } translated)
                 {
@@ -53,6 +54,8 @@ internal static class WriteFilter
                 RowConditions.Require(clause, scope);
             }
         }
+
+        scope.QualifiesRoot = false;
 
         if (related.Count > 0)
         {

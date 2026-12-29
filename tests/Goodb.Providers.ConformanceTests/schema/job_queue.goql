@@ -1,0 +1,194 @@
+# Bounded update (order by, take, skip locked) on single-key, composite-key, concurrency, and with-bound mutations.
+module job_queue;
+
+entity Job {
+  id: Int @primary;
+  status: String;
+  run_at: Int;
+  worker: String?;
+  version: Int @concurrency;
+}
+
+entity ShardJob {
+  shard: String;
+  seq: Int;
+  status: String;
+  priority: Int;
+  worker: String?;
+
+  rules {
+    primary(shard, seq);
+  }
+}
+
+entity JobAudit {
+  id: Int @primary;
+  worker: String;
+  claimed: Int;
+}
+
+mutation add_job(id: Int, status: String, run_at: Int) {
+  insert Job j {
+    j.id = id
+    j.status = status
+    j.run_at = run_at
+  }
+}
+
+mutation add_shard_job(shard: String, seq: Int, status: String, priority: Int) {
+  insert ShardJob s {
+    s.shard = shard
+    s.seq = seq
+    s.status = status
+    s.priority = priority
+  }
+}
+
+query list_jobs() {
+  from j in Job
+  order by j.id
+  select j
+}
+
+query list_shard_jobs() {
+  from s in ShardJob
+  order by s.shard, s.seq
+  select s
+}
+
+query list_audits() {
+  from a in JobAudit
+  order by a.id
+  select a
+}
+
+mutation hold_job(id: Int, status: String) {
+  update Job j
+  where j.id == id
+  set { j.status = status }
+}
+
+mutation claim_jobs_skip_locked(count: Int, worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at, j.id
+  take count
+  skip locked
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+  returning j
+}
+
+mutation claim_jobs_waiting(count: Int, worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at, j.id
+  take count
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+  returning j
+}
+
+mutation claim_one_job(worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at, j.id
+  take 1
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+  returning j
+}
+
+mutation claim_jobs_count(count: Int, worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at, j.id
+  take count
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+}
+
+mutation claim_jobs_count_skip_locked(count: Int, worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at, j.id
+  take count
+  skip locked
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+}
+
+mutation claim_shard_jobs(count: Int, worker: String) {
+  update ShardJob s
+  where s.status == "ready"
+  order by s.priority descending, s.shard, s.seq
+  take count
+  set {
+    s.status = "running"
+    s.worker = worker
+  }
+  returning s
+}
+
+mutation claim_shard_jobs_skip_locked(count: Int, worker: String) {
+  update ShardJob s
+  where s.status == "ready"
+  order by s.priority descending, s.shard, s.seq
+  take count
+  skip locked
+  set {
+    s.status = "running"
+    s.worker = worker
+  }
+  returning s
+}
+
+mutation claim_and_audit(audit_id: Int, count: Int, worker: String) {
+  atomic {
+    with taken = (
+      update Job j
+      where j.status == "ready"
+      order by j.run_at, j.id
+      take count
+      set {
+        j.status = "running"
+        j.worker = worker
+      }
+    )
+    insert JobAudit a {
+      a.id = audit_id
+      a.worker = worker
+      a.claimed = taken
+    }
+    returning a
+  }
+}
+
+mutation audit_and_claim(audit_id: Int, count: Int, worker: String) {
+  atomic {
+    insert JobAudit a {
+      a.id = audit_id
+      a.worker = worker
+      a.claimed = count
+    }
+    update Job j
+    where j.status == "ready"
+    order by j.run_at, j.id
+    take count
+    set {
+      j.status = "running"
+      j.worker = worker
+    }
+    returning j
+  }
+}

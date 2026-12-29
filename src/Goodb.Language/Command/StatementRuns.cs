@@ -39,7 +39,7 @@ internal static class StatementRuns
             var compares = step.Checks.Any(x => x.WaitsForABinding);
 
             var isByItself =
-                step.Collections.Count > 0 || step.ReturnsRowsFromList || step.Kept is not null;
+                step.Collections.Count > 0 || step.ReturnsRowList || step.Kept is not null;
 
             var crossesBlock =
                 runs.Count > 0 && step.Command.Block != BlockOf(runs[runs.Count - 1]);

@@ -957,6 +957,18 @@
           }
         },
         {
+          "comment": "Skip locked on a bounded update.",
+          "match": "\\b(skip)\\s+(locked)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
           "match": "\\b(matched)\\s+(by)\\b",
           "captures": {
             "1": {

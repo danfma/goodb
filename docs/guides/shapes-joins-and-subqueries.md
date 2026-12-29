@@ -552,7 +552,58 @@ query order_count(customer: Uuid) {
 
 ## Row Locks
 
-A query can lock the rows that it reads until its transaction ends. PostgreSQL only.
+### Claiming rows from a queue in one command
+
+When a worker only needs to claim rows and mark them as taken, an `update` does it in one statement — no separate query and no
+explicit transaction required:
+
+<!-- example:goql
+entity Job {
+  id: Long @primary;
+  status: String;
+  run_at: DateTime;
+  worker: String?;
+}
+-->
+```goql
+mutation claim_jobs(count: Int, worker: String) {
+  update Job j
+  where j.status == "ready"
+  order by j.run_at
+  take count
+  skip locked
+  set {
+    j.status = "running"
+    j.worker = worker
+  }
+  returning j
+}
+```
+
+After `where`, an `update` accepts `order by`, `take`, and `skip locked`, each at most once and in that order, before `set { … }`:
+
+- **`take` is required** for `order by` and `skip locked`; `skip <n>` is refused (`ORM650`). `delete` does not take these
+  clauses (`ORM650`). `take` takes the same non-negative integer literal or parameter as in a query (a negative parameter throws
+  `ArgumentOutOfRangeException` before anything is sent). The words `order`, `by`, `take`, `skip`, and `locked` stay free as names.
+- **Return type.** Without `returning`, the method returns `ValueTask<int>` (rows updated), like any `update`. With `returning`,
+  it returns `ValueTask<IReadOnlyList<T>>` — for `take 1` too — empty when nothing matched. The order of the returned list is not
+  promised.
+- **What PostgreSQL does.** Goodb selects the primary keys of the chosen rows in a `WITH … AS MATERIALIZED` CTE with
+  `FOR UPDATE` (and `SKIP LOCKED` when written) and joins the `UPDATE` back on the full primary key, so PostgreSQL never updates
+  more than `take` rows. No transaction is needed. Without `skip locked`, the statement waits for a row held by another
+  transaction; PostgreSQL then re-evaluates `where` on that row and leaves it out if it no longer matches, so the result may have
+  fewer rows than `take` even when other matching rows exist. The rows are chosen under the table's row-level security policies
+  (requiring both `SELECT` and `UPDATE`), and `@concurrency` members increment as in any `update`.
+- **SQLite.** `take` (with or without `order by`) works in one statement. `skip locked` throws `NotSupportedException` on a
+  SQLite session before anything is sent, and is a build error (`ORM654`) only in a project referencing the SQLite provider alone.
+- **Not with** `matched by … else insert` (`ORM651`), an assignment to a collection with `table:` (`ORM652`), or an entity
+  without a primary key (`ORM653`). Inside a `with` binding, a bounded `update` without `returning` binds its `Int` count; with
+  `returning` it returns a list and cannot be bound (`ORM045`).
+
+### Row locks in a query (`for update`)
+
+When your code needs to inspect or work on the locked rows **between** reading and writing them inside one transaction, lock the
+rows in a query instead. PostgreSQL only.
 
 <!-- example:goql
 entity Job {

@@ -491,6 +491,9 @@ module.exports = grammar({
       choice(
         seq(
           repeat($.where_clause),
+          optional($.order_by_clause),
+          optional($.take_clause),
+          optional($.skip_locked_clause),
           'set',
           '{',
           repeat(seq($.assignment, optional(','))),
@@ -505,6 +508,8 @@ module.exports = grammar({
         ),
       ),
     ),
+
+    skip_locked_clause: $ => seq('skip', 'locked'),
 
     // `matched by member == value, … [where condition]` on an update (083).
     update_matched_by_clause: $ => seq(

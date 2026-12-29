@@ -172,6 +172,13 @@ internal sealed partial class UnitParser
             SayMembers(alias, start, _pos);
         }
 
+        if (IsKeyword("order") || IsKeyword("take") || IsKeyword("skip"))
+        {
+            Report(LocationOf(Current), DiagnosticDescriptors.UpdateTakeWithMatchedBy, mutation);
+
+            return false;
+        }
+
         if (IsKeyword("if"))
         {
             ReportInvalidConditionalConflict(

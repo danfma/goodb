@@ -2976,6 +2976,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>ORM650 — invalid, misplaced, repeated, or unsupported <c>order by</c>, <c>take</c>, or <c>skip locked</c> on a command.</summary>
+    public static readonly DiagnosticDescriptor InvalidUpdateSelection = new(
+        id: "ORM650",
+        title: "Invalid 'order by', 'take', or 'skip locked' on a command",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM651 — <c>take</c> combined with <c>matched by … else insert</c>.</summary>
+    public static readonly DiagnosticDescriptor UpdateTakeWithMatchedBy = new(
+        id: "ORM651",
+        title: "'take' cannot be combined with 'matched by'",
+        messageFormat: "Mutation '{0}': 'matched by … else insert' targets one row by key and cannot be combined with 'take'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM652 — <c>update</c> with <c>take</c> writing a collection with a table of its own.</summary>
+    public static readonly DiagnosticDescriptor UpdateTakeWithCollectionTable = new(
+        id: "ORM652",
+        title: "'update' with 'take' cannot write a collection table",
+        messageFormat: "Mutation '{0}': '{1}' has a table of its own and requires additional statements, so it cannot be written in an 'update' with 'take'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM653 — <c>update</c> with <c>take</c> on an entity without a primary key.</summary>
+    public static readonly DiagnosticDescriptor UpdateTakeWithoutPrimaryKey = new(
+        id: "ORM653",
+        title: "'update' with 'take' requires a primary key",
+        messageFormat: "Mutation '{0}': entity '{1}' has no primary key, so 'update' with 'take' cannot identify the chosen rows",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM654 — <c>skip locked</c> on an <c>update</c> in a project that runs on SQLite alone.</summary>
+    public static readonly DiagnosticDescriptor UpdateSkipLockedOnSqlite = new(
+        id: "ORM654",
+        title: "'skip locked' on SQLite",
+        messageFormat: "Mutation '{0}' uses 'skip locked', and this project runs on SQLite alone, which has no row lock",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

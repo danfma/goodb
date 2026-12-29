@@ -53,6 +53,19 @@ internal static class StatementTables
                     VisitExpr(condition, tables);
                 }
 
+                if (update.Selection is { } selection)
+                {
+                    foreach (var join in selection.OrderJoins)
+                    {
+                        VisitJoin(join, tables);
+                    }
+
+                    foreach (var term in selection.OrderBy)
+                    {
+                        VisitExpr(term.Expr, tables);
+                    }
+                }
+
                 break;
 
             case DeleteStatement delete:

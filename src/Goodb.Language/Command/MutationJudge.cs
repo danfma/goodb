@@ -179,7 +179,17 @@ internal static class MutationJudge
             };
         }
 
-        if (!Validate(command, root, module, entities, convention, diagnostics))
+        if (
+            !Validate(
+                command,
+                root,
+                module,
+                entities,
+                convention,
+                settings.RunsOnSqliteAlone,
+                diagnostics
+            )
+        )
         {
             return null;
         }
@@ -192,7 +202,15 @@ internal static class MutationJudge
         }
 
         var planned =
-            ValidateBindings(command, root, module, entities, convention, diagnostics) && expandedOk
+            ValidateBindings(
+                command,
+                root,
+                module,
+                entities,
+                convention,
+                settings.RunsOnSqliteAlone,
+                diagnostics
+            ) && expandedOk
                 ? MutationPlanner.Plan(command, module, entities, convention, diagnostics, names)
                 : null;
 
@@ -225,6 +243,7 @@ internal static class MutationJudge
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        bool runsOnSqliteAlone,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -274,6 +293,7 @@ internal static class MutationJudge
                     module,
                     entities,
                     convention,
+                    runsOnSqliteAlone,
                     diagnostics,
                     isBound: preceding.Binding is not null,
                     isPreceding: true
@@ -295,6 +315,7 @@ internal static class MutationJudge
         string module,
         EntityCatalog entities,
         NamingConvention convention,
+        bool runsOnSqliteAlone,
         List<DiagnosticInfo> diagnostics,
         bool isBound = false,
         bool isPreceding = false
@@ -311,6 +332,15 @@ internal static class MutationJudge
             },
             root,
             entities,
+            diagnostics
+        );
+
+        ok &= ValidateUpdateSelection(
+            command,
+            root,
+            entities,
+            convention,
+            runsOnSqliteAlone,
             diagnostics
         );
 
@@ -342,6 +372,52 @@ internal static class MutationJudge
         diagnostics.AddRange(unreturnable);
 
         return unreturnable.Count == 0 && ok;
+    }
+
+    private static bool ValidateUpdateSelection(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        bool runsOnSqliteAlone,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (command.Take is not { } take)
+        {
+            return true;
+        }
+
+        var ok = true;
+        var key = entities.KeyOf(root, convention);
+
+        if (key.Problem != KeyProblem.None || key.Columns.Count == 0)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.UpdateTakeWithoutPrimaryKey,
+                    take.Location,
+                    new EquatableArray<string>([command.Name, root.Model.Name])
+                )
+            );
+
+            ok = false;
+        }
+
+        if (command.SkipLocked is { } skipLocked && runsOnSqliteAlone)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.UpdateSkipLockedOnSqlite,
+                    skipLocked,
+                    new EquatableArray<string>([command.Name])
+                )
+            );
+
+            ok = false;
+        }
+
+        return ok;
     }
 
     // What 'on conflict' says, and the values of its 'update' block, which are assigned as those of an 'update' are.

@@ -21,6 +21,20 @@
 - **Breaking**: `x in []` and `x not in []` are never missing. With an optional `x`, an assignment of one is taken (it
   was `ORM065`), a selected one is `bool` and no longer `bool?`, and a `??` after one is `ORM065`: remove it.
 
+### Bounded `update` for queues (`order by … take … skip locked`, 088)
+
+- **`update … [order by …] take <n|param> [skip locked] set { … } [returning …]`**: claims rows in one statement without a
+  separate query or explicit transaction. Without `returning`, returns `ValueTask<int>`; with `returning`, returns
+  `ValueTask<IReadOnlyList<T>>` (for `take 1` too, empty when none match, order not promised).
+- **PostgreSQL & SQLite**: emits a materialized CTE joined on the full primary key (`FOR UPDATE OF <alias> [SKIP LOCKED]` on
+  PostgreSQL), obeys RLS policies (`Select` + `Update`), and increments `@concurrency` members. `take` works on SQLite in one
+  statement; `skip locked` throws `NotSupportedException` on SQLite and reports `ORM654` in a SQLite-only project.
+- **Diagnostics**: `ORM650` (invalid/misplaced/repeated selection clause, `skip <n>`, missing `take`, or on `delete`),
+  `ORM651` (`take` with `matched by`), `ORM652` (`take` with a collection table), `ORM653` (keyless entity), `ORM654`
+  (`skip locked` on SQLite-only project).
+- **Editors**: both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, and completion support `order by`, `take`,
+  and `skip locked` on `update`.
+
 ### Break — entity rules in a `rules` block after members (085)
 
 - **Break (`rules { … }` block):** before an `entity` or `external entity`, only `@table(…)` remains. All entity-level

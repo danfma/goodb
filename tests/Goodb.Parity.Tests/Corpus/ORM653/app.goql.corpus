@@ -1,0 +1,12 @@
+module app;
+
+entity LogEntry {
+  status: String;
+}
+
+mutation bad() {
+  update LogEntry e
+  where e.status == "ready"
+  take 1
+  set { e.status = "done" }
+}

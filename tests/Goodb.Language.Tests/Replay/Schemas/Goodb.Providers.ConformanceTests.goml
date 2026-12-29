@@ -2348,3 +2348,8 @@ entity Shelf {
   code: String(4) @primary;
   marks: Set<String>(table: "sized_shelf_marks");
 }
+
+create module job_queue;
+create entity Job { id: Int @primary; status: String; run_at: Int; worker: String?; version: Int @concurrency; }
+create entity ShardJob { shard: String; seq: Int; status: String; priority: Int; worker: String?; rules { primary(shard, seq); } }
+create entity JobAudit { id: Int @primary; worker: String; claimed: Int; }

@@ -34,6 +34,7 @@ internal static class MutationPlanner
         command = WithoutDroppedRows(command);
 
         var called = new CalledFunctions();
+        var nonNegative = new List<QueryParameter>();
 
         var statements = Translate(
             command,
@@ -42,6 +43,7 @@ internal static class MutationPlanner
             convention,
             diagnostics,
             called,
+            nonNegative,
             names
         );
 
@@ -52,9 +54,15 @@ internal static class MutationPlanner
 
         var planned = Planned(command, module, entities, convention, statements);
 
+        var usesSkipLocked =
+            command.SkipLocked is not null
+            || command.Preceding.Any(x => x.Command.SkipLocked is not null);
+
         return planned with
         {
             Unavailable = called.Unavailable,
+            NonNegative = nonNegative,
+            UsesSkipLocked = usesSkipLocked,
         };
     }
 
@@ -174,6 +182,7 @@ internal static class MutationPlanner
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics,
         CalledFunctions called,
+        List<QueryParameter> nonNegative,
         NameIndex? names
     )
     {
@@ -215,7 +224,8 @@ internal static class MutationPlanner
                 diagnostics
             );
 
-            // An UPDATE numbers its assignments first.
+            // A bounded update selects its rows in a leading CTE (WHERE, ORDER BY, LIMIT), then assigns in UPDATE SET.
+            // Plain updates keep numbering SET before WHERE.
             var translator = new AssignmentTranslator(
                 root,
                 command.Alias,
@@ -224,17 +234,16 @@ internal static class MutationPlanner
                 scope
             );
 
-            var assignments = command
-                .Assignments.Where(x => TableCollectionOf(root, x) is null)
-                .SelectMany(translator.Translate)
-                .ToList();
-
-            var collections = TranslateCollections(command, root, entities, convention, scope);
-
-            var where = WriteFilter.Translate(
-                command.Filters,
+            var (assignments, collections, where, selection) = TranslateStepBody(
+                command,
+                terminal,
+                root,
+                entities,
+                convention,
                 scope,
-                [.. terminal.DeclaredParameters]
+                translator,
+                nonNegative,
+                diagnostics
             );
 
             // Bound after the values of the insert, which the statement writes first.
@@ -316,6 +325,7 @@ internal static class MutationPlanner
                 Collections = collections,
                 Rows = scope.InsertedRows,
                 ConflictCondition = conflict.Condition,
+                Selection = selection,
             };
 
             ReportUnwritableList(command, translated, diagnostics);
@@ -407,6 +417,18 @@ internal static class MutationPlanner
                 continue;
             }
 
+            if (command.Take is not null)
+            {
+                scope.Report(
+                    DiagnosticDescriptors.UpdateTakeWithCollectionTable,
+                    assignment.Location,
+                    scope.Unit.Name,
+                    assignment.Column
+                );
+
+                continue;
+            }
+
             // Which rows the items are of is not known before the conflict is met.
             if (command.Conflict is not null)
             {
@@ -422,6 +444,114 @@ internal static class MutationPlanner
         }
 
         return writes;
+    }
+
+    // A bounded update selects its rows in a leading CTE (WHERE, ORDER BY, LIMIT), then assigns in UPDATE SET.
+    // Plain updates keep numbering SET before WHERE.
+    private static (
+        List<SqlAssignment> Assignments,
+        List<CollectionWrite> Collections,
+        IReadOnlyList<SqlExpr> Where,
+        TranslatedUpdateSelection? Selection
+    ) TranslateStepBody(
+        CommandModel command,
+        CommandModel terminal,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope,
+        AssignmentTranslator translator,
+        List<QueryParameter> nonNegative,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (command.Take is { } takeBound)
+        {
+            var where = WriteFilter.Translate(
+                command.Filters,
+                scope,
+                [.. terminal.DeclaredParameters],
+                qualifyRoot: true
+            );
+
+            var selection = TranslateUpdateSelection(
+                command,
+                terminal,
+                takeBound,
+                scope,
+                nonNegative,
+                diagnostics
+            );
+
+            var assignments = command
+                .Assignments.Where(x => TableCollectionOf(root, x) is null)
+                .SelectMany(translator.Translate)
+                .ToList();
+
+            var collections = TranslateCollections(command, root, entities, convention, scope);
+
+            return (assignments, collections, where, selection);
+        }
+
+        var plainAssignments = command
+            .Assignments.Where(x => TableCollectionOf(root, x) is null)
+            .SelectMany(translator.Translate)
+            .ToList();
+
+        var plainCollections = TranslateCollections(command, root, entities, convention, scope);
+
+        var plainWhere = WriteFilter.Translate(
+            command.Filters,
+            scope,
+            [.. terminal.DeclaredParameters]
+        );
+
+        return (plainAssignments, plainCollections, plainWhere, null);
+    }
+
+    private static TranslatedUpdateSelection? TranslateUpdateSelection(
+        CommandModel command,
+        CommandModel terminal,
+        PageBound takeBound,
+        UnitScope scope,
+        List<QueryParameter> nonNegative,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var orderBy = new List<SqlOrderExpr>();
+        var orderJoins = new List<SqlJoin>();
+
+        if (command.OrderBy.Count > 0)
+        {
+            var previousJoins = scope.Joins;
+            scope.Joins = orderJoins;
+            scope.QualifiesRoot = true;
+
+            orderBy.AddRange(
+                RowSelectionClauses.TranslateOrderBy(
+                    terminal.Name,
+                    command.OrderBy,
+                    scope,
+                    terminal.DeclaredParameters,
+                    diagnostics
+                )
+            );
+
+            scope.QualifiesRoot = false;
+            scope.Joins = previousJoins;
+        }
+
+        var take = RowSelectionClauses.TranslateBound(
+            takeBound,
+            "take",
+            scope,
+            [.. terminal.Parameters],
+            [],
+            nonNegative,
+            diagnostics
+        );
+
+        return take is null ? null : new TranslatedUpdateSelection(orderBy, orderJoins, take);
     }
 
     // A name bound inside of a block is not seen after it, save that of its last command, which names the block (070).

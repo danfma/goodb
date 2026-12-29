@@ -1435,6 +1435,55 @@
     }
   },
   {
+    "type": "order_by_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "order_term",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "order_term",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "page_bound",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "number_literal",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "parenthesized_expression",
     "named": true,
     "fields": {},
@@ -1726,6 +1775,11 @@
     }
   },
   {
+    "type": "skip_locked_clause",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -1849,6 +1903,25 @@
       "types": [
         {
           "type": "string_literal",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "take_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "page_bound",
+          "named": true
+        },
+        {
+          "type": "when_clause",
           "named": true
         }
       ]
@@ -1979,6 +2052,18 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "order_by_clause",
+          "named": true
+        },
+        {
+          "type": "skip_locked_clause",
+          "named": true
+        },
+        {
+          "type": "take_clause",
           "named": true
         },
         {
@@ -2239,6 +2324,10 @@
     "named": false
   },
   {
+    "type": "ascending",
+    "named": false
+  },
+  {
     "type": "binary_operator",
     "named": true
   },
@@ -2269,6 +2358,10 @@
   },
   {
     "type": "desc",
+    "named": false
+  },
+  {
+    "type": "descending",
     "named": false
   },
   {
@@ -2344,6 +2437,10 @@
     "named": false
   },
   {
+    "type": "locked",
+    "named": false
+  },
+  {
     "type": "matched",
     "named": false
   },
@@ -2362,6 +2459,10 @@
   {
     "type": "number_literal",
     "named": true
+  },
+  {
+    "type": "order",
+    "named": false
   },
   {
     "type": "record",
@@ -2404,6 +2505,10 @@
     "named": false
   },
   {
+    "type": "skip",
+    "named": false
+  },
+  {
     "type": "sql",
     "named": false
   },
@@ -2418,6 +2523,10 @@
   {
     "type": "string_literal",
     "named": true
+  },
+  {
+    "type": "take",
+    "named": false
   },
   {
     "type": "to",

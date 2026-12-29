@@ -55,6 +55,7 @@ internal sealed class ReturningValidator(CommandModel command, CatalogEntity roo
     /// </summary>
     public DiagnosticInfo? Untellable() =>
         command.Kind != CommandKind.Insert
+        && command.Take is null
         && command.Returning?.LoneOptionalMember(_entity) is { } member
             ? new DiagnosticInfo(
                 DiagnosticDescriptors.ReturningCannotTellNoRow,

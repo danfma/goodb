@@ -81,6 +81,15 @@ internal sealed record CommandModel(
     /// <summary>Where <c>order by</c> orders the returned rows by the item of the list (080); null without one.</summary>
     public LocationInfo? OrderByItem { get; init; }
 
+    /// <summary>The <c>order by</c> terms choosing rows for a bounded <c>update</c>; empty without one.</summary>
+    public EquatableArray<OrderTerm> OrderBy { get; init; }
+
+    /// <summary>The <c>take</c> bound of a bounded <c>update</c>, or null.</summary>
+    public PageBound? Take { get; init; }
+
+    /// <summary>Where <c>skip locked</c> stands on a bounded <c>update</c>, or null.</summary>
+    public LocationInfo? SkipLocked { get; init; }
+
     /// <summary>The block <c>atomic</c> (070) that holds the command, or null.</summary>
     public AtomicBlock? Block { get; init; }
 

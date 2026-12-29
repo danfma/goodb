@@ -55,8 +55,8 @@ public sealed class ParityTests
 
         var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default)
         {
-            // Only a project of the SQLite provider alone is told that it cannot lock rows (059).
-            RunsOnSqliteAlone = rule == "ORM494",
+            // Only a project of the SQLite provider alone is told that it cannot lock rows (059) or use skip locked.
+            RunsOnSqliteAlone = rule is "ORM494" or "ORM654",
 
             Accessibility =
                 rule == "ORM495" ? TypeAccessibility.Unrecognized : TypeAccessibility.Public,

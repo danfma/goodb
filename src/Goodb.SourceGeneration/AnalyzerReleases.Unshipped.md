@@ -282,3 +282,8 @@ ORM621  | GoodbQL | Error    | Second 'rules' block
 ORM622  | GoodbQL | Error    | Empty 'rules' block
 ORM623  | GoodbQL | Error    | Rule belongs on its member
 ORM624  | GoodbQL | Error    | Annotation option belongs in 'rules'
+ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
+ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
+ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table
+ORM653  | GoodbQL | Error    | 'update' with 'take' requires a primary key
+ORM654  | GoodbQL | Error    | 'skip locked' on SQLite

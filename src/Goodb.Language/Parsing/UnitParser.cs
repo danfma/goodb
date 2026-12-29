@@ -2223,7 +2223,8 @@ internal sealed partial class UnitParser
             assignments,
             filters,
             out isWhole,
-            out conflict
+            out conflict,
+            out var selection
         );
 
         kind = resolvedKind;
@@ -2283,7 +2284,7 @@ internal sealed partial class UnitParser
                 alias,
                 mayGiveNoRow: kind == CommandKind.Insert
                     ? rows is null && conflict is { MayDiscard: true }
-                    : _cursor is not null && GivesTheResult()
+                    : selection.Take is null && _cursor is not null && GivesTheResult()
             );
 
             if (returning is null)
@@ -2335,6 +2336,9 @@ internal sealed partial class UnitParser
         {
             Rows = rows,
             OrderByItem = orderByItem,
+            OrderBy = selection.OrderBy,
+            Take = selection.Take,
+            SkipLocked = selection.SkipLocked,
             RootLocation = root.Location,
             AliasLocation = LocationOf(aliasToken),
             RootAliasName = root.AliasName,
@@ -2410,10 +2414,12 @@ internal sealed partial class UnitParser
         List<Assignment> assignments,
         List<WhereClause> filters,
         out bool isWhole,
-        out ConflictClause? conflict
+        out ConflictClause? conflict,
+        out UpdateSelectionClauses selection
     )
     {
         conflict = null;
+        selection = default;
 
         if (kind == CommandKind.Insert)
         {
@@ -2441,7 +2447,10 @@ internal sealed partial class UnitParser
             }
         }
 
-        return (ParseFilteredBody(kind, alias, assignments, filters, out isWhole), kind);
+        return (
+            ParseFilteredBody(kind, name, alias, assignments, filters, out isWhole, out selection),
+            kind
+        );
     }
 
     // insert's optional 'matched by', its block, then the 'else' (or legacy 'on conflict') clause it may have.
@@ -2599,16 +2608,19 @@ internal sealed partial class UnitParser
 
     private static bool IsRecordList(QueryParameter parameter) => parameter.HoldsRecordList;
 
-    // update/delete: 'where' predicate is required, then 'set { … }' for update.
+    // update/delete: 'where' predicate is required, then optional 'order by', 'take', 'skip locked' and 'set { … }' for update.
     private bool ParseFilteredBody(
         CommandKind kind,
+        string name,
         string alias,
         List<Assignment> assignments,
         List<WhereClause> filters,
-        out bool isWhole
+        out bool isWhole,
+        out UpdateSelectionClauses selection
     )
     {
         isWhole = true;
+        selection = default;
 
         if (!ExpectKeyword("where"))
         {
@@ -2624,11 +2636,26 @@ internal sealed partial class UnitParser
             }
         } while (ConsumeKeyword("where"));
 
-        ExpectAtCursor("where");
-
         if (kind != CommandKind.Update)
         {
+            if (IsKeyword("order") || IsKeyword("take") || IsKeyword("skip"))
+            {
+                ReportInvalidUpdateSelection(
+                    LocationOf(Current),
+                    $"Mutation '{name}': 'delete' does not support 'order by', 'take', or 'skip locked'"
+                );
+
+                return false;
+            }
+
+            ExpectAtCursor("where");
+
             return true;
+        }
+
+        if (!ParseUpdateSelection(name, out selection))
+        {
+            return false;
         }
 
         if (RefuseRowLockOfCommand() || !ExpectKeyword("set"))
@@ -2640,6 +2667,258 @@ internal sealed partial class UnitParser
 
         return true;
     }
+
+    // Optional 'order by', 'take', and 'skip locked' clauses of an 'update', each at most once and in that order.
+    private bool ParseUpdateSelection(string name, out UpdateSelectionClauses selection)
+    {
+        selection = default;
+        var orderBy = default(EquatableArray<OrderTerm>);
+        var orderByLocation = default(LocationInfo);
+        var take = default(PageBound);
+        var skipLocked = default(LocationInfo);
+
+        if (_isOfAMigration)
+        {
+            ExpectAtCursor("where");
+        }
+        else
+        {
+            CursorHere?.Expects(new ExpectedWords(["where", "order by", "take"]));
+        }
+
+        while (true)
+        {
+            if (IsKeyword("order"))
+            {
+                if (!ParseUpdateOrderBy(name, take, skipLocked, ref orderByLocation, out orderBy))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (IsKeyword("take"))
+            {
+                if (!ParseUpdateTake(name, ref take))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (IsKeyword("skip"))
+            {
+                if (!ParseUpdateSkipLocked(name, take, ref skipLocked))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (IsKeyword("where"))
+            {
+                ReportInvalidUpdateSelection(
+                    LocationOf(Current),
+                    $"Mutation '{name}': 'where' must come before 'order by', 'take', and 'skip locked'"
+                );
+
+                return false;
+            }
+
+            if (
+                IsKeyword("matched")
+                && (orderByLocation is not null || take is not null || skipLocked is not null)
+            )
+            {
+                Report(LocationOf(Current), DiagnosticDescriptors.UpdateTakeWithMatchedBy, name);
+
+                return false;
+            }
+
+            break;
+        }
+
+        if (orderByLocation is not null && take is null)
+        {
+            ReportInvalidUpdateSelection(
+                orderByLocation,
+                $"Mutation '{name}': 'order by' on an 'update' requires 'take'"
+            );
+
+            return false;
+        }
+
+        selection = new UpdateSelectionClauses(orderBy, take, skipLocked);
+
+        return true;
+    }
+
+    private bool ParseUpdateOrderBy(
+        string name,
+        PageBound? take,
+        LocationInfo? skipLocked,
+        ref LocationInfo? orderByLocation,
+        out EquatableArray<OrderTerm> orderBy
+    )
+    {
+        orderBy = default;
+
+        if (_isOfAMigration)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                "'order by' is not supported on an 'update' in a migration"
+            );
+
+            return false;
+        }
+
+        if (orderByLocation is not null)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                $"Mutation '{name}': 'order by' may appear at most once on an 'update'"
+            );
+
+            return false;
+        }
+
+        if (take is not null || skipLocked is not null)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                $"Mutation '{name}': 'order by' must come before 'take'"
+            );
+
+            return false;
+        }
+
+        orderByLocation = LocationOf(Current);
+        _pos++;
+
+        var terms = new List<OrderTerm>();
+        var errorsBefore = _diagnostics.Count;
+        ParseOrderBy(terms);
+
+        if (terms.Count == 0 || _diagnostics.Count > errorsBefore)
+        {
+            return false;
+        }
+
+        orderBy = new EquatableArray<OrderTerm>([.. terms]);
+        ExpectAtCursor("take");
+
+        return true;
+    }
+
+    private bool ParseUpdateTake(string name, ref PageBound? take)
+    {
+        if (_isOfAMigration)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                "'take' is not supported on an 'update' in a migration"
+            );
+
+            return false;
+        }
+
+        if (take is not null)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                $"Mutation '{name}': 'take' may appear at most once on an 'update'"
+            );
+
+            return false;
+        }
+
+        if (ParsePageBound(allowWhen: false) is not { } bound)
+        {
+            return false;
+        }
+
+        if (IsKeyword("when"))
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                $"Mutation '{name}': 'when' is not allowed on 'take' in a mutation"
+            );
+
+            return false;
+        }
+
+        take = bound;
+        ExpectAtCursor("set");
+        CursorHere?.Expects(new ExpectedRowLock(_cursor!.CurrentScope, ["skip locked"], []));
+
+        return true;
+    }
+
+    private bool ParseUpdateSkipLocked(string name, PageBound? take, ref LocationInfo? skipLocked)
+    {
+        if (_isOfAMigration)
+        {
+            ReportInvalidUpdateSelection(
+                LocationOf(Current),
+                "'skip locked' is not supported on an 'update' in a migration"
+            );
+
+            return false;
+        }
+
+        var skipLocation = LocationOf(Current);
+        _pos++;
+
+        if (take is not null && skipLocked is null)
+        {
+            CursorHere?.Expects(new ExpectedRowLock(_cursor!.CurrentScope, ["locked"], []));
+        }
+
+        if (!IsKeyword("locked"))
+        {
+            ReportInvalidUpdateSelection(
+                skipLocation,
+                $"Mutation '{name}': 'skip' with a row count is not allowed on an 'update'; only 'skip locked' after 'take' is supported"
+            );
+
+            return false;
+        }
+
+        _pos++;
+
+        if (skipLocked is not null)
+        {
+            ReportInvalidUpdateSelection(
+                skipLocation,
+                $"Mutation '{name}': 'skip locked' may appear at most once on an 'update'"
+            );
+
+            return false;
+        }
+
+        if (take is null)
+        {
+            var detail = IsKeyword("take")
+                ? "'skip locked' must come after 'take'"
+                : "'skip locked' on an 'update' requires 'take'";
+
+            ReportInvalidUpdateSelection(skipLocation, $"Mutation '{name}': {detail}");
+
+            return false;
+        }
+
+        skipLocked = skipLocation;
+        ExpectAtCursor("set");
+
+        return true;
+    }
+
+    private void ReportInvalidUpdateSelection(LocationInfo location, string message) =>
+        Report(location, DiagnosticDescriptors.InvalidUpdateSelection, message);
 
     // alias := IDENT (required; missing → ORM021). A reserved clause/keyword token cannot be an alias (so
     // `from Widget where …` reports a missing alias rather than swallowing `where`). The entity name is
@@ -3402,7 +3681,7 @@ internal sealed partial class UnitParser
 
     // page := ('skip' | 'take') (integer | name) ('when' …)? (016 FR-014). The current token is the keyword.
     // Returns null after reporting why there is no clause.
-    private PageBound? ParsePageBound()
+    private PageBound? ParsePageBound(bool allowWhen = true)
     {
         var keyword = Current.Text;
         var location = LocationOf(Current);
@@ -3435,12 +3714,12 @@ internal sealed partial class UnitParser
 
         var guards = new List<ParameterExpression>();
 
-        if (AllowsWhenHere)
+        if (allowWhen && AllowsWhenHere)
         {
             ExpectAtCursor("when");
         }
 
-        if (ConsumeKeyword("when") && !ParseGuards(guards))
+        if (allowWhen && ConsumeKeyword("when") && !ParseGuards(guards))
         {
             return null;
         }
@@ -5107,5 +5386,11 @@ internal sealed partial class UnitParser
         LocationInfo Whole,
         LocationInfo Key,
         LocationInfo Element
+    );
+
+    private readonly record struct UpdateSelectionClauses(
+        EquatableArray<OrderTerm> OrderBy,
+        PageBound? Take,
+        LocationInfo? SkipLocked
     );
 }

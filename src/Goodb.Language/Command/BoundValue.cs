@@ -29,7 +29,7 @@ internal sealed record BoundValue(
     {
         if (command.Returning is { } returning)
         {
-            return returning.Kind == ReturningKind.Scalar
+            return command.Take is null && returning.Kind == ReturningKind.Scalar
                 ? OfMember(root, returning.Members[0].Name)
                 : null;
         }

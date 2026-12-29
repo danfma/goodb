@@ -46,6 +46,13 @@ internal static class StatementSequenceEmitter
 
         UnitWriter.WriteUnavailable(w, mutation.Unavailable);
 
+        if (mutation.UsesSkipLocked)
+        {
+            UnitWriter.WriteSkipLockedRefusal(w, terminal.Name);
+        }
+
+        UnitWriter.WriteNonNegative(w, mutation.NonNegative);
+
         MutationMethods.Require(w, [.. mutation.Statements], policed);
 
         // Before the first statement, also one outside of the block: nothing is sent of a mutation that is refused.
@@ -365,7 +372,8 @@ internal static class StatementSequenceEmitter
 
         // A command that may give no row, and whose result no name holds, is read as a query, which gives null without one.
         var call =
-            binding is null && planned.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
+            planned.ReturnsRowList ? ReadList(w, step, cancellationToken)
+            : binding is null && planned.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
             : planned.Result is null ? Write(statement, cancellationToken)
             : Command(w, step, cancellationToken);
 
@@ -377,6 +385,17 @@ internal static class StatementSequenceEmitter
         }
 
         w.Line(step.IsDropped ? $"{call};" : $"{step.Target} = {call};");
+    }
+
+    private static string ReadList(SourceWriter w, StepToWrite step, string cancellationToken)
+    {
+        var query = MethodScope.Query + step.Suffix;
+
+        w.Line(
+            $"var {query} = new {Abs}.Querying.CompiledQuery<{step.Result.Clr}>({MethodScope.Statement + step.Suffix}, {step.Result.Materializer});"
+        );
+
+        return $"await {UnitWriter.SessionName}.QueryListAsync({query}, {cancellationToken}).ConfigureAwait(false)";
     }
 
     private static string FirstRow(SourceWriter w, StepToWrite step, string cancellationToken)
