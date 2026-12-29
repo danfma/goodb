@@ -432,6 +432,24 @@ public sealed class SizedTypeTests
     }
 
     [Test]
+    public async Task A_member_column_tighter_than_an_inherited_scalar_rule_reports_on_the_member()
+    {
+        var schema = Read(
+            "module d;\n"
+                + "scalar Code extending String @max_length(20);\n"
+                + "entity E {\n"
+                + "  id: Int @primary;\n"
+                + "  a: Code @postgres::column_type(\"varchar(8)\");\n"
+                + "}\n"
+        );
+
+        var diagnostic = schema.Diagnostics.Single();
+
+        await Assert.That(diagnostic.Descriptor.Id).IsEqualTo("ORM393");
+        await Assert.That(diagnostic.Location?.LineSpan.Start.Line).IsEqualTo(4);
+    }
+
+    [Test]
     [Arguments("x: Map<String(8), Int>")]
     [Arguments("x: String()")]
     public async Task A_parameter_with_a_size_or_sized_map_key_is_refused_with_ORM569(

@@ -37,7 +37,8 @@ internal static class TypeSizeRules
         TokenStream tokens,
         PropertyModel member,
         IReadOnlyList<ConstraintModel> own,
-        IEnumerable<ConstraintModel>? inheritedForOwnColumnType = null
+        EquatableArray<ConstraintModel>? inheritedForOwnColumnType = null,
+        LocationInfo? ownColumnLocation = null
     )
     {
         foreach (var constraint in own)
@@ -57,9 +58,9 @@ internal static class TypeSizeRules
             );
         }
 
-        if (inheritedForOwnColumnType is not null)
+        if (inheritedForOwnColumnType is { } inherited)
         {
-            foreach (var constraint in inheritedForOwnColumnType)
+            foreach (var constraint in inherited)
             {
                 ReportAgainstColumn(
                     tokens,
@@ -67,7 +68,8 @@ internal static class TypeSizeRules
                     member.DslType,
                     member.Size,
                     member.ColumnType,
-                    constraint
+                    constraint,
+                    ownColumnLocation
                 );
             }
         }
@@ -240,7 +242,8 @@ internal static class TypeSizeRules
         string dslType,
         TypeSize? size,
         DatabaseColumnType? columnType,
-        ConstraintModel constraint
+        ConstraintModel constraint,
+        LocationInfo? reportAt = null
     )
     {
         if (
@@ -263,7 +266,7 @@ internal static class TypeSizeRules
         {
             tokens.Report(
                 DiagnosticDescriptors.UnusableColumnType,
-                constraint.Location,
+                reportAt ?? constraint.Location,
                 holder,
                 column.Sql,
                 $"@{SchemaValidator.KindName(constraint.Kind)} asks for {asked} characters and {column.Sql} holds "

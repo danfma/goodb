@@ -341,12 +341,17 @@ internal sealed class MemberParser
 
             if (_judgesSizes)
             {
-                IEnumerable<ConstraintModel>? inheritedForOwnColumn =
-                    ownType is not null && signature.Scalar is { } scalar
-                        ? scalar.Constraints
-                        : null;
+                var inheritedForOwnColumn = ownType is not null
+                    ? signature.Scalar?.Constraints
+                    : null;
 
-                TypeSizeRules.Report(_tokens, property, own, inheritedForOwnColumn);
+                TypeSizeRules.Report(
+                    _tokens,
+                    property,
+                    own,
+                    inheritedForOwnColumn,
+                    declared.ColumnType?.Location
+                );
             }
 
             if (_judgesSizes || _refusesOneLength)
