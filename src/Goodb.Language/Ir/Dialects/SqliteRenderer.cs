@@ -331,7 +331,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // 089: provider functions parse the stored JSON bytes directly so keys, duplicate keys, and numbers agree with PostgreSQL.
     protected override string RenderJsonValue(JsonValueExpr json, string document)
     {
-        var function = "goodb_json_" + json.Type.Name.ToLowerInvariant();
+        var function = json.Kind switch
+        {
+            JsonValueKind.String => "goodb_json_string",
+            JsonValueKind.Bool => "goodb_json_bool",
+            JsonValueKind.Byte => "goodb_json_byte",
+            JsonValueKind.Short => "goodb_json_short",
+            JsonValueKind.Int => "goodb_json_int",
+            JsonValueKind.Long => "goodb_json_long",
+            JsonValueKind.Float => "goodb_json_float",
+            JsonValueKind.Double => "goodb_json_double",
+            JsonValueKind.Decimal => "goodb_json_decimal",
+            _ => throw new NotSupportedException(
+                $"Unsupported JSON value target kind '{json.Kind}'."
+            ),
+        };
+
         var keys = string.Join(", ", json.Keys.Select(JsonKeyLiteral));
 
         return $"{function}({document}, {keys})";

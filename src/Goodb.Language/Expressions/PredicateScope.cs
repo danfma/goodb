@@ -90,12 +90,6 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual string? JsonReadRefusal => null;
 
-    /// <summary>
-    /// Returns <see cref="GoodbType.Json"/> or <see cref="GoodbType.JsonText"/> when <paramref name="receiver"/>
-    /// resolves to a JSON value without emitting diagnostics or parameter binds (089); otherwise <see langword="null"/>.
-    /// </summary>
-    public virtual GoodbType? JsonTypeOf(Expression receiver) => null;
-
     /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
     public virtual bool IsValueCollection(Expression receiver) => false;
 
@@ -130,6 +124,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
     /// <summary>Whether a definition is written for PostgreSQL alone, so that SQLite says nothing of it (077).</summary>
     public virtual bool IsForPostgreSqlAlone => false;
+
+    /// <summary>
+    /// Returns <see cref="GoodbType.Json"/> or <see cref="GoodbType.JsonText"/> when <paramref name="receiver"/>
+    /// resolves to a JSON value without emitting diagnostics or parameter binds (089); otherwise <see langword="null"/>.
+    /// </summary>
+    public virtual GoodbType? JsonTypeOf(Expression receiver) => null;
 
     /// <summary>Whether '??' of two values of <paramref name="type"/> is written here.</summary>
     public virtual bool TakesFallbackOf(GoodbType type) => true;

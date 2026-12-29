@@ -916,6 +916,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ParameterExpression parameter => ParameterJsonType(parameter.Name),
             NameExpression name => NameJsonType(name),
             FunctionExpression { IsOfTheDatabase: true } call => FunctionJsonType(call),
+            CoalesceExpression coalesce => JsonTypeOf(coalesce.Left) ?? JsonTypeOf(coalesce.Right),
+            ChoiceExpression choice => JsonTypeOf(choice.Then) ?? JsonTypeOf(choice.Otherwise),
             _ => null,
         };
 

@@ -69,6 +69,21 @@ public sealed class JsonValueConformanceTests
         (51, "double-underflow", """{"v": 1e-400}"""),
         (52, "huge-exponent", """{"v": 1e10000}"""),
         (53, "zero-huge-exponent", """{"v": 0e10000}"""),
+        (
+            54,
+            "float-subnormal-half-below",
+            """{"v": 7.00649232162408535461864791644958065640130970938255e-46}"""
+        ),
+        (
+            55,
+            "double-subnormal-half-below",
+            """{"v": 2.47032822920623272088284396434110686182529901307161e-324}"""
+        ),
+        (
+            56,
+            "double-overflow-half-above",
+            """{"v": 1.79769313486231580793728971405303415079934132710039e+308}"""
+        ),
     ];
 
     [Test]
@@ -159,6 +174,9 @@ public sealed class JsonValueConformanceTests
         await Assert.That(byLabel["double-underflow"].AsDouble).IsNull();
         await Assert.That(byLabel["huge-exponent"].AsDouble).IsNull();
         await Assert.That(byLabel["huge-exponent"].AsDecimal).IsNull();
+        await Assert.That(byLabel["float-subnormal-half-below"].AsFloat).IsNull();
+        await Assert.That(byLabel["double-subnormal-half-below"].AsDouble).IsNull();
+        await Assert.That(byLabel["double-overflow-half-above"].AsDouble).IsNull();
     }
 
     [Test]

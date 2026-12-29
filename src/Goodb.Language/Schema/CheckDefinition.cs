@@ -140,6 +140,18 @@ internal static class CheckDefinition
             : IsOfAnIndex ? "an index"
             : "a check";
 
+        public bool IsOfAnIndex { get; init; }
+
+        /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
+        public string? Alias { get; init; }
+
+        private bool IsPolicy => sessions is not null;
+
+        private string Expression =>
+            IsOfAnIndex ? "the condition of an index" : "a check expression";
+
+        public override bool IsForPostgreSqlAlone => database.IsPostgreSqlAlone();
+
         public override GoodbType? JsonTypeOf(Expression receiver)
         {
             if (receiver.Unwrapped is not NameExpression name)
@@ -168,18 +180,6 @@ internal static class CheckDefinition
                 ? type
                 : null;
         }
-
-        public bool IsOfAnIndex { get; init; }
-
-        /// <summary>What names the row in front of a member, where an <c>on conflict</c> says the condition.</summary>
-        public string? Alias { get; init; }
-
-        private bool IsPolicy => sessions is not null;
-
-        private string Expression =>
-            IsOfAnIndex ? "the condition of an index" : "a check expression";
-
-        public override bool IsForPostgreSqlAlone => database.IsPostgreSqlAlone();
 
         // Under a function SQLite loses how the column of a Decimal compares, and reads a Float as a Double (078).
         // A policy and a project of PostgreSQL alone (077) have no SQLite to agree with.

@@ -67,7 +67,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             return null;
         }
 
-        if (JsonValueTypes.TryGet(json.TypeName) is not { } targetType)
+        if (JsonValueTypes.TryRead(json.TypeName) is not var (targetKind, targetType))
         {
             scope.Report(
                 DiagnosticDescriptors.JsonValueUnsupportedType,
@@ -78,7 +78,10 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             return null;
         }
 
-        return new Operand(new JsonValueExpr(document.Sql, keys, targetType), targetType)
+        return new Operand(
+            new JsonValueExpr(document.Sql, keys, targetKind, targetType),
+            targetType
+        )
         {
             Absence = Absence.Possible,
         };
@@ -143,13 +146,6 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
 
         if (document is null)
         {
-            return null;
-        }
-
-        if (document.Type == GoodbType.JsonText)
-        {
-            scope.Report(DiagnosticDescriptors.JsonTextNotReadableByKey, json.Document.Location);
-
             return null;
         }
 

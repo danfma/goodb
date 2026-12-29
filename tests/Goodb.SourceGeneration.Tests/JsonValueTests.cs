@@ -234,6 +234,9 @@ public sealed class JsonValueTests
         "query q() { from e in Event select e { id, c = e.payload[\"customer\"][\"city\"] } }"
     )]
     [Arguments("query q() { from e in Event let p = e.payload select e { id, c = p[\"city\"] } }")]
+    [Arguments(
+        "query q() { from e in Event select e { id, c = (e.payload ?? \"{}\")[\"city\"] } }"
+    )]
     public async Task Missing_as_type_reports_ORM670(string unit)
     {
         var diagnostics = Run(unit).Diagnostics;
@@ -323,6 +326,9 @@ public sealed class JsonValueTests
         "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String); } }"
     )]
     [Arguments(
+        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(payload[\"city\"] as String); } }"
+    )]
+    [Arguments(
         "entity Bad { id: Uuid @primary; payload: Json; city: String? @default(payload[\"city\"] as String); }"
     )]
     public async Task Forbidden_schema_contexts_report_ORM674(string declaration)
@@ -333,7 +339,18 @@ public sealed class JsonValueTests
     }
 
     [Test]
+    public async Task Indexing_non_json_in_index_rule_does_not_report_ORM674()
+    {
+        var diagnostics = Run(
+            "entity Bad { id: Uuid @primary; labels: Map<String, String>; rules { index(labels[\"k\"]); } }"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("ORM674");
+    }
+
+    [Test]
     [Arguments("query q() { from e in Event select e { id, v = e.payload as String } }")]
+    [Arguments("query q() { from e in Event select e { id, v = e.raw as String } }")]
     [Arguments("query q() { from e in Event select e { id, v = e.labels[\"k\"] as String } }")]
     [Arguments(
         "query q() { from e in Event select e { id, v = e.required_city[\"k\"] as String } }"

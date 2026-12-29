@@ -683,9 +683,14 @@ internal sealed record MapItemExpr(SqlExpr Map, SqlExpr Key, GoodbType Type) : S
 /// </summary>
 /// <param name="Document">The stored <c>Json</c> expression.</param>
 /// <param name="Keys">The non-empty chain of object keys.</param>
+/// <param name="Kind">The supported JSON target kind.</param>
 /// <param name="Type">The target value type.</param>
-internal sealed record JsonValueExpr(SqlExpr Document, EquatableArray<string> Keys, GoodbType Type)
-    : SqlExpr;
+internal sealed record JsonValueExpr(
+    SqlExpr Document,
+    EquatableArray<string> Keys,
+    JsonValueKind Kind,
+    GoodbType Type
+) : SqlExpr;
 
 /// <summary>A value as the text that names it as a key of a stored <c>Map</c> (047).</summary>
 /// <param name="Value">The value.</param>

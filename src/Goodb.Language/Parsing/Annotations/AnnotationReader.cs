@@ -555,17 +555,8 @@ internal static class AnnotationReader
             return null;
         }
 
-        if (
-            tokens.Current.Kind == TokenKind.LeftBracket
-            && (forms.IsOfAnIndex || forms.Annotation == AnnotationCatalog.Default)
-        )
+        if (TryReportJsonReadArgument(tokens, forms))
         {
-            tokens.Report(
-                DiagnosticDescriptors.JsonValueNotAllowedHere,
-                tokens.LocationOf(tokens.Current),
-                forms.IsOfAnIndex ? "an index" : "'@default'"
-            );
-
             return null;
         }
 
@@ -574,6 +565,75 @@ internal static class AnnotationReader
         return forms.TakesDirection && name is null && tokens.Current.Kind == TokenKind.Identifier
             ? ReadDirection(tokens, forms, placed)
             : placed;
+    }
+
+    // Detects '...["key"]... as Type' in index/unique/@default arguments without misreporting Map/List indexing as Json (089).
+    private static bool TryReportJsonReadArgument(TokenStream tokens, ArgumentForms forms)
+    {
+        if (
+            tokens.Current.Kind != TokenKind.LeftBracket
+            || (!forms.IsOfAnIndex && forms.Annotation != AnnotationCatalog.Default)
+        )
+        {
+            return false;
+        }
+
+        var offset = 0;
+
+        while (tokens.PeekAt(offset).Kind == TokenKind.LeftBracket)
+        {
+            offset++;
+            var depth = 1;
+
+            while (depth > 0)
+            {
+                var token = tokens.PeekAt(offset);
+
+                if (token.Kind == TokenKind.EndOfFile)
+                {
+                    return false;
+                }
+
+                if (token.Kind == TokenKind.LeftBracket)
+                {
+                    depth++;
+                }
+                else if (token.Kind == TokenKind.RightBracket)
+                {
+                    depth--;
+                }
+
+                offset++;
+            }
+        }
+
+        var asCandidate = tokens.PeekAt(offset);
+        var typeCandidate = tokens.PeekAt(offset + 1);
+
+        if (
+            asCandidate.Kind != TokenKind.Identifier
+            || asCandidate.Text != "as"
+            || typeCandidate.Kind != TokenKind.Identifier
+        )
+        {
+            return false;
+        }
+
+        var location = tokens.LocationOf(tokens.Current);
+
+        for (var i = 0; i < offset + 2; i++)
+        {
+            tokens.Advance();
+        }
+
+        var place =
+            forms.Annotation == AnnotationCatalog.Unique ? "a unique constraint"
+            : forms.IsOfAnIndex ? "an index"
+            : "'@default'";
+
+        tokens.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, location, place);
+
+        return true;
     }
 
     // 'desc' after a member, and 'asc' after that of an index.

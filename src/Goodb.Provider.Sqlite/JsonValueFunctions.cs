@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -169,7 +170,14 @@ internal static class JsonValueFunctions
         }
     }
 
-    private static void WriteFloat(sqlite3_context context, JsonElement value)
+    private static void WriteFloat(sqlite3_context context, JsonElement value) =>
+        WriteReal<float>(context, value);
+
+    private static void WriteDouble(sqlite3_context context, JsonElement value) =>
+        WriteReal<double>(context, value);
+
+    private static void WriteReal<T>(sqlite3_context context, JsonElement value)
+        where T : IFloatingPointIeee754<T>
     {
         if (value.ValueKind != JsonValueKind.Number)
         {
@@ -190,56 +198,17 @@ internal static class JsonValueFunctions
 
         if (
             !number.ExponentOverflowed
-            && float.TryParse(
+            && T.TryParse(
                 rawNumber,
                 NumberStyles.Float,
                 CultureInfo.InvariantCulture,
-                out var f
+                out var parsed
             )
-            && float.IsFinite(f)
-            && f != 0f
+            && T.IsFinite(parsed)
+            && parsed != T.Zero
         )
         {
-            raw.sqlite3_result_double(context, f);
-        }
-        else
-        {
-            raw.sqlite3_result_null(context);
-        }
-    }
-
-    private static void WriteDouble(sqlite3_context context, JsonElement value)
-    {
-        if (value.ValueKind != JsonValueKind.Number)
-        {
-            raw.sqlite3_result_null(context);
-
-            return;
-        }
-
-        var rawNumber = value.GetRawText();
-        var number = JsonNumber.Parse(rawNumber);
-
-        if (number.IsZero)
-        {
-            raw.sqlite3_result_double(context, 0.0);
-
-            return;
-        }
-
-        if (
-            !number.ExponentOverflowed
-            && double.TryParse(
-                rawNumber,
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out var d
-            )
-            && double.IsFinite(d)
-            && d != 0d
-        )
-        {
-            raw.sqlite3_result_double(context, d);
+            raw.sqlite3_result_double(context, double.CreateChecked(parsed));
         }
         else
         {
