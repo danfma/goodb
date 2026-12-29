@@ -103,6 +103,9 @@ internal sealed record ExpectedPolicyForce : Expectation;
 /// <summary>What <c>@when_deleted(…)</c> takes (084, 086): <c>delete</c>, <c>null</c> or <c>restrict</c>.</summary>
 internal sealed record ExpectedWhenDeleted : Expectation;
 
+/// <summary>Quoted option values accepted by a named annotation argument (such as <c>language:</c> or <c>using:</c>).</summary>
+internal sealed record ExpectedQuotedOptions(IReadOnlyList<string> Options) : Expectation;
+
 /// <summary>A member of an entity named by what is written about it: an argument of an annotation or an option.</summary>
 /// <param name="Entity">The entity, as it is written.</param>
 internal sealed record ExpectedMemberName(string Entity) : Expectation

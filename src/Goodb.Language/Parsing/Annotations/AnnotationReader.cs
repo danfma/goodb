@@ -305,6 +305,11 @@ internal static class AnnotationReader
 
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
+            if (tokens.IsAtCursor)
+            {
+                return new AnnotationArgument(name, string.Empty, TokenKind.Cursor);
+            }
+
             if (ReadValue(tokens, name: null) is not { } value)
             {
                 return null;
@@ -533,18 +538,6 @@ internal static class AnnotationReader
 
             var name = ReadArgumentName(tokens);
 
-            // Kept, so that what stands after 'for:' or 'force:' can be asked for (069, 082). A build never has it.
-            if (
-                forms.Annotation == AnnotationCatalog.Policy
-                && name is AnnotationCatalog.Command or AnnotationCatalog.Force
-                && tokens.IsAtCursor
-            )
-            {
-                arguments.Add(new AnnotationArgument(name, string.Empty, TokenKind.Cursor));
-
-                return false;
-            }
-
             if (forms.IsOfAnIndex && name == AnnotationArguments.Where)
             {
                 condition = ReadWhere(tokens, forms, condition);
@@ -553,6 +546,13 @@ internal static class AnnotationReader
                 {
                     return false;
                 }
+            }
+            else if (name is not null && tokens.IsAtCursor)
+            {
+                // Kept so completion knows the cursor stands at the value of this named argument. A build never has it.
+                arguments.Add(new AnnotationArgument(name, string.Empty, TokenKind.Cursor));
+
+                return false;
             }
             else
             {
@@ -762,6 +762,15 @@ internal static class AnnotationReader
 
         do
         {
+            if (tokens.IsAtCursor)
+            {
+                return new AnnotationArgument(name, string.Empty, TokenKind.Cursor)
+                {
+                    Items = new EquatableArray<AnnotationArgument>([.. items]),
+                    Location = location,
+                };
+            }
+
             if (tokens.Current.Kind != TokenKind.Identifier)
             {
                 tokens.Error("expected the name of a member");

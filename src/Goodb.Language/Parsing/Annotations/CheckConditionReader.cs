@@ -179,7 +179,9 @@ internal static class CheckConditionReader
                 && tokens.PeekAt(i + 1).Kind == TokenKind.Colon
             )
             {
-                return tokens.PeekAt(i + 2);
+                var value = tokens.PeekAt(i + 2);
+
+                return value.Kind == TokenKind.Cursor ? null : value;
             }
         }
     }

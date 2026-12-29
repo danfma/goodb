@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Schema;
 
@@ -216,10 +217,26 @@ internal static class DeclarationAnnotations
         AnnotationTarget target,
         IReadOnlyCollection<string> written
     ) =>
-        !(IsOfOneValue(definition) && target.Kind == DeclarationKind.ValueCollection)
+        AppliesToTarget(definition, target)
         && (!target.IsEntity || target.IsRuleBlock || definition.Name == AnnotationCatalog.Table)
-        && AnnotationPlacement.Refusal(definition, Unwritten(definition, target), target) is null
         && (MayRepeat(definition, target) || !written.Contains(definition.Name));
+
+    private static bool AppliesToTarget(AnnotationDefinition definition, AnnotationTarget target) =>
+        !(IsOfOneValue(definition) && target.Kind == DeclarationKind.ValueCollection)
+        && AnnotationPlacement.Refusal(definition, Unwritten(definition, target), target) is null;
+
+    // An unresolved member type (e.g. a scalar not yet declared) is parsed as a Reference without a ValueType,
+    // yet '@default(...)' still offers untyped default values there.
+    private static bool AcceptsArgumentsOn(
+        AnnotationDefinition definition,
+        AnnotationTarget target
+    ) =>
+        AppliesToTarget(definition, target)
+        || (
+            definition.Name == AnnotationCatalog.Default
+            && target.Kind == DeclarationKind.Reference
+            && target.ValueType is null
+        );
 
     /// <summary>Whether the annotation says nothing without arguments where it stands.</summary>
     public static bool NeedsArguments(AnnotationDefinition definition, AnnotationTarget target) =>
@@ -260,6 +277,13 @@ internal static class DeclarationAnnotations
         AnnotationTarget? target = null
     )
     {
+        var definition = AnnotationCatalog.Find(annotation.Name);
+
+        if (target is not null && definition is not null && !AcceptsArgumentsOn(definition, target))
+        {
+            return new ExpectedWords([]);
+        }
+
         if (annotation.Cursor == AnnotationCursor.SessionValue)
         {
             return new ExpectedSessionValue(IsAfterPrefix: true) { TargetType = target?.ValueType };
@@ -281,24 +305,20 @@ internal static class DeclarationAnnotations
                 : new ExpectedWords([]);
         }
 
-        if (annotation.Arguments is [.., { Name: AnnotationCatalog.Force, Kind: TokenKind.Cursor }])
+        if (annotation.Arguments is [.., { Name: { } argumentName, Kind: TokenKind.Cursor }])
         {
-            return
-                annotation.Database is not null
-                && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles)
-                ? new ExpectedPolicyForce()
-                : new ExpectedMemberName(entity) { IsNamed = true };
+            return NamedArgumentValueOf(definition, annotation, entity, target, argumentName);
         }
 
-        if (annotation.Arguments is [.., { Kind: TokenKind.Cursor }])
-        {
-            return new ExpectedPolicyCommand();
-        }
-
-        var definition = AnnotationCatalog.Find(annotation.Name);
         var written = annotation.Arguments.Where(x => x.Name is not null).ToList();
         var isInCondition = annotation.Cursor == AnnotationCursor.Condition;
-        var isDefault = definition?.CallsFunctions == true;
+
+        if (isInCondition && target?.Kind == DeclarationKind.Scalar)
+        {
+            return new ExpectedWords([]);
+        }
+
+        var isDefault = definition?.CallsFunctions == true && annotation.Arguments.Count == 0;
 
         var takesMembers =
             definition is not null
@@ -321,7 +341,7 @@ internal static class DeclarationAnnotations
                         .. AnnotationArguments
                             .NamedArgumentsOf(definition, annotation, target)
                             .Where(x => written.All(a => a.Name != x))
-                            .Where(x => IsStillOffered(x, annotation, written)),
+                            .Where(x => IsStillOffered(x, annotation, written, target)),
                     ],
             // Members are offered only in conditions or in member-taking annotations over an entity before named arguments.
             IsNamed =
@@ -337,16 +357,74 @@ internal static class DeclarationAnnotations
         };
     }
 
-    // 'where:' is written once, 'using:' and 'include:' are of an index of PostgreSQL alone, 'for:' needs 'to:' (069),
-    // and 'force:' belongs to a general '@postgres::policy' without 'to:' (082).
+    // What stands after '<name>:' in an annotation: only closed option sets or member lists offer items; literal
+    // arguments offer nothing.
+    private static Expectation NamedArgumentValueOf(
+        AnnotationDefinition? definition,
+        Annotation annotation,
+        string entity,
+        AnnotationTarget? target,
+        string argumentName
+    )
+    {
+        if (definition is null)
+        {
+            return new ExpectedWords([]);
+        }
+
+        if (definition.Name == AnnotationCatalog.Policy)
+        {
+            return argumentName switch
+            {
+                AnnotationCatalog.Command => new ExpectedPolicyCommand(),
+                AnnotationCatalog.Force
+                    when annotation.Database is not null
+                        && !annotation.Arguments.Any(x => x.Name == AnnotationCatalog.Roles) =>
+                    new ExpectedPolicyForce(),
+                _ => new ExpectedWords([]),
+            };
+        }
+
+        if (
+            argumentName == CheckLanguage.Argument
+            && (
+                definition.Constraint == ConstraintKind.Check
+                || AnnotationArguments.IsIndex(definition, annotation)
+            )
+        )
+        {
+            return new ExpectedQuotedOptions(
+                target?.Kind == DeclarationKind.Scalar
+                    ? [CheckLanguage.Goql]
+                    : [CheckLanguage.Goql, CheckLanguage.Sql]
+            );
+        }
+
+        if (AnnotationArguments.IsIndex(definition, annotation) && annotation.Database is not null)
+        {
+            return argumentName switch
+            {
+                AnnotationArguments.Include => new ExpectedMemberName(entity),
+                AnnotationArguments.Using => new ExpectedQuotedOptions(IndexAccessMethod.All),
+                _ => new ExpectedWords([]),
+            };
+        }
+
+        return new ExpectedWords([]);
+    }
+
+    // 'where:' is written once and never on a scalar, 'using:' and 'include:' are of an index of PostgreSQL alone,
+    // 'for:' needs 'to:' (069), and 'force:' belongs to a general '@postgres::policy' without 'to:' (082).
     private static bool IsStillOffered(
         string argument,
         Annotation annotation,
-        IReadOnlyList<AnnotationArgument> written
+        IReadOnlyList<AnnotationArgument> written,
+        AnnotationTarget? target
     ) =>
         argument switch
         {
-            AnnotationArguments.Where => !annotation.IsConditional,
+            AnnotationArguments.Where => !annotation.IsConditional
+                && target?.Kind != DeclarationKind.Scalar,
             AnnotationArguments.Using or AnnotationArguments.Include => annotation.Database
                 is not null,
             AnnotationCatalog.Roles => !written.Any(x => x.Name == AnnotationCatalog.Force),
@@ -367,6 +445,17 @@ internal static class DeclarationAnnotations
 
         if (asked is null)
         {
+            return;
+        }
+
+        if (
+            (asked.AsksForAnArgument || asked.Cursor == AnnotationCursor.Condition)
+            && AnnotationCatalog.Find(asked.Name) is { } definition
+            && !AcceptsArgumentsOn(definition, target)
+        )
+        {
+            tokens.Asked?.Clear();
+
             return;
         }
 

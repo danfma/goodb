@@ -228,25 +228,34 @@ internal static class AnnotationPlacement
     public static bool TakesMembers(AnnotationDefinition definition, AnnotationTarget target) =>
         target.IsEntity && IsAboutMembers(definition);
 
-    /// <summary>Whether a positional argument must stand before any named argument, and none is written yet.</summary>
+    /// <summary>Whether a positional argument must stand before any named argument, and is not written yet.</summary>
     public static bool LacksPositionalArgument(
         AnnotationDefinition definition,
         Annotation annotation,
         AnnotationTarget target
-    ) =>
-        NamesNone(annotation)
-        && (
-            TakesMembers(definition, target)
-            || definition.IsArgumentRequired
-            || definition.Constraint
-                is not null
-                    and not (
-                        ConstraintKind.Primary
-                        or ConstraintKind.Unique
-                        or ConstraintKind.Concurrency
-                        or ConstraintKind.Check
-                    )
-        );
+    )
+    {
+        var positional = annotation.Arguments.Count(x => x.Name is null);
+
+        if (definition.Constraint == ConstraintKind.Range)
+        {
+            return positional < 2;
+        }
+
+        return positional == 0
+            && (
+                TakesMembers(definition, target)
+                || definition.IsArgumentRequired
+                || definition.Constraint
+                    is not null
+                        and not (
+                            ConstraintKind.Primary
+                            or ConstraintKind.Unique
+                            or ConstraintKind.Concurrency
+                            or ConstraintKind.Check
+                        )
+            );
+    }
 
     private static bool IsAboutMembers(AnnotationDefinition definition) =>
         definition.Name == AnnotationCatalog.Index

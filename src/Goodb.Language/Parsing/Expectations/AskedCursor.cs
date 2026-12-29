@@ -42,6 +42,13 @@ internal sealed class AskedCursor(int offset)
         _isClosed = true;
     }
 
+    /// <summary>Discards any expectations recorded so far and closes the cursor, when nothing is valid there.</summary>
+    public void Clear()
+    {
+        _expected.Clear();
+        _isClosed = true;
+    }
+
     /// <summary>A parser that starts over the same text as another one asks again.</summary>
     public void Reopen() => _isClosed = false;
 

@@ -233,6 +233,7 @@ internal static class GoodbCompletions
             ExpectedPolicyCommand => SchemaItems.PolicyCommands(),
             ExpectedPolicyForce => SchemaItems.PolicyForce(),
             ExpectedWhenDeleted => SchemaItems.WhenDeleted(),
+            ExpectedQuotedOptions options => SchemaItems.QuotedOptions(options),
             ExpectedReadSource => SchemaItems.ReadSources(subject),
             ExpectedReadValue value => SchemaItems.ReadValueMembers(value, subject),
             ExpectedSessionValue session => SessionItems.Of(session, subject),
