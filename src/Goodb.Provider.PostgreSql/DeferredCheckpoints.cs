@@ -1,7 +1,95 @@
 using System.Collections.Generic;
+using Goodb.Abstractions.Providers;
+using Goodb.Core.Persistence;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
+
+/// <summary>
+/// A checkpoint inside a session-owned PostgreSQL transaction whose <c>SAVEPOINT</c> and <c>RELEASE SAVEPOINT</c>
+/// travel with statements instead of taking separate round trips.
+/// </summary>
+internal sealed class DeferredCheckpoint(
+    PostgreSqlSession session,
+    NpgsqlTransaction transaction,
+    SavepointName name,
+    int sequence
+) : IDbCheckpoint
+{
+    public SavepointName Name => name;
+
+    public int Sequence => sequence;
+
+    public bool IsSent { get; private set; }
+
+    public bool IsSuperseded { get; private set; }
+
+    public ValueTask ReleaseAsync(CancellationToken cancellationToken = default) =>
+        session.ReleaseDeferredAsync(this, cancellationToken);
+
+    public ValueTask RollbackAsync() => session.RollbackDeferredAsync(this);
+
+    public void MarkSent() => IsSent = true;
+
+    public void MarkSuperseded() => IsSuperseded = true;
+
+    public Task ReleaseOnServerAsync(CancellationToken cancellationToken) =>
+        transaction.ReleaseAsync(name, cancellationToken);
+
+    public async Task RollbackOnServerAsync()
+    {
+        await transaction.RollbackAsync(name, CancellationToken.None).ConfigureAwait(false);
+        await transaction.ReleaseAsync(name, CancellationToken.None).ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// A snapshot of deferred <c>SAVEPOINT</c> / <c>RELEASE SAVEPOINT</c> commands prepared for a batch. Pending state is
+/// only committed via <see cref="MarkDispatched"/> once the batch has been constructed and is ready to send, so a
+/// pre-send failure (such as a parameter converter throwing) leaves the checkpoint queue intact.
+/// </summary>
+internal readonly struct CheckpointPreamble
+{
+    private readonly DeferredCheckpoints? _owner;
+    private readonly DeferredCheckpoint[]? _saves;
+    private readonly string[]? _commands;
+
+    internal CheckpointPreamble(
+        DeferredCheckpoints owner,
+        DeferredCheckpoint[] saves,
+        string[] commands
+    )
+    {
+        _owner = owner;
+        _saves = saves;
+        _commands = commands;
+    }
+
+    public bool IsEmpty => _commands is null or { Length: 0 };
+
+    public void AddTo(NpgsqlBatch batch)
+    {
+        if (_commands is null)
+        {
+            return;
+        }
+
+        foreach (var sql in _commands)
+        {
+            batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
+        }
+    }
+
+    public void MarkDispatched()
+    {
+        if (_owner is null || _saves is null)
+        {
+            return;
+        }
+
+        _owner.ConfirmDispatched(_saves);
+    }
+}
 
 /// <summary>
 /// Tracks deferred <c>SAVEPOINT</c> and <c>RELEASE SAVEPOINT</c> commands inside a session-owned transaction so
@@ -15,21 +103,45 @@ internal sealed class DeferredCheckpoints
 
     private int _nextSequence;
 
-    public Savepoint Create(NpgsqlConnection connection, NpgsqlTransaction transaction)
-    {
-        var savepoint = Savepoint.Deferred(connection, transaction, ++_nextSequence);
-        _pending.Add(new PendingStep(PendingKind.Save, savepoint));
+    public bool HasPending => _pending.Count > 0;
 
-        return savepoint;
+    public DeferredCheckpoint Create(
+        PostgreSqlSession session,
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction
+    )
+    {
+        var checkpoint = new DeferredCheckpoint(
+            session,
+            transaction,
+            SavepointName.NextOf(connection),
+            ++_nextSequence
+        );
+
+        _pending.Add(new PendingStep(PendingKind.Save, checkpoint));
+
+        return checkpoint;
     }
 
-    public void QueueRelease(Savepoint savepoint)
+    public CheckpointPreamble QueueRelease(
+        DeferredCheckpoint checkpoint,
+        out bool mustReleaseOnServer
+    )
     {
-        savepoint.MarkEnded();
-
-        if (!savepoint.IsSent)
+        // Out-of-order commit of a checkpoint whose outer savepoint was already released or rolled back: flush any
+        // older pending RELEASE first and execute this RELEASE eagerly so PostgreSQL reports 3B001 immediately.
+        if (checkpoint.IsSuperseded || HasOlderPendingRelease(checkpoint.Sequence))
         {
-            var index = FindUnsentSave(savepoint);
+            mustReleaseOnServer = true;
+
+            return PreparePreamble();
+        }
+
+        mustReleaseOnServer = false;
+
+        if (!checkpoint.IsSent)
+        {
+            var index = FindUnsentSave(checkpoint);
 
             if (index >= 0)
             {
@@ -37,63 +149,55 @@ internal sealed class DeferredCheckpoints
                 _pending.RemoveRange(index, _pending.Count - index);
             }
 
-            return;
+            return default;
         }
 
         // In PostgreSQL, releasing an outer savepoint automatically destroys every savepoint created after it.
-        for (var i = _pending.Count - 1; i >= 0; i--)
-        {
-            if (_pending[i].Savepoint.Sequence > savepoint.Sequence)
-            {
-                if (_pending[i].Kind == PendingKind.Save)
-                {
-                    _pending[i].Savepoint.MarkSuperseded();
-                }
+        RemoveNestedAfter(checkpoint.Sequence);
+        _pending.Add(new PendingStep(PendingKind.Release, checkpoint));
 
-                _pending.RemoveAt(i);
-            }
-        }
-
-        _pending.Add(new PendingStep(PendingKind.Release, savepoint));
+        return default;
     }
 
-    public IReadOnlyList<string> TakeForRollback(Savepoint savepoint, out bool needsServerRollback)
+    public CheckpointPreamble PrepareForRollback(
+        DeferredCheckpoint checkpoint,
+        out bool needsServerRollback
+    )
     {
-        var wasSent = savepoint.IsSent;
-        var wasSuperseded = savepoint.IsSuperseded;
-        savepoint.MarkEnded();
-
-        if (!wasSent && !wasSuperseded)
+        if (!checkpoint.IsSent && !checkpoint.IsSuperseded)
         {
-            var index = FindUnsentSave(savepoint);
+            var index = FindUnsentSave(checkpoint);
 
             if (index >= 0)
             {
+                MarkSupersededAfter(index);
                 _pending.RemoveRange(index, _pending.Count - index);
             }
 
             needsServerRollback = false;
 
-            return [];
+            return default;
         }
 
-        // Drop pending work nested inside or at this savepoint; rolling back destroys it on the server anyway.
-        _pending.RemoveAll(x => x.Savepoint.Sequence >= savepoint.Sequence);
+        // Drop pending work nested inside or at this checkpoint; rolling back destroys it on the server anyway.
+        RemoveNestedAfter(checkpoint.Sequence);
+        _pending.RemoveAll(x => x.Checkpoint.Sequence == checkpoint.Sequence);
         needsServerRollback = true;
 
         // If an older outer savepoint was already committed before this inner rollback, flush its RELEASE first so
         // PostgreSQL reports 3B001 on ROLLBACK TO just as eager RELEASE would.
-        return TakeForStatement();
+        return PreparePreamble();
     }
 
-    public IReadOnlyList<string> TakeForStatement()
+    public CheckpointPreamble PreparePreamble()
     {
         if (_pending.Count == 0)
         {
-            return [];
+            return default;
         }
 
         var commands = new string[_pending.Count];
+        var saveCount = 0;
 
         for (var i = 0; i < _pending.Count; i++)
         {
@@ -101,25 +205,47 @@ internal sealed class DeferredCheckpoints
 
             if (step.Kind == PendingKind.Save)
             {
-                step.Savepoint.MarkSent();
-                commands[i] = "SAVEPOINT " + step.Savepoint.Name.Value;
+                saveCount++;
+                commands[i] = "SAVEPOINT " + step.Checkpoint.Name.Value;
             }
             else
             {
-                commands[i] = "RELEASE SAVEPOINT " + step.Savepoint.Name.Value;
+                commands[i] = "RELEASE SAVEPOINT " + step.Checkpoint.Name.Value;
             }
         }
 
-        _pending.Clear();
+        var saves = saveCount == 0 ? [] : new DeferredCheckpoint[saveCount];
+        var next = 0;
 
-        return commands;
+        for (var i = 0; i < _pending.Count; i++)
+        {
+            if (_pending[i].Kind == PendingKind.Save)
+            {
+                saves[next++] = _pending[i].Checkpoint;
+            }
+        }
+
+        return new CheckpointPreamble(this, saves, commands);
+    }
+
+    internal void ConfirmDispatched(DeferredCheckpoint[] saves)
+    {
+        foreach (var save in saves)
+        {
+            save.MarkSent();
+        }
+
+        _pending.Clear();
     }
 
     public void Clear() => _pending.Clear();
 
-    private int FindUnsentSave(Savepoint savepoint) =>
+    private bool HasOlderPendingRelease(int sequence) =>
+        _pending.Exists(x => x.Kind == PendingKind.Release && x.Checkpoint.Sequence < sequence);
+
+    private int FindUnsentSave(DeferredCheckpoint checkpoint) =>
         _pending.FindIndex(x =>
-            x.Kind == PendingKind.Save && ReferenceEquals(x.Savepoint, savepoint)
+            x.Kind == PendingKind.Save && ReferenceEquals(x.Checkpoint, checkpoint)
         );
 
     private void MarkSupersededAfter(int index)
@@ -128,7 +254,23 @@ internal sealed class DeferredCheckpoints
         {
             if (_pending[i].Kind == PendingKind.Save)
             {
-                _pending[i].Savepoint.MarkSuperseded();
+                _pending[i].Checkpoint.MarkSuperseded();
+            }
+        }
+    }
+
+    private void RemoveNestedAfter(int sequence)
+    {
+        for (var i = _pending.Count - 1; i >= 0; i--)
+        {
+            if (_pending[i].Checkpoint.Sequence > sequence)
+            {
+                if (_pending[i].Kind == PendingKind.Save)
+                {
+                    _pending[i].Checkpoint.MarkSuperseded();
+                }
+
+                _pending.RemoveAt(i);
             }
         }
     }
@@ -139,5 +281,5 @@ internal sealed class DeferredCheckpoints
         Release,
     }
 
-    private readonly record struct PendingStep(PendingKind Kind, Savepoint Savepoint);
+    private readonly record struct PendingStep(PendingKind Kind, DeferredCheckpoint Checkpoint);
 }

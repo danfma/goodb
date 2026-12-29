@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Npgsql;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -16,6 +17,8 @@ internal sealed class StallingRelay : IAsyncDisposable
     private readonly int _port;
     private readonly Task _accepting;
     private readonly Lock _links = new();
+    private readonly Lock _wire = new();
+    private readonly StringBuilder _sent = new();
     private volatile TaskCompletionSource? _stall;
     private volatile int _epoch;
     private int _trips;
@@ -62,8 +65,25 @@ internal sealed class StallingRelay : IAsyncDisposable
     /// </summary>
     public int Trips => Volatile.Read(ref _trips);
 
+    /// <summary>UTF-8 text of client-to-server wire bytes forwarded since <see cref="CountTrips"/>.</summary>
+    public string SentText
+    {
+        get
+        {
+            lock (_wire)
+            {
+                return _sent.ToString();
+            }
+        }
+    }
+
     public void CountTrips()
     {
+        lock (_wire)
+        {
+            _sent.Clear();
+        }
+
         Volatile.Write(ref _trips, 0);
         _epoch++;
     }
@@ -211,9 +231,17 @@ internal sealed class StallingRelay : IAsyncDisposable
                 {
                     turn.ServerSpoke();
                 }
-                else if (turn.ClientSpeaks(_epoch))
+                else
                 {
-                    Interlocked.Increment(ref _trips);
+                    lock (_wire)
+                    {
+                        _sent.Append(Encoding.UTF8.GetString(buffer, 0, read));
+                    }
+
+                    if (turn.ClientSpeaks(_epoch))
+                    {
+                        Interlocked.Increment(ref _trips);
+                    }
                 }
 
                 if (stalls && _stall is { } stall)

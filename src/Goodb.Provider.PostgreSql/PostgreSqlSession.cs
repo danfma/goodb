@@ -88,11 +88,16 @@ internal sealed class PostgreSqlSession(
             // Over a caller-owned connection (051), external code may issue savepoints, failing SQL, or readers
             // outside Goodb, so SAVEPOINT and RELEASE must stay eager. Inside a session-owned transaction, defer
             // both so RELEASE travels with the next statement or is released implicitly by COMMIT.
-            var savepoint = callers is null
-                ? _checkpoints.Create(connection, unit.Transaction)
-                : await Savepoint
-                    .SetAsync(callers, connection, unit.Transaction, cancellationToken)
-                    .ConfigureAwait(false);
+            if (callers is null)
+            {
+                ThrowIfBusy(owns);
+
+                return _checkpoints.Create(this, connection, unit.Transaction);
+            }
+
+            var savepoint = await Savepoint
+                .SetAsync(callers, connection, unit.Transaction, cancellationToken)
+                .ConfigureAwait(false);
 
             return new PostgreSqlCheckpoint(this, savepoint);
         }
@@ -109,16 +114,40 @@ internal sealed class PostgreSqlSession(
         try
         {
             ThrowIfConnectionFell();
+            await savepoint.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
 
-            if (savepoint.IsDeferred)
+    internal async ValueTask ReleaseDeferredAsync(
+        DeferredCheckpoint checkpoint,
+        CancellationToken cancellationToken
+    )
+    {
+        var owns = _running.Enter();
+
+        try
+        {
+            ThrowIfBusy(owns);
+            ThrowIfConnectionFell();
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var before = _checkpoints.QueueRelease(checkpoint, out var mustReleaseOnServer);
+
+            if (!mustReleaseOnServer)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                _checkpoints.QueueRelease(savepoint);
-
                 return;
             }
 
-            await savepoint.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (!before.IsEmpty)
+            {
+                await ExecutePreambleAsync(before, cancellationToken).ConfigureAwait(false);
+            }
+
+            await checkpoint.ReleaseOnServerAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -138,21 +167,6 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            if (savepoint.IsDeferred)
-            {
-                var before = _checkpoints.TakeForRollback(savepoint, out var needsServerRollback);
-
-                if (!needsServerRollback)
-                {
-                    return;
-                }
-
-                if (before.Count > 0)
-                {
-                    await ExecutePreambleAsync(before).ConfigureAwait(false);
-                }
-            }
-
             await savepoint.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
         // As for a unit (051): what cannot be undone alone, a commit of the application would keep.
@@ -166,15 +180,48 @@ internal sealed class PostgreSqlSession(
         }
     }
 
+    internal async ValueTask RollbackDeferredAsync(DeferredCheckpoint checkpoint)
+    {
+        if (_unit is null)
+        {
+            return;
+        }
+
+        var owns = _running.Enter();
+
+        try
+        {
+            ThrowIfBusy(owns);
+
+            var before = _checkpoints.PrepareForRollback(checkpoint, out var needsServerRollback);
+
+            if (!needsServerRollback)
+            {
+                return;
+            }
+
+            if (!before.IsEmpty)
+            {
+                await ExecutePreambleAsync(before, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await checkpoint.RollbackOnServerAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
+    }
+
     public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
     {
         var owns = _running.Enter();
 
         try
         {
-            var preamble = TakePendingCheckpoints(cancellationToken);
+            var preamble = _checkpoints.PreparePreamble();
 
-            if (preamble.Count == 0)
+            if (preamble.IsEmpty)
             {
                 await using var command = CreateCommand(new PreparedStatement(SchemaLock));
 
@@ -188,13 +235,10 @@ internal sealed class PostgreSqlSession(
             await using var batch = connection.CreateBatch();
             batch.Transaction = Transaction;
             batch.Timeout = 0;
-
-            foreach (var sql in preamble)
-            {
-                batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
-            }
-
+            preamble.AddTo(batch);
             batch.BatchCommands.Add(new NpgsqlBatchCommand(SchemaLock));
+            cancellationToken.ThrowIfCancellationRequested();
+            preamble.MarkDispatched();
             await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -291,9 +335,9 @@ internal sealed class PostgreSqlSession(
             var gate = await CheckSessionAsync([statement], cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = TakePendingCheckpoints(cancellationToken);
+            var preamble = _checkpoints.PreparePreamble();
 
-            if (settings.Count == 0 && gate is null && preamble.Count == 0)
+            if (settings.Count == 0 && gate is null && preamble.IsEmpty)
             {
                 await using var command = CreateCommand(statement.Prepared);
 
@@ -327,7 +371,7 @@ internal sealed class PostgreSqlSession(
 
             var sent = statements.Select(x => x.Statement).ToArray();
             var gate = await CheckSessionAsync(sent, cancellationToken).ConfigureAwait(false);
-            var preamble = TakePendingCheckpoints(cancellationToken);
+            var preamble = _checkpoints.PreparePreamble();
 
             await using var envelope = Envelope(sent, gate, preamble);
 
@@ -364,8 +408,8 @@ internal sealed class PostgreSqlSession(
             var gate = await CheckSessionAsync([statement], cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = TakePendingCheckpoints(cancellationToken);
-            var isAlone = settings.Count == 0 && gate is null && preamble.Count == 0;
+            var preamble = _checkpoints.PreparePreamble();
+            var isAlone = settings.Count == 0 && gate is null && preamble.IsEmpty;
 
             // One of the two: a batch when settings, deferred checkpoints, or the question of the role have to go
             // with the statement.
@@ -449,8 +493,8 @@ internal sealed class PostgreSqlSession(
             var gate = await CheckSessionAsync([statement], cancellationToken)
                 .ConfigureAwait(false);
 
-            var preamble = TakePendingCheckpoints(cancellationToken);
-            var isAlone = settings.Count == 0 && gate is null && preamble.Count == 0;
+            var preamble = _checkpoints.PreparePreamble();
+            var isAlone = settings.Count == 0 && gate is null && preamble.IsEmpty;
 
             // One of the two: a batch when settings, deferred checkpoints, or the question of the role have to go
             // with the statement.
@@ -657,32 +701,33 @@ internal sealed class PostgreSqlSession(
         return command;
     }
 
-    // A statement that returns rows may fail when it is sent, when its result is reached after that of the settings, or
-    // at a later row.
-    private static async ValueTask<TAnswer> NamingMismatchAsync<TSource, TAnswer>(
-        TSource source,
-        Func<TSource, CancellationToken, Task<TAnswer>> ask,
+    private void ThrowIfBusy(bool owns)
+    {
+        if (!owns || _reading.IsRunning)
+        {
+            throw new InvalidOperationException(
+                "Another call of the session is running. A session runs one call at a time."
+            );
+        }
+    }
+
+    private async ValueTask ExecutePreambleAsync(
+        CheckpointPreamble preamble,
         CancellationToken cancellationToken
     )
     {
-        try
-        {
-            return await ask(source, cancellationToken).ConfigureAwait(false);
-        }
-        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
-        {
-            throw mismatch;
-        }
-        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
-        {
-            throw failure;
-        }
+        await using var batch = connection.CreateBatch();
+        batch.Transaction = Transaction;
+        preamble.AddTo(batch);
+        cancellationToken.ThrowIfCancellationRequested();
+        preamble.MarkDispatched();
+        await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private StatementEnvelope Envelope(
         IReadOnlyList<AdmittedStatement> statements,
         RoleGate? gate,
-        IReadOnlyList<string> preamble
+        CheckpointPreamble preamble
     )
     {
         var envelope = new StatementEnvelope(
@@ -701,38 +746,6 @@ internal sealed class PostgreSqlSession(
 
         return envelope;
     }
-
-    private IReadOnlyList<string> TakePendingCheckpoints(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return _checkpoints.TakeForStatement();
-    }
-
-    private async ValueTask ExecutePreambleAsync(IReadOnlyList<string> preamble)
-    {
-        await using var batch = connection.CreateBatch();
-        batch.Transaction = Transaction;
-
-        foreach (var sql in preamble)
-        {
-            batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
-        }
-
-        await batch.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
-    }
-
-    private static ValueTask<NpgsqlDataReader> OpenReaderAsync(
-        NpgsqlCommand? command,
-        StatementEnvelope? envelope,
-        CancellationToken cancellationToken
-    ) =>
-        NamingMismatchAsync(
-            (command, envelope),
-            static (x, token) =>
-                x.command?.ExecuteReaderAsync(token) ?? x.envelope!.OpenReaderAsync(token),
-            cancellationToken
-        );
 
     private bool WaitsWithoutLimit(PreparedStatement statement) =>
         statement.MayTakeLong && !namesTimeLimit;
@@ -766,6 +779,14 @@ internal sealed class PostgreSqlSession(
         if (statements.All(x => x.Prepared.PolicedTables.Count == 0))
         {
             return null;
+        }
+
+        // Flush any deferred SAVEPOINT before PolicyCheck runs SQL in the transaction, so a server failure during
+        // policy lookup can still roll back cleanly to the savepoint instead of leaving the transaction aborted.
+        if (_checkpoints.HasPending)
+        {
+            await ExecutePreambleAsync(_checkpoints.PreparePreamble(), cancellationToken)
+                .ConfigureAwait(false);
         }
 
         var left = new List<TableLeftToRole>();
@@ -816,6 +837,40 @@ internal sealed class PostgreSqlSession(
             ),
         ];
     }
+
+    // A statement that returns rows may fail when it is sent, when its result is reached after that of the settings, or
+    // at a later row.
+    private static async ValueTask<TAnswer> NamingMismatchAsync<TSource, TAnswer>(
+        TSource source,
+        Func<TSource, CancellationToken, Task<TAnswer>> ask,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await ask(source, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException x) when (SharedPartMismatch.Of(x) is { } mismatch)
+        {
+            throw mismatch;
+        }
+        catch (PostgresException x) when (InsertRowFailure.Of(x) is { } failure)
+        {
+            throw failure;
+        }
+    }
+
+    private static ValueTask<NpgsqlDataReader> OpenReaderAsync(
+        NpgsqlCommand? command,
+        StatementEnvelope? envelope,
+        CancellationToken cancellationToken
+    ) =>
+        NamingMismatchAsync(
+            (command, envelope),
+            static (x, token) =>
+                x.command?.ExecuteReaderAsync(token) ?? x.envelope!.OpenReaderAsync(token),
+            cancellationToken
+        );
 
     private static TableLeftToRole LeftToRoleFor(PolicedTable table, PolicyCommands command) =>
         RoleAdmission.LeftToRole(

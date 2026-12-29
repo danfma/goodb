@@ -15,40 +15,14 @@ internal sealed class Savepoint : IPostgreSqlUnit
 
     private bool _ended;
 
-    private Savepoint(
-        CallersConnection? callers,
-        NpgsqlTransaction transaction,
-        SavepointName name,
-        int sequence,
-        bool isDeferred,
-        bool isSent
-    )
+    private Savepoint(CallersConnection? callers, NpgsqlTransaction transaction, SavepointName name)
     {
         _callers = callers;
         _transaction = transaction;
         _name = name;
-        Sequence = sequence;
-        IsDeferred = isDeferred;
-        IsSent = isSent;
     }
 
     public NpgsqlTransaction Transaction => _transaction;
-
-    public SavepointName Name => _name;
-
-    public int Sequence { get; }
-
-    public bool IsDeferred { get; }
-
-    public bool IsSent { get; private set; }
-
-    public bool IsSuperseded { get; private set; }
-
-    public void MarkSent() => IsSent = true;
-
-    public void MarkEnded() => _ended = true;
-
-    public void MarkSuperseded() => IsSuperseded = true;
 
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
@@ -78,24 +52,6 @@ internal sealed class Savepoint : IPostgreSqlUnit
         }
     }
 
-    public static Savepoint Deferred(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        int sequence
-    )
-    {
-        var name = SavepointName.NextOf(connection);
-
-        return new Savepoint(
-            callers: null,
-            transaction,
-            name,
-            sequence,
-            isDeferred: true,
-            isSent: false
-        );
-    }
-
     public static async ValueTask<Savepoint> SetAsync(
         CallersConnection? callers,
         NpgsqlConnection connection,
@@ -106,13 +62,6 @@ internal sealed class Savepoint : IPostgreSqlUnit
         var name = SavepointName.NextOf(connection);
         await transaction.SaveAsync(name, cancellationToken).ConfigureAwait(false);
 
-        return new Savepoint(
-            callers,
-            transaction,
-            name,
-            sequence: 0,
-            isDeferred: false,
-            isSent: true
-        );
+        return new Savepoint(callers, transaction, name);
     }
 }

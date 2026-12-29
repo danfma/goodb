@@ -19,6 +19,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     private readonly List<NpgsqlBatchCommand> _statements = [];
     private readonly RoleGate? _gate;
     private readonly NpgsqlBatchCommand? _question;
+    private readonly CheckpointPreamble _preamble;
     private readonly int _resultsBefore;
 
     /// <summary>Makes the batch; nothing is sent.</summary>
@@ -34,22 +35,16 @@ internal sealed class StatementEnvelope : IAsyncDisposable
         RoleGate? gate,
         NpgsqlConnection connection,
         NpgsqlTransaction? transaction,
-        IReadOnlyList<string>? preamble = null
+        CheckpointPreamble preamble = default
     )
     {
         _batch = connection.CreateBatch();
         _batch.Transaction = transaction;
         _gate = gate;
+        _preamble = preamble;
         _resultsBefore = (settings.Count == 0 ? 0 : 1) + (gate is null ? 0 : RoleGate.Results);
 
-        if (preamble is not null)
-        {
-            foreach (var sql in preamble)
-            {
-                _batch.BatchCommands.Add(new NpgsqlBatchCommand(sql));
-            }
-        }
-
+        preamble.AddTo(_batch);
         gate?.AddBefore(_batch);
 
         if (settings.Count > 0)
@@ -81,6 +76,9 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async ValueTask<int> ExecuteAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        _preamble.MarkDispatched();
+
         try
         {
             await _batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -103,6 +101,9 @@ internal sealed class StatementEnvelope : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        _preamble.MarkDispatched();
+
         try
         {
             await new PostgreSqlBatchAnswers(_batch, _statements, _resultsBefore, answers)
@@ -120,6 +121,9 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async Task<NpgsqlDataReader> OpenReaderAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        _preamble.MarkDispatched();
+
         try
         {
             var reader = await _batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

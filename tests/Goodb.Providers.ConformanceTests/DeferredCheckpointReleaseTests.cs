@@ -38,15 +38,20 @@ public sealed class DeferredCheckpointReleaseTests
             relay.CountTrips();
             await session.CheckpointAlone(new Label("a1"), new Label("a2"));
             var checkpointOnly = relay.Trips;
+            var checkpointWire = relay.SentText;
 
             relay.CountTrips();
             await tx.CommitAsync();
             var commitAfterCheckpoint = relay.Trips;
+            var commitWire = relay.SentText;
 
             await Assert.That((checkpointOnly, commitAfterCheckpoint)).IsEqualTo((1, 1));
+            await Assert.That(checkpointWire).Contains("SAVEPOINT goodb_unit_");
+            await Assert.That(checkpointWire).DoesNotContain("RELEASE SAVEPOINT");
+            await Assert.That(commitWire).DoesNotContain("RELEASE SAVEPOINT");
         }
 
-        // Case B: checkpoint followed by another statement, then another checkpoint, then COMMIT.
+        // Case B: checkpoint followed by another statement, then two consecutive checkpoints, then COMMIT.
         await using (var tx = await session.BeginTransactionAsync())
         {
             await session.AddEntry(new Label("open-b"));
@@ -58,17 +63,24 @@ public sealed class DeferredCheckpointReleaseTests
             relay.CountTrips();
             await session.AddEntry(new Label("between"));
             var nextStatement = relay.Trips;
+            var nextWire = relay.SentText;
 
             relay.CountTrips();
             await session.CheckpointAlone(new Label("b3"), new Label("b4"));
             await session.CheckpointAlone(new Label("b5"), new Label("b6"));
             var twoConsecutive = relay.Trips;
+            var consecutiveWire = relay.SentText;
 
             await tx.CommitAsync();
 
             await Assert
                 .That((firstCheckpoint, nextStatement, twoConsecutive))
                 .IsEqualTo((1, 1, 2));
+
+            await Assert.That(nextWire).Contains("RELEASE SAVEPOINT goodb_unit_");
+            await Assert
+                .That(CountOccurrences(consecutiveWire, "RELEASE SAVEPOINT goodb_unit_"))
+                .IsEqualTo(1);
         }
 
         await Assert
@@ -77,7 +89,7 @@ public sealed class DeferredCheckpointReleaseTests
     }
 
     [Test]
-    public async Task Many_consecutive_checkpoints_do_not_accumulate_open_savepoints()
+    public async Task Many_consecutive_checkpoints_release_each_previous_savepoint_on_the_wire()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         await using var relay = StallingRelay.To(harness.ConnectionString);
@@ -102,9 +114,11 @@ public sealed class DeferredCheckpointReleaseTests
         }
 
         var trips = relay.Trips;
+        var releases = CountOccurrences(relay.SentText, "RELEASE SAVEPOINT goodb_unit_");
         await tx.CommitAsync();
 
         await Assert.That(trips).IsEqualTo(count);
+        await Assert.That(releases).IsEqualTo(count - 1);
 
         await using var verify = await harness.Factory.OpenSessionAsync();
         var rows = await verify.Labels().ToListAsync();
@@ -186,6 +200,76 @@ public sealed class DeferredCheckpointReleaseTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo("");
     }
 
+    // Scenario 1d: parameter binding fails before any I/O on the first statement inside a checkpoint —
+    // the unsent SAVEPOINT is never marked sent, so rolling back the checkpoint does NOT hit 3B001 and the
+    // outer transaction stays committable.
+    [Test]
+    public async Task Parameter_binding_failure_inside_checkpoint_does_not_poison_outer_transaction()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.AddEntry(new Label("before"));
+
+            await using (var cp = await session.BeginCheckpointAsync())
+            {
+                await Assert
+                    .That(async () => await session.AddEntry(new Label("unwritable")))
+                    .Throws<FormatException>();
+
+                await cp.RollbackAsync();
+            }
+
+            await session.AddEntry(new Label("after"));
+            await tx.CommitAsync();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,before");
+    }
+
+    // Scenario 1e: parameter binding fails before I/O after a deferred RELEASE — the pending RELEASE is preserved
+    // and still travels on the wire with the next statement that reaches PostgreSQL.
+    [Test]
+    public async Task Parameter_binding_failure_after_deferred_release_preserves_pending_release()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var session = await factory.OpenSessionAsync();
+        await session.Labels().ToListAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.CheckpointAlone(new Label("kept-a"), new Label("kept-b"));
+
+            await using (var cp = await session.BeginCheckpointAsync())
+            {
+                await Assert
+                    .That(async () => await session.AddEntry(new Label("unwritable")))
+                    .Throws<FormatException>();
+
+                await cp.RollbackAsync();
+            }
+
+            relay.CountTrips();
+            await session.AddEntry(new Label("after"));
+            var wire = relay.SentText;
+            var trips = relay.Trips;
+            await tx.CommitAsync();
+
+            await Assert.That(trips).IsEqualTo(1);
+            await Assert.That(wire).Contains("RELEASE SAVEPOINT goodb_unit_");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("after,kept-a,kept-b");
+    }
+
     // Scenario 2a: outer application checkpoint rolled back after inner checkpoint deferred its RELEASE.
     [Test]
     public async Task Outer_checkpoint_rollback_drops_inner_deferred_release_without_3B001()
@@ -261,6 +345,68 @@ public sealed class DeferredCheckpointReleaseTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo("");
     }
 
+    // Scenario 2d: committing an outer checkpoint before committing an inner one (sent or unsent) fails with 3B001.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Misordered_outer_commit_before_inner_commit_throws_3B001(bool writeInside)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+
+            if (writeInside)
+            {
+                await session.AddEntry(new Label("outer-work"));
+            }
+
+            var inner = await session.BeginCheckpointAsync();
+
+            if (writeInside)
+            {
+                await session.AddEntry(new Label("inner-work"));
+            }
+
+            await outer.CommitAsync();
+
+            var failure = await Assert
+                .That(async () => await inner.CommitAsync())
+                .Throws<PostgresException>();
+
+            await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
+    // Scenario 2e: rolling back an outer checkpoint before rolling back an unsent inner one fails with 3B001.
+    [Test]
+    public async Task Misordered_outer_rollback_before_unsent_inner_rollback_throws_3B001()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("outer-work"));
+
+            var inner = await session.BeginCheckpointAsync();
+            await outer.RollbackAsync();
+
+            var failure = await Assert
+                .That(async () => await inner.RollbackAsync())
+                .Throws<PostgresException>();
+
+            await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("");
+    }
+
     // Scenario 3: disposing a factory session after a deferred RELEASE rolls back cleanly with no stray state.
     [Test]
     public async Task Disposing_session_with_pending_release_rolls_back_cleanly()
@@ -276,7 +422,7 @@ public sealed class DeferredCheckpointReleaseTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo("");
     }
 
-    // Scenario 4: streaming query (open NpgsqlDataReader) carries the deferred RELEASE in one round trip.
+    // Scenario 4a: streaming query (open NpgsqlDataReader) carries the deferred RELEASE in one round trip.
     [Test]
     public async Task Streaming_reader_carries_deferred_release_and_allows_early_stop()
     {
@@ -295,23 +441,48 @@ public sealed class DeferredCheckpointReleaseTests
             await session.CheckpointAlone(new Label("s1"), new Label("s2"));
 
             relay.CountTrips();
-            string? first = null;
-
-            await foreach (var row in session.Labels())
-            {
-                first = row.Label.Text;
-
-                break;
-            }
-
+            var first = await FirstLabelAsync(session.Labels());
             var readTrips = relay.Trips;
+            var readWire = relay.SentText;
             await tx.CommitAsync();
 
             await Assert.That(first).IsEqualTo("s1");
             await Assert.That(readTrips).IsEqualTo(1);
+            await Assert.That(readWire).Contains("RELEASE SAVEPOINT goodb_unit_");
         }
 
         await Assert.That(await KeptAsync(harness)).IsEqualTo("s1,s2");
+    }
+
+    // Scenario 4b: opening or committing a checkpoint while a streaming reader is paused is refused.
+    [Test]
+    public async Task Checkpoint_operations_are_refused_while_streaming_reader_is_open()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await SeedAsync(harness, "row-1");
+        await SeedAsync(harness, "row-2");
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var cp = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("inside"));
+
+            await using var enumerator = session.Labels().GetAsyncEnumerator();
+            await Assert.That(await enumerator.MoveNextAsync()).IsTrue();
+
+            await Assert
+                .That(async () => await session.BeginCheckpointAsync())
+                .Throws<InvalidOperationException>();
+
+            await Assert
+                .That(async () => await cp.CommitAsync())
+                .Throws<InvalidOperationException>();
+
+            await enumerator.DisposeAsync();
+            await cp.DisposeAsync();
+        }
     }
 
     // Scenario 5 + 2 + 1 (051-existing-connection): caller owns savepoints and failing SQL outside Goodb.
@@ -430,6 +601,30 @@ public sealed class DeferredCheckpointReleaseTests
         await tx.CommitAsync();
 
         await Assert.That(await KeptAsync(harness)).IsEqualTo("after,u1,u2");
+    }
+
+    private static async Task<string?> FirstLabelAsync(IAsyncEnumerable<LabelsResult> rows)
+    {
+        await foreach (var row in rows)
+        {
+            return row.Label.Text;
+        }
+
+        return null;
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static async Task SeedAsync(ProviderHarness harness, string label)
