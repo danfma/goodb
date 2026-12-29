@@ -210,21 +210,20 @@ public sealed class WhenDeletedTests
         "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); }"
     )]
     [Arguments(
-        "@primary(tenant_id, id, lead) entity Contract { id: Int; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }"
+        "entity Contract { id: Int; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); rules { primary(tenant_id, id, lead); } }"
     )]
     [Arguments(
         "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id) @when_deleted(null); } entity Contract extending Signed { id: Int @primary; }"
     )]
     [Arguments(
-        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); } @primary(tenant_id, id, lead) entity Contract extending Signed { id: Int; }"
+        "abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); } entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
     )]
     public async Task Shared_part_null_that_ORM596_refuses_is_not_ORM597_too(string declarations)
     {
         var schema = $$"""
             module app;
 
-            @primary(tenant_id, id)
-            entity Lead { tenant_id: Int; id: Int; }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
             {{declarations}}
             """;
@@ -241,8 +240,7 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @primary(tenant_id, id)
-            entity Lead { tenant_id: Int; id: Int; }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
             entity Contract { id: Int @primary; tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
             """;
@@ -254,7 +252,10 @@ public sealed class WhenDeletedTests
 
     // What an abstract entity of one file declares may be refused only by what extends it in another (#71).
     [Test]
-    [Arguments("?", "@primary(tenant_id, id, lead) entity Contract extending Signed { id: Int; }")]
+    [Arguments(
+        "?",
+        "entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
+    )]
     [Arguments("", "entity Contract extending Signed { id: Int @primary; }")]
     public async Task Shared_part_null_refused_across_files_is_not_ORM597_too(
         string optional,
@@ -264,8 +265,7 @@ public sealed class WhenDeletedTests
         var declared = $$"""
             module app;
 
-            @primary(tenant_id, id)
-            entity Lead { tenant_id: Int; id: Int; }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
             abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id){{optional}} @when_deleted(null); }
             """;
@@ -284,8 +284,7 @@ public sealed class WhenDeletedTests
         const string declared = """
             module app;
 
-            @primary(tenant_id, id)
-            entity Lead { tenant_id: Int; id: Int; }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
             abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
             """;
@@ -305,11 +304,10 @@ public sealed class WhenDeletedTests
         const string schema = """
             module app;
 
-            @primary(tenant_id, id)
-            entity Lead { tenant_id: Int; id: Int; }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
 
             abstract entity Signed { tenant_id: Int; lead: Lead(tenant_id: tenant_id)? @when_deleted(null); }
-            @primary(tenant_id, id, lead) entity Keyed extending Signed { id: Int; }
+            entity Keyed extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }
             entity Plain extending Signed { id: Int @primary; }
             """;
 
