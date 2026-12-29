@@ -70,6 +70,86 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    [Arguments(Write.Insert)]
+    public async Task Waiting_writer_is_not_starved_by_sessions_writing_continuously(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        using var stop = new CancellationTokenSource();
+
+        var continuousWriters = Enumerable
+            .Range(0, 4)
+            .Select(_ =>
+                Task.Run(async () =>
+                {
+                    await using var session = await database.Factory.OpenSessionAsync();
+
+                    while (!stop.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            await using var transaction = await session.BeginTransactionAsync(
+                                stop.Token
+                            );
+
+                            await RunAsync(session, write, id, stop.Token);
+                            await Task.Delay(5, stop.Token);
+                            await transaction.CommitAsync(stop.Token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                    }
+                })
+            )
+            .ToArray();
+
+        try
+        {
+            await Task.Delay(100);
+            await using var waiting = await database.Factory.OpenSessionAsync();
+
+            for (var turn = 0; turn < 10; turn++)
+            {
+                await RunAsync(waiting, write, id);
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            await Task.WhenAll(continuousWriters);
+        }
+    }
+
+    [Test]
+    public async Task Another_session_can_write_after_SQLite_rolls_back_a_transaction()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var first = await database.DataSource.OpenAsync();
+        await first.BeginAsync();
+
+        var duplicate = new PreparedStatement(
+            "INSERT OR ROLLBACK INTO \"catalog.widget\" SELECT * FROM \"catalog.widget\""
+        );
+
+        await Assert
+            .That(async () => await first.ExecuteAsync(new AdmittedStatement(duplicate)))
+            .Throws<SqliteException>();
+
+        // Without disposing the first session, its write turn is already free because SQLite ended the transaction.
+        await using var second = await database.Factory.OpenSessionAsync();
+        await second.CreateWidget(Guid.NewGuid(), "after-auto-rollback", 1);
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+    }
+
+    [Test]
     [NotInParallel]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]

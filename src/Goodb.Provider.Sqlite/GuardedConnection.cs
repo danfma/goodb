@@ -70,6 +70,35 @@ internal readonly struct GuardedConnection
     private bool IsOpen => !IsReleased && _connection.State == ConnectionState.Open;
 
     /// <summary>
+    /// Identifies the database shared with other connections in this process for fair write queuing, or
+    /// <see langword="null"/> for private in-memory and temporary databases.
+    /// </summary>
+    public string? WriteQueueKey()
+    {
+        using var held = Hold();
+
+        var file = raw.sqlite3_db_filename(_connection.Handle, "main").utf8_to_string();
+
+        if (!string.IsNullOrEmpty(file))
+        {
+            return "file:" + file;
+        }
+
+        var dataSource = _connection.DataSource;
+
+        if (
+            !string.IsNullOrEmpty(dataSource)
+            && !dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase)
+            && HasSharedCache(_connection.ConnectionString)
+        )
+        {
+            return "memory:" + dataSource;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Keeps the other uses out until the scope is disposed, for a caller that has to check something and run a
     /// statement with nothing in between.
     /// </summary>
@@ -315,6 +344,18 @@ internal readonly struct GuardedConnection
 
             return lost;
         }
+    }
+
+    private static bool HasSharedCache(string connectionString)
+    {
+        if (connectionString.Contains("cache=shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var builder = new SqliteConnectionStringBuilder(connectionString);
+
+        return builder.Cache == SqliteCacheMode.Shared;
     }
 
     private void Execute(string sql)

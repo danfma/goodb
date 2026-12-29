@@ -17,6 +17,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 {
     private readonly GuardedConnection _connection = new(connection, callers);
 
+    private WriteTurn? _writeTurn;
     private bool _inTransaction;
     private int _exclusiveCallRunning;
 
@@ -46,11 +47,24 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
                 );
             }
 
-            await new LockWait(_connection)
-                .ExecuteAsync(UnitStep.Begin, cancellationToken)
-                .ConfigureAwait(false);
+            var wait = new LockWait(_connection);
+            var turn = await wait.AcquireTurnAsync(cancellationToken).ConfigureAwait(false);
+            _writeTurn = turn;
 
-            _inTransaction = true;
+            try
+            {
+                await wait.ExecuteAsync(UnitStep.Begin, cancellationToken).ConfigureAwait(false);
+
+                using (_connection.Hold())
+                {
+                    _inTransaction = true;
+                }
+            }
+            catch
+            {
+                ReleaseWriteTurn();
+                throw;
+            }
         }
         finally
         {
@@ -215,17 +229,41 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     public ValueTask DisposeAsync()
     {
         // The transaction of a write that is still waiting counts too: closing the connection would hand it to the
-        // pool with its lock.
-        return _connection.Close(ref _inTransaction) is { } lost
-            ? ValueTask.FromException(lost)
-            : ValueTask.CompletedTask;
+        // pool with its lock. Release the write turn only after the connection has rolled back and closed.
+        try
+        {
+            return _connection.Close(ref _inTransaction) is { } lost
+                ? ValueTask.FromException(lost)
+                : ValueTask.CompletedTask;
+        }
+        finally
+        {
+            ReleaseWriteTurn();
+        }
     }
 
     private InvalidOperationException? EndTransaction()
     {
         _inTransaction = false;
 
-        return _connection.RollBack();
+        try
+        {
+            return _connection.RollBack();
+        }
+        finally
+        {
+            ReleaseWriteTurn();
+        }
+    }
+
+    private void ReleaseWriteTurn() => Interlocked.Exchange(ref _writeTurn, null)?.Dispose();
+
+    private void ReleaseWriteTurnIfRolledBack()
+    {
+        if (_inTransaction && _connection.IsOpenWithoutTransaction)
+        {
+            ReleaseWriteTurn();
+        }
     }
 
     // Some errors, and a conflict clause of ROLLBACK, end the transaction by themselves. A statement run after that
@@ -316,19 +354,31 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             ThrowIfUnusable();
 
             var wait = new LockWait(_connection);
-            await wait.ExecuteAsync(UnitStep.Begin, cancellationToken).ConfigureAwait(false);
+            var turn = await wait.AcquireTurnAsync(cancellationToken).ConfigureAwait(false);
+            _writeTurn = turn;
 
             try
             {
-                var result = write();
-                await wait.ExecuteAsync(UnitStep.Commit, cancellationToken).ConfigureAwait(false);
+                await wait.ExecuteAsync(UnitStep.Begin, cancellationToken).ConfigureAwait(false);
 
-                return result;
+                try
+                {
+                    var result = write();
+
+                    await wait.ExecuteAsync(UnitStep.Commit, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    return result;
+                }
+                catch
+                {
+                    _connection.RollBack();
+                    throw;
+                }
             }
-            catch
+            finally
             {
-                _connection.RollBack();
-                throw;
+                ReleaseWriteTurn();
             }
         }
         finally
@@ -370,6 +420,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         {
             throw mismatch;
         }
+        finally
+        {
+            ReleaseWriteTurnIfRolledBack();
+        }
     }
 
     private IReadOnlyList<TRow> ReadAll<TRow>(
@@ -388,6 +442,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        finally
+        {
+            ReleaseWriteTurnIfRolledBack();
         }
     }
 
@@ -480,6 +538,10 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         catch (SqliteException x) when (SharedPartMismatch.Of(x) is { } mismatch)
         {
             throw mismatch;
+        }
+        finally
+        {
+            ReleaseWriteTurnIfRolledBack();
         }
     }
 
