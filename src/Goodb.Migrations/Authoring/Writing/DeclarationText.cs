@@ -203,15 +203,17 @@ internal static class DeclarationText
 
     /// <summary>
     /// A member restated whole (specs/031, 085), with the <c>unique</c> and the key that are over it alone however the
-    /// schema wrote them. Pass <paramref name="memberIndexes"/> only when writing a whole entity body (<c>create</c>,
-    /// <c>adopt</c>, <c>external</c>), never when restating a member in <c>alter</c> or <c>restore</c>.
+    /// schema wrote them. Pass <paramref name="memberIndexes"/> and <paramref name="includeEntityChecks"/> only when
+    /// writing a whole entity body (<c>create</c>, <c>adopt</c>, <c>external</c>), never when restating a member in
+    /// <c>alter</c> or <c>restore</c>.
     /// </summary>
     public static MemberText Member(
         EntityModel entity,
         string member,
         bool? isNullable = null,
         bool hasDefault = true,
-        IReadOnlyList<IndexModel>? memberIndexes = null
+        IReadOnlyList<IndexModel>? memberIndexes = null,
+        bool includeEntityChecks = false
     )
     {
         if (entity.References.FirstOrDefault(x => x.Name == member) is { } reference)
@@ -266,7 +268,14 @@ internal static class DeclarationText
         }
 
         var property = entity.Properties.First(x => x.Name == member);
-        var annotations = Annotations(entity, property, hasDefault, memberIndexes);
+        var annotations = Annotations(
+            entity,
+            property,
+            hasDefault,
+            memberIndexes,
+            includeEntityChecks
+        );
+
         var type = property.DslType + property.Size + Mark(isNullable ?? property.IsNullable);
 
         return new MemberText($"{member}: {type}", annotations);
@@ -276,11 +285,10 @@ internal static class DeclarationText
         EntityModel entity,
         PropertyModel property,
         bool hasDefault,
-        IReadOnlyList<IndexModel>? memberIndexes
+        IReadOnlyList<IndexModel>? memberIndexes,
+        bool includeEntityChecks
     )
     {
-        var includeEntityChecks = memberIndexes is not null;
-
         var constraints = property
             .Constraints.Concat(
                 entity.Constraints.Where(x =>

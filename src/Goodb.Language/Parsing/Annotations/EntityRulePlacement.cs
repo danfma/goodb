@@ -366,10 +366,7 @@ internal static class EntityRulePlacement
             rules.Add(annotation with { IsRule = true });
         }
 
-        if (!tokens.Accept(TokenKind.Semicolon))
-        {
-            tokens.Expect(TokenKind.Semicolon, "';' after the rule");
-        }
+        tokens.Expect(TokenKind.Semicolon, "';' after the rule");
 
         return false;
     }

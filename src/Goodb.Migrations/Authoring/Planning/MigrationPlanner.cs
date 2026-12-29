@@ -408,7 +408,12 @@ internal sealed class MigrationPlanner
             entity.Members.Select(x =>
                 ChangeLine.Writing(
                     null,
-                    DeclarationText.Member(model, x.Name, memberIndexes: statedIndexes)
+                    DeclarationText.Member(
+                        model,
+                        x.Name,
+                        memberIndexes: statedIndexes,
+                        includeEntityChecks: true
+                    )
                 )
             )
         );

@@ -4744,7 +4744,6 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        var keywordIdx = i;
         i++;
 
         // Name or module.Name
