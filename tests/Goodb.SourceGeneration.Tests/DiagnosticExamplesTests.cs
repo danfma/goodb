@@ -134,7 +134,8 @@ public sealed partial class DiagnosticExamplesTests
         var id = Path.GetFileNameWithoutExtension(filePath);
         var parsed = ParseExampleFile(File.ReadAllText(filePath));
 
-        var exampleRun = RunSection(parsed.ExampleBlocks, parsed.Settings);
+        var exampleSettings = SectionSettings(parsed.Settings, "example_");
+        var exampleRun = RunSection(parsed.ExampleBlocks, exampleSettings);
 
         if (!exampleRun.HasSources)
         {
@@ -162,7 +163,8 @@ public sealed partial class DiagnosticExamplesTests
             }
         }
 
-        var fixRun = RunSection(parsed.FixBlocks, parsed.Settings);
+        var fixSettings = SectionSettings(parsed.Settings, "fix_");
+        var fixRun = RunSection(parsed.FixBlocks, fixSettings);
 
         if (!fixRun.HasSources)
         {
@@ -181,12 +183,12 @@ public sealed partial class DiagnosticExamplesTests
 
         if (fixCSharp.Length > 0)
         {
-            var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, parsed.Settings);
+            var fixFiles = BuildAdditionalTexts(parsed.FixBlocks, fixSettings);
 
             var csharpErrors = GeneratedCodeCompilation.Errors(
                 fixFiles,
                 fixCSharp,
-                BuildProperties(parsed.Settings)
+                BuildProperties(fixSettings)
             );
 
             if (csharpErrors.Count > 0)
@@ -223,7 +225,8 @@ public sealed partial class DiagnosticExamplesTests
                 ? new[] { CSharpSyntaxTree.ParseText(csharp) }
                 : Array.Empty<SyntaxTree>();
 
-        var compilation = CSharpCompilation.Create("DiagnosticExample", trees);
+        var references = BuildProviderReferences(settings);
+        var compilation = CSharpCompilation.Create("DiagnosticExample", trees, references);
 
         var diagnostics = GeneratorTestHarness
             .CreateUntrackedDriver(properties, files)
@@ -239,6 +242,12 @@ public sealed partial class DiagnosticExamplesTests
         Dictionary<string, string> settings
     )
     {
+        var useCrlf = string.Equals(
+            settings.GetValueOrDefault("line_endings"),
+            "crlf",
+            StringComparison.OrdinalIgnoreCase
+        );
+
         var result = new List<AdditionalText>();
         var goqlIndex = 0;
         var gomlIndex = 0;
@@ -247,6 +256,10 @@ public sealed partial class DiagnosticExamplesTests
 
         foreach (var block in blocks)
         {
+            var content = useCrlf
+                ? block.Content.Replace("\n", "\r\n", StringComparison.Ordinal)
+                : block.Content;
+
             if (block.Language is "goql" or "goodbql")
             {
                 goqlIndex += 1;
@@ -255,7 +268,7 @@ public sealed partial class DiagnosticExamplesTests
                     block.Filename
                     ?? (goqlIndex == 1 ? "schema/example.goql" : $"schema/example{goqlIndex}.goql");
 
-                result.Add(new TestAdditionalText(NormalizePath(path), block.Content));
+                result.Add(new TestAdditionalText(NormalizePath(path), content));
             }
             else if (block.Language == "goml")
             {
@@ -266,8 +279,8 @@ public sealed partial class DiagnosticExamplesTests
                     ?? $"migrations/{gomlIndex.ToString("D4", CultureInfo.InvariantCulture)}_migration.goml";
 
                 var normalized = NormalizePath(path);
-                result.Add(new TestAdditionalText(normalized, block.Content));
-                gomlFiles.Add((normalized, block.Content));
+                result.Add(new TestAdditionalText(normalized, content));
+                gomlFiles.Add((normalized, content));
             }
             else if (
                 block.Filename is not null
@@ -275,7 +288,7 @@ public sealed partial class DiagnosticExamplesTests
             )
             {
                 hasExplicitLock = true;
-                result.Add(new TestAdditionalText(NormalizePath(block.Filename), block.Content));
+                result.Add(new TestAdditionalText(NormalizePath(block.Filename), content));
             }
         }
 
@@ -336,6 +349,49 @@ public sealed partial class DiagnosticExamplesTests
 
     private static string NormalizePath(string path) =>
         path.StartsWith('/') ? path : $"/work/Example/{path}";
+
+    private static Dictionary<string, string> SectionSettings(
+        Dictionary<string, string> settings,
+        string prefix
+    )
+    {
+        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (key, value) in settings)
+        {
+            if (
+                !key.StartsWith("example_", StringComparison.Ordinal)
+                && !key.StartsWith("fix_", StringComparison.Ordinal)
+            )
+            {
+                merged[key] = value;
+            }
+        }
+
+        foreach (var (key, value) in settings)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                merged[key[prefix.Length..]] = value;
+            }
+        }
+
+        return merged;
+    }
+
+    private static MetadataReference[] BuildProviderReferences(Dictionary<string, string> settings)
+    {
+        if (!settings.TryGetValue("providers", out var raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        return
+        [
+            .. raw.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
+                .Select(name => CSharpCompilation.Create(name).ToMetadataReference()),
+        ];
+    }
 
     private static Dictionary<string, string> BuildProperties(Dictionary<string, string> settings)
     {
