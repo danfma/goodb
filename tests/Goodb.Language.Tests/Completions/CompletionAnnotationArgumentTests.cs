@@ -289,6 +289,8 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("unique(|);", "id,code,amount,tenant,account")]
     [Arguments("postgres::index(code, include: (|));", "id,code,amount,tenant,account")]
     [Arguments("postgres::policy(true, force: |);", "true")]
+    [Arguments("table(|);", "")]
+    [Arguments("max_length(10, |);", "")]
     public async Task Entity_rules_block_offers_valid_argument_completions(
         string rule,
         string expected
@@ -298,6 +300,31 @@ public sealed class CompletionAnnotationArgumentTests
             Preamble
                 + $"entity Order {{ id: Int @primary; code: String; amount: Int; tenant: Uuid; account: Account?; rules {{ {rule} }} }}"
         );
+
+        await Assert.That(labels).IsEquivalentTo(Split(expected));
+    }
+
+    [Test]
+    [Arguments("tenant: Uuid @default(|);", "")]
+    [Arguments("tenant: Uuid @default(session::|);", "")]
+    [Arguments("tenant: Uuid @default(shop.|);", "")]
+    [Arguments("code: String @primary(|);", "")]
+    [Arguments("code: String @unique(|);", "")]
+    [Arguments("code: String @concurrency(|);", "")]
+    [Arguments("code: String @index(|);", "")]
+    [Arguments("code: String @postgres::index(|);", "")]
+    [Arguments("code: String @postgres::index(using: |);", "")]
+    [Arguments("code: String @max_length(10, |);", "name")]
+    [Arguments("@default(|)", "")]
+    [Arguments("@primary(|)", "")]
+    [Arguments("code: String; rules { unique(|); }", "")]
+    [Arguments("code: String; rules { postgres::policy(true, force: |); }", "")]
+    public async Task Record_members_and_body_offer_only_valid_record_arguments(
+        string body,
+        string expected
+    )
+    {
+        var labels = Asked.Labels(Preamble + $"record Item {{ {body} }}");
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
     }

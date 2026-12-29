@@ -874,6 +874,11 @@ internal sealed class SchemaParser
         var hasRules = false;
         var rules = new List<Annotation>();
 
+        var danglingTarget = new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
+        {
+            IsRecordMember = members.IsRecord,
+        };
+
         while (true)
         {
             if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
@@ -910,30 +915,21 @@ internal sealed class SchemaParser
 
             if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
             {
-                RefuseDangling(
-                    annotations,
-                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
-                );
+                RefuseDangling(annotations, target: danglingTarget);
 
                 break;
             }
 
             if (EntityRulePlacement.StartsRulesBlock(_tokens))
             {
-                RefuseDangling(
-                    annotations,
-                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
-                );
+                RefuseDangling(annotations, target: danglingTarget);
 
                 EntityRulePlacement.ReadRulesBlock(_tokens, entity, hasRules, rules);
                 hasRules = true;
             }
             else if (RemovedStatement.StartsAt(_tokens))
             {
-                RefuseDangling(
-                    annotations,
-                    target: new AnnotationTarget(DeclarationKind.Member, string.Empty, entity)
-                );
+                RefuseDangling(annotations, target: danglingTarget);
 
                 ParseRemovedEntityStatement(members);
             }
@@ -974,6 +970,7 @@ internal sealed class SchemaParser
         var ruleTarget = (entityTarget ?? new AnnotationTarget(DeclarationKind.Entity, entity)) with
         {
             IsRuleBlock = true,
+            IsRecordMember = members.IsRecord,
         };
 
         var declared = DeclarationAnnotations.Read(_tokens, rules, ruleTarget);

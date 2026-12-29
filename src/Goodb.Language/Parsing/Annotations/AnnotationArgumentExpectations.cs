@@ -260,6 +260,24 @@ internal static class AnnotationArgumentExpectations
     )
     {
         if (
+            target.IsRecordMember
+            && (
+                target.IsRuleBlock
+                || definition.Name
+                    is AnnotationCatalog.Default
+                        or AnnotationCatalog.Generated
+                        or AnnotationCatalog.Index
+                || definition.Constraint
+                    is ConstraintKind.Primary
+                        or ConstraintKind.Unique
+                        or ConstraintKind.Concurrency
+            )
+        )
+        {
+            return false;
+        }
+
+        if (
             definition is { HasCondition: false }
             && annotation.Cursor == AnnotationCursor.Condition
             && AnnotationPlacement.LacksPositionalArgument(definition, annotation, target)
