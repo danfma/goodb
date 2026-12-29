@@ -6,7 +6,7 @@ there is to know of it under the cursor (**editor: hover**): the declaration, th
 `let`, the C# signature of a query or mutation. It also [completes](#completion) what you write there, and
 [finds where a name is used](#where-a-name-is-used-and-what-a-file-declares).
 
-Nothing of it is published yet, so both the server and the extension come from a clone of the repository.
+`Goodb.LanguageServer` and the Zed extension are not published yet, so both come from a clone of the repository.
 
 ## 1. The server
 

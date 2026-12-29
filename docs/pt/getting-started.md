@@ -11,16 +11,55 @@ de um checkout local, em que os projetos referenciam uns aos outros.
 
 ## Instalação
 
-Os pacotes **ainda não foram publicados**: eles não estão no nuget.org. Gere os pacotes a partir do código-fonte, em uma pasta:
+O Goodb é publicado no nuget.org como pré-lançamento **alpha**: a linguagem e a API ainda mudam entre versões.
+
+Em um projeto para .NET 10 ou .NET 11 (`net10.0`, `net11.0`), adicione o pacote do provider do seu banco de dados:
 
 ```sh
-git clone https://github.com/danfma/goodb.git
-dotnet pack goodb/Goodb.slnx -c Release -o "$PWD/feed"
+dotnet add package Goodb.Provider.PostgreSql --prerelease
+# or for SQLite:
+dotnet add package Goodb.Provider.Sqlite --prerelease
 ```
 
-Na pasta que contém `feed`, que também precisa estar acima do seu projeto, crie um `nuget.config` que obtenha os pacotes do
-Goodb dali e de nenhum outro lugar. Sem esse mapeamento, um pacote que outra pessoa publique com um desses nomes poderia ser
-instalado no lugar do seu. O `<clear />` deixa de fora todas as outras fontes que a sua máquina tem: adicione as que você precisar.
+Cada provider traz `Goodb.Core`, `Goodb.Abstractions` e `Goodb.SourceGeneration` transitivamente — inclusive para projetos que referenciem o seu. Todo arquivo `.goql` do projeto é compilado automaticamente. Defina `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` para listar os arquivos manualmente em `<AdditionalFiles>`, ou adicione um arquivo a `DefaultItemExcludes` para deixar só aquele de fora.
+
+Uma biblioteca que tem apenas schemas não precisa de driver de banco de dados: adicione `Goodb.Abstractions` e `Goodb.SourceGeneration` nela, e o provider na aplicação:
+
+```sh
+dotnet add package Goodb.Abstractions --prerelease
+dotnet add package Goodb.SourceGeneration --prerelease
+```
+
+O comando `goodb`, para migrations, é uma .NET tool (`Goodb.Tool`, que inclui `Goodb.Migrations`, `Goodb.Language` e os dois providers):
+
+```sh
+dotnet tool install --global Goodb.Tool --prerelease
+```
+
+A partir de uma pasta de projeto com arquivos `.goql`, crie e aplique a primeira migration:
+
+```sh
+goodb migration create --name init
+goodb migration apply --connection "Data Source=app.db"    # or a PostgreSQL connection string
+goodb migration status --connection "Data Source=app.db"
+```
+
+O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão. O [guia de migrations](../guides/migrations.md) (em inglês) traz o restante.
+
+Dois pacotes **ainda não foram publicados**:
+
+- `Goodb.LanguageServer` (`goodb-language-server`): precisa de um pacote nativo por plataforma; compile ou empacote a partir do código-fonte ([language server no Zed](../guides/language-server-zed.md), em inglês).
+- `Goodb.Spatial.PostgreSql`: pacote PostGIS ainda vazio.
+
+### Empacotando a partir do código-fonte
+
+Se você estiver trabalhando no próprio Goodb e quiser testar alterações locais como pacotes, empacote em uma pasta local:
+
+```sh
+dotnet pack Goodb.slnx -c Release -o "$PWD/feed"
+```
+
+Coloque um `nuget.config` ao lado de `feed` (acima do projeto de teste) mapeando `Goodb.*` para `feed`:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -41,41 +80,7 @@ instalado no lugar do seu. O `<clear />` deixa de fora todas as outras fontes qu
 </configuration>
 ```
 
-Depois, em um projeto para .NET 10 ou .NET 11 (`net10.0`, `net11.0`), referencie o provider do seu banco de dados,
-`Goodb.Provider.Sqlite` ou `Goodb.Provider.PostgreSql`:
-
-```sh
-dotnet add package Goodb.Provider.Sqlite --prerelease
-```
-
-A engine, as abstrações e o source generator vêm junto com ele, inclusive para um projeto que referencie o seu. Todo arquivo
-`.goql` do projeto é compilado: não há nada para listar. Defina a propriedade `EnableDefaultGoodbItems` como `false` para
-listar você mesmo os arquivos em `AdditionalFiles`, ou adicione um arquivo a `DefaultItemExcludes` para deixar só aquele
-de fora.
-
-Uma biblioteca que tem apenas um schema não precisa de um driver de banco de dados: nela, referencie `Goodb.Abstractions` e
-`Goodb.SourceGeneration`, e referencie o provider na aplicação.
-
-O comando `goodb`, para migrations, é uma .NET tool. Instale-o a partir da pasta daquele `nuget.config` ou de uma pasta
-abaixo dela, como a do seu projeto:
-
-```sh
-dotnet tool install --global Goodb.Tool --prerelease
-```
-
-A partir da pasta de um projeto com arquivos `.goql`, a primeira migration e o banco de dados que ela gera:
-
-```sh
-goodb migration create --name init
-goodb migration apply --connection "Data Source=app.db"    # or a PostgreSQL connection string
-goodb migration status --connection "Data Source=app.db"
-```
-
-O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão. O
-[guia de migrations](../guides/migrations.md) (em inglês) traz o restante.
-
-O NuGet guarda o que já restaurou: depois de gerar pacotes de um código alterado com a mesma versão, apague as pastas
-`goodb.*` da sua pasta de pacotes (`dotnet nuget locals global-packages --list` mostra qual é).
+Depois de reempacotar código alterado com a mesma versão, apague as pastas `goodb.*` em cache na pasta global de pacotes (`dotnet nuget locals global-packages --list`).
 
 ## Build do repositório
 

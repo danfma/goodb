@@ -1,6 +1,6 @@
 # Capability Status
 
-Goodb is early project code. This page says what exists in the repository today and what does not.
+Goodb is **alpha** pre-release software: the language and API still change between versions. This page says what exists in the repository today and what does not.
 
 ## Labels
 
@@ -27,7 +27,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
 | Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/goodbql-schema.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
-| Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is an empty project today. |
+| Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is empty and not published yet. |
 
 ## Queries And Writes
 
@@ -68,9 +68,9 @@ Goodb is early project code. This page says what exists in the repository today 
 | Migrations engine (`Goodb.Migrations`): create, apply, status, script, rebase, lock, baseline, mark | **Implemented** | `.goml` files, on PostgreSQL and SQLite, with data statements (`insert`, `update`, `delete`). Forward only. |
 | `goodb` command-line tool | **Implemented** | `create` and `status` read the schema of the compiled project; the other commands work from the migration files. See [migrations](guides/migrations.md). |
 | Syntax highlighting for Zed | **Implemented** | Under `tooling/`. |
-| Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written and, in `.goql` files, the colors of the names, go to definition, hover, completion, references, highlights and the outline; no rename, and nothing but diagnostics in migrations. Started by the Zed extension. See [the guide](guides/language-server-zed.md). |
+| Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written and, in `.goql` files, the colors of the names, go to definition, hover, completion, references, highlights and the outline; no rename, and nothing but diagnostics in migrations. Started by the Zed extension; `Goodb.LanguageServer` is not published on nuget.org yet (build or pack from source). See [the guide](guides/language-server-zed.md). |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
-| NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
+| NuGet packages | **Implemented** | Published on nuget.org as alpha pre-releases (`Goodb.Provider.PostgreSql`, `Goodb.Provider.Sqlite`, `Goodb.Core`, `Goodb.Abstractions`, `Goodb.SourceGeneration`, `Goodb.Tool`, `Goodb.Migrations`, `Goodb.Language`). `Goodb.LanguageServer` and `Goodb.Spatial.PostgreSql` are not published yet; CI proves all packages (`tooling/packaging/verify.sh`). |
 | NMemory provider | **Not planned** | Considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL. To test, see [testing](guides/testing.md). |
 
 ## Verification

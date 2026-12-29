@@ -4,57 +4,38 @@ This guide goes from an empty folder to the second migration of a PostgreSQL dat
 behaves. The language of the migration files and every rule behind the commands are in
 [the specification](../../specs/031-migration-language/spec.md).
 
-You need the .NET 10 SDK, Git and Docker (for the database of this guide). The `goodb` tool runs on the newest .NET of the
-machine, so it also takes a project for .NET 11.
+You need the .NET 10 SDK and Docker (for the database of this guide). The `goodb` tool runs on the newest .NET of the
+machine, so it also takes a project for .NET 11. Goodb is **alpha** pre-release software: the language and API still
+change between versions.
 
 ## From An Empty Folder To The Second Migration
 
-### 1. The Sources And The Tool
+### 1. The Tool
 
-The packages of Goodb are not published yet: take the sources, pack the tool from them and install it.
+Install `Goodb.Tool` from nuget.org as a pre-release:
 
 ```bash
-mkdir workshop
-cd workshop
-git clone https://github.com/danfma/goodb.git
-dotnet pack goodb/src/Goodb.Tool -o feed
-dotnet tool install --global Goodb.Tool --source ./feed --prerelease
+dotnet tool install --global Goodb.Tool --prerelease
 ```
 
-The .NET SDK says which folder to add to `PATH` when the folder of global tools is not there yet.
+The .NET SDK says which folder to add to `PATH` when the folder of global tools is not there yet. (If you are testing
+local changes to Goodb, pack `src/Goodb.Tool` into a local folder and pass `--source`.)
 
 ### 2. A Project With A Schema
 
 ```bash
+mkdir workshop
+cd workshop
 dotnet new console -o Planner
 cd Planner
 mkdir schema
+dotnet add package Goodb.Abstractions --prerelease
+dotnet add package Goodb.SourceGeneration --prerelease
 ```
 
-Replace `Planner.csproj` with:
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../goodb/src/Goodb.Abstractions/Goodb.Abstractions.csproj" />
-    <ProjectReference Include="../goodb/src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
-                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  </ItemGroup>
-
-  <!-- What a project that takes the packages gets by itself: the schema files and the migrations of the project. -->
-  <Import Project="../goodb/src/Goodb.SourceGeneration/build/Goodb.SourceGeneration.targets" />
-</Project>
-```
-
-A program that queries the database also references a provider, such as `Goodb.Provider.PostgreSql`
-([getting started](../getting-started.md)). The migrations do not need it.
+A program that queries the database references a provider instead, such as `Goodb.Provider.PostgreSql` or
+`Goodb.Provider.Sqlite`, which brings `Goodb.Abstractions` and `Goodb.SourceGeneration` transitively
+([getting started](../getting-started.md)). Migrations do not need a provider package in the project.
 
 Write `schema/planner.goql`:
 

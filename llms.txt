@@ -8,12 +8,12 @@
 - **No change tracking, no lazy loading, no runtime LINQ provider**: writes are explicit `mutation` units; reads are explicit `query` units.
 - **Flat entities, static result shapes**: a generated entity holds only its value columns and foreign-key IDs (`<Ref>Id`), never navigation objects or collections. A query returns full entities or distinct immutable projection/shape types — never partially-populated entities.
 - **Stateless `ISession`**: caches no entities, holds no identity map, and begins no transaction on open. Every read (including `GetAsync`) hits the database; outside a transaction, each unit commits on its own.
-- **Pre-release**: NuGet packages are not published yet; projects consume packages packed from source into a local feed.
+- **Alpha pre-release**: packages are published on nuget.org with `--prerelease`; the language and API still change between versions.
 - **Tests**: run them on a real PostgreSQL, one database for each test copied from a template ([testing guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/testing.md)). **Run the application under test as a role that is no superuser, has no `BYPASSRLS` and owns no table**: the others pass over every policy, silently in SQL that is not Goodb's, and SQLite has no policies at all.
 
 ## Project Setup
 
-- **Packages**: reference one provider in the application — `Goodb.Provider.PostgreSql` or `Goodb.Provider.Sqlite` (each brings `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively). A schema-only class library references `Goodb.Abstractions` and `Goodb.SourceGeneration`. Install `Goodb.Tool` (`goodb`) for migrations.
+- **Packages**: install from nuget.org with `--prerelease` — reference one provider in the application (`Goodb.Provider.PostgreSql` or `Goodb.Provider.Sqlite`, each bringing `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively). A schema-only class library references `Goodb.Abstractions` and `Goodb.SourceGeneration`. Install `Goodb.Tool` (`dotnet tool install --global Goodb.Tool --prerelease`) for migrations (`Goodb.Migrations` and `Goodb.Language` come with it). `Goodb.LanguageServer` and `Goodb.Spatial.PostgreSql` are not published yet.
 - **`.goql` discovery**: automatic (`**/*.goql`, `migrations/*.goml`, `migrations/migrations.lock`). Set `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` to list files manually in `<AdditionalFiles>`, or exclude specific files via `DefaultItemExcludes`. Files outside the project folder need `Link` metadata (`<AdditionalFiles Include="../Shared/billing.goql" Link="Shared/billing.goql" />`) so their namespace uses the link path.
 - **Accessibility**: generated types are `public`; `<GoodbAccessibility>internal</GoodbAccessibility>` in the project makes all of them `internal` (`ORM495` for another value). A `partial` part you write then says `internal` or nothing (`CS0262` otherwise).
 - **PostgreSQL alone**: a project that never opens SQLite may say `<GoodbDatabase>PostgreSql</GoodbDatabase>` (`ORM564` for another value). The rules that exist for SQLite are then not told (two modules with one `@table` name, `Decimal` arithmetic and text `+` in a `@check`, `ORM066`), the generated code has no SQL of SQLite, and a SQLite session, `EnsureCreated` and `goodb migration` over SQLite refuse the schema. Never add it unless asked: it is not taken from the packages.
@@ -424,14 +424,14 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 
 ## Not Supported Yet
 
-- **Planned**: `group by` (`ORM140`), spatial types (`Goodb.Spatial.PostgreSql` is empty).
-- **Partial**: NuGet packages are built and verified, but not published.
+- **Planned**: `group by` (`ORM140`), spatial types (`Goodb.Spatial.PostgreSql` is empty and not published yet).
+- **Partial**: `Goodb.LanguageServer` is not published on nuget.org yet (build or pack from source).
 - **Not planned**: a non-SQL in-memory provider (NMemory was considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL).
 - **Current limits**: no `enum` type in GoodbQL; no querying an `abstract entity` or non-TPC table layouts; no window functions, traversal, second `from`, or outer query over a list/collection (`ORM140`); no `old` row in `else update` (`ORM093`); no `@generated` `Uuid` keys, computed columns, or trigger-filled values; no operator classes, expression indexes, `nulls first`/`last`, or `CREATE INDEX CONCURRENTLY` in indexes; no optional value collections, no many-to-many through `table:`, no `Set` of a `record`, no `map[key]` read of a collection with `table:`; no annotations on `query`/`mutation`/`group`; no database-first schema scaffolding; no down migrations; `goodb-language-server` is partial (diagnostics, semantic tokens, go-to-definition, hover, completion, references, highlights, and the outline in `.goql` files; no rename; diagnostics alone in `.goml` migrations).
 
 ## Guides
 
-- [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): local package packing, `nuget.config`, project setup, first schema/query/mutation, and initial migration.
+- [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): installing from nuget.org, project setup, first schema/query/mutation, initial migration, and packing from source.
 - [GoodbQL schema guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/goodbql-schema.md): value types, JSON, `DateTime`/`LocalDateTime`, `Decimal`, annotations, `alias`/`scalar`/`trait`/`abstract entity`, composite and shared-member references, collections, DB functions, and PostgreSQL extensions.
 - [Queries and mutations guide](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/queries-and-mutations.md): full grammar, expressions, SQLite vs PostgreSQL differences, `when`, shapes, `into`, `let`, `join`, aggregates, value collections, `matched by … else`, `with`, `returning`, `group`, and diagnostics.
 - [Testing](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/testing.md): the role that policies hold, a tuned PostgreSQL in Docker, a database for each test from a template, a transaction for each test, CI, Testcontainers and SQLite.

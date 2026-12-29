@@ -19,13 +19,13 @@ Its main design bets are:
 
 ## Current Status
 
-Goodb is pre-release project code. The current repository includes the core abstractions, source generator, PostgreSQL and SQLite providers, migrations engine and command-line tool, sample project, and test projects.
+Goodb is **alpha** pre-release software: the language and API still change between versions. The repository includes the core abstractions, source generator, PostgreSQL and SQLite providers, migrations engine and command-line tool, sample project, and test projects.
 
 Status highlights:
 
-- Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
+- Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers; alpha NuGet packages on nuget.org.
 - Implemented: `.goml` migrations (create, apply, status, script, rebase, baseline) on PostgreSQL and SQLite.
-- Planned: grouping, spatial types, publishing the NuGet packages.
+- Planned: grouping, spatial types (`Goodb.Spatial.PostgreSql` is not published yet).
 - Not planned: an NMemory provider. It was considered: NMemory has no SQL, so Goodb's SQL would not run on it, and what
   imitates PostgreSQL is not PostgreSQL. PostgreSQL is the focus and SQLite stays first class; to test, see
   [testing](docs/guides/testing.md).
@@ -34,11 +34,23 @@ See [docs/status.md](docs/status.md) for the detailed capability matrix.
 
 ## Install
 
-The packages are **not published yet**: nuget.org does not have them. [Getting started](docs/getting-started.md#install)
-says how to pack them from the sources and how to make sure that yours are the ones installed. [Migrations](docs/guides/migrations.md)
-are `.goml` files that `goodb migration create` writes from the schema and `goodb migration apply` runs. An application then
-refers to one package, `Goodb.Provider.Sqlite` or `Goodb.Provider.PostgreSql`, and writes `.goql` files; `Goodb.Tool` is
-the `goodb` command, for migrations.
+Goodb packages are on nuget.org as **alpha** pre-releases (`.NET 10` and `.NET 11`). Add the provider package for your database:
+
+```sh
+dotnet add package Goodb.Provider.PostgreSql --prerelease
+# or for SQLite:
+dotnet add package Goodb.Provider.Sqlite --prerelease
+```
+
+Each provider brings `Goodb.Core`, `Goodb.Abstractions`, and `Goodb.SourceGeneration` transitively. A class library that holds only `.goql` schemas can reference `Goodb.Abstractions` and `Goodb.SourceGeneration` instead.
+
+Install the `goodb` command-line tool for `.goml` migrations:
+
+```sh
+dotnet tool install --global Goodb.Tool --prerelease
+```
+
+`Goodb.LanguageServer` and `Goodb.Spatial.PostgreSql` are not published yet. See [Getting started](docs/getting-started.md#install) for full setup (including packing from source) and [Migrations](docs/guides/migrations.md) for the migration workflow.
 
 ## A Small Taste
 
