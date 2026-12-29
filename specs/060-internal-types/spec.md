@@ -25,6 +25,8 @@ Unset or empty is `public`.
   accessibility is the C# error `CS0262`.
 - A type of the user named by `into`, or by `@csharp`, may be `public` or `internal` when the generated ones are
   `internal`, and has to be `public` when they are `public`: C# says `CS0050`, `CS0051` or `CS0053` of another.
+  A separate `converter:` class of `@csharp` is called only inside generated method bodies, so it may be `internal` in
+  the same assembly under either accessibility.
 
 ## Diagnostics
 

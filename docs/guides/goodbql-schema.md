@@ -581,8 +581,11 @@ scalar Code extending String @max_length(3) @csharp("App.Persistence.Code");   #
 ```
 
 The first argument names the type, and `converter:` the class that converts it; without `converter:`, the type converts
-itself. Both are full names of public types, without `global::`, type arguments or `?` (`ORM395`). `@csharp` goes on a
-`scalar` only, with no database before it.
+itself. Both are full names of C# types, without `global::`, type arguments or `?` (`ORM395`). The value type needs at
+least the accessibility of the generated types (`public`, or `internal` under
+`<GoodbAccessibility>internal</GoodbAccessibility>`), while a separate `converter:` class may be `internal` in the same
+assembly (or visible through `InternalsVisibleTo`) under either accessibility. `@csharp` goes on a `scalar` only, with
+no database before it.
 
 The converter implements `IDatabaseConverter<TValue, TDatabase>` of `Goodb.Abstractions.Mapping`, where `TDatabase` is the
 C# type of the base in the table of [Value Types](#value-types):

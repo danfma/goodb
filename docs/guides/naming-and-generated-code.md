@@ -110,7 +110,9 @@ error `CS0262`. `goodb migration` works as before.
 
 A type of yours that `into` or `@csharp` names may be `public` or `internal` when the generated types are `internal`. With
 `public` ones it has to be `public`: C# refuses an `internal` one where a generated member shows it (`CS0050`, `CS0051`,
-`CS0053`). A `public` record of yours cannot have a generated type that is `internal` in a member, for the same reason.
+`CS0053`). A separate `converter:` class of `@csharp` is called only inside generated method bodies, so it may be
+`internal` in the same assembly even when the generated types are `public`. A `public` record of yours cannot have a
+generated type that is `internal` in a member, for the same reason.
 
 Another assembly that used the types needs them `public`, or an `InternalsVisibleTo`.
 

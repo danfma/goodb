@@ -28,7 +28,8 @@ public interface IDatabaseConverter<TValue, TDatabase>
 - **FR-004** The generator looks no type up. It calls `global::Converter.FromDatabase` and `ToDatabase` directly, and
   writes, once for each conversion, a use of a method constrained to
   `IDatabaseConverter<TValue, TDatabase>`, so that the compiler demands the interface (`CS0311`). No reflection, boxing
-  or virtual call. The two are public members of the converter, which the generated code calls by name, and not explicit
+  or virtual call. The converter class itself may be `public`, or `internal` in the same assembly under either
+  `GoodbAccessibility`; the two methods are public members of it, which the generated code calls by name, and not explicit
   implementations of the interface.
 - **FR-005** Members of the scalar have the type of the user in entities, keys, foreign keys, the key type of a composite
   key, results, shapes, keys of maps and elements of sets of entities, `into`, `returning`, `with` bindings, and the

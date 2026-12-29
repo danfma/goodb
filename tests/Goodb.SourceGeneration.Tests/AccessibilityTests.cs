@@ -157,18 +157,21 @@ public sealed class AccessibilityTests
 
     /// <summary>
     /// A type of the user that 'into' or '@csharp' names is seen at least as far as what is generated of it. Only an
-    /// 'internal' one in a project of public types is not, which C# says where the generated type shows it.
+    /// 'internal' one in a project of public types is not, which C# says where the generated type shows it. A separate
+    /// converter class is called only inside generated method bodies, so it may be 'internal' under either accessibility.
     /// </summary>
     [Test]
-    [Arguments("public", "public", "public", "")]
-    [Arguments("internal", "public", "public", "")]
-    [Arguments("internal", "internal", "internal", "")]
-    [Arguments("public", "internal", "public", "CS0050")]
-    [Arguments("public", "public", "internal", "CS0051,CS0053")]
+    [Arguments("public", "public", "public", "public", "")]
+    [Arguments("public", "public", "public", "internal", "")]
+    [Arguments("internal", "public", "public", "public", "")]
+    [Arguments("internal", "internal", "internal", "internal", "")]
+    [Arguments("public", "internal", "public", "public", "CS0050")]
+    [Arguments("public", "public", "internal", "internal", "CS0050,CS0051,CS0053")]
     public async Task A_type_of_the_user_is_seen_as_far_as_the_generated_ones(
         string generated,
         string record,
         string value,
+        string converter,
         string expected
     )
     {
@@ -176,6 +179,8 @@ public sealed class AccessibilityTests
             module shop;
 
             scalar Label extending String @csharp("Domain.Label", converter: "Domain.LabelConverter");
+
+            session active_label: Label;
 
             entity Shelf {
               id: Int @primary;
@@ -187,10 +192,15 @@ public sealed class AccessibilityTests
               select x { id } into Domain.ShelfCard
             }
 
-            query labelled(label: Label) {
+            query labelled(label: Label, labels: List<Label>) {
               from x in Shelf
-              where x.label == label
+              where x.label == label || x.label in labels
               select x
+            }
+
+            mutation add_shelf(id: Int, label: Label) {
+              insert Shelf s { s.id = id s.label = label }
+              returning s.label
             }
             """;
 
@@ -201,7 +211,7 @@ public sealed class AccessibilityTests
 
                 {{value}} readonly record struct Label(string Text);
 
-                {{value}} sealed class LabelConverter
+                {{converter}} sealed class LabelConverter
                     : Goodb.Abstractions.Mapping.IDatabaseConverter<Label, string>
                 {
                     public static string ToDatabase(Label value) => value.Text;
