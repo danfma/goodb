@@ -246,6 +246,33 @@ public sealed class SqliteMigrationGuardTests
         );
     }
 
+    // 'on delete restrict' is read since 076: a rule that no migration gave still refuses the rebuild that would lose it.
+    [Test]
+    public async Task A_rebuild_does_not_lose_a_delete_restrict_rule_that_no_migration_gave()
+    {
+        await using var database = await WithRowsAsync();
+
+        await database.RewriteAsync(
+            "shop.order",
+            x =>
+                Regex.Replace(
+                    x,
+                    "(FOREIGN KEY \\(\"customer_id\"\\) REFERENCES .*)\\)$",
+                    "$1 ON DELETE RESTRICT)"
+                )
+        );
+
+        await RefusesAsync(
+            database,
+            "ORM249",
+            Shop,
+            "alter entity Order { alter total: Int @default(0); }"
+        );
+        await Assert
+            .That(await database.TableSqlAsync("shop.order"))
+            .Contains("ON DELETE RESTRICT");
+    }
+
     // A check that is found is dropped in place, whatever else the table holds that no migration gives.
     [Test]
     public async Task A_check_of_a_table_with_an_option_is_dropped_in_place()

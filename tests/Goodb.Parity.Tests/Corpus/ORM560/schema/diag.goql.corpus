@@ -1,0 +1,4 @@
+module d;
+entity R { id: Int @primary; code: Int @unique; name: Int; }
+@foreign_key(a) -> R(name)
+entity E { id: Int @primary; a: Int; }

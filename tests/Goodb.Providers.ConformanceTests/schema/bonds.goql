@@ -1,0 +1,84 @@
+# Feature 076: foreign keys that no reference declares. Both tenants of the tests have students with the same id.
+module bonds;
+
+session bond_tenant: Int;
+
+@primary(tenant_id, id)
+entity Student { tenant_id: Int; id: Int; }
+
+@unique(tenant_id, code)
+entity Room { id: Int @primary; tenant_id: Int; code: Int; }
+
+@foreign_key(tenant_id, student_id) -> Student(tenant_id, id)
+@foreign_key(tenant_id, room_code, on_delete: "restrict", name: "bonds_booking_room_fk") -> Room(tenant_id, code)
+@foreign_key(shelf_id) -> bond_shelf.Shelf
+entity Booking { id: Int @primary; tenant_id: Int; student_id: Int; room_code: Int?; shelf_id: Int?; }
+
+# Two entities take the key of one trait.
+@foreign_key(room_id, on_delete: "set_null") -> Room
+trait InARoom { room_id: Int?; }
+
+entity Locker extending InARoom { id: Int @primary; }
+
+entity Desk extending InARoom { id: Int @primary; }
+
+# A cycle of two, and one of a table with itself.
+@foreign_key(peer_id, on_delete: "set_null") -> Lantern
+entity Candle { id: Int @primary; peer_id: Int?; }
+
+@foreign_key(peer_id, on_delete: "set_null") -> Candle
+entity Lantern { id: Int @primary; peer_id: Int?; }
+
+@foreign_key(parent_id, on_delete: "cascade") -> Folder
+entity Folder { id: Int @primary; parent_id: Int?; }
+
+# What PostgreSQL does for a key under policies: it asks them nothing.
+@postgres::policy(tenant_id == session::bond_tenant)
+@primary(tenant_id, id)
+entity Account { tenant_id: Int; id: Int; }
+
+@postgres::policy(owner_tenant == session::bond_tenant)
+@foreign_key(tenant_id, account_id, on_delete: "cascade") -> Account
+entity Ticket { id: Int @primary; tenant_id: Int; account_id: Int; owner_tenant: Int; }
+
+# A key without the tenant column: PostgreSQL allows referencing and cascading unseen rows of another tenant.
+@postgres::policy(tenant_id == session::bond_tenant)
+entity Vault { id: Int @primary; tenant_id: Int; }
+
+@postgres::policy(tenant_id == session::bond_tenant)
+@foreign_key(vault_id, on_delete: "cascade") -> Vault
+entity VaultNote { id: Int @primary; tenant_id: Int; vault_id: Int; }
+
+mutation add_student(tenant: Int, id: Int) { insert Student s { s.tenant_id = tenant, s.id = id } }
+mutation add_room(id: Int, tenant: Int, code: Int) { insert Room r { r.id = id, r.tenant_id = tenant, r.code = code } }
+mutation add_shelf_booking(id: Int, tenant: Int, student: Int, room: Int?, shelf: Int?) {
+  insert Booking b { b.id = id, b.tenant_id = tenant, b.student_id = student, b.room_code = room, b.shelf_id = shelf }
+}
+mutation remove_student(tenant: Int, id: Int) { delete Student s where s.tenant_id == tenant && s.id == id }
+mutation remove_room(id: Int) { delete Room r where r.id == id }
+mutation add_locker(id: Int, room: Int?) { insert Locker l { l.id = id, l.room_id = room } }
+mutation add_desk(id: Int, room: Int?) { insert Desk d { d.id = id, d.room_id = room } }
+mutation add_candle(id: Int, peer: Int?) { insert Candle c { c.id = id, c.peer_id = peer } }
+mutation add_lantern(id: Int, peer: Int?) { insert Lantern l { l.id = id, l.peer_id = peer } }
+mutation pair_candle(id: Int, peer: Int) { update Candle c where c.id == id set { c.peer_id = peer } }
+mutation remove_lantern(id: Int) { delete Lantern l where l.id == id }
+mutation add_folder(id: Int, parent: Int?) { insert Folder f { f.id = id, f.parent_id = parent } }
+mutation remove_folder(id: Int) { delete Folder f where f.id == id }
+mutation add_account(tenant: Int, id: Int) { insert Account a { a.tenant_id = tenant, a.id = id } }
+mutation add_ticket(id: Int, tenant: Int, account: Int, owner: Int) {
+  insert Ticket t { t.id = id, t.tenant_id = tenant, t.account_id = account, t.owner_tenant = owner }
+}
+mutation remove_account(tenant: Int, id: Int) { delete Account a where a.tenant_id == tenant && a.id == id }
+mutation add_vault(id: Int, tenant: Int) { insert Vault v { v.id = id, v.tenant_id = tenant } }
+mutation add_vault_note(id: Int, tenant: Int, vault: Int) {
+  insert VaultNote n { n.id = id, n.tenant_id = tenant, n.vault_id = vault }
+}
+mutation remove_vault(id: Int) { delete Vault v where v.id == id }
+
+query bookings() { from b in Booking order by b.id select b { id, tenant_id } }
+query lockers() { from l in Locker order by l.id select l { id, room_id } }
+query desks() { from d in Desk order by d.id select d { id, room_id } }
+query candles() { from c in Candle order by c.id select c { id, peer_id } }
+query folders() { from f in Folder order by f.id select f { id } }
+query tickets() { from t in Ticket order by t.id select t { id } }
+query vault_notes() { from n in VaultNote order by n.id select n { id, vault_id } }

@@ -305,6 +305,42 @@ public sealed class HoverTests
         await Assert.That(annotationHover).Contains("ON DELETE SET NULL");
     }
 
+    [Test]
+    public async Task Hover_describes_foreign_key_annotation_and_its_sides()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "foreign_keys.goql",
+            """
+            module school;
+
+            entity Room {
+              id: Int @primary;
+              code: String @unique;
+            }
+
+            @foreign_key(room_code, on_delete: "cascade") -> Room(code)
+            entity Booking {
+              id: Int @primary;
+              room_code: String;
+            }
+            """
+        );
+
+        var annotationHover = (
+            await session.At(Hover, "foreign_keys.goql", "foreign_key(room_code")
+        )["result"]!["contents"]!["value"]!.GetValue<string>();
+
+        var targetHover = (await session.At(Hover, "foreign_keys.goql", "Room(code)"))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        await Assert.That(annotationHover).Contains("@foreign_key");
+        await Assert.That(annotationHover).Contains("security policies");
+        await Assert.That(targetHover).Contains("entity Room");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

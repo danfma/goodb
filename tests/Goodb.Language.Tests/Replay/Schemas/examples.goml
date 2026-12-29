@@ -80,6 +80,9 @@ entity Order {
 
 create entity Coupon { id: Uuid @primary; code: String @unique; }
 
+create @foreign_key(coupon_code, on_delete: "set_null", name: "redemption_coupon_fk") -> Coupon(code)
+entity Redemption { id: Uuid @primary; coupon_code: String?; }
+
 create entity Illustration {
   id: Uuid @primary;
   book: Book;

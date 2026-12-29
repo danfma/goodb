@@ -2031,3 +2031,31 @@ create entity StreamTicket { id: Int @primary @generated; note: String; }
 create entity StreamAuthor { id: Int @primary @generated; name: String; }
 create entity StreamPost { id: Int @primary; author: StreamAuthor; title: String; }
 create entity BlindDrop { id: Int @primary; payload: String; }
+
+create module bond_shelf;
+create entity Shelf { id: Int @primary; }
+
+create module bonds;
+create session bond_tenant: Int;
+create @primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; }
+create @unique(tenant_id, code) entity Room { id: Int @primary; tenant_id: Int; code: Int; }
+create
+@foreign_key(tenant_id, student_id) -> Student(tenant_id, id)
+@foreign_key(tenant_id, room_code, on_delete: "restrict", name: "bonds_booking_room_fk") -> Room(tenant_id, code)
+@foreign_key(shelf_id) -> bond_shelf.Shelf
+entity Booking { id: Int @primary; tenant_id: Int; student_id: Int; room_code: Int?; shelf_id: Int?; }
+create @foreign_key(room_id, on_delete: "set_null") -> Room entity Locker { room_id: Int?; id: Int @primary; }
+create @foreign_key(room_id, on_delete: "set_null") -> Room entity Desk { room_id: Int?; id: Int @primary; }
+create @foreign_key(peer_id, on_delete: "set_null") -> Lantern entity Candle { id: Int @primary; peer_id: Int?; }
+create @foreign_key(peer_id, on_delete: "set_null") -> Candle entity Lantern { id: Int @primary; peer_id: Int?; }
+create @foreign_key(parent_id, on_delete: "cascade") -> Folder entity Folder { id: Int @primary; parent_id: Int?; }
+create @postgres::policy(tenant_id == session::bond_tenant) @primary(tenant_id, id) entity Account { tenant_id: Int; id: Int; }
+create
+@postgres::policy(owner_tenant == session::bond_tenant)
+@foreign_key(tenant_id, account_id, on_delete: "cascade") -> Account
+entity Ticket { id: Int @primary; tenant_id: Int; account_id: Int; owner_tenant: Int; }
+create @postgres::policy(tenant_id == session::bond_tenant) entity Vault { id: Int @primary; tenant_id: Int; }
+create
+@postgres::policy(tenant_id == session::bond_tenant)
+@foreign_key(vault_id, on_delete: "cascade") -> Vault
+entity VaultNote { id: Int @primary; tenant_id: Int; vault_id: Int; }

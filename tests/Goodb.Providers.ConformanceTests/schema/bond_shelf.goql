@@ -1,0 +1,7 @@
+# Feature 076: the target of a key of another module.
+module bond_shelf;
+
+entity Shelf { id: Int @primary; }
+
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+mutation remove_shelf(id: Int) { delete Shelf s where s.id == id }
