@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -6,12 +7,11 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// Emits a strongly-typed <c>partial</c> entity class from an <see cref="EntityModel"/> (spec
-/// FR-003/FR-046/FR-051; 009 P-A): value properties plus a <c>&lt;ref&gt;Id</c> foreign-key scalar for
-/// each to-one reference (relationships are schema metadata now — no runtime wrapper; to-many
-/// collections contribute no member); the C# <c>required</c> modifier on non-nullable values and
-/// required FKs; and primary-key identity <c>Equals</c>/<c>GetHashCode</c>. Output is deterministic
-/// (source order, <c>\n</c> newlines, invariant formatting).
+/// Emits a strongly-typed <c>partial</c> entity class from an <see cref="EntityModel"/> (009, 040, 086): value
+/// properties plus a typed key property (<c>&lt;Target&gt;Key</c> or <c>&lt;Target&gt;By&lt;Parts&gt;</c>) for every
+/// to-one reference (including all-shared references); primary-key identity <c>Equals</c>/<c>GetHashCode</c>; and the
+/// entity's generated key structs (<c>&lt;Entity&gt;Key</c> and <c>&lt;Entity&gt;By&lt;Parts&gt;</c>) with AOT-clean
+/// JSON converters. Output is deterministic (source order, <c>\n</c> newlines, invariant formatting).
 /// </summary>
 internal static class EntityEmitter
 {
@@ -19,14 +19,25 @@ internal static class EntityEmitter
         string @namespace,
         EntityModel entity,
         ReferenceTargets targets,
-        NamingConvention convention,
-        TypeAccessibility accessibility
+        ProjectSettings settings,
+        string module,
+        HashSet<string>? skippedKeyTypes = null
     )
     {
+        var convention = settings.Naming;
+        var accessibility = settings.Accessibility;
         var key = EntityKeyProperties.Of(entity, targets, convention);
+        var references = ResolvedReferences(entity, @namespace, targets, settings, module);
+
+        var accessors =
+            key.Count > 0
+                ? KeyAccessors(entity, references, convention)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var comparable = key.Where(x => accessors.ContainsKey(x.Column)).ToList();
 
         var declaration =
-            key.Count > 0
+            comparable.Count > 0
                 ? $"{accessibility.Keyword()} partial class {entity.Name} : global::System.IEquatable<{entity.Name}>"
                 : $"{accessibility.Keyword()} partial class {entity.Name}";
 
@@ -38,73 +49,161 @@ internal static class EntityEmitter
             .Line()
             .Open(declaration);
 
-        EmitConstructors(writer, entity, targets, convention);
-
-        foreach (var property in entity.Properties)
-        {
-            var name = Naming.ToPascalCase(property.Name);
-            if (property.IsNullable)
-            {
-                writer.Line($"public {property.ClrType}? {name} {{ get; init; }}");
-            }
-            else
-            {
-                writer.Line($"public required {property.ClrType} {name} {{ get; init; }}");
-            }
-        }
-
-        foreach (var reference in EntityColumns.ToOne(entity))
-        {
-            foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
-            {
-                var fkClr = column.CSharp?.TypeName ?? EntityKeyProperties.ClrType(column.DslType);
-
-                writer.Line(
-                    reference.IsRequired
-                        ? $"public required {fkClr} {column.Property} {{ get; init; }}"
-                        : $"public {fkClr}? {column.Property} {{ get; init; }}"
-                );
-            }
-        }
-
-        if (key.Count == 1)
-        {
-            EmitIdentityEquality(writer, entity.Name, key[0]);
-        }
-        else if (key.Count > 1)
-        {
-            EmitCompositeEquality(writer, entity.Name, key);
-        }
-
+        EmitParameterlessConstructor(writer, entity.Name);
+        EmitMaterializerConstructor(writer, entity, targets, convention, references);
+        EmitProperties(writer, entity, references);
+        EmitEquality(writer, entity.Name, comparable, accessors);
         writer.Close();
 
-        if (key.Count > 1)
+        foreach (var keyType in ReferenceKeyTypes.AllKeysOf(entity, targets, convention))
         {
-            EmitKeyType(writer, entity.Name, key, accessibility);
+            if (skippedKeyTypes is not null && skippedKeyTypes.Contains(keyType.Name))
+            {
+                continue;
+            }
+
+            EmitKeyType(writer, entity.Name, keyType, accessibility);
         }
 
         return writer.ToString();
     }
 
-    // Two constructors (FR-048): the public parameterless ctor preserves the consumer `required`-init
-    // contract (`new E { ... }`); the internal `[SetsRequiredMembers]` ctor materializes a row by reading
-    // columns positionally through ordinary public setters — no reflection, no `[UnsafeAccessor]`, no
-    // backing-field access. Columns are value properties (declaration order) then the to-one `<ref>Id`
-    // foreign-key scalars (reference order) — the same order every full-entity SELECT/RETURNING emits.
-    private static void EmitConstructors(
+    private static void EmitProperties(
+        SourceWriter writer,
+        EntityModel entity,
+        List<ResolvedEntityReference> references
+    )
+    {
+        foreach (var property in entity.Properties)
+        {
+            var name = Naming.ToPascalCase(property.Name);
+
+            writer.Line(
+                property.IsNullable
+                    ? $"public {property.ClrType}? {name} {{ get; init; }}"
+                    : $"public required {property.ClrType} {name} {{ get; init; }}"
+            );
+        }
+
+        foreach (var reference in references)
+        {
+            writer.Line(
+                reference.Reference.IsRequired
+                    ? $"public required {reference.QualifiedKeyType} {reference.PropertyName} {{ get; init; }}"
+                    : $"public {reference.QualifiedKeyType}? {reference.PropertyName} {{ get; init; }}"
+            );
+        }
+    }
+
+    private static void EmitEquality(
+        SourceWriter writer,
+        string entityName,
+        List<KeyProperty> comparable,
+        Dictionary<string, string> accessors
+    )
+    {
+        if (comparable.Count == 1)
+        {
+            EmitIdentityEquality(writer, entityName, comparable[0], accessors);
+        }
+        else if (comparable.Count > 1)
+        {
+            EmitCompositeEquality(writer, entityName, comparable, accessors);
+        }
+    }
+
+    private static void EmitKeyType(
+        SourceWriter writer,
+        string entityName,
+        EntityKeyType keyType,
+        TypeAccessibility accessibility
+    )
+    {
+        var members = string.Join(", ", keyType.Parts.Select(x => $"{x.ClrType} {x.Name}"));
+
+        var iface = keyType.IsPrimary
+            ? $" : global::Goodb.Abstractions.Entities.IEntityKey<{entityName}>"
+            : string.Empty;
+
+        var summary = keyType.IsPrimary
+            ? $"The primary key of <see cref=\"{entityName}\"/>."
+            : $"The alternate key ({string.Join(", ", keyType.UniqueMembers)}) of <see cref=\"{entityName}\"/>.";
+
+        writer
+            .Line()
+            .Line($"/// <summary>{summary}</summary>")
+            .Line(KeyJsonConverterEmitter.AttributeLine(keyType))
+            .Open(
+                $"{accessibility.Keyword()} readonly record struct {keyType.Name}({members}){iface}"
+            );
+
+        KeyJsonConverterEmitter.EmitConverterClass(writer, keyType, accessibility);
+
+        writer.Close();
+    }
+
+    private static List<ResolvedEntityReference> ResolvedReferences(
+        EntityModel entity,
+        string @namespace,
+        ReferenceTargets targets,
+        ProjectSettings settings,
+        string module
+    )
+    {
+        var result = new List<ResolvedEntityReference>();
+
+        foreach (var reference in EntityColumns.ToOne(entity))
+        {
+            if (
+                ReferenceKeyTypes.ForReference(entity, reference, targets, settings.Naming)
+                is not { } resolved
+            )
+            {
+                continue;
+            }
+
+            var qualifiedType = ReferenceKeyTypes.QualifiedTypeName(
+                resolved.Target,
+                resolved.KeyType.Name,
+                @namespace,
+                settings,
+                module
+            );
+
+            result.Add(
+                new ResolvedEntityReference(
+                    reference,
+                    Naming.ToPascalCase(reference.Name),
+                    qualifiedType,
+                    resolved.KeyType,
+                    resolved.Columns,
+                    resolved.BoundParts
+                )
+            );
+        }
+
+        return result;
+    }
+
+    // Preserves the consumer `required`-init contract (`new E { ... }`, FR-048).
+    private static void EmitParameterlessConstructor(SourceWriter writer, string entityName) =>
+        writer
+            .Line(
+                $"/// <summary>Initializes a new <see cref=\"{entityName}\"/> for `required`-init construction.</summary>"
+            )
+            .Line($"public {entityName}() {{ }}")
+            .Line();
+
+    // Reads value columns and own FK columns positionally in SELECT order, then assembles each to-one reference's
+    // typed key struct without reflection or boxing (086).
+    private static void EmitMaterializerConstructor(
         SourceWriter writer,
         EntityModel entity,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        List<ResolvedEntityReference> references
     )
     {
-        writer
-            .Line(
-                $"/// <summary>Initializes a new <see cref=\"{entity.Name}\"/> for `required`-init construction.</summary>"
-            )
-            .Line($"public {entity.Name}() {{ }}")
-            .Line();
-
         writer
             .Line(
                 "/// <summary>Materializes an instance from a data row (internal; used by the generated binding).</summary>"
@@ -114,7 +213,29 @@ internal static class EntityEmitter
                 $"internal {entity.Name}(global::Goodb.Abstractions.Querying.IFieldReader reader)"
             );
 
+        var columnValues = new Dictionary<string, ColumnSource>(StringComparer.Ordinal);
+        var ordinal = ReadValueProperties(writer, entity, convention, columnValues);
+        ReadOwnForeignKeyColumns(writer, entity, targets, convention, columnValues, ordinal);
+
+        var referenceIndex = 0;
+
+        foreach (var resolved in references)
+        {
+            EmitReferenceAssembly(writer, resolved, columnValues, referenceIndex++);
+        }
+
+        writer.Close().Line();
+    }
+
+    private static int ReadValueProperties(
+        SourceWriter writer,
+        EntityModel entity,
+        NamingConvention convention,
+        Dictionary<string, ColumnSource> columnValues
+    )
+    {
         var ordinal = 0;
+
         foreach (var property in entity.Properties)
         {
             var name = Naming.ToPascalCase(property.Name);
@@ -131,28 +252,193 @@ internal static class EntityEmitter
                     ? $"this.{name} = reader.IsNull({ordinal}) ? null : {read};"
                     : $"this.{name} = {read};"
             );
+
+            var dbColumn = EntityColumns.ValueColumn(property, convention);
+
+            if (!columnValues.ContainsKey(dbColumn))
+            {
+                columnValues[dbColumn] = new ColumnSource($"this.{name}", property.IsNullable);
+            }
+
             ordinal++;
         }
 
+        return ordinal;
+    }
+
+    // Reads all own FK columns in exact EntityColumns.ToOne order (matching SelectColumnNames ordinals).
+    private static void ReadOwnForeignKeyColumns(
+        SourceWriter writer,
+        EntityModel entity,
+        ReferenceTargets targets,
+        NamingConvention convention,
+        Dictionary<string, ColumnSource> columnValues,
+        int ordinal
+    )
+    {
         foreach (var reference in EntityColumns.ToOne(entity))
         {
             foreach (var column in targets.ColumnsOf(entity, reference, convention).Own())
             {
                 var fkClr = column.CSharp?.TypeName ?? EntityKeyProperties.ClrType(column.DslType);
-
                 var read = ColumnRead.FromRow(column.DslType, fkClr, ordinal, column.CSharp);
+                var local = $"__col{ordinal}";
 
                 writer.Line(
                     reference.IsRequired
-                        ? $"this.{column.Property} = {read};"
-                        : $"this.{column.Property} = reader.IsNull({ordinal}) ? ({fkClr}?)null : {read};"
+                        ? $"var {local} = {read};"
+                        : $"var {local} = reader.IsNull({ordinal}) ? ({fkClr}?)null : {read};"
                 );
+
+                if (!columnValues.ContainsKey(column.Column))
+                {
+                    columnValues[column.Column] = new ColumnSource(local, !reference.IsRequired);
+                }
 
                 ordinal++;
             }
         }
+    }
 
-        writer.Close().Line();
+    private static void EmitReferenceAssembly(
+        SourceWriter writer,
+        ResolvedEntityReference resolved,
+        Dictionary<string, ColumnSource> columnValues,
+        int referenceIndex
+    )
+    {
+        var partSources = ResolvePartSources(resolved, columnValues);
+
+        if (resolved.Reference.IsRequired)
+        {
+            var args = string.Join(", ", partSources.Select(x => x.Expr));
+
+            writer.Line($"this.{resolved.PropertyName} = new {resolved.QualifiedKeyType}({args});");
+
+            return;
+        }
+
+        EmitOptionalReferenceAssembly(writer, resolved, partSources, columnValues, referenceIndex);
+    }
+
+    private static List<ColumnSource> ResolvePartSources(
+        ResolvedEntityReference resolved,
+        Dictionary<string, ColumnSource> columnValues
+    )
+    {
+        var partSources = new List<ColumnSource>(resolved.KeyType.Parts.Count);
+
+        var boundByColumn = resolved.BoundParts.ToDictionary(
+            x => x.Part.Column,
+            x => x.Column,
+            StringComparer.Ordinal
+        );
+
+        foreach (var part in resolved.KeyType.Parts)
+        {
+            if (
+                boundByColumn.TryGetValue(part.Column, out var matched)
+                && columnValues.TryGetValue(matched.Column, out var found)
+            )
+            {
+                partSources.Add(found);
+            }
+            else
+            {
+                partSources.Add(new ColumnSource($"default({part.ClrType})!", false));
+            }
+        }
+
+        return partSources;
+    }
+
+    // Optional reference: unwrap every nullable part via pattern matching and guard nullable key columns not in the
+    // key struct (e.g. an optional shared tenant column on an all-shared reference collapsed to `<Entity>Key`).
+    private static void EmitOptionalReferenceAssembly(
+        SourceWriter writer,
+        ResolvedEntityReference resolved,
+        List<ColumnSource> partSources,
+        Dictionary<string, ColumnSource> columnValues,
+        int referenceIndex
+    )
+    {
+        var checks = new List<string>();
+        var unwrappedByExpr = new Dictionary<string, string>(StringComparer.Ordinal);
+        var argsList = new List<string>(partSources.Count);
+        var varIndex = 0;
+
+        foreach (var source in partSources)
+        {
+            if (!source.IsNullable)
+            {
+                argsList.Add(source.Expr);
+
+                continue;
+            }
+
+            if (!unwrappedByExpr.TryGetValue(source.Expr, out var local))
+            {
+                local = $"__r{referenceIndex}_{varIndex++}";
+                unwrappedByExpr[source.Expr] = local;
+                checks.Add($"{source.Expr} is {{ }} {local}");
+            }
+
+            argsList.Add(local);
+        }
+
+        foreach (var column in resolved.Columns)
+        {
+            if (
+                columnValues.TryGetValue(column.Column, out var found)
+                && found.IsNullable
+                && !unwrappedByExpr.ContainsKey(found.Expr)
+            )
+            {
+                unwrappedByExpr[found.Expr] = found.Expr;
+                checks.Add($"{found.Expr} is not null");
+            }
+        }
+
+        var construction = $"new {resolved.QualifiedKeyType}({string.Join(", ", argsList)})";
+
+        writer.Line(
+            checks.Count == 0
+                ? $"this.{resolved.PropertyName} = {construction};"
+                : $"this.{resolved.PropertyName} = {string.Join(" && ", checks)} ? {construction} : ({resolved.QualifiedKeyType}?)null;"
+        );
+    }
+
+    // Maps each primary-key database column to its member access path on the entity class (`Id`, `Seat.Row`, …).
+    private static Dictionary<string, string> KeyAccessors(
+        EntityModel entity,
+        List<ResolvedEntityReference> references,
+        NamingConvention convention
+    )
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var property in entity.Properties)
+        {
+            var dbColumn = EntityColumns.ValueColumn(property, convention);
+
+            if (!map.ContainsKey(dbColumn))
+            {
+                map[dbColumn] = Naming.ToPascalCase(property.Name);
+            }
+        }
+
+        foreach (var resolved in references)
+        {
+            foreach (var (part, matched) in resolved.BoundParts)
+            {
+                if (!matched.IsShared && !map.ContainsKey(matched.Column))
+                {
+                    map[matched.Column] = $"{resolved.PropertyName}.{part.Name}";
+                }
+            }
+        }
+
+        return map;
     }
 
     // Every part of a key is compared. A part that is unset is the default of its type, which a transient entity has in
@@ -160,20 +446,24 @@ internal static class EntityEmitter
     private static void EmitCompositeEquality(
         SourceWriter writer,
         string entityName,
-        IReadOnlyList<KeyProperty> key
+        List<KeyProperty> key,
+        Dictionary<string, string> accessors
     )
     {
+        string Access(KeyProperty part) =>
+            accessors.TryGetValue(part.Column, out var path) ? path : part.Name;
+
         var unset = string.Join(
             " && ",
             key.Select(x =>
-                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{x.Name}, default!)"
+                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{Access(x)}, default!)"
             )
         );
 
         var equal = string.Join(
             " && ",
             key.Select(x =>
-                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{x.Name}, other.{x.Name})"
+                $"global::System.Collections.Generic.EqualityComparer<{x.ClrType}>.Default.Equals(this.{Access(x)}, other.{Access(x)})"
             )
         );
 
@@ -196,7 +486,7 @@ internal static class EntityEmitter
 
         foreach (var part in key)
         {
-            writer.Line($"hash.Add(this.{part.Name});");
+            writer.Line($"hash.Add(this.{Access(part)});");
         }
 
         writer
@@ -206,31 +496,15 @@ internal static class EntityEmitter
             .Close();
     }
 
-    private static void EmitKeyType(
-        SourceWriter writer,
-        string entityName,
-        IReadOnlyList<KeyProperty> key,
-        TypeAccessibility accessibility
-    )
-    {
-        var members = string.Join(", ", key.Select(x => $"{x.ClrType} {x.Name}"));
-
-        writer
-            .Line()
-            .Line($"/// <summary>The primary key of <see cref=\"{entityName}\"/>.</summary>")
-            .Line(
-                $"{accessibility.Keyword()} readonly record struct {EntityKeyProperties.TypeName(entityName)}({members});"
-            );
-    }
-
     // Identity equality by primary key (FR-051): a transient (unset key) entity uses reference equality.
     private static void EmitIdentityEquality(
         SourceWriter writer,
         string entityName,
-        KeyProperty key
+        KeyProperty key,
+        Dictionary<string, string> accessors
     )
     {
-        var keyName = key.Name;
+        var keyAccess = accessors.TryGetValue(key.Column, out var path) ? path : key.Name;
         var keyType = key.ClrType;
         var cmp = $"global::System.Collections.Generic.EqualityComparer<{keyType}>.Default";
 
@@ -240,8 +514,8 @@ internal static class EntityEmitter
             .Open($"public bool Equals({entityName}? other)")
             .Line("if (other is null) { return false; }")
             .Line("if (object.ReferenceEquals(this, other)) { return true; }")
-            .Line($"if ({cmp}.Equals(this.{keyName}, default!)) {{ return false; }}")
-            .Line($"return {cmp}.Equals(this.{keyName}, other.{keyName});")
+            .Line($"if ({cmp}.Equals(this.{keyAccess}, default!)) {{ return false; }}")
+            .Line($"return {cmp}.Equals(this.{keyAccess}, other.{keyAccess});")
             .Close()
             .Line()
             .Line($"/// <inheritdoc/>")
@@ -249,9 +523,20 @@ internal static class EntityEmitter
             .Line()
             .Line($"/// <inheritdoc/>")
             .Open("public override int GetHashCode()")
-            .Line($"return {cmp}.Equals(this.{keyName}, default!)")
+            .Line($"return {cmp}.Equals(this.{keyAccess}, default!)")
             .Line($"    ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)")
-            .Line($"    : this.{keyName}!.GetHashCode();")
+            .Line($"    : this.{keyAccess}!.GetHashCode();")
             .Close();
     }
+
+    private readonly record struct ColumnSource(string Expr, bool IsNullable);
+
+    private sealed record ResolvedEntityReference(
+        ReferenceModel Reference,
+        string PropertyName,
+        string QualifiedKeyType,
+        EntityKeyType KeyType,
+        IReadOnlyList<ReferenceColumn> Columns,
+        IReadOnlyList<BoundKeyPart> BoundParts
+    );
 }

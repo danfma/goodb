@@ -53,7 +53,7 @@ public sealed class ColumnTypeConformanceTests
 
         var inserted = await AddAdaAsync(session);
         var read = await session.AccountById(Ada).SingleAsync();
-        var found = await session.GetAsync<Account>(Ada);
+        var found = await session.GetAsync(new AccountKey(Ada));
 
         foreach (var account in new[] { inserted, read, found! })
         {
@@ -85,7 +85,7 @@ public sealed class ColumnTypeConformanceTests
         await Assert.That(row.Whole!.Id).IsEqualTo(Note);
         await Assert.That(row.Whole.Code).IsEqualTo(External);
         await Assert.That(row.Whole.Replacement).IsEqualTo(Legacy);
-        await Assert.That(row.Whole.MakerId).IsEqualTo(Ada);
+        await Assert.That(row.Whole.Maker?.Id).IsEqualTo(Ada);
         await Assert.That(row.Shaped!.Id).IsEqualTo(Note);
         await Assert.That(row.Shaped.Maker!.Id).IsEqualTo(Ada);
         await Assert.That(row.Replacement).IsEqualTo(Legacy);
@@ -111,7 +111,7 @@ public sealed class ColumnTypeConformanceTests
 
         await Assert.That(held.Select(x => x.Id)).IsEquivalentTo([1, 2]);
         await Assert.That(held[0].Whole!.Id).IsEqualTo(Note);
-        await Assert.That(held[0].Whole!.MakerId).IsEqualTo(Ada);
+        await Assert.That(held[0].Whole!.Maker?.Id).IsEqualTo(Ada);
         await Assert.That(held[0].Shaped!.Replacement).IsEqualTo(Legacy);
         await Assert.That(held[1].Whole).IsNull();
         await Assert.That(held[1].Shaped).IsNull();
@@ -313,7 +313,7 @@ public sealed class ColumnTypeConformanceTests
         );
 
         await session.AccountById(Ada).SingleAsync();
-        await session.GetAsync<Schema.ColumnTypes.Note>(Note);
+        await session.GetAsync(new Schema.ColumnTypes.NoteKey(Note));
 
         var account = await PlanOfAsync(harness, @"= \$1::varchar\(36\)", "column_accounts");
         var note = await PlanOfAsync(harness, @"= \$1::char\(36\)", "column_notes");

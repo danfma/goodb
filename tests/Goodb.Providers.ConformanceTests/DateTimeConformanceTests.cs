@@ -57,7 +57,7 @@ public sealed class DateTimeConformanceTests
                 var returned = await session.AddHostAndMeeting(2, precise, 2, precise);
                 await session.AddMeeting(1, precise, 1);
 
-                var entity = await session.GetAsync<Meeting>(1);
+                var entity = await session.GetAsync(new MeetingKey(1));
                 var card = (await session.MeetingCard(1).ToListAsync()).Single();
                 var times = (await session.MeetingTimes(1).ToListAsync()).Single();
                 var host = (await session.HostMeetings(1).ToListAsync()).Single();
@@ -138,7 +138,7 @@ public sealed class DateTimeConformanceTests
                 await session.AddMeetingNow(2, 1);
                 await session.AddMeeting(3, DateTime.UtcNow.AddMinutes(5), 1);
 
-                var now = (await session.GetAsync<Meeting>(2))!.At;
+                var now = (await session.GetAsync(new MeetingKey(2)))!.At;
                 var isClose = (DateTime.UtcNow - now).Duration() < TimeSpan.FromMinutes(1);
 
                 return
@@ -213,9 +213,9 @@ public sealed class DateTimeConformanceTests
                         ' ',
                         new[]
                         {
-                            await session.GetAsync<Host>(2),
-                            await session.GetAsync<Host>(3),
-                            await session.GetAsync<Host>(4),
+                            await session.GetAsync(new HostKey(2)),
+                            await session.GetAsync(new HostKey(3)),
+                            await session.GetAsync(new HostKey(4)),
                         }.Select(x => x?.Id.ToString(CultureInfo.InvariantCulture) ?? "-")
                     )
                 );

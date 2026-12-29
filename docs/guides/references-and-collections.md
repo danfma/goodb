@@ -23,8 +23,8 @@ entity Post {
 }
 ```
 
-The generated entity holds the key of the target, not the target: `Guid AuthorId` and `Guid? ReviewerId`, or one property
-for each part of a [composite key](#references-to-a-composite-key). To read the target,
+The generated entity holds the typed key of the target, not the target itself and not a raw `<Ref>Id`: `UserKey Author`
+and `UserKey? Reviewer` (with `post.Author.Id`), or `<Entity>By<Parts>` for an alternate unique key. To read the target,
 a query names what it needs of it, and gets it in the same round trip:
 
 <!-- example:uses user, post_refs -->
@@ -188,8 +188,15 @@ entity Reservation {
   leads back to itself is `ORM340`; a part that leads to no key, or a key of more than 32 columns, is `ORM165`.
 - **Optional.** `?` makes every column optional, and a `check` keeps them all null or all set.
 - **`@column`** names one column, so it cannot be written on such a reference (`ORM341`). `@check` cannot name it (`ORM342`).
-- **C#.** The entity holds `SlotRow` and `SlotColumn`. An entity with a composite key is equal by all of its parts, and
-  has a `readonly record struct` for the key: `GetAsync<Slot>(new SlotKey(3, 4))`. No entity of the namespace can have that name (`ORM343`).
+- **C#.** Every entity with a primary key gets a `readonly record struct <Entity>Key(…) : IEntityKey<Entity>` (for
+  single-part keys too, e.g. `UserKey(Guid Id)`), and every alternate unconditional `unique` that does not hold the whole
+  primary key gets `<Entity>By<Parts>(…)` (e.g. `RoomByTenantIdAndCode(Guid TenantId, string Code)`). When a `by (…)` key
+  holds the whole primary key (such as `(tenant_id, id)` on a single-PK `Student`), its C# type is `<Entity>Key`. The
+  entity holds `SlotKey Slot` (no `SlotRow`/`SlotColumn` beside it), has no implicit conversion from raw values, and
+  carries a generated reflection-free `System.Text.Json.Serialization.JsonConverter<T>` (scalar JSON for 1-part keys,
+  object JSON for multi-part keys). `session.GetAsync(new SlotKey(3, 4))` infers `Slot` from the key without boxing.
+  Name collisions with entities, records, other key types, or key members report `ORM632` (`ORM343` for composite-PK
+  entity collisions).
 
 A query compares, reads and writes the reference as a whole; see
 [references to a composite key](shapes-joins-and-subqueries.md#references-to-a-composite-key).
@@ -263,6 +270,10 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
 - **Removed forms.** `Student(tenant_id: tenant_id)` and `foreign key` are removed (`ORM105`); `tooling/convert-annotations`
   rewrites `Target(a: b)` into `Target by (…)` automatically.
 - **Unknown part.** A name that the target does not have is `ORM350`.
+- **C#.** `Booking` exposes `StudentKey Student` (since `(tenant_id, id)` holds `Student`'s whole primary key) and
+  `RoomByTenantIdAndCode Room`. `booking.Room.Code` compiles on both `Booking` and a shaped query result, while
+  `booking.Room.Name` compiles only on the shaped query result. All-shared references also expose their typed key property
+  on the entity, assembled from the owner's shared members.
 - **Writing.** A key given to such a reference has to have the shared values of the row, or the write fails and writes
   nothing: see [a key of another owner](shapes-joins-and-subqueries.md#a-key-of-another-owner).
 

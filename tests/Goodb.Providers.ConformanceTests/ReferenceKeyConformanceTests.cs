@@ -25,7 +25,7 @@ public sealed class ReferenceKeyConformanceTests
 
             return
             [
-                .. filtered.Select(x => $"{x.Id} in {x.CountryId}"),
+                .. filtered.Select(x => $"{x.Id} in {x.Country.Code}"),
                 .. composed.Select(x => $"{x.City} in {x.Country}"),
                 .. shaped.Select(x => $"{x.Id} in {x.Country.Code} {x.Country.Name}"),
                 .. countries.Select(x =>
@@ -73,8 +73,8 @@ public sealed class ReferenceKeyConformanceTests
             await session.AddCountry(55);
             await session.NameCountry(55, "Brazil");
 
-            var first = (await session.GetAsync<Country>(55))!;
-            var second = (await session.GetAsync<Country>(55))!;
+            var first = (await session.GetAsync(new CountryKey(55)))!;
+            var second = (await session.GetAsync(new CountryKey(55)))!;
 
             return
             [

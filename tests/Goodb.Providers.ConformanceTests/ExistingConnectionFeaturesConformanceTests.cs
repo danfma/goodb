@@ -46,7 +46,7 @@ public sealed class ExistingConnectionFeaturesConformanceTests
 
         var refusals = new[]
         {
-            await RefusalOf(async () => await session.GetAsync<Pupil>(1)),
+            await RefusalOf(async () => await session.GetAsync(new Schema.Isolation.PupilKey(1))),
             await RefusalOf(async () => await session.IsolatedPupils().ToListAsync()),
             await RefusalOf(async () => await session.IsolatedAddPupil(1, "planted", 0)),
             await RefusalOf(async () => await session.IsolatedWho()),
@@ -95,7 +95,7 @@ public sealed class ExistingConnectionFeaturesConformanceTests
         await Assert.That(read.Id).IsEqualTo(ada);
         await Assert.That(read.Priority).IsEqualTo(Priority.From(5));
         await Assert.That(read.Seen).IsEqualTo(seen);
-        await Assert.That(read.BossId).IsEqualTo(boss);
+        await Assert.That(read.Boss?.Id).IsEqualTo(boss);
         await Assert.That(listed.Count).IsEqualTo(1);
         await EndAsync(caller, commits);
 
@@ -125,7 +125,7 @@ public sealed class ExistingConnectionFeaturesConformanceTests
             Guid.NewGuid(),
             "ada"
         );
-        var read = await session.GetAsync<Account>(id);
+        var read = await session.GetAsync(new Schema.ColumnTypes.AccountKey(id));
 
         await Assert.That(read!.Email).IsEqualTo(written.Email);
         await Assert.That(read.Feeling).IsEqualTo("calm");

@@ -149,6 +149,6 @@ public sealed class ColumnOrderConformanceTests
     private static string Describe(Piece piece) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{piece.Id}|{piece.Title}|{piece.Note}|{piece.Code}|{piece.Pages}|{piece.MakerId}|{piece.EditorId}"
+            $"{piece.Id}|{piece.Title}|{piece.Note}|{piece.Code}|{piece.Pages}|{piece.Maker.Id}|{piece.Editor?.Id}"
         );
 }

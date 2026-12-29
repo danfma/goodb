@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Goodb.Abstractions.Providers;
 using Goodb.Providers.ConformanceTests.Schema.ReferenceKeys;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -18,6 +20,11 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public sealed class ReferenceByKeyConformanceTests
 {
+    private static readonly JsonSerializerOptions CamelCaseOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     [Test]
     public async Task Every_part_shared_required_optional_restrict_and_primary_key_cascade_hold_on_both_databases()
     {
@@ -163,6 +170,98 @@ public sealed class ReferenceByKeyConformanceTests
         });
 
         string[] expected = ["notes:1:Keyless One,2:-", "pairs:1:10:10/A1,2:-:-,3:-:-,4:-:-"];
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task Typed_keys_load_by_GetAsync_materialize_on_entities_and_round_trip_through_json_on_both_databases()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddRoom(1, 10, "A1", "G1", "Alpha");
+            await session.AddRoom(2, 20, "B2", "G2", "Beta");
+            await session.AddStay(1, "G1", "G2");
+            await session.AddStay(2, "G1", null);
+            await session.AddParent(10, 100, "P10");
+            await session.AddChild(100, 10, "ok-10");
+            await session.AddOptionalPairOwner(1, 10, "A1");
+            await session.AddOptionalPairOwner(2, 10, null);
+            await session.AddOptionalPairOwner(3, null, "A1");
+
+            // Insert bookings directly via SQL (booking write parameters arrive in Part 3).
+            var isPostgres = session.Dialect == DialectId.PostgreSql;
+            var bookingTable = isPostgres ? "reference_keys.booking" : "\"reference_keys.booking\"";
+
+            await ExecAsync(
+                harness.ConnectionString,
+                isPostgres,
+                $"INSERT INTO {bookingTable} (id, tenant_id, org_id, room_code, aliased_room_code, optional_room_code, global_room_global_code) "
+                    + "VALUES (1, 10, 20, 'A1', 'B2', NULL, 'G1'), (2, 10, 20, 'A1', 'B2', 'A1', 'G2')"
+            );
+
+            // GetAsync infers entity type from single-part and composite typed keys.
+            Room? loadedRoom = await session.GetAsync(new RoomKey(1));
+            Parent? loadedParent = await session.GetAsync(new ParentKey(10, 100));
+            Child? loadedChild = await session.GetAsync(new ChildKey(100));
+            Booking? b1 = await session.GetAsync(new BookingKey(1));
+            Booking? b2 = await session.GetAsync(new BookingKey(2));
+
+            var shapes = await session.BookingShapes().ToListAsync();
+            var stays = await session.AllStays().ToListAsync();
+            var owners = await session.AllOptionalPairOwners().ToListAsync();
+
+            // JSON round-trip of 1-part (scalar) and multi-part (object) typed keys.
+            var roomKeyJson = JsonSerializer.Serialize(new RoomKey(1));
+            var roomKeyBack = JsonSerializer.Deserialize<RoomKey>(roomKeyJson);
+            var altKeyJson = JsonSerializer.Serialize(b1!.Room, CamelCaseOptions);
+
+            var altKeyBack = JsonSerializer.Deserialize<RoomByTenantIdAndCode>(
+                altKeyJson,
+                CamelCaseOptions
+            );
+
+            return
+            [
+                $"room:{loadedRoom!.Name}",
+                $"parent:{loadedParent!.Name}",
+                $"child:{loadedChild!.Parent.TenantId}/{loadedChild.Parent.Id}",
+                $"b1:{b1.Room.TenantId}/{b1.Room.Code}|{b1.AliasedRoom.TenantId}/{b1.AliasedRoom.Code}|{b1.OptionalRoom?.Code ?? "-"}|{b1.GlobalRoom.GlobalCode}",
+                $"b2:{b2!.Room.Code}|{b2.OptionalRoom?.Code ?? "-"}|{b2.GlobalRoom.GlobalCode}",
+                $"shape:{shapes[0].Room.Code}/{shapes[0].Room.Name}",
+                "stays:"
+                    + string.Join(
+                        ",",
+                        stays.Select(x =>
+                            $"{x.Id}:{x.Room.GlobalCode}/{x.Backup?.GlobalCode ?? "-"}"
+                        )
+                    ),
+                "owners:"
+                    + string.Join(
+                        ",",
+                        owners.Select(x =>
+                            $"{x.Id}:{(x.Room is { } r ? $"{r.TenantId}/{r.Code}" : "-")}"
+                        )
+                    ),
+                $"json:{roomKeyJson}/{roomKeyBack == new RoomKey(1)}|{altKeyJson}/{altKeyBack == b1.Room}",
+            ];
+        });
+
+        string[] expected =
+        [
+            "room:Alpha",
+            "parent:P10",
+            "child:10/100",
+            "b1:10/A1|20/B2|-|G1",
+            "b2:A1|A1|G2",
+            "shape:A1/Alpha",
+            "stays:1:G1/G2,2:G1/-",
+            "owners:1:10/A1,2:-,3:-",
+            "json:1/True|{\"tenantId\":10,\"code\":\"A1\"}/True",
+        ];
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);

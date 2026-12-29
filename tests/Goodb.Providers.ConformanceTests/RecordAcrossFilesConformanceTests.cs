@@ -43,14 +43,14 @@ public sealed class RecordAcrossFilesConformanceTests
 
         await Assert.That(returned.Count).IsEqualTo(2);
         await Assert.That(returned[0].Id).IsEqualTo(1);
-        await Assert.That(returned[0].VenueId).IsEqualTo(10);
+        await Assert.That(returned[0].Venue?.Id).IsEqualTo(10);
         await Assert.That(returned[1].Id).IsEqualTo(2);
-        await Assert.That(returned[1].VenueId).IsNull();
+        await Assert.That(returned[1].Venue).IsNull();
 
         var stored = await session.Shifts().ToListAsync();
 
         await Assert
-            .That(string.Join(",", stored.Select(x => $"{x.Id}:{x.Name}:{x.VenueId}")))
+            .That(string.Join(",", stored.Select(x => $"{x.Id}:{x.Name}:{x.Venue?.Id}")))
             .IsEqualTo("1:early:10,2:unassigned:");
     }
 
@@ -89,7 +89,7 @@ public sealed class RecordAcrossFilesConformanceTests
         var stored = await session.Shifts().ToListAsync();
 
         await Assert
-            .That(string.Join(",", stored.Select(x => $"{x.Id}:{x.Name}:{x.VenueId}")))
+            .That(string.Join(",", stored.Select(x => $"{x.Id}:{x.Name}:{x.Venue?.Id}")))
             .IsEqualTo("3:kept:10");
     }
 
@@ -114,10 +114,9 @@ public sealed class RecordAcrossFilesConformanceTests
 
         await Assert.That(returned.Count).IsEqualTo(2);
         await Assert.That(returned[0].Id).IsEqualTo(2);
-        await Assert.That(returned[0].HomeYear).IsEqualTo(2026);
-        await Assert.That(returned[0].HomeCode).IsEqualTo(1);
+        await Assert.That(returned[0].Home?.Year).IsEqualTo(2026);
+        await Assert.That(returned[0].Home?.Code).IsEqualTo(1);
         await Assert.That(returned[1].Id).IsEqualTo(3);
-        await Assert.That(returned[1].HomeYear).IsNull();
-        await Assert.That(returned[1].HomeCode).IsNull();
+        await Assert.That(returned[1].Home).IsNull();
     }
 }

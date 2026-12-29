@@ -30,7 +30,7 @@ public sealed class JsonbTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            var document = await session.GetAsync<Document>(id);
+            var document = await session.GetAsync(new DocumentKey(id));
             await Assert.That(document).IsNotNull();
             // PG jsonb normalizes whitespace/key order, so assert structure rather than exact text.
             await Assert.That(document!.Data).Contains("\"k\"");

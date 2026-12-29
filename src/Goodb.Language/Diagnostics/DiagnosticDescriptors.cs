@@ -3052,6 +3052,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM632 — generated key type name (<c>&lt;Entity&gt;Key</c> or <c>&lt;Entity&gt;By&lt;Parts&gt;</c>) collides with another type or member (086).</summary>
+    public static readonly DiagnosticDescriptor KeyTypeNameCollision = new(
+        id: "ORM632",
+        title: "Generated key type name collides",
+        messageFormat: "Key type '{0}' generated for '{1}' collides with {2}; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM650 — invalid, misplaced, repeated, or unsupported <c>order by</c>, <c>take</c>, or <c>skip locked</c> on a command.</summary>
     public static readonly DiagnosticDescriptor InvalidUpdateSelection = new(
         id: "ORM650",

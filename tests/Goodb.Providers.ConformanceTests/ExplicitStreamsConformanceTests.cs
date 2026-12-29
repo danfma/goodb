@@ -241,7 +241,7 @@ public sealed class ExplicitStreamsConformanceTests
         var posts = await session.ListPosts();
         await Assert.That(posts.Count).IsEqualTo(1);
         await Assert.That(posts[0].Title).IsEqualTo("Hello");
-        await Assert.That(posts[0].AuthorId).IsGreaterThan(0);
+        await Assert.That(posts[0].Author.Id).IsGreaterThan(0);
     }
 
     [Test]

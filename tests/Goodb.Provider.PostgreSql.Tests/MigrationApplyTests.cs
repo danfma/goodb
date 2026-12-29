@@ -32,7 +32,7 @@ public sealed class MigrationApplyTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            var widget = await session.GetAsync<Widget>(id);
+            var widget = await session.GetAsync(new WidgetKey(id));
             await Assert.That(widget).IsNotNull();
             await Assert.That(widget!.Name).IsEqualTo("applied");
         }

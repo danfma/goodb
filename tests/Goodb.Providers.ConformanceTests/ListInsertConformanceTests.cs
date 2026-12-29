@@ -40,7 +40,7 @@ public sealed class ListInsertConformanceTests
         await Assert.That(string.Join(",", shifts.Select(x => x.Name))).IsEqualTo("early,late");
         await Assert.That(shifts[0].StartsAt).IsEqualTo(new TimeOnly(8, 0));
         await Assert.That(shifts[0].EndsAt).IsEqualTo(new TimeOnly(9, 0));
-        await Assert.That(shifts[0].VenueId).IsEqualTo(10);
+        await Assert.That(shifts[0].Venue?.Id).IsEqualTo(10);
         await Assert.That(shifts.Select(x => x.Version).Distinct().Single()).IsEqualTo(0);
         await Assert.That(shifts.All(x => x.Open)).IsTrue();
     }
@@ -290,7 +290,7 @@ public sealed class ListInsertConformanceTests
 
         await Assert.That(shifts[0].Name).IsEqualTo("early");
         await Assert.That(shifts[0].EndsAt).IsEqualTo(new TimeOnly(9, 0));
-        await Assert.That(shifts[1].VenueId).IsNull();
+        await Assert.That(shifts[1].Venue).IsNull();
     }
 
     [Test]

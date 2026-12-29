@@ -50,50 +50,80 @@ internal static class EntityMemberNames
         var type = new GeneratedType(entity.Name, description);
         var properties = entity.Properties.Select(x => Declared(x, convention)).ToList();
 
-        var keys = EntityColumns
-            .ToOne(entity)
-            .SelectMany(x =>
-            {
-                var columns = targets.ColumnsOf(entity, x, convention).Own();
-
-                return columns.Select(part =>
-                    Declared(x, part.Property, columns.Count == 1, convention)
-                );
-            })
+        var references = entity
+            .References.Select(x =>
+                Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
+            )
             .ToList();
 
-        var references = entity.References.Select(x =>
-            Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
-        );
-
-        // A property is in both kinds of type, so what is wrong with it is found twice.
         return GeneratedName
-            .Check(type, properties.Concat(keys))
-            .Concat(GeneratedName.Check(type, properties.Concat(references)))
-            .Concat(NamedAsTheKeyType(entity, properties.Concat(keys), description))
+            .Check(type, properties.Concat(references))
+            .Concat(NamedAsKeyTypes(entity, targets, convention, properties, description))
             .Distinct();
     }
 
-    // A part of a composite key is a member of the type of the key too, whose name it cannot have (040).
-    private static IEnumerable<DiagnosticInfo> NamedAsTheKeyType(
+    // A member of a generated key struct cannot share the name of its enclosing key struct (CS0542; 040, 086).
+    private static IEnumerable<DiagnosticInfo> NamedAsKeyTypes(
         EntityModel entity,
-        IEnumerable<DeclaredMember> members,
+        ReferenceTargets targets,
+        NamingConvention convention,
+        IReadOnlyList<DeclaredMember> properties,
         string description
     )
     {
-        var key = EntityColumns.KeyMemberNames(entity);
+        var isComposite = EntityColumns.HasCompositeKey(entity);
 
-        if (!EntityColumns.HasCompositeKey(entity))
+        foreach (var keyType in ReferenceKeyTypes.AllKeysOf(entity, targets, convention))
         {
-            return [];
+            if (keyType.IsPrimary && isComposite)
+            {
+                var key = EntityColumns.KeyMemberNames(entity);
+
+                var refKeys = EntityColumns
+                    .ToOne(entity)
+                    .SelectMany(x =>
+                        targets
+                            .ColumnsOf(entity, x, convention)
+                            .Own()
+                            .Select(part => Declared(x, part.Property, false, convention))
+                    );
+
+                var generated = new GeneratedType(keyType.Name, description);
+
+                foreach (
+                    var diagnostic in GeneratedName.Check(
+                        generated,
+                        properties
+                            .Concat(refKeys)
+                            .Where(x => x.CSharpName == generated.Name && key.Contains(x.Authored))
+                    )
+                )
+                {
+                    yield return diagnostic;
+                }
+
+                continue;
+            }
+
+            foreach (var part in ReferenceKeyTypes.SelfNamedParts(keyType))
+            {
+                var location =
+                    entity
+                        .Properties.FirstOrDefault(x => Naming.ToPascalCase(x.Name) == part.Name)
+                        ?.NameLocation
+                    ?? entity.NameLocation;
+
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.KeyTypeNameCollision,
+                    location,
+                    new EquatableArray<string>([
+                        keyType.Name,
+                        entity.Name,
+                        $"its own member '{part.Name}'",
+                    ])
+                );
+            }
         }
-
-        var type = new GeneratedType(EntityKeyProperties.TypeName(entity.Name), description);
-
-        return GeneratedName.Check(
-            type,
-            members.Where(x => x.CSharpName == type.Name && key.Contains(x.Authored))
-        );
     }
 
     private static DeclaredMember Declared(RecordMember member, NamingConvention convention) =>

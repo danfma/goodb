@@ -40,3 +40,32 @@ public partial class Product : global::System.IEquatable<Product>
             : this.Id!.GetHashCode();
     }
 }
+
+/// <summary>The primary key of <see cref="Product"/>.</summary>
+[global::System.Text.Json.Serialization.JsonConverter(typeof(ProductKey.JsonConverter))]
+public readonly record struct ProductKey(int Id) : global::Goodb.Abstractions.Entities.IEntityKey<Product>
+{
+    public sealed class JsonConverter : global::System.Text.Json.Serialization.JsonConverter<ProductKey>
+    {
+        public override ProductKey Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            return new ProductKey((reader.TokenType == global::System.Text.Json.JsonTokenType.Number && reader.TryGetInt32(out var __v) ? __v : throw new global::System.Text.Json.JsonException("Expected 32-bit integer.")));
+        }
+
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, ProductKey value, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            writer.WriteNumberValue(value.Id);
+        }
+
+        public override ProductKey ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            var __text = reader.GetString() ?? throw new global::System.Text.Json.JsonException("Expected property name.");
+            return new ProductKey((int.TryParse(__text, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __v) ? __v : throw new global::System.Text.Json.JsonException("Expected 32-bit integer property name.")));
+        }
+
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, ProductKey value, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            writer.WritePropertyName(value.Id.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+}

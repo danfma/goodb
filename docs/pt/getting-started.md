@@ -163,7 +163,7 @@ Regras importantes para começar:
 - Os value types são escritos em PascalCase: `Uuid`, `String`, `Int`, `DateTime` e os demais em [fundamentos do schema](../guides/schema-basics.md#value-types) (em inglês).
 - Os membros são obrigatórios por padrão.
 - `?` marca um valor opcional.
-- `author: User` é uma referência única. A entidade em C# tem a chave dela, `AuthorId`.
+- `author: User` é uma referência única. A entidade em C# guarda a chave tipada dela, `UserKey Author` (`post.Author.Id`), sem `AuthorId` solto.
 - `posts: Set<Post>` é uma coleção de relacionamento. Uma query a lê ao nomeá-la no shape que seleciona.
 
 Mais detalhes: [fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês).

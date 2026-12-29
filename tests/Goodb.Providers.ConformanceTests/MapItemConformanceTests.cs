@@ -66,7 +66,7 @@ public sealed class MapItemConformanceTests
         await Assert.That(row.Whole!.Id).IsEqualTo(12);
         await Assert.That(row.Whole.Text).IsEqualTo("Chaise");
         await Assert.That(row.Whole.Locale).IsEqualTo("fr");
-        await Assert.That(row.Whole.WareId).IsEqualTo(1);
+        await Assert.That(row.Whole.Ware.Id).IsEqualTo(1);
         await Assert.That(row.Whole.Note).IsNull();
         await Assert.That(row.Shaped!.Locale).IsEqualTo("fr");
         await Assert.That(row.Shaped.Text).IsEqualTo("Chaise");
@@ -325,7 +325,7 @@ public sealed class MapItemConformanceTests
 
         await Assert.That(wares.Select(x => x.Id)).IsEquivalentTo([1, 2, 3]);
         await Assert.That(wares[0].Whole!.Text).IsEqualTo("Chaise");
-        await Assert.That(wares[0].Whole!.WareId).IsEqualTo(1);
+        await Assert.That(wares[0].Whole!.Ware.Id).IsEqualTo(1);
         await Assert.That(wares[0].Shaped!.Id).IsEqualTo(12);
 
         // The record of the shape and not the entity, which has these members too.

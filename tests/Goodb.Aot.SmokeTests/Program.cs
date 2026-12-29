@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
 using Goodb.Aot.SmokeTests;
@@ -167,6 +169,36 @@ Console.WriteLine(
     $"Goodb AOT smoke: schema snapshot registered with {snapshot.Tables.Count} table(s)."
 );
 
+// Feature 086 (Part 2): generated key JSON converters (1-part scalar + multi-part object)
+// must serialize and deserialize under Native AOT with zero reflection.
+var jsonOptions = new JsonSerializerOptions { TypeInfoResolver = new SmokeKeyJsonResolver() };
+jsonOptions.MakeReadOnly();
+var itemKeyInfo = jsonOptions.GetTypeInfo<ItemKey>();
+var seatKeyInfo = jsonOptions.GetTypeInfo<SeatKey>();
+var sampleItemId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+var sampleItemKey = new ItemKey(sampleItemId);
+var itemKeyJson = JsonSerializer.Serialize(sampleItemKey, itemKeyInfo);
+var itemKeyBack = JsonSerializer.Deserialize(itemKeyJson, itemKeyInfo);
+var sampleSeatKey = new SeatKey(3, 4);
+var seatKeyJson = JsonSerializer.Serialize(sampleSeatKey, seatKeyInfo);
+var seatKeyBack = JsonSerializer.Deserialize(seatKeyJson, seatKeyInfo);
+
+if (
+    itemKeyJson != $"\"{sampleItemId:D}\""
+    || itemKeyBack != sampleItemKey
+    || seatKeyJson != "{\"Row\":3,\"Column\":4}"
+    || seatKeyBack != sampleSeatKey
+)
+{
+    Console.Error.WriteLine(
+        $"Goodb AOT smoke: key JSON round-trip failed ({itemKeyJson}, {seatKeyJson})."
+    );
+
+    return 1;
+}
+
+Console.WriteLine($"Goodb AOT smoke: key JSON ok ({itemKeyJson}, {seatKeyJson}).");
+
 return 0;
 
 static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory)
@@ -278,8 +310,8 @@ static async Task<string> Shared(ISession session)
         await session.CreateItem(dropped, $"dropped-{dropped}", 1, "{}");
     }
 
-    var first = await session.GetAsync<Item>(kept) is null ? "-" : "kept";
-    var second = await session.GetAsync<Item>(dropped) is null ? "-" : "dropped";
+    var first = await session.GetAsync(new ItemKey(kept)) is null ? "-" : "kept";
+    var second = await session.GetAsync(new ItemKey(dropped)) is null ? "-" : "dropped";
 
     return $"{first}/{second}";
 }
@@ -352,7 +384,7 @@ static async Task<string> Items(ISessionFactory factory)
     await using var session = await factory.OpenSessionAsync();
     var read = new StringBuilder();
 
-    if (await session.GetAsync<Item>(id) is { } loaded && loaded.Name == name)
+    if (await session.GetAsync(new ItemKey(id)) is { } loaded && loaded.Name == name)
     {
         read.Append(CultureInfo.InvariantCulture, $"key:{loaded.Quantity}/{loaded.Version} ");
     }
@@ -561,7 +593,7 @@ static async Task<string> Seats(ISession session)
 
     var read = new StringBuilder();
 
-    if (await session.GetAsync<Seat>(key) is { } seat)
+    if (await session.GetAsync(key) is { } seat)
     {
         read.Append(CultureInfo.InvariantCulture, $"{seat.Column}/{seat.At:HH:mm}{seat.At.Kind} ");
     }
@@ -570,7 +602,7 @@ static async Task<string> Seats(ISession session)
     {
         read.Append(
             CultureInfo.InvariantCulture,
-            $"{(booking.Id == id ? 1 : 0)}:{(booking.SeatRow == row ? 1 : 0)},{booking.SeatColumn} "
+            $"{(booking.Id == id ? 1 : 0)}:{(booking.Seat.Row == row ? 1 : 0)},{booking.Seat.Column} "
         );
     }
 
@@ -585,7 +617,7 @@ static async Task<string> Seats(ISession session)
         }
     }
 
-    read.Append(await session.GetAsync<Seat>(new SeatKey(row, 4)) is null ? "none" : "some");
+    read.Append(await session.GetAsync(new SeatKey(row, 4)) is null ? "none" : "some");
 
     return read.ToString();
 }
@@ -947,7 +979,7 @@ static async Task<string> Files(ISession session)
     await session.CreateFile(file, content, owner);
     await session.CreateFile(file + 1, [], owner);
 
-    var stored = await session.GetAsync<Goodb.Aot.SmokeTests.Schema.Smoke.File>(file);
+    var stored = await session.GetAsync(new FileKey(file));
     var sameContent = await session.FilesOfContent([content]).ToListAsync();
     var folder = (await session.FolderFiles(owner).ToListAsync()).Single();
 
@@ -973,7 +1005,7 @@ static async Task<string> Appointments(ISession session)
 
     await foreach (var appointment in session.AppointmentsAt(nine))
     {
-        if (appointment.AgendaId == agenda)
+        if (appointment.Agenda.Id == agenda)
         {
             Describe(read, appointment.Starts, appointment.Cancelled);
         }
@@ -989,7 +1021,7 @@ static async Task<string> Appointments(ISession session)
 
     await foreach (var appointment in session.AppointmentsIn([nine]))
     {
-        if (appointment.AgendaId == agenda)
+        if (appointment.Agenda.Id == agenda)
         {
             Describe(read, appointment.Starts, appointment.Cancelled);
         }
@@ -1002,4 +1034,28 @@ static async Task<string> Appointments(ISession session)
             CultureInfo.InvariantCulture,
             $"{starts:HH:mm}{starts.Kind}/{cancelled?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "-"} "
         );
+}
+
+internal sealed class SmokeKeyJsonResolver : IJsonTypeInfoResolver
+{
+    public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
+    {
+        if (type == typeof(ItemKey))
+        {
+            return JsonMetadataServices.CreateValueInfo<ItemKey>(
+                options,
+                new ItemKey.JsonConverter()
+            );
+        }
+
+        if (type == typeof(SeatKey))
+        {
+            return JsonMetadataServices.CreateValueInfo<SeatKey>(
+                options,
+                new SeatKey.JsonConverter()
+            );
+        }
+
+        return null;
+    }
 }

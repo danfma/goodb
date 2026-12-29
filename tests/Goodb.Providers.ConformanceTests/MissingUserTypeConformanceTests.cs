@@ -228,12 +228,12 @@ public sealed class MissingUserTypeConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.AddPerson(Token);
 
-        await Assert.That((await session.AddVisitor(1, null)).PersonId).IsNull();
-        await Assert.That((await session.SetVisitor(1, Token))!.PersonId).IsEqualTo(Token);
-        await Assert.That((await session.SetVisitor(1, null))!.PersonId).IsNull();
+        await Assert.That((await session.AddVisitor(1, null)).Person).IsNull();
+        await Assert.That((await session.SetVisitor(1, Token))!.Person?.Id).IsEqualTo(Token);
+        await Assert.That((await session.SetVisitor(1, null))!.Person).IsNull();
         await session.UpsertVisitor(1, Token);
         await session.UpsertVisitor(1, null);
-        await Assert.That((await session.SetVisitor(1, null))!.PersonId).IsNull();
+        await Assert.That((await session.SetVisitor(1, null))!.Person).IsNull();
     }
 
     [Test]
@@ -256,8 +256,8 @@ public sealed class MissingUserTypeConformanceTests
 
         await session.UpsertBooking(1, Member, Seen, Token, Due, Morning, Front);
         var upserted = (await session.Bookings().ToListAsync()).Single();
-        await Assert.That(upserted.SlotNumber).IsEqualTo(7);
-        await Assert.That(upserted.SeatCode).IsEqualTo(Ada);
+        await Assert.That(upserted.Slot?.Number).IsEqualTo(7);
+        await Assert.That(upserted.Seat?.Code).IsEqualTo(Ada);
 
         await session.UpsertBooking(1, Member, Seen, Token, Due, null, null);
         await AssertUnbooked((await session.Bookings().ToListAsync()).Single());
@@ -341,8 +341,8 @@ public sealed class MissingUserTypeConformanceTests
 
         var rows = await session.Bookings().ToListAsync();
 
-        await Assert.That(rows[0].SpareNumber).IsNull();
-        await Assert.That(rows[1].SpareSeatCode).IsEqualTo(Ada);
+        await Assert.That(rows[0].Spare).IsNull();
+        await Assert.That(rows[1].SpareSeat?.Code).IsEqualTo(Ada);
     }
 
     [Test]
@@ -450,28 +450,18 @@ public sealed class MissingUserTypeConformanceTests
 
     private static async Task AssertBooked(Booking row)
     {
-        await Assert.That(row.SlotNumber).IsEqualTo(7);
-        await Assert.That(row.SeatCode).IsEqualTo(Ada);
-        await Assert.That(row.SpareOwner).IsEqualTo(Member);
-        await Assert.That(row.SpareAt).IsEqualTo(Seen);
-        await Assert.That(row.SpareSeatHolder).IsEqualTo(Token);
-        await Assert.That(row.SpareSeatDue).IsEqualTo(Due);
-        await Assert.That(row.SpareSeatCode).IsEqualTo(Ada);
+        await Assert.That(row.Slot?.Number).IsEqualTo(7);
+        await Assert.That(row.Seat?.Code).IsEqualTo(Ada);
+        await Assert.That(row.Spare?.Owner).IsEqualTo(Member);
+        await Assert.That(row.Spare?.At).IsEqualTo(Seen);
+        await Assert.That(row.SpareSeat?.Holder).IsEqualTo(Token);
+        await Assert.That(row.SpareSeat?.Due).IsEqualTo(Due);
+        await Assert.That(row.SpareSeat?.Code).IsEqualTo(Ada);
     }
 
     private static async Task AssertUnbooked(Booking row)
     {
-        object?[] held =
-        [
-            row.SlotNumber,
-            row.SeatCode,
-            row.SpareOwner,
-            row.SpareAt,
-            row.SpareNumber,
-            row.SpareSeatHolder,
-            row.SpareSeatDue,
-            row.SpareSeatCode,
-        ];
+        object?[] held = [row.Slot, row.Seat, row.Spare, row.SpareSeat];
 
         await Assert.That(held.Count(x => x is not null)).IsEqualTo(0);
     }

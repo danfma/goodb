@@ -94,8 +94,8 @@ public sealed class ConflictKeepConformanceTests
         var link1 = await session.EnsureTagAndLink(10, "shared", 100, "first");
         var link2 = await session.EnsureTagAndLink(20, "shared", 101, "second");
 
-        await Assert.That(link1.TagId).IsEqualTo(10);
-        await Assert.That(link2.TagId).IsEqualTo(10);
+        await Assert.That(link1.Tag.Id).IsEqualTo(10);
+        await Assert.That(link2.Tag.Id).IsEqualTo(10);
 
         var inAtomic = await session.EnsureTagAtomic(30, "shared");
         await Assert.That(inAtomic.Id).IsEqualTo(10);

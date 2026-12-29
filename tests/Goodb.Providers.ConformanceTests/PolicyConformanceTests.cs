@@ -62,8 +62,8 @@ public sealed class PolicyConformanceTests
 
         var all = await ListAsync(session.IsolatedPupils());
         var bySession = await ListAsync(session.IsolatedPupilsOfSession());
-        var own = await session.GetAsync<Pupil>(1);
-        var other = await session.GetAsync<Pupil>(101);
+        var own = await session.GetAsync(new PupilKey(1));
+        var other = await session.GetAsync(new PupilKey(101));
 
         await Assert.That(all.Select(x => x.Id)).IsEquivalentTo(IdsOf(1));
         await Assert.That(bySession.Select(x => x.Id)).IsEquivalentTo(IdsOf(1));
@@ -391,7 +391,7 @@ public sealed class PolicyConformanceTests
         await Assert.That(() => session.IsolatedPupils()).Throws<InvalidOperationException>();
 
         await Assert
-            .That(async () => await session.GetAsync<Pupil>(1))
+            .That(async () => await session.GetAsync(new PupilKey(1)))
             .Throws<InvalidOperationException>();
 
         await Assert

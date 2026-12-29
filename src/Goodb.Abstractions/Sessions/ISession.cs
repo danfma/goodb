@@ -38,14 +38,6 @@ public interface ISession : IAsyncDisposable
     /// <summary>The dialect this session executes against — generated unit methods select their SQL variant by this (005 FR-003).</summary>
     DialectId Dialect { get; }
 
-    /// <summary>Loads an immutable entity by primary key. Every call reads the database, so it sees what the session wrote before it.</summary>
-    /// <typeparam name="TEntity">The entity type.</typeparam>
-    /// <param name="key">The primary-key value.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The entity, or <see langword="null"/> when no row matches.</returns>
-    ValueTask<TEntity?> GetAsync<TEntity>(object key, CancellationToken cancellationToken = default)
-        where TEntity : class;
-
     /// <summary>Executes a build-time-compiled query and streams its statically-known result type.</summary>
     /// <typeparam name="TResult">The result type (full entity or projection).</typeparam>
     /// <param name="query">The compiled query.</param>

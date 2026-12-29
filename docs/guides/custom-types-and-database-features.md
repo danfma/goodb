@@ -177,14 +177,14 @@ public sealed class UserIdConverter : IDatabaseConverter<Domain.UserId, long>
 | --- | --- | --- |
 | `User.id` | `bigint GENERATED ALWAYS AS IDENTITY`; `INTEGER PRIMARY KEY` on SQLite | `Domain.UserId` |
 | `Badge.id` | the same | `long` |
-| `Badge.owner` | `owner_id`, `bigint` (`INTEGER` on SQLite) | `OwnerId`, a `Domain.UserId` |
+| `Badge.owner` | `owner_id`, `bigint` (`INTEGER` on SQLite) | `Owner`, a `UserKey` (wrapping `Domain.UserId`) |
 
 - `add_user` gives the whole `User`, as every `insert` without `returning` does, and its `Id` is a `Domain.UserId`.
   `returning u.id` gives the `Domain.UserId` alone.
 - A `with` binding holds the generated key, which a later `insert` takes:
   `with user = (insert User u { u.name = name }) insert Badge b { b.owner = user }`.
 - `matched by … else` and `returning` work as with a key of the language.
-- `session.GetAsync<User>(id)` takes a `Domain.UserId`. The number itself throws `InvalidCastException`.
+- `session.GetAsync(new UserKey(id))` takes a `UserKey` (whose `Id` is `Domain.UserId`) and infers `User`. Passing a raw number or another entity's key is a compile error.
 - `overwrite` writes a key that exists already. On PostgreSQL it does not move the sequence:
   [see what to do after an import](mutations.md#writing-over-a-filled-value).
 - [`b.owner == owner`](shapes-joins-and-subqueries.md#a-reference-compared-with-its-key) compares the foreign key.
@@ -205,7 +205,7 @@ A module is a database schema, an entity a table and a member a column. The name
 - `@column("…")` after the type of a member names its column, as written:
   `email: String @column("email_address")`, or on a single reference
   `writer: User @column("author_ref")`, where no `_id` is added. Without it the column of a reference is
-  `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so an annotation there is a build
+  `<reference>_id`. The C# member is `Writer` (a `UserKey`) either way. A collection has no column, so an annotation there is a build
   error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
   does.
 

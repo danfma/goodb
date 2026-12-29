@@ -70,7 +70,7 @@ public sealed class IndexConformanceTests
         var first = await session.KeepTicketOfNewOwner(7, 1, "hall", "gala", "A");
         var second = await session.KeepTicketOfNewOwner(8, 2, "hall", "gala", "B");
 
-        await Assert.That(first!.OwnerId).IsEqualTo(7);
+        await Assert.That(first!.Owner?.Id).IsEqualTo(7);
         await Assert.That(second).IsNull();
     }
 

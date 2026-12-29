@@ -169,8 +169,12 @@ public sealed class SharedPartReferenceTests
             )
             .SourceText.ToString();
 
-        await Assert.That(entity).Contains("PId");
-        await Assert.That(entity).Contains("SId");
+        await Assert.That(entity).Contains("public required PairKey P { get; init; }");
+        await Assert.That(entity).Contains("public PairKey? Q { get; init; }");
+        await Assert.That(entity).Contains("public required SingleKey S { get; init; }");
+        await Assert.That(entity).Contains("public SingleKey? T { get; init; }");
+        await Assert.That(entity).DoesNotContain("PId");
+        await Assert.That(entity).DoesNotContain("SId");
         await Assert.That(entity).DoesNotContain("PTenantId");
         await Assert.That(entity).DoesNotContain("STenantId");
     }

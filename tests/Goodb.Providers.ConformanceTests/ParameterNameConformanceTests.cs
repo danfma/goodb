@@ -132,7 +132,7 @@ public sealed class ParameterNameConformanceTests
         var book = rows.Single();
 
         return FormattableString.Invariant(
-            $"{book.Title}|{book.Subtitle}|{book.Pages}|{book.Extra}|{book.Price:0.##}|{book.AuthorId}|{book.EditorId}"
+            $"{book.Title}|{book.Subtitle}|{book.Pages}|{book.Extra}|{book.Price:0.##}|{book.Author.Id}|{book.Editor?.Id}"
         );
     }
 }

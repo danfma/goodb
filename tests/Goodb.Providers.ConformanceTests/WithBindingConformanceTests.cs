@@ -19,9 +19,9 @@ public sealed class WithBindingConformanceTests
             var id = Guid.NewGuid();
 
             var returned = await session.CreateArticleNamedAfterItsWriter(writer, "ada", id);
-            var article = await session.GetAsync<Article>(id);
+            var article = await session.GetAsync(new ArticleKey(id));
 
-            return [returned, article!.Title, article.WriterId.ToString()];
+            return [returned, article!.Title, article.Writer.Id.ToString()];
         });
 
         await Assert.That(postgres.SequenceEqual(["ada", "ada", writer.ToString()])).IsTrue();

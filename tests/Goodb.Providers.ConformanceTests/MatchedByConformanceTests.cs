@@ -377,14 +377,14 @@ public sealed class MatchedByConformanceTests
         var log1 = await session.RecordReadingAndLog(1, 10, "v1", 100, "created");
         var log2 = await session.RecordReadingAndLog(1, 5, "stale", 101, "kept");
 
-        await Assert.That(log1.ReadingId).IsEqualTo(1);
-        await Assert.That(log2.ReadingId).IsEqualTo(1);
+        await Assert.That(log1.Reading.Id).IsEqualTo(1);
+        await Assert.That(log2.Reading.Id).IsEqualTo(1);
 
         var note1 = await session.TouchPageAndNote(10, "/p1", 100, 200, "first");
         var note2 = await session.TouchPageAndNote(11, "/p1", 200, 201, "second");
 
-        await Assert.That(note1.PageId).IsEqualTo(10);
-        await Assert.That(note2.PageId).IsEqualTo(10);
+        await Assert.That(note1.Page.Id).IsEqualTo(10);
+        await Assert.That(note2.Page.Id).IsEqualTo(10);
 
         // 'atomic' combining both forms.
         var atomic1 = await session.AtomicVisitAndReading(20, "/atomic", 100, 2, 10, "a1");

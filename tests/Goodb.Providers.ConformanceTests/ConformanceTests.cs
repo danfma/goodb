@@ -46,7 +46,7 @@ public sealed class ConformanceTests
 
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            var widget = await session.GetAsync<Widget>(id);
+            var widget = await session.GetAsync(new WidgetKey(id));
             await Assert.That(widget).IsNotNull();
             await Assert.That(widget!.Name).IsEqualTo("gizmo");
             await Assert.That(widget.Quantity).IsEqualTo(7);
@@ -125,8 +125,8 @@ public sealed class ConformanceTests
 
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            var author = await session.GetAsync<Author>(authorId);
-            var article = await session.GetAsync<Article>(articleId);
+            var author = await session.GetAsync(new AuthorKey(authorId));
+            var article = await session.GetAsync(new ArticleKey(articleId));
             await Assert.That(author).IsNotNull();
             await Assert.That(article).IsNotNull();
             await Assert.That(article!.Title).IsEqualTo("notes");
@@ -153,7 +153,7 @@ public sealed class ConformanceTests
             var matches = await Drain(session.ArticlesByAuthorName("grace"));
             await Assert.That(matches.Count).IsEqualTo(1);
             await Assert.That(matches[0].Title).IsEqualTo("compilers");
-            await Assert.That(matches[0].WriterId).IsEqualTo(authorId);
+            await Assert.That(matches[0].Writer.Id).IsEqualTo(authorId);
 
             var none = await Drain(session.ArticlesByAuthorName("nobody"));
             await Assert.That(none.Count).IsEqualTo(0);

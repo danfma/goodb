@@ -27,7 +27,7 @@ public sealed class InheritanceUseCases
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var loaded = await read.GetAsync<Resource>(resourceId);
+        var loaded = await read.GetAsync(new ResourceKey(resourceId));
         await Assert.That(loaded).IsNotNull();
         // Inherited members persist on the flattened Resource table.
         await Assert.That(loaded!.CreatedAt).IsEqualTo(created);

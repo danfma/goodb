@@ -25,7 +25,7 @@ public sealed class GeneratedKeyConformanceTests
         await Assert.That(key).IsEqualTo(1L);
         await Assert.That(whole.Id).IsEqualTo(2L);
         await Assert.That(summary.Id).IsEqualTo(3L);
-        await Assert.That(remark.TicketId).IsEqualTo(4L);
+        await Assert.That(remark.Ticket.Id).IsEqualTo(4L);
         await Assert.That(remark.Id).IsEqualTo(1);
     }
 

@@ -134,7 +134,7 @@ public sealed class DecimalConformanceTests
                     string.Join(' ', composed.Select(x => $"{x.Id}:{Text(x.Price)}")),
                     string.Join(' ', items.Select(x => x.Cost).Order().Select(Text)),
                     (await session.RateCard(1).ToListAsync()).Single().Tariff.Label,
-                    (await session.GetAsync<Tariff>(1.500m))!.Label,
+                    (await session.GetAsync(new TariffKey(1.500m)))!.Label,
                 ];
             },
             "4 1 2",

@@ -27,7 +27,7 @@ public sealed class SqliteSpecificTests
 
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
-            var document = await session.GetAsync<Document>(id);
+            var document = await session.GetAsync(new DocumentKey(id));
             await Assert.That(document).IsNotNull();
             await Assert.That(document!.Data).IsEqualTo(json);
         }
@@ -47,7 +47,7 @@ public sealed class SqliteSpecificTests
 
         await using (var session = await second.Factory.OpenSessionAsync())
         {
-            var widget = await session.GetAsync<Widget>(id);
+            var widget = await session.GetAsync(new WidgetKey(id));
             await Assert.That(widget).IsNull();
         }
     }

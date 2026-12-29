@@ -690,7 +690,7 @@ public sealed class SqliteLockTests
             .Throws<InvalidOperationException>();
 
         await Assert
-            .That(async () => await session.GetAsync<Widget>(first))
+            .That(async () => await session.GetAsync(new WidgetKey(first)))
             .Throws<InvalidOperationException>();
 
         await reading.DisposeAsync();
@@ -867,7 +867,7 @@ public sealed class SqliteLockTests
 
     private static async Task IncrementWithinAsync(ISession session, Guid id)
     {
-        var widget = await session.GetAsync<Widget>(id);
+        var widget = await session.GetAsync(new WidgetKey(id));
         await session.SetWidgetQuantity(id, widget!.Quantity + 1);
     }
 

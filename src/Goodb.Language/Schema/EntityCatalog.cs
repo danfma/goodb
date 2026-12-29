@@ -9,6 +9,15 @@ using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
+/// <summary>Resolved key type and column bindings for a to-one reference as seen from a unit namespace (086).</summary>
+internal sealed record ResolvedCatalogReferenceKey(
+    CatalogEntity Target,
+    string ClrKeyType,
+    EntityKeyType KeyType,
+    IReadOnlyList<ReferenceColumn> Columns,
+    IReadOnlyList<BoundKeyPart> BoundParts
+);
+
 /// <summary>An entity as a unit sees it.</summary>
 /// <param name="Model">The declaration.</param>
 /// <param name="Module">The module that declares it.</param>
@@ -46,6 +55,16 @@ internal sealed record CatalogEntity(
     /// Whether the key has several members, and so is a value of its own type, which is named by the entity.
     /// </summary>
     public bool HasCompositeKey => EntityColumns.HasCompositeKey(Model);
+
+    /// <summary>The C# namespace of this entity, used to qualify companion key types (086).</summary>
+    public string Namespace { get; init; } = string.Empty;
+
+    /// <summary>Whether generated units must qualify types from this entity's namespace.</summary>
+    public bool NeedsQualification { get; init; }
+
+    /// <summary>Qualifies a companion type declared in this entity's namespace as seen from the unit.</summary>
+    public string Qualify(string typeName) =>
+        NeedsQualification && Namespace.Length > 0 ? $"global::{Namespace}.{typeName}" : typeName;
 
     /// <summary>Whether a name is that of a member or of a reference of it.</summary>
     public bool HasMember(string name) =>
@@ -153,6 +172,37 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </summary>
     public string KeyTypeOf(CatalogEntity owner, ReferenceModel reference) =>
         Target(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
+
+    /// <summary>Resolves the C# key type and columns for a to-one reference of <paramref name="owner"/> (086).</summary>
+    public ResolvedCatalogReferenceKey? ReferenceKeyOf(
+        CatalogEntity owner,
+        ReferenceModel reference,
+        NamingConvention convention
+    )
+    {
+        if (Target(owner, reference) is not { } target)
+        {
+            return null;
+        }
+
+        if (
+            ReferenceKeyTypes.ForReference(owner.Model, reference, project.Targets, convention)
+            is not { } resolved
+        )
+        {
+            return null;
+        }
+
+        var clrKeyType = target.Qualify(resolved.KeyType.Name);
+
+        return new ResolvedCatalogReferenceKey(
+            target,
+            clrKeyType,
+            resolved.KeyType,
+            resolved.Columns,
+            resolved.BoundParts
+        );
+    }
 
     /// <summary>
     /// What the column is in the primary key of the table of <paramref name="entity"/>. It is asked of the column, which

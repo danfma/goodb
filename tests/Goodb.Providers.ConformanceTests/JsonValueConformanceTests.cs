@@ -356,7 +356,7 @@ public sealed class JsonValueConformanceTests
         // Update where + set
         var updated = await session.BackfillCityAndTotal(20m, "fallback");
         await Assert.That(updated).IsEqualTo(2);
-        var e1 = await session.GetAsync<JsonEvent>(1);
+        var e1 = await session.GetAsync(new JsonEventKey(1));
         await Assert.That(e1!.City).IsEqualTo("Recife");
         await Assert.That(e1.Total).IsEqualTo(100.50m);
         await Assert.That(e1.RequiredCity).IsEqualTo("Recife");
@@ -364,7 +364,7 @@ public sealed class JsonValueConformanceTests
         // Delete where
         var deleted = await session.DeleteByKind("drop");
         await Assert.That(deleted).IsEqualTo(1);
-        await Assert.That(await session.GetAsync<JsonEvent>(4)).IsNull();
+        await Assert.That(await session.GetAsync(new JsonEventKey(4))).IsNull();
 
         // Insert from Json parameter
         await session.InsertFromJsonParam(
@@ -373,7 +373,7 @@ public sealed class JsonValueConformanceTests
             """{"customer": {"city": "Olinda"}, "total": 42.5}"""
         );
 
-        var e6 = await session.GetAsync<JsonEvent>(6);
+        var e6 = await session.GetAsync(new JsonEventKey(6));
         await Assert.That(e6!.City).IsEqualTo("Olinda");
         await Assert.That(e6.Total).IsEqualTo(42.5m);
         await Assert.That(e6.RequiredCity).IsEqualTo("Olinda");
@@ -384,8 +384,8 @@ public sealed class JsonValueConformanceTests
             new IncomingJsonEvent(8, "list-2", """{"customer": {}}"""),
         ]);
 
-        var e7 = await session.GetAsync<JsonEvent>(7);
-        var e8 = await session.GetAsync<JsonEvent>(8);
+        var e7 = await session.GetAsync(new JsonEventKey(7));
+        var e8 = await session.GetAsync(new JsonEventKey(8));
         await Assert.That(e7!.City).IsEqualTo("Salvador");
         await Assert.That(e7.RequiredCity).IsEqualTo("Salvador");
         await Assert.That(e8!.City).IsNull();
@@ -400,7 +400,7 @@ public sealed class JsonValueConformanceTests
         );
 
         await Assert.That(stale).IsEqualTo(0);
-        await Assert.That((await session.GetAsync<JsonEvent>(1))!.City).IsEqualTo("Recife");
+        await Assert.That((await session.GetAsync(new JsonEventKey(1)))!.City).IsEqualTo("Recife");
 
         var newer = await session.UpsertIfNewer(
             1,
@@ -410,7 +410,7 @@ public sealed class JsonValueConformanceTests
         );
 
         await Assert.That(newer).IsEqualTo(1);
-        await Assert.That((await session.GetAsync<JsonEvent>(1))!.City).IsEqualTo("Updated");
+        await Assert.That((await session.GetAsync(new JsonEventKey(1)))!.City).IsEqualTo("Updated");
     }
 
     [Test]

@@ -55,7 +55,7 @@ public sealed class SharedPartOfRecordConformanceTests
         var shifts = await session.Shifts().ToListAsync();
 
         await Assert
-            .That(string.Join(",", shifts.Select(x => $"{x.Id}:{x.TenantId}.{x.VenueId}")))
+            .That(string.Join(",", shifts.Select(x => $"{x.Id}:{x.TenantId}.{x.Venue?.Id}")))
             .IsEqualTo("50:1.10,51:1.10,52:2.20,53:2.");
     }
 
@@ -74,7 +74,7 @@ public sealed class SharedPartOfRecordConformanceTests
 
         var shifts = await session.Shifts().ToListAsync();
 
-        await Assert.That(string.Join(",", shifts.Select(x => x.VenueId))).IsEqualTo("10,11");
+        await Assert.That(string.Join(",", shifts.Select(x => x.Venue?.Id))).IsEqualTo("10,11");
     }
 
     // What C# finds after a statement ran forbids committing the caller's transaction (070).

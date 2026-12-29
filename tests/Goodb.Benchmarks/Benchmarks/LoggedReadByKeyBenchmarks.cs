@@ -1,6 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Goodb.Abstractions.Sessions;
 using Goodb.Benchmarks.Logging;
+using Goodb.Benchmarks.Schema.Bench;
 using Goodb.Provider.Sqlite;
 using Microsoft.Extensions.Logging;
 using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
@@ -34,7 +35,7 @@ public class LoggedReadByKeyBenchmarks : ReadBenchmarkBase
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
 
-        return await session.GetAsync<GoodbProduct>(Harness.ReadKey);
+        return await session.GetAsync(new ProductKey(Harness.ReadKey));
     }
 
     /// <summary>The usual configuration: debug off, failures would be logged.</summary>
@@ -43,7 +44,7 @@ public class LoggedReadByKeyBenchmarks : ReadBenchmarkBase
     {
         await using var session = await _withoutDebug.OpenSessionAsync();
 
-        return await session.GetAsync<GoodbProduct>(Harness.ReadKey);
+        return await session.GetAsync(new ProductKey(Harness.ReadKey));
     }
 
     /// <summary>The category turned off altogether.</summary>
@@ -52,7 +53,7 @@ public class LoggedReadByKeyBenchmarks : ReadBenchmarkBase
     {
         await using var session = await _off.OpenSessionAsync();
 
-        return await session.GetAsync<GoodbProduct>(Harness.ReadKey);
+        return await session.GetAsync(new ProductKey(Harness.ReadKey));
     }
 
     // The database is in memory and shared, so these factories read what the harness seeded.

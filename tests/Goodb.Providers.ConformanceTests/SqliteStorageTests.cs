@@ -30,7 +30,7 @@ public sealed class SqliteStorageTests
 
         for (var id = 1; id <= 5; id++)
         {
-            read.Add(Text((await session.GetAsync<Host>(id))!.Since));
+            read.Add(Text((await session.GetAsync(new HostKey(id)))!.Since));
         }
 
         await Assert
@@ -59,7 +59,7 @@ public sealed class SqliteStorageTests
         await using var session = await harness.Factory.OpenSessionAsync();
 
         await Assert
-            .That(Text((await session.GetAsync<Host>(1))!.Since))
+            .That(Text((await session.GetAsync(new HostKey(1)))!.Since))
             .IsEqualTo("2024-01-01T12:00:00.0000000Z");
     }
 

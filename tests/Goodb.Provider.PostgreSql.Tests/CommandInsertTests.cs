@@ -32,7 +32,7 @@ public sealed class CommandInsertTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            var loaded = await session.GetAsync<Widget>(id);
+            var loaded = await session.GetAsync(new WidgetKey(id));
             await Assert.That(loaded).IsNotNull();
             await Assert.That(loaded!.Name).IsEqualTo("gizmo");
             await Assert.That(loaded.Quantity).IsEqualTo(7);

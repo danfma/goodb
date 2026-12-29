@@ -1,6 +1,7 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
 using Goodb.Benchmarks.Peers;
+using Goodb.Benchmarks.Schema.Bench;
 using Microsoft.EntityFrameworkCore;
 using NHibernate;
 using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
@@ -27,7 +28,7 @@ public class ReadByKeyBenchmarks : ReadBenchmarkBase
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
 
-        return await session.GetAsync<GoodbProduct>(Harness.ReadKey);
+        return await session.GetAsync(new ProductKey(Harness.ReadKey));
     }
 
     [Benchmark]

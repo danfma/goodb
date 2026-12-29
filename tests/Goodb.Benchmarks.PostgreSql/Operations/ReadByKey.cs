@@ -28,7 +28,7 @@ public class ReadByKey : ReadOperation
     {
         await using var session = await Database.Goodb.OpenSessionAsync();
 
-        return await session.GetAsync<Product>(Id);
+        return await session.GetAsync(new ProductKey(Id));
     }
 
     /// <summary>What an explicit transaction adds to a single read: one round trip to end it.</summary>
@@ -37,7 +37,7 @@ public class ReadByKey : ReadOperation
     {
         await using var session = await Database.Goodb.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
-        var product = await session.GetAsync<Product>(Id);
+        var product = await session.GetAsync(new ProductKey(Id));
         await transaction.CommitAsync();
 
         return product;

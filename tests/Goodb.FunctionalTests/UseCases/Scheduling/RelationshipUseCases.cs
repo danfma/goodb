@@ -42,7 +42,7 @@ public sealed class RelationshipUseCases
         }
 
         await Assert.That(found.Count).IsEqualTo(1);
-        await Assert.That(found[0].ResourceId).IsEqualTo(resourceId);
+        await Assert.That(found[0].Resource).IsEqualTo(new ResourceKey(resourceId));
     }
 
     [Test]
@@ -66,8 +66,8 @@ public sealed class RelationshipUseCases
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var booking = await read.GetAsync<Booking>(bookingId);
+        var booking = await read.GetAsync(new BookingKey(bookingId));
         await Assert.That(booking).IsNotNull();
-        await Assert.That(booking!.ResourceId).IsEqualTo(resourceId);
+        await Assert.That(booking!.Resource).IsEqualTo(new ResourceKey(resourceId));
     }
 }

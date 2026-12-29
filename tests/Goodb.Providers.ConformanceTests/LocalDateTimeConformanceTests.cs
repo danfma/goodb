@@ -31,7 +31,7 @@ public sealed class LocalDateTimeConformanceTests
                 await session.AddVisit(1, at, 1);
                 await session.MoveVisit(at, Noon.AddTicks(7654321));
 
-                var entity = await session.GetAsync<Visit>(1);
+                var entity = await session.GetAsync(new VisitKey(1));
                 var card = (await session.VisitCard(1).ToListAsync()).Single();
                 var times = (await session.VisitTimes(1).ToListAsync()).Single();
                 var columns = (await session.VisitColumns(1).ToListAsync()).Single();
@@ -134,10 +134,10 @@ public sealed class LocalDateTimeConformanceTests
                 await session.AddDay(Nine);
                 await session.AddSlot(1, Nine);
 
-                var day = await session.GetAsync<Day>(Nine);
+                var day = await session.GetAsync(new DayKey(Nine));
                 var slot = (await session.SlotsOf(Nine).ToListAsync()).Single();
 
-                return [Text(day!.Starts), Text(slot.DayId)];
+                return [Text(day!.Starts), Text(slot.Day.Starts)];
             },
             "2024-01-01T09:00:00.0000000",
             "2024-01-01T09:00:00.0000000"
@@ -161,7 +161,7 @@ public sealed class LocalDateTimeConformanceTests
                     await Refusal(async () => await session.AddVisit(1, local, 1)),
                     await Refusal(async () => await session.VisitsAt(utc).ToListAsync()),
                     await Refusal(async () => await session.SearchVisits(local).ToListAsync()),
-                    await Refusal(async () => await session.GetAsync<Day>(utc)),
+                    await Refusal(async () => await session.GetAsync(new DayKey(utc))),
                 };
 
                 // The mutation with bindings is refused before its first statement, so this one commits.
@@ -176,7 +176,7 @@ public sealed class LocalDateTimeConformanceTests
                 }
 
                 refusals.Add(await Ids(session.VisitsInOrder()));
-                refusals.Add((await session.GetAsync<Shop>(2)) is null ? "-" : "2");
+                refusals.Add((await session.GetAsync(new ShopKey(2))) is null ? "-" : "2");
 
                 return refusals;
             },
@@ -222,7 +222,7 @@ public sealed class LocalDateTimeConformanceTests
                 await session.AddVisit(1, Ten, 1);
                 var copied = await session.CopyAbsentEnd(2, 3, Noon, 1);
 
-                var entity = await session.GetAsync<Visit>(1);
+                var entity = await session.GetAsync(new VisitKey(1));
                 var card = (await session.VisitCard(1).ToListAsync()).Single();
                 var shop = (await session.ShopVisits(1).ToListAsync()).Single();
 

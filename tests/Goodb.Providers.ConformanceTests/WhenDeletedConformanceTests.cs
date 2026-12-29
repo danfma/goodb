@@ -56,7 +56,7 @@ public sealed class WhenDeletedConformanceTests
             var contractSummaryAfterLead = string.Join(
                 ",",
                 contractsAfterLead.Select(x =>
-                    $"{x.Id}:{x.AccountId}:{Shown(x.LeadId)}:v{x.Version}"
+                    $"{x.Id}:{x.Account.Id}:{Shown(x.Lead?.Id)}:v{x.Version}"
                 )
             );
 
@@ -76,11 +76,11 @@ public sealed class WhenDeletedConformanceTests
                 string.Join(
                     ",",
                     contractsAfterAccount.Select(x =>
-                        $"{x.Id}:{x.AccountId}:{Shown(x.LeadId)}:v{x.Version}"
+                        $"{x.Id}:{x.Account.Id}:{Shown(x.Lead?.Id)}:v{x.Version}"
                     )
                 ),
-                string.Join(",", invoicesAfterAccount.Select(x => $"{x.Id}:{x.ContractId}")),
-                string.Join(",", notesAfterAccount.Select(x => $"{x.Id}:{Shown(x.ContractId)}")),
+                string.Join(",", invoicesAfterAccount.Select(x => $"{x.Id}:{x.Contract.Id}")),
+                string.Join(",", notesAfterAccount.Select(x => $"{x.Id}:{Shown(x.Contract?.Id)}")),
             ];
         });
 
@@ -123,9 +123,9 @@ public sealed class WhenDeletedConformanceTests
             return
             [
                 removedBranch.ToString(CultureInfo.InvariantCulture),
-                string.Join(",", branches.Select(x => $"{x.Id}:{Shown(x.ParentId)}")),
+                string.Join(",", branches.Select(x => $"{x.Id}:{Shown(x.Parent?.Id)}")),
                 removedFolder.ToString(CultureInfo.InvariantCulture),
-                string.Join(",", folders.Select(x => $"{x.Id}:{Shown(x.ParentId)}")),
+                string.Join(",", folders.Select(x => $"{x.Id}:{Shown(x.Parent?.Id)}")),
             ];
         });
 
@@ -195,15 +195,15 @@ public sealed class WhenDeletedConformanceTests
                 string.Join(
                     ",",
                     bookings.Select(x =>
-                        $"{x.Id}:{x.SlotZone}/{x.SlotCode}:{Shown(x.BackupZone)}/{Shown(x.BackupCode)}"
+                        $"{x.Id}:{x.Slot.Zone}/{x.Slot.Code}:{Shown(x.Backup?.Zone)}/{Shown(x.Backup?.Code)}"
                     )
                 ),
-                string.Join(",", tenantItems.Select(x => $"{x.Id}:{x.TenantId}:{x.OwnerId}")),
+                string.Join(",", tenantItems.Select(x => $"{x.Id}:{x.TenantId}:{x.Owner.Id}")),
                 string.Join(
                     ",",
-                    deals.Select(x => $"{x.Id}:{x.AccountId}:{Shown(x.LeadId)}:{x.Tag}")
+                    deals.Select(x => $"{x.Id}:{x.Account.Id}:{Shown(x.Lead?.Id)}:{x.Tag}")
                 ),
-                string.Join(",", entries.Select(x => $"{x.Id}:{x.AccountId}:{Shown(x.LeadId)}")),
+                string.Join(",", entries.Select(x => $"{x.Id}:{x.Account.Id}:{Shown(x.Lead?.Id)}")),
             ];
         });
 

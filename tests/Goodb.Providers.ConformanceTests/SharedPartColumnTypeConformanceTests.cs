@@ -26,7 +26,7 @@ public sealed class SharedPartColumnTypeConformanceTests
 
         var added = await session.AddEnrolment(10, School, 1);
 
-        await Assert.That(added.StudentId).IsEqualTo(1);
+        await Assert.That(added.Student?.Id).IsEqualTo(1);
         await Assert.That(await session.Enrol(10, 2)).IsEqualTo(1);
         await Assert.That(await session.EnrolLiterally(10)).IsEqualTo(1);
 

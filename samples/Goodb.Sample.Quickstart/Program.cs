@@ -40,7 +40,7 @@ static async Task RoundTripAsync(ISessionFactory factory)
 
     await using (var session = await factory.OpenSessionAsync())
     {
-        var ada = await session.GetAsync<User>(id);
+        var ada = await session.GetAsync(new UserKey(id));
         Console.WriteLine($"loaded by key: {ada?.Email}");
 
         // Generated DSL query — an ISession extension method carrying build-time SQL.

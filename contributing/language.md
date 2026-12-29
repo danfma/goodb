@@ -83,6 +83,12 @@ front end reaches the generator, the tool and the language server is in [the arc
 
 - Every generated type takes `TypeAccessibility` from `ProjectSettings`. The records of results are written by
   `UnitWriter.WriteRecords` alone ([060](../specs/060-internal-types/spec.md)).
+- `ReferenceKeyTypes` is the single source of truth for generated key structs (`<Entity>Key : IEntityKey<Entity>` for
+  every PK including single-part, `<Entity>By<Parts>` for alternate unconditional uniques that do not hold the whole PK)
+  and reference key resolution; `KeyJsonConverterEmitter` writes their reflection-free `JsonConverter<T>`s;
+  `EntityBindingEmitter` writes zero-boxing `{Module}KeyExtensions.GetAsync`; `KeyTypeCollisionRules` (and
+  `EntityMemberNames.NamedAsKeyTypes` for self-named members) reports and suppresses `ORM632` / `ORM343` / `ORM131`
+  ([086](../specs/086-relations/spec.md)).
 - A new generated type or file name has to be known to `GeneratedNameRules` (`ORM548`). Otherwise the user sees
   `CS0101`, or the generator fails with `CS8785`.
 - A new member of `ISession` hides the unit of the same name, so it goes in `UnitNameRules` as well.

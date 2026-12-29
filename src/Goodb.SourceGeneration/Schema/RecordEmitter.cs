@@ -54,7 +54,7 @@ internal static class RecordEmitter
         return keyType + (reference.IsRequired ? string.Empty : "?");
     }
 
-    // Same namespace keeps the bare key name; another namespace qualifies it so C# finds the key type (049, 055).
+    // Same namespace keeps the bare key name; another namespace qualifies it so C# finds the key type (049, 055, 086).
     private static string KeyTypeOf(
         ReferenceModel reference,
         EntityModel? target,
@@ -65,13 +65,6 @@ internal static class RecordEmitter
     {
         var name = EntityKeyProperties.TypeName(target?.Name ?? reference.TargetEntity);
 
-        if (target?.DeclaredIn is not { } file)
-        {
-            return name;
-        }
-
-        var targetNamespace = settings.NamespaceOf(file, target.Module ?? module);
-
-        return targetNamespace == @namespace ? name : $"global::{targetNamespace}.{name}";
+        return ReferenceKeyTypes.QualifiedTypeName(target, name, @namespace, settings, module);
     }
 }

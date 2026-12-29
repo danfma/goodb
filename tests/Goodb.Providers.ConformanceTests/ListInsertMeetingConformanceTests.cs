@@ -189,11 +189,11 @@ public sealed class ListInsertMeetingConformanceTests
         await Assert.That(rows[0].Email).IsEqualTo("a@example.org");
         await Assert.That(rows[0].Legacy).IsEqualTo(Code);
         await Assert.That(rows[0].Nickname).IsEqualTo("nick");
-        await Assert.That(rows[0].MembershipTenant).IsEqualTo(Code);
+        await Assert.That(rows[0].Membership?.Tenant).IsEqualTo(Code);
         await Assert.That(rows[1].Email).IsNull();
         await Assert.That(rows[1].Legacy).IsNull();
         await Assert.That(rows[1].Nickname).IsNull();
-        await Assert.That(rows[1].MembershipTenant).IsNull();
+        await Assert.That(rows[1].Membership).IsNull();
         await Assert.That(rows.All(x => x.Address is null)).IsTrue();
     }
 

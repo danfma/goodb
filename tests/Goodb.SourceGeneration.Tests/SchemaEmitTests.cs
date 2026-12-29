@@ -60,16 +60,26 @@ public sealed class SchemaEmitTests
             .Contains("public required global::System.Guid Id { get; init; }");
         await Assert.That(generated).Contains("public required string Email { get; init; }");
         await Assert.That(generated).Contains("public string? Bio { get; init; }");
-        // 009 P-A: relationships are schema metadata; entities are flat. A to-one ref becomes a `<ref>Id`
-        // foreign-key scalar (the target's PK CLR type), NOT a runtime wrapper.
-        // Optional single ref `manager: User?` → nullable `ManagerId`.
+        // 086 (Part 2): relationships are schema metadata; entities are flat and hold typed key structs,
+        // NOT `<Ref>Id` scalars or runtime navigation wrappers.
+        // Optional single ref `manager: User?` → nullable `UserKey? Manager`.
+        await Assert.That(generated).Contains("public UserKey? Manager { get; init; }");
+        await Assert.That(generated).DoesNotContain("ManagerId { get; init; }");
+        // Required single ref `author: User` → required `UserKey Author`.
+        await Assert.That(generated).Contains("public required UserKey Author { get; init; }");
+        await Assert.That(generated).DoesNotContain("AuthorId { get; init; }");
+        // Generated key structs implement IEntityKey<T> with an AOT-clean JsonConverter, and GetAsync takes the key.
         await Assert
             .That(generated)
-            .Contains("public global::System.Guid? ManagerId { get; init; }");
-        // Required single ref `author: User` → required `AuthorId`.
+            .Contains(
+                "public readonly record struct UserKey(global::System.Guid Id) : global::Goodb.Abstractions.Entities.IEntityKey<User>"
+            );
         await Assert
             .That(generated)
-            .Contains("public required global::System.Guid AuthorId { get; init; }");
+            .Contains(
+                "public readonly record struct PostKey(global::System.Guid Id) : global::Goodb.Abstractions.Entities.IEntityKey<Post>"
+            );
+        await Assert.That(generated).Contains("public static partial class AppKeyExtensions");
         // To-many collection `posts: Set<Post>` → NO entity member (metadata only).
         await Assert.That(generated).DoesNotContain("Posts { get; init; }");
         // No relationship wrappers remain anywhere in the generated output.

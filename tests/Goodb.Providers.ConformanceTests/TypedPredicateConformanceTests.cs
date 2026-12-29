@@ -214,7 +214,7 @@ public sealed class TypedPredicateConformanceTests
                     await transaction.CommitAsync();
                 }
 
-                refusals.Add((await session.GetAsync<Host>(3)) is null ? "no host" : "host");
+                refusals.Add((await session.GetAsync(new HostKey(3))) is null ? "no host" : "host");
 
                 return refusals;
             },

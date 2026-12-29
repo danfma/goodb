@@ -82,7 +82,7 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
     public async Task<int?> QuantityOfAsync(Guid id)
     {
         await using var session = await Factory.OpenSessionAsync();
-        var widget = await session.GetAsync<Widget>(id);
+        var widget = await session.GetAsync(new WidgetKey(id));
 
         return widget?.Quantity;
     }

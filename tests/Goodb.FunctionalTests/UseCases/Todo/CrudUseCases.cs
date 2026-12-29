@@ -26,11 +26,11 @@ public sealed class CrudUseCases
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var loaded = await read.GetAsync<Domain.Todo.Todo>(todoId);
+        var loaded = await read.GetAsync(new TodoKey(todoId));
         await Assert.That(loaded).IsNotNull();
         await Assert.That(loaded!.Title).IsEqualTo("write the spec");
         await Assert.That(loaded.Done).IsFalse();
-        await Assert.That(loaded.ListId).IsEqualTo(listId);
+        await Assert.That(loaded.List).IsEqualTo(new TodoListKey(listId));
     }
 
     [Test]
@@ -52,7 +52,7 @@ public sealed class CrudUseCases
 
         await Assert.That(affected).IsEqualTo(1);
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var reloaded = await read.GetAsync<Domain.Todo.Todo>(todoId);
+        var reloaded = await read.GetAsync(new TodoKey(todoId));
         await Assert.That(reloaded!.Done).IsTrue();
     }
 
@@ -75,7 +75,7 @@ public sealed class CrudUseCases
 
         await Assert.That(affected).IsEqualTo(1);
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var gone = await read.GetAsync<Domain.Todo.Todo>(todoId);
+        var gone = await read.GetAsync(new TodoKey(todoId));
         await Assert.That(gone).IsNull();
     }
 }

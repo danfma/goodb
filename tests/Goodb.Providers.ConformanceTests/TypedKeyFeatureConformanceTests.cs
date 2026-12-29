@@ -82,12 +82,12 @@ public sealed class TypedKeyFeatureConformanceTests
         var every = await session.EntriesInMailbox(null).ToListAsync();
         var kept = await session.EntriesInLocker(Shelf).ToListAsync();
 
-        await Assert.That(ofAda.Select(x => x.AccountId)).IsEquivalentTo([Ada]);
+        await Assert.That(ofAda.Select(x => x.Account.Id)).IsEquivalentTo([Ada]);
         await Assert.That(ofBase.Single().Id).IsEqualTo(ofAda.Single().Id);
-        await Assert.That(others.Single().AccountId).IsEqualTo(Bob);
-        await Assert.That(mailed.Single().MailboxId).IsEqualTo(Inbox);
+        await Assert.That(others.Single().Account.Id).IsEqualTo(Bob);
+        await Assert.That(mailed.Single().Mailbox?.Id).IsEqualTo(Inbox);
         await Assert.That(every.Count).IsEqualTo(2);
-        await Assert.That(kept.Single().LockerId).IsEqualTo(Shelf);
+        await Assert.That(kept.Single().Locker?.Id).IsEqualTo(Shelf);
     }
 
     // 059: another session may lock the rows of another account, and none of these.
@@ -106,7 +106,7 @@ public sealed class TypedKeyFeatureConformanceTests
         var free = await other.EntriesToFile(Bob).ToListAsync();
 
         await Assert.That(locked).IsNotEmpty();
-        await Assert.That(locked.All(x => x.AccountId == Ada)).IsTrue();
+        await Assert.That(locked.All(x => x.Account.Id == Ada)).IsTrue();
         await Assert.That(free).IsNotEmpty();
 
         await Assert
@@ -152,7 +152,7 @@ public sealed class TypedKeyFeatureConformanceTests
             ])
             .ToListAsync();
 
-        await Assert.That(one.Single().AccountId).IsEqualTo(Ada);
+        await Assert.That(one.Single().Account.Id).IsEqualTo(Ada);
         await Assert.That(both.Count).IsEqualTo(2);
     }
 
@@ -174,7 +174,7 @@ public sealed class TypedKeyFeatureConformanceTests
 
         await Assert.That(folder.Tenant).IsEqualTo(North);
         await Assert.That(id).IsEqualTo(UserId.From(1));
-        await Assert.That(document!.FolderId).IsEqualTo(UserId.From(2));
+        await Assert.That(document!.Folder.Id).IsEqualTo(UserId.From(2));
         await Assert.That(assigned!.Id).IsEqualTo(id);
         await Assert.That(ofAda.Single().Id).IsEqualTo(id);
     }
@@ -227,7 +227,7 @@ public sealed class TypedKeyFeatureConformanceTests
         await Assert.That(theirs.Id).IsNotEqualTo(ours.Id);
         await Assert.That(await south.FolderContents(ours.Id).ToListAsync()).IsEmpty();
         await Assert.That((await north.FolderContents(ours.Id).ToListAsync()).Count).IsEqualTo(1);
-        await Assert.That(await south.GetAsync<Folder>(ours.Id)).IsNull();
+        await Assert.That(await south.GetAsync(new FolderKey(ours.Id))).IsNull();
     }
 
     [Test]
@@ -246,7 +246,7 @@ public sealed class TypedKeyFeatureConformanceTests
 
         var found = await session.EntriesOf(Ada).ToListAsync();
         var mailed = await session.EntriesInMailbox(Inbox).ToListAsync();
-        var documents = await session.DocumentsOf(folder!.FolderId).ToListAsync();
+        var documents = await session.DocumentsOf(folder!.Folder.Id).ToListAsync();
 
         await Assert.That(found.Count + mailed.Count + documents.Count).IsEqualTo(3);
         await Assert.That(log.Entries).IsNotEmpty();

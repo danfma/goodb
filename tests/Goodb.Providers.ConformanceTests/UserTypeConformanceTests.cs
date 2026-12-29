@@ -48,11 +48,11 @@ public sealed class UserTypeConformanceTests
         await Assert.That(ada.Email).IsEqualTo(AdaMail);
         await Assert.That(ada.Priority).IsNull();
         await Assert.That(ada.Seen).IsNull();
-        await Assert.That(ada.BossId).IsNull();
+        await Assert.That(ada.Boss).IsNull();
         await Assert.That(bob.Id).IsEqualTo(Bob);
         await Assert.That(bob.Priority).IsEqualTo(Priority.From(5));
         await Assert.That(bob.Seen).IsEqualTo(Seen);
-        await Assert.That(bob.BossId).IsEqualTo(Ada);
+        await Assert.That(bob.Boss?.Id).IsEqualTo(Ada);
     }
 
     [Test]
@@ -148,9 +148,9 @@ public sealed class UserTypeConformanceTests
         await Assert.That(ticket.Number).IsEqualTo(TicketNumber.From(2));
         await Assert.That(both.Count).IsEqualTo(2);
         await Assert.That(both[0].State).IsEqualTo(TicketState.Open);
-        await Assert.That(both[0].OwnerId).IsEqualTo(Ada);
-        await Assert.That(note.TicketCode).IsEqualTo(Ops);
-        await Assert.That(note.TicketNumber).IsEqualTo(TicketNumber.From(1));
+        await Assert.That(both[0].Owner.Id).IsEqualTo(Ada);
+        await Assert.That(note.Ticket.Code).IsEqualTo(Ops);
+        await Assert.That(note.Ticket.Number).IsEqualTo(TicketNumber.From(1));
     }
 
     [Test]
@@ -171,7 +171,7 @@ public sealed class UserTypeConformanceTests
 
         var renamed = await session.RenameMember(carol, Email.From("caroline@example.org"));
 
-        await Assert.That(opened!.OwnerId).IsEqualTo(carol);
+        await Assert.That(opened!.Owner.Id).IsEqualTo(carol);
         await Assert.That(renamed).IsEqualTo(Email.From("caroline@example.org"));
     }
 
@@ -187,7 +187,7 @@ public sealed class UserTypeConformanceTests
 
         var moved = await session.ReportTo(Bob, Email.From("robert@example.org"), carol);
 
-        await Assert.That(moved!.BossId).IsEqualTo(Bob);
+        await Assert.That(moved!.Boss?.Id).IsEqualTo(Bob);
     }
 
     // The transaction of the caller goes on, so a statement that ran before the null was found would be kept.
@@ -307,8 +307,8 @@ public sealed class UserTypeConformanceTests
         var listed = await session.BadgesIn([first.Id, second.Id]).ToListAsync();
 
         await Assert.That(listed.Select(x => x.Id).SequenceEqual([first.Id, second.Id])).IsTrue();
-        await Assert.That(listed[0].ReplacesId).IsNull();
-        await Assert.That(listed[1].ReplacesId).IsEqualTo(first.Id);
+        await Assert.That(listed[0].Replaces).IsNull();
+        await Assert.That(listed[1].Replaces?.Id).IsEqualTo(first.Id);
     }
 
     [Test]
@@ -348,8 +348,8 @@ public sealed class UserTypeConformanceTests
         ).Single();
 
         await Assert.That(open[0].Badge!.Id).IsEqualTo(first.Id);
-        await Assert.That(open[0].Badge!.MemberId).IsEqualTo(Ada);
-        await Assert.That(open[0].Badge!.ReplacesId).IsNull();
+        await Assert.That(open[0].Badge!.Member.Id).IsEqualTo(Ada);
+        await Assert.That(open[0].Badge!.Replaces).IsNull();
         await Assert.That(open[0].Mail).IsEqualTo(AdaMail);
         await Assert.That(open[0].Shown!.Replaces).IsNull();
         await Assert.That(open[1].Badge).IsNull();
@@ -359,7 +359,7 @@ public sealed class UserTypeConformanceTests
 
         await Assert.That(openStaff.Staff.Single().Badge).IsNull();
         await Assert.That(closedStaff.Staff.Single().Badge!.Id).IsEqualTo(second.Id);
-        await Assert.That(closedStaff.Staff.Single().Badge!.MemberId).IsEqualTo(Bob);
+        await Assert.That(closedStaff.Staff.Single().Badge!.Member.Id).IsEqualTo(Bob);
         await Assert.That(closedStaff.Staff.Single().Badge!.Mail).IsEqualTo(BobMail);
     }
 

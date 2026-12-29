@@ -173,10 +173,10 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(diagnostic.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
     }
 
-    // By its column, or by the property of its column in C#.
+    // By its column: `k` owns `k_a` and `k_b` in SQL, so a member claiming `k_a` collides (ORM013).
     [Test]
     [Arguments("x: Int @column(\"k_a\");", "ORM013")]
-    [Arguments("k_a: Int;", "ORM028")]
+    [Arguments("k_a: Int;", "ORM013")]
     public async Task Two_columns_of_one_name_collide(string member, string expected)
     {
         var result = Run($"{Key}\nentity U {{ id: Int @primary; k: K; {member} }}");

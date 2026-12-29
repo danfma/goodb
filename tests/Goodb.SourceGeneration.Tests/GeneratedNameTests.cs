@@ -105,14 +105,14 @@ public sealed class GeneratedNameTests
     [Arguments("entity Status { id: Int @primary\n status: String }", "ORM115", "'status'")]
     [Arguments("entity A { id: Int @primary; a_b: String\n aB: String }", "ORM028", "'aB'")]
     [Arguments(
-        "entity O { id: Int @primary }\nentity A { id: Int @primary; owner: O; owner_id: Int }",
+        "entity O { id: Int @primary }\nentity A { id: Int @primary; owner_ref: O; ownerRef: Int }",
         "ORM028",
-        "'owner_id'"
+        "'ownerRef'"
     )]
     [Arguments(
-        "entity O { id: Int @primary }\nentity A { id: Int @primary; ownerId: Int; owner: O }",
+        "entity O { id: Int @primary }\nentity A { id: Int @primary; ownerRef: Int; owner_ref: O }",
         "ORM028",
-        "'owner'"
+        "'owner_ref'"
     )]
     [Arguments(
         "entity O { id: Int @primary }  entity A { id: Int @primary\n equals: O }",

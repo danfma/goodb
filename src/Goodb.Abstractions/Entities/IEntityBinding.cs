@@ -90,5 +90,5 @@ public interface IEntityBinding<TEntity> : IEntityBinding
     /// <param name="dialect">The target dialect (selects the SQL variant).</param>
     /// <param name="key">The primary-key value.</param>
     /// <returns>The parameterized statement.</returns>
-    PreparedStatement SelectByKey(DialectId dialect, object key);
+    PreparedStatement SelectByKey(DialectId dialect, IEntityKey<TEntity> key);
 }

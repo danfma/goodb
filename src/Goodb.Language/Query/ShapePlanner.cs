@@ -247,7 +247,10 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         foreach (var reference in EntityColumns.ToOne(row.Entity.Model))
         {
-            members.AddRange(HeldKeys(element, reference, columns));
+            if (HeldKey(element, reference, columns) is { } keyArg)
+            {
+                members.Add(keyArg);
+            }
         }
 
         var type = row.Entity.ClrName;
@@ -258,27 +261,62 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
-    // The keys that a row holds of what it refers to, which the class of its entity has as properties.
-    private IEnumerable<ConstructionArgument> HeldKeys(
+    // The typed key that a row holds of a to-one reference, assembled into the entity's key property (086).
+    private ConstructionArgument? HeldKey(
         Owner element,
         ReferenceModel reference,
         IShapeColumns columns
-    ) =>
-        Entities
-            .ColumnsOf(element.Entity, reference, Convention)
-            .Own()
-            .Select(x =>
-            {
-                var read = columns.ReadValue(
-                    new ColumnExpr(element.Alias, x.Column, x.Stored),
-                    x.Stored.Value,
-                    EntityKeyProperties.ClrType(x.DslType),
-                    PresenceIn(element, !reference.IsRequired),
-                    x.CSharp
-                );
+    )
+    {
+        if (Entities.ReferenceKeyOf(element.Entity, reference, Convention) is not { } resolved)
+        {
+            return null;
+        }
 
-                return new ConstructionArgument(x.Property, read);
-            });
+        var partPresence = reference.IsRequired
+            ? PresenceIn(element, isNullable: false)
+            : ColumnPresence.WithItsOwner;
+
+        if (resolved.BoundParts.Count != resolved.KeyType.Parts.Count)
+        {
+            return null;
+        }
+
+        var arguments = new List<ConstructionArgument>(resolved.BoundParts.Count);
+
+        foreach (var (_, matched) in resolved.BoundParts)
+        {
+            var read = columns.ReadValue(
+                new ColumnExpr(element.Alias, matched.Column, matched.Stored),
+                matched.Stored.Value,
+                EntityKeyProperties.ClrType(matched.DslType),
+                partPresence,
+                matched.CSharp
+            );
+
+            arguments.Add(new ConstructionArgument(null, read));
+        }
+
+        var construct = new Construction(resolved.ClrKeyType, IsUserType: false, arguments);
+
+        if (reference.IsRequired)
+        {
+            return new ConstructionArgument(reference.Name, construct);
+        }
+
+        var held = HeldBy(element, reference);
+        var absences = AbsencesInRow(held, element.Alias, columns);
+
+        var guarded = absences
+            .Reverse()
+            .Aggregate(
+                (ResultValue)construct,
+                (value, isAbsent) =>
+                    new PresentValue(isAbsent, value, NullableType: resolved.ClrKeyType)
+            );
+
+        return new ConstructionArgument(reference.Name, guarded);
+    }
 
     private ResultValue? PresenceOf(RowSymbol row, LocationInfo location, IShapeColumns columns)
     {

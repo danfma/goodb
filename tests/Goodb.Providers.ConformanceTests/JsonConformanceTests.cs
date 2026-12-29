@@ -24,7 +24,7 @@ public sealed class JsonConformanceTests
         await session.CreateBatch(batch, "memos");
         await session.CreateMemo(memo, batch, "{}", Raw);
 
-        var entity = await session.GetAsync<Memo>(memo);
+        var entity = await session.GetAsync(new MemoKey(memo));
         var element = (await Drain(session.BatchMemos(batch))).Single().Memos.Single();
 
         await Assert.That(entity!.Raw).IsEqualTo(Raw);
@@ -56,7 +56,7 @@ public sealed class JsonConformanceTests
         await Assert.That(searched.Single().Id).IsEqualTo(second);
         await Assert.That(everything.Count).IsEqualTo(2);
         await Assert.That(rewritten).IsEqualTo(1);
-        await Assert.That((await session.GetAsync<Memo>(first))!.MaybeRaw).IsEqualTo(Raw);
+        await Assert.That((await session.GetAsync(new MemoKey(first)))!.MaybeRaw).IsEqualTo(Raw);
     }
 
     [Test]

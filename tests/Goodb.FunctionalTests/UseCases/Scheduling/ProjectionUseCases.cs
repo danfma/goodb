@@ -82,9 +82,9 @@ public sealed class ProjectionUseCases
         await Assert.That(participantId).IsEqualTo(expectedParticipantId);
 
         await using var read = await PostgresFixture.OpenSessionAsync();
-        var participant = await read.GetAsync<Participant>(participantId);
+        var participant = await read.GetAsync(new ParticipantKey(participantId));
         await Assert.That(participant).IsNotNull();
-        await Assert.That(participant!.BookingId).IsEqualTo(bookingId);
+        await Assert.That(participant!.Booking).IsEqualTo(new BookingKey(bookingId));
         await Assert.That(participant.Name).IsEqualTo("Grace");
     }
 }

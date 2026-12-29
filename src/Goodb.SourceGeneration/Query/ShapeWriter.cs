@@ -45,6 +45,8 @@ internal static class ShapeWriter
                 $"{MethodScope.CollectionReaderPrefix + x.Reader}(reader.GetCollection({x.Ordinal}))",
             Construction x => Construct(x),
             EntityConstruction x => Entity(x),
+            PresentValue { NullableType: { } type } x =>
+                $"{Value(x.IsAbsent)} ? ({type}?)null : {Value(x.Value)}",
             PresentValue x => $"{Value(x.IsAbsent)} ? null : {Value(x.Value)}",
             _ => throw new System.NotSupportedException($"Unknown result value: {value}"),
         };

@@ -134,7 +134,16 @@ internal sealed record EntityConstruction(string Type, IReadOnlyList<Constructio
 internal sealed record ConstructionArgument(string? Member, ResultValue Value);
 
 /// <summary>A value that is there only when what owns it is.</summary>
-internal sealed record PresentValue(ResultValue IsAbsent, ResultValue Value) : ResultValue;
+/// <param name="IsAbsent">Predicate yielding <see langword="true"/> when the value is absent.</param>
+/// <param name="Value">The value constructed when present.</param>
+/// <param name="NullableType">
+/// Non-null CLR type name when <paramref name="Value"/> is a value type (struct) requiring <c>(T?)null</c> (086).
+/// </param>
+internal sealed record PresentValue(
+    ResultValue IsAbsent,
+    ResultValue Value,
+    string? NullableType = null
+) : ResultValue;
 
 /// <summary>Something a result is read with, declared beside the query.</summary>
 internal abstract record CollectionDeclaration;

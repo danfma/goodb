@@ -58,8 +58,8 @@ public sealed class PostgreSqlAloneRunTests
             .That(await CodesAsync(session))
             .IsEquivalentTo(["ab", "cd", "ef", "gh", "gh", "ij", "ij", "kl", "kl", "mn"]);
 
-        await Assert.That((await session.GetAsync<Parcel>(1))!.Code).IsEqualTo("AB");
-        await Assert.That(await session.GetAsync<Sheet>(1)).IsNotNull();
+        await Assert.That((await session.GetAsync(new ParcelKey(1)))!.Code).IsEqualTo("AB");
+        await Assert.That(await session.GetAsync(new SheetKey(1))).IsNotNull();
     }
 
     [Test]
@@ -117,7 +117,7 @@ public sealed class PostgreSqlAloneRunTests
         await RefusesAsync(async () => await session.ParcelCount());
         await RefusesAsync(async () => await session.ParcelOverview());
         await RefusesAsync(async () => await CodesAsync(session));
-        await RefusesAsync(async () => await session.GetAsync<Parcel>(1));
+        await RefusesAsync(async () => await session.GetAsync(new ParcelKey(1)));
 
         // Not a single SQL statement was sent to SQLite for any of the refused calls above.
         await Assert.That(log.Statements).IsEqualTo(0);
@@ -133,7 +133,7 @@ public sealed class PostgreSqlAloneRunTests
         }
 
         await session.AddEmptySheet(1);
-        await Assert.That(await session.GetAsync<Sheet>(1)).IsNotNull();
+        await Assert.That(await session.GetAsync(new SheetKey(1))).IsNotNull();
         await Assert.That(log.Statements).IsGreaterThan(0);
     }
 

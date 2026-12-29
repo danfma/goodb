@@ -112,7 +112,7 @@ public sealed class CommitInFlightConformanceTests(bool logged)
         await gate.OpenAsync();
         await committing;
         await using var reader = await harness.Factory.OpenSessionAsync();
-        await Assert.That(await reader.GetAsync<Widget>(id)).IsNotNull();
+        await Assert.That(await reader.GetAsync(new WidgetKey(id))).IsNotNull();
     }
 
     // Whoever gives up on the answer and disposes the session does not take the connection out of the pool, which has
@@ -143,7 +143,7 @@ public sealed class CommitInFlightConformanceTests(bool logged)
         await AssertOutcomeAsync(committing, commitFails);
 
         await using var next = await factory.OpenSessionAsync();
-        await Assert.That(await next.GetAsync<Widget>(id) is null).IsEqualTo(commitFails);
+        await Assert.That(await next.GetAsync(new WidgetKey(id)) is null).IsEqualTo(commitFails);
     }
 
     // No commit is going on here, so dropping the transaction does undo it, and the session is out of it.
@@ -165,8 +165,8 @@ public sealed class CommitInFlightConformanceTests(bool logged)
 
         await session.CreateWidget(after, "after", 2);
         await using var reader = await harness.Factory.OpenSessionAsync();
-        await Assert.That(await reader.GetAsync<Widget>(inside)).IsNull();
-        await Assert.That(await reader.GetAsync<Widget>(after)).IsNotNull();
+        await Assert.That(await reader.GetAsync(new WidgetKey(inside))).IsNull();
+        await Assert.That(await reader.GetAsync(new WidgetKey(after))).IsNotNull();
     }
 
     // The database committed, or rolled back because the commit failed: the session says the same, and goes on.
@@ -187,7 +187,7 @@ public sealed class CommitInFlightConformanceTests(bool logged)
             .WithMessageContaining("already completed");
 
         await using var reader = await harness.Factory.OpenSessionAsync();
-        await Assert.That(await reader.GetAsync<Widget>(id) is null).IsEqualTo(commitFails);
+        await Assert.That(await reader.GetAsync(new WidgetKey(id)) is null).IsEqualTo(commitFails);
 
         // What the session writes now is in a transaction of its own, or in one it began.
         await using (await session.BeginTransactionAsync()) { }
@@ -195,7 +195,7 @@ public sealed class CommitInFlightConformanceTests(bool logged)
         await harness.ExecuteAsync("DROP TRIGGER hold_widget ON catalog.widget;");
         var after = Guid.NewGuid();
         await session.CreateWidget(after, "after", 2);
-        await Assert.That(await reader.GetAsync<Widget>(after)).IsNotNull();
+        await Assert.That(await reader.GetAsync(new WidgetKey(after))).IsNotNull();
     }
 
     private static async Task AssertOutcomeAsync(Task committing, bool commitFails)

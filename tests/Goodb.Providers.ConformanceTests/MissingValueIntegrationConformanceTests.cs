@@ -122,7 +122,7 @@ public sealed class MissingValueIntegrationConformanceTests
         await Assert
             .That(reviewed.Select(x => x.Reviewer))
             .IsEquivalentTo(new int?[] { null, null });
-        await Assert.That(kept.Select(x => x.KeeperId)).IsEquivalentTo(new int?[] { null, null });
+        await Assert.That(kept.Select(x => x.Keeper?.Id)).IsEquivalentTo(new int?[] { null, null });
     }
 
     [Test]
@@ -300,9 +300,9 @@ public sealed class MissingValueIntegrationConformanceTests
         await Assert.That(row.Legacy).IsEqualTo(Account);
         await Assert.That(row.External).IsEqualTo(Account);
         await Assert.That(row.Nickname).IsEqualTo("ada");
-        await Assert.That(row.AccountId).IsEqualTo(Account);
-        await Assert.That(row.MembershipTenant).IsEqualTo(Tenant);
-        await Assert.That(row.MembershipAccountId).IsEqualTo(Account);
+        await Assert.That(row.Account?.Id).IsEqualTo(Account);
+        await Assert.That(row.Membership?.Tenant).IsEqualTo(Tenant);
+        await Assert.That(row.Membership?.AccountId).IsEqualTo(Account);
     }
 
     private static async Task AssertEmpty(Schema.Vacancy.Typed row)
@@ -315,9 +315,8 @@ public sealed class MissingValueIntegrationConformanceTests
             row.Legacy,
             row.External,
             row.Nickname,
-            row.AccountId,
-            row.MembershipTenant,
-            row.MembershipAccountId,
+            row.Account,
+            row.Membership,
         ];
 
         await Assert.That(held.Count(x => x is not null)).IsEqualTo(0);

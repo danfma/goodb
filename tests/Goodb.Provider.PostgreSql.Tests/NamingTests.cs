@@ -32,7 +32,7 @@ public sealed class NamingTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            var item = await session.GetAsync<StockItem>(id);
+            var item = await session.GetAsync(new StockItemKey(id));
             await Assert.That(item).IsNotNull();
             await Assert.That(item!.ItemName).IsEqualTo("bolt");
         }

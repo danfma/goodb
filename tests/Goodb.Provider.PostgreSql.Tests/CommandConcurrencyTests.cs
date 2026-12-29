@@ -44,7 +44,7 @@ public sealed class CommandConcurrencyTests
         // First writer's value persists.
         await using (var session = await factory.OpenSessionAsync())
         {
-            var account = await session.GetAsync<Account>(id);
+            var account = await session.GetAsync(new AccountKey(id));
             await Assert.That(account!.Balance).IsEqualTo(150);
             await Assert.That(account.Version).IsEqualTo(1);
         }
@@ -73,7 +73,7 @@ public sealed class CommandConcurrencyTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            var widget = await session.GetAsync<Widget>(id);
+            var widget = await session.GetAsync(new WidgetKey(id));
             await Assert.That(widget).IsNull();
         }
     }

@@ -61,7 +61,7 @@ public sealed class LoggingConformanceTests
         var entry = scene.Log.Entries.Single();
         await Assert.That(entry.Parameters).IsEqualTo(Positions(provider, $"{id}", "'ada'", "7"));
 
-        var stored = await session.GetAsync<Widget>(id);
+        var stored = await session.GetAsync(new WidgetKey(id));
         await Assert.That(stored!.Name).IsEqualTo("ada");
         await Assert.That(stored.Quantity).IsEqualTo(7);
     }

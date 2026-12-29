@@ -36,7 +36,7 @@ public sealed class ConnectionValuesConformanceTests
         {
             await session.IsolatedAddPupil(2, "second", 0);
             var pupils = await ListAsync(session.IsolatedPupils());
-            var other = await session.GetAsync<Pupil>(101);
+            var other = await session.GetAsync(new PupilKey(101));
             var renamed = await session.IsolatedRename(101, "taken");
 
             await Assert.That(pupils.Select(x => x.Id)).IsEquivalentTo(IdsOf(1, 2));
@@ -84,7 +84,7 @@ public sealed class ConnectionValuesConformanceTests
         var refusals = new[]
         {
             await RefusalOf(async () => await session.IsolatedPupils().ToListAsync()),
-            await RefusalOf(async () => await session.GetAsync<Pupil>(1)),
+            await RefusalOf(async () => await session.GetAsync(new PupilKey(1))),
             await RefusalOf(async () => await session.IsolatedAddPupil(2, "planted", 0)),
             await RefusalOf(async () => await session.IsolatedRename(1, "taken")),
             await RefusalOf(async () => await session.IsolatedRenameReturning(1, "taken")),
@@ -138,10 +138,10 @@ public sealed class ConnectionValuesConformanceTests
         );
 
         await using var session = application.Session(North);
-        await session.GetAsync<Pupil>(1);
+        await session.GetAsync(new PupilKey(1));
         await application.SetAsync(Tenant, South.ToString());
 
-        var refusal = await RefusalOf(async () => await session.GetAsync<Pupil>(1));
+        var refusal = await RefusalOf(async () => await session.GetAsync(new PupilKey(1)));
 
         await AssertRefusedAsync(refusal, Tenant, Different);
         await Assert.That(await application.SettingAsync(Tenant)).IsEqualTo(South.ToString());
@@ -161,9 +161,9 @@ public sealed class ConnectionValuesConformanceTests
         await application.ExecuteAsync("SAVEPOINT mine");
         await application.SetAsync(Tenant, North.ToString());
 
-        var inside = await session.GetAsync<Pupil>(1);
+        var inside = await session.GetAsync(new PupilKey(1));
         await application.ExecuteAsync("ROLLBACK TO SAVEPOINT mine");
-        var refusal = await RefusalOf(async () => await session.GetAsync<Pupil>(1));
+        var refusal = await RefusalOf(async () => await session.GetAsync(new PupilKey(1)));
 
         await Assert.That(inside).IsNotNull();
         await AssertRefusedAsync(refusal, Tenant, Different);

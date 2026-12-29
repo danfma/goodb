@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Entities;
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Seating;
 using TUnit.Assertions;
@@ -313,19 +314,19 @@ public sealed class CompositeReferenceConformanceTests
         await Expect(
             async session =>
             {
-                var first = (await session.GetAsync<Seat>(A1))!;
-                var again = (await session.GetAsync<Seat>(A1))!;
-                var sameRow = (await session.GetAsync<Seat>(A2))!;
-                var sameColumn = (await session.GetAsync<Seat>(B1))!;
-                var ticket = (await session.GetAsync<Ticket>(2))!;
+                var first = (await session.GetAsync(A1))!;
+                var again = (await session.GetAsync(A1))!;
+                var sameRow = (await session.GetAsync(A2))!;
+                var sameColumn = (await session.GetAsync(B1))!;
+                var ticket = (await session.GetAsync(new TicketKey(2)))!;
 
                 return
                 [
                     $"{first.Label} {sameRow.Label} {sameColumn.Label}",
                     $"{first.Equals(again)} {first.Equals(sameRow)} {first.Equals(sameColumn)}",
                     $"{first.GetHashCode() == again.GetHashCode()}",
-                    $"{ticket.SeatRow}.{ticket.SeatColumn} {ticket.UpgradeRow is null}",
-                    await Refusal(async () => await session.GetAsync<Seat>(1)),
+                    $"{ticket.Seat.Row}.{ticket.Seat.Column} {ticket.Upgrade is null}",
+                    await Refusal(async () => await session.GetAsync(new WrongSeatKey())),
                 ];
             },
             "a1 a2 b1",
@@ -432,4 +433,6 @@ public sealed class CompositeReferenceConformanceTests
             return "refused";
         }
     }
+
+    private readonly record struct WrongSeatKey : IEntityKey<Seat>;
 }

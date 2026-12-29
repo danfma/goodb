@@ -139,3 +139,18 @@ stream query optional_pair_reads() {
     room: { tenant_id; code }
   }
 }
+
+stream query all_optional_pair_owners() {
+  from o in OptionalPairOwner
+  order by o.id
+  select o
+}
+
+stream query booking_shapes() {
+  from b in Booking
+  order by b.id
+  select b {
+    id
+    room: { code; name }
+  }
+}

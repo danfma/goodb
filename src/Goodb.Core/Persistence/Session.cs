@@ -21,18 +21,6 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
     // One of the application counts (051).
     private bool HasTransaction => _transaction is not null || db.InCallersTransaction;
 
-    public ValueTask<TEntity?> GetAsync<TEntity>(
-        object key,
-        CancellationToken cancellationToken = default
-    )
-        where TEntity : class
-    {
-        var binding = EntityBindings.Get<TEntity>();
-        var statement = Admit(binding.SelectByKey(db.Dialect, key));
-
-        return FirstOrDefaultAsync(statement, binding.Materialize, cancellationToken);
-    }
-
     public TValues SessionValues<TValues>()
         where TValues : class, ISessionValues => values.RecordOf<TValues>();
 

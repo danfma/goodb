@@ -189,7 +189,7 @@ public sealed class CollectionTableSessionConformanceTests
             async () => await session.IsolatedRetagFolder(1, tags),
             async () => await session.IsolatedUntagFolders("planted"),
             async () => await session.IsolatedDropFolder(1),
-            async () => await session.GetAsync<Folder>(1),
+            async () => await session.GetAsync(new FolderKey(1)),
             async () => await session.TenantKeyShifts().ToListAsync(),
             async () => await session.TenantKeyAddShift(operation, 1, tags),
             async () => await session.TenantKeyTagShift(operation, 1, "planted"),

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Break — typed entity keys in C#, `<Entity>Key`, `<Entity>By<Parts>`, and `GetAsync` (086, part 2)
+
+- **Break (typed key structs on every entity):** every entity with a primary key now gets a generated
+  `readonly record struct <Entity>Key(…) : IEntityKey<Entity>` (including single-column primary keys, e.g.
+  `StudentKey(Guid Id)`). Every alternate unconditional `unique` constraint that does not hold the whole primary key
+  gets `<Entity>By<Parts>(…)` (PascalCase parts joined with `And` in constraint order, e.g.
+  `RoomByTenantIdAndCode(Guid TenantId, string Code)`). When a `by (…)` key holds the whole primary key (such as
+  `unique(tenant_id, id)` on a single-PK `Student`), its C# type is `<Entity>Key`.
+- **Break (entity reference properties):** to-one references on generated entities now hold the typed key directly
+  (`public required StudentKey Student { get; init; }`, `public RoomByTenantIdAndCode? OptionalRoom { get; init; }`,
+  including all-shared references). The former `<Ref>Id` and `<Ref><Part>` properties are removed, and there is no
+  implicit conversion from raw values. `booking.Room.Code` compiles on both the entity and a shaped query result, while
+  `booking.Room.Name` compiles only on the shape.
+- **Break (`GetAsync` takes a typed key):** `ISession.GetAsync<TEntity>(object key)` is removed. Call
+  `session.GetAsync(new StudentKey(id))` — the entity type is inferred from the key type, using a generated zero-boxing
+  extension overload in the entity's namespace (`{Module}KeyExtensions.GetAsync`) and a generic `IEntityKey<TEntity>`
+  fallback (`SessionKeyExtensions.GetAsync<TEntity>`) for cross-namespace and generic callers.
+- **AOT-clean JSON converters:** every generated key struct carries a nested, reflection-free
+  `System.Text.Json.Serialization.JsonConverter<T>`. Single-part keys serialize as their scalar JSON value (and support
+  dictionary property names); multi-part keys serialize as JSON objects honoring `PropertyNamingPolicy` and
+  `PropertyNameCaseInsensitive`.
+- **Diagnostics:** added `ORM632` when a generated key type name (`<Entity>Key` or `<Entity>By<Parts>`) collides with
+  another entity, record, key type, or member name in the same namespace (`ORM343` stays for composite-PK entity
+  collisions).
+
 ### Runtime — `DuplicateKeyInListException` for duplicate keys in list upserts
 
 - `DuplicateKeyInListException` (`Goodb.Abstractions.Sessions`) is now thrown on both PostgreSQL and SQLite whenever a

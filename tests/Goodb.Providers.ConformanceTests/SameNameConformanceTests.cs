@@ -49,7 +49,7 @@ public sealed class SameNameConformanceTests
 
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.AddPass(3);
-        await Assert.That((await session.GetAsync<Pass>(3))!.Id).IsEqualTo(3);
+        await Assert.That((await session.GetAsync(new PassKey(3)))!.Id).IsEqualTo(3);
     }
 
     // PostgreSQL would give the key of the column the name of the unique constraint beside it.

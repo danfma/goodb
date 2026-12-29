@@ -44,7 +44,7 @@ public sealed class ExistingConnectionConformanceTests
         {
             await session.CreateWidget(id, "goodb", 1);
             await caller.NoteAsync("between");
-            await Assert.That(await session.GetAsync<Widget>(id)).IsNotNull();
+            await Assert.That(await session.GetAsync(new WidgetKey(id))).IsNotNull();
         }
 
         await caller.NoteAsync("disposed");
@@ -208,12 +208,12 @@ public sealed class ExistingConnectionConformanceTests
         if (provider == "postgres")
         {
             await Assert
-                .That(async () => await session.GetAsync<Widget>(id))
+                .That(async () => await session.GetAsync(new WidgetKey(id)))
                 .Throws<PostgresException>();
         }
         else
         {
-            await Assert.That(await session.GetAsync<Widget>(id)).IsNotNull();
+            await Assert.That(await session.GetAsync(new WidgetKey(id))).IsNotNull();
         }
 
         await caller.RollbackAsync();
@@ -273,7 +273,7 @@ public sealed class ExistingConnectionConformanceTests
 
         await using (var session = caller.Session())
         {
-            await Assert.That(await session.GetAsync<Author>(first)).IsNotNull();
+            await Assert.That(await session.GetAsync(new AuthorKey(first))).IsNotNull();
             await session.CreateAuthorWithArticle(second, "Bob", Guid.NewGuid(), "Two");
         }
 
@@ -564,7 +564,9 @@ public sealed class ExistingConnectionConformanceTests
             await unit.DisposeAsync();
         }
 
-        var refusal = await RefusalOf(async () => await session.GetAsync<Widget>(Guid.NewGuid()));
+        var refusal = await RefusalOf(async () =>
+            await session.GetAsync(new WidgetKey(Guid.NewGuid()))
+        );
 
         await Assert.That(refusal).Contains("Goodb closed the connection");
         await Assert.That(refusal).Contains("nothing of the transaction was saved");
@@ -822,7 +824,9 @@ public sealed class ExistingConnectionConformanceTests
         await using var session = caller.Session();
         await caller.Connection.CloseAsync();
 
-        var atStatement = await RefusalOf(async () => await session.GetAsync<Widget>(Guid.Empty));
+        var atStatement = await RefusalOf(async () =>
+            await session.GetAsync(new WidgetKey(Guid.Empty))
+        );
         var atCreation = await RefusalOf(() => Task.FromResult(caller.Session()));
 
         await Assert.That(atStatement).Contains("not open");
@@ -1001,8 +1005,8 @@ public sealed class ExistingConnectionConformanceTests
         await caller.ExecuteAsync("SELECT set_config('app.tenant', 'acme', true)");
         await using var session = caller.Session();
 
-        await Assert.That(await session.GetAsync<Widget>(mine)).IsNotNull();
-        await Assert.That(await session.GetAsync<Widget>(theirs)).IsNull();
+        await Assert.That(await session.GetAsync(new WidgetKey(mine))).IsNotNull();
+        await Assert.That(await session.GetAsync(new WidgetKey(theirs))).IsNull();
 
         await caller.RollbackAsync();
     }
@@ -1175,13 +1179,13 @@ public sealed class ExistingConnectionConformanceTests
     {
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        return await session.GetAsync<Widget>(id) is not null;
+        return await session.GetAsync(new WidgetKey(id)) is not null;
     }
 
     private static async Task<bool> AuthorExists(ProviderHarness harness, Guid id)
     {
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        return await session.GetAsync<Author>(id) is not null;
+        return await session.GetAsync(new AuthorKey(id)) is not null;
     }
 }

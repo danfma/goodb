@@ -66,8 +66,8 @@ public sealed class RolePolicyConformanceTests
 
         await Assert.That(await MessageIdsAsync(held)).IsEquivalentTo(IdsOf(1));
         await Assert.That(await MessageIdsAsync(free)).IsEquivalentTo(IdsOf(1, 101));
-        await Assert.That((await free.GetAsync<Message>(101))!.Body).IsEqualTo("south");
-        await Assert.That(await held.GetAsync<Message>(101)).IsNull();
+        await Assert.That((await free.GetAsync(new MessageKey(101)))!.Body).IsEqualTo("south");
+        await Assert.That(await held.GetAsync(new MessageKey(101))).IsNull();
     }
 
     // The key of a reference is in the row, so the policy of its target is not met (009 FR-013c).
@@ -159,7 +159,7 @@ public sealed class RolePolicyConformanceTests
             .WithMessageContaining(Refusal);
 
         await Assert
-            .That(async () => await session.GetAsync<Message>(1))
+            .That(async () => await session.GetAsync(new MessageKey(1)))
             .Throws<InvalidOperationException>()
             .WithMessageContaining(Refusal);
 

@@ -6,8 +6,10 @@ namespace Schema.Shop;
 
 internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEntityBinding<Product>
 {
+    internal static readonly ProductBinding Instance = new();
+
     [global::System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void Register() => global::Goodb.Abstractions.Entities.EntityBindings.Register<Product>(new ProductBinding());
+    internal static void Register() => global::Goodb.Abstractions.Entities.EntityBindings.Register<Product>(Instance);
 
     public string Schema => "shop";
 
@@ -48,7 +50,17 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
         return new Product(reader);
     }
 
-    public global::Goodb.Abstractions.Querying.PreparedStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, object key)
+    public global::Goodb.Abstractions.Querying.PreparedStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Goodb.Abstractions.Entities.IEntityKey<Product> key)
+    {
+        if (key is not global::Schema.Shop.ProductKey __key)
+        {
+            throw new global::System.ArgumentException($"The key of 'Product' is a 'Schema.Shop.ProductKey', and this is a '{key?.GetType().ToString() ?? "null"}'.", nameof(key));
+        }
+
+        return SelectByKey(dialect, __key);
+    }
+
+    internal global::Goodb.Abstractions.Querying.PreparedStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Schema.Shop.ProductKey key)
     {
         return new global::Goodb.Abstractions.Querying.PreparedStatement(
             dialect switch
@@ -63,6 +75,21 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
             },
-            writer => writer.Write(1, (int)key));
+            writer => writer.Write(1, key.Id));
+    }
+}
+
+public static partial class ShopKeyExtensions
+{
+    /// <summary>Loads a <see cref="Product"/> by its primary key without boxing (086).</summary>
+    public static global::System.Threading.Tasks.ValueTask<Product?> GetAsync(this global::Goodb.Abstractions.Sessions.ISession session, ProductKey key, global::System.Threading.CancellationToken cancellationToken = default)
+    {
+        global::System.ArgumentNullException.ThrowIfNull(session);
+
+        return session.QuerySingleOrDefaultAsync(
+            new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(
+                ProductBinding.Instance.SelectByKey(session.Dialect, key),
+                ProductBinding.Instance.Materialize),
+            cancellationToken);
     }
 }

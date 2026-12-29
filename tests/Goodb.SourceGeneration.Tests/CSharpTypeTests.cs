@@ -231,7 +231,7 @@ public sealed class CSharpTypeTests
 
                     Email email = user!.Email;
                     UserId key = user.Id;
-                    UserId? boss = user.BossId;
+                    UserId? boss = user.Boss?.Id;
                     Code? code = user.Code;
                     Level? level = user.Level;
                     Status status = user.Status;
@@ -270,13 +270,13 @@ public sealed class CSharpTypeTests
                     Email renamed = (await session.Rename(id, email))!;
                     var ticket = await session.AddTicket(id, new Code("a"));
                     Code ticketCode = ticket.Code;
-                    UserId ticketOwner = ticket.OwnerId;
+                    UserId ticketOwner = ticket.Owner.Id;
                     var chain = await session.Chain(id, email, Status.Open, new Code("a"));
                     Code chained = chain.Code;
                     var key2 = new TicketKey(chained, 2);
-                    await foreach (var n in session.Notes(key2)) { Code held = n.TicketCode; }
+                    await foreach (var n in session.Notes(key2)) { Code held = n.Ticket.Code; }
                     var note = await session.AddNote(1, key2);
-                    Code noted = note.TicketCode;
+                    Code noted = note.Ticket.Code;
                 }
             }
         }
@@ -563,8 +563,8 @@ public sealed class CSharpTypeTests
                 {
                     await foreach (var x in session.Items(new Code("a")))
                     {
-                        UserId? shop = x.Whole?.ShopId;
-                        UserId? boss = x.Whole?.BossId;
+                        UserId? shop = x.Whole?.Shop.Id;
+                        UserId? boss = x.Whole?.Boss?.Id;
                         Email? email = x.Email;
                         Level? level = x.Level;
                         Level? shaped = x.Shaped?.Level;
@@ -575,7 +575,7 @@ public sealed class CSharpTypeTests
                     {
                         foreach (var s in x.Shops)
                         {
-                            UserId? shop = s.Whole?.ShopId;
+                            UserId? shop = s.Whole?.Shop.Id;
                             Email? email = s.Shaped?.Email;
                             Level? level = s.Level;
                         }

@@ -1,0 +1,15 @@
+module app;
+
+entity Room {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  code: String;
+
+  rules {
+    unique(tenant_id, code);
+  }
+}
+
+entity RoomByTenantIdAndCode {
+  id: Uuid @primary;
+}

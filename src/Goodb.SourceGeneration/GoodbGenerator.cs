@@ -275,7 +275,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
-        // ORM548: what is not generated, or is generated under another name of a file, so that the generator goes on.
+        // ORM548 / ORM632: what is not generated, or is generated under another name of a file, so that the generator goes on.
         var clashingNames = declaredSchemas
             .Combine(config)
             .Select(
@@ -285,6 +285,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     ])
             )
             .WithTrackingName(TrackingNames.ClashingNames);
+
+        var clashingKeys = declaredSchemas
+            .Combine(config)
+            .Select(
+                static (pair, _) =>
+                    new EquatableArray<ClashingKey>([
+                        .. KeyTypeCollisionRules.Skipped(pair.Left, pair.Right),
+                    ])
+            )
+            .WithTrackingName(TrackingNames.ClashingKeys);
 
         var declaredEntities = schemas
             .Select(static (schema, _) => DeclaredEntities.Of(schema))
@@ -299,10 +309,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.SharedFileNames);
 
         context.RegisterSourceOutput(
-            schemas.Combine(config).Combine(sharedNames).Combine(clashingNames),
+            schemas
+                .Combine(config)
+                .Combine(sharedNames)
+                .Combine(clashingNames)
+                .Combine(clashingKeys),
             static (productionContext, pair) =>
             {
-                var (((schema, generatorConfig), shared), clashing) = pair;
+                var ((((schema, generatorConfig), shared), clashing), skippedKeys) = pair;
 
                 foreach (var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming))
                 {
@@ -392,6 +406,27 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         continue;
                     }
 
+                    var entitySkippedKeys = new HashSet<string>(
+                        skippedKeys
+                            .Where(x =>
+                                x.Kind == KeyClashKind.EntityKey
+                                && x.Namespace == @namespace
+                                && x.EntityName == entity.Name
+                            )
+                            .Select(x => x.TypeName),
+                        StringComparer.Ordinal
+                    );
+
+                    var hasKeyType = !entitySkippedKeys.Contains(
+                        EntityKeyProperties.TypeName(entity.Name)
+                    );
+
+                    var extensionsName = ReferenceKeyTypes.KeyExtensionsTypeName(schema.ModuleName);
+
+                    var hasKeyExtensions = !skippedKeys.Contains(
+                        ClashingKey.ForKeyExtensions(@namespace, extensionsName)
+                    );
+
                     productionContext.AddSource(
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
@@ -400,8 +435,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             @namespace,
                             entity,
                             targets,
-                            generatorConfig.Naming,
-                            generatorConfig.Accessibility
+                            generatorConfig,
+                            schema.ModuleName,
+                            entitySkippedKeys.Count > 0 ? entitySkippedKeys : null
                         )
                     );
 
@@ -421,7 +457,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             targets,
                             generatorConfig.Naming,
                             policed,
-                            generatorConfig.Database
+                            generatorConfig.Database,
+                            generatorConfig.Accessibility,
+                            schema.ModuleName,
+                            hasKeyType,
+                            hasKeyExtensions
                         )
                     );
                 }
@@ -820,6 +860,9 @@ internal static class TrackingNames
 
     /// <summary>The step that finds what would be generated under a name that is taken (048).</summary>
     public const string ClashingNames = "ClashingNames";
+
+    /// <summary>The step that finds key types and key extension names that collide (086).</summary>
+    public const string ClashingKeys = "ClashingKeys";
 
     /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>
     public const string GroupInputs = "GroupInputs";

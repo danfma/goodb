@@ -29,7 +29,11 @@ internal static class EntityBindingEmitter
         ReferenceTargets targets,
         NamingConvention convention,
         string? policed,
-        TargetDatabase database
+        TargetDatabase database,
+        TypeAccessibility accessibility,
+        string moduleName,
+        bool hasKeyType = true,
+        bool hasKeyExtensions = true
     )
     {
         var key = EntityKeyProperties.Of(entity, targets, convention);
@@ -59,9 +63,11 @@ internal static class EntityBindingEmitter
             .Open(
                 $"internal sealed class {entity.Name}Binding : {Abs}.Entities.IEntityBinding<{entity.Name}>"
             )
+            .Line($"internal static readonly {entity.Name}Binding Instance = new();")
+            .Line()
             .Line("[global::System.Runtime.CompilerServices.ModuleInitializer]")
             .Line(
-                $"internal static void Register() => {Abs}.Entities.EntityBindings.Register<{entity.Name}>(new {entity.Name}Binding());"
+                $"internal static void Register() => {Abs}.Entities.EntityBindings.Register<{entity.Name}>(Instance);"
             )
             .Line()
             .Line($"public string Schema => {Quote(tableRef.Schema!)};")
@@ -95,7 +101,7 @@ internal static class EntityBindingEmitter
             tableRef,
             selected,
             columns,
-            key,
+            hasKeyType ? key : [],
             SessionRequirements.Initializer(
                 createTable.Policies.Count == 0 ? [] : [binding],
                 createTable.Policies.Any(x => x.Command is not null)
@@ -106,7 +112,14 @@ internal static class EntityBindingEmitter
             )
         );
 
-        return writer.Close().ToString();
+        writer.Close();
+
+        if (hasKeyType && hasKeyExtensions && key.Count > 0)
+        {
+            EmitGetAsyncExtension(writer, entity, accessibility, moduleName);
+        }
+
+        return writer.ToString();
     }
 
     // Nothing creates an external table, or the schema that it is in.
@@ -321,18 +334,34 @@ internal static class EntityBindingEmitter
         string initializer
     )
     {
-        writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
+        writer.Open(
+            $"public {Stmt} SelectByKey({DialectId} dialect, {Abs}.Entities.IEntityKey<{entity.Name}> key)"
+        );
 
         if (key.Count == 0)
         {
             writer.Line(
-                "throw new global::System.NotSupportedException(\"Entity has no single primary key.\");"
+                "throw new global::System.NotSupportedException(\"Entity has no primary key.\");"
             );
 
             writer.Close();
 
             return;
         }
+
+        var keyType = $"global::{@namespace}.{EntityKeyProperties.TypeName(entity.Name)}";
+
+        writer
+            .Open($"if (key is not {keyType} __key)")
+            .Line(
+                "throw new global::System.ArgumentException("
+                    + $"$\"The key of '{entity.Name}' is a '{keyType.Substring("global::".Length)}', and this is a '{{key?.GetType().ToString() ?? \"null\"}}'.\", nameof(key));"
+            )
+            .Close()
+            .Line()
+            .Line("return SelectByKey(dialect, __key);")
+            .Close()
+            .Line();
 
         var select = new SelectBlock(
             new TableSource(table, Alias: null),
@@ -353,29 +382,15 @@ internal static class EntityBindingEmitter
             ],
         };
 
-        // A composite key is its own type, so that no part of it is boxed on the way to its parameter.
-        if (key.Count > 1)
-        {
-            var type = $"global::{@namespace}.{EntityKeyProperties.TypeName(entity.Name)}";
+        writer
+            .Open($"internal {Stmt} SelectByKey({DialectId} dialect, {keyType} key)")
+            .Line($"return new {Stmt}(");
 
-            writer
-                .Open($"if (key is not {type} __key)")
-                .Line(
-                    "throw new global::System.ArgumentException("
-                        + $"$\"The key of '{entity.Name}' is a '{type.Substring("global::".Length)}', and this is a '{{key?.GetType().ToString() ?? \"null\"}}'.\", nameof(key));"
-                )
-                .Close()
-                .Line();
-        }
-
-        writer.Line($"return new {Stmt}(");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
 
         if (key.Count == 1)
         {
-            var held = key[0].CSharp?.TypeName ?? EntityKeyProperties.ClrType(key[0].DslType);
-
-            var value = Bound(key[0], $"({held})key");
+            var value = Bound(key[0], $"key.{key[0].Name}");
 
             writer.Line($"    writer => writer.Write(1, {value})){initializer};");
         }
@@ -385,7 +400,7 @@ internal static class EntityBindingEmitter
 
             for (var i = 0; i < key.Count; i++)
             {
-                var value = Bound(key[i], $"__key.{key[i].Name}");
+                var value = Bound(key[i], $"key.{key[i].Name}");
                 writer.Line($"        writer.Write({i + 1}, {value});");
             }
 
@@ -393,6 +408,39 @@ internal static class EntityBindingEmitter
         }
 
         writer.Close();
+    }
+
+    private static void EmitGetAsyncExtension(
+        SourceWriter writer,
+        EntityModel entity,
+        TypeAccessibility accessibility,
+        string moduleName
+    )
+    {
+        var keyType = EntityKeyProperties.TypeName(entity.Name);
+        var className = ReferenceKeyTypes.KeyExtensionsTypeName(moduleName);
+
+        writer
+            .Line()
+            .Open($"{accessibility.Keyword()} static partial class {className}")
+            .Line(
+                $"/// <summary>Loads a <see cref=\"{entity.Name}\"/> by its primary key without boxing (086).</summary>"
+            )
+            .Open(
+                $"public static global::System.Threading.Tasks.ValueTask<{entity.Name}?> GetAsync("
+                    + $"this {Abs}.Sessions.ISession session, "
+                    + $"{keyType} key, "
+                    + "global::System.Threading.CancellationToken cancellationToken = default)"
+            )
+            .Line("global::System.ArgumentNullException.ThrowIfNull(session);")
+            .Line()
+            .Line($"return session.QuerySingleOrDefaultAsync(")
+            .Line($"    new {Abs}.Querying.CompiledQuery<{entity.Name}>(")
+            .Line($"        {entity.Name}Binding.Instance.SelectByKey(session.Dialect, key),")
+            .Line($"        {entity.Name}Binding.Instance.Materialize),")
+            .Line("    cancellationToken);")
+            .Close()
+            .Close();
     }
 
     private static ColumnExpr ReadOf(ColumnDef column) => new(null, column.Name, column.Stored);

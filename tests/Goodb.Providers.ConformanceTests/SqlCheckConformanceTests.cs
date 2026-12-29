@@ -21,7 +21,7 @@ public sealed class SqlCheckConformanceTests
 
         await session.AddBill(1, Code, 5, 1, 2, "paid");
 
-        await Assert.That(await session.GetAsync<Bill>(1)).IsNotNull();
+        await Assert.That(await session.GetAsync(new BillKey(1))).IsNotNull();
     }
 
     [Test]

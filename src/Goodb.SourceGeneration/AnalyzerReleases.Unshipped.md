@@ -289,6 +289,7 @@ ORM628  | GoodbQL | Error    | Invalid 'by' key clause
 ORM629  | GoodbQL | Error    | Member cannot be part of a referenced key
 ORM630  | GoodbQL | Error    | All-shared reference optionality mismatch
 ORM631  | GoodbQL | Error    | '@column' on a reference with no column of its own
+ORM632  | GoodbQL | Error    | Generated key type name collides
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table

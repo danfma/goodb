@@ -33,7 +33,7 @@ entity Work {
 | Column of a reference | `@column("…")` after its type | `<reference>_id` |
 | Constraint | `name: "…"` in its annotation | Derived from the table and columns |
 
-A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.WriterId` above reads
+A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.Writer` (a `WriterKey`) above reads
 `author_ref`. On PostgreSQL the table is in the schema of its module (`"shelf"."tbl_works"`). SQLite has no schemas: there the
 table is `"tbl_works"`, and an entity without `@table` is `"shelf.work"`
 ([SQLite table names](custom-types-and-database-features.md#table-names-on-sqlite)).

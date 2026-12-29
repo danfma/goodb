@@ -79,10 +79,10 @@ public sealed class MissingValueConformanceTests
         await Assert.That(full.Rank).IsEqualTo(7);
         await Assert.That(full.Seen).IsEqualTo(Instant);
         await Assert.That(full.Status).IsEqualTo("set");
-        await Assert.That(full.OwnerId).IsEqualTo(1);
-        await Assert.That(full.SeatRow).IsEqualTo(1);
-        await Assert.That(full.SeatColumn).IsEqualTo(2);
-        await Assert.That(full.StudentId).IsEqualTo(1);
+        await Assert.That(full.Owner?.Id).IsEqualTo(1);
+        await Assert.That(full.Seat?.Row).IsEqualTo(1);
+        await Assert.That(full.Seat?.Column).IsEqualTo(2);
+        await Assert.That(full.Student?.Id).IsEqualTo(1);
 
         await Assert.That(await SetMissing(session, 1)).IsEqualTo(1);
         await AssertNothingIsHeld(await Only(session));
@@ -132,15 +132,14 @@ public sealed class MissingValueConformanceTests
         await SeedReferred(session);
 
         await session.PutHolder(1, 1, new DateOnly(2026, 1, 2), new SeatKey(1, 2), 1);
-        await Assert.That((await Only(session)).SeatColumn).IsEqualTo(2);
+        await Assert.That((await Only(session)).Seat?.Column).IsEqualTo(2);
 
         await session.PutHolder(1, 1, null, null, null);
         var row = await Only(session);
 
         await Assert.That(row.Day).IsNull();
-        await Assert.That(row.SeatRow).IsNull();
-        await Assert.That(row.SeatColumn).IsNull();
-        await Assert.That(row.StudentId).IsNull();
+        await Assert.That(row.Seat).IsNull();
+        await Assert.That(row.Student).IsNull();
     }
 
     [Test]
@@ -241,7 +240,7 @@ public sealed class MissingValueConformanceTests
         await Assert.That(await session.ClearBooking(2)).IsEqualTo(1);
 
         var rows = await session.Bookings().ToListAsync();
-        await Assert.That(rows.Select(x => x.PupilId)).IsEquivalentTo([(int?)null, null]);
+        await Assert.That(rows.Select(x => x.Pupil?.Id)).IsEquivalentTo([(int?)null, null]);
         await Assert.That(rows.Select(x => x.Tenant)).IsEquivalentTo([2, 1]);
         await Assert
             .That(async () => await session.AddBooking(3, 2, Instant, new PupilKey(1, 1), null))
@@ -316,14 +315,14 @@ public sealed class MissingValueConformanceTests
         await Assert.That(kept.Document).IsNotNull();
         await Assert.That(kept.Day).IsEqualTo(new DateOnly(2026, 1, 2));
         await Assert.That(kept.Hour).IsNull();
-        await Assert.That(kept.OwnerId).IsEqualTo(1);
+        await Assert.That(kept.Owner?.Id).IsEqualTo(1);
         await Assert.That((taken!.Token, taken.Instant)).IsEqualTo(((Guid?)null, (DateTime?)null));
         await Assert.That(taken.Wall).IsEqualTo(Wall);
         await Assert.That((taken.Whole, taken.Price)).IsEqualTo(((int?)null, (decimal?)null));
         await Assert.That(taken.Document).IsNull();
         await Assert.That(taken.Day).IsNull();
         await Assert.That(taken.Hour).IsEqualTo(new TimeOnly(5, 6, 7));
-        await Assert.That(taken.OwnerId).IsNull();
+        await Assert.That(taken.Owner).IsNull();
     }
 
     [Test]
@@ -457,10 +456,9 @@ public sealed class MissingValueConformanceTests
             row.Code,
             row.Rank,
             row.Seen,
-            row.OwnerId,
-            row.SeatRow,
-            row.SeatColumn,
-            row.StudentId,
+            row.Owner,
+            row.Seat,
+            row.Student,
         ];
 
         await Assert.That(held.Where(x => x is not null)).IsEmpty();

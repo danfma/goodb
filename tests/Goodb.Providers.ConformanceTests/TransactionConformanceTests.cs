@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Entities;
 using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using TUnit.Assertions;
@@ -41,10 +42,10 @@ public sealed class TransactionConformanceTests(bool logged)
         {
             await session.CreateWidget(first, "one", 1);
             await transaction.Session.CreateWidget(second, "two", 2);
-            await Assert.That(await session.GetAsync<Widget>(first)).IsNotNull();
+            await Assert.That(await session.GetAsync(new WidgetKey(first))).IsNotNull();
         }
 
-        await Assert.That(await session.GetAsync<Widget>(first)).IsNull();
+        await Assert.That(await session.GetAsync(new WidgetKey(first))).IsNull();
         await Assert.That(await WidgetExists(harness, second)).IsFalse();
 
         await session.CreateWidget(after, "after", 3);
@@ -269,19 +270,22 @@ public sealed class TransactionConformanceTests(bool logged)
     }
 
     private static async Task<int> QuantityOf(ISession session, Guid id) =>
-        (await session.GetAsync<Widget>(id))!.Quantity;
+        (await session.GetAsync(new WidgetKey(id)))!.Quantity;
 
     private static async Task<bool> WidgetExists(ProviderHarness harness, Guid id) =>
-        await Exists<Widget>(harness.Factory, id);
+        await Exists(harness.Factory, new WidgetKey(id));
 
     private static async Task<bool> AuthorExists(ProviderHarness harness, Guid id) =>
-        await Exists<Author>(harness.Factory, id);
+        await Exists(harness.Factory, new AuthorKey(id));
 
-    private static async Task<bool> Exists<TEntity>(ISessionFactory factory, Guid id)
+    private static async Task<bool> Exists<TEntity>(
+        ISessionFactory factory,
+        IEntityKey<TEntity> key
+    )
         where TEntity : class
     {
         await using var session = await factory.OpenSessionAsync();
-        return await session.GetAsync<TEntity>(id) is not null;
+        return await session.GetAsync(key) is not null;
     }
 
     private static async Task<bool> Fails<TResult>(Func<ValueTask<TResult>> call)

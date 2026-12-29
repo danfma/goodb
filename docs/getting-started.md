@@ -163,7 +163,7 @@ Important first-pass rules:
 - Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in [schema basics](guides/schema-basics.md#value-types).
 - Members are required by default.
 - `?` marks an optional value.
-- `author: User` is a single reference. The C# entity has its key, `AuthorId`.
+- `author: User` is a single reference. The C# entity holds its typed key, `UserKey Author` (`post.Author.Id`), not a raw `AuthorId`.
 - `posts: Set<Post>` is a relationship collection. A query reads it by naming it in the shape it selects.
 
 More detail: [schema basics](guides/schema-basics.md), [types, constraints, and indexes](guides/types-and-constraints.md), and [references and collections](guides/references-and-collections.md).

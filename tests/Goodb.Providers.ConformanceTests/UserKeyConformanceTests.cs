@@ -79,11 +79,11 @@ public sealed class UserKeyConformanceTests
 
         var added = await session.AddBadge(bob);
         var found = (await session.BadgesOf(bob).ToListAsync()).Single();
-        UserId owner = found.OwnerId;
+        UserId owner = found.Owner.Id;
         var users = await session.UsersOf([bob, UserId.From(1)]).ToListAsync();
 
         await Assert.That(found.Id).IsEqualTo(added.Id);
-        await Assert.That(added.OwnerId).IsEqualTo(bob);
+        await Assert.That(added.Owner.Id).IsEqualTo(bob);
         await Assert.That(owner).IsEqualTo(bob);
         await Assert.That(await session.BadgesOf(UserId.From(1)).ToListAsync()).IsEmpty();
         await Assert.That(users.Select(x => x.Name).SequenceEqual(["Ada", "Bob"])).IsTrue();
@@ -118,17 +118,12 @@ public sealed class UserKeyConformanceTests
         var id = UserId.From(42);
 
         var imported = await session.ImportUser(id, "Carol");
-        var read = await session.GetAsync<User>(id);
+        var read = await session.GetAsync(new UserKey(id));
 
         await Assert.That(imported.Id).IsEqualTo(id);
         await Assert.That(read!.Id).IsEqualTo(id);
         await Assert.That(read.Name).IsEqualTo("Carol");
-        await Assert.That(await session.GetAsync<User>(UserId.From(43))).IsNull();
-
-        // The number that is stored is no key of the type.
-        await Assert
-            .That(async () => await session.GetAsync<User>(42L))
-            .Throws<InvalidCastException>();
+        await Assert.That(await session.GetAsync(new UserKey(UserId.From(43)))).IsNull();
     }
 
     [Test]
@@ -143,8 +138,8 @@ public sealed class UserKeyConformanceTests
         var badge = await session.JoinWithBadge("Bob");
         var other = await session.JoinReturning("Carol");
 
-        await Assert.That(badge!.OwnerId).IsEqualTo(UserId.From(2));
-        await Assert.That(other!.OwnerId).IsEqualTo(UserId.From(3));
+        await Assert.That(badge!.Owner.Id).IsEqualTo(UserId.From(2));
+        await Assert.That(other!.Owner.Id).IsEqualTo(UserId.From(3));
     }
 
     [Test]
@@ -165,9 +160,9 @@ public sealed class UserKeyConformanceTests
 
         await Assert.That(saved).IsEqualTo(id);
         await Assert.That(again).IsEqualTo(id);
-        await Assert.That((await session.GetAsync<User>(id))!.Name).IsEqualTo("Augusta");
+        await Assert.That((await session.GetAsync(new UserKey(id)))!.Name).IsEqualTo("Augusta");
         await Assert.That(renamed).IsEqualTo(named);
-        await Assert.That((await session.GetAsync<User>(named))!.Name).IsEqualTo("Robert");
+        await Assert.That((await session.GetAsync(new UserKey(named)))!.Name).IsEqualTo("Robert");
         await Assert.That(claimed).IsNotNull();
         await Assert.That(claimed).IsNotEqualTo(named);
         await Assert.That(refused).IsNull();

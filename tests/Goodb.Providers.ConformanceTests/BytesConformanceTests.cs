@@ -28,12 +28,12 @@ public sealed class BytesConformanceTests
 
         foreach (var (id, content) in ((int, byte[])[])[(1, Edges), (2, Empty), (3, Large)])
         {
-            var entity = await session.GetAsync<Attachment>(id);
+            var entity = await session.GetAsync(new AttachmentKey(id));
 
             await Assert.That(entity!.Content.SequenceEqual(content)).IsTrue();
         }
 
-        await Assert.That((await session.GetAsync<Attachment>(1))!.Preview).IsNull();
+        await Assert.That((await session.GetAsync(new AttachmentKey(1)))!.Preview).IsNull();
     }
 
     [Test]
@@ -47,7 +47,7 @@ public sealed class BytesConformanceTests
 
         await session.ReplacePreview(2, Empty);
 
-        var emptied = await session.GetAsync<Attachment>(2);
+        var emptied = await session.GetAsync(new AttachmentKey(2));
         var absent = await session.AttachmentsWithoutPreview().ToListAsync();
         var sizes = await session.AttachmentSizes().ToListAsync();
         var found = await session.AttachmentsOfPreview(Empty).ToListAsync();
@@ -202,10 +202,10 @@ public sealed class BytesConformanceTests
         await session.PutAttachment(99, 1, Edges, Digest(2));
 
         await Assert
-            .That((await session.GetAsync<Attachment>(2))!.Content.SequenceEqual(Edges))
+            .That((await session.GetAsync(new AttachmentKey(2)))!.Content.SequenceEqual(Edges))
             .IsTrue();
 
-        await Assert.That(await session.GetAsync<Attachment>(99)).IsNull();
+        await Assert.That(await session.GetAsync(new AttachmentKey(99))).IsNull();
 
         await Assert.That(async () => await session.SetCode(1, [1])).Throws<DbException>();
         await Assert.That(async () => await session.SetCode(1, [1, 2, 3])).Throws<DbException>();

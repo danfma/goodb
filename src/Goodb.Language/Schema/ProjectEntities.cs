@@ -31,15 +31,21 @@ internal sealed class ProjectEntity(
     public string Module => module;
 
     /// <summary>The entity as the units of <paramref name="unitNamespace"/> name it.</summary>
-    public CatalogEntity SeenFrom(string unitNamespace) =>
-        new(
+    public CatalogEntity SeenFrom(string unitNamespace)
+    {
+        var needsQualification = @namespace != unitNamespace || hasHomonym;
+
+        return new CatalogEntity(
             CollectionTables.Readable(model, recordOf),
             module,
             defaultSchema,
-            @namespace == unitNamespace && !hasHomonym
-                ? model.Name
-                : $"global::{@namespace}.{model.Name}"
-        );
+            needsQualification ? $"global::{@namespace}.{model.Name}" : model.Name
+        )
+        {
+            Namespace = @namespace,
+            NeedsQualification = needsQualification,
+        };
+    }
 }
 
 /// <summary>A <c>record</c> of the project (055).</summary>
@@ -88,6 +94,7 @@ internal sealed class ProjectEntities
         var files = schemas.ToList();
         Functions = new ProjectFunctions(files);
         DefaultFunctions = defaultFunctions ?? Functions.Find;
+        Targets = ReferenceTargets.Of([.. files.SelectMany(x => x.Entities)]);
         var homonyms = HomonymsOf(files);
 
         _records = files
@@ -176,6 +183,9 @@ internal sealed class ProjectEntities
     }
 
     public ProjectSettings Settings { get; }
+
+    /// <summary>All declared entities of the project for resolving reference key types (086).</summary>
+    public ReferenceTargets Targets { get; }
 
     /// <summary>The functions of the database that the modules declare (042).</summary>
     public ProjectFunctions Functions { get; }
