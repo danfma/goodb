@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# Runs the Goodb comparative benchmark suite (Goodb vs Dapper.AOT, EF Core and NHibernate) on a Linux machine with
+# Docker and the .NET 10 SDK, and stores the reports under docs/benchmarks/results/<version>/.
+#
+# Usage:
+#   tooling/benchmarks/run-all.sh <version>
+#   tooling/benchmarks/run-all.sh --trial <version>-trial
+#   tooling/benchmarks/run-all.sh --ci --rounds 3 --job default <version>
+#   tooling/benchmarks/run-all.sh round <N> <version>
+#   tooling/benchmarks/run-all.sh again <N> <suite> <filter> <version>
+#
+# The results record the machine, package versions, commit, and load average, run the equality check before any
+# measurement, and stop immediately if any library returns different data or leaves different rows behind.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+image="postgres:17-alpine"
+port="${BENCH_PORT:-55432}"
+relay_port="${BENCH_RELAY_PORT:-56432}"
+delay_ms=1
+sqlite="$root/tests/Goodb.Benchmarks"
+postgresql="$root/tests/Goodb.Benchmarks.PostgreSql"
+first_call="$root/tests/Goodb.Benchmarks.FirstCall"
+suite="$postgresql/bin/Release/net10.0/Goodb.Benchmarks.PostgreSql.dll"
+
+trial=0
+ci=0
+rounds=""
+job=""
+output=""
+positional=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --trial)
+      trial=1
+      shift
+      ;;
+    --ci)
+      ci=1
+      shift
+      ;;
+    --rounds)
+      rounds="${2:?--rounds requires a value}"
+      shift 2
+      ;;
+    --job)
+      job="${2:?--job requires a value}"
+      shift 2
+      ;;
+    --output)
+      output="${2:?--output requires a value}"
+      shift 2
+      ;;
+    -h | --help)
+      sed -n '2,12p' "$0"
+      exit 0
+      ;;
+    *)
+      positional+=("$1")
+      shift
+      ;;
+  esac
+done
+
+mode="all"
+version=""
+round_num=""
+again_suite=""
+again_filter=""
+
+case "${positional[0]:-}" in
+  round)
+    mode="round"
+    round_num="${positional[1]:?usage: $0 round N VERSION}"
+    version="${positional[2]:?usage: $0 round N VERSION}"
+    ;;
+  again)
+    mode="again"
+    round_num="${positional[1]:?usage: $0 again N SUITE FILTER VERSION}"
+    again_suite="${positional[2]:?usage: $0 again N SUITE FILTER VERSION}"
+    again_filter="${positional[3]:?usage: $0 again N SUITE FILTER VERSION}"
+    version="${positional[4]:?usage: $0 again N SUITE FILTER VERSION}"
+    ;;
+  "")
+    echo "usage: $0 [--trial] [--ci] [--rounds N] [--job default|short|dry] <version>" >&2
+    exit 1
+    ;;
+  *)
+    version="${positional[0]}"
+    ;;
+esac
+
+if [ -z "$rounds" ]; then
+  rounds=$([ "$trial" -eq 1 ] && echo 1 || echo 3)
+fi
+
+if [ -z "$job" ]; then
+  job=$([ "$trial" -eq 1 ] && echo short || echo default)
+fi
+
+processes=$([ "$trial" -eq 1 ] && echo 5 || echo 25)
+results="${output:-$root/docs/benchmarks/results/$version}"
+server="goodb-bench-server-$$"
+work="${TMPDIR:-/tmp}/goodb-bench-$$"
+direct="Host=127.0.0.1;Port=$port;Username=postgres;Password=bench;Database=postgres"
+delayed="Host=127.0.0.1;Port=$relay_port;Username=postgres;Password=bench;Database=postgres"
+relay_pid=""
+
+cleanup() {
+  [ -z "$relay_pid" ] || kill "$relay_pid" 2>/dev/null || true
+  docker rm -f "$server" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+
+package_version() {
+  local name="$1"
+  if [ "$name" = "Npgsql" ]; then
+    sed -n 's/.*<NpgsqlVersion[^>]*>\([^<]*\)<\/NpgsqlVersion>.*/\1/p' "$root/Directory.Packages.props" | head -n 1
+  else
+    sed -n "s/.*<PackageVersion Include=\"${name}\" Version=\"\([^\"]*\)\".*/\1/p" "$root/Directory.Packages.props" | head -n 1
+  fi
+}
+
+log_load() {
+  echo "$(date -u +%FT%TZ) $1: $(uptime | sed 's/.*load average/load average/')" | tee -a "$results/uptime.txt"
+}
+
+wait_quiet() {
+  if [ "$trial" -eq 0 ] && [ "$ci" -eq 0 ]; then
+    while awk '{ exit !($1 > 0.6) }' /proc/loadavg; do sleep 15; done
+  fi
+  log_load "$1"
+}
+
+bench_job_args() {
+  case "$job" in
+    default) ;;
+    short) printf '%s\n' --job short ;;
+    dry) printf '%s\n' --job dry ;;
+    *) echo "Unknown job preset: $job" >&2; exit 1 ;;
+  esac
+}
+
+prepare() {
+  if [ "$trial" -eq 0 ] && [ -n "$(git -C "$root" status --porcelain -- src tests tooling Directory.Packages.props)" ]; then
+    echo "Commit the sources first: the results name their commit." >&2
+    exit 1
+  fi
+
+  if [ "$trial" -eq 0 ] && [ "$ci" -eq 0 ] && [ -n "$(docker ps -q)" ]; then
+    echo "Stop the other containers first." >&2
+    exit 1
+  fi
+
+  mkdir -p "$results" "$work"
+  dotnet build -c Release "$sqlite" >/dev/null
+  dotnet build -c Release "$postgresql" >/dev/null
+
+  for library in Goodb DapperAot EfCore NHibernate; do
+    dotnet build -c Release "$first_call/$library" >/dev/null
+  done
+
+  rm -rf "$work/aot"
+  dotnet publish -c Release "$first_call/Goodb" -r "$(dotnet --info | awk '/ RID:/ { print $2 }')" \
+    -p:NativeAot=true -o "$work/aot" >/dev/null
+
+  commit="$(git -C "$root" log -1 --format=%H -- src tests Directory.Packages.props)"
+
+  if [ "$trial" -eq 0 ] && [ -f "$results/environment.txt" ] && ! grep -q "commit: $commit" "$results/environment.txt"; then
+    echo "$results holds results of another commit: move them away first." >&2
+    exit 1
+  fi
+
+  {
+    echo "version: $version"
+    echo "commit: $commit"
+    echo "date: $(date -u +%F)"
+    [ "$trial" -eq 1 ] && echo "trial: true"
+    [ "$ci" -eq 1 ] && echo "runner: github-actions"
+    echo "job: $job"
+    echo "rounds: $rounds"
+    echo "architecture: $(uname -m)"
+    echo "cores: $(nproc)"
+    echo "memory: $(awk '/MemTotal/ { printf "%.1f GiB", $2 / 1048576 }' /proc/meminfo)"
+    echo "operating system: $(. /etc/os-release && echo "$NAME $VERSION_ID" | sed 's/Docker Hardened Images (\(.*\))/\1/'), Linux $(uname -r)"
+    echo "dotnet sdk: $(dotnet --version)"
+    echo "native aot binary bytes: $(stat -c %s "$work/aot/FirstCall.Goodb")"
+    for pkg in Dapper.AOT Dapper Microsoft.EntityFrameworkCore.Sqlite Npgsql.EntityFrameworkCore.PostgreSQL NHibernate Npgsql BenchmarkDotNet; do
+      echo "package ${pkg}: $(package_version "$pkg")"
+    done
+  } >"$results/environment.txt"
+
+  cat "$results/environment.txt"
+
+  trap cleanup EXIT
+  docker run -d --rm --name "$server" --network host -e POSTGRES_PASSWORD=bench "$image" -p "$port" >/dev/null
+  until docker exec "$server" pg_isready -q -h 127.0.0.1 -p "$port" -U postgres; do sleep 0.5; done
+  docker exec "$server" psql -p "$port" -U postgres -Atc 'SELECT version()' >"$results/postgresql-version.txt"
+  cat "$results/postgresql-version.txt"
+
+  # Verify equality before starting any measurement; stop immediately if any library disagrees.
+  echo "Checking equal results on SQLite..."
+  dotnet run -c Release --no-build --project "$sqlite" -- check
+  echo "Checking equal results on PostgreSQL..."
+  GOODB_BENCH_POSTGRES="$direct" dotnet run -c Release --no-build --project "$postgresql" -- check
+}
+
+start_relay() {
+  dotnet "$suite" relay "$relay_port" "127.0.0.1:$port" "$delay_ms" >"$work/relay.log" &
+  relay_pid=$!
+  until grep -q Relay "$work/relay.log" 2>/dev/null; do sleep 0.2; done
+}
+
+stop_relay() {
+  kill "$relay_pid"
+  wait "$relay_pid" 2>/dev/null || true
+  relay_pid=""
+}
+
+# measure ROUND NAME PROJECT [BenchmarkDotNet arguments]
+measure() {
+  local round="$1" name="$2" project="$3"
+  shift 3
+  local artifacts="$work/artifacts/$round/$name"
+  local into="$results/run-$round/$name"
+  local extra=()
+  mapfile -t extra < <(bench_job_args)
+
+  rm -rf "$artifacts"
+  mkdir -p "$into"
+  wait_quiet "run $round, $name"
+  (cd "$root" && dotnet run -c Release --no-build --project "$project" -- "$@" --artifacts "$artifacts" "${extra[@]}" ${BENCH_ARGS:-}) \
+    >"$work/$name-$round.log" 2>&1 || { tail -40 "$work/$name-$round.log" >&2; return 1; }
+  cp "$artifacts"/results/*-report-github.md "$artifacts"/results/*-report.csv "$into/"
+}
+
+suite_run() {
+  local round="$1" name="$2" folder="$3"
+  shift 3
+
+  case "$name" in
+    sqlite) measure "$round" "$folder" "$sqlite" --filter "$@" ;;
+    postgresql) GOODB_BENCH_POSTGRES="$direct" measure "$round" "$folder" "$postgresql" --filter "$@" ;;
+    postgresql-delay)
+      start_relay
+      GOODB_BENCH_POSTGRES="$delayed" measure "$round" "$folder" "$postgresql" --filter "$@"
+      stop_relay
+      ;;
+    *) echo "Unknown suite $name" >&2; return 1 ;;
+  esac
+}
+
+run_round() {
+  local round="$1" into="$results/run-$1"
+  mkdir -p "$into"
+
+  suite_run "$round" sqlite sqlite '*'
+  suite_run "$round" postgresql postgresql '*'
+
+  start_relay
+  {
+    echo "direct: $(GOODB_BENCH_POSTGRES="$direct" dotnet "$suite" ping 2000)"
+    echo "relay of $delay_ms ms: $(GOODB_BENCH_POSTGRES="$delayed" dotnet "$suite" ping 2000)"
+  } >"$into/ping.txt"
+  stop_relay
+  suite_run "$round" postgresql-delay postgresql-delay '*'
+
+  wait_quiet "run $round, first call"
+  GOODB_BENCH_POSTGRES="$direct" dotnet "$suite" first-call "$into/first-call.csv" "$processes" \
+    "Goodb=$first_call/Goodb/bin/Release/net10.0/FirstCall.Goodb" \
+    "Dapper.AOT=$first_call/DapperAot/bin/Release/net10.0/FirstCall.DapperAot" \
+    "EF Core=$first_call/EfCore/bin/Release/net10.0/FirstCall.EfCore" \
+    "NHibernate=$first_call/NHibernate/bin/Release/net10.0/FirstCall.NHibernate" \
+    "Goodb (Native AOT)=$work/aot/FirstCall.Goodb" >/dev/null
+
+  GOODB_BENCH_POSTGRES="$direct" dotnet "$suite" statements "$results/statements.csv" >/dev/null
+}
+
+case "$mode" in
+  all)
+    prepare
+    for i in $(seq 1 "$rounds"); do
+      run_round "$i"
+    done
+    ;;
+  round)
+    prepare
+    run_round "$round_num"
+    ;;
+  again)
+    prepare
+    suite_run "$round_num" "$again_suite" "$again_suite-again" "$again_filter"
+    ;;
+esac

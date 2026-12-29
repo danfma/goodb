@@ -1,0 +1,73 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for the results folder (e.g. 0.1.0-alpha.2)'
+        required: true
+        type: string
+      rounds:
+        description: 'Number of rounds to run'
+        required: false
+        default: '3'
+        type: string
+      job:
+        description: 'BenchmarkDotNet job preset'
+        required: false
+        default: 'default'
+        type: choice
+        options:
+          - default
+          - short
+          - dry
+      trial:
+        description: 'Mark results as a trial run'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_VERSION: '10.0.x'
+
+jobs:
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Run benchmarks
+        env:
+          BENCH_VERSION: ${{ inputs.version }}
+          BENCH_ROUNDS: ${{ inputs.rounds }}
+          BENCH_JOB: ${{ inputs.job }}
+          BENCH_TRIAL: ${{ inputs.trial }}
+        run: |
+          args=(--ci --rounds "$BENCH_ROUNDS" --job "$BENCH_JOB")
+          if [[ "$BENCH_TRIAL" == "true" ]]; then
+            args+=(--trial)
+          fi
+          bash tooling/benchmarks/run-all.sh "${args[@]}" "$BENCH_VERSION"
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks-${{ inputs.version }}
+          path: docs/benchmarks/results/${{ inputs.version }}
+          retention-days: 30
+          if-no-files-found: error
