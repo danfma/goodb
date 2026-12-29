@@ -40,7 +40,7 @@ internal static class StatementCommands
             _ => PolicyCommandWords.All,
         };
 
-    // An insert of a unit returns its row, so it reads as well. One from a list (055) may only count its rows.
+    // An insert reads rows only when it returns columns, resolves a conflict, or computes a next position (081).
     private static List<PolicyCommand> OfInsert(InsertStatement insert) =>
         insert.OnConflict?.Update is not null
             ? [PolicyCommand.Select, PolicyCommand.Insert, PolicyCommand.Update]

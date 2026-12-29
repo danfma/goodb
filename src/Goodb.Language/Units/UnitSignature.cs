@@ -47,7 +47,7 @@ internal static class UnitSignature
             ? ResultType(shape, step.Root, command.ResultTypeName)
             : "int";
 
-        var optional = command.MayReturnNoRow ? "?" : string.Empty;
+        var optional = step.MayReturnNoRow ? "?" : string.Empty;
 
         // The rows of an insert from a list are many, returned as a list once written (055).
         var result = step.ReturnsRowsFromList

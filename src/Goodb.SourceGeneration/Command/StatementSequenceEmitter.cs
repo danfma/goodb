@@ -136,7 +136,7 @@ internal static class StatementSequenceEmitter
             planned,
             step.Result,
             step.Target,
-            mayReturnNoRow: binding is null && planned.Command.MayReturnNoRow
+            mayReturnNoRow: binding is null && planned.MayReturnNoRow
         );
 
         if (isByItself)
@@ -300,7 +300,7 @@ internal static class StatementSequenceEmitter
             var statement = MethodScope.Statement + step.Suffix;
 
             // A command whose result no name holds is the only one that is let go without a row.
-            var mayGiveNoRow = step.Run.Binding is null && step.Run.Step.Command.MayReturnNoRow;
+            var mayGiveNoRow = step.Run.Binding is null && step.Run.Step.MayReturnNoRow;
 
             var added =
                 step.Run.Step.Result is null ? $"{batch}.AddCount({statement})"
@@ -355,7 +355,7 @@ internal static class StatementSequenceEmitter
 
         // A command that may give no row, and whose result no name holds, is read as a query, which gives null without one.
         var call =
-            binding is null && planned.Command.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
+            binding is null && planned.MayReturnNoRow ? FirstRow(w, step, cancellationToken)
             : planned.Result is null ? Write(statement, cancellationToken)
             : Command(w, step, cancellationToken);
 

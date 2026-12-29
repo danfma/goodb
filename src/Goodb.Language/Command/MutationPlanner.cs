@@ -106,9 +106,7 @@ internal static class MutationPlanner
             {
                 var root = entities.Find(x.Command.RootEntity, module)!;
 
-                var result = x.Binding is null
-                    ? DroppedResult(x.Command, root)
-                    : BoundResult(x.Command, root);
+                var result = x.Binding is null ? null : BoundResult(x.Command, root);
 
                 return new PlannedStep(x.Binding, Step(x.Command, root, result));
             })
@@ -138,25 +136,8 @@ internal static class MutationPlanner
             ]),
         };
 
-    // An insert still returns its key: one that gives no row, as under a trigger, has to fail (070). An entity without a
-    // key returns its row, and an insert from a list (055) or an 'update … matched by … else insert' (083) the count of
-    // its rows.
-    private static ReturningShape? DroppedResult(CommandModel command, CatalogEntity root) =>
-        command.Rows is not null
-        || command.Conflict is { IsFromUpdate: true }
-        || command.Kind == CommandKind.Insert && root.Key is null && !root.HasCompositeKey
-            ? TerminalResult(command)
-            : BoundResult(command, root);
-
-    // An insert returns a row, the whole one unless another shape is written; an update (including 'update … matched by
-    // … else insert') or a delete returns rows only where one is, and else their count.
-    private static ReturningShape? TerminalResult(CommandModel command) =>
-        command.Kind != CommandKind.Insert
-        || command.Rows is not null
-        || command.Conflict is { IsFromUpdate: true }
-            ? command.Returning
-            : command.Returning
-                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+    // Without 'returning', every command returns the count of rows that it wrote (081).
+    private static ReturningShape? TerminalResult(CommandModel command) => command.Returning;
 
     // A binding's default shape is the inserted PK (a scalar), so that it can be written as a key.
     private static ReturningShape? BoundResult(CommandModel command, CatalogEntity root)

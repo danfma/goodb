@@ -49,6 +49,9 @@ internal sealed record PlannedCommand(
     /// <summary>Whether the command inserts from a list and returns its written rows (055).</summary>
     public bool ReturnsRowsFromList => Command.Rows is not null && Result is not null;
 
+    /// <summary>Whether this step returns a row that may be absent (nullable result when terminal).</summary>
+    public bool MayReturnNoRow => Result is not null && Command.MayReturnNoRow;
+
     /// <summary>
     /// The second statement of <c>on conflict (…) keep</c> (080), which selects the row(s) by the conflict target;
     /// null for every other command.

@@ -61,15 +61,12 @@ internal static class CommandStatements
         {
             var written = translated.Assignments.Concat(translated.Filled).ToList();
 
-            // An insert from a list counts its rows where none is returned (055). With 'keep' over a list (080),
-            // statement 1 inserts with DO NOTHING and statement 2 selects one row per item.
+            // Without 'returning' (or a binding), an insert counts its rows and emits no RETURNING (081).
+            // With 'else keep' over a list (080), statement 1 inserts with DO NOTHING and statement 2 selects the rows.
             var returned =
                 cmd.Rows is not null && cmd.Conflict is { KeepsRefusedRow: true } ? []
                 : shape is not null ? ReturningColumns(shape, root, entities, convention)
-                : cmd.Rows is not null || cmd.Conflict is { IsFromUpdate: true } ? []
-                : throw new System.InvalidOperationException(
-                    "An insert returns a row, so its plan has a shape."
-                );
+                : [];
 
             List<ColumnExpr> handedBack =
             [
