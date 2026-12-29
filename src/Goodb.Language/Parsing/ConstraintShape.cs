@@ -14,7 +14,7 @@ internal static class ConstraintShape
             or ConstraintKind.Concurrency
             or ConstraintKind.Unique
             or ConstraintKind.Check => 0,
-            ConstraintKind.Range => 2,
+            ConstraintKind.Range or ConstraintKind.Length => 2,
             _ => 1,
         };
 

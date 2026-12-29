@@ -100,6 +100,9 @@ internal sealed record ExpectedPolicyCommand : Expectation;
 /// <summary>What <c>force:</c> of a policy takes (082).</summary>
 internal sealed record ExpectedPolicyForce : Expectation;
 
+/// <summary>What <c>force:</c> of <c>@postgres::column_type</c> takes (079): <c>true</c> or <c>false</c>.</summary>
+internal sealed record ExpectedColumnTypeForce : Expectation;
+
 /// <summary>What <c>@when_deleted(…)</c> takes (084, 086): <c>delete</c>, <c>null</c> or <c>restrict</c>.</summary>
 internal sealed record ExpectedWhenDeleted : Expectation;
 

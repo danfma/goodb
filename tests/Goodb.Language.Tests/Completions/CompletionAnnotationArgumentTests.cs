@@ -220,6 +220,26 @@ public sealed class CompletionAnnotationArgumentTests
         await Assert.That(defaultOnRecord).IsEmpty();
         await Assert.That(defaultSessionOnRecord).IsEmpty();
         await Assert.That(defaultModuleOnRecord).IsEmpty();
+
+        var crossModuleTrait = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; x: shared.Auditable @default(|); }",
+            "module shared;\ntrait Auditable { code: String; }"
+        );
+
+        var crossModuleAbstract = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; x: shared.Base @default(session::|); }",
+            "module shared;\nabstract entity Base { id: Int @primary; }"
+        );
+
+        var ambiguousEntity = Asked.Labels(
+            Preamble + "entity Order { id: Int @primary; x: Shared @default(|); }",
+            "module first;\nentity Shared { id: Int @primary; }",
+            "module second;\nentity Shared { id: Int @primary; }"
+        );
+
+        await Assert.That(crossModuleTrait).IsEmpty();
+        await Assert.That(crossModuleAbstract).IsEmpty();
+        await Assert.That(ambiguousEntity).IsEmpty();
         await Assert.That(whenDeletedOnRef).IsEquivalentTo(["delete", "null"]);
         await Assert.That(whenDeletedOnTraitRef).IsEquivalentTo(["delete", "null"]);
     }
@@ -298,7 +318,7 @@ public sealed class CompletionAnnotationArgumentTests
     [Test]
     [Arguments("@range(1, |)", "")]
     [Arguments("@range(1, 10, |)", "name")]
-    [Arguments("@length(1, |)", "name")]
+    [Arguments("@length(1, |)", "")]
     [Arguments("@length(1, 10, |)", "name")]
     [Arguments("@one_of(1, |)", "name")]
     [Arguments("@max(10, |)", "name")]
@@ -312,6 +332,10 @@ public sealed class CompletionAnnotationArgumentTests
     [Arguments("@max_length(10, std::|)", "")]
     [Arguments("@max_length(10 |)", "")]
     [Arguments("@column(\"col\", |)", "")]
+    [Arguments("@postgres::column_type(\"text\", |)", "force")]
+    [Arguments("@postgres::column_type(\"text\", force: |)", "true,false")]
+    [Arguments("@postgres::column_type(\"text\", force: true, force: |)", "")]
+    [Arguments("@postgres::column_type(force: |)", "")]
     [Arguments("@index(code, |)", "")]
     [Arguments("@primary(id, |)", "")]
     [Arguments("@primary(\"x\", |)", "")]

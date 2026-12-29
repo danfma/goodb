@@ -467,9 +467,9 @@ internal sealed class SchemaParser
             {
                 RefuseDangling(annotations);
             }
-            else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+            else
             {
-                _tokens.Asked?.Clear();
+                ClearCursorIn(annotations);
             }
 
             // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which
@@ -517,11 +517,7 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
-            {
-                _tokens.Asked?.Clear();
-            }
-
+            ClearCursorIn(annotations);
             _tokens.Error("expected a record name after 'record'");
 
             return;
@@ -665,11 +661,7 @@ internal sealed class SchemaParser
         }
 
         var target = new AnnotationTarget(DeclarationKind.SessionValue, session?.Name.Text ?? "…");
-
-        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
-        {
-            _tokens.Asked?.Clear();
-        }
+        ClearCursorIn(annotations);
 
         foreach (var annotation in annotations)
         {
@@ -1637,9 +1629,9 @@ internal sealed class SchemaParser
             {
                 AnnotationArgumentExpectations.ExpectAt(_tokens, annotations, target: null);
             }
-            else if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+            else
             {
-                _tokens.Asked.Clear();
+                ClearCursorIn(annotations);
             }
         }
 
@@ -1655,6 +1647,14 @@ internal sealed class SchemaParser
                 annotation.Location,
                 annotation.Name
             );
+        }
+    }
+
+    private void ClearCursorIn(IReadOnlyList<Annotation> annotations)
+    {
+        if (annotations.Any(x => x.Cursor != AnnotationCursor.None))
+        {
+            _tokens.Asked?.Clear();
         }
     }
 

@@ -63,6 +63,12 @@ internal static class SchemaItems
     public static IEnumerable<Completion> PolicyForce() =>
         [new Completion("true", CompletionKind.Option)];
 
+    public static IEnumerable<Completion> ColumnTypeForce() =>
+        [
+            new Completion("true", CompletionKind.Option),
+            new Completion("false", CompletionKind.Option),
+        ];
+
     public static IEnumerable<Completion> WhenDeleted() =>
         DeleteRuleWords.All.Select(x => new Completion(x, CompletionKind.Option));
 

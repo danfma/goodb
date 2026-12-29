@@ -88,7 +88,7 @@ internal sealed class CompletionSubject(
         && (
             entities.Referred(module, referenceType) is not null
             || entities.Record(module, referenceType) is not null
-            || IsDeclaredRecord(referenceType)
+            || IsDeclaredNonValueDeclaration(referenceType)
         );
 
     /// <summary>The comment above the declaration of the name at <paramref name="name"/>.</summary>
@@ -97,14 +97,16 @@ internal sealed class CompletionSubject(
             ? comments.Above(name, text, entities.Settings.Naming)
             : null;
 
-    private bool IsDeclaredRecord(string referenceType)
+    private bool IsDeclaredNonValueDeclaration(string referenceType)
     {
         var (declaredModule, name) = QualifiedTypeName.Parse(referenceType);
-        var owner = declaredModule ?? module;
 
         return files.Any(x =>
-            x.ModuleName == owner
-            && x.Named.Any(n => n.Kind == DeclaredName.Record && n.Name == name)
+            (declaredModule is null || x.ModuleName == declaredModule)
+            && x.Named.Any(n =>
+                n.Kind is DeclaredName.Entity or DeclaredName.Trait or DeclaredName.Record
+                && n.Name == name
+            )
         );
     }
 }

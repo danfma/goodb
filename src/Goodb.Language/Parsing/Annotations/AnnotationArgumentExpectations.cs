@@ -164,7 +164,7 @@ internal static class AnnotationArgumentExpectations
                         .. AnnotationArguments
                             .NamedArgumentsOf(definition, annotation)
                             .Where(x => written.All(a => a.Name != x))
-                            .Where(x => IsStillOffered(x, annotation, written, target)),
+                            .Where(x => IsStillOffered(definition, x, annotation, written, target)),
                     ],
             // Members are offered only in conditions or in member-taking annotations over an entity before named arguments.
             IsNamed =
@@ -213,6 +213,15 @@ internal static class AnnotationArgumentExpectations
                     new ExpectedPolicyForce(),
                 _ => new ExpectedWords([]),
             };
+        }
+
+        if (
+            definition.Name == AnnotationCatalog.ColumnType
+            && argumentName == AnnotationArguments.Force
+            && annotation.Database is not null
+        )
+        {
+            return new ExpectedColumnTypeForce();
         }
 
         if (
@@ -283,9 +292,10 @@ internal static class AnnotationArgumentExpectations
     }
 
     // 'where:' is written once and never on a scalar, 'using:' and 'include:' are of an index of PostgreSQL alone,
-    // 'to:' and 'for:' belong to '@postgres::policy' ('for:' needs 'to:', 069), and 'force:' belongs to a general
-    // '@postgres::policy' without 'to:' (082).
+    // 'to:' and 'for:' belong to '@postgres::policy' ('for:' needs 'to:', 069), 'force:' belongs to a general
+    // '@postgres::policy' without 'to:' (082) or to '@postgres::column_type' (079).
     private static bool IsStillOffered(
+        AnnotationDefinition definition,
         string argument,
         Annotation annotation,
         IReadOnlyList<AnnotationArgument> written,
@@ -300,7 +310,9 @@ internal static class AnnotationArgumentExpectations
             AnnotationCatalog.Roles => annotation.Database is not null
                 && !written.Any(x => x.Name == AnnotationCatalog.Force),
             AnnotationCatalog.Command => AcceptsPolicyCommand(annotation),
-            AnnotationCatalog.Force => AcceptsPolicyForce(annotation),
+            AnnotationCatalog.Force => definition.Name == AnnotationCatalog.ColumnType
+                ? annotation.Database is not null
+                : AcceptsPolicyForce(annotation),
             _ => true,
         };
 

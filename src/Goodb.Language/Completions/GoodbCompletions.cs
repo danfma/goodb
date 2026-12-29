@@ -240,6 +240,7 @@ internal static class GoodbCompletions
             ExpectedOption option => SchemaItems.Options(option, subject),
             ExpectedPolicyCommand => SchemaItems.PolicyCommands(),
             ExpectedPolicyForce => SchemaItems.PolicyForce(),
+            ExpectedColumnTypeForce => SchemaItems.ColumnTypeForce(),
             ExpectedWhenDeleted => SchemaItems.WhenDeleted(),
             ExpectedCheckLanguage language => SchemaItems.CheckLanguages(language),
             ExpectedIndexAccessMethod => SchemaItems.IndexAccessMethods(),
