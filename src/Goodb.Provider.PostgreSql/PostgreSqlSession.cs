@@ -135,6 +135,14 @@ internal sealed class PostgreSqlSession(
             ThrowIfConnectionFell();
             cancellationToken.ThrowIfCancellationRequested();
 
+            // A checkpoint from an already-ended transaction must never touch the current transaction's queue.
+            if (_unit is not { } unit || !ReferenceEquals(unit.Transaction, checkpoint.Transaction))
+            {
+                await checkpoint.ReleaseOnServerAsync(cancellationToken).ConfigureAwait(false);
+
+                return;
+            }
+
             var before = _checkpoints!.QueueRelease(checkpoint, out var mustReleaseOnServer);
 
             if (!mustReleaseOnServer)
@@ -182,7 +190,7 @@ internal sealed class PostgreSqlSession(
 
     internal async ValueTask RollbackDeferredAsync(DeferredCheckpoint checkpoint)
     {
-        if (_unit is null)
+        if (_unit is not { } unit || !ReferenceEquals(unit.Transaction, checkpoint.Transaction))
         {
             return;
         }

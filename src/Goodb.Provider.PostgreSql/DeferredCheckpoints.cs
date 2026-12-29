@@ -43,9 +43,10 @@ internal sealed class DeferredCheckpoints
         out bool mustReleaseOnServer
     )
     {
-        // Out-of-order commit of a checkpoint whose outer savepoint was already released or rolled back: flush any
-        // older pending RELEASE first and execute this RELEASE eagerly so PostgreSQL reports 3B001 immediately.
-        if (checkpoint.IsSuperseded)
+        // Out-of-order or repeated commit of a checkpoint that is no longer active (superseded by an outer savepoint,
+        // already released, or already rolled back): flush older pending ops and execute eagerly so PostgreSQL
+        // reports 3B001 immediately without poisoning _pending.
+        if (checkpoint.IsSuperseded || !_active.Remove(checkpoint))
         {
             mustReleaseOnServer = true;
 
@@ -54,7 +55,6 @@ internal sealed class DeferredCheckpoints
 
         mustReleaseOnServer = false;
         SupersedeNestedAfter(checkpoint.Sequence);
-        _active.Remove(checkpoint);
 
         if (!checkpoint.IsSent)
         {
@@ -73,9 +73,9 @@ internal sealed class DeferredCheckpoints
         out bool needsServerRollback
     )
     {
-        // Out-of-order rollback of a checkpoint whose outer savepoint was already released or rolled back: do NOT
-        // disturb newer active/pending checkpoints created after that outer savepoint ended.
-        if (checkpoint.IsSuperseded)
+        // Out-of-order or repeated rollback of a checkpoint that is no longer active: do NOT disturb newer
+        // active/pending checkpoints created after it ended.
+        if (checkpoint.IsSuperseded || !_active.Remove(checkpoint))
         {
             needsServerRollback = true;
 
@@ -83,7 +83,6 @@ internal sealed class DeferredCheckpoints
         }
 
         SupersedeNestedAfter(checkpoint.Sequence);
-        _active.Remove(checkpoint);
 
         if (!checkpoint.IsSent)
         {

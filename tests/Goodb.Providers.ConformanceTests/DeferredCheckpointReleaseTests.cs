@@ -649,6 +649,7 @@ public sealed class DeferredCheckpointReleaseTests
         await db.BeginAsync();
 
         var cp = await db.SetCheckpointAsync();
+
         await db.ExecuteAsync(
             new Goodb.Abstractions.Providers.AdmittedStatement(
                 new Goodb.Abstractions.Querying.PreparedStatement("SELECT 1")

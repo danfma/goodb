@@ -15,6 +15,8 @@ internal sealed class DeferredCheckpoint(
     int sequence
 ) : IDbCheckpoint
 {
+    public NpgsqlTransaction Transaction => transaction;
+
     public SavepointName Name => name;
 
     public int Sequence => sequence;
