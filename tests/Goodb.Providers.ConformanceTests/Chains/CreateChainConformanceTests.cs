@@ -108,6 +108,57 @@ public sealed class CreateChainConformanceTests
             "entity E { id: Int @primary; code: Int @unique; other: Int?; }"
         );
 
+    [Test]
+    public async Task Sqlite_required_unique_reference_with_fewer_targets_ends_as_warned_refusal()
+    {
+        using var chain = new SqliteChain();
+
+        var outcome = await chain.RunAsync([
+            [("schema/m.goql", "module m; entity Delta { id: Int @primary; code: Uuid; }")],
+            [
+                (
+                    "schema/m.goql",
+                    "module m; entity Gamma { id: Int @primary; } entity Delta { id: Int @primary; code: Uuid; }"
+                ),
+            ],
+            [
+                (
+                    "schema/m.goql",
+                    "module m; entity Gamma { id: Int @primary; } entity Delta { id: Int @primary; code: Gamma @unique; }"
+                ),
+            ],
+        ]);
+
+        await Assert.That(outcome.Failure).IsNull();
+        await Assert.That(outcome.IsWarned).IsTrue();
+    }
+
+    [Test]
+    public async Task Sqlite_key_becoming_integer_primary_key_preserves_non_contiguous_rowids()
+    {
+        using var chain = new SqliteChain();
+
+        var outcome = await chain.RunAsync([
+            [
+                (
+                    "schema/m.goql",
+                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique; } entity Beta { id: Int @primary; owner: Gamma; }"
+                ),
+            ],
+            [
+                (
+                    "schema/m.goql",
+                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique; } entity Beta { id: Int @primary; owner: Gamma?; }"
+                ),
+            ],
+            [("schema/m.goql", "module m; entity Gamma { id: Long @primary; }")],
+        ]);
+
+        await Assert.That(outcome.Failure).IsNull();
+        await Assert.That(outcome.IsWarned).IsFalse();
+        await Assert.That(outcome.Applied).IsEqualTo(3);
+    }
+
     private static async Task HoldAsync(
         ConcurrentDictionary<int, ChainOutcome> outcomes,
         bool isWhole

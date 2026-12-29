@@ -256,6 +256,16 @@ internal sealed class SqliteChainWriter : IChainWriter
 
             if (IsRequired(table, column.Definition))
             {
+                if (IsRowIdKey(table, column.Definition))
+                {
+                    var quoted = Renderer.Quote(name);
+
+                    sql.AppendLine(
+                        $"UPDATE zz_new{table.Id} SET {quoted} = rowid WHERE {quoted} IS NULL "
+                            + $"AND rowid NOT IN (SELECT {quoted} FROM zz_new{table.Id} WHERE {quoted} IS NOT NULL);"
+                    );
+                }
+
                 sql.AppendLine(
                     Assigned(
                         $"zz_new{table.Id}",
@@ -306,6 +316,16 @@ internal sealed class SqliteChainWriter : IChainWriter
 
             if (IsRequired(table, column.Definition))
             {
+                if (isUnique)
+                {
+                    sql.AppendLine(
+                        Fails(
+                            $"(SELECT count(DISTINCT {referenced}) FROM {target} WHERE {referenced} IS NOT NULL) "
+                                + $">= (SELECT count(*) FROM {staged})"
+                        )
+                    );
+                }
+
                 sql.AppendLine(
                     Assigned(
                         staged,
@@ -416,11 +436,7 @@ internal sealed class SqliteChainWriter : IChainWriter
         );
 
         // Where the key is the number of the row, it is copied as the column alone.
-        var isNumber =
-            table.Columns.Count(x => x.Definition.PrimaryKey) == 1
-            && Renderer.TypeName(
-                table.Columns.First(x => x.Definition.PrimaryKey).Definition.DslType
-            ) == "INTEGER";
+        var isNumber = table.Columns.Any(x => IsRowIdKey(table, x.Definition));
 
         var copied = isNumber ? columns : "rowid, " + columns;
 
@@ -534,6 +550,11 @@ internal sealed class SqliteChainWriter : IChainWriter
     private static string Fails(string condition) =>
         $"CREATE TEMP TABLE zz_guard (ok CONSTRAINT \"{ChainDeclaration.NoValuesLeft}\" CHECK (ok)); "
         + $"INSERT INTO zz_guard SELECT {condition}; DROP TABLE temp.zz_guard;";
+
+    private static bool IsRowIdKey(PhysicalTable table, ColumnDef column) =>
+        column.PrimaryKey
+        && table.Columns.Count(x => x.Definition.PrimaryKey) == 1
+        && Renderer.TypeName(column.DslType) == "INTEGER";
 
     private static bool IsKey(ConstraintDef constraint) =>
         constraint.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique;
