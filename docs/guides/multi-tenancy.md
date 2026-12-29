@@ -216,7 +216,8 @@ entity Venue {
   governed per command by any `to:` role whose privileges it holds.
 - Foreign keys and unique constraints are still checked by PostgreSQL across every row, bypassing RLS.
 - On SQLite, `force: true` does nothing, as with every `@postgres::policy`.
-- Any PostgreSQL migration with a data statement, column fill, or `sql` block runs with `SET LOCAL row_security = off`
+- Any PostgreSQL migration with a data statement, column fill, added column with `@default(f())`, SQL check
+  (`language: "sql"`), or `sql` block runs with `SET LOCAL row_security = off`
   (or `SET row_security = off` in a `without transaction` migration), so PostgreSQL fails loudly (`42501`) instead of
   silently seeing zero rows: for a `sql` block touching a forced table, for a statement reaching a table whose `FORCE`
   is not declared in the schema, for a migrator that is neither the table owner nor `BYPASSRLS` over any policed table

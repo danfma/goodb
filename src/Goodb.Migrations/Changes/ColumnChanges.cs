@@ -47,6 +47,9 @@ internal sealed class AddColumn : ColumnChange
 
     /// <summary>A literal as <see cref="ColumnDef.Default"/> holds one, or <see langword="null"/>.</summary>
     public ColumnLiteral? ExistingRows { get; }
+
+    // Adding a column whose default calls a function evaluates that function for each existing row (082).
+    public override bool TouchesRows => ExistingRows is null && Definition.CallDefault is not null;
 }
 
 internal sealed class DropColumn(TableRef table, string column) : ColumnChange(table, column)

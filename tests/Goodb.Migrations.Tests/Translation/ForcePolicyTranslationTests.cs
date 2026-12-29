@@ -246,6 +246,82 @@ public sealed class ForcePolicyTranslationTests
     }
 
     [Test]
+    public async Task Call_default_and_sql_check_count_as_row_touching_while_literal_default_and_goodbql_check_do_not()
+    {
+        const string withFunction = """
+            create module app;
+            create session tenant_id: Uuid;
+            create function next_tag(): String = postgres::"app.next_tag";
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              score: Int;
+            }
+            """;
+
+        var callDefault = PrepareLast(
+            PostgreSqlMigrationDatabase.Instance,
+            withFunction,
+            "module app; alter entity Venue { add tag: String @default(next_tag()); }"
+        );
+
+        await Assert.That(callDefault.TouchesRows).IsTrue();
+
+        await Assert
+            .That(
+                ScriptOf(
+                    withFunction,
+                    "module app; alter entity Venue { add tag: String @default(next_tag()); }"
+                )
+            )
+            .Contains("SET LOCAL row_security = off;");
+
+        var literalDefault = PrepareLast(
+            PostgreSqlMigrationDatabase.Instance,
+            withFunction,
+            "module app; alter entity Venue { add tag: String @default(\"plain\"); }"
+        );
+
+        await Assert.That(literalDefault.TouchesRows).IsFalse();
+
+        var sqlCheck = PrepareLast(
+            PostgreSqlMigrationDatabase.Instance,
+            withFunction,
+            """
+            module app;
+            alter entity Venue {
+              add @postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+            }
+            """
+        );
+
+        await Assert.That(sqlCheck.TouchesRows).IsTrue();
+
+        await Assert
+            .That(
+                ScriptOf(
+                    withFunction,
+                    """
+                    module app;
+                    alter entity Venue {
+                      add @postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+                    }
+                    """
+                )
+            )
+            .Contains("SET LOCAL row_security = off;");
+
+        var goodbqlCheck = PrepareLast(
+            PostgreSqlMigrationDatabase.Instance,
+            withFunction,
+            "module app; alter entity Venue { add @check(score >= 0, name: \"venue_score_pos\"); }"
+        );
+
+        await Assert.That(goodbqlCheck.TouchesRows).IsFalse();
+    }
+
+    [Test]
     public async Task Adopted_forced_entity_puts_FORCE_in_script_comments()
     {
         var script = ScriptOf(

@@ -255,6 +255,98 @@ public sealed class ForcePolicyMigrationConformanceTests
     }
 
     [Test]
+    public async Task Call_default_and_sql_check_calling_function_over_forced_table_fail_loudly_and_pure_ones_succeed()
+    {
+        await using var owner = await CreateOwnerAsync();
+        var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
+
+        const string initial = """
+            create module app;
+            create session tenant_id: Uuid;
+            create function count_venues(): Int = postgres::"app.count_venues";
+            create function fixed_number(): Int = postgres::"app.fixed_number";
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              score: Int;
+              label: String?;
+              note: String?;
+            }
+            create entity Report {
+              id: Int @primary;
+              code: Int;
+            }
+            """;
+
+        var init = await applier.ApplyAsync(LanguageMigrations.Directory(initial));
+
+        await Assert.That(init.Refusal).IsNull();
+
+        await owner.ExecuteAsOwnerAsync(
+            """
+            CREATE FUNCTION app.count_venues() RETURNS integer LANGUAGE sql AS 'SELECT count(*)::integer FROM app.venue';
+            CREATE FUNCTION app.has_venues(v integer) RETURNS boolean LANGUAGE sql AS 'SELECT EXISTS (SELECT 1 FROM app.venue) OR v >= 0';
+            CREATE FUNCTION app.fixed_number() RETURNS integer LANGUAGE sql AS 'SELECT 42';
+            """
+        );
+
+        await SeedSimpleVenuesAsync(owner);
+        await owner.Superuser.ExecuteAsync("INSERT INTO app.report (id, code) VALUES (1, 7);");
+
+        // Adding a column with @default(f()) where f reads a forced table must fail loudly (42501), not silently fill 0.
+        var addCallDefault = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                initial,
+                "module app; alter entity Report { add seen: Int @default(count_venues()); }"
+            )
+        );
+
+        await Assert.That(addCallDefault.Refusal).IsNotNull();
+
+        await Assert.That(addCallDefault.Refusal!.Message).Contains("row-level security policy");
+
+        // Adding a SQL check calling a function that reads a forced table must fail loudly (42501), not silently pass.
+        var addSqlCheck = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                initial,
+                """
+                module app;
+                alter entity Report {
+                  add @postgres::check("app.has_venues(code)", language: "sql", name: "report_has_venues");
+                }
+                """
+            )
+        );
+
+        await Assert.That(addSqlCheck.Refusal).IsNotNull();
+
+        await Assert.That(addSqlCheck.Refusal!.Message).Contains("row-level security policy");
+
+        // A call default and a SQL check that do not read a policed table still succeed on the forced table itself.
+        var pureChanges = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                initial,
+                """
+                module app;
+                alter entity Venue {
+                  add magic: Int @default(fixed_number());
+                  add @postgres::check("score >= 0", language: "sql", name: "venue_score_non_negative");
+                }
+                """
+            )
+        );
+
+        await Assert.That(pureChanges.Refusal).IsNull();
+
+        var magics = await owner.Superuser.RowsAsync(
+            "SELECT magic::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(magics).IsEquivalentTo(["42", "42"]);
+    }
+
+    [Test]
     public async Task Gaining_and_losing_force_keeps_policy_oid_updates_collection_table_and_enforces_allow_destructive()
     {
         await using var owner = await CreateOwnerAsync();

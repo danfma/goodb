@@ -507,9 +507,10 @@ and `baseline` also check `relforcerowsecurity` where the schema declares `force
 (and leaving an undeclared `FORCE` untouched with a remark).
 
 Any PostgreSQL migration that contains a `.goml` data statement, a column fill (`alter c: T = value;` or
-`alter c: T? = value;`), or an `sql` block runs with `SET LOCAL row_security = off` (or `SET row_security = off` for
-`without transaction` migrations, reset afterwards) in both `apply` and `script`, whether or not `force: true` is
-declared in the schema. A migration of DDL alone keeps its text, and a table owner without `FORCE` sees no difference.
+`alter c: T? = value;`), a column added with `@default(f())`, a check written in SQL (`language: "sql"`), or an `sql`
+block runs with `SET LOCAL row_security = off` (or `SET row_security = off` for `without transaction` migrations, reset
+afterwards) in both `apply` and `script`, whether or not `force: true` is declared in the schema. A migration of pure
+DDL alone keeps its text, and a table owner without `FORCE` sees no difference.
 With `row_security = off`, PostgreSQL fails loudly (`42501`) instead of silently touching zero rows: for a raw `sql`
 block touching a forced table, for a data statement or fill hitting a table whose `FORCE` was set outside the schema
 (or that became `external`), for a migrating role that is neither the table owner nor `BYPASSRLS` (nor superuser) over

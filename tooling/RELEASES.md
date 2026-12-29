@@ -91,8 +91,9 @@
 - Migrations: `create` writes gaining `force: true` as an active `alter` and losing it as a comment requiring
   `--allow-destructive`; neither recreates the policy. `status`, `apply` and `baseline` check `relforcerowsecurity`
   (`ORM554` when lacking; undeclared `FORCE` is left untouched with a remark). Any PostgreSQL migration with a data
-  statement, column fill, or `sql` block runs with `SET LOCAL row_security = off` (or `SET row_security = off` without
-  a transaction) in both `apply` and `script` — whether or not `force: true` is declared, while DDL-only migrations
+  statement, column fill, added column with `@default(f())`, SQL check (`language: "sql"`), or `sql` block runs with
+  `SET LOCAL row_security = off` (or `SET row_security = off` without
+  a transaction) in both `apply` and `script` — whether or not `force: true` is declared, while pure DDL migrations
   keep their text — so `sql` blocks, undeclared `FORCE` tables, migrators that are neither the table owner nor
   `BYPASSRLS` (over any policed table, with or without `force: true`), and old `sql` blocks that do `SET ROLE` and write
   fail loudly (`42501`) instead of silently filtering. The way out is to migrate as the table owner or as a role with

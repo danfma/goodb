@@ -54,6 +54,9 @@ internal sealed class AddConstraint : ConstraintChange
         : base(table) => Constraint = NotAKey(constraint);
 
     public ConstraintDef Constraint { get; }
+
+    // A check written in SQL is opaque and may invoke a user function over every existing row (082).
+    public override bool TouchesRows => Constraint.Condition is SqlCondition;
 }
 
 /// <summary>Removes a constraint that the files declare, which destroys nothing.</summary>
