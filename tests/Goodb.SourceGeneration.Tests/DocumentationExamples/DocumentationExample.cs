@@ -24,6 +24,16 @@ internal readonly record struct WrapTemplate
 
     private WrapTemplate(string template) => _template = template;
 
+    public string Apply(string code)
+    {
+        if (_template is null)
+        {
+            throw new InvalidOperationException("WrapTemplate must be created with TryCreate.");
+        }
+
+        return _template.Replace(Placeholder, code.TrimEnd('\n'), StringComparison.Ordinal);
+    }
+
     public static bool TryCreate(string body, out WrapTemplate template, out string error)
     {
         var first = body.IndexOf(Placeholder, StringComparison.Ordinal);
@@ -51,16 +61,6 @@ internal readonly record struct WrapTemplate
         template = new WrapTemplate(body + "\n");
         error = string.Empty;
         return true;
-    }
-
-    public string Apply(string code)
-    {
-        if (_template is null)
-        {
-            throw new InvalidOperationException("WrapTemplate must be created with TryCreate.");
-        }
-
-        return _template.Replace(Placeholder, code.TrimEnd('\n'), StringComparison.Ordinal);
     }
 }
 

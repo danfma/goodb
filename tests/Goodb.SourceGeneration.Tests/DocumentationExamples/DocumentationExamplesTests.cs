@@ -378,6 +378,69 @@ public sealed class DocumentationExamplesTests
             );
     }
 
+    [Test]
+    public async Task Scanner_ignores_inline_backtick_spans_and_parser_handles_case_and_validation_errors()
+    {
+        const string markdown = """
+            ```goql``` is an inline code span, not a fence.
+
+            <!-- example:wrap
+            entity MissingPlaceholder { id: Int @primary; }
+            -->
+            <!-- example:wrap
+            /* block */
+            /* block */
+            -->
+            ```GoQL
+            module app;
+            entity User { id: Int @primary; }
+            ```
+
+            <!-- example:allow-warning ORM585 -->
+            ```GOML
+            create module app;
+            ```
+
+            <!-- example:goml
+            create module app;
+            -->
+            ```goql
+            module app;
+            entity Item { id: Int @primary; }
+            ```
+
+            <!-- example:goql
+            entity Item { id: Int @primary; }
+            -->
+            ```goml
+            create module app;
+            ```
+            """;
+
+        var parsed = DocumentationExampleParser.Parse("docs/edge.md", markdown);
+        var parseErrors = string.Join("\n", parsed.Errors);
+
+        await Assert.That(parseErrors).Contains("must contain '/* block */'");
+        await Assert.That(parseErrors).Contains("must contain '/* block */' only once");
+        await Assert.That(parsed.Examples).Count().IsEqualTo(4);
+
+        var staleWarning = DocumentationExampleCompiler.Compile(parsed.Examples[1]);
+        var goqlWithGoml = DocumentationExampleCompiler.Compile(parsed.Examples[2]);
+        var gomlWithGoql = DocumentationExampleCompiler.Compile(parsed.Examples[3]);
+
+        await Assert
+            .That(string.Join("\n", staleWarning))
+            .Contains("allowed warning 'ORM585' was not emitted");
+
+        await Assert
+            .That(string.Join("\n", goqlWithGoml))
+            .Contains("cannot depend on goml declarations");
+
+        await Assert
+            .That(string.Join("\n", gomlWithGoql))
+            .Contains("can only depend on goml declarations");
+    }
+
     private static IReadOnlyList<string> DiscoverMarkdownPages()
     {
         return

@@ -19,14 +19,6 @@ internal sealed class DocumentationExampleParser
 
     private DocumentationExampleParser(string page) => _page = page;
 
-    public static ParsedDocumentationPage Parse(string page, string markdown)
-    {
-        var parser = new DocumentationExampleParser(page);
-        parser.ReadAll(MarkdownBlockScanner.Scan(markdown));
-
-        return new ParsedDocumentationPage(parser._examples, parser._errors);
-    }
-
     private void ReadAll(List<MarkdownBlock> blocks)
     {
         foreach (var block in blocks)
@@ -86,7 +78,8 @@ internal sealed class DocumentationExampleParser
             return;
         }
 
-        var kind = ClassifyLanguage(fence.Language);
+        var normalizedLanguage = fence.Language.ToLowerInvariant();
+        var kind = ClassifyLanguage(normalizedLanguage);
 
         if (kind is not { } exampleKind)
         {
@@ -94,17 +87,17 @@ internal sealed class DocumentationExampleParser
             return;
         }
 
-        if (fence.Language == "dql")
+        if (normalizedLanguage == "dql")
         {
             _errors.Add(
-                $"{_page}:{fence.Line}: fence uses retired language 'dql'; use 'goql' instead."
+                $"{_page}:{fence.Line}: fence uses retired language '{fence.Language}'; use 'goql' instead."
             );
         }
 
         var example = new DocumentationExample(
             _page,
             fence.Line,
-            fence.Language,
+            normalizedLanguage,
             exampleKind,
             fence.Content,
             [.. _pending.Snippets],
@@ -129,7 +122,13 @@ internal sealed class DocumentationExampleParser
 
             if (!_named.TryAdd(blockName, snippet))
             {
-                _errors.Add($"{_page}:{_pending.FirstLine}: duplicate example name '{blockName}'.");
+                _errors.Add(
+                    $"{_page}:{_pending.BlockNameLine}: duplicate example name '{blockName}'."
+                );
+            }
+            else
+            {
+                _definedLines[blockName] = _pending.BlockNameLine;
             }
         }
 
@@ -255,6 +254,7 @@ internal sealed class DocumentationExampleParser
 
         _pending.RecordLine(line);
         _pending.BlockName = parts[1];
+        _pending.BlockNameLine = line;
     }
 
     private void ApplyUses(int line, string header, string body)
@@ -399,6 +399,14 @@ internal sealed class DocumentationExampleParser
         _pending.Clear();
     }
 
+    public static ParsedDocumentationPage Parse(string page, string markdown)
+    {
+        var parser = new DocumentationExampleParser(page);
+        parser.ReadAll(MarkdownBlockScanner.Scan(markdown));
+
+        return new ParsedDocumentationPage(parser._examples, parser._errors);
+    }
+
     private static DocumentationExampleKind? ClassifyLanguage(string language) =>
         language switch
         {
@@ -445,6 +453,8 @@ internal sealed class DocumentationExampleParser
 
         public string? BlockName { get; set; }
 
+        public int BlockNameLine { get; set; }
+
         public WrapTemplate? Wrap { get; set; }
 
         public List<ExampleSnippet> Snippets { get; } = [];
@@ -472,6 +482,7 @@ internal sealed class DocumentationExampleParser
         {
             FirstLine = 0;
             BlockName = null;
+            BlockNameLine = 0;
             Wrap = null;
             Snippets.Clear();
             Properties.Clear();

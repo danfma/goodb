@@ -130,6 +130,15 @@ internal static partial class MarkdownBlockScanner
         var indent = match.Groups[1].Value.Length;
         var marker = match.Groups[2].Value;
         var info = match.Groups[3].Value.Trim();
+
+        // CommonMark: backtick fence info strings cannot contain backticks (those are inline code spans).
+        if (marker[0] == '`' && info.Contains('`'))
+        {
+            block = null!;
+            endIndex = startIndex;
+            return false;
+        }
+
         var space = info.IndexOf(' ');
         var language = space >= 0 ? info[..space] : info;
         var body = new List<string>();
