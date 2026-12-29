@@ -15,11 +15,9 @@ ORM013  | GoodbQL | Error    | Database name collision
 ORM020  | GoodbQL | Error    | Removed GoodbQL syntax
 ORM021  | GoodbQL | Error    | Subject is missing an explicit alias
 ORM022  | GoodbQL | Error    | Reference to an undeclared alias
-ORM023  | GoodbQL | Error    | Duplicate alias
 ORM024  | GoodbQL | Error    | Member reference is not alias-qualified
 ORM025  | GoodbQL | Error    | Clauses are out of canonical order
 ORM026  | GoodbQL | Error    | Insert is missing a required member
-ORM027  | GoodbQL | Error    | Result member is not in the projected shape
 ORM028  | GoodbQL | Error    | Duplicate member
 ORM030  | GoodbQL | Error    | Constraint not applicable to member type
 ORM031  | GoodbQL | Error    | Constraint references an unknown member
@@ -241,7 +239,6 @@ ORM509  | GoodbQL | Error    | A condition that no index can have
 ORM510  | GoodbQL | Error    | An access method, include or database that an index cannot take
 ORM511  | GoodbQL | Error    | Condition of no partial unique index
 ORM512  | GoodbQL | Error    | Two partial unique indexes fit the conflict target
-ORM513  | GoodbQL | Error    | 'on conflict update' without a target
 ORM514  | GoodbQL | Error    | A condition on a conflict target that is a constraint
 ORM525  | GoodbQL | Error    | Argument of a default that is no literal
 ORM526  | GoodbQL | Error    | Conflict over a key that a function fills

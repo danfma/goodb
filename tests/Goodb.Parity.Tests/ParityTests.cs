@@ -23,14 +23,10 @@ public sealed class ParityTests
     // Told by 'create' alone, among the numbers of the collections with a table.
     private const int CollectionMoveNumber = 418;
 
-    // Declared, and reported by nothing.
-    // ORM436 and ORM554 are of a database, which the tool asks (049), as ORM574, ORM575 (063) and ORM598 (084) are.
+    // Checked against a database by the tool (049, 063, 084), not during schema or unit compilation.
     private static readonly string[] NeverReported =
     [
-        "ORM023",
-        "ORM027",
         "ORM436",
-        "ORM513",
         "ORM554",
         "ORM574",
         "ORM575",

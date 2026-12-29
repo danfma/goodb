@@ -117,15 +117,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An alias name was declared more than once in the same unit.</summary>
-    public static readonly DiagnosticDescriptor DuplicateAlias = new(
-        id: "ORM023",
-        title: "Duplicate alias",
-        messageFormat: "Alias '{0}' is declared more than once in this unit",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+    // ORM023 retired — do not reuse.
 
     /// <summary>A member reference was written without an alias qualifier.</summary>
     public static readonly DiagnosticDescriptor UnqualifiedMember = new(
@@ -157,15 +149,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A returning/select expression references a member it does not produce.</summary>
-    public static readonly DiagnosticDescriptor ResultMemberNotInShape = new(
-        id: "ORM027",
-        title: "Result member is not in the projected shape",
-        messageFormat: "Member '{0}' is not part of the result shape of unit '{1}'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+    // ORM027 retired — do not reuse.
 
     /// <summary>Two members of a generated type have one C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateMemberName = new(
@@ -2649,15 +2633,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM513 — 'on conflict update' or 'keep' without a target (063, 080).</summary>
-    public static readonly DiagnosticDescriptor ConflictUpdateWithoutTarget = new(
-        id: "ORM513",
-        title: "'on conflict' without a target",
-        messageFormat: "Mutation '{0}': 'on conflict {1}' needs a target; write 'on conflict (…) {1}', since the database may find a row for more than one key",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+    // ORM513 retired — do not reuse.
 
     /// <summary>A policy of the schema that a database does not have for a table of the project (041, 049).</summary>
     public static readonly DiagnosticDescriptor PolicyLacking = new(
