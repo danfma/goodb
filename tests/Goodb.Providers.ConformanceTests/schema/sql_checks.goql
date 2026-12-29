@@ -6,7 +6,7 @@ module sql_checks;
 entity Bill {
   id: Int @primary;
   code: String;
-  amount: Int @check("amount <> 13", language: "sql", name: "bill_not_thirteen") @postgres::check(amount > 0, name: "bill_positive");
+  amount: Int @check("amount <> 13", language: "sql", name: "bill_not_thirteen") @postgres::check(amount > 0, name: "bill_positive") @check("amount < 1000", name: "bill_bounded");
   issued_at: Int;
   due_at: Int;
   note: String?;
@@ -19,7 +19,6 @@ entity Bill {
     postgres::check("code <> $$;)$$", language: "sql", name: "bill_dollar");
     postgres::check("note IS NULL OR note !~ '[[:digit:]]'", language: "sql", name: "bill_note");
     sqlite::check("note IS NULL OR note NOT GLOB '*[0-9]*'", language: "sql", name: "bill_note");
-    check("amount < 1000", name: "bill_bounded");
   }
 }
 

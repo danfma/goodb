@@ -215,7 +215,7 @@ internal static class ReplacementText
         return repeated is null ? null : $"one '@{repeated.Key}', as the declaration takes it once";
     }
 
-    private static string WithoutAt(string text) =>
+    internal static string WithoutAt(string text) =>
         text.StartsWith("@", System.StringComparison.Ordinal) ? text.Substring(1) : text;
 
     // The annotations already written, then those that the old block says, each after a space.

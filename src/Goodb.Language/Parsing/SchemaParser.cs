@@ -528,7 +528,7 @@ internal sealed class SchemaParser
             return;
         }
 
-        var members = new EntityMembers { Declaration = $"record {name}" };
+        var members = new EntityMembers { Declaration = $"record {name}", IsRecord = true };
         ParseEntityBody(name, members, entityTarget: null);
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the record body");
         _tokens.Covered(nameToken, _declarationStart);
@@ -1272,10 +1272,7 @@ internal sealed class SchemaParser
         {
             ValueType = signature.IsReference ? null : signature.ValueType,
             IsNullable = signature.IsNullable,
-            IsRecordMember = members.Declaration.StartsWith(
-                "record ",
-                System.StringComparison.Ordinal
-            ),
+            IsRecordMember = members.IsRecord,
         };
 
         switch (_members.Declare(signature, declared.All, block, target))

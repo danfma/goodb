@@ -53,76 +53,21 @@ internal static class EntityRulePlacement
             if (tokens.IsAtCursor)
             {
                 hadErrorOrCursor = true;
-
-                if (AnnotationReader.ReadRule(tokens) is { } asked)
-                {
-                    rules.Add(asked);
-                }
+                ReadCursorRule(tokens, rules);
 
                 continue;
             }
 
             if (AnnotationReader.StartsAnnotation(tokens.Current))
             {
-                var prefixed = AnnotationReader.Read(tokens);
-
-                if (prefixed.Count == 0)
-                {
-                    hadErrorOrCursor = true;
-                    tokens.SkipStatement();
-
-                    continue;
-                }
-
-                foreach (var annotation in prefixed)
-                {
-                    var asRule = AsRuleStatement(annotation);
-
-                    if (!annotation.IsMalformed)
-                    {
-                        tokens.Report(
-                            DiagnosticDescriptors.RemovedDeclarationSyntax,
-                            annotation.Location,
-                            $"'{annotation.Text}' in 'rules'",
-                            $"'{asRule}' without '@'"
-                        );
-                    }
-
-                    rules.Add(annotation with { IsRule = true });
-                }
-
-                if (!tokens.Accept(TokenKind.Semicolon))
-                {
-                    tokens.Expect(TokenKind.Semicolon, "';' after the rule");
-                }
+                hadErrorOrCursor |= ReadPrefixedRuleInBlock(tokens, rules);
 
                 continue;
             }
 
             if (tokens.Current.Kind == TokenKind.Identifier)
             {
-                var read = AnnotationReader.ReadRule(tokens);
-
-                if (read is null)
-                {
-                    hadErrorOrCursor = true;
-                    tokens.SkipStatement();
-
-                    continue;
-                }
-
-                rules.Add(read);
-
-                if (read.Cursor != AnnotationCursor.None)
-                {
-                    hadErrorOrCursor = true;
-                    tokens.Accept(TokenKind.Semicolon);
-                }
-                else if (!tokens.Expect(TokenKind.Semicolon, "';' after the rule"))
-                {
-                    hadErrorOrCursor = true;
-                    tokens.SkipStatement();
-                }
+                hadErrorOrCursor |= ReadUnprefixedRuleInBlock(tokens, rules);
 
                 continue;
             }
@@ -321,13 +266,63 @@ internal static class EntityRulePlacement
         }
     }
 
+    /// <summary>
+    /// The single root member name referenced by a GoodbQL check expression, or <see langword="null"/> when the
+    /// expression references zero or more than one distinct member.
+    /// </summary>
+    public static string? SingleReferencedMemberOf(Expression expression)
+    {
+        var referenced = expression
+            .DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Select(x => x.Segments[0].Text)
+            .Distinct(System.StringComparer.Ordinal)
+            .ToList();
+
+        return referenced.Count == 1 ? referenced[0] : null;
+    }
+
+    /// <summary>
+    /// Whether an entity-level constraint belongs on a single member of <paramref name="entity"/> rather than in
+    /// <c>rules</c> (Point 7, shared by authoring and validation).
+    /// </summary>
+    public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint) =>
+        MemberOfConstraint(entity, constraint) is not null;
+
+    /// <summary>
+    /// Whether an entity-level constraint belongs on the specific member <paramref name="memberName"/> of
+    /// <paramref name="entity"/>.
+    /// </summary>
+    public static bool IsWrittenOnMember(
+        EntityModel entity,
+        ConstraintModel constraint,
+        string memberName
+    ) => MemberOfConstraint(entity, constraint) == memberName;
+
+    /// <summary>
+    /// Whether an index belongs on a single member of <paramref name="entity"/> rather than in <c>rules</c>
+    /// (Point 7, shared by authoring and validation).
+    /// </summary>
+    public static bool IsIndexWrittenOnMember(EntityModel entity, IndexModel index) =>
+        !index.IsUnique
+        && index.Where is null
+        && index.Sql is null
+        && index.Include.Count == 0
+        && index.Members is [{ Descending: false, Name: var name }]
+        && PartName.PartOf(name) is null
+        && (
+            entity.Properties.Any(x => x.Name == name)
+            || entity.References.Any(x => x.Name == name && x.Kind == ReferenceKind.Ref)
+        );
+
     /// <summary>Rewrites an annotation such as <c>@unique(a, b)</c> into a rule statement <c>unique(a, b);</c>.</summary>
-    public static string AsRuleStatement(Annotation annotation) => WithoutAt(annotation.Text) + ";";
+    public static string AsRuleStatement(Annotation annotation) =>
+        ReplacementText.WithoutAt(annotation.Text) + ";";
 
     /// <summary>Rewrites a member annotation such as <c>@unique(where: x)</c> into <c>unique(member, where: x);</c>.</summary>
     public static string AsRuleWithMember(Annotation annotation, string member)
     {
-        var text = WithoutAt(annotation.Text);
+        var text = ReplacementText.WithoutAt(annotation.Text);
         var open = text.IndexOf('(');
 
         return open < 0
@@ -335,8 +330,118 @@ internal static class EntityRulePlacement
             : $"{text.Substring(0, open + 1)}{member}, {text.Substring(open + 1)};";
     }
 
-    private static string WithoutAt(string text) =>
-        text.StartsWith("@", System.StringComparison.Ordinal) ? text.Substring(1) : text;
+    private static void ReadCursorRule(TokenStream tokens, List<Annotation> rules)
+    {
+        if (AnnotationReader.ReadRule(tokens) is { } asked)
+        {
+            rules.Add(asked);
+        }
+    }
+
+    private static bool ReadPrefixedRuleInBlock(TokenStream tokens, List<Annotation> rules)
+    {
+        var prefixed = AnnotationReader.Read(tokens);
+
+        if (prefixed.Count == 0)
+        {
+            tokens.SkipStatement();
+
+            return true;
+        }
+
+        foreach (var annotation in prefixed)
+        {
+            var asRule = AsRuleStatement(annotation);
+
+            if (!annotation.IsMalformed)
+            {
+                tokens.Report(
+                    DiagnosticDescriptors.RemovedDeclarationSyntax,
+                    annotation.Location,
+                    $"'{annotation.Text}' in 'rules'",
+                    $"'{asRule}' without '@'"
+                );
+            }
+
+            rules.Add(annotation with { IsRule = true });
+        }
+
+        if (!tokens.Accept(TokenKind.Semicolon))
+        {
+            tokens.Expect(TokenKind.Semicolon, "';' after the rule");
+        }
+
+        return false;
+    }
+
+    private static bool ReadUnprefixedRuleInBlock(TokenStream tokens, List<Annotation> rules)
+    {
+        var read = AnnotationReader.ReadRule(tokens);
+
+        if (read is null)
+        {
+            tokens.SkipStatement();
+
+            return true;
+        }
+
+        rules.Add(read);
+
+        if (read.Cursor != AnnotationCursor.None)
+        {
+            tokens.Accept(TokenKind.Semicolon);
+
+            return true;
+        }
+
+        if (!tokens.Expect(TokenKind.Semicolon, "';' after the rule"))
+        {
+            tokens.SkipStatement();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string? MemberOfConstraint(EntityModel entity, ConstraintModel constraint)
+    {
+        if (constraint.Kind == ConstraintKind.Primary)
+        {
+            return
+                constraint.Targets is [var target]
+                && PartName.PartOf(target) is null
+                && entity.Properties.Any(x => x.Name == target && !x.IsValueCollection)
+                ? target
+                : null;
+        }
+
+        if (constraint.Kind == ConstraintKind.Unique)
+        {
+            return
+                constraint.Targets is [var target]
+                && PartName.PartOf(target) is null
+                && (
+                    entity.Properties.Any(x => x.Name == target && !x.IsValueCollection)
+                    || entity.References.Any(x => x.Name == target && x.Kind == ReferenceKind.Ref)
+                )
+                ? target
+                : null;
+        }
+
+        if (
+            constraint.Kind == ConstraintKind.Check
+            && constraint.Sql is null
+            && constraint.Check is { } check
+            && SingleReferencedMemberOf(check) is { } member
+            && entity.Properties.Any(x => x.Name == member && !x.IsValueCollection)
+        )
+        {
+            return member;
+        }
+
+        return null;
+    }
 
     private static (string Member, string Annotation)? MemberSuggestionOf(
         Annotation rule,
@@ -347,82 +452,86 @@ internal static class EntityRulePlacement
     {
         var positional = rule.Arguments.Where(x => x.Name is null).ToList();
 
-        if (rule.Name == "primary")
+        return rule.Name switch
         {
-            if (
-                positional is [{ Kind: TokenKind.Identifier } one]
-                && PartName.PartOf(one.Value) is null
-                && ownScalars.Contains(one.Value)
-            )
-            {
-                return (one.Value, MemberAnnotationWithoutTargets(rule));
-            }
-
-            return null;
-        }
-
-        if (rule.Name == AnnotationCatalog.Unique)
-        {
-            if (
-                !rule.IsConditional
-                && positional is [{ Kind: TokenKind.Identifier } one]
-                && PartName.PartOf(one.Value) is null
-                && (ownScalars.Contains(one.Value) || ownToOneRefs.Contains(one.Value))
-            )
-            {
-                return (one.Value, MemberAnnotationWithoutTargets(rule));
-            }
-
-            return null;
-        }
-
-        if (rule.Name == AnnotationCatalog.Index)
-        {
-            if (
-                !rule.IsConditional
-                && !rule.Arguments.Any(x => x.Name == AnnotationArguments.Include)
-                && positional is [{ Kind: TokenKind.Identifier, IsDescending: false } one]
-                && PartName.PartOf(one.Value) is null
-                && (
-                    ownScalars.Contains(one.Value)
-                    || ownValueCollections.Contains(one.Value)
-                    || ownToOneRefs.Contains(one.Value)
-                )
-            )
-            {
-                return (one.Value, MemberAnnotationWithoutTargets(rule));
-            }
-
-            return null;
-        }
-
-        if (rule.Name == "check")
-        {
-            if (rule.Sql is not null || rule.HasQuotedCondition || rule.Check is not { } expression)
-            {
-                return null;
-            }
-
-            var referenced = expression
-                .DescendantsAndSelf()
-                .OfType<NameExpression>()
-                .Select(x => x.Segments[0].Text)
-                .Distinct(System.StringComparer.Ordinal)
-                .ToList();
-
-            if (referenced.Count == 1 && ownScalars.Contains(referenced[0]))
-            {
-                return (referenced[0], "@" + WithoutAt(rule.Text));
-            }
-        }
-
-        return null;
+            "primary" => SinglePrimaryMember(rule, positional, ownScalars),
+            AnnotationCatalog.Unique => SingleUniqueMember(
+                rule,
+                positional,
+                ownScalars,
+                ownToOneRefs
+            ),
+            AnnotationCatalog.Index => SingleIndexMember(
+                rule,
+                positional,
+                ownScalars,
+                ownValueCollections,
+                ownToOneRefs
+            ),
+            "check" => SingleCheckMember(rule, ownScalars),
+            _ => null,
+        };
     }
+
+    private static (string Member, string Annotation)? SinglePrimaryMember(
+        Annotation rule,
+        List<AnnotationArgument> positional,
+        HashSet<string> ownScalars
+    ) =>
+        positional is [{ Kind: TokenKind.Identifier } one]
+        && PartName.PartOf(one.Value) is null
+        && ownScalars.Contains(one.Value)
+            ? (one.Value, MemberAnnotationWithoutTargets(rule))
+            : null;
+
+    private static (string Member, string Annotation)? SingleUniqueMember(
+        Annotation rule,
+        List<AnnotationArgument> positional,
+        HashSet<string> ownScalars,
+        HashSet<string> ownToOneRefs
+    ) =>
+        !rule.IsConditional
+        && positional is [{ Kind: TokenKind.Identifier } one]
+        && PartName.PartOf(one.Value) is null
+        && (ownScalars.Contains(one.Value) || ownToOneRefs.Contains(one.Value))
+            ? (one.Value, MemberAnnotationWithoutTargets(rule))
+            : null;
+
+    private static (string Member, string Annotation)? SingleIndexMember(
+        Annotation rule,
+        List<AnnotationArgument> positional,
+        HashSet<string> ownScalars,
+        HashSet<string> ownValueCollections,
+        HashSet<string> ownToOneRefs
+    ) =>
+        !rule.IsConditional
+        && !rule.Arguments.Any(x => x.Name == AnnotationArguments.Include)
+        && positional is [{ Kind: TokenKind.Identifier, IsDescending: false } one]
+        && PartName.PartOf(one.Value) is null
+        && (
+            ownScalars.Contains(one.Value)
+            || ownValueCollections.Contains(one.Value)
+            || ownToOneRefs.Contains(one.Value)
+        )
+            ? (one.Value, MemberAnnotationWithoutTargets(rule))
+            : null;
+
+    private static (string Member, string Annotation)? SingleCheckMember(
+        Annotation rule,
+        HashSet<string> ownScalars
+    ) =>
+        rule.Sql is null
+        && rule.Check is { } expression
+        && SingleReferencedMemberOf(expression) is { } member
+        && ownScalars.Contains(member)
+            ? (member, "@" + ReplacementText.WithoutAt(rule.Text))
+            : null;
 
     // Rebuilds '@[db::]name' or '@[db::]name(namedArgs)' without the positional member target.
     private static string MemberAnnotationWithoutTargets(Annotation rule)
     {
         var prefix = rule.Database is { } database ? $"{database.Value}::" : string.Empty;
+
         var named = rule
             .Arguments.Where(x => x.Name is not null)
             .Select(x =>

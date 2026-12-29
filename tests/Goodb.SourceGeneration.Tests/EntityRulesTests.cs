@@ -249,6 +249,33 @@ public sealed class EntityRulesTests
         var parsed = MigrationParser.Parse("migrations/0001_words.goml", migration);
 
         await Assert.That(parsed.Diagnostics).IsEmpty();
+
+        const string alter = """
+            module app;
+            alter entity Words {
+              add rules: String = "";
+              add unique: Int = 0;
+              add index: String = "";
+              add check: Bool = false;
+              add primary: Int = 0;
+              add policy: String = "";
+            }
+            """;
+
+        var parsedAlter = MigrationParser.Parse("migrations/0002_alter_words.goml", alter);
+
+        await Assert.That(parsedAlter.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Quoted_GoodbQL_check_over_single_own_member_in_rules_is_ORM623()
+    {
+        var ids = Ids(
+            BaseSchema
+                + "entity E { id: Int @primary; amount: Int; rules { check(\"amount > 0\"); } }"
+        );
+
+        await Assert.That(ids).Contains("ORM623");
     }
 
     [Test]

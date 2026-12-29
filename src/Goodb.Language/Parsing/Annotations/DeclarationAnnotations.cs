@@ -824,15 +824,12 @@ internal static class DeclarationAnnotations
                     ))
                     .ToArray();
 
-        string[] targets =
-            namesMembers ? [.. positional.Select(x => x.Value)]
-            : isReferenceUnique ? [target.Name]
-            : [];
+        var targets = TargetsOf(namesMembers, isReferenceUnique, positional, target);
 
         return new ConstraintModel(
             kind,
             new EquatableArray<ConstraintArg>(arguments),
-            new EquatableArray<string>(targets),
+            targets,
             annotation.Check,
             Named(annotation, "name"),
             annotation.Location
@@ -841,6 +838,16 @@ internal static class DeclarationAnnotations
             Database = annotation.Database,
         };
     }
+
+    private static EquatableArray<string> TargetsOf(
+        bool namesMembers,
+        bool isReferenceUnique,
+        IEnumerable<AnnotationArgument> positional,
+        AnnotationTarget target
+    ) =>
+        namesMembers ? new EquatableArray<string>([.. positional.Select(x => x.Value)])
+        : isReferenceUnique ? new EquatableArray<string>([target.Name])
+        : new EquatableArray<string>([]);
 
     /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>
     public static MemberDefault DefaultOf(AnnotationArgument argument, LocationInfo location) =>

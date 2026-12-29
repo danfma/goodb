@@ -33,7 +33,7 @@
   `goodb migration mark <name> --applied` (no tables or rows are touched).
 - **Diagnostics:** `ORM620` (member after `rules`), `ORM621` (duplicate `rules` block), `ORM622` (empty `rules` block),
   `ORM623` (single-own-member rule written in `rules`), `ORM624` (`where:` or `include:` written on a member), and
-  `ORM105` (old `@`-prefixed entity rules in `.goql` or `.goml`).
+  `ORM105` (old `@`-prefixed entity rules before `entity`, inside `rules`, or in `.goml`).
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), Zed queries (`highlights.scm`, `outline.scm`,
   `indents.scm` for folding `rules`), TextMate grammars, completion, hover, and document outline support `rules { … }`.
 

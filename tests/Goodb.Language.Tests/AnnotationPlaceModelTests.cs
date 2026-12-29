@@ -13,23 +13,23 @@ public sealed class AnnotationPlaceModelTests
 {
     [Test]
     [Arguments(
-        "module d; entity E { id: Long @primary @generated; }",
+        "module d; entity E { @primary @generated id: Long; }",
         "module d; entity E { id: Long @primary @generated; }"
     )]
     [Arguments(
-        "module d; entity E { id: Int @primary; name: String @unique @max_length(3); }",
+        "module d; entity E { @primary id: Int; @unique name: String @max_length(3); }",
         "module d; entity E { id: Int @primary; name: String @unique @max_length(3); }"
     )]
     [Arguments(
-        "module d; scalar S extending Int @min(0) @max(9); entity E { id: Int @primary; s: S; }",
+        "module d; @min(0) @max(9) scalar S extending Int; entity E { @primary id: Int; s: S; }",
         "module d; scalar S extending Int @min(0) @max(9); entity E { id: Int @primary; s: S; }"
     )]
     [Arguments(
-        "module d @schema(\"vendas\"); entity E { id: Int @primary; }",
+        "@schema(\"vendas\") module d; entity E { @primary id: Int; }",
         "module d @schema(\"vendas\"); entity E { id: Int @primary; }"
     )]
     [Arguments(
-        "module d; entity U { id: Int @primary; } entity E { id: Int @primary; owner: U @column(\"c\"); }",
+        "module d; entity U { @primary id: Int; } entity E { @primary id: Int; @column(\"c\") owner: U; }",
         "module d; entity U { id: Int @primary; } entity E { id: Int @primary; owner: U @column(\"c\"); }"
     )]
     [Arguments(
@@ -43,15 +43,15 @@ public sealed class AnnotationPlaceModelTests
 
     [Test]
     [Arguments(
-        "create module sales @schema(\"public\");",
+        "create @schema(\"public\") module sales;",
         "create module sales @schema(\"public\");"
     )]
     [Arguments(
-        "create entity C { id: Int @primary @generated; }",
+        "create entity C { @primary @generated id: Int; }",
         "create entity C { id: Int @primary @generated; }"
     )]
     [Arguments(
-        "alter entity C { add mobile: String @column(\"cel\") = \"none\"; }",
+        "alter entity C { add @column(\"cel\") mobile: String = \"none\"; }",
         "alter entity C { add mobile: String @column(\"cel\") = \"none\"; }"
     )]
     [Arguments(

@@ -9,6 +9,9 @@ internal sealed class EntityMembers
     /// <summary>The words that declare them, for the texts that say where something is written.</summary>
     public string Declaration { get; init; } = string.Empty;
 
+    /// <summary>Whether these members belong to a <c>record</c> rather than an entity or trait.</summary>
+    public bool IsRecord { get; init; }
+
     public List<PropertyModel> Properties { get; } = [];
 
     public List<ReferenceModel> References { get; } = [];

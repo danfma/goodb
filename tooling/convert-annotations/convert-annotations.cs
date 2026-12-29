@@ -4588,27 +4588,12 @@ internal sealed class EntityRulesRewriter
         _scalars = CollectScalars(_code);
     }
 
-    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    public static List<Edit> Edits(string text, bool inline, List<Note> _)
     {
         var rewriter = new EntityRulesRewriter(text, inline);
         rewriter.Scan();
 
         return rewriter._edits;
-    }
-
-    private static HashSet<string> CollectScalars(GoqlCode code)
-    {
-        var scalars = new HashSet<string>(StringComparer.Ordinal);
-
-        for (var i = 0; i + 2 < code.Count; i++)
-        {
-            if (code.Is(i, "scalar") && code.Word(i + 1) && code.Is(i + 2, "extending"))
-            {
-                scalars.Add(code[i + 1].Value);
-            }
-        }
-
-        return scalars;
     }
 
     private void Scan()
@@ -4799,7 +4784,7 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        RewriteEntityDeclaration(annotations, keywordIdx, openBrace, closeBrace);
+        RewriteEntityDeclaration(annotations, openBrace, closeBrace);
         after = closeBrace;
 
         return true;
@@ -4807,84 +4792,25 @@ internal sealed class EntityRulesRewriter
 
     private void RewriteEntityDeclaration(
         List<AnnSpan> prefixAnnotations,
-        int keywordIdx,
         int openBrace,
         int closeBrace
     )
     {
         var members = ParseMembers(openBrace + 1, closeBrace, out var existingRules);
-        var byName = new Dictionary<string, MemberInfo>(StringComparer.Ordinal);
-
-        foreach (var member in members)
-        {
-            byName.TryAdd(member.Name, member);
-        }
-
-        var movedRules = new List<RuleEntry>();
-        var removedPrefix = new List<AnnSpan>();
-
-        foreach (var ann in prefixAnnotations)
-        {
-            if (RuleNames.Contains(ann.Name))
-            {
-                removedPrefix.Add(ann);
-                movedRules.Add(RuleFromAnnotation(ann));
-            }
-        }
-
-        var removedMemberAnns = new List<AnnSpan>();
+        var byName = IndexMembersByName(members);
+        var (removedPrefix, movedRules) = CollectPrefixRules(prefixAnnotations);
+        var removedMemberAnns = CollectMemberRulesForBlock(members, movedRules);
         var addedMemberAnns = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-
-        // Check member annotations for where: / include: (ORM624 -> move to rules).
-        foreach (var member in members)
-        {
-            foreach (var ann in member.Annotations)
-            {
-                if (IsMemberOptionForRules(ann))
-                {
-                    removedMemberAnns.Add(ann);
-                    movedRules.Add(RuleFromMemberAnnotation(ann, member.Name));
-                }
-            }
-        }
-
-        // Check existing rules block for single-member rules or '@' prefixes.
-        var existingRulesChanged = false;
         var keptRules = new List<string>();
 
-        if (existingRules is { } block)
-        {
-            foreach (var rule in block.Rules)
-            {
-                if (rule.HasAt)
-                {
-                    existingRulesChanged = true;
-                }
+        var existingRulesChanged = ClassifyExistingRules(
+            existingRules,
+            byName,
+            addedMemberAnns,
+            keptRules
+        );
 
-                if (TryMemberAnnotationFor(rule, byName) is { } moved)
-                {
-                    existingRulesChanged = true;
-                    AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
-                }
-                else
-                {
-                    keptRules.Add(rule.RuleText);
-                }
-            }
-        }
-
-        // Classify newly collected rules from prefix annotations and member where:/include:.
-        foreach (var rule in movedRules)
-        {
-            if (TryMemberAnnotationFor(rule, byName) is { } moved)
-            {
-                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
-            }
-            else
-            {
-                keptRules.Add(rule.RuleText);
-            }
-        }
+        ClassifyMovedRules(movedRules, byName, addedMemberAnns, keptRules);
 
         if (
             removedPrefix.Count == 0
@@ -4896,19 +4822,135 @@ internal sealed class EntityRulesRewriter
             return;
         }
 
-        // 1. Remove entity-rule annotations from before 'entity'.
+        EmitEntityRuleEdits(
+            removedPrefix,
+            removedMemberAnns,
+            addedMemberAnns,
+            byName,
+            existingRules,
+            keptRules,
+            openBrace,
+            closeBrace
+        );
+    }
+
+    private (List<AnnSpan> Removed, List<RuleEntry> Moved) CollectPrefixRules(
+        List<AnnSpan> prefixAnnotations
+    )
+    {
+        var removed = new List<AnnSpan>();
+        var moved = new List<RuleEntry>();
+
+        foreach (var ann in prefixAnnotations)
+        {
+            if (RuleNames.Contains(ann.Name))
+            {
+                removed.Add(ann);
+                moved.Add(RuleFromAnnotation(ann));
+            }
+        }
+
+        return (removed, moved);
+    }
+
+    private List<AnnSpan> CollectMemberRulesForBlock(
+        List<EntityMember> members,
+        List<RuleEntry> movedRules
+    )
+    {
+        var removed = new List<AnnSpan>();
+
+        foreach (var member in members)
+        {
+            foreach (var ann in member.Annotations)
+            {
+                if (IsMemberOptionForRules(ann))
+                {
+                    removed.Add(ann);
+                    movedRules.Add(RuleFromMemberAnnotation(ann, member.Name));
+                }
+            }
+        }
+
+        return removed;
+    }
+
+    private bool ClassifyExistingRules(
+        RulesBlock? existingRules,
+        Dictionary<string, EntityMember> byName,
+        Dictionary<string, List<string>> addedMemberAnns,
+        List<string> keptRules
+    )
+    {
+        if (existingRules is not { } block)
+        {
+            return false;
+        }
+
+        var changed = false;
+
+        foreach (var rule in block.Rules)
+        {
+            if (rule.HasAt)
+            {
+                changed = true;
+            }
+
+            if (TryMemberAnnotationFor(rule, byName) is { } moved)
+            {
+                changed = true;
+                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
+            }
+            else
+            {
+                keptRules.Add(rule.RuleText);
+            }
+        }
+
+        return changed;
+    }
+
+    private void ClassifyMovedRules(
+        List<RuleEntry> movedRules,
+        Dictionary<string, EntityMember> byName,
+        Dictionary<string, List<string>> addedMemberAnns,
+        List<string> keptRules
+    )
+    {
+        foreach (var rule in movedRules)
+        {
+            if (TryMemberAnnotationFor(rule, byName) is { } moved)
+            {
+                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
+            }
+            else
+            {
+                keptRules.Add(rule.RuleText);
+            }
+        }
+    }
+
+    private void EmitEntityRuleEdits(
+        List<AnnSpan> removedPrefix,
+        List<AnnSpan> removedMemberAnns,
+        Dictionary<string, List<string>> addedMemberAnns,
+        Dictionary<string, EntityMember> byName,
+        RulesBlock? existingRules,
+        List<string> keptRules,
+        int openBrace,
+        int closeBrace
+    )
+    {
         foreach (var ann in removedPrefix)
         {
             RemoveAnnotationSpan(ann);
         }
 
-        // 2. Remove member annotations that moved to rules (where:/include:).
         foreach (var ann in removedMemberAnns)
         {
             RemoveInlineAnnotation(ann);
         }
 
-        // 3. Add member annotations moved from prefix or rules onto their member.
         foreach (var (memberName, anns) in addedMemberAnns)
         {
             var member = byName[memberName];
@@ -4917,8 +4959,8 @@ internal sealed class EntityRulesRewriter
             _edits.Add(new Edit(insertAt, insertAt, added));
         }
 
-        // 4. Update or insert or remove 'rules { ... }' block.
-        var isSingleLine = !Lines.HasBreak(_text[_code[openBrace].Start.._code[closeBrace].End]);
+        var isSingleLine =
+            _inline || !Lines.HasBreak(_text[_code[openBrace].Start.._code[closeBrace].End]);
 
         if (existingRules is { } oldBlock)
         {
@@ -4943,7 +4985,7 @@ internal sealed class EntityRulesRewriter
         Dictionary<string, List<string>> target,
         string memberName,
         string annotation,
-        Dictionary<string, MemberInfo> byName
+        Dictionary<string, EntityMember> byName
     )
     {
         var member = byName[memberName];
@@ -5060,7 +5102,7 @@ internal sealed class EntityRulesRewriter
         }
     }
 
-    private void RemoveRulesBlock(RulesBlockInfo block, bool isSingleLine)
+    private void RemoveRulesBlock(RulesBlock block, bool isSingleLine)
     {
         if (isSingleLine)
         {
@@ -5135,6 +5177,7 @@ internal sealed class EntityRulesRewriter
 
         var lineBreak = LineBreakOf(_text);
         var closeLineStart = Lines.StartOf(_text, closeStart);
+
         var entityIndent = string.IsNullOrWhiteSpace(_text[closeLineStart..closeStart])
             ? _text[closeLineStart..closeStart]
             : string.Empty;
@@ -5144,40 +5187,12 @@ internal sealed class EntityRulesRewriter
 
         // Insert right before the closing brace's line indentation, with a blank line separating members from rules.
         var insertAt = closeLineStart;
+
         var needsLeadingBlank =
             insertAt > 0 && !EndsWithBlankLine(_text, insertAt) && closeBrace > openBrace + 1;
 
         var prefix = needsLeadingBlank ? lineBreak : string.Empty;
         _edits.Add(new Edit(insertAt, insertAt, $"{prefix}{memberIndent}{block}{lineBreak}"));
-    }
-
-    private static string LineBreakOf(string text) =>
-        text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
-        : text.Contains('\n') ? "\n"
-        : text.Contains('\r') ? "\r"
-        : "\n";
-
-    private static bool EndsWithBlankLine(string text, int before)
-    {
-        var i = before - 1;
-
-        if (i >= 0 && text[i] == '\n')
-        {
-            i--;
-
-            if (i >= 0 && text[i] == '\r')
-            {
-                i--;
-            }
-        }
-        else if (i >= 0 && text[i] == '\r')
-        {
-            i--;
-        }
-
-        var lineStart = Lines.StartOf(text, Math.Max(0, i));
-
-        return i < 0 || string.IsNullOrWhiteSpace(text[lineStart..(i + 1)]);
     }
 
     private string DetectMemberIndent(int openBrace, int closeBrace, string entityIndent)
@@ -5230,9 +5245,9 @@ internal sealed class EntityRulesRewriter
         return sb.ToString();
     }
 
-    private List<MemberInfo> ParseMembers(int first, int closeBrace, out RulesBlockInfo? rulesBlock)
+    private List<EntityMember> ParseMembers(int first, int closeBrace, out RulesBlock? rulesBlock)
     {
-        var members = new List<MemberInfo>();
+        var members = new List<EntityMember>();
         rulesBlock = null;
 
         for (var i = first; i < closeBrace; )
@@ -5255,7 +5270,7 @@ internal sealed class EntityRulesRewriter
 
                 var blockRules = ParseRulesInsideBlock(i + 2, end);
 
-                rulesBlock = new RulesBlockInfo(startPos, _code[end].End, indent, blockRules);
+                rulesBlock = new RulesBlock(startPos, _code[end].End, indent, blockRules);
 
                 i = end + 1;
 
@@ -5311,7 +5326,7 @@ internal sealed class EntityRulesRewriter
                     cursor++;
                 }
 
-                members.Add(new MemberInfo(name, kind, anns, insertAt));
+                members.Add(new EntityMember(name, kind, anns, insertAt));
                 i = cursor;
 
                 continue;
@@ -5466,28 +5481,9 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        string? database = null;
-        var nameIdx = i + 1;
-
-        if (
-            Databases.Contains(_code[nameIdx].Value)
-            && _code.Is(nameIdx + 1, "::")
-            && _code.Word(nameIdx + 2)
-        )
-        {
-            database = _code[nameIdx].Value;
-            nameIdx += 2;
-        }
-
+        var (database, nameIdx) = ReadDatabasePrefix(i + 1, _code.Count);
         var name = _code[nameIdx].Value;
-        var openParen = -1;
-        var last = nameIdx;
-
-        if (_code.Is(nameIdx + 1, "("))
-        {
-            openParen = nameIdx + 1;
-            last = _code.ClosingOf(openParen);
-        }
+        var (openParen, last) = ReadArgumentRange(nameIdx, _code.Count);
 
         ann = new AnnSpan(i, last, database, name, openParen);
 
@@ -5503,20 +5499,7 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        string? database = null;
-        var nameIdx = i;
-
-        if (
-            Databases.Contains(_code[nameIdx].Value)
-            && nameIdx + 2 < limit
-            && _code.Is(nameIdx + 1, "::")
-            && _code.Word(nameIdx + 2)
-        )
-        {
-            database = _code[nameIdx].Value;
-            nameIdx += 2;
-        }
-
+        var (database, nameIdx) = ReadDatabasePrefix(i, limit);
         var name = _code[nameIdx].Value;
 
         if (!RuleNames.Contains(name))
@@ -5524,19 +5507,31 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        var openParen = -1;
-        var last = nameIdx;
-
-        if (nameIdx + 1 < limit && _code.Is(nameIdx + 1, "("))
-        {
-            openParen = nameIdx + 1;
-            last = _code.ClosingOf(openParen);
-        }
-
+        var (openParen, last) = ReadArgumentRange(nameIdx, limit);
         var text = _text[_code[i].Start.._code[last].End];
         rule = new RuleEntry(database, name, openParen, last, text, HasAt: false);
 
         return true;
+    }
+
+    private (string? Database, int NameIndex) ReadDatabasePrefix(int start, int limit) =>
+        Databases.Contains(_code[start].Value)
+        && start + 2 < limit
+        && _code.Is(start + 1, "::")
+        && _code.Word(start + 2)
+            ? (_code[start].Value, start + 2)
+            : (null, start);
+
+    private (int OpenParen, int Last) ReadArgumentRange(int nameIdx, int limit)
+    {
+        if (nameIdx + 1 < limit && _code.Is(nameIdx + 1, "("))
+        {
+            var openParen = nameIdx + 1;
+
+            return (openParen, _code.ClosingOf(openParen));
+        }
+
+        return (-1, nameIdx);
     }
 
     private RuleEntry RuleFromAnnotation(AnnSpan ann)
@@ -5609,10 +5604,9 @@ internal sealed class EntityRulesRewriter
 
     private (string Member, string Annotation)? TryMemberAnnotationFor(
         RuleEntry rule,
-        Dictionary<string, MemberInfo> members
+        Dictionary<string, EntityMember> members
     )
     {
-        // Rules synthesized from member where:/include: already belong in rules.
         if (rule.OpenParen < 0)
         {
             return null;
@@ -5620,151 +5614,122 @@ internal sealed class EntityRulesRewriter
 
         var args = SplitTopLevelArguments(rule.OpenParen + 1, rule.Last);
 
-        if (rule.Name is "primary" or "unique" or "index")
+        return rule.Name switch
         {
-            var positional = new List<(int Start, int End)>();
-            var named = new List<string>();
-            var hasWhereOrInclude = false;
+            "primary" or "unique" or "index" => TryKeyOrIndexMemberAnnotation(rule, args, members),
+            "check" when args.Count >= 1 => TryCheckMemberAnnotation(rule, args, members),
+            _ => null,
+        };
+    }
 
-            foreach (var (aStart, aEnd) in args)
+    private (string Member, string Annotation)? TryKeyOrIndexMemberAnnotation(
+        RuleEntry rule,
+        List<(int Start, int End)> args,
+        Dictionary<string, EntityMember> members
+    )
+    {
+        var positional = new List<(int Start, int End)>();
+        var named = new List<string>();
+
+        foreach (var (aStart, aEnd) in args)
+        {
+            if (aStart + 1 <= aEnd && _code.Word(aStart) && _code.Is(aStart + 1, ":"))
             {
-                if (aStart + 1 <= aEnd && _code.Word(aStart) && _code.Is(aStart + 1, ":"))
+                if (_code[aStart].Value is "where" or "include")
                 {
-                    var argName = _code[aStart].Value;
-
-                    if (argName is "where" or "include")
-                    {
-                        hasWhereOrInclude = true;
-                    }
-
-                    named.Add(_text[_code[aStart].Start.._code[aEnd].End]);
+                    return null;
                 }
-                else
-                {
-                    positional.Add((aStart, aEnd));
-                }
+
+                named.Add(_text[_code[aStart].Start.._code[aEnd].End]);
             }
-
-            if (hasWhereOrInclude || positional.Count != 1)
+            else
             {
-                return null;
+                positional.Add((aStart, aEnd));
             }
-
-            var (pStart, pEnd) = positional[0];
-
-            // Must be a single member name (no 'ref.part' and no 'desc').
-            // Allow 'asc' on index since asc is the default.
-            var isSingleName =
-                _code.Word(pStart)
-                && (
-                    pStart == pEnd
-                    || (rule.Name == "index" && pEnd == pStart + 1 && _code.Is(pEnd, "asc"))
-                );
-
-            if (!isSingleName)
-            {
-                return null;
-            }
-
-            var memberName = _code[pStart].Value;
-
-            if (!members.TryGetValue(memberName, out var member))
-            {
-                return null;
-            }
-
-            var allowed = rule.Name switch
-            {
-                "primary" => member.Kind == MemberKind.Scalar,
-                "unique" => member.Kind is MemberKind.Scalar or MemberKind.Reference,
-                "index" => member.Kind
-                    is MemberKind.Scalar
-                        or MemberKind.Reference
-                        or MemberKind.ValueCollection,
-                _ => false,
-            };
-
-            if (!allowed)
-            {
-                return null;
-            }
-
-            var prefix = rule.Database is not null ? $"{rule.Database}::" : string.Empty;
-
-            var annotation =
-                named.Count == 0
-                    ? $"@{prefix}{rule.Name}"
-                    : $"@{prefix}{rule.Name}({string.Join(", ", named)})";
-
-            return (memberName, annotation);
         }
 
-        if (rule.Name == "check" && args.Count >= 1)
+        if (positional.Count != 1)
         {
-            // SQL check (first arg is a string literal or language: "sql" present) may stay in rules.
-            var (condStart, condEnd) = args[0];
+            return null;
+        }
 
-            if (_code[condStart].Kind == Lexeme.Text)
-            {
-                return null;
-            }
+        var (pStart, pEnd) = positional[0];
 
-            for (var k = 1; k < args.Count; k++)
-            {
-                if (_code.Is(args[k].Start, "language") && _code.Is(args[k].Start + 1, ":"))
-                {
-                    if (
-                        args[k].Start + 2 <= args[k].End
-                        && _code[args[k].Start + 2].Kind == Lexeme.Text
-                        && _code[args[k].Start + 2].Value == "sql"
-                    )
-                    {
-                        return null;
-                    }
-                }
-            }
+        var isSingleName =
+            _code.Word(pStart)
+            && (
+                pStart == pEnd
+                || (rule.Name == "index" && pEnd == pStart + 1 && _code.Is(pEnd, "asc"))
+            );
 
-            // Collect distinct root identifiers in the condition expression.
-            var roots = new HashSet<string>(StringComparer.Ordinal);
+        if (!isSingleName)
+        {
+            return null;
+        }
 
-            for (var t = condStart; t <= condEnd; t++)
-            {
-                if (!_code.Word(t))
-                {
-                    continue;
-                }
+        var memberName = _code[pStart].Value;
 
-                // Skip member access after '.' and function/session names after '::'.
-                if (t > condStart && (_code.Is(t - 1, ".") || _code.Is(t - 1, "::")))
-                {
-                    continue;
-                }
+        if (
+            !members.TryGetValue(memberName, out var member)
+            || !IsMemberAllowedForRule(rule.Name, member.Kind)
+        )
+        {
+            return null;
+        }
 
-                // Skip function call names like lower(...)
-                if (t + 1 <= condEnd && (_code.Is(t + 1, "(") || _code.Is(t + 1, "::")))
-                {
-                    continue;
-                }
+        var prefix = rule.Database is not null ? $"{rule.Database}::" : string.Empty;
 
-                var word = _code[t].Value;
+        var annotation =
+            named.Count == 0
+                ? $"@{prefix}{rule.Name}"
+                : $"@{prefix}{rule.Name}({string.Join(", ", named)})";
 
-                if (!ConditionKeywords.Contains(word))
-                {
-                    roots.Add(word);
-                }
-            }
+        return (memberName, annotation);
+    }
 
+    private (string Member, string Annotation)? TryCheckMemberAnnotation(
+        RuleEntry rule,
+        List<(int Start, int End)> args,
+        Dictionary<string, EntityMember> members
+    )
+    {
+        if (HasSqlLanguageArgument(args))
+        {
+            return null;
+        }
+
+        var (condStart, condEnd) = args[0];
+
+        var roots =
+            _code[condStart].Kind == Lexeme.Text && condStart == condEnd
+                ? CollectConditionRoots(new GoqlCode(_code[condStart].Value))
+                : CollectConditionRoots(_code, condStart, condEnd);
+
+        return
+            roots.Count == 1
+            && members.TryGetValue(roots.First(), out var member)
+            && member.Kind == MemberKind.Scalar
+            ? (member.Name, "@" + rule.RuleText)
+            : null;
+    }
+
+    private bool HasSqlLanguageArgument(List<(int Start, int End)> args)
+    {
+        for (var k = 1; k < args.Count; k++)
+        {
             if (
-                roots.Count == 1
-                && members.TryGetValue(roots.First(), out var member)
-                && member.Kind == MemberKind.Scalar
+                _code.Is(args[k].Start, "language")
+                && _code.Is(args[k].Start + 1, ":")
+                && args[k].Start + 2 <= args[k].End
+                && _code[args[k].Start + 2].Kind == Lexeme.Text
+                && _code[args[k].Start + 2].Value == "sql"
             )
             {
-                return (member.Name, "@" + rule.RuleText);
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     private List<(int Start, int End)> SplitTopLevelArguments(int first, int closeParen)
@@ -5857,15 +5822,117 @@ internal sealed class EntityRulesRewriter
         bool HasAt
     );
 
-    private sealed record MemberInfo(
+    private static HashSet<string> CollectScalars(GoqlCode code)
+    {
+        var scalars = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var i = 0; i + 2 < code.Count; i++)
+        {
+            if (code.Is(i, "scalar") && code.Word(i + 1) && code.Is(i + 2, "extending"))
+            {
+                scalars.Add(code[i + 1].Value);
+            }
+        }
+
+        return scalars;
+    }
+
+    private static Dictionary<string, EntityMember> IndexMembersByName(List<EntityMember> members)
+    {
+        var byName = new Dictionary<string, EntityMember>(StringComparer.Ordinal);
+
+        foreach (var member in members)
+        {
+            byName.TryAdd(member.Name, member);
+        }
+
+        return byName;
+    }
+
+    private static bool IsMemberAllowedForRule(string ruleName, MemberKind kind) =>
+        ruleName switch
+        {
+            "primary" => kind == MemberKind.Scalar,
+            "unique" => kind is MemberKind.Scalar or MemberKind.Reference,
+            "index" => kind
+                is MemberKind.Scalar
+                    or MemberKind.Reference
+                    or MemberKind.ValueCollection,
+            _ => false,
+        };
+
+    private static string LineBreakOf(string text) =>
+        text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
+        : text.Contains('\n') ? "\n"
+        : text.Contains('\r') ? "\r"
+        : "\n";
+
+    private static bool EndsWithBlankLine(string text, int before)
+    {
+        var i = before - 1;
+
+        if (i >= 0 && text[i] == '\n')
+        {
+            i--;
+
+            if (i >= 0 && text[i] == '\r')
+            {
+                i--;
+            }
+        }
+        else if (i >= 0 && text[i] == '\r')
+        {
+            i--;
+        }
+
+        var lineStart = Lines.StartOf(text, Math.Max(0, i));
+
+        return i < 0 || string.IsNullOrWhiteSpace(text[lineStart..(i + 1)]);
+    }
+
+    private static HashSet<string> CollectConditionRoots(GoqlCode code) =>
+        code.Count == 0 ? [] : CollectConditionRoots(code, 0, code.Count - 1);
+
+    private static HashSet<string> CollectConditionRoots(GoqlCode code, int condStart, int condEnd)
+    {
+        var roots = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var t = condStart; t <= condEnd; t++)
+        {
+            if (!code.Word(t))
+            {
+                continue;
+            }
+
+            if (t > condStart && (code.Is(t - 1, ".") || code.Is(t - 1, "::")))
+            {
+                continue;
+            }
+
+            if (t + 1 <= condEnd && (code.Is(t + 1, "(") || code.Is(t + 1, "::")))
+            {
+                continue;
+            }
+
+            var word = code[t].Value;
+
+            if (!ConditionKeywords.Contains(word))
+            {
+                roots.Add(word);
+            }
+        }
+
+        return roots;
+    }
+
+    private sealed record EntityMember(
         string Name,
         MemberKind Kind,
         List<AnnSpan> Annotations,
         int InsertAnnotationAt
     );
 
-    private sealed record RulesBlockInfo(int Start, int End, string Indent, List<RuleEntry> Rules);
->>>>>>> c1bea19a1 (feat(085)!: move entity rules into a rules block after members)
+    private sealed record RulesBlock(int Start, int End, string Indent, List<RuleEntry> Rules);
 }
 
 internal static class GoqlFile

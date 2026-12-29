@@ -134,8 +134,11 @@ internal sealed partial class MigrationParser
             annotations.Count == 0
             && _tokens.Current.Kind == TokenKind.Identifier
             && (
-                EntityRulePlacement.IsEntityRule(_tokens.Current.Text)
-                || _tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+                _tokens.Peek.Kind is TokenKind.DoubleColon or TokenKind.LeftParen
+                || (
+                    EntityRulePlacement.IsEntityRule(_tokens.Current.Text)
+                    && _tokens.Peek.Kind != TokenKind.Colon
+                )
             )
         )
         {
@@ -176,16 +179,7 @@ internal sealed partial class MigrationParser
         }
 
         var old = annotations[0];
-
-        if (!old.IsMalformed && EntityRulePlacement.IsEntityRule(old.Name))
-        {
-            _tokens.Report(
-                DiagnosticDescriptors.RemovedDeclarationSyntax,
-                old.Location,
-                $"'{verb} {old.Text}'",
-                $"'{verb} {EntityRulePlacement.AsRuleStatement(old)}'"
-            );
-        }
+        ReportRemovedRulePrefix(old, verb);
 
         return ReadEntityRuleAddition(entity, old, location);
     }
@@ -203,6 +197,7 @@ internal sealed partial class MigrationParser
                 rule.Location,
                 "'@table' is not added: it goes before 'alter entity'"
             );
+
             ExpectEnd();
 
             return null;
@@ -522,51 +517,9 @@ internal sealed partial class MigrationParser
             return ReadRemovedConstraint(location);
         }
 
-        Annotation? target;
-
-        if (_tokens.Current.Kind == TokenKind.Identifier)
+        if (ReadRemovalTarget() is not { } target)
         {
-            target = AnnotationReader.ReadRule(_tokens);
-
-            if (target is null)
-            {
-                SkipRestOfBlock();
-
-                return null;
-            }
-        }
-        else
-        {
-            var start = _tokens.Position;
-            var annotations = AnnotationReader.Read(_tokens);
-
-            // One that is read and not returned is reported already.
-            if (annotations.Count == 0 && _tokens.Position > start)
-            {
-                SkipRestOfBlock();
-
-                return null;
-            }
-
-            if (annotations.Count != 1)
-            {
-                Expected(Removals);
-                SkipRestOfBlock();
-
-                return null;
-            }
-
-            target = annotations[0];
-
-            if (!target.IsMalformed && EntityRulePlacement.IsEntityRule(target.Name))
-            {
-                _tokens.Report(
-                    DiagnosticDescriptors.RemovedDeclarationSyntax,
-                    target.Location,
-                    $"'remove {target.Text}'",
-                    $"'remove {EntityRulePlacement.AsRuleStatement(target)}'"
-                );
-            }
+            return null;
         }
 
         if (target is { Name: AnnotationCatalog.Policy, IsMalformed: false })
@@ -626,9 +579,63 @@ internal sealed partial class MigrationParser
         return new RemoveConstraintByName(name, location);
     }
 
-    // removal := "@unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
-    //          | "@primary" "(" identifier {"," identifier} ")"
-    //          | ("@check" | "@index") "(" "name" ":" String ")" | "@table"
+    private Annotation? ReadRemovalTarget()
+    {
+        if (_tokens.Current.Kind == TokenKind.Identifier)
+        {
+            if (AnnotationReader.ReadRule(_tokens) is { } rule)
+            {
+                return rule;
+            }
+
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var start = _tokens.Position;
+        var annotations = AnnotationReader.Read(_tokens);
+
+        // One that is read and not returned is reported already.
+        if (annotations.Count == 0 && _tokens.Position > start)
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (annotations.Count != 1)
+        {
+            Expected(Removals);
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var target = annotations[0];
+        ReportRemovedRulePrefix(target, "remove");
+
+        return target;
+    }
+
+    private void ReportRemovedRulePrefix(Annotation annotation, string verb)
+    {
+        if (annotation.IsMalformed || !EntityRulePlacement.IsEntityRule(annotation.Name))
+        {
+            return;
+        }
+
+        _tokens.Report(
+            DiagnosticDescriptors.RemovedDeclarationSyntax,
+            annotation.Location,
+            $"'{verb} {annotation.Text}'",
+            $"'{verb} {EntityRulePlacement.AsRuleStatement(annotation)}'"
+        );
+    }
+
+    // removal := "unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
+    //          | "primary" "(" identifier {"," identifier} ")"
+    //          | ("check" | "index") "(" "name" ":" String ")" | "@table"
     private static MemberChange? RemovalOf(Annotation annotation, LocationInfo location)
     {
         var written = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();

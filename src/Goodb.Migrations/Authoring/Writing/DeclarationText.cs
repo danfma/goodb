@@ -194,60 +194,12 @@ internal static class DeclarationText
     }
 
     /// <summary>Whether an entity-level constraint is written on its single own member rather than in <c>rules</c> (085).</summary>
-    public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint)
-    {
-        if (constraint.Kind == ConstraintKind.Primary)
-        {
-            return constraint.Targets.Count == 1
-                && entity.Properties.Any(x =>
-                    x.Name == constraint.Targets[0] && !x.IsValueCollection
-                );
-        }
-
-        if (constraint.Kind == ConstraintKind.Unique)
-        {
-            return constraint.Targets.Count == 1
-                && (
-                    entity.Properties.Any(x =>
-                        x.Name == constraint.Targets[0] && !x.IsValueCollection
-                    )
-                    || entity.References.Any(x =>
-                        x.Name == constraint.Targets[0] && x.Kind == ReferenceKind.Ref
-                    )
-                );
-        }
-
-        if (
-            constraint.Kind == ConstraintKind.Check
-            && constraint.Sql is null
-            && constraint.Check is { } check
-        )
-        {
-            var referenced = check
-                .DescendantsAndSelf()
-                .OfType<SourceGeneration.Expressions.NameExpression>()
-                .Select(x => x.Segments[0].Text)
-                .Distinct(System.StringComparer.Ordinal)
-                .ToList();
-
-            return referenced.Count == 1
-                && entity.Properties.Any(x => x.Name == referenced[0] && !x.IsValueCollection);
-        }
-
-        return false;
-    }
+    public static bool IsWrittenOnMember(EntityModel entity, ConstraintModel constraint) =>
+        EntityRulePlacement.IsWrittenOnMember(entity, constraint);
 
     /// <summary>Whether an index can be written on its single own member in <c>create entity</c> rather than in <c>rules</c> (085).</summary>
     public static bool IsIndexWrittenOnMember(EntityModel entity, IndexModel index) =>
-        !index.IsUnique
-        && index.Where is null
-        && index.Sql is null
-        && index.Include.Count == 0
-        && index.Members is [{ Descending: false, Name: var name }]
-        && (
-            entity.Properties.Any(x => x.Name == name)
-            || entity.References.Any(x => x.Name == name && x.Kind == ReferenceKind.Ref)
-        );
+        EntityRulePlacement.IsIndexWrittenOnMember(entity, index);
 
     /// <summary>
     /// A member restated whole (specs/031, 085), with the <c>unique</c> and the key that are over it alone however the
@@ -327,10 +279,15 @@ internal static class DeclarationText
         IReadOnlyList<IndexModel>? memberIndexes
     )
     {
+        var includeEntityChecks = memberIndexes is not null;
+
         var constraints = property
             .Constraints.Concat(
                 entity.Constraints.Where(x =>
-                    IsWrittenOnMember(entity, x) && IsForProperty(x, property.Name)
+                    (
+                        x.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                        || includeEntityChecks
+                    ) && EntityRulePlacement.IsWrittenOnMember(entity, x, property.Name)
                 )
             )
             .ToList();
@@ -382,15 +339,6 @@ internal static class DeclarationText
 
         return [.. annotations.Distinct()];
     }
-
-    private static bool IsForProperty(ConstraintModel constraint, string property) =>
-        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-            ? constraint.Targets.Count == 1 && constraint.Targets[0] == property
-            : constraint.Check is { } check
-                && check
-                    .DescendantsAndSelf()
-                    .OfType<SourceGeneration.Expressions.NameExpression>()
-                    .All(x => x.Segments[0].Text == property);
 
     // A key is declared once, whether the member says it, its entity or both.
     private static IEnumerable<string> Written(
