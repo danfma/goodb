@@ -46,7 +46,7 @@ goodb migration status --connection "Data Source=app.db"
 
 O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão. O [guia de migrations](../guides/migrations.md) (em inglês) traz o restante.
 
-Um projeto que roda apenas no PostgreSQL pode definir `<GoodbDatabase>PostgreSql</GoodbDatabase>`, o que remove as [regras que existem para o SQLite](../guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) (em inglês). Os comandos acima que usam `app.db` passam a ser recusados.
+Um projeto que roda apenas no PostgreSQL pode definir `<GoodbDatabase>PostgreSql</GoodbDatabase>`, o que remove as [regras que existem para o SQLite](../guides/custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) (em inglês). Os comandos acima que usam `app.db` passam a ser recusados.
 
 O [language server](../guides/language-server-zed.md) (em inglês) para editores, `Goodb.LanguageServer`, está no nuget.org a partir da `0.1.0-alpha.2`. O `Goodb.Spatial.PostgreSql`, um pacote PostGIS ainda vazio, **ainda não foi publicado**.
 

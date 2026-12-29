@@ -46,7 +46,7 @@ goodb migration status --connection "Data Source=app.db"
 
 `create` writes `migrations/0001_init.goml` and `migrations/migrations.lock`; keep both in version control. The [migrations guide](guides/migrations.md) has the rest.
 
-A project that only ever runs on PostgreSQL may set `<GoodbDatabase>PostgreSql</GoodbDatabase>`, which lifts the [rules that exist for SQLite](guides/goodbql-schema.md#a-schema-that-runs-on-postgresql-alone). The commands above that use `app.db` then refuse.
+A project that only ever runs on PostgreSQL may set `<GoodbDatabase>PostgreSql</GoodbDatabase>`, which lifts the [rules that exist for SQLite](guides/custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone). The commands above that use `app.db` then refuse.
 
 The [language server](guides/language-server-zed.md) for editors, `Goodb.LanguageServer`, is on nuget.org from `0.1.0-alpha.2`. `Goodb.Spatial.PostgreSql`, an empty PostGIS companion today, is **not published yet**.
 
