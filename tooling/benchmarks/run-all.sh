@@ -95,9 +95,25 @@ if [ -z "$rounds" ]; then
   rounds=$([ "$trial" -eq 1 ] && echo 1 || echo 3)
 fi
 
+if ! [[ "$rounds" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Rounds must be a positive integer: $rounds" >&2
+  exit 1
+fi
+
 if [ -z "$job" ]; then
   job=$([ "$trial" -eq 1 ] && echo short || echo default)
 fi
+
+job_args=()
+case "$job" in
+  default) ;;
+  short) job_args=(--job short) ;;
+  dry) job_args=(--job dry) ;;
+  *)
+    echo "Unknown job preset: $job (expected default, short, or dry)" >&2
+    exit 1
+    ;;
+esac
 
 processes=$([ "$trial" -eq 1 ] && echo 5 || echo 25)
 results="${output:-$root/docs/benchmarks/results/$version}"
@@ -131,15 +147,6 @@ wait_quiet() {
     while awk '{ exit !($1 > 0.6) }' /proc/loadavg; do sleep 15; done
   fi
   log_load "$1"
-}
-
-bench_job_args() {
-  case "$job" in
-    default) ;;
-    short) printf '%s\n' --job short ;;
-    dry) printf '%s\n' --job dry ;;
-    *) echo "Unknown job preset: $job" >&2; exit 1 ;;
-  esac
 }
 
 prepare() {
@@ -254,13 +261,11 @@ measure() {
   shift 3
   local artifacts="$work/artifacts/$round/$name"
   local into="$results/run-$round/$name"
-  local extra=()
-  mapfile -t extra < <(bench_job_args)
 
   rm -rf "$artifacts"
   mkdir -p "$into"
   wait_quiet "run $round, $name"
-  (cd "$root" && dotnet run -c Release --no-build --project "$project" -- "$@" --artifacts "$artifacts" "${extra[@]}" ${BENCH_ARGS:-}) \
+  (cd "$root" && dotnet run -c Release --no-build --project "$project" -- "$@" --artifacts "$artifacts" "${job_args[@]}" ${BENCH_ARGS:-}) \
     >"$work/$name-$round.log" 2>&1 || { tail -40 "$work/$name-$round.log" >&2; return 1; }
   cp "$artifacts"/results/*-report-github.md "$artifacts"/results/*-report.csv "$into/"
 }

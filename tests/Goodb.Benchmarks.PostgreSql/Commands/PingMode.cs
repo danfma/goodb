@@ -18,6 +18,16 @@ public static class PingMode
         }
 
         var count = int.Parse(arguments[0], CultureInfo.InvariantCulture);
+
+        if (count <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(arguments),
+                count,
+                "Ping count must be greater than zero."
+            );
+        }
+
         await using var connection = new NpgsqlConnection(BenchDatabase.ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand("SELECT 1", connection);

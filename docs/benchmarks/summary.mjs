@@ -209,6 +209,7 @@ function aggregateSuite(rawSuite) {
       parameters: sample.parameters,
       method: sample.method,
       value: median(chosen.map((item) => item.mean)),
+      sampleCount: chosen.length,
       spread: spread(chosen.map((item) => item.mean)),
       low: Math.min(...chosen.map((item) => item.mean - item.error)),
       high: Math.max(...chosen.map((item) => item.mean + item.error)),
@@ -348,7 +349,7 @@ function buildSuiteReport(rawSuite, summarized, unmappedMethods) {
           method: row.method,
           reMeasured: row.again,
           time: formatDuration(row.value),
-          spread: summarized.runCount > 1 ? formatPercent(row.spread) : '—',
+          spread: row.sampleCount > 1 ? formatPercent(row.spread) : '—',
           ratioTime: (row.value / baseline.value).toFixed(2),
           allocated: formatBytes(row.allocated),
           ratioAllocated:
@@ -400,10 +401,10 @@ function summarizeFirstCall(entries) {
       const rangesOverlap =
         data.times.length > 1 && goodb.times.length > 1 && goodbMax >= peerMin && peerMax >= goodbMin;
 
-      if (medMs === goodbMedian || rangesOverlap) {
+      if (medMs <= 0 || goodbMedian <= 0 || medMs === goodbMedian || rangesOverlap) {
         comparison = {
           verdict: 'level',
-          ratio: goodbMedian === 0 ? 1 : medMs / goodbMedian,
+          ratio: goodbMedian > 0 && medMs > 0 ? medMs / goodbMedian : 1,
           winner: null,
           baselineName: 'Goodb',
           peerName: library,
@@ -452,7 +453,7 @@ function collectNoisyRows(suitesWithRaw) {
           operation: operationLabel(row.operation, row.parameters),
           method: row.method,
           wholeSpread: formatPercent(row.wholeSpread),
-          finalSpread: formatPercent(row.spread),
+          finalSpread: row.sampleCount > 1 ? formatPercent(row.spread) : '—',
           again: row.again,
         });
       }

@@ -12,12 +12,19 @@ internal sealed class FrontendMessages
 {
     private const int SslRequest = 80877103;
     private const int GssRequest = 80877104;
+    private const int MaxMessageLength = 16 * 1024 * 1024;
 
     private readonly List<byte> _pending = [];
     private bool _isStarted;
+    private bool _abandoned;
 
     public Seen Read(ReadOnlySpan<byte> bytes)
     {
+        if (_abandoned)
+        {
+            return new Seen();
+        }
+
         _pending.AddRange(bytes);
         var seen = new Seen();
         var at = 0;
@@ -33,7 +40,16 @@ internal sealed class FrontendMessages
 
             var length = ReadInt32(at + header);
 
-            if (length < 4 || _pending.Count - at < header + length)
+            if (length < 4 || length > MaxMessageLength)
+            {
+                // Encrypted (TLS/GSS) or non-PostgreSQL stream: stop buffering so memory stays bounded.
+                _abandoned = true;
+                _pending.Clear();
+
+                return seen;
+            }
+
+            if (_pending.Count - at < header + length)
             {
                 break;
             }

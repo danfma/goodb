@@ -23,6 +23,16 @@ public static class FirstCallMode
 
         var file = arguments[0];
         var rounds = int.Parse(arguments[1], CultureInfo.InvariantCulture);
+
+        if (rounds <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(arguments),
+                rounds,
+                "Rounds must be greater than zero."
+            );
+        }
+
         var binaries = ParseBinaries(arguments.Skip(2));
 
         await using var database = await BenchDatabase.CreateAsync();
@@ -75,7 +85,9 @@ public static class FirstCallMode
         }
 
         var expectedRow = results[0].Run.Row;
-        var csv = new StringBuilder("Library,Round,Milliseconds,WorkingSet,PeakWorkingSet\n");
+        var csv = new StringBuilder().AppendLine(
+            "Library,Round,Milliseconds,WorkingSet,PeakWorkingSet"
+        );
 
         foreach (var (name, round, run) in results)
         {
@@ -117,6 +129,13 @@ public static class FirstCallMode
         }
 
         var bytes = memory.Split(FirstCallContract.MemorySeparator);
+
+        if (bytes.Length != 2)
+        {
+            throw new InvalidOperationException(
+                $"{program} printed malformed memory line '{memory}'."
+            );
+        }
 
         return new FirstCall(
             row,

@@ -32,6 +32,7 @@ public static class StatementsMode
         {
             Host = "127.0.0.1",
             Port = relay.Port,
+            SslMode = SslMode.Disable,
         };
 
         Environment.SetEnvironmentVariable(
@@ -41,7 +42,7 @@ public static class StatementsMode
 
         try
         {
-            var csv = new StringBuilder(StatementLine.Header);
+            var csv = new StringBuilder().AppendLine(StatementLine.Header);
 
             foreach (var type in BenchmarkCatalog.Operations(typeof(StatementsMode).Assembly))
             {

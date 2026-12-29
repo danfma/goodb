@@ -457,6 +457,45 @@ test('validateVersionReport fails when a comparative peer method is not mapped i
   }
 });
 
+test('single-round re-measurement reports dash spread and zero first-call medians do not divide by zero', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-again-'));
+
+  try {
+    makeFixture(root, '0.1.0-alpha.2', { meanGoodb: 100000, meanDapper: 90000, meanEf: 180000, meanNh: 250000 });
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    const againDir = join(dir, 'run-1/postgresql-again');
+    mkdirSync(againDir, { recursive: true });
+    writeFileSync(
+      join(againDir, 'Goodb.Benchmarks.PostgreSql.Operations.ReadByKey-report.csv'),
+      makeRealBdnCsv([], [
+        { method: 'Goodb', mean: 98000, error: 400, allocated: 2048 },
+        { method: 'DapperAot', mean: 88000, error: 400, allocated: 1024 },
+      ]),
+    );
+    writeFileSync(
+      join(dir, 'run-1/first-call.csv'),
+      [
+        'Library,Round,Milliseconds,WorkingSet,PeakWorkingSet',
+        'Goodb,1,45.2,30000000,32000000',
+        'Dapper.AOT,1,0,32000000,34000000',
+      ].join('\n'),
+    );
+
+    const report = summarizeVersion(readRawVersion(root, '0.1.0-alpha.2'));
+    const pgSuite = report.suites.find((s) => s.key === 'postgresql');
+    const goodbDetail = pgSuite.detailGroups[0].rows.find((r) => r.method === 'Goodb');
+    const noisyEntry = report.noisy.find((n) => n.method === 'Goodb');
+    const dapperFirstCall = report.firstCall.find((r) => r.library === 'Dapper.AOT');
+
+    assert.equal(goodbDetail.spread, '—');
+    assert.equal(noisyEntry.finalSpread, '—');
+    assert.equal(dapperFirstCall.comparison.verdict, 'level');
+    assert.equal(Number.isFinite(dapperFirstCall.comparison.ratio), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('listVersions returns empty array when results directory does not exist', () => {
   const root = mkdtempSync(join(tmpdir(), 'goodb-bench-empty-'));
 

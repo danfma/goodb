@@ -30,10 +30,20 @@ public static class RelayMode
 
         var delay = double.Parse(arguments[2], CultureInfo.InvariantCulture);
 
+        if (delay < 0 || double.IsNaN(delay) || double.IsInfinity(delay))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(arguments),
+                delay,
+                "Relay delay in milliseconds must be non-negative."
+            );
+        }
+
         using var relay = new Relay(
             port,
             new DnsEndPoint(target[0], int.Parse(target[1], CultureInfo.InvariantCulture)),
-            TimeSpan.FromMilliseconds(delay)
+            TimeSpan.FromMilliseconds(delay),
+            readsProtocol: false
         );
 
         Console.WriteLine(

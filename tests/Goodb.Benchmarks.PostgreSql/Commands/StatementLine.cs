@@ -15,7 +15,7 @@ internal sealed record StatementLine(
 )
 {
     public const string Header =
-        "Operation,Method,Parameter,Statements,RoundTrips,Resets,PreparedInWarmUp,Prepared\n";
+        "Operation,Method,Parameter,Statements,RoundTrips,Resets,PreparedInWarmUp,Prepared";
 
     /// <summary>Enough calls before the counted one that a statement prepared after some uses would show.</summary>
     public const int WarmUpCalls = 8;
