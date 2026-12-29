@@ -1,0 +1,11 @@
+module app;
+
+entity Event {
+  id: Int @primary;
+  payload: Json;
+}
+
+query first_tag() {
+  from e in Event
+  select { tag = e.payload[0] as String }
+}

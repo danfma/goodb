@@ -1,0 +1,12 @@
+module app;
+
+entity Event {
+  id: Int @primary;
+  payload: Json;
+}
+
+mutation set_city(id: Int, city: String) {
+  update Event e
+  where e.id == id
+  set { e.payload["city"] = city }
+}

@@ -1,0 +1,11 @@
+module app;
+
+entity Event {
+  id: Int @primary;
+  payload: Json;
+}
+
+query event_refs() {
+  from e in Event
+  select { ref_id = e.payload["ref_id"] as Uuid }
+}

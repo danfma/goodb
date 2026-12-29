@@ -1,0 +1,11 @@
+module app;
+
+entity AuditLog {
+  id: Int @primary;
+  raw: JsonText;
+}
+
+query audit_actors() {
+  from a in AuditLog
+  select { actor = a.raw["actor"] as String }
+}

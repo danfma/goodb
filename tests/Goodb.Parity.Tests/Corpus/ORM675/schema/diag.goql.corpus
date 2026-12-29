@@ -1,0 +1,11 @@
+module app;
+
+entity Event {
+  id: Int @primary;
+  payload: Json;
+}
+
+query event_text() {
+  from e in Event
+  select { text = e.payload as String }
+}
