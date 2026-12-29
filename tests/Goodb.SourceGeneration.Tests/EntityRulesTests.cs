@@ -2,7 +2,11 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -203,6 +207,10 @@ public sealed class EntityRulesTests
         "ORM621"
     )]
     [Arguments("create entity E { id: Int @primary; a: Int; rules { unique(a); } }", "ORM623")]
+    [Arguments(
+        "create entity E { id: Int @primary; a: Int; rules { check(a > 0, name: \"pos\"); } }",
+        "ORM623"
+    )]
     [Arguments("create entity E { id: Int @primary; a: Int @unique(where: a > 0); }", "ORM624")]
     [Arguments("alter entity E { add @unique(a, b); }", "ORM105")]
     [Arguments("alter entity E { remove @unique(a, b); }", "ORM105")]
@@ -287,6 +295,109 @@ public sealed class EntityRulesTests
         );
 
         await Assert.That(diagnostics).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task Primary_unique_and_index_over_one_member_have_one_name_in_both_places()
+    {
+        // Primary and unique over one scalar column produce identical names via OfMember and OfEntity.
+        foreach (var table in new[] { "item", new string('a', 60) })
+        {
+            await Assert
+                .That(ConstraintNames.OfMember(ConstraintKind.Primary, table, "id"))
+                .IsEqualTo(ConstraintNames.OfEntity(ConstraintKind.Primary, table, ["id"]));
+
+            await Assert
+                .That(ConstraintNames.OfMember(ConstraintKind.Unique, table, "email"))
+                .IsEqualTo(ConstraintNames.OfEntity(ConstraintKind.Unique, table, ["email"]));
+        }
+
+        // Single-member rules on a concrete entity match the SQL names of the same rules on an inherited member in rules.
+        const string onMemberSchema = """
+            module app;
+            entity Owner { id: Int @primary; }
+            entity Room { wing: Int; num: Int; rules { primary(wing, num); } }
+            entity Card {
+              id: Int @primary;
+              email: String @unique @index;
+              tags: List<String> @postgres::index(using: "gin");
+              owner: Owner @unique @index;
+              room: Room @unique @index;
+            }
+            """;
+
+        const string inRulesSchema = """
+            module app;
+            entity Owner { id: Int @primary; }
+            entity Room { wing: Int; num: Int; rules { primary(wing, num); } }
+            trait CardFields {
+              id: Int;
+              email: String;
+              tags: List<String>;
+              owner: Owner;
+              room: Room;
+            }
+            entity Card extending CardFields {
+              rules {
+                primary(id);
+                unique(email);
+                index(email);
+                postgres::index(tags, using: "gin");
+                unique(owner);
+                index(owner);
+                unique(room);
+                index(room);
+              }
+            }
+            """;
+
+        var onMember = DatabaseLowering
+            .Lower(
+                [SchemaReader.Read("schema/app.goql", onMemberSchema, NamingConvention.SnakeCase)],
+                NamingConvention.SnakeCase
+            )
+            .Tables.Single(x => x.Table.Name == "card");
+
+        var inRules = DatabaseLowering
+            .Lower(
+                [SchemaReader.Read("schema/app.goql", inRulesSchema, NamingConvention.SnakeCase)],
+                NamingConvention.SnakeCase
+            )
+            .Tables.Single(x => x.Table.Name == "card");
+
+        static string ConstraintSummary(CreateTableStatement table)
+        {
+            var names = (table.TableConstraints ?? []).Select(x => $"{x.Kind}:{x.Name}").ToList();
+
+            if (table.Columns.Any(x => x.PrimaryKey))
+            {
+                names.Add(
+                    $"{ConstraintIrKind.PrimaryKey}:{ConstraintNames.OfColumnKey(table.Table.Name)}"
+                );
+            }
+
+            return string.Join(",", names.OrderBy(x => x, StringComparer.Ordinal));
+        }
+
+        await Assert.That(ConstraintSummary(onMember)).IsEqualTo(ConstraintSummary(inRules));
+
+        await Assert
+            .That(
+                string.Join(
+                    ",",
+                    onMember
+                        .Indexes.Select(x => $"{x.IsUnique}:{x.Name}")
+                        .OrderBy(x => x, System.StringComparer.Ordinal)
+                )
+            )
+            .IsEqualTo(
+                string.Join(
+                    ",",
+                    inRules
+                        .Indexes.Select(x => $"{x.IsUnique}:{x.Name}")
+                        .OrderBy(x => x, System.StringComparer.Ordinal)
+                )
+            );
     }
 
     private static string[] Ids(string source) => [.. Diagnostics(source).Select(x => x.Id)];

@@ -194,14 +194,17 @@ internal static class EntityRulePlacement
 
     /// <summary>
     /// Reports ORM623 for every rule in <c>rules</c> that names one member declared by this entity itself and can be
-    /// written on that member instead (Point 7).
+    /// written on that member instead (Point 7). Pass <paramref name="allowUnnamedChecks"/> in migrations, where
+    /// inherited members are flattened into <c>create</c>/<c>adopt</c>/<c>external entity</c> and an unnamed check
+    /// keeps its derived <c>{table}_check</c> name only in <c>rules</c>.
     /// </summary>
     public static void RefuseSingleOwnMemberRules(
         TokenStream tokens,
         string entity,
         IReadOnlyList<Annotation> rules,
         IReadOnlyList<PropertyModel> ownProperties,
-        IReadOnlyList<ReferenceModel> ownReferences
+        IReadOnlyList<ReferenceModel> ownReferences,
+        bool allowUnnamedChecks = false
     )
     {
         if (rules.Count == 0)
@@ -250,7 +253,13 @@ internal static class EntityRulePlacement
             }
 
             if (
-                MemberSuggestionOf(rule, ownScalars, ownValueCollections, ownToOneRefs) is
+                MemberSuggestionOf(
+                    rule,
+                    ownScalars,
+                    ownValueCollections,
+                    ownToOneRefs,
+                    allowUnnamedChecks
+                ) is
                 { } suggestion
             )
             {
@@ -429,6 +438,7 @@ internal static class EntityRulePlacement
         if (
             constraint.Kind == ConstraintKind.Check
             && constraint.Sql is null
+            && constraint.SqlName is not null
             && constraint.Check is { } check
             && SingleReferencedMemberOf(check) is { } member
             && entity.Properties.Any(x => x.Name == member && !x.IsValueCollection)
@@ -444,7 +454,8 @@ internal static class EntityRulePlacement
         Annotation rule,
         HashSet<string> ownScalars,
         HashSet<string> ownValueCollections,
-        HashSet<string> ownToOneRefs
+        HashSet<string> ownToOneRefs,
+        bool allowUnnamedChecks
     )
     {
         var positional = rule.Arguments.Where(x => x.Name is null).ToList();
@@ -465,7 +476,7 @@ internal static class EntityRulePlacement
                 ownValueCollections,
                 ownToOneRefs
             ),
-            "check" => SingleCheckMember(rule, ownScalars),
+            "check" => SingleCheckMember(rule, ownScalars, allowUnnamedChecks),
             _ => null,
         };
     }
@@ -515,9 +526,11 @@ internal static class EntityRulePlacement
 
     private static (string Member, string Annotation)? SingleCheckMember(
         Annotation rule,
-        HashSet<string> ownScalars
+        HashSet<string> ownScalars,
+        bool allowUnnamedChecks
     ) =>
         rule.Sql is null
+        && (!allowUnnamedChecks || rule.Arguments.Any(x => x.Name == AnnotationArguments.Name))
         && rule.Check is { } expression
         && SingleReferencedMemberOf(expression) is { } member
         && ownScalars.Contains(member)

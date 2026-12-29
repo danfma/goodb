@@ -365,7 +365,8 @@ internal sealed partial class MigrationParser
             entity.Name,
             rules,
             ownProperties,
-            ownReferences
+            ownReferences,
+            allowUnnamedChecks: true
         );
 
         return new CreateEntity(

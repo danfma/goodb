@@ -938,7 +938,7 @@ public sealed class DatabaseChangeConformanceTests
     private static ConstraintDef CheckOf(string column) =>
         LoweredSchema
             .Of(
-                $"module app; entity Item {{ id: Int @primary; a: Int; rules {{ check({column} > 0, name: \"c\"); }} }}"
+                $"module app; entity Item {{ id: Int @primary; {column}: Int @check({column} > 0, name: \"c\"); }}"
             )
             .Constraint("Item", "c");
 

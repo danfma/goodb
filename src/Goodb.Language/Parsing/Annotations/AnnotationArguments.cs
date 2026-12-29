@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// </summary>
 internal static class AnnotationArguments
 {
-    private const string Name = "name";
+    public const string Name = "name";
     public const string Converter = "converter";
     public const string Using = "using";
     public const string Include = "include";

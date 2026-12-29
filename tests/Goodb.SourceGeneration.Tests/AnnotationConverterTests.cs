@@ -62,7 +62,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  constraint check (a > 0 && a < 9);\n}\n",
-        "entity E {\n  a: Int @check(a > 0 && a < 9);\n}\n"
+        "entity E {\n  a: Int @check(a > 0 && a < 9, name: \"e_check\");\n}\n"
     )]
     [Arguments(
         "module m db(\"s\");\n\nentity E db(\"x\", \"t\") {\n  n: Int { constraint range(max = 9, min = 1); }\n}\n",
@@ -99,7 +99,7 @@ public sealed class AnnotationConverterTests
     // A mark of comment inside a text is no comment: what holds it stays on the line of its entity.
     [Arguments(
         "entity E { u: String; constraint check (u != \"http://a#b\"); }",
-        "entity E { u: String @check(u != \"http://a#b\"); }"
+        "entity E { u: String @check(u != \"http://a#b\", name: \"e_check\"); }"
     )]
     // A comma after the last one was read by the compiler of those forms.
     [Arguments(
@@ -137,7 +137,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "entity E { u: String; constraint check (u != \"/*\"); }",
-        "entity E { u: String @check(u != \"/*\"); }"
+        "entity E { u: String @check(u != \"/*\", name: \"e_check\"); }"
     )]
     // A line comment ends where C# ends a line.
     [Arguments(
@@ -551,7 +551,7 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "var a = \"entity E { a: Int; \"\n    + \"constraint check (a > 0); }\";",
-        "var a = \"entity E { a: Int @check(a > 0); \"\n    + \"}\";"
+        "var a = \"entity E { a: Int @check(a > 0, name: \\\"e_check\\\"); \"\n    + \"}\";"
     )]
     public async Task Rewrites_the_GoodbQL_of_C_sharp_strings(string old, string expected)
     {
@@ -592,7 +592,7 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E {\n  n: Int;\n  constraint check (n > 0 # why\n    && n < 9);\n}\n",
-        "entity E {\n  n: Int @check(n > 0 # why\n    && n < 9);\n}\n"
+        "entity E {\n  n: Int @check(n > 0 # why\n    && n < 9, name: \"e_check\");\n}\n"
     )]
     [Arguments(
         "entity E {\n  n: Int {\n    constraint check (n > 0 # why\n      && n < 9);\n  }\n}\n",
@@ -1295,6 +1295,255 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(secondExit).IsEqualTo(0);
         await Assert.That(again).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(
+        "schema.goql",
+        "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@table(\"goods\")\n@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "@table(\"goods\")\nentity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"goods_check\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@table(\"goods\", schema: \"shop\")\n@postgres::check(price > 0)\n@sqlite::check(\"price > 0\")\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "@table(\"goods\", schema: \"shop\")\nentity Item {\n  id: Int @primary;\n  price: Int @postgres::check(price > 0, name: \"goods_check\") @sqlite::check(\"price > 0\", name: \"goods_check\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@table(schema: \"shop\")\n@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "@table(schema: \"shop\")\nentity OrderItem {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"order_item_check\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
+        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@check(price > 0, name: \"pos\")\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"pos\");\n}\n"
+    )]
+    [Arguments(
+        "0001_init.goml",
+        "create @check(price > 0) entity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "create entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+    )]
+    [Arguments(
+        "0001_init.goml",
+        "adopt @table(\"goods\") @check(price > 0) entity shop.Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "adopt @table(\"goods\") entity shop.Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"goods_check\");\n}\n"
+    )]
+    [Arguments(
+        "0001_init.goml",
+        "external @check(price > 0) entity shop.OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "external entity shop.OrderItem {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"order_item_check\");\n}\n"
+    )]
+    [Arguments(
+        "0001_init.goml",
+        "create entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
+        "create entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@check(price > 0, name: \"pos\")\ntrait Priced {\n  price: Int;\n}\n",
+        "trait Priced {\n  price: Int @check(price > 0, name: \"pos\");\n}\n"
+    )]
+    [Arguments(
+        "schema.goql",
+        "@check(min_price <= max_price)\nabstract entity Priced {\n  min_price: Int;\n  max_price: Int;\n}\n",
+        "abstract entity Priced {\n  min_price: Int;\n  max_price: Int;\n\n  rules {\n    check(min_price <= max_price);\n  }\n}\n"
+    )]
+    public async Task Writes_previous_sql_name_when_moving_unnamed_check_to_member(
+        string fileName,
+        string old,
+        string expected
+    )
+    {
+        var (exitCode, converted, output) = Run(fileName, old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(output).DoesNotContain("left");
+        await Assert.That(converted).IsEqualTo(expected);
+
+        var (secondExit, again, _) = Run(fileName, converted);
+
+        await Assert.That(secondExit).IsEqualTo(0);
+        await Assert.That(again).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Truncates_and_hashes_long_table_name_like_ConstraintNames_when_moving_check()
+    {
+        var longTable = new string('a', 60);
+
+        var expectedName = Goodb.SourceGeneration.Schema.ConstraintNames.OfEntity(
+            Goodb.SourceGeneration.Parsing.ConstraintKind.Check,
+            longTable,
+            []
+        );
+
+        var old =
+            $"@table(\"{longTable}\")\n@check(price > 0)\nentity Item {{\n  id: Int @primary;\n  price: Int;\n}}\n";
+
+        var (exitCode, converted, _) = Run("schema.goql", old);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert
+            .That(converted)
+            .Contains($"price: Int @check(price > 0, name: \"{expectedName}\");");
+    }
+
+    [Test]
+    [Arguments(
+        "@check(price > 0)\nabstract entity Priced {\n  price: Int;\n}\n",
+        "@check(price > 0)"
+    )]
+    [Arguments(
+        "abstract entity Priced {\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
+        "check(price > 0)"
+    )]
+    [Arguments("@check(price > 0)\ntrait Priced {\n  price: Int;\n}\n", "@check(price > 0)")]
+    [Arguments(
+        "trait Priced {\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
+        "check(price > 0)"
+    )]
+    [Arguments(
+        "@table(bad)\n@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "@check(price > 0)"
+    )]
+    [Arguments(
+        "@table(\"a\")\n@table(\"b\")\n@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
+        "@check(price > 0)"
+    )]
+    public async Task Reports_and_does_not_move_unnamed_check_when_table_name_is_uncertain(
+        string old,
+        string checkText
+    )
+    {
+        var (exitCode, converted, output) = Run("schema.goql", old);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted).IsEqualTo(old);
+        await Assert.That(output).Contains(checkText);
+    }
+
+    [Test]
+    public async Task Uses_verbatim_convention_from_lock_and_csproj_and_flags_uncertain_convention()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-naming-");
+
+        try
+        {
+            var migrationsDir = Directory.CreateDirectory(
+                Path.Combine(directory.FullName, "migrations")
+            );
+
+            File.WriteAllText(
+                Path.Combine(migrationsDir.FullName, "migrations.lock"),
+                "goodb-migrations 1 naming=verbatim\n"
+            );
+
+            var goml = Path.Combine(migrationsDir.FullName, "0001_init.goml");
+
+            File.WriteAllText(
+                goml,
+                "create @check(price > 0) entity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n"
+            );
+
+            var (gomlExit, gomlOutput) = RunPath(goml);
+
+            await Assert.That(gomlExit).IsEqualTo(0);
+            await Assert.That(gomlOutput).DoesNotContain("left");
+            await Assert
+                .That(File.ReadAllText(goml))
+                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
+
+            var projectDir = Directory.CreateDirectory(Path.Combine(directory.FullName, "proj"));
+
+            File.WriteAllText(
+                Path.Combine(projectDir.FullName, "App.csproj"),
+                "<Project><PropertyGroup><GoodbNamingConvention>verbatim</GoodbNamingConvention></PropertyGroup></Project>"
+            );
+
+            var goql = Path.Combine(projectDir.FullName, "app.goql");
+
+            File.WriteAllText(
+                goql,
+                "@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n"
+            );
+
+            var (goqlExit, _) = RunPath(goql);
+
+            await Assert.That(goqlExit).IsEqualTo(0);
+            await Assert
+                .That(File.ReadAllText(goql))
+                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
+
+            var uncertainDir = Directory.CreateDirectory(
+                Path.Combine(directory.FullName, "uncertain")
+            );
+
+            File.WriteAllText(
+                Path.Combine(uncertainDir.FullName, "App.csproj"),
+                "<Project><PropertyGroup><GoodbNamingConvention>$(Conv)</GoodbNamingConvention></PropertyGroup></Project>"
+            );
+
+            var uncertainGoql = Path.Combine(uncertainDir.FullName, "app.goql");
+            const string uncertainText =
+                "@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n";
+
+            File.WriteAllText(uncertainGoql, uncertainText);
+
+            var (uncertainExit, uncertainOutput) = RunPath(uncertainGoql);
+
+            await Assert.That(uncertainExit).IsEqualTo(1);
+            await Assert.That(File.ReadAllText(uncertainGoql)).IsEqualTo(uncertainText);
+            await Assert.That(uncertainOutput).Contains("@check(price > 0)");
+
+            var explicitTableGoql = Path.Combine(uncertainDir.FullName, "explicit.goql");
+
+            File.WriteAllText(
+                explicitTableGoql,
+                "@table(\"goods\")\n@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n"
+            );
+
+            var (explicitExit, _) = RunPath(explicitTableGoql);
+
+            await Assert.That(explicitExit).IsEqualTo(0);
+            await Assert
+                .That(File.ReadAllText(explicitTableGoql))
+                .Contains("price: Int @check(price > 0, name: \"goods_check\");");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static (int ExitCode, string Output) RunPath(string file)
+    {
+        var start = new ProcessStartInfo("dotnet", [Converter.Value, file])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        if (process.ExitCode is not (0 or 1))
+        {
+            throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
+        }
+
+        return (process.ExitCode, output);
     }
 
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.

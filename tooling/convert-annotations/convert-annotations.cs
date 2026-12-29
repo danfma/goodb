@@ -13,6 +13,7 @@
 // `returning <alias>` on each plain `insert` that ends a mutation without one. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -52,14 +53,15 @@ foreach (var path in targets.SelectMany(x => FilesOf(x, mode)))
 
     var notes = new List<Note>();
     var extension = Path.GetExtension(path).ToLowerInvariant();
+    var naming = ProjectNaming.Of(path, extension);
 
     var converted = extension switch
     {
         ".cs" => mode.ConvertCSharp(text, notes),
         ".md" => MarkdownFile.Convert(text, notes, mode),
         // A recorded migration keeps what it says, which still replays (079).
-        ".goml" => mode.ConvertGoml(text, notes),
-        _ => mode.ConvertGoql(text, notes),
+        ".goml" => mode.ConvertGoml(text, notes, naming),
+        _ => mode.ConvertGoqlWithNaming(text, notes, naming),
     };
 
     if (converted != text)
@@ -114,7 +116,8 @@ static IEnumerable<string> FilesOf(string path, ConversionMode mode) =>
 internal sealed record ConversionMode(
     bool IncludesMigrations,
     Func<string, List<Note>, string> ConvertGoql,
-    Func<string, List<Note>, string> ConvertGoml,
+    Func<string, List<Note>, NamingMode, string> ConvertGoqlWithNaming,
+    Func<string, List<Note>, NamingMode, string> ConvertGoml,
     Func<string, List<Note>, string> ConvertUncertainGoql,
     Func<string, List<Note>, string> ConvertFragment,
     Func<string, List<Note>, string> ConvertCSharp
@@ -124,7 +127,15 @@ internal sealed record ConversionMode(
         new(
             IncludesMigrations: true,
             (text, notes) => GoqlFile.Convert(text, notes),
-            (text, notes) => GoqlFile.Convert(text, notes, rewritesLengths: false),
+            (text, notes, naming) => GoqlFile.Convert(text, notes, naming: naming),
+            (text, notes, naming) =>
+                GoqlFile.Convert(
+                    text,
+                    notes,
+                    rewritesLengths: false,
+                    naming: naming,
+                    isMigration: true
+                ),
             (text, notes) => GoqlFile.Convert(text, notes),
             (text, notes) => GoqlFile.ConvertFragment(text, notes),
             CSharpFile.Convert
@@ -134,7 +145,8 @@ internal sealed record ConversionMode(
         new(
             IncludesMigrations: false,
             GoqlFile.ConvertExplicitStreams,
-            GoqlFile.ConvertExplicitStreams,
+            (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
+            (text, notes, _) => GoqlFile.ConvertExplicitStreams(text, notes),
             GoqlFile.ConvertExplicitStreamsBlock,
             GoqlFile.ConvertExplicitStreamsFragment,
             CSharpFile.ConvertExplicitStreams
@@ -143,6 +155,193 @@ internal sealed record ConversionMode(
     public bool AcceptsExtension(string extension) =>
         extension is ".goql" or ".dql" or ".dqls" or ".cs" or ".md"
         || (IncludesMigrations && extension == ".goml");
+}
+
+internal enum NamingMode
+{
+    SnakeCase,
+    Verbatim,
+    Uncertain,
+}
+
+/// <summary>Reads the project's database naming convention from <c>migrations.lock</c> or a nearby <c>.csproj</c>.</summary>
+internal static class ProjectNaming
+{
+    private static readonly Regex CommentPattern = new(@"<!--[\s\S]*?-->", RegexOptions.Compiled);
+
+    private static readonly Regex PropertyPattern = new(
+        @"<GoodbNamingConvention\b([^>]*)>([^<]*)</GoodbNamingConvention>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    public static NamingMode Of(string path, string extension)
+    {
+        if (extension is ".cs" or ".md")
+        {
+            return NamingMode.SnakeCase;
+        }
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+
+        if (string.IsNullOrEmpty(directory))
+        {
+            return NamingMode.SnakeCase;
+        }
+
+        if (extension == ".goml")
+        {
+            var lockPath = Path.Combine(directory, "migrations.lock");
+
+            if (File.Exists(lockPath))
+            {
+                return FromLock(lockPath);
+            }
+        }
+
+        return FromProject(directory);
+    }
+
+    private static NamingMode FromLock(string lockPath)
+    {
+        try
+        {
+            var firstLine = File.ReadLines(lockPath).FirstOrDefault()?.Trim() ?? string.Empty;
+            var fields = firstLine.Split(' ');
+
+            if (
+                fields.Length == 3
+                && fields[0] == "goodb-migrations"
+                && fields[1] == "1"
+                && fields[2].StartsWith("naming=", StringComparison.Ordinal)
+            )
+            {
+                return Parse(fields[2]["naming=".Length..]);
+            }
+
+            return NamingMode.Uncertain;
+        }
+        catch (IOException)
+        {
+            return NamingMode.Uncertain;
+        }
+    }
+
+    private static NamingMode FromProject(string startDirectory)
+    {
+        var current = new DirectoryInfo(startDirectory);
+
+        while (current is not null)
+        {
+            var projects = current.GetFiles("*.csproj");
+
+            if (projects.Length > 0)
+            {
+                return FromProjects(projects);
+            }
+
+            if (
+                Directory.Exists(Path.Combine(current.FullName, ".git"))
+                || File.Exists(Path.Combine(current.FullName, ".git"))
+            )
+            {
+                break;
+            }
+
+            current = current.Parent;
+        }
+
+        return NamingMode.SnakeCase;
+    }
+
+    private static NamingMode FromProjects(FileInfo[] projects)
+    {
+        NamingMode? agreed = null;
+
+        foreach (var project in projects)
+        {
+            var mode = FromProjectFile(project.FullName);
+
+            if (mode == NamingMode.Uncertain)
+            {
+                return NamingMode.Uncertain;
+            }
+
+            if (agreed is null)
+            {
+                agreed = mode;
+            }
+            else if (agreed != mode)
+            {
+                return NamingMode.Uncertain;
+            }
+        }
+
+        return agreed ?? NamingMode.SnakeCase;
+    }
+
+    private static NamingMode FromProjectFile(string projectPath)
+    {
+        string content;
+
+        try
+        {
+            content = File.ReadAllText(projectPath);
+        }
+        catch (IOException)
+        {
+            return NamingMode.Uncertain;
+        }
+
+        var stripped = CommentPattern.Replace(content, string.Empty);
+        var matches = PropertyPattern.Matches(stripped);
+
+        if (matches.Count == 0)
+        {
+            return NamingMode.SnakeCase;
+        }
+
+        NamingMode? agreed = null;
+
+        foreach (Match match in matches)
+        {
+            var attributes = match.Groups[1].Value;
+            var raw = match.Groups[2].Value.Trim();
+
+            if (
+                attributes.Contains("Condition", StringComparison.OrdinalIgnoreCase)
+                || raw.Contains("$(", StringComparison.Ordinal)
+            )
+            {
+                return NamingMode.Uncertain;
+            }
+
+            var mode = Parse(raw);
+
+            if (mode == NamingMode.Uncertain)
+            {
+                return NamingMode.Uncertain;
+            }
+
+            if (agreed is null)
+            {
+                agreed = mode;
+            }
+            else if (agreed != mode)
+            {
+                return NamingMode.Uncertain;
+            }
+        }
+
+        return agreed ?? NamingMode.SnakeCase;
+    }
+
+    private static NamingMode Parse(string raw) =>
+        raw.Trim().ToLowerInvariant() switch
+        {
+            "snake_case" => NamingMode.SnakeCase,
+            "verbatim" => NamingMode.Verbatim,
+            _ => NamingMode.Uncertain,
+        };
 }
 
 /// <summary>Something left as it was, or converted in a way worth a look.</summary>
@@ -4574,23 +4773,46 @@ internal sealed class EntityRulesRewriter
         "Map",
     };
 
+    private const int NameBytes = 63;
+
     private readonly string _text;
     private readonly GoqlCode _code;
     private readonly bool _inline;
+    private readonly List<Note> _notes;
+    private readonly NamingMode _naming;
+    private readonly bool _isMigration;
     private readonly List<Edit> _edits = [];
     private readonly HashSet<string> _scalars;
 
-    private EntityRulesRewriter(string text, bool inline)
+    private EntityRulesRewriter(
+        string text,
+        bool inline,
+        List<Note> notes,
+        NamingMode naming,
+        bool isMigration
+    )
     {
         _text = text;
         _inline = inline || !Lines.HasBreak(text);
+        _notes = notes;
+        _naming = naming;
+        _isMigration = isMigration;
         _code = new GoqlCode(text);
         _scalars = CollectScalars(_code);
     }
 
-    public static List<Edit> Edits(string text, bool inline, List<Note> _)
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes) =>
+        Edits(text, inline, notes, NamingMode.SnakeCase, isMigration: false);
+
+    public static List<Edit> Edits(
+        string text,
+        bool inline,
+        List<Note> notes,
+        NamingMode naming,
+        bool isMigration = false
+    )
     {
-        var rewriter = new EntityRulesRewriter(text, inline);
+        var rewriter = new EntityRulesRewriter(text, inline, notes, naming, isMigration);
         rewriter.Scan();
 
         return rewriter._edits;
@@ -4695,6 +4917,8 @@ internal sealed class EntityRulesRewriter
         after = start;
         var i = start;
         var hasVerb = false;
+        var isTemplate = false;
+        var entityKind = "entity";
 
         // Top-level annotations before entity/abstract/external/trait, OR migration verb before annotations/entity.
         var annotations = new List<AnnSpan>();
@@ -4713,6 +4937,12 @@ internal sealed class EntityRulesRewriter
 
         if (!hasVerb && (_code.Is(i, "abstract") || _code.Is(i, "external")))
         {
+            if (_code.Is(i, "abstract"))
+            {
+                isTemplate = true;
+                entityKind = "abstract entity";
+            }
+
             i++;
 
             while (TryReadAnnotation(i, out var ann))
@@ -4725,6 +4955,12 @@ internal sealed class EntityRulesRewriter
         if (!(_code.Is(i, "entity") || _code.Is(i, "trait")))
         {
             return false;
+        }
+
+        if (_code.Is(i, "trait"))
+        {
+            isTemplate = true;
+            entityKind = "trait";
         }
 
         // Skip 'alter entity', 'drop entity', 'keep entity', 'restore entity', 'rename entity'.
@@ -4752,10 +4988,12 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
+        var entityName = _code[i].Value;
         i++;
 
         while (_code.Is(i, ".") && _code.Word(i + 1))
         {
+            entityName = _code[i + 1].Value;
             i += 2;
         }
 
@@ -4783,33 +5021,33 @@ internal sealed class EntityRulesRewriter
             return false;
         }
 
-        RewriteEntityDeclaration(annotations, openBrace, closeBrace);
+        var header = new EntityHeader(entityName, isTemplate, entityKind, annotations);
+        RewriteEntityDeclaration(header, openBrace, closeBrace);
         after = closeBrace;
 
         return true;
     }
 
-    private void RewriteEntityDeclaration(
-        List<AnnSpan> prefixAnnotations,
-        int openBrace,
-        int closeBrace
-    )
+    private void RewriteEntityDeclaration(EntityHeader header, int openBrace, int closeBrace)
     {
         var members = ParseMembers(openBrace + 1, closeBrace, out var existingRules);
         var byName = IndexMembersByName(members);
-        var (removedPrefix, movedRules) = CollectPrefixRules(prefixAnnotations);
-        var removedMemberAnns = CollectMemberRulesForBlock(members, movedRules);
+        var table = ResolveTableName(header);
         var addedMemberAnns = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var keptRules = new List<string>();
 
         var existingRulesChanged = ClassifyExistingRules(
+            header,
             existingRules,
             byName,
+            table,
             addedMemberAnns,
             keptRules
         );
 
-        ClassifyMovedRules(movedRules, byName, addedMemberAnns, keptRules);
+        var removedPrefix = ClassifyPrefixRules(header, byName, table, addedMemberAnns, keptRules);
+
+        var removedMemberAnns = CollectMemberRulesForBlock(members, keptRules);
 
         if (
             removedPrefix.Count == 0
@@ -4833,28 +5071,52 @@ internal sealed class EntityRulesRewriter
         );
     }
 
-    private (List<AnnSpan> Removed, List<RuleEntry> Moved) CollectPrefixRules(
-        List<AnnSpan> prefixAnnotations
+    private List<AnnSpan> ClassifyPrefixRules(
+        EntityHeader header,
+        Dictionary<string, EntityMember> byName,
+        TableResolution table,
+        Dictionary<string, List<string>> addedMemberAnns,
+        List<string> keptRules
     )
     {
         var removed = new List<AnnSpan>();
-        var moved = new List<RuleEntry>();
 
-        foreach (var ann in prefixAnnotations)
+        foreach (var ann in header.PrefixAnnotations)
         {
-            if (RuleNames.Contains(ann.Name))
+            if (!RuleNames.Contains(ann.Name))
             {
-                removed.Add(ann);
-                moved.Add(RuleFromAnnotation(ann));
+                continue;
+            }
+
+            var rule = RuleFromAnnotation(ann);
+            var outcome = ClassifyRule(rule, byName, table);
+
+            if (outcome.IsUncertain)
+            {
+                var written = _text[_code[ann.First].Start.._code[ann.Last].End];
+                NoteUncertainCheck(_code[ann.First].Start, written, header.Name, outcome.Reason!);
+
+                continue;
+            }
+
+            removed.Add(ann);
+
+            if (outcome.Moved is { } moved)
+            {
+                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
+            }
+            else
+            {
+                keptRules.Add(rule.RuleText);
             }
         }
 
-        return (removed, moved);
+        return removed;
     }
 
     private List<AnnSpan> CollectMemberRulesForBlock(
         List<EntityMember> members,
-        List<RuleEntry> movedRules
+        List<string> keptRules
     )
     {
         var removed = new List<AnnSpan>();
@@ -4866,7 +5128,7 @@ internal sealed class EntityRulesRewriter
                 if (IsMemberOptionForRules(ann))
                 {
                     removed.Add(ann);
-                    movedRules.Add(RuleFromMemberAnnotation(ann, member.Name));
+                    keptRules.Add(RuleFromMemberAnnotation(ann, member.Name).RuleText);
                 }
             }
         }
@@ -4875,8 +5137,10 @@ internal sealed class EntityRulesRewriter
     }
 
     private bool ClassifyExistingRules(
+        EntityHeader header,
         RulesBlock? existingRules,
         Dictionary<string, EntityMember> byName,
+        TableResolution table,
         Dictionary<string, List<string>> addedMemberAnns,
         List<string> keptRules
     )
@@ -4890,12 +5154,28 @@ internal sealed class EntityRulesRewriter
 
         foreach (var rule in block.Rules)
         {
+            var outcome = ClassifyRule(
+                rule,
+                byName,
+                table,
+                keepUnnamedMigrationCheck: _isMigration && !rule.HasAt
+            );
+
+            if (outcome.IsUncertain)
+            {
+                var written = _text[rule.RawStart.._code[rule.Last].End];
+                NoteUncertainCheck(rule.RawStart, written, header.Name, outcome.Reason!);
+                keptRules.Add(rule.RuleText);
+
+                continue;
+            }
+
             if (rule.HasAt)
             {
                 changed = true;
             }
 
-            if (TryMemberAnnotationFor(rule, byName) is { } moved)
+            if (outcome.Moved is { } moved)
             {
                 changed = true;
                 AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
@@ -4909,25 +5189,18 @@ internal sealed class EntityRulesRewriter
         return changed;
     }
 
-    private void ClassifyMovedRules(
-        List<RuleEntry> movedRules,
-        Dictionary<string, EntityMember> byName,
-        Dictionary<string, List<string>> addedMemberAnns,
-        List<string> keptRules
-    )
-    {
-        foreach (var rule in movedRules)
-        {
-            if (TryMemberAnnotationFor(rule, byName) is { } moved)
-            {
-                AddMemberAnnotation(addedMemberAnns, moved.Member, moved.Annotation, byName);
-            }
-            else
-            {
-                keptRules.Add(rule.RuleText);
-            }
-        }
-    }
+    private void NoteUncertainCheck(
+        int position,
+        string written,
+        string entityName,
+        string reason
+    ) =>
+        _notes.Add(
+            new Note(
+                Lines.NumberOf(_text, position),
+                $"left '{written}' on '{entityName}' as it was: {reason}"
+            )
+        );
 
     private void EmitEntityRuleEdits(
         List<AnnSpan> removedPrefix,
@@ -5507,8 +5780,18 @@ internal sealed class EntityRulesRewriter
         }
 
         var (openParen, last) = ReadArgumentRange(nameIdx, limit);
-        var text = _text[_code[i].Start.._code[last].End];
-        rule = new RuleEntry(database, name, openParen, last, text, HasAt: false);
+        var startPos = _code[i].Start;
+        var text = _text[startPos.._code[last].End];
+        rule = new RuleEntry(
+            database,
+            name,
+            startPos,
+            startPos,
+            openParen,
+            last,
+            text,
+            HasAt: false
+        );
 
         return true;
     }
@@ -5535,12 +5818,15 @@ internal sealed class EntityRulesRewriter
 
     private RuleEntry RuleFromAnnotation(AnnSpan ann)
     {
-        var raw = _text[_code[ann.First].Start.._code[ann.Last].End];
-        var ruleText = raw.StartsWith('@') ? raw[1..] : raw;
+        var rawStart = _code[ann.First].Start;
+        var ruleStart = _code[ann.First + 1].Start;
+        var ruleText = _text[ruleStart.._code[ann.Last].End];
 
         return new RuleEntry(
             ann.Database,
             ann.Name,
+            rawStart,
+            ruleStart,
             ann.OpenParen,
             ann.Last,
             ruleText,
@@ -5562,6 +5848,8 @@ internal sealed class EntityRulesRewriter
         return new RuleEntry(
             ann.Database,
             ann.Name,
+            RawStart: _code[ann.First].Start,
+            RuleStart: _code[ann.First + 1].Start,
             OpenParen: -1,
             Last: -1,
             ruleText,
@@ -5601,23 +5889,34 @@ internal sealed class EntityRulesRewriter
         return false;
     }
 
-    private (string Member, string Annotation)? TryMemberAnnotationFor(
+    private RuleOutcome ClassifyRule(
         RuleEntry rule,
-        Dictionary<string, EntityMember> members
+        Dictionary<string, EntityMember> members,
+        TableResolution table,
+        bool keepUnnamedMigrationCheck = false
     )
     {
         if (rule.OpenParen < 0)
         {
-            return null;
+            return RuleOutcome.KeepInRules;
         }
 
         var args = SplitTopLevelArguments(rule.OpenParen + 1, rule.Last);
 
         return rule.Name switch
         {
-            "primary" or "unique" or "index" => TryKeyOrIndexMemberAnnotation(rule, args, members),
-            "check" when args.Count >= 1 => TryCheckMemberAnnotation(rule, args, members),
-            _ => null,
+            "primary" or "unique" or "index" => TryKeyOrIndexMemberAnnotation(rule, args, members)
+                is { } moved
+                ? RuleOutcome.Move(moved.Member, moved.Annotation)
+                : RuleOutcome.KeepInRules,
+            "check" when args.Count >= 1 => ClassifyCheckRule(
+                rule,
+                args,
+                members,
+                table,
+                keepUnnamedMigrationCheck
+            ),
+            _ => RuleOutcome.KeepInRules,
         };
     }
 
@@ -5686,15 +5985,17 @@ internal sealed class EntityRulesRewriter
         return (memberName, annotation);
     }
 
-    private (string Member, string Annotation)? TryCheckMemberAnnotation(
+    private RuleOutcome ClassifyCheckRule(
         RuleEntry rule,
         List<(int Start, int End)> args,
-        Dictionary<string, EntityMember> members
+        Dictionary<string, EntityMember> members,
+        TableResolution table,
+        bool keepUnnamedMigrationCheck
     )
     {
         if (HasSqlLanguageArgument(args))
         {
-            return null;
+            return RuleOutcome.KeepInRules;
         }
 
         var (condStart, condEnd) = args[0];
@@ -5704,12 +6005,163 @@ internal sealed class EntityRulesRewriter
                 ? CollectConditionRoots(new GoqlCode(_code[condStart].Value))
                 : CollectConditionRoots(_code, condStart, condEnd);
 
-        return
-            roots.Count == 1
-            && members.TryGetValue(roots.First(), out var member)
-            && member.Kind == MemberKind.Scalar
-            ? (member.Name, "@" + rule.RuleText)
-            : null;
+        if (
+            roots.Count != 1
+            || !members.TryGetValue(roots.First(), out var member)
+            || member.Kind != MemberKind.Scalar
+        )
+        {
+            return RuleOutcome.KeepInRules;
+        }
+
+        if (HasNamedArgument(args, "name"))
+        {
+            return RuleOutcome.Move(member.Name, "@" + rule.RuleText);
+        }
+
+        if (keepUnnamedMigrationCheck)
+        {
+            return RuleOutcome.KeepInRules;
+        }
+
+        if (table.Name is not { } tableName)
+        {
+            return RuleOutcome.Uncertain(table.Reason!);
+        }
+
+        var sqlName = ConstraintNameOf(tableName, "check");
+
+        return RuleOutcome.Move(member.Name, "@" + WithCheckName(rule, args, sqlName));
+    }
+
+    private TableResolution ResolveTableName(EntityHeader header)
+    {
+        if (header.IsTemplate)
+        {
+            var article = header.Kind == "trait" ? "a trait" : "an abstract entity";
+
+            return TableResolution.Uncertain(
+                $"'{header.Name}' is {article}, so the SQL name of the check depends on each concrete entity"
+            );
+        }
+
+        if (ContainsHole(header.Name))
+        {
+            return TableResolution.Uncertain(
+                $"the table name of '{header.Name}' cannot be read with certainty"
+            );
+        }
+
+        var tables = header
+            .PrefixAnnotations.Where(x => x.Database is null && x.Name == "table")
+            .ToList();
+
+        if (tables.Count > 1)
+        {
+            return TableResolution.Uncertain(
+                $"'{header.Name}' has more than one '@table' annotation"
+            );
+        }
+
+        if (tables.Count == 1)
+        {
+            return ResolveExplicitTable(header.Name, tables[0]);
+        }
+
+        return ResolveDerivedTable(header.Name);
+    }
+
+    private TableResolution ResolveExplicitTable(string entityName, AnnSpan tableAnn)
+    {
+        if (tableAnn.OpenParen < 0 || tableAnn.Last <= tableAnn.OpenParen)
+        {
+            return TableResolution.Uncertain(
+                $"'{entityName}' has an unreadable '@table' annotation"
+            );
+        }
+
+        var args = SplitTopLevelArguments(tableAnn.OpenParen + 1, tableAnn.Last);
+        var positional = new List<(int Start, int End)>();
+
+        foreach (var (aStart, aEnd) in args)
+        {
+            if (aStart + 1 <= aEnd && _code.Word(aStart) && _code.Is(aStart + 1, ":"))
+            {
+                continue;
+            }
+
+            positional.Add((aStart, aEnd));
+        }
+
+        if (positional.Count == 0)
+        {
+            return ResolveDerivedTable(entityName);
+        }
+
+        if (positional.Count > 1)
+        {
+            return TableResolution.Uncertain(
+                $"'{entityName}' has an unreadable '@table' annotation"
+            );
+        }
+
+        var (pStart, pEnd) = positional[0];
+
+        if (
+            pStart != pEnd
+            || _code[pStart].Kind != Lexeme.Text
+            || ContainsHole(_code[pStart].Value)
+        )
+        {
+            return TableResolution.Uncertain(
+                $"'{entityName}' has an unreadable '@table' annotation"
+            );
+        }
+
+        var explicitName = _code[pStart].Value;
+
+        return string.IsNullOrEmpty(explicitName)
+            ? ResolveDerivedTable(entityName)
+            : TableResolution.Certain(explicitName);
+    }
+
+    private TableResolution ResolveDerivedTable(string entityName) =>
+        _naming switch
+        {
+            NamingMode.Uncertain => TableResolution.Uncertain(
+                $"the naming convention for '{entityName}' could not be determined"
+            ),
+            NamingMode.Verbatim => TableResolution.Certain(entityName),
+            _ => TableResolution.Certain(ToSnakeCase(entityName)),
+        };
+
+    private string WithCheckName(RuleEntry rule, List<(int Start, int End)> args, string sqlName)
+    {
+        var lastArgEnd = args[^1].End;
+        var insertPos = _code[lastArgEnd].End;
+
+        var afterInsertPos =
+            lastArgEnd + 1 < rule.Last && _code.Is(lastArgEnd + 1, ",")
+                ? _code[lastArgEnd + 1].End
+                : insertPos;
+
+        var before = _text[rule.RuleStart..insertPos];
+        var after = _text[afterInsertPos.._code[rule.Last].End];
+
+        return $"{before}, name: {Quote(sqlName)}{after}";
+    }
+
+    private bool HasNamedArgument(List<(int Start, int End)> args, string name)
+    {
+        for (var k = 1; k < args.Count; k++)
+        {
+            if (_code.Is(args[k].Start, name) && _code.Is(args[k].Start + 1, ":"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool HasSqlLanguageArgument(List<(int Start, int End)> args)
@@ -5812,14 +6264,142 @@ internal sealed class EntityRulesRewriter
         int OpenParen
     );
 
+    private sealed record EntityHeader(
+        string Name,
+        bool IsTemplate,
+        string Kind,
+        List<AnnSpan> PrefixAnnotations
+    );
+
+    private readonly record struct TableResolution(string? Name, string? Reason)
+    {
+        public static TableResolution Certain(string name) => new(name, null);
+
+        public static TableResolution Uncertain(string reason) => new(null, reason);
+    }
+
+    private readonly record struct RuleOutcome(
+        (string Member, string Annotation)? Moved,
+        string? Reason
+    )
+    {
+        public static RuleOutcome KeepInRules => new(null, null);
+
+        public bool IsUncertain => Reason is not null;
+
+        public static RuleOutcome Move(string member, string annotation) =>
+            new((member, annotation), null);
+
+        public static RuleOutcome Uncertain(string reason) => new(null, reason);
+    }
+
     private sealed record RuleEntry(
         string? Database,
         string Name,
+        int RawStart,
+        int RuleStart,
         int OpenParen,
         int Last,
         string RuleText,
         bool HasAt
     );
+
+    private static bool ContainsHole(string value)
+    {
+        foreach (var ch in value)
+        {
+            if (ch >= '\uE000' && ch <= '\uF8FF')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Quote(string value) =>
+        "\""
+        + value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+        + "\"";
+
+    // Matches NamingConventions.ToSnakeCase in Goodb.Language.
+    private static string ToSnakeCase(string identifier)
+    {
+        if (identifier.Length == 0)
+        {
+            return identifier;
+        }
+
+        var sb = new StringBuilder(identifier.Length + 4);
+
+        for (var i = 0; i < identifier.Length; i++)
+        {
+            var c = identifier[i];
+
+            if (char.IsUpper(c))
+            {
+                if (i > 0 && identifier[i - 1] != '_')
+                {
+                    sb.Append('_');
+                }
+
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    // Matches ConstraintNames.Of(stem, kind) and StableHash.Of in Goodb.Language.
+    private static string ConstraintNameOf(string stem, string kind)
+    {
+        var name = $"{stem}_{kind}";
+
+        if (Encoding.UTF8.GetByteCount(name) <= NameBytes)
+        {
+            return name;
+        }
+
+        var suffix = "_" + StableHashOf(name) + "_" + kind;
+
+        return StartOf(name, NameBytes - suffix.Length) + suffix;
+    }
+
+    private static string StableHashOf(string text)
+    {
+        var hash = 2166136261u;
+
+        foreach (var value in Encoding.UTF8.GetBytes(text))
+        {
+            hash = unchecked((hash ^ value) * 16777619u);
+        }
+
+        return hash.ToString("x8", CultureInfo.InvariantCulture);
+    }
+
+    private static string StartOf(string name, int bytes)
+    {
+        var length = Math.Min(name.Length, bytes);
+
+        while (
+            length > 0
+            && (
+                Encoding.UTF8.GetByteCount(name[..length]) > bytes
+                || char.IsHighSurrogate(name[length - 1])
+            )
+        )
+        {
+            length--;
+        }
+
+        return name[..length];
+    }
 
     private static HashSet<string> CollectScalars(GoqlCode code)
     {
@@ -5936,11 +6516,17 @@ internal sealed class EntityRulesRewriter
 
 internal static class GoqlFile
 {
-    public static string Convert(string text, List<Note> notes, bool rewritesLengths = true)
+    public static string Convert(
+        string text,
+        List<Note> notes,
+        bool rewritesLengths = true,
+        NamingMode naming = NamingMode.SnakeCase,
+        bool isMigration = false
+    )
     {
         NoteUnclosedComment(text, notes);
 
-        return ConvertFragment(text, notes, rewritesLengths);
+        return ConvertFragment(text, notes, rewritesLengths, naming, isMigration);
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -5953,7 +6539,13 @@ internal static class GoqlFile
         Apply(text, ExplicitStreamsRewriter.Edits(text, inline: true, notes, isWholeFile: false));
 
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
-    public static string ConvertFragment(string text, List<Note> notes, bool rewritesLengths = true)
+    public static string ConvertFragment(
+        string text,
+        List<Note> notes,
+        bool rewritesLengths = true,
+        NamingMode naming = NamingMode.SnakeCase,
+        bool isMigration = false
+    )
     {
         var headed = Apply(text, SqlBlocks.Edits(text, inline: false, notes));
 
@@ -5978,7 +6570,13 @@ internal static class GoqlFile
 
         return Apply(
             sized,
-            EntityRulesRewriter.Edits(SqlBlocks.Blanked(sized), inline: false, notes)
+            EntityRulesRewriter.Edits(
+                SqlBlocks.Blanked(sized),
+                inline: false,
+                notes,
+                naming,
+                isMigration
+            )
         );
     }
 
