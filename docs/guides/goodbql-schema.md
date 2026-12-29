@@ -311,7 +311,7 @@ member, a scalar or a module. Those forms no longer build: each is one `ORM105` 
 checkout of this repository:
 
 ```bash
-dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 ```
 
 It keeps comments and blank lines, and lists what it could not convert. It also rewrites `.goml` files, and says so when

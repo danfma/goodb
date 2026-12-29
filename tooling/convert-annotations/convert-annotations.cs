@@ -5,7 +5,7 @@
 // `postgres::sql {`. The body of a `sql` block is never touched.
 // Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
-//   dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+//   dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //
 // Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, inside Markdown code blocks and in the inline
 // code of Markdown tables. What cannot be converted
@@ -2722,9 +2722,11 @@ internal sealed class OnConflictRewriter
     private readonly GoqlCode _code;
     private readonly Findings _findings;
     private readonly SourceEditor _editor;
+    private readonly bool _isInline;
 
-    private OnConflictRewriter(string text, List<Note> notes)
+    private OnConflictRewriter(string text, bool inline, List<Note> notes)
     {
+        _isInline = inline;
         _text = text;
         _code = new GoqlCode(text);
         _findings = new Findings(text, notes);
@@ -2733,7 +2735,7 @@ internal sealed class OnConflictRewriter
 
     public static List<Edit> Edits(string text, bool inline, List<Note> notes)
     {
-        var rewriter = new OnConflictRewriter(text, notes);
+        var rewriter = new OnConflictRewriter(text, inline, notes);
         rewriter.Scan();
 
         return rewriter._editor.Edits;
@@ -2761,6 +2763,12 @@ internal sealed class OnConflictRewriter
 
         if (openBrace < 0)
         {
+            // Words of a string of C#, such as the name of a test: a piece of a clause has its target.
+            if (_isInline && !_code.Is(onIndex + 2, "("))
+            {
+                return null;
+            }
+
             _findings.Leave(_code[onIndex].Start, "'on conflict' has no 'insert' block before it");
 
             return null;
@@ -2974,7 +2982,6 @@ internal sealed class OnConflictRewriter
         }
 
         var copied = new HashSet<string>(StringComparer.Ordinal);
-        var excepted = new List<string>();
         var seenInsert = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var ins in insertAssignments)
@@ -3003,7 +3010,8 @@ internal sealed class OnConflictRewriter
             }
             else
             {
-                excepted.Add($"{alias}.{ins.Member}");
+                // 'same except' would also update a member that the insert gets later, which this list does not.
+                return false;
             }
         }
 
@@ -3014,11 +3022,6 @@ internal sealed class OnConflictRewriter
 
         var remaining = updateAssignments.Where(u => !copied.Contains(u.Member)).ToList();
         var candidate = new StringBuilder("else update same");
-
-        if (excepted.Count > 0)
-        {
-            candidate.Append(" except ").Append(string.Join(", ", excepted));
-        }
 
         if (remaining.Count > 0)
         {

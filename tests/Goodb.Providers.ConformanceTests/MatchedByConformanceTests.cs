@@ -641,16 +641,21 @@ public sealed class MatchedByConformanceTests
         await Assert.That(updatedOwn.Id).IsEqualTo(2);
         await Assert.That(updatedOwn.Body).IsEqualTo("edited-by-low");
 
-        // Held role trying to touch a row hidden by RLS policy fails with 42501 and leaves hidden row untouched.
+        // A row that the policy hides is never touched. Where the condition does not hold for it, PostgreSQL 16.16 refuses
+        // the statement and 16.15 writes nothing, which Goodb then refuses: 'else keep' has no row to give.
         await using (var tx = await low.BeginTransactionAsync())
         {
-            var ex = await Assert
+            var refusal = await Assert
                 .That(async () =>
                     await low.UpsertVaultInsertKeep(10, "top-secret", 1, "probe-keep")
                 )
-                .Throws<PostgresException>();
+                .Throws<Exception>();
 
-            await Assert.That(ex!.SqlState).IsEqualTo("42501");
+            await Assert
+                .That(
+                    refusal is PostgresException { SqlState: "42501" } or InvalidOperationException
+                )
+                .IsTrue();
 
             await Assert.That(async () => await tx.CommitAsync()).Throws<Exception>();
         }

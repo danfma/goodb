@@ -1162,7 +1162,7 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  on conflict (p.path) update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n",
-        "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update same except p.first_visit { p.visits += 1 }\n}\n"
+        "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n"
     )]
     [Arguments(
         "entity Item {\n  id: Int @primary;\n  name: String;\n  price: Int;\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  on conflict (i.id) update {\n    i.name = name\n    i.price = price\n  }\n}\n",
@@ -1198,6 +1198,20 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(code).IsEqualTo(0);
         await Assert.That(converted).Contains("else update { t.id = id t.name = name }");
+    }
+
+    [Test]
+    [Arguments("var a = \"on conflict ignore: writes nothing\";", 0)]
+    [Arguments("var a = \"on conflict (t.name) ignore\";", 1)]
+    public async Task Words_of_a_string_are_no_clause_and_a_piece_of_one_is_said(
+        string code,
+        int expected
+    )
+    {
+        var (exitCode, converted) = Convert("Tests.cs", code);
+
+        await Assert.That(exitCode).IsEqualTo(expected);
+        await Assert.That(converted).IsEqualTo(code);
     }
 
     // The program, built once: 'dotnet run' for each case would check and start the build of it every time.

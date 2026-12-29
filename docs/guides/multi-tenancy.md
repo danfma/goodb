@@ -434,8 +434,9 @@ tenants.
 - **Foreign keys**: checked without policies.
 - **Unique and primary key values**: a conflict tells that a value exists, whoever owns it. A key that a client chooses
   can be probed; generated UUIDs make that useless.
-  With `else update … if`, a call that meets a hidden row fails when the condition holds and gives no row when it does
-  not, so the condition can be probed too. The row is never changed. Put the tenant in the key to avoid both.
+  With `else update … if`, a call that meets a hidden row fails (`42501`) when the condition holds. When it does not,
+  earlier minor versions of PostgreSQL (16.15 and 18.6, as measured) give no row, so the condition can be probed too;
+  16.16 fails there as well. The row is never changed. Put the tenant in the key to avoid both.
 - **Views and functions** that run as their owner (`SECURITY DEFINER`, and views without `security_invoker`) read past
   the policy.
 - **Timing** and other side channels: a query can take longer because of rows that it does not give.

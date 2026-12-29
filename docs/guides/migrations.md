@@ -300,7 +300,7 @@ Earlier versions wrote `sql(postgres) { … }` and `sql(sqlite) { … }`. Each i
 converter rewrites them, leaving every body byte by byte:
 
 ```bash
-dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 ```
 
 The hash of a migration is that of its text, so run `goodb migration lock` after it.
@@ -511,7 +511,8 @@ policy that leaves the schema, changes, or loses `force: true` is a comment in t
 its removal requires `--allow-destructive`. Neither gaining nor losing `force: true` drops or recreates the policy:
 PostgreSQL receives only `ALTER TABLE … FORCE ROW LEVEL SECURITY` or `NO FORCE ROW LEVEL SECURITY`. `status`, `apply`
 and `baseline` also check `relforcerowsecurity` where the schema declares `force: true`, reporting its lack as `ORM554`
-(and leaving an undeclared `FORCE` untouched with a remark).
+(and leaving an undeclared `FORCE` untouched with a warning, which `status --strict` ends with 1 for: declare
+`force: true` where the table keeps it).
 
 Any PostgreSQL migration that contains a `.goml` data statement, a column fill (`alter c: T = value;` or
 `alter c: T? = value;`), a column added with `@default(f())`, a check written in SQL (`language: "sql"`), or an `sql`

@@ -146,17 +146,26 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             }
         );
 
-        var predicates = kept.Key.Select(
-            (col, i) => $"__t.{Quote(col.Column)} = {RenderKeptKeyValue(kept.KeyValues[i], col)}"
+        var keyValues = kept.Key.Select(
+            (x, i) => $"{RenderKeptKeyValue(kept.KeyValues[i], x)} AS __k{i}"
         );
+
+        var predicates = kept.Key.Select((x, i) => $"__t.{Quote(x.Column)} = __items.__k{i}");
 
         var sql = new StringBuilder();
 
+        // A part of the key that is one value for the whole list, such as the tenant, is a column of the items as well:
+        // compared by itself, it leaves the join, and a tenant that the statistics do not know yet is read once for each
+        // item. OFFSET 0 keeps the subquery from being flattened, which would undo it.
         sql.Append("SELECT ")
             .Append(string.Join(", ", returned))
+            .Append(" FROM (SELECT ")
+            .Append(ItemOrder)
+            .Append(", ")
+            .Append(string.Join(", ", keyValues))
             .Append(" FROM ")
             .Append(InsertedItems(kept.Rows.Binds))
-            .Append(" LEFT JOIN ")
+            .Append(" OFFSET 0) AS __items LEFT JOIN ")
             .Append(QualifyTable(kept.Table))
             .Append(" AS __t ON ")
             .Append(string.Join(" AND ", predicates));

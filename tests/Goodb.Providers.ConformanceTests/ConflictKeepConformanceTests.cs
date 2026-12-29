@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -394,6 +395,53 @@ public sealed class ConflictKeepConformanceTests
             .Throws<InvalidOperationException>();
 
         await Assert.That(await lowClearance.AllSecretTags().ToListAsync()).IsEmpty();
+    }
+
+    // The statistics know other tenants and not this one: the database expects one row of it, and joins the list with all
+    // of them for each item where the tenant is no part of the join.
+    [Test]
+    public async Task PostgreSql_list_keep_of_a_tenant_the_statistics_do_not_know_grows_with_the_list()
+    {
+        const int Many = 20_000;
+
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        var role = "goodb_kstat_" + Guid.NewGuid().ToString("N")[..8];
+
+        await harness.ExecuteAsync(
+            $"""
+            CREATE ROLE "{role}" LOGIN PASSWORD 'secret';
+            GRANT USAGE ON SCHEMA conflict_keep TO "{role}";
+            GRANT INSERT, SELECT ON TABLE conflict_keep.secret_tag TO "{role}";
+            ALTER TABLE conflict_keep.secret_tag SET (autovacuum_enabled = false);
+            INSERT INTO conflict_keep.secret_tag (id, tenant_id, name, level)
+              SELECT -i, 100 + i % 50, 'other-' || i, 1 FROM generate_series(1, 50000) AS i;
+            ANALYZE conflict_keep.secret_tag;
+            """
+        );
+
+        var builder = new NpgsqlConnectionStringBuilder(harness.ConnectionString)
+        {
+            Username = role,
+            Password = "secret",
+        };
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(builder.ConnectionString);
+
+        await using var session = await factory.OpenSessionAsync(
+            new ConflictKeepSessionValues { Tenant = 1, Clearance = 10 }
+        );
+
+        var tags = Enumerable
+            .Range(1, Many)
+            .Select(x => new NewSecretTag(x, $"name-{x}", 1))
+            .ToList();
+
+        var watch = Stopwatch.StartNew();
+        var kept = await session.KeepSecretTagsOrdered(tags);
+        watch.Stop();
+
+        await Assert.That(kept.Select(x => x.Id).SequenceEqual(tags.Select(x => x.Id))).IsTrue();
+        await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Test]

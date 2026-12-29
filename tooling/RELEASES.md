@@ -67,7 +67,13 @@
   compiled to one atomic `INSERT … ON CONFLICT DO UPDATE` statement in one round trip. `else insert same` copies `=`
   assignments (`ORM593` for `+=`/`-=`/`??=` or stored-row reads unless overridden or excepted).
 - The converter writes `same` only where the entity is declared in the same file with its own key. Elsewhere it cannot see
-  the primary key, which `same` leaves out, and keeps the assignments as they were written.
+  the primary key, which `same` leaves out, and keeps the assignments as they were written. Nor does it write
+  `same except …`: a member that the insert gets later would be updated too, which the list of the update does not do.
+- In a string of C#, the converter leaves the words `on conflict` alone where no clause can be meant (no `insert` before
+  them and no target after), and no longer ends with 1 for them.
+- `else keep` from a list whose key has a part that is one value for all items, such as the tenant, takes time that grows
+  with the list also where the statistics of PostgreSQL do not know that value yet. It read every row of the tenant once
+  for each item.
 - `update … matched by` refuses a key value that may be missing (`ORM590`): a missing value meets no row, so each call
   would insert one more.
 - New diagnostics: `ORM590` (missing/invalid `matched by` or `else`), `ORM591` (`except` of a member not copied),
