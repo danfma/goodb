@@ -623,7 +623,7 @@ public sealed class SharedPartComparisonTests
         await Assert.That(generated).DoesNotContain("goodb-shared-part");
 
         await Assert
-            .That(generated.Replace("CASE WHEN count(*) OVER", "", StringComparison.Ordinal))
+            .That(generated.Replace("CASE WHEN row_number() OVER", "", StringComparison.Ordinal))
             .DoesNotContain("CASE");
     }
 
