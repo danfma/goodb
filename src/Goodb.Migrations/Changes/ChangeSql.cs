@@ -5,11 +5,13 @@ namespace Goodb.Migrations.Changes;
 /// <param name="Source">The statement of the file it comes from.</param>
 /// <param name="Refusal">What it means when the rows that are there refuse the statement.</param>
 /// <param name="IsAsWritten">Whether a person wrote it, in a <c>sql</c> block: it may end in a comment.</param>
+/// <param name="EndsSqlBlock">Whether this statement is the last one of its <c>sql</c> block.</param>
 internal record ChangeSql(
     string Sql,
     StatementSource Source,
     RowsThatRefuse? Refusal = null,
-    bool IsAsWritten = false
+    bool IsAsWritten = false,
+    bool EndsSqlBlock = false
 )
 {
     /// <summary>Why no script can hold it, or null: what has to be looked for in the database first.</summary>

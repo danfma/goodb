@@ -255,6 +255,203 @@ public sealed class ForcePolicyMigrationConformanceTests
     }
 
     [Test]
+    public async Task Sql_block_turning_row_security_on_keeps_it_until_end_of_block_in_apply_and_script()
+    {
+        await using var owner = await CreateOwnerAsync();
+        var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
+
+        var schema = $$"""
+            create module app;
+            create session tenant_id: Uuid;
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            @postgres::policy(true, to: "{{owner.Role}}", name: "owner_all")
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              score: Int;
+              label: String?;
+              note: String?;
+            }
+            """;
+
+        var init = await applier.ApplyAsync(LanguageMigrations.Directory(schema));
+
+        await Assert.That(init.Refusal).IsNull();
+        await SeedSimpleVenuesAsync(owner);
+
+        // A multi-statement block that never touches row_security still fails loudly on a forced table.
+        var untouchedBlock = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; postgres::sql { SELECT 1; UPDATE app.venue SET score = 99; }"
+            )
+        );
+
+        await Assert.That(untouchedBlock.Refusal).IsNotNull();
+        await Assert.That(untouchedBlock.Refusal!.Message).Contains("row-level security policy");
+
+        // Turning row_security on inside a block lasts until the end of that block, then off is restored before the
+        // next change.
+        const string txBlockFollowedByGuard = """
+            module app;
+            postgres::sql {
+              SET LOCAL row_security = on;
+              UPDATE app.venue SET score = 77;
+            }
+            postgres::sql {
+              UPDATE app.venue SET score = 88;
+            }
+            """;
+
+        var txGuarded = await applier.ApplyAsync(
+            LanguageMigrations.Directory(schema, txBlockFollowedByGuard)
+        );
+
+        await Assert.That(txGuarded.Refusal).IsNotNull();
+        await Assert.That(txGuarded.Refusal!.Message).Contains("row-level security policy");
+
+        await Assert
+            .That(txGuarded.Refusal.Statement?.Sql)
+            .IsEqualTo("UPDATE app.venue SET score = 88");
+
+        const string txBlock = """
+            module app;
+            postgres::sql {
+              SET LOCAL row_security = on;
+              UPDATE app.venue SET score = 77;
+            }
+            """;
+
+        var txApplied = await applier.ApplyAsync(LanguageMigrations.Directory(schema, txBlock));
+
+        await Assert.That(txApplied.Refusal).IsNull();
+
+        var afterTx = await owner.Superuser.RowsAsync(
+            "SELECT score::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(afterTx).IsEquivalentTo(["77", "77"]);
+
+        // Same behaviour without a transaction (where each sql block holds one statement): a DO block that turns
+        // row_security on succeeds for its own work, and off is restored at the end of the block before the next one.
+        const string noTxBlock = """
+            without transaction;
+            postgres::sql {
+              DO $$
+              BEGIN
+                PERFORM set_config('row_security', 'on', false);
+                UPDATE app.venue SET score = 55;
+              END
+              $$;
+            }
+            """;
+
+        var noTxApplied = await applier.ApplyAsync(
+            LanguageMigrations.Directory(schema, txBlock, noTxBlock)
+        );
+
+        await Assert.That(noTxApplied.Refusal).IsNull();
+
+        var afterNoTx = await owner.Superuser.RowsAsync(
+            "SELECT score::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(afterNoTx).IsEquivalentTo(["55", "55"]);
+
+        const string noTxBlockFollowedByGuard = """
+            without transaction;
+            postgres::sql {
+              DO $$
+              BEGIN
+                PERFORM set_config('row_security', 'on', false);
+                UPDATE app.venue SET score = 66;
+              END
+              $$;
+            }
+            postgres::sql {
+              UPDATE app.venue SET score = 99;
+            }
+            """;
+
+        var noTxGuarded = await applier.ApplyAsync(
+            LanguageMigrations.Directory(schema, txBlock, noTxBlock, noTxBlockFollowedByGuard)
+        );
+
+        await Assert.That(noTxGuarded.Refusal).IsNotNull();
+        await Assert.That(noTxGuarded.Refusal!.Message).Contains("row-level security policy");
+
+        await Assert
+            .That(noTxGuarded.Refusal.Statement?.Sql)
+            .IsEqualTo("UPDATE app.venue SET score = 99");
+
+        // First block ran with on and stayed (without a transaction); second block failed with off again.
+        var afterNoTxGuard = await owner.Superuser.RowsAsync(
+            "SELECT score::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(afterNoTxGuard).IsEquivalentTo(["66", "66"]);
+
+        // Script path: both transactional and without-transaction blocks behave identically under psql.
+        await using var scripted = await CreateOwnerAsync();
+
+        var scriptedSchema = $$"""
+            create module app;
+            create session tenant_id: Uuid;
+            create @postgres::policy(tenant_id == session::tenant_id, force: true)
+            @postgres::policy(true, to: "{{scripted.Role}}", name: "owner_all")
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              score: Int;
+              label: String?;
+              note: String?;
+            }
+            """;
+
+        await new MigrationApplier(scripted.DataSource, AppliedDatabase.ToolVersion).ApplyAsync(
+            LanguageMigrations.Directory(scriptedSchema)
+        );
+
+        await SeedSimpleVenuesAsync(scripted);
+
+        var txScriptErrors = await scripted.Superuser.RunWithPsqlAsync(
+            ScriptFromSecond(scriptedSchema, txBlock, noTxBlock),
+            role: scripted.Role,
+            stopsAtAnError: true
+        );
+
+        await Assert.That(txScriptErrors).IsEqualTo(string.Empty);
+
+        var scriptedScores = await scripted.Superuser.RowsAsync(
+            "SELECT score::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(scriptedScores).IsEquivalentTo(["55", "55"]);
+
+        var guardedScriptErrors = await scripted.Superuser.RunWithPsqlAsync(
+            MigrationScript
+                .Write(
+                    LanguageMigrations
+                        .Directory(scriptedSchema, txBlock, noTxBlock, noTxBlockFollowedByGuard)
+                        .Sequence,
+                    AppliedDatabase.ToolVersion,
+                    from: 4
+                )
+                .Script!,
+            role: scripted.Role,
+            stopsAtAnError: true
+        );
+
+        await Assert.That(guardedScriptErrors).Contains("row-level security policy");
+
+        var scriptedAfterGuard = await scripted.Superuser.RowsAsync(
+            "SELECT score::text FROM app.venue ORDER BY id"
+        );
+
+        await Assert.That(scriptedAfterGuard).IsEquivalentTo(["66", "66"]);
+    }
+
+    [Test]
     public async Task Call_default_and_sql_check_calling_function_over_forced_table_fail_loudly_and_pure_ones_succeed()
     {
         await using var owner = await CreateOwnerAsync();

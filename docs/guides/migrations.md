@@ -523,9 +523,10 @@ block touching a forced table, for a data statement or fill hitting a table whos
 (or that became `external`), for a migrating role that is neither the table owner nor `BYPASSRLS` (nor superuser) over
 **any** policed table — with or without `force: true` — and for an existing `sql` block that switches to such a role
 with `SET ROLE` and reads or writes a policed table. DDL such as `CREATE INDEX CONCURRENTLY` still succeeds. The way
-out when `42501` stops a migration is to run migrations as the table owner or as a role with `BYPASSRLS`. Putting
-`SET [LOCAL] row_security = on` in its own `sql` block does not turn the guard off for what follows: Goodb restores
-`row_security = off` right after each `sql` block in both `apply` and `script`. Goodb's own column fills, foreign key
+out when `42501` stops a migration is to run migrations as the table owner or as a role with `BYPASSRLS`. Inside a
+`postgres::sql` block, `SET [LOCAL] row_security = on` lasts until the end of that block — letting the block run its
+own statements under a policy that admits the role — and Goodb restores `row_security = off` at the end of the block,
+before the next change, in both `apply` and `script` (with or without a transaction). Goodb's own column fills, foreign key
 additions, and `.goml` data statements (`update`, `insert`, `delete`) over a declared forced table conditionally lift
 and restore `FORCE ROW LEVEL SECURITY` inside the migration's transaction (in both `apply` and `script`) only when
 `pg_class.relforcerowsecurity` is true and the current role does not have `SUPERUSER` or `BYPASSRLS`, so every row is

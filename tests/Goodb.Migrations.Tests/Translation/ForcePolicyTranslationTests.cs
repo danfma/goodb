@@ -246,6 +246,51 @@ public sealed class ForcePolicyTranslationTests
     }
 
     [Test]
+    public async Task Script_restores_row_security_off_only_at_end_of_multi_statement_sql_block()
+    {
+        var txScript = ScriptOf(
+            ForcedCreated,
+            """
+            module app;
+            postgres::sql {
+              SET LOCAL row_security = on;
+              UPDATE app.venue SET name = 'x';
+            }
+            postgres::sql {
+              UPDATE app.venue SET name = 'y';
+            }
+            """
+        );
+
+        await Assert
+            .That(txScript)
+            .Contains(
+                "SET LOCAL row_security = on\n;\nUPDATE app.venue SET name = 'x'\n;\n"
+                    + "SET standard_conforming_strings = on;\nSET LOCAL row_security = off;\n"
+                    + "UPDATE app.venue SET name = 'y'\n;\n"
+                    + "SET standard_conforming_strings = on;\nSET LOCAL row_security = off;"
+            );
+
+        var noTxScript = ScriptOf(
+            ForcedCreated,
+            """
+            without transaction;
+            postgres::sql { SET row_security = on; }
+            postgres::sql { UPDATE app.venue SET name = 'y'; }
+            """
+        );
+
+        await Assert
+            .That(noTxScript)
+            .Contains(
+                "SET row_security = on\n;\n"
+                    + "SET standard_conforming_strings = on;\nSET row_security = off;\n"
+                    + "UPDATE app.venue SET name = 'y'\n;\n"
+                    + "SET standard_conforming_strings = on;\nSET row_security = off;"
+            );
+    }
+
+    [Test]
     public async Task Call_default_and_sql_check_count_as_row_touching_while_literal_default_and_goodbql_check_do_not()
     {
         const string withFunction = """

@@ -222,8 +222,9 @@ entity Venue {
   silently seeing zero rows: for a `sql` block touching a forced table, for a statement reaching a table whose `FORCE`
   is not declared in the schema, for a migrator that is neither the table owner nor `BYPASSRLS` over any policed table
   (with or without `force: true`), and for an old `sql` block that does `SET ROLE` to such a role and writes. Migrate
-  as the table owner or as a role with `BYPASSRLS`; a `SET [LOCAL] row_security = on` in its own `sql` block is undone
-  right after before the next statement. Goodb's own fills, foreign-key additions, and `.goml` data statements over
+  as the table owner or as a role with `BYPASSRLS`; a `SET [LOCAL] row_security = on` inside a `postgres::sql` block
+  lasts until the end of that block, after which Goodb restores `row_security = off` before the next change in both
+  `apply` and `script` (with or without a transaction). Goodb's own fills, foreign-key additions, and `.goml` data statements over
   declared forced tables conditionally lift and restore `FORCE` inside the migration's transaction only where
   `relforcerowsecurity` is true and the role does not bypass RLS, keeping the prior state on commit and on rollback.
 

@@ -105,7 +105,9 @@
   keep their text — so `sql` blocks, undeclared `FORCE` tables, migrators that are neither the table owner nor
   `BYPASSRLS` (over any policed table, with or without `force: true`), and old `sql` blocks that do `SET ROLE` and write
   fail loudly (`42501`) instead of silently filtering. The way out is to migrate as the table owner or as a role with
-  `BYPASSRLS`; a `SET [LOCAL] row_security = on` in its own `sql` block is undone right after. Goodb's own fills,
+  `BYPASSRLS`; `SET [LOCAL] row_security = on` inside a `postgres::sql` block lasts until the end of that block, and
+  Goodb restores `row_security = off` before the next change in both `apply` and `script` (with or without a
+  transaction). Goodb's own fills,
   foreign-key additions and data statements over declared forced tables conditionally lift and restore `FORCE` inside
   the transaction only where `pg_class.relforcerowsecurity` is true and the role does not bypass RLS, preserving the
   prior state and letting non-owner `BYPASSRLS` roles migrate with grants.

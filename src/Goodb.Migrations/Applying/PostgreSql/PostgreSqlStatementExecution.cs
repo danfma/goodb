@@ -71,8 +71,9 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
             )
             .ConfigureAwait(false);
 
-        // A sql block may have turned row_security back on for itself; restore row_security = off before the next one.
-        if (statement.IsAsWritten && disableRowSecurity)
+        // A sql block may have turned row_security back on for itself; restore row_security = off at the end of the
+        // block, before the next change.
+        if (statement.EndsSqlBlock && disableRowSecurity)
         {
             var set = _forTransactionOnly ? "SET LOCAL " : "SET ";
 
