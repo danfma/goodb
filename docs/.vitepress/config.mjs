@@ -5,11 +5,16 @@ import { translatedPages } from '../markdown/pages.mjs';
 import { githubAnchor, linksOutsideDocs } from './markdown-links.mjs';
 import { english, portuguese, portugueseSearch } from './locales.mjs';
 import { BASE } from './site.mjs';
+import { readVersionNotice } from './version.mjs';
 
 const repository = {
   repositoryRoot: fileURLToPath(new URL('../..', import.meta.url)),
   repositoryUrl: 'https://github.com/danfma/goodb',
 };
+
+const versionNotice = readVersionNotice(repository.repositoryRoot, {
+  requireTag: process.env.GOODB_DOCS_REQUIRE_RELEASE_TAG === '1',
+});
 
 const docs = fileURLToPath(new URL('..', import.meta.url));
 
@@ -39,6 +44,10 @@ export default defineConfig({
     pt: portuguese(repository, docs, translated),
   },
   themeConfig: {
+    versionNotice: {
+      ...versionNotice,
+      repositoryUrl: repository.repositoryUrl,
+    },
     // Most pages have no translation: the language menu goes to the home of the other language,
     // and not to a page that may not exist.
     i18nRouting: false,
