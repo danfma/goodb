@@ -45,6 +45,26 @@ public sealed class CompletionRecordTests
         await Assert.That(Asked.Labels(Shop + unit)).Contains("NewShift");
     }
 
+    // A Bag of a record has no table, and no collection of one may be left out (048).
+    [Test]
+    [Arguments("mutation add(all: Set<|", true)]
+    [Arguments("mutation add(all: Map<Int, |", true)]
+    [Arguments("mutation add(all: List<|", true)]
+    [Arguments("mutation add(all: Set<shop.|", true)]
+    [Arguments("mutation add(all: Bag<|", false)]
+    [Arguments("mutation add(all: Bag<shop.|", false)]
+    [Arguments("mutation add(all: optional Set<|", false)]
+    [Arguments("mutation add(all: optional Map<Int, |", false)]
+    public async Task A_record_is_offered_as_the_element_of_a_collection_that_may_hold_one(
+        string unit,
+        bool isOffered
+    )
+    {
+        var labels = Asked.Labels(Shop + unit);
+
+        await Assert.That(labels.Contains("NewShift")).IsEqualTo(isOffered);
+    }
+
     [Test]
     public async Task From_is_offered_after_the_alias_of_an_insert_of_a_unit_with_a_list()
     {

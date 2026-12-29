@@ -82,13 +82,7 @@ internal static class TypeItems
             yield return CompletionKind.Scalar;
         }
 
-        if (
-            expected.TakesRecord
-            || expected.Place
-                is TypePlace.Parameter
-                    or TypePlace.ListElement
-                    or TypePlace.ParameterElement
-        )
+        if (TakesRecords(expected))
         {
             yield return CompletionKind.Record;
         }
@@ -102,6 +96,14 @@ internal static class TypeItems
             ? TypePlace.EntityMapKey
             : expected.Place;
 
+    private static bool TakesRecords(ExpectedType expected) =>
+        expected.TakesRecord
+        || !expected.RefusesRecord
+            && expected.Place
+                is TypePlace.Parameter
+                    or TypePlace.ListElement
+                    or TypePlace.ParameterElement;
+
     // A unit takes a 'record' as a parameter (048), and a collection with a table of its own holds one: of its module,
     // or of another where the name alone means it.
     private static IEnumerable<Completion> RecordsAt(
@@ -109,11 +111,7 @@ internal static class TypeItems
         CompletionSubject subject
     )
     {
-        if (
-            !expected.TakesRecord
-            && expected.Place
-                is not (TypePlace.Parameter or TypePlace.ListElement or TypePlace.ParameterElement)
-        )
+        if (!TakesRecords(expected))
         {
             return [];
         }

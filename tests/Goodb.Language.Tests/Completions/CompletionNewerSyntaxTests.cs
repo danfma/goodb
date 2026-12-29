@@ -600,6 +600,43 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(labels.Contains("kept")).IsEqualTo(isOffered);
     }
 
+    // An instant and a wall-clock time are no value of each other (ORM048).
+    [Test]
+    [Arguments("insert A a { a.at = |", "instant", "wall")]
+    [Arguments("insert A a { a.local = |", "wall", "instant")]
+    [Arguments("insert A a { a.named = |", "instant", "wall")]
+    [Arguments("update A a where a.id == 1 set { a.local = |", "wall", "instant")]
+    [Arguments("update A a where a.id == 1 set { a.later ??= |", "wall", "instant")]
+    [Arguments("insert A a { a.due = |", "wall", "instant")]
+    [Arguments(
+        "insert A a matched by a.id { a.at = instant } else update { a.local = |",
+        "wall",
+        "instant"
+    )]
+    public async Task A_parameter_of_the_other_kind_of_time_is_not_offered_to_be_assigned(
+        string written,
+        string offered,
+        string leftOut
+    )
+    {
+        var labels = Asked.Labels(Times + written);
+
+        await Assert.That(labels).Contains(offered).And.Contains("text");
+        await Assert.That(labels).DoesNotContain(leftOut).And.DoesNotContain("named_" + leftOut);
+        await Assert.That(labels).Contains("named_" + offered);
+    }
+
+    private const string Times = """
+        module app;
+        scalar Moment extending DateTime;
+        entity Slot { at: LocalDateTime @primary; }
+        entity A {
+            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot;
+        }
+        mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: LocalDateTime, text: String) {
+
+        """;
+
     // Only a member is tested for 'null', in a policy as in a check.
     [Test]
     [Arguments("| is null", false)]

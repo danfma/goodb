@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Editors — completion offers no record and no time that the build refuses
+
+- A record is no longer offered as the element of a `Bag`, or of an optional `Set` or `Map`, parameter.
+- A `DateTime` parameter is no longer offered as the value of a `LocalDateTime` member, nor the reverse (`ORM048`).
+
 ### Language — the hour 24 is refused by every SDK
 
 - `"24:00"` and `"2026-12-31T24:00:00"` are refused (`ORM271`, `ORM272`, `ORM274`) also under the .NET 11 SDK, which read

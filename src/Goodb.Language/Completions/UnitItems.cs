@@ -35,8 +35,14 @@ internal static class UnitItems
 
         var isRequired = IsRequired(expected.AssignedTo, scope, subject);
 
-        // One that may be missing is no value of a required member (052).
-        var given = scope.Parameters.Where(x => !isRequired || !x.MayBeMissing);
+        var assignedType = TypeOf(expected.AssignedTo, scope, subject);
+
+        // One that may be missing is no value of a required member (052), and an instant and a wall-clock time are no
+        // values of each other (ORM048).
+        var given = scope.Parameters.Where(x =>
+            (!isRequired || !x.MayBeMissing)
+            && (assignedType is null || !ValueComparison.Mixes(assignedType, x.DslType))
+        );
 
         var parameters = given.Select(x => new Completion(x.Name, CompletionKind.Parameter)
         {
@@ -96,6 +102,17 @@ internal static class UnitItems
         assigned is not null
         && new ScopeTypes(scope, subject.Catalog, subject.Module).RowOf(assigned.Alias) is { } row
         && row.Model.Requires(assigned.Member);
+
+    // The type of what is assigned: of the member, or of the key that a reference holds.
+    private static string? TypeOf(
+        AssignedMember? assigned,
+        CursorScope scope,
+        CompletionSubject subject
+    ) =>
+        assigned is not null
+        && new ScopeTypes(scope, subject.Catalog, subject.Module).RowOf(assigned.Alias) is { } row
+            ? AssignedValueValidator.TypeOf(assigned.Member, row, subject.Catalog)
+            : null;
 
     // The C# record of the items of the collection that is written, where they are of one.
     private static string? HeldBy(

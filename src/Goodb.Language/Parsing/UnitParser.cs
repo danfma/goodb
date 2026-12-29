@@ -3027,7 +3027,12 @@ internal sealed partial class UnitParser
         }
 
         var key = kind == ReferenceKind.Map ? ParseKeyType(name) : null;
-        TakeTypeAtCursor(TypePlace.ParameterElement);
+        var mayHoldRecords = MayHoldRecords(kind, isOptional);
+
+        CursorHere?.Takes(
+            new ExpectedType(TypePlace.ParameterElement, []) { RefusesRecord = !mayHoldRecords }
+        );
+
         var element = TypeNameHere();
 
         if (element.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
@@ -3116,11 +3121,10 @@ internal sealed partial class UnitParser
 
         _isAbandoned |= _moduleNames.RefusedScalars.Any(x => x == type.Element || x == type.Key);
 
-        // A List of a record is read with the lists of 'in'; a Bag of one has no table.
+        // A List of a record is read with the lists of 'in'.
         if (
             _moduleNames.Records.Contains(type.Element)
-            && !isOptional
-            && type.Kind != ReferenceKind.Bag
+            && MayHoldRecords(type.Kind, isOptional)
             && (type.Key is null || ValueCollectionType.KeyTypes.Contains(type.Key))
         )
         {
@@ -3177,6 +3181,10 @@ internal sealed partial class UnitParser
 
         return new QueryParameter(name, type.Name, string.Empty);
     }
+
+    // A Bag of a record has no table, and no collection of one may be left out (048). A completion is told the same.
+    private static bool MayHoldRecords(ReferenceKind kind, bool isOptional) =>
+        kind != ReferenceKind.Bag && !isOptional;
 
     private string TypeNamed(string written) =>
         ResolveOrAbandon(written) is AliasMeaning.OfType alias ? alias.Type : written;
