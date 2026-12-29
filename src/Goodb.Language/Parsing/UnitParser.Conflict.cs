@@ -519,6 +519,18 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            if (hasBlock && IsKeyword("if"))
+            {
+                ReportMatchedByOrElse(
+                    mutation,
+                    updateCondition is null
+                        ? "'if' comes before the '{ … }' block of 'else update'"
+                        : "only one 'if' stands on 'else update'"
+                );
+
+                return null;
+            }
+
             if (updateCondition is not null)
             {
                 ExpectAtCursor("else");

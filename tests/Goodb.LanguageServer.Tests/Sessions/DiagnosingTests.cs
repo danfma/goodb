@@ -154,6 +154,67 @@ public sealed class DiagnosingTests
     }
 
     [Test]
+    public async Task Says_that_if_comes_before_the_else_update_block()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+
+        const string text =
+            "module shop;\n"
+            + "entity Item { id: Int @primary; name: String; stock: Int; }\n"
+            + "mutation m(id: Int, name: String, stock: Int) {\n"
+            + "  insert Item i matched by i.id { i.id = id i.name = name i.stock = stock }\n"
+            + "  else update { i.name = name } if i.stock < stock\n"
+            + "}\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM590");
+
+        await Assert
+            .That(diagnostic["message"]!.GetValue<string>())
+            .IsEqualTo("Mutation 'm': 'if' comes before the '{ … }' block of 'else update'");
+
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("4:32-4:34");
+    }
+
+    [Test]
+    public async Task Says_what_to_write_when_a_shared_reference_is_compared_in_if()
+    {
+        await using var session = await EditorSession.Open(new SampleProject());
+
+        const string text =
+            "module shop;\n"
+            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
+            + "@unique(tenant, ref) entity Slot {\n"
+            + "  id: Int @primary;\n"
+            + "  tenant: Int;\n"
+            + "  ref: Target(tenant: tenant);\n"
+            + "  note: String;\n"
+            + "}\n"
+            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"
+            + "mutation sync(rows: List<SlotRow>) {\n"
+            + "  insert Slot s from row in rows matched by s.id {\n"
+            + "    s.id = row.id\n"
+            + "    s.tenant = row.tenant\n"
+            + "    s.ref = row.ref\n"
+            + "    s.note = row.note\n"
+            + "  } else update same if s.ref == row.ref\n"
+            + "}\n";
+
+        var found = await session.OpenDocument("shop.goql", text);
+
+        var diagnostic = found.Single()!;
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM342");
+
+        await Assert
+            .That(diagnostic["message"]!.GetValue<string>())
+            .Contains("write 's.ref.id == row.ref'");
+
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("15:30-15:32");
+    }
+
+    [Test]
     public async Task A_file_that_closes_leaves_what_the_disk_has()
     {
         var project = new SampleProject();

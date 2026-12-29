@@ -14,6 +14,9 @@ namespace Goodb.SourceGeneration.Expressions;
 /// </summary>
 internal sealed class PredicateTranslator(PredicateScope scope)
 {
+    private const string KeyComparisonExpectation =
+        "a key of several columns is compared with a key of the same entity, by '==' or '!='";
+
     private ArithmeticTranslator Numbers => new(scope, this);
 
     private TextTranslator Texts => new(scope, this);
@@ -239,7 +242,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             scope.Report(
                 DiagnosticDescriptors.SeveralColumnsForOneValue,
                 comparison.Location,
-                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
+                KeyComparisonProblem(comparison, left, right)
             );
 
             return null;
@@ -1071,4 +1074,55 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     internal static bool IsLiteral(Expression expression) =>
         expression is LiteralExpression
         || (expression is GroupedExpression group && IsLiteral(group.Inner));
+
+    private static string KeyComparisonProblem(
+        ComparisonExpression comparison,
+        Operand left,
+        Operand right
+    )
+    {
+        if (
+            comparison.Operator is not (ComparisonOperator.Equal or ComparisonOperator.NotEqual)
+            || (left.Key is null) == (right.Key is null)
+        )
+        {
+            return KeyComparisonExpectation;
+        }
+
+        var leftIsKey = left.Key is not null;
+        var key = leftIsKey ? left.Key! : right.Key!;
+        var keySide = leftIsKey ? comparison.Left.Unwrapped : comparison.Right.Unwrapped;
+        var otherSide = leftIsKey ? comparison.Right.Unwrapped : comparison.Left.Unwrapped;
+        var otherOperand = leftIsKey ? right : left;
+
+        if (
+            keySide is not NameExpression reference
+            || EntityColumns.SingleKey(key.Entity.Model) is not { } singleKey
+            || !GoodbType.From(singleKey.DslType).IsCompatibleWith(otherOperand.Type)
+        )
+        {
+            return KeyComparisonExpectation;
+        }
+
+        var keyMember = $"{reference.Path}.{singleKey.Name}";
+
+        if (WrittenOperand(otherSide) is not { } other)
+        {
+            return $"'{reference.Path}' shares members with its owner, so it is held by several columns; compare '{keyMember}' instead";
+        }
+
+        var symbol = comparison.Operator.Symbol();
+        var written = leftIsKey ? $"{keyMember} {symbol} {other}" : $"{other} {symbol} {keyMember}";
+
+        return $"'{reference.Path}' shares members with its owner, so it is held by several columns; write '{written}'";
+    }
+
+    private static string? WrittenOperand(Expression expression) =>
+        expression switch
+        {
+            NameExpression name => name.Path,
+            ParameterExpression parameter => parameter.Name,
+            SessionExpression session => $"{SessionExpression.Prefix}{session.Name}",
+            _ => null,
+        };
 }

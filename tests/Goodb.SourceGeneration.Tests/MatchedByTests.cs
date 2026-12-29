@@ -768,6 +768,132 @@ public sealed class MatchedByTests
             );
     }
 
+    [Test]
+    [Arguments("else update { i.name = name } if i.stock < stock", 30)]
+    [Arguments("else update same { i.name = name } if i.stock < stock", 35)]
+    public async Task If_after_else_update_block_reports_ORM590_at_if(
+        string tail,
+        int expectedColumn
+    )
+    {
+        var unit =
+            $"mutation m({Parameters}) {{\n"
+            + $"  insert Item i matched by i.id {Block}\n"
+            + $"  {tail}\n"
+            + "}";
+
+        var source = $"{Schema}\n{unit}";
+        var diagnostic = RunRaw(source).Diagnostics.Single();
+        var span = diagnostic.Location.GetLineSpan();
+        var expectedLine = Schema.Split('\n').Length + 2;
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM590");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo("Mutation 'm': 'if' comes before the '{ … }' block of 'else update'");
+
+        await Assert.That(span.StartLinePosition.Line).IsEqualTo(expectedLine);
+        await Assert.That(span.StartLinePosition.Character).IsEqualTo(expectedColumn + 2);
+        await Assert.That(span.EndLinePosition.Character).IsEqualTo(expectedColumn + 4);
+    }
+
+    [Test]
+    [Arguments("s.ref == row.ref", "write 's.ref.id == row.ref'", 30, 32)]
+    [Arguments("row.ref == s.ref", "write 'row.ref == s.ref.id'", 32, 34)]
+    [Arguments("s.ref != row.ref", "write 's.ref.id != row.ref'", 30, 32)]
+    public async Task Shared_reference_compared_in_if_reports_ORM342_with_command_names_and_position(
+        string condition,
+        string expectedAdvice,
+        int expectedStartColumn,
+        int expectedEndColumn
+    )
+    {
+        const string SharedSchema =
+            "module shop;\n"
+            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
+            + "@unique(tenant, ref) entity Slot {\n"
+            + "  id: Int @primary;\n"
+            + "  tenant: Int;\n"
+            + "  ref: Target(tenant: tenant);\n"
+            + "  note: String;\n"
+            + "}\n"
+            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n";
+
+        var unit =
+            "mutation sync(rows: List<SlotRow>) {\n"
+            + "  insert Slot s from row in rows matched by s.id {\n"
+            + "    s.id = row.id\n"
+            + "    s.tenant = row.tenant\n"
+            + "    s.ref = row.ref\n"
+            + "    s.note = row.note\n"
+            + $"  }} else update same if {condition}\n"
+            + "}\n";
+
+        var diagnostic = RunRaw(SharedSchema + unit).Diagnostics.Single();
+        var span = diagnostic.Location.GetLineSpan();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains(expectedAdvice);
+
+        await Assert.That(span.StartLinePosition.Line).IsEqualTo(15);
+        await Assert.That(span.StartLinePosition.Character).IsEqualTo(expectedStartColumn);
+        await Assert.That(span.EndLinePosition.Character).IsEqualTo(expectedEndColumn);
+    }
+
+    [Test]
+    public async Task Shared_reference_works_in_matched_by_and_in_if_with_id()
+    {
+        const string SharedSchema =
+            "module shop;\n"
+            + "@unique(tenant, id) entity Target { id: Int @primary; tenant: Int; }\n"
+            + "@unique(tenant, ref) entity Slot {\n"
+            + "  id: Int @primary;\n"
+            + "  tenant: Int;\n"
+            + "  ref: Target(tenant: tenant);\n"
+            + "  note: String;\n"
+            + "}\n"
+            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"
+            + "mutation by_ref(id: Int, tenant: Int, value: Int, note: String) {\n"
+            + "  update Slot s matched by s.tenant == tenant, s.ref == value {\n"
+            + "    s.note = note\n"
+            + "  } else insert same { s.id = id }\n"
+            + "}\n"
+            + "mutation sync(rows: List<SlotRow>) {\n"
+            + "  insert Slot s from row in rows matched by s.id {\n"
+            + "    s.id = row.id\n"
+            + "    s.tenant = row.tenant\n"
+            + "    s.ref = row.ref\n"
+            + "    s.note = row.note\n"
+            + "  } else update same if s.ref.id == row.ref\n"
+            + "}\n";
+
+        await Assert.That(RunRaw(SharedSchema).Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Composite_key_reference_keeps_its_existing_ORM342_message()
+    {
+        const string CompositeSchema =
+            "module shop;\n"
+            + "@primary(a, b) entity Pair { a: Int; b: Int; }\n"
+            + "entity Slot { id: Int @primary; ref: Pair; }\n"
+            + "query q(n: Int) { from s in Slot where s.ref == n select s }\n";
+
+        var diagnostic = RunRaw(CompositeSchema).Diagnostics.Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo(
+                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
+            );
+    }
+
     private static string[] Diagnostics(string unit) =>
         [
             .. Driver(unit)
@@ -781,9 +907,11 @@ public sealed class MatchedByTests
             )
             .ToString();
 
-    private static GeneratorDriverRunResult Driver(string unit) =>
+    private static GeneratorDriverRunResult Driver(string unit) => RunRaw($"{Schema}\n{unit}");
+
+    private static GeneratorDriverRunResult RunRaw(string source) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/shop.goql", $"{Schema}\n{unit}"))
+            .CreateDriver(new TestAdditionalText("schema/shop.goql", source))
             .RunGenerators(CSharpCompilation.Create("Test"))
             .GetRunResult();
 }
