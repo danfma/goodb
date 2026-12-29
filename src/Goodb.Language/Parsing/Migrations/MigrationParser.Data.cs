@@ -30,18 +30,8 @@ internal sealed partial class MigrationParser
         return new DataStatement(command, location);
     }
 
-    // A statement that ends in '}' takes an optional ';', and any other ends in ';'.
-    private void ExpectEndOfData()
-    {
-        if (_tokens.Previous.Kind == TokenKind.RightBrace)
-        {
-            _tokens.Accept(TokenKind.Semicolon);
-
-            return;
-        }
-
-        ExpectEnd();
-    }
+    // A data statement is an item even when it ends in '}' (090): two on one line require ';'.
+    private void ExpectEndOfData() => ExpectEnd();
 
     // Past the statement that could not be read: its ';', or the '}' that closes its last block.
     private void SkipData()
@@ -82,7 +72,8 @@ internal sealed partial class MigrationParser
     }
 
     // What may follow the block of a statement and still be of it.
-    private bool GoesOn() => _tokens.IsKeyword("on") || _tokens.IsKeyword("returning");
+    private bool GoesOn() =>
+        _tokens.IsKeyword("on") || _tokens.IsKeyword("returning") || _tokens.IsKeyword("else");
 
     // A word that begins a statement, at the start of its line.
     private bool StartsAnotherStatement(Token token) =>

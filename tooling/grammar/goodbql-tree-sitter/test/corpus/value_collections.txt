@@ -12,7 +12,7 @@ query tagged(tag: String) {
 }
 
 mutation title(id: Long, language: String, title: String) {
-  update Product p where p.id == id set { p.titles[language] = title p.titles -= language }
+  update Product p where p.id == id set { p.titles[language] = title; p.titles -= language }
 }
 
 ---

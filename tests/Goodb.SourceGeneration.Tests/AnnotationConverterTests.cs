@@ -23,11 +23,11 @@ public sealed class AnnotationConverterTests
         "<Project><PropertyGroup><GoodbNamingConvention>snake_case</GoodbNamingConvention></PropertyGroup></Project>";
 
     [Test]
-    [Arguments("a: String @length(8);", "a: String @length(8, 8);")]
-    [Arguments("a: String @length( 8 );", "a: String @length( 8, 8 );")]
-    [Arguments("a: String @length(8, name: \"x\");", "a: String @length(8, 8, name: \"x\");")]
-    [Arguments("a: String @length(1, 8);", "a: String @length(1, 8);")]
-    [Arguments("a: String @max_length(8);", "a: String @max_length(8);")]
+    [Arguments("a: String @length(8);", "a: String @length(8, 8)")]
+    [Arguments("a: String @length( 8 );", "a: String @length( 8, 8 )")]
+    [Arguments("a: String @length(8, name: \"x\");", "a: String @length(8, 8, name: \"x\")")]
+    [Arguments("a: String @length(1, 8);", "a: String @length(1, 8)")]
+    [Arguments("a: String @max_length(8);", "a: String @max_length(8)")]
     public async Task Writes_a_length_of_one_number_as_one_of_two(string old, string expected)
     {
         var (_, converted) = Convert("schema.goql", old);
@@ -38,7 +38,7 @@ public sealed class AnnotationConverterTests
     [Test]
     public async Task Keeps_the_length_of_a_migration_which_still_replays()
     {
-        const string Recorded = "create entity A { a: String @length(8); }";
+        const string Recorded = "create entity A { a: String @length(8) }";
 
         var (_, converted) = Convert("0001_a.goml", Recorded);
 
@@ -46,126 +46,126 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
-    [Arguments("entity E { id: Int { constraint primary; } }", "entity E { id: Int @primary; }")]
+    [Arguments("entity E { id: Int { constraint primary; } }", "entity E { id: Int @primary }")]
     [Arguments(
         "entity E {\n  id: Int { constraint primary; annotation column(\"k\"); } # key\n}\n",
-        "entity E {\n  id: Int @primary @column(\"k\"); # key\n}\n"
+        "entity E {\n  id: Int @primary @column(\"k\") # key\n}\n"
     )]
     [Arguments(
         "entity E {\n  sku: String? {\n    # the code\n    constraint unique as e_sku; # once\n    constraint max_length(32);\n  }\n}\n",
-        "entity E {\n  # the code\n  # once\n  sku: String? @unique(name: \"e_sku\") @max_length(32);\n}\n"
+        "entity E {\n  # the code\n  # once\n  sku: String? @unique(name: \"e_sku\") @max_length(32)\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  # both\n  constraint unique on (a, b) as ab; # why\n  b: Int;\n}\n",
-        "# both\n# why\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b, name: \"ab\");\n  }\n}\n"
+        "# both\n# why\nentity E {\n  a: Int\n\n  b: Int\n\n  rules {\n    unique(a, b, name: \"ab\")\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  // both\n  constraint unique on (a, b) as ab; // why\n  b: Int;\n}\n",
-        "// both\n// why\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b, name: \"ab\");\n  }\n}\n"
+        "// both\n// why\nentity E {\n  a: Int\n\n  b: Int\n\n  rules {\n    unique(a, b, name: \"ab\")\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  sku: String? {\n    constraint unique; // once\n  }\n}\n",
-        "entity E {\n  // once\n  sku: String? @unique;\n}\n"
+        "entity E {\n  // once\n  sku: String? @unique\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n\n  constraint check (a > 0 && a < 9);\n}\n",
-        "entity E {\n  a: Int @check(a > 0 && a < 9, name: \"e_check\");\n}\n"
+        "entity E {\n  a: Int @check(a > 0 && a < 9, name: \"e_check\")\n}\n"
     )]
     [Arguments(
         "module m db(\"s\");\n\nentity E db(\"x\", \"t\") {\n  n: Int { constraint range(max = 9, min = 1); }\n}\n",
-        "module m @schema(\"s\");\n\n@table(\"t\", schema: \"x\")\nentity E {\n  n: Int @range(1, 9);\n}\n"
+        "module m @schema(\"s\")\n\n@table(\"t\", schema: \"x\")\nentity E {\n  n: Int @range(1, 9)\n}\n"
     )]
     [Arguments(
         "scalar Name extending String {\n  constraint min_length(3);\n  constraint regex(\"^a\");\n}\n",
-        "scalar Name extending String @min_length(3) @regex(\"^a\");\n"
+        "scalar Name extending String @min_length(3) @regex(\"^a\")\n"
     )]
-    [Arguments("scalar S extending Int { }", "scalar S extending Int;")]
+    [Arguments("scalar S extending Int { }", "scalar S extending Int")]
     [Arguments("entity Other db(\"t\")", "@table(\"t\") entity Other")]
-    [Arguments("entity E db(\"\") { a: Int; }", "entity E { a: Int; }")]
+    [Arguments("entity E db(\"\") { a: Int; }", "entity E { a: Int }")]
     [Arguments(
         "entity E { n: Int { constraint range(min = -5, max = -1); constraint one_of(-1, -2); } }",
-        "entity E { n: Int @range(-5, -1) @one_of(-1, -2); }"
+        "entity E { n: Int @range(-5, -1) @one_of(-1, -2) }"
     )]
     [Arguments(
         "entity E { r: Double { constraint min_exclusive(-0.5); constraint max(max = -1.25); } }",
-        "entity E { r: Double @min_exclusive(-0.5) @max(-1.25); }"
+        "entity E { r: Double @min_exclusive(-0.5) @max(-1.25) }"
     )]
     [Arguments(
         "entity E { @primary id: Int; c: String { constraint regex(\"a\\\"b\"); } }",
-        "entity E { id: Int @primary; c: String @regex(\"a\\\"b\"); }"
+        "entity E { id: Int @primary; c: String @regex(\"a\\\"b\") }"
     )]
     // A number with an exponent is one number, with the sign that is in front of it or of its exponent.
     [Arguments(
         "entity E { n: Double { constraint range(min = -1.5E+3, max = 1e3); } }",
-        "entity E { n: Double @range(-1.5E+3, 1e3); }"
+        "entity E { n: Double @range(-1.5E+3, 1e3) }"
     )]
     [Arguments(
         "entity E { n: Int { constraint one_of(-1e1, 2E2); } r: Double { constraint max(2.5e-3); } }",
-        "entity E { n: Int @one_of(-1e1, 2E2); r: Double @max(2.5e-3); }"
+        "entity E { n: Int @one_of(-1e1, 2E2); r: Double @max(2.5e-3) }"
     )]
     // A mark of comment inside a text is no comment: what holds it stays on the line of its entity.
     [Arguments(
         "entity E { u: String; constraint check (u != \"http://a#b\"); }",
-        "entity E { u: String @check(u != \"http://a#b\", name: \"e_check\"); }"
+        "entity E { u: String @check(u != \"http://a#b\", name: \"e_check\") }"
     )]
     // A comma after the last one was read by the compiler of those forms.
     [Arguments(
         "entity E { n: Int { constraint one_of(1, 2,); } }",
-        "entity E { n: Int @one_of(1, 2); }"
+        "entity E { n: Int @one_of(1, 2) }"
     )]
     [Arguments(
         "entity E { a: Int; b: Int; constraint unique on (a, b,); }",
-        "entity E { a: Int; b: Int; rules { unique(a, b); } }"
+        "entity E { a: Int; b: Int; rules { unique(a, b) } }"
     )]
     // A block comment is about what a line comment would be, and may span lines.
     [Arguments(
         "entity E {\n  a: Int;\n\n  /* both */\n  constraint unique on (a, b); /* why */\n  b: Int;\n}\n",
-        "/* both */\n/* why */\nentity E {\n  a: Int;\n\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\n"
+        "/* both */\n/* why */\nentity E {\n  a: Int\n\n  b: Int\n\n  rules {\n    unique(a, b)\n  }\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  /* one\n\n     two */ /* more */\n  constraint unique on (a); /* three\n  four */\n  b: Int;\n}\n",
-        "/* one\n\n     two */ /* more */\n/* three\n  four */\nentity E {\n  a: Int @unique;\n  b: Int;\n}\n"
+        "/* one\n\n     two */ /* more */\n/* three\n  four */\nentity E {\n  a: Int @unique\n  b: Int\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  constraint unique on (a); /* x */ // y\n  b: Int;\n}\n",
-        "/* x */ // y\nentity E {\n  a: Int @unique;\n  b: Int;\n}\n"
+        "/* x */ // y\nentity E {\n  a: Int @unique\n  b: Int\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int; /* of a,\n  still */\n  constraint unique on (a);\n}\n",
-        "entity E {\n  a: Int @unique; /* of a,\n  still */\n}\n"
+        "entity E {\n  a: Int @unique /* of a,\n  still */\n}\n"
     )]
     [Arguments(
         "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int { constraint max(2); } }",
-        "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int @max(2); }"
+        "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int @max(2) }"
     )]
     [Arguments(
         "entity E { n: /* c */ Int { constraint max(1); } }",
-        "entity E { n: /* c */ Int @max(1); }"
+        "entity E { n: /* c */ Int @max(1) }"
     )]
     [Arguments(
         "entity E { u: String; constraint check (u != \"/*\"); }",
-        "entity E { u: String @check(u != \"/*\", name: \"e_check\"); }"
+        "entity E { u: String @check(u != \"/*\", name: \"e_check\") }"
     )]
     // A line comment ends where C# ends a line.
     [Arguments(
         "# one\u2028entity E { a: Int { constraint max(1); } }",
-        "# one\u2028entity E { a: Int @max(1); }"
+        "# one\u2028entity E { a: Int @max(1) }"
     )]
     [Arguments(
         "// one\u0085entity E { a: Int { constraint max(1); } }",
-        "// one\u0085entity E { a: Int @max(1); }"
+        "// one\u0085entity E { a: Int @max(1) }"
     )]
     [Arguments(
         "# one\rentity E { a: Int { constraint max(1); } }",
-        "# one\rentity E { a: Int @max(1); }"
+        "# one\rentity E { a: Int @max(1) }"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  /* why */ constraint unique on (a);\n}\n",
-        "/* why */\nentity E {\n  a: Int @unique;\n}\n"
+        "/* why */\nentity E {\n  a: Int @unique\n}\n"
     )]
     [Arguments(
         "entity E {\n  a: Int;\n  # first\n  /* why,\n  */ /* too */ constraint unique on (a);\n}\n",
-        "# first\n/* why,\n  */ /* too */\nentity E {\n  a: Int @unique;\n}\n"
+        "# first\n/* why,\n  */ /* too */\nentity E {\n  a: Int @unique\n}\n"
     )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
@@ -179,45 +179,45 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E { @primary @generated id: Long; }",
-        "entity E { id: Long @primary @generated; }"
+        "entity E { id: Long @primary @generated }"
     )]
     [Arguments(
         "@schema(\"s\") module m;\n\n@min(0)\nscalar S extending Int;\n",
-        "module m @schema(\"s\");\n\nscalar S extending Int @min(0);\n"
+        "module m @schema(\"s\")\n\nscalar S extending Int @min(0)\n"
     )]
     [Arguments(
         "@table(\"t\")\n@unique(a, b)\nentity E {\n  @column(\"o\")\n  owner: U?;\n  @unique a: Int @max(9);\n}\n",
-        "@table(\"t\")\nentity E {\n  owner: U? @column(\"o\");\n  a: Int @unique @max(9);\n\n  rules {\n    unique(a, b);\n  }\n}\n"
+        "@table(\"t\")\nentity E {\n  owner: U? @column(\"o\")\n  a: Int @unique @max(9)\n\n  rules {\n    unique(a, b)\n  }\n}\n"
     )]
     [Arguments(
         "create @schema(\"public\") module s;\nalter @table(\"t\") entity C {\n  add @column(\"cel\") mobile: String = \"none\";\n  add @unique(mobile);\n  remove @table;\n}\n",
-        "create module s @schema(\"public\");\nalter @table(\"t\") entity C {\n  add mobile: String @column(\"cel\") = \"none\";\n  add unique(mobile);\n  remove @table;\n}\n"
+        "create module s @schema(\"public\")\nalter @table(\"t\") entity C {\n  add mobile: String @column(\"cel\") = \"none\"\n  add unique(mobile)\n  remove @table\n}\n"
     )]
     // A comment between an annotation and its member goes before the member.
     [Arguments(
         "entity E {\n  @unique # why\n  /* and */\n  a: Int; # kept\n}\n",
-        "entity E {\n  # why\n  /* and */\n  a: Int @unique; # kept\n}\n"
+        "entity E {\n  # why\n  /* and */\n  a: Int @unique # kept\n}\n"
     )]
     [Arguments(
         "alter entity C {\n  add @unique # why\n    a: Int;\n}\n",
-        "alter entity C {\n  # why\n  add a: Int @unique;\n}\n"
+        "alter entity C {\n  # why\n  add a: Int @unique\n}\n"
     )]
     [Arguments(
         "entity E { @order_by(at) lines: List<L>(owner: e); @unique(name: \"k\") a: Int = 1; }",
-        "entity E { lines: List<L>(order: at, owner: e); a: Int @unique(name: \"k\") = 1; }"
+        "entity E { lines: List<L>(order: at, owner: e); a: Int @unique(name: \"k\") = 1 }"
     )]
     // 100 columns are one line; one more puts each annotation after the first on a line of its own.
     [Arguments(
         "entity E {\n  @unique @column(\"cod_cliente\") @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\")\n  code: String;\n}\n",
-        "entity E {\n  code: String @unique @column(\"cod_cliente\") @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\");\n}\n"
+        "entity E {\n  code: String @unique @column(\"cod_cliente\") @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\")\n}\n"
     )]
     [Arguments(
         "entity E {\n  @unique @column(\"cod_cliente\") @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\")\n  code2: String;\n}\n",
-        "entity E {\n  code2: String @unique\n    @column(\"cod_cliente\")\n    @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\");\n}\n"
+        "entity E {\n  code2: String @unique\n    @column(\"cod_cliente\")\n    @regex(\"^[A-Z]{3}[0-9]{4}[A-Z]{3}[0-9]{4}[A-Z]+xxx$\")\n}\n"
     )]
     [Arguments(
         "entity E {\n  id: Int primary;\n  v: Long concurrency db(\"ver\");\n}\n",
-        "entity E {\n  id: Int @primary;\n  v: Long @concurrency @column(\"ver\");\n}\n"
+        "entity E {\n  id: Int @primary\n  v: Long @concurrency @column(\"ver\")\n}\n"
     )]
     public async Task Moves_the_annotations_after_the_type(string old, string expected)
     {
@@ -260,11 +260,11 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "sql { SELECT '} sql(postgres) {', \"@primary id: Int;\"; /* { */ }\ncreate entity E { @primary id: Int; }",
-        "sql { SELECT '} sql(postgres) {', \"@primary id: Int;\"; /* { */ }\ncreate entity E { id: Int @primary; }"
+        "sql { SELECT '} sql(postgres) {', \"@primary id: Int;\"; /* { */ }\ncreate entity E { id: Int @primary }"
     )]
     [Arguments(
         "create entity sql { @primary id: Int; }\n// sql(postgres) { }\n",
-        "create entity sql { id: Int @primary; }\n// sql(postgres) { }\n"
+        "create entity sql { id: Int @primary }\n// sql(postgres) { }\n"
     )]
     public async Task Writes_the_database_of_a_sql_block_before_it(string old, string expected)
     {
@@ -343,12 +343,12 @@ public sealed class AnnotationConverterTests
     [Arguments(
         "schema.goql",
         "entity E extending sql { @primary id: Int; }",
-        "entity E extending sql { id: Int @primary; }"
+        "entity E extending sql { id: Int @primary }"
     )]
     [Arguments(
         "Tests.cs",
         "var a = \"entity E extending Audited, sql { @primary id: Int; }\";",
-        "var a = \"entity E extending Audited, sql { id: Int @primary; }\";"
+        "var a = \"entity E extending Audited, sql { id: Int @primary }\";"
     )]
     public async Task Takes_no_body_of_an_entity_for_one_of_SQL(
         string name,
@@ -382,7 +382,7 @@ public sealed class AnnotationConverterTests
             "create entity E { @primary id: Int; }\n"
         );
 
-        await Assert.That(converted).IsEqualTo("create entity E { id: Int @primary; }\n");
+        await Assert.That(converted).IsEqualTo("create entity E { id: Int @primary }\n");
         await Assert.That(output).Contains("goodb migration lock");
         await Assert.That(exitCode).IsEqualTo(0);
     }
@@ -390,11 +390,11 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "var a = \"entity E { @primary id: Int; }\";",
-        "var a = \"entity E { id: Int @primary; }\";"
+        "var a = \"entity E { id: Int @primary }\";"
     )]
     [Arguments(
         "var a = $$\"\"\"\n    entity E {\n      @column(\"{{x}}\") a: Int;\n    }\n    \"\"\";",
-        "var a = $$\"\"\"\n    entity E {\n      a: Int @column(\"{{x}}\");\n    }\n    \"\"\";"
+        "var a = $$\"\"\"\n    entity E {\n      a: Int @column(\"{{x}}\")\n    }\n    \"\"\";"
     )]
     public async Task Moves_the_annotations_in_the_strings_of_C_sharp(string old, string expected)
     {
@@ -406,27 +406,27 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E { @order_by(at) lines: List<L>; @key(code) by: Map<String, L>; }",
-        "entity E { lines: List<L>(order: at); by: Map<String, L>(key: code); }"
+        "entity E { lines: List<L>(order: at); by: Map<String, L>(key: code) }"
     )]
     [Arguments(
         "entity E {\n  @order_by(group desc, at)\n  lines: List<L>;\n}\n",
-        "entity E {\n  lines: List<L>(order: [group desc, at]);\n}\n"
+        "entity E {\n  lines: List<L>(order: [group desc, at])\n}\n"
     )]
     [Arguments(
         "entity E {\r\n  // by day\r\n  @order_by(at desc) // newest\r\n  lines: List<L>;\r\n}\r\n",
-        "entity E {\r\n  // by day\r\n  // newest\r\n  lines: List<L>(order: at desc);\r\n}\r\n"
+        "entity E {\r\n  // by day\r\n  // newest\r\n  lines: List<L>(order: at desc)\r\n}\r\n"
     )]
     [Arguments(
         "entity E {\n  @order_by(at desc, // between\n    id) lines: List<L>;\n}\n",
-        "entity E {\n  lines: List<L>(order: [at desc, // between\n    id]);\n}\n"
+        "entity E {\n  lines: List<L>(order: [at desc, // between\n    id])\n}\n"
     )]
     [Arguments(
         "entity E {\n  @order_by(at // last\n  )\n  lines: List<L>;\n}\n",
-        "entity E {\n  lines: List<L>(order: at // last\n  );\n}\n"
+        "entity E {\n  lines: List<L>(order: at // last\n  )\n}\n"
     )]
     [Arguments(
         "entity E { @order_by(at) lines: List<L>(owner: e); }",
-        "entity E { lines: List<L>(order: at, owner: e); }"
+        "entity E { lines: List<L>(order: at, owner: e) }"
     )]
     public async Task Moves_the_annotations_of_a_collection_into_its_parentheses(
         string old,
@@ -493,7 +493,7 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "var a = \"entity E { @order_by(at) lines: List<L>; }\";",
-        "var a = \"entity E { lines: List<L>(order: at); }\";"
+        "var a = \"entity E { lines: List<L>(order: at) }\";"
     )]
     public async Task Moves_the_annotations_in_a_C_sharp_string(string old, string expected)
     {
@@ -504,9 +504,9 @@ public sealed class AnnotationConverterTests
 
     [Test]
     [Arguments(
-        "entity E { id: Int @primary; db: String; }\nquery q(id: Int) { from E e select e { a: { b } } }\n"
+        "entity E { id: Int @primary; db: String }\nquery q(id: Int) { from E e select e { a: { b } } }\n"
     )]
-    [Arguments("module m @schema(\"s\");\nentity E { a: Int; b: Int; rules { unique(a, b); } }\n")]
+    [Arguments("module m @schema(\"s\")\nentity E { a: Int; b: Int; rules { unique(a, b) } }\n")]
     public async Task Leaves_a_converted_file_as_it_is(string text)
     {
         var (exitCode, converted) = Convert("schema.goql", text);
@@ -542,11 +542,11 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "var a = \"module d;\\nentity E { id: Int { constraint primary; } a: String { constraint unique as k; } }\";",
-        "var a = \"module d;\\nentity E { id: Int @primary; a: String @unique(name: \\\"k\\\"); }\";"
+        "var a = \"module d\\nentity E { id: Int @primary; a: String @unique(name: \\\"k\\\") }\";"
     )]
     [Arguments(
         "var a = $$\"\"\"\n    entity E { {{Id}} n: Int { constraint min(0); } constraint unique on (n, m); }\n    \"\"\";",
-        "var a = $$\"\"\"\n    entity E { {{Id}} n: Int @min(0); rules { unique(n, m); } }\n    \"\"\";"
+        "var a = $$\"\"\"\n    entity E { {{Id}} n: Int @min(0); rules { unique(n, m) } }\n    \"\"\";"
     )]
     [Arguments(
         "var a = $\"entity E {{ id: Int {{ constraint primary; }} {members} }}\"; // id: Int { constraint primary; }",
@@ -554,11 +554,11 @@ public sealed class AnnotationConverterTests
     )]
     [Arguments(
         "var a = $$\"\"\"\n    {{(x is null ? \"\" : $\"entity E {{ id: {x} {{ constraint primary; }} }}\")}}\n    \"\"\";",
-        "var a = $$\"\"\"\n    {{(x is null ? \"\" : $\"entity E {{ id: {x} @primary; }}\")}}\n    \"\"\";"
+        "var a = $$\"\"\"\n    {{(x is null ? \"\" : $\"entity E {{ id: {x} @primary }}\")}}\n    \"\"\";"
     )]
     [Arguments(
         "var a = \"entity E { a: Int; \"\n    + \"constraint check (a > 0); }\";",
-        "var a = \"entity E { a: Int @check(a > 0, name: \\\"e_check\\\"); \"\n    + \"}\";"
+        "var a = \"entity E { a: Int @check(a > 0, name: \\\"e_check\\\") \"\n    + \"}\";"
     )]
     public async Task Rewrites_the_GoodbQL_of_C_sharp_strings(string old, string expected)
     {
@@ -591,7 +591,7 @@ public sealed class AnnotationConverterTests
         await Assert
             .That(converted)
             .IsEqualTo(
-                "# first\nentity E {\n  a: Int;\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\n"
+                "# first\nentity E {\n  a: Int\n  b: Int\n\n  rules {\n    unique(a, b)\n  }\n}\n"
             );
     }
 
@@ -599,15 +599,15 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E {\n  n: Int;\n  constraint check (n > 0 # why\n    && n < 9);\n}\n",
-        "entity E {\n  n: Int @check(n > 0 # why\n    && n < 9, name: \"e_check\");\n}\n"
+        "entity E {\n  n: Int @check(n > 0 # why\n    && n < 9, name: \"e_check\")\n}\n"
     )]
     [Arguments(
         "entity E {\n  n: Int {\n    constraint check (n > 0 # why\n      && n < 9);\n  }\n}\n",
-        "entity E {\n  n: Int @check(n > 0 # why\n      && n < 9);\n}\n"
+        "entity E {\n  n: Int @check(n > 0 # why\n      && n < 9)\n}\n"
     )]
     [Arguments(
         "scalar S extending Int {\n  constraint check (value > 0 # why\n    && value < 9);\n}\n",
-        "scalar S extending Int @check(value > 0 # why\n    && value < 9);\n"
+        "scalar S extending Int @check(value > 0 # why\n    && value < 9)\n"
     )]
     public async Task Keeps_a_comment_of_an_expression_once(string old, string expected)
     {
@@ -665,7 +665,7 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  id: Int @primary;\n  ```\n");
+            .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  id: Int @primary\n  ```\n");
     }
 
     // The span of a table is a fragment: a glob in one opens no comment that would have to be closed.
@@ -684,11 +684,11 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E {\n  @column(\"etiquetas\") tags: Set<String>;\n}\n",
-        "entity E {\n  tags: Set<String> @column(\"etiquetas\");\n}\n"
+        "entity E {\n  tags: Set<String> @column(\"etiquetas\")\n}\n"
     )]
     [Arguments(
         "create entity E { @column(\"nomes\") titles: Map<String, String>; }",
-        "create entity E { titles: Map<String, String> @column(\"nomes\"); }"
+        "create entity E { titles: Map<String, String> @column(\"nomes\") }"
     )]
     public async Task Moves_the_annotations_after_the_type_of_a_collection_of_values(
         string old,
@@ -706,13 +706,13 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "| `scalar` | `@max_length(5) scalar Locale extending String;` |\n",
-        "| `scalar` | `scalar Locale extending String @max_length(5);` |\n"
+        "| `scalar` | `scalar Locale extending String @max_length(5)` |\n"
     )]
     [Arguments(
         "  | ``@primary id: Uuid;`` | a `@key` | `@schema(\"s\") module m;` |\r\n",
-        "  | ``id: Uuid @primary;`` | a `@key` | `module m @schema(\"s\");` |\r\n"
+        "  | ``id: Uuid @primary`` | a `@key` | `module m @schema(\"s\")` |\r\n"
     )]
-    [Arguments("| `@check(a \\|\\| b) flag: Bool;` |\n", "| `flag: Bool @check(a \\|\\| b);` |\n")]
+    [Arguments("| `@check(a \\|\\| b) flag: Bool;` |\n", "| `flag: Bool @check(a \\|\\| b)` |\n")]
     public async Task Rewrites_the_inline_code_of_a_Markdown_table(string old, string expected)
     {
         var (exitCode, converted) = Convert("guide.md", "| a | b |\n| --- | --- |\n" + old);
@@ -737,15 +737,15 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "var a = $\"entity E {{ a: Int; {x ?? \"}\"} b: Int {{ constraint min(0); }} }}\";",
-        "var a = $\"entity E {{ a: Int; {x ?? \"}\"} b: Int @min(0); }}\";"
+        "var a = $\"entity E {{ a: Int; {x ?? \"}\"} b: Int @min(0) }}\";"
     )]
     [Arguments(
         "var a = $\"entity E {{ {F('}', /* } */ @\"}\")} b: Int {{ constraint min(0); }} }}\";",
-        "var a = $\"entity E {{ {F('}', /* } */ @\"}\")} b: Int @min(0); }}\";"
+        "var a = $\"entity E {{ {F('}', /* } */ @\"}\")} b: Int @min(0) }}\";"
     )]
     [Arguments(
         "var a = $$\"\"\"\n    entity E { {{F(\"}\")}} b: Int { constraint min(0); } }\n    \"\"\";",
-        "var a = $$\"\"\"\n    entity E { {{F(\"}\")}} b: Int @min(0); }\n    \"\"\";"
+        "var a = $$\"\"\"\n    entity E { {{F(\"}\")}} b: Int @min(0) }\n    \"\"\";"
     )]
     public async Task Reads_past_the_strings_of_a_hole(string old, string expected)
     {
@@ -770,7 +770,7 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .IsEqualTo($"var a = \"entity E {{ n: Int @column(\\\"k{written}\\\"); }}\";");
+            .IsEqualTo($"var a = \"entity E {{ n: Int @column(\\\"k{written}\\\") }}\";");
     }
 
     [Test]
@@ -792,7 +792,7 @@ public sealed class AnnotationConverterTests
     [Arguments(
         "schema.goql",
         "entity E { a: Int { constraint min(0); } }\r",
-        "entity E { a: Int @min(0); }\r"
+        "entity E { a: Int @min(0) }\r"
     )]
     [Arguments("schema.goql", "entity E {\n  a: Int;\n  constraint check (a > 0);\r", null)]
     [Arguments("schema.goql", "entity E {\r  a: Int;\r  constraint check (a > 0);\r}\r", null)]
@@ -943,7 +943,7 @@ public sealed class AnnotationConverterTests
     {
         var (_, converted) = Convert("schema.goql", $"entity E {{ {annotation} a: Int; }}");
 
-        await Assert.That(converted).IsEqualTo($"entity E {{ a: Int {annotation}; }}");
+        await Assert.That(converted).IsEqualTo($"entity E {{ a: Int {annotation} }}");
     }
 
     [Test]
@@ -985,8 +985,8 @@ public sealed class AnnotationConverterTests
 
         var (exitCode, converted) = Convert("schema.goql", old);
 
-        await Assert.That(converted).StartsWith("entity E {\n  a: Int @unique;");
-        await Assert.That(converted).Contains("\u2028  # of b\n  b: Int;");
+        await Assert.That(converted).StartsWith("entity E {\n  a: Int @unique");
+        await Assert.That(converted).Contains("\u2028  # of b\n  b: Int");
         await Assert.That(exitCode).IsEqualTo(0);
     }
 
@@ -1036,26 +1036,26 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity E # why\ndb(\"t\") { a: Int; }",
-        "@table(\"t\")\nentity E # why\n{ a: Int; }"
+        "@table(\"t\")\nentity E # why\n{ a: Int }"
     )]
     [Arguments(
         "entity E /* why */ db(\"t\") { a: Int; }",
-        "@table(\"t\") entity E /* why */ { a: Int; }"
+        "@table(\"t\") entity E /* why */ { a: Int }"
     )]
-    [Arguments("module m /* why */ db(\"s\");", "module m @schema(\"s\") /* why */ ;")]
+    [Arguments("module m /* why */ db(\"s\");", "module m @schema(\"s\") /* why */ ")]
     [Arguments(
         "entity E db( /* why */ \"t\") { a: Int; }",
-        "@table(\"t\") entity E /* why */ { a: Int; }"
+        "@table(\"t\") entity E /* why */ { a: Int }"
     )]
     [Arguments(
         "entity E db( # why\n  \"t\") { a: Int; }\n",
-        "@table(\"t\")\nentity E # why\n{ a: Int; }\n"
+        "@table(\"t\")\nentity E # why\n{ a: Int }\n"
     )]
     [Arguments(
         "abstract entity E /* why */ db(\"t\") { a: Int; }",
         "abstract entity E /* why */ { a: Int; }"
     )]
-    [Arguments("entity E /* why */ db(\"\") { a: Int; }", "entity E /* why */ { a: Int; }")]
+    [Arguments("entity E /* why */ db(\"\") { a: Int; }", "entity E /* why */ { a: Int }")]
     public async Task Keeps_the_comments_around_a_database_name(string old, string expected)
     {
         var (_, converted) = Convert("schema.goql", old);
@@ -1100,7 +1100,7 @@ public sealed class AnnotationConverterTests
     {
         var (_, converted) = Convert(name, old.Replace('\n', '\r'));
 
-        await Assert.That(converted).Contains("a: Int @min(0);");
+        await Assert.That(converted).Contains("a: Int @min(0)");
     }
 
     private const string SharedTarget =
@@ -1211,31 +1211,31 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict ignore\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  else discard\n}\n"
+        "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id; t.name = name }\n  else discard\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.name) ignore\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id t.name = name }\n  else discard\n}\n"
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id; t.name = name }\n  else discard\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.name) keep\n  returning t\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id t.name = name }\n  else keep\n  returning t\n}\n"
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.name { t.id = id; t.name = name }\n  else keep\n  returning t\n}\n"
     )]
     [Arguments(
         "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update { t.name = name }\n}\n",
-        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update same\n}\n"
+        "entity Tag {\n  id: Int @primary\n  name: String\n}\nmutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id; t.name = name }\n  else update same\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t { t.id = id t.code = code t.live = live }\n  on conflict (t.code) where t.live == true update { t.live = live }\n}\n",
-        "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t matched by t.code where t.live == true { t.id = id t.code = code t.live = live }\n  else update { t.live = live }\n}\n"
+        "mutation m(id: Int, code: String, live: Bool) {\n  insert Tag t matched by t.code where t.live == true { t.id = id; t.code = code; t.live = live }\n  else update { t.live = live }\n}\n"
     )]
     [Arguments(
         "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(rows: List<Row>) {\n  insert Tag t from row in rows { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  on conflict (t.id) update { t.name = row.name }\n}\n",
-        "entity Tag {\n  id: Int @primary;\n  name: String;\n}\nmutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
+        "entity Tag {\n  id: Int @primary\n  name: String\n}\nmutation m(rows: List<Row>) {\n  insert Tag t from row in rows matched by t.id { t.id = row.id; t.name = row.name }\n  # keep comments between clauses\n  else update same\n}\n"
     )]
     [Arguments(
         "mutation m(id: Int, name: String) {\n  insert Tag t { t.id = id t.name = name }\n  on conflict (t.id) update /* keep comment */ { t.name = name }\n}\n",
-        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id t.name = name }\n  else update /* keep comment */ { t.name = name }\n}\n"
+        "mutation m(id: Int, name: String) {\n  insert Tag t matched by t.id { t.id = id; t.name = name }\n  else update /* keep comment */ { t.name = name }\n}\n"
     )]
     public async Task Rewrites_on_conflict_to_matched_by_and_else_preserving_comments(
         string before,
@@ -1252,11 +1252,11 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  on conflict (p.path) update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n",
-        "entity Page {\n  id: Int @primary;\n  path: String @unique;\n  first_visit: Int;\n  last_visit: Int;\n  visits: Int;\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n"
+        "entity Page {\n  id: Int @primary\n  path: String @unique\n  first_visit: Int\n  last_visit: Int\n  visits: Int\n}\nmutation m(id: Int, path: String, at: Int) {\n  insert Page p matched by p.path {\n    p.id = id\n    p.path = path\n    p.first_visit = at\n    p.last_visit = at\n    p.visits = 1\n  }\n  else update {\n    p.last_visit = at\n    p.visits += 1\n  }\n}\n"
     )]
     [Arguments(
         "entity Item {\n  id: Int @primary;\n  name: String;\n  price: Int;\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  on conflict (i.id) update {\n    i.name = name\n    i.price = price\n  }\n}\n",
-        "entity Item {\n  id: Int @primary;\n  name: String;\n  price: Int;\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i matched by i.id {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  else update same\n}\n"
+        "entity Item {\n  id: Int @primary\n  name: String\n  price: Int\n}\nmutation m(id: Int, name: String, price: Int) {\n  insert Item i matched by i.id {\n    i.id = id\n    i.name = name\n    i.price = price\n  }\n  else update same\n}\n"
     )]
     public async Task Rewrites_on_conflict_update_with_same_when_shorter_and_equivalent(
         string before,
@@ -1287,7 +1287,7 @@ public sealed class AnnotationConverterTests
         var (code, converted, _) = Run(".goql", before);
 
         await Assert.That(code).IsEqualTo(0);
-        await Assert.That(converted).Contains("else update { t.id = id t.name = name }");
+        await Assert.That(converted).Contains("else update { t.id = id; t.name = name }");
     }
 
     [Test]
@@ -1310,15 +1310,15 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity Tag { @unique code: String(8)?; @min(0) price: Decimal(10, 2)?; }\n",
-        "entity Tag { code: String(8)? @unique; price: Decimal(10, 2)? @min(0); }\n"
+        "entity Tag { code: String(8)? @unique; price: Decimal(10, 2)? @min(0) }\n"
     )]
     [Arguments(
         "@min_length(1) scalar Code extending String(8);\n",
-        "scalar Code extending String(8) @min_length(1);\n"
+        "scalar Code extending String(8) @min_length(1)\n"
     )]
     [Arguments(
         "entity Tag {\n  id: Int @primary;\n  code: String @length(8) @unique;\n}\nmutation m(id: Int, code: String) {\n  insert Tag t { t.id = id t.code = code }\n  on conflict (t.id) update { t.code = code }\n}\n",
-        "entity Tag {\n  id: Int @primary;\n  code: String @length(8, 8) @unique;\n}\nmutation m(id: Int, code: String) {\n  insert Tag t matched by t.id { t.id = id t.code = code }\n  else update same\n}\n"
+        "entity Tag {\n  id: Int @primary\n  code: String @length(8, 8) @unique\n}\nmutation m(id: Int, code: String) {\n  insert Tag t matched by t.id { t.id = id; t.code = code }\n  else update same\n}\n"
     )]
     public async Task Moves_annotations_past_sized_types_and_rewrites_lengths_with_on_conflict(
         string before,
@@ -1335,19 +1335,19 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "@table(\"bookings\")\n@unique(room_code, starts_at)\n@check(starts_at < ends_at)\n@unique(email)\nentity Booking {\n  id: Int @primary;\n  email: String;\n  room_code: String;\n  starts_at: Int;\n  ends_at: Int;\n}\n",
-        "@table(\"bookings\")\nentity Booking {\n  id: Int @primary;\n  email: String @unique;\n  room_code: String;\n  starts_at: Int;\n  ends_at: Int;\n\n  rules {\n    unique(room_code, starts_at);\n    check(starts_at < ends_at);\n  }\n}\n"
+        "@table(\"bookings\")\nentity Booking {\n  id: Int @primary\n  email: String @unique\n  room_code: String\n  starts_at: Int\n  ends_at: Int\n\n  rules {\n    unique(room_code, starts_at)\n    check(starts_at < ends_at)\n  }\n}\n"
     )]
     [Arguments(
         "@unique(owner)\n@index(owner)\nentity Profile {\n  id: Int @primary;\n  owner: User;\n}\n",
-        "entity Profile {\n  id: Int @primary;\n  owner: User @unique @index;\n}\n"
+        "entity Profile {\n  id: Int @primary\n  owner: User @unique @index\n}\n"
     )]
     [Arguments(
         "entity E {\n  id: Int @primary;\n  email: String @unique(where: active);\n  code: String @postgres::index(include: (email));\n  tags: List<String> @postgres::index(using: \"gin\");\n  active: Bool;\n}\n",
-        "entity E {\n  id: Int @primary;\n  email: String;\n  code: String;\n  tags: List<String> @postgres::index(using: \"gin\");\n  active: Bool;\n\n  rules {\n    unique(email, where: active);\n    postgres::index(code, include: (email));\n  }\n}\n"
+        "entity E {\n  id: Int @primary\n  email: String\n  code: String\n  tags: List<String> @postgres::index(using: \"gin\")\n  active: Bool\n\n  rules {\n    unique(email, where: active)\n    postgres::index(code, include: (email))\n  }\n}\n"
     )]
     [Arguments(
         "create @table(\"t\") @unique(a, b) entity E {\n  id: Int @primary;\n  a: Int;\n  b: Int;\n}\nalter entity E {\n  add @unique(a, b);\n  remove @unique(a, b);\n  adopt @index(a, b);\n  remove @table;\n}\n",
-        "create @table(\"t\") entity E {\n  id: Int @primary;\n  a: Int;\n  b: Int;\n\n  rules {\n    unique(a, b);\n  }\n}\nalter entity E {\n  add unique(a, b);\n  remove unique(a, b);\n  adopt index(a, b);\n  remove @table;\n}\n"
+        "create @table(\"t\") entity E {\n  id: Int @primary\n  a: Int\n  b: Int\n\n  rules {\n    unique(a, b)\n  }\n}\nalter entity E {\n  add unique(a, b)\n  remove unique(a, b)\n  adopt index(a, b)\n  remove @table\n}\n"
     )]
     public async Task Rewrites_entity_rules_to_085_form_idempotently(string old, string expected)
     {
@@ -1366,62 +1366,62 @@ public sealed class AnnotationConverterTests
     [Arguments(
         "schema.goql",
         "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+        "entity Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"item_check\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@table(\"goods\")\n@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "@table(\"goods\")\nentity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"goods_check\");\n}\n"
+        "@table(\"goods\")\nentity Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"goods_check\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@table(\"goods\", schema: \"shop\")\n@postgres::check(price > 0)\n@sqlite::check(\"price > 0\")\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "@table(\"goods\", schema: \"shop\")\nentity Item {\n  id: Int @primary;\n  price: Int @postgres::check(price > 0, name: \"goods_check\") @sqlite::check(\"price > 0\", name: \"goods_check\");\n}\n"
+        "@table(\"goods\", schema: \"shop\")\nentity Item {\n  id: Int @primary\n  price: Int @postgres::check(price > 0, name: \"goods_check\") @sqlite::check(\"price > 0\", name: \"goods_check\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@table(schema: \"shop\")\n@check(price > 0)\nentity OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "@table(schema: \"shop\")\nentity OrderItem {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"order_item_check\");\n}\n"
+        "@table(schema: \"shop\")\nentity OrderItem {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"order_item_check\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
-        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+        "entity Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"item_check\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@check(price > 0, name: \"pos\")\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"pos\");\n}\n"
+        "entity Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"pos\")\n}\n"
     )]
     [Arguments(
         "0001_init.goml",
         "create @check(price > 0) entity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "create entity Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"item_check\");\n}\n"
+        "create entity Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"item_check\")\n}\n"
     )]
     [Arguments(
         "0001_init.goml",
         "adopt @table(\"goods\") @check(price > 0) entity shop.Item {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "adopt @table(\"goods\") entity shop.Item {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"goods_check\");\n}\n"
+        "adopt @table(\"goods\") entity shop.Item {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"goods_check\")\n}\n"
     )]
     [Arguments(
         "0001_init.goml",
         "external @check(price > 0) entity shop.OrderItem {\n  id: Int @primary;\n  price: Int;\n}\n",
-        "external entity shop.OrderItem {\n  id: Int @primary;\n  price: Int @check(price > 0, name: \"order_item_check\");\n}\n"
+        "external entity shop.OrderItem {\n  id: Int @primary\n  price: Int @check(price > 0, name: \"order_item_check\")\n}\n"
     )]
     [Arguments(
         "0001_init.goml",
         "create entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n",
-        "create entity Item {\n  id: Int @primary;\n  price: Int;\n\n  rules {\n    check(price > 0);\n  }\n}\n"
+        "create entity Item {\n  id: Int @primary\n  price: Int\n\n  rules {\n    check(price > 0)\n  }\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@check(price > 0, name: \"pos\")\ntrait Priced {\n  price: Int;\n}\n",
-        "trait Priced {\n  price: Int @check(price > 0, name: \"pos\");\n}\n"
+        "trait Priced {\n  price: Int @check(price > 0, name: \"pos\")\n}\n"
     )]
     [Arguments(
         "schema.goql",
         "@check(min_price <= max_price)\nabstract entity Priced {\n  min_price: Int;\n  max_price: Int;\n}\n",
-        "abstract entity Priced {\n  min_price: Int;\n  max_price: Int;\n\n  rules {\n    check(min_price <= max_price);\n  }\n}\n"
+        "abstract entity Priced {\n  min_price: Int\n  max_price: Int\n\n  rules {\n    check(min_price <= max_price)\n  }\n}\n"
     )]
     public async Task Writes_previous_sql_name_when_moving_unnamed_check_to_member(
         string fileName,
@@ -1444,19 +1444,19 @@ public sealed class AnnotationConverterTests
     [Test]
     [Arguments(
         "entity Student { id: Uuid @primary; tenant_id: Uuid; rules { unique(tenant_id, id); } }\nentity Enrollment { id: Uuid @primary; tenant_id: Uuid; org_id: Uuid; student: Student(tenant_id: tenant_id) @when_deleted(delete); other: Student(tenant_id: org_id)?; }\n",
-        "entity Student { id: Uuid @primary; tenant_id: Uuid; rules { unique(tenant_id, id); } }\nentity Enrollment { id: Uuid @primary; tenant_id: Uuid; org_id: Uuid; student: Student by (tenant_id shared, id) @when_deleted(delete); other: Student? by (tenant_id shared with org_id, id); }\n"
+        "entity Student { id: Uuid @primary; tenant_id: Uuid; rules { unique(tenant_id, id) } }\nentity Enrollment { id: Uuid @primary; tenant_id: Uuid; org_id: Uuid; student: Student by (tenant_id shared, id) @when_deleted(delete); other: Student? by (tenant_id shared with org_id, id) }\n"
     )]
     [Arguments(
         "entity Grade { tenant_id: Int; enrollment: Enrollment; rules { primary(tenant_id, enrollment.id); } }\nentity Remark { id: Int @primary; tenant_id: Int; grade: Grade(tenant_id: tenant_id); }\n",
-        "entity Grade { tenant_id: Int; enrollment: Enrollment; rules { primary(tenant_id, enrollment.id); } }\nentity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id); }\n"
+        "entity Grade { tenant_id: Int; enrollment: Enrollment; rules { primary(tenant_id, enrollment.id) } }\nentity Remark { id: Int @primary; tenant_id: Int; grade: Grade by (tenant_id shared, enrollment.id) }\n"
     )]
     [Arguments(
         "alias Titles = Map<String, Title>;\nentity Title { id: Int @primary; locale: String; }\nentity Order { id: Int @primary; }\nentity Shelf { owner: Int; id: Int; rules { primary(owner, id); } }\nentity Book { id: Int @primary; owner: Int; titles: Titles(key: locale); bad: Order(owner: id); shelf: Shelf(owner: owner); }\n",
-        "alias Titles = Map<String, Title>;\nentity Title { id: Int @primary; locale: String; }\nentity Order { id: Int @primary; }\nentity Shelf { owner: Int; id: Int; rules { primary(owner, id); } }\nentity Book { id: Int @primary; owner: Int; titles: Titles(key: locale); bad: Order(owner: id); shelf: Shelf by (owner shared, id); }\n"
+        "alias Titles = Map<String, Title>\nentity Title { id: Int @primary; locale: String }\nentity Order { id: Int @primary }\nentity Shelf { owner: Int; id: Int; rules { primary(owner, id) } }\nentity Book { id: Int @primary; owner: Int; titles: Titles(key: locale); bad: Order(owner: id); shelf: Shelf by (owner shared, id) }\n"
     )]
     [Arguments(
         "create module school;\ncreate entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\ncreate entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id)?; }\nalter entity Enrollment { alter student: Student(tenant_id: tenant_id); }\n",
-        "create module school;\ncreate entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\ncreate entity Enrollment { id: Int @primary; tenant_id: Int; student: Student? by (tenant_id shared, id); }\nalter entity Enrollment { alter student: Student by (tenant_id shared, id); }\n"
+        "create module school\ncreate entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }\ncreate entity Enrollment { id: Int @primary; tenant_id: Int; student: Student? by (tenant_id shared, id) }\nalter entity Enrollment { alter student: Student by (tenant_id shared, id) }\n"
     )]
     public async Task Rewrites_shared_part_references_to_086_form_idempotently(
         string old,
@@ -1494,7 +1494,7 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .Contains($"price: Int @check(price > 0, name: \"{expectedName}\");");
+            .Contains($"price: Int @check(price > 0, name: \"{expectedName}\")");
     }
 
     [Test]
@@ -1561,7 +1561,7 @@ public sealed class AnnotationConverterTests
 
             await Assert
                 .That(File.ReadAllText(goml))
-                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
+                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\")");
 
             var projectDir = Directory.CreateDirectory(Path.Combine(directory.FullName, "proj"));
 
@@ -1583,7 +1583,7 @@ public sealed class AnnotationConverterTests
 
             await Assert
                 .That(File.ReadAllText(goql))
-                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\");");
+                .Contains("price: Int @check(price > 0, name: \"OrderItem_check\")");
 
             var uncertainDir = Directory.CreateDirectory(
                 Path.Combine(directory.FullName, "uncertain")
@@ -1620,7 +1620,7 @@ public sealed class AnnotationConverterTests
 
             await Assert
                 .That(File.ReadAllText(explicitTableGoql))
-                .Contains("price: Int @check(price > 0, name: \"goods_check\");");
+                .Contains("price: Int @check(price > 0, name: \"goods_check\")");
         }
         finally
         {
@@ -1723,7 +1723,7 @@ public sealed class AnnotationConverterTests
             {
                 await Assert
                     .That(converted)
-                    .Contains($"price: Int @check(price > 0, name: \"{expectedName}\");");
+                    .Contains($"price: Int @check(price > 0, name: \"{expectedName}\")");
             }
         }
         finally
@@ -1751,7 +1751,7 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .Contains("price: Int @check(price > 0, name: \"a\\\\b\\\"c_check\");");
+            .Contains("price: Int @check(price > 0, name: \"a\\\\b\\\"c_check\")");
 
         // An uncertain @-prefixed rule inside rules { ... } keeps its '@' even when another rule in the same block is rewritten.
         const string mixedRules = """
@@ -1802,7 +1802,7 @@ public sealed class AnnotationConverterTests
 
         await Assert
             .That(converted)
-            .Contains($"price: Int @check(price > 0, name: \"{expected}\");");
+            .Contains($"price: Int @check(price > 0, name: \"{expected}\")");
     }
 
     [Test]
@@ -1846,7 +1846,7 @@ public sealed class AnnotationConverterTests
             {
                 await Assert
                     .That(converted)
-                    .Contains($"price: Int @check(price > 0, name: \\\"{expectedName}\\\");");
+                    .Contains($"price: Int @check(price > 0, name: \\\"{expectedName}\\\")");
             }
         }
         finally
@@ -1920,30 +1920,30 @@ public sealed class AnnotationConverterTests
             """;
 
         const string expected = """
-            module school;
+            module school
 
             entity Student {
-              id: Uuid @primary;
-              school: Uuid;
+              id: Uuid @primary
+              school: Uuid
 
               rules {
-                unique(school, id);
+                unique(school, id)
               }
             }
 
             entity Tag {
-              id: Uuid @primary;
-              name: String;
+              id: Uuid @primary
+              name: String
             }
 
-            alias Pupil = Student;
-            alias Tags = Set<Tag>;
+            alias Pupil = Student
+            alias Tags = Set<Tag>
 
             entity Enrollment {
-              id: Uuid @primary;
-              tenant: Uuid;
-              student: Pupil? by (school shared with tenant, id);
-              tags: Tags(order: name);
+              id: Uuid @primary
+              tenant: Uuid
+              student: Pupil? by (school shared with tenant, id)
+              tags: Tags(order: name)
             }
             """;
 
@@ -1986,31 +1986,31 @@ public sealed class AnnotationConverterTests
             """;
 
         const string expected = """
-            create module school;
+            create module school
 
             create entity Student {
-              id: Int @primary;
-              tenant_id: Int;
+              id: Int @primary
+              tenant_id: Int
 
               rules {
-                unique(tenant_id, id);
+                unique(tenant_id, id)
               }
             }
 
             create entity Enrollment {
-              id: Int @primary;
-              tenant_id: Int;
-              student: Student by (tenant_id shared, id);
+              id: Int @primary
+              tenant_id: Int
+              student: Student by (tenant_id shared, id)
             }
 
             alter entity Student {
-              rename id to student_id;
+              rename id to student_id
             }
 
             create entity LaterEnrollment {
-              id: Int @primary;
-              tenant_id: Int;
-              student: Student by (tenant_id shared, student_id);
+              id: Int @primary
+              tenant_id: Int
+              student: Student by (tenant_id shared, student_id)
             }
             """;
 
@@ -2047,25 +2047,25 @@ public sealed class AnnotationConverterTests
             """;
 
         const string matchingExpected = """
-            module app;
+            module app
 
             entity Parent {
-              id: Int @primary;
+              id: Int @primary
             }
 
             entity Mid {
-              parent: Parent;
-              code: String;
+              parent: Parent
+              code: String
 
               rules {
-                primary(parent.id, code);
+                primary(parent.id, code)
               }
             }
 
             entity Leaf {
-              id: Int @primary;
-              parent_id: Int;
-              mid: Mid by (parent.id shared with parent_id, code);
+              id: Int @primary
+              parent_id: Int
+              mid: Mid by (parent.id shared with parent_id, code)
             }
             """;
 

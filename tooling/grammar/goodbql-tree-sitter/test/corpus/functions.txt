@@ -38,7 +38,7 @@ Calls, of this module and of another, in a query without from
 ==================
 
 query next(seq: String) {
-  select { a = next_of(seq), b = other.fold(seq) }
+  select { a = next_of(seq); b = other.fold(seq) }
 }
 
 ---

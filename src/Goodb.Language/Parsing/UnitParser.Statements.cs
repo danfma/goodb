@@ -24,10 +24,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            while (Current.Kind == TokenKind.Semicolon)
-            {
-                _pos++;
-            }
+            EndMutationStatement();
 
             // What a 'with' binds is for a command that follows it.
             if (isBound)
@@ -287,10 +284,39 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            EndMutationStatement();
             endsInCommand = !isBound;
         }
 
         return endsInCommand;
+    }
+
+    // Ends a command, 'with' binding, or 'atomic' block in a mutation (090): two on one line require ';'.
+    private void EndMutationStatement()
+    {
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            while (Current.Kind == TokenKind.Semicolon)
+            {
+                _pos++;
+            }
+
+            return;
+        }
+
+        if (
+            Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
+            || IsAtCursor
+            || (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
+        )
+        {
+            return;
+        }
+
+        if (CommandHere() is not null || IsKeyword("with") || IsAtomicBlock())
+        {
+            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+        }
     }
 
     // The mode that is written, or the default. Null after a syntax error.

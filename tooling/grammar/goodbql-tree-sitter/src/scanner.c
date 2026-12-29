@@ -1,11 +1,12 @@
 // External scanner for GoodbQL (.goql, Feature 090): decides line-ended items (Rules 1 to 9), member continuations
-// across lines (Rule 5), and top-level same-line annotations (Rule 7).
+// across lines (Rule 5), command continuations vs command-tail separators, and top-level same-line annotations (Rule 7).
 
 #include "tree_sitter/parser.h"
 
 enum TokenType {
   LINE_END,
   MEMBER_LINE_END,
+  COMMAND_END,
   SAME_LINE,
   ERROR_SENTINEL,
 };
@@ -19,17 +20,26 @@ static bool is_ident_char(int32_t c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
-// Whether the identifier at `lexer->lookahead` is a Rule-5 clause continuation word (such as `else`, `where`, `set`,
-// `returning`, `matched`, `order`, `take`, `skip`, `when`, `into`, `if`, `except`, `run`).
-static bool starts_continuation_word(TSLexer *lexer) {
-  char word[12];
+static bool word_equals(const char *a, const char *b) {
+  unsigned i = 0;
+
+  while (a[i] != '\0' && a[i] == b[i]) {
+    i++;
+  }
+
+  return a[i] == '\0' && b[i] == '\0';
+}
+
+static unsigned read_word(TSLexer *lexer, char *word, unsigned capacity) {
   unsigned length = 0;
 
   while (is_ident_char(lexer->lookahead)) {
-    if (length + 1 < sizeof word && lexer->lookahead < 0x80) {
+    if (length + 1 < capacity && lexer->lookahead < 0x80) {
       word[length++] = (char)lexer->lookahead;
     } else {
-      return false;
+      word[0] = '\0';
+
+      return 0;
     }
 
     lexer->advance(lexer, false);
@@ -37,28 +47,7 @@ static bool starts_continuation_word(TSLexer *lexer) {
 
   word[length] = '\0';
 
-  if (length == 0) {
-    return false;
-  }
-
-  static const char *const words[] = {
-      "else", "where", "set", "returning", "matched", "order", "take", "skip", "when", "into", "if", "except", "run",
-  };
-
-  for (unsigned i = 0; i < sizeof words / sizeof words[0]; i++) {
-    const char *w = words[i];
-    unsigned j = 0;
-
-    while (w[j] != '\0' && w[j] == word[j]) {
-      j++;
-    }
-
-    if (w[j] == '\0' && word[j] == '\0') {
-      return true;
-    }
-  }
-
-  return false;
+  return length;
 }
 
 // Past what follows the '/*' of a block comment, which does not nest; sets `*saw_newline` if any line break stood
@@ -141,19 +130,9 @@ static bool scan_trivia(TSLexer *lexer, bool *saw_newline) {
 // Whether the token starting at `lexer->lookahead` is `by` followed by `(` (Rule 5), as opposed to `by:` (a member
 // named `by`).
 static bool starts_by_paren(TSLexer *lexer) {
-  if (lexer->lookahead != 'b') {
-    return false;
-  }
+  char word[4];
 
-  lexer->advance(lexer, false);
-
-  if (lexer->lookahead != 'y') {
-    return false;
-  }
-
-  lexer->advance(lexer, false);
-
-  if (is_ident_char(lexer->lookahead)) {
+  if (read_word(lexer, word, sizeof word) != 2 || !word_equals(word, "by")) {
     return false;
   }
 
@@ -162,64 +141,58 @@ static bool starts_by_paren(TSLexer *lexer) {
   return scan_trivia(lexer, &dummy) && lexer->lookahead == '(';
 }
 
-// Temporary Stage-1 compatibility: whether one or more annotations on a later line end in `;` or `=`.
-static bool annotations_end_in_semicolon_or_equals(TSLexer *lexer) {
-  bool dummy = false;
+// Punctuation that continues an expression or declaration across a line break (Rule 5).
+static bool is_operator_continuation(int32_t c) {
+  return c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '&' || c == '|' || c == '=' || c == '!' ||
+         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{';
+}
 
-  while (lexer->lookahead == '@') {
-    lexer->advance(lexer, false);
+// Keyword operators (`is`, `in`, `not`, `like`, `as`) that continue an expression across a line break (Rule 5),
+// unless followed by `=`/`:`/`;`/`}`/`,`/EOF where they begin a field or assignment named after the word.
+static bool starts_word_operator_continuation(TSLexer *lexer) {
+  char word[8];
 
-    while (is_ident_char(lexer->lookahead) || lexer->lookahead == ':') {
-      lexer->advance(lexer, false);
-    }
-
-    if (!scan_trivia(lexer, &dummy)) {
-      return false;
-    }
-
-    if (lexer->lookahead == '(') {
-      int depth = 1;
-      lexer->advance(lexer, false);
-
-      while (depth > 0 && !lexer->eof(lexer)) {
-        int32_t c = lexer->lookahead;
-
-        if (c == '"') {
-          lexer->advance(lexer, false);
-
-          while (!lexer->eof(lexer) && lexer->lookahead != '"') {
-            if (lexer->lookahead == '\\') {
-              lexer->advance(lexer, false);
-            }
-
-            if (!lexer->eof(lexer)) {
-              lexer->advance(lexer, false);
-            }
-          }
-
-          if (!lexer->eof(lexer)) {
-            lexer->advance(lexer, false);
-          }
-
-          continue;
-        }
-
-        if (c == '(') {
-          depth++;
-        } else if (c == ')') {
-          depth--;
-        }
-
-        lexer->advance(lexer, false);
-      }
-
-      if (!scan_trivia(lexer, &dummy)) {
-        return false;
-      }
-    }
+  if (read_word(lexer, word, sizeof word) == 0) {
+    return false;
   }
 
-  return lexer->lookahead == ';' || lexer->lookahead == '=';
+  if (!word_equals(word, "is") && !word_equals(word, "in") && !word_equals(word, "not") &&
+      !word_equals(word, "like") && !word_equals(word, "as")) {
+    return false;
+  }
+
+  bool dummy = false;
+
+  if (!scan_trivia(lexer, &dummy) || lexer->eof(lexer)) {
+    return false;
+  }
+
+  int32_t after = lexer->lookahead;
+
+  return after != '=' && after != ':' && after != ';' && after != '}' && after != ')' && after != ',';
+}
+
+// Words that continue an already-valid command (`insert`, `update`, `delete`) on the next line.
+static bool starts_command_continuation(TSLexer *lexer) {
+  char word[12];
+
+  if (read_word(lexer, word, sizeof word) == 0) {
+    return false;
+  }
+
+  return word_equals(word, "else") || word_equals(word, "where") || word_equals(word, "when") ||
+         word_equals(word, "if");
+}
+
+// Words that start a command tail (`returning`, `order by`) on the same line after a command without needing `;`.
+static bool starts_command_tail(TSLexer *lexer) {
+  char word[12];
+
+  if (read_word(lexer, word, sizeof word) == 0) {
+    return false;
+  }
+
+  return word_equals(word, "returning") || word_equals(word, "order");
 }
 
 void *tree_sitter_goodbql_external_scanner_create(void) { return NULL; }
@@ -246,7 +219,8 @@ bool tree_sitter_goodbql_external_scanner_scan(void *payload, TSLexer *lexer, co
     return false;
   }
 
-  if (!valid_symbols[SAME_LINE] && !valid_symbols[MEMBER_LINE_END] && !valid_symbols[LINE_END]) {
+  if (!valid_symbols[SAME_LINE] && !valid_symbols[MEMBER_LINE_END] && !valid_symbols[COMMAND_END] &&
+      !valid_symbols[LINE_END]) {
     return false;
   }
 
@@ -262,12 +236,10 @@ bool tree_sitter_goodbql_external_scanner_scan(void *payload, TSLexer *lexer, co
   bool at_eof = lexer->eof(lexer);
   int32_t next = at_eof ? 0 : lexer->lookahead;
 
-  if (valid_symbols[SAME_LINE] && next == '@') {
-    if (!saw_newline || annotations_end_in_semicolon_or_equals(lexer)) {
-      lexer->result_symbol = SAME_LINE;
+  if (valid_symbols[SAME_LINE] && next == '@' && !saw_newline) {
+    lexer->result_symbol = SAME_LINE;
 
-      return true;
-    }
+    return true;
   }
 
   if (valid_symbols[MEMBER_LINE_END]) {
@@ -298,23 +270,49 @@ bool tree_sitter_goodbql_external_scanner_scan(void *payload, TSLexer *lexer, co
     return false;
   }
 
+  if (valid_symbols[COMMAND_END]) {
+    if (next == ';') {
+      return false;
+    }
+
+    if (at_eof || next == '}' || next == ')') {
+      lexer->result_symbol = COMMAND_END;
+
+      return true;
+    }
+
+    if (saw_newline) {
+      if (is_operator_continuation(next) || starts_command_continuation(lexer)) {
+        return false;
+      }
+
+      lexer->result_symbol = COMMAND_END;
+
+      return true;
+    }
+
+    if (starts_command_tail(lexer)) {
+      lexer->result_symbol = COMMAND_END;
+
+      return true;
+    }
+
+    return false;
+  }
+
   if (valid_symbols[LINE_END]) {
     if (next == ';') {
       return false;
     }
 
-    if (at_eof || next == '}') {
+    if (at_eof || next == '}' || next == ')') {
       lexer->result_symbol = LINE_END;
 
       return true;
     }
 
     if (saw_newline) {
-      if (next == ',' || next == '{' || next == '?' || next == '(') {
-        return false;
-      }
-
-      if (starts_continuation_word(lexer)) {
+      if (is_operator_continuation(next) || starts_word_operator_continuation(lexer)) {
         return false;
       }
 

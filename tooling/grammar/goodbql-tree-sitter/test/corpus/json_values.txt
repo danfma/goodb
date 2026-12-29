@@ -5,7 +5,7 @@ Reading a typed value inside a Json document (089)
 query orders_of(city: String) {
   from e in Event
   where e.payload["customer"]["city"] as String == city
-  select e { id, total = e.payload["total"] as Decimal }
+  select e { id; total = e.payload["total"] as Decimal }
 }
 
 ---

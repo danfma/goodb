@@ -9885,6 +9885,3477 @@ internal sealed class SharedReferencesRewriter
     }
 }
 
+/// <summary>
+/// Rewrites GoodbQL and GOML to line-ended items (090): inserts missing <c>;</c> between two items on one line,
+/// replaces commas between items inside <c>{ … }</c> with <c>;</c> or deletes them at line ends, moves Rule 7
+/// top-level annotations onto their declaration line, and removes trailing <c>;</c> at ends of lines and before
+/// <c>}</c>. Runs over <see cref="SqlBlocks.Blanked"/> so <c>sql</c> block bodies and comments stay byte-for-byte.
+/// </summary>
+internal sealed class LineEndsRewriter
+{
+    private static readonly HashSet<string> ValueTypesSet = new(StringComparer.Ordinal)
+    {
+        "String",
+        "Char",
+        "Byte",
+        "Bytes",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Bool",
+        "Uuid",
+        "DateTime",
+        "LocalDateTime",
+        "Date",
+        "Time",
+        "Json",
+        "JsonText",
+        "Set",
+        "List",
+        "Bag",
+        "Map",
+    };
+
+    private static readonly HashSet<string> RefusedEntityRules = new(StringComparer.Ordinal)
+    {
+        "primary",
+        "unique",
+        "check",
+        "index",
+        "policy",
+    };
+
+    private static readonly HashSet<string> BinaryContinuationWords = new(StringComparer.Ordinal)
+    {
+        "is",
+        "in",
+        "not",
+        "like",
+        "as",
+    };
+
+    private static readonly HashSet<string> MigrationCommandStarters = new(StringComparer.Ordinal)
+    {
+        "module",
+        "create",
+        "external",
+        "adopt",
+        "alter",
+        "rename",
+        "keep",
+        "restore",
+        "drop",
+        "declare",
+        "sql",
+        "todo",
+        "insert",
+        "update",
+        "delete",
+        "without",
+    };
+
+    private static readonly HashSet<string> QueryClauseStarters = new(StringComparer.Ordinal)
+    {
+        "where",
+        "let",
+        "join",
+        "select",
+        "skip",
+        "take",
+    };
+
+    private readonly string _text;
+    private readonly List<Token> _all;
+    private readonly GoqlCode _code;
+    private readonly bool _isWholeFile;
+    private readonly bool _isMigration;
+    private readonly bool _allowValueMember;
+    private readonly List<Edit> _edits = [];
+    private readonly HashSet<int> _editedPositions = [];
+
+    private LineEndsRewriter(string text, bool isWholeFile, bool isMigration, bool allowValueMember)
+    {
+        _text = text;
+        _all = GoqlTokens.Of(text);
+        _code = new GoqlCode(text);
+        _isWholeFile = isWholeFile;
+        _isMigration = isMigration;
+        _allowValueMember = allowValueMember;
+    }
+
+    public static List<Edit> Edits(
+        string text,
+        bool inline,
+        List<Note> notes,
+        bool isWholeFile = false,
+        bool isMigration = false,
+        bool allowValueMember = false
+    )
+    {
+        _ = inline;
+        _ = notes;
+
+        var rewriter = new LineEndsRewriter(text, isWholeFile, isMigration, allowValueMember);
+
+        if (!rewriter.HasIntactLexing())
+        {
+            return [];
+        }
+
+        rewriter.ScanTopLevel(0, rewriter._code.Count, inBlock: false);
+
+        return rewriter._edits;
+    }
+
+    private bool HasIntactLexing()
+    {
+        foreach (var token in _all)
+        {
+            if (
+                token.Kind == Lexeme.Comment
+                && token.Value.StartsWith("/*", StringComparison.Ordinal)
+                && (token.Value.Length < 4 || !token.Value.EndsWith("*/", StringComparison.Ordinal))
+            )
+            {
+                return false;
+            }
+
+            if (
+                token.Kind == Lexeme.Text
+                && (token.End <= token.Start + 1 || _text[token.End - 1] != '"')
+            )
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void ScanTopLevel(int start, int end, bool inBlock)
+    {
+        var i = start;
+
+        while (i < end)
+        {
+            if (_code.Is(i, ";"))
+            {
+                if (_isWholeFile || inBlock)
+                {
+                    RemoveToken(_code[i]);
+                }
+
+                i++;
+
+                continue;
+            }
+
+            // Leading annotations before a declaration (e.g. `@table("t") entity E { ... }`).
+            var annStart = i;
+            var hasRefusedRule = false;
+            var afterAnns = SkipAnnotations(i, end, ref hasRefusedRule);
+
+            if (afterAnns > i)
+            {
+                if (afterAnns >= end)
+                {
+                    break;
+                }
+
+                if (StartsEntityLike(afterAnns, end))
+                {
+                    i = ScanEntityLike(afterAnns, end, hasRefusedRule, isMigration: _isMigration);
+
+                    continue;
+                }
+
+                if (StartsMigrationEntityLike(afterAnns, end))
+                {
+                    i = ScanMigrationStatement(afterAnns, end);
+
+                    continue;
+                }
+
+                // Unconverted leading annotation on a member or bodyless declaration — leave untouched.
+                i = SkipToStatementBoundary(afterAnns, end);
+
+                continue;
+            }
+
+            if (_code.Is(i, "without") && _code.Is(i + 1, "transaction"))
+            {
+                i = EndItem(i + 1, i + 2, end, isBlockItem: inBlock);
+
+                continue;
+            }
+
+            if (_code.Is(i, "module") && _code.Word(i + 1) && !_code.Is(i + 2, ":"))
+            {
+                i = ScanBodylessDeclaration(i + 1, end, inBlock, beforeEquals: false);
+
+                continue;
+            }
+
+            if (_code.Is(i, "scalar") && _code.Word(i + 1) && _code.Is(i + 2, "extending"))
+            {
+                i = ScanScalar(i, end, inBlock);
+
+                continue;
+            }
+
+            if (_code.Is(i, "session") && _code.Word(i + 1) && _code.Is(i + 2, ":"))
+            {
+                i = ScanSession(i + 1, end, inBlock);
+
+                continue;
+            }
+
+            if (_code.Is(i, "alias") && _code.Word(i + 1) && _code.Is(i + 2, "="))
+            {
+                i = ScanAlias(i, end, inBlock);
+
+                continue;
+            }
+
+            if (_code.Is(i, "function") && _code.Word(i + 1) && _code.Is(i + 2, "("))
+            {
+                i = ScanFunction(i, end, inBlock);
+
+                continue;
+            }
+
+            if (StartsExtension(i, end))
+            {
+                i = ScanBodylessDeclaration(i + 3, end, inBlock, beforeEquals: false);
+
+                continue;
+            }
+
+            if (StartsEntityLike(i, end))
+            {
+                i = ScanEntityLike(i, end, hasRefusedRule: false, isMigration: _isMigration);
+
+                continue;
+            }
+
+            if (_code.Is(i, "group") && _code.Word(i + 1) && _code.Is(i + 2, "{"))
+            {
+                var close = ClosingBrace(i + 2, end);
+
+                if (close < 0)
+                {
+                    break;
+                }
+
+                ScanTopLevel(i + 3, close, inBlock: true);
+                i = ConsumeOptionalTopLevelSemicolon(close + 1, end);
+
+                continue;
+            }
+
+            if (StartsUnit(i, end))
+            {
+                i = ScanUnit(i, end);
+
+                continue;
+            }
+
+            if (StartsMigrationStatement(i, end))
+            {
+                i = ScanMigrationStatement(i, end);
+
+                continue;
+            }
+
+            if ((_isWholeFile || _allowValueMember) && StartsStandaloneMember(i, end))
+            {
+                i = ScanMember(i, end, isBlockItem: false, isMigration: _isMigration);
+
+                continue;
+            }
+
+            if (
+                _code.Is(i, "from")
+                && _code.Word(i + 1)
+                && _code.Is(i + 2, "in")
+                && _code.Word(i + 3)
+            )
+            {
+                ScanQueryBody(i, end);
+
+                break;
+            }
+
+            if (
+                _code.Is(i, "let")
+                && _code.Word(i + 1)
+                && _code.Is(i + 2, "=")
+                && !_code.Is(i + 3, ">")
+            )
+            {
+                ScanQueryBody(i, end);
+
+                break;
+            }
+
+            // Unknown or non-GoodbQL token (e.g., plain text in C# string): stop scanning if uncertain, else advance.
+            if (!_isWholeFile && !inBlock)
+            {
+                break;
+            }
+
+            i++;
+        }
+    }
+
+    private int ScanScalar(int start, int end, bool inBlock)
+    {
+        var cursor = start + 3; // after 'extending'
+
+        if (cursor >= end || !_code.Word(cursor))
+        {
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        cursor = SkipTypeName(cursor, end);
+
+        if (cursor < end && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            cursor = close + 1;
+        }
+
+        // Old 028 refused scalar with '{ … }': leave untouched.
+        if (cursor < end && _code.Is(cursor, "{"))
+        {
+            var close = ClosingBrace(cursor, end);
+
+            return close < 0 ? end : close + 1;
+        }
+
+        return ScanBodylessDeclaration(cursor - 1, end, inBlock, beforeEquals: false);
+    }
+
+    private int ScanSession(int nameIndex, int end, bool inBlock)
+    {
+        var cursor = nameIndex + 2; // after 'name:'
+
+        if (cursor >= end || !_code.Word(cursor))
+        {
+            return SkipToStatementBoundary(nameIndex, end);
+        }
+
+        cursor = SkipTypeExpression(cursor, end);
+
+        if (cursor < end && _code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        return ScanBodylessDeclaration(cursor - 1, end, inBlock, beforeEquals: false);
+    }
+
+    private int ScanAlias(int start, int end, bool inBlock)
+    {
+        var cursor = start + 3; // after 'alias Name ='
+
+        if (cursor >= end || !_code.Word(cursor))
+        {
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        cursor = SkipTypeExpression(cursor, end);
+
+        return ScanBodylessDeclaration(cursor - 1, end, inBlock, beforeEquals: false);
+    }
+
+    private int ScanFunction(int start, int end, bool inBlock)
+    {
+        var openParen = start + 2;
+        var closeParen = ClosingParen(openParen, end);
+
+        if (closeParen < 0 || closeParen + 1 >= end || !_code.Is(closeParen + 1, ":"))
+        {
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        var cursor = SkipTypeExpression(closeParen + 2, end);
+
+        if (cursor < end && _code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        // Rule 7 on function result annotations before '='.
+        var (lastBeforeEquals, next) = PullRule7Annotations(cursor - 1, end, beforeEquals: true);
+        cursor = next;
+
+        if (cursor >= end || !_code.Is(cursor, "="))
+        {
+            return SkipToStatementBoundary(Math.Max(cursor, lastBeforeEquals + 1), end);
+        }
+
+        cursor++; // '='
+
+        // Read comma-separated targets: [db::]"name", ...
+        while (cursor < end)
+        {
+            if (_code.Word(cursor) && _code.Is(cursor + 1, "::"))
+            {
+                cursor += 2;
+            }
+
+            if (cursor < end && _code[cursor].Kind == Lexeme.Text)
+            {
+                cursor++;
+            }
+            else
+            {
+                break;
+            }
+
+            if (cursor < end && _code.Is(cursor, ","))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return EndItem(cursor - 1, cursor, end, isBlockItem: inBlock);
+    }
+
+    private int ScanBodylessDeclaration(int lastToken, int end, bool inBlock, bool beforeEquals)
+    {
+        var (last, next) = PullRule7Annotations(lastToken, end, beforeEquals);
+
+        return EndItem(last, next, end, isBlockItem: inBlock);
+    }
+
+    // Consumes same-line annotations and pulls cross-line Rule-7 annotations that end in ';' (or '=') onto the
+    // declaration's line.
+    private (int LastToken, int NextIndex) PullRule7Annotations(
+        int lastToken,
+        int end,
+        bool beforeEquals
+    )
+    {
+        var cursor = lastToken + 1;
+        var last = lastToken;
+
+        // First consume any annotations already starting on the same line.
+        while (
+            cursor < end
+            && _code.Is(cursor, "@")
+            && !HasLineBreakBetween(_code[last], _code[cursor])
+        )
+        {
+            var next = SkipOneAnnotation(cursor, end);
+
+            if (next <= cursor)
+            {
+                break;
+            }
+
+            last = next - 1;
+            cursor = next;
+        }
+
+        // Check whether cross-line annotations belong to this declaration (followed by ';' or '=').
+        if (
+            cursor < end
+            && _code.Is(cursor, "@")
+            && HasLineBreakBetween(_code[last], _code[cursor])
+        )
+        {
+            var probe = cursor;
+            var groupStarts = new List<int>();
+
+            while (probe < end && _code.Is(probe, "@"))
+            {
+                groupStarts.Add(probe);
+                var after = SkipOneAnnotation(probe, end);
+
+                if (after <= probe)
+                {
+                    break;
+                }
+
+                probe = after;
+            }
+
+            var endsAsOwn =
+                probe < end && (beforeEquals ? _code.Is(probe, "=") : _code.Is(probe, ";"));
+
+            if (endsAsOwn && groupStarts.Count > 0)
+            {
+                var prev = last;
+
+                foreach (var atIndex in groupStarts)
+                {
+                    if (
+                        HasLineBreakBetween(_code[prev], _code[atIndex])
+                        && !HasCommentBetween(_code[prev], _code[atIndex])
+                    )
+                    {
+                        ReplaceSpan(_code[prev].End, _code[atIndex].Start, " ");
+                    }
+
+                    prev = SkipOneAnnotation(atIndex, end) - 1;
+                }
+
+                last = prev;
+                cursor = probe;
+            }
+        }
+
+        return (last, cursor);
+    }
+
+    private int ScanEntityLike(int start, int end, bool hasRefusedRule, bool isMigration)
+    {
+        var cursor = start;
+
+        if (
+            _code.Is(cursor, "abstract")
+            || _code.Is(cursor, "external")
+            || _code.Is(cursor, "adopt")
+        )
+        {
+            cursor++;
+        }
+
+        if (
+            cursor >= end
+            || !_code[cursor].Is("entity")
+                && !_code[cursor].Is("trait")
+                && !_code[cursor].Is("record")
+        )
+        {
+            return start + 1;
+        }
+
+        cursor++; // entity/trait/record
+        cursor = SkipTypeName(cursor, end);
+
+        // Old 028 'db(...)' left behind: leave untouched.
+        if (cursor < end && _code.Is(cursor, "db") && _code.Is(cursor + 1, "("))
+        {
+            var open = FindBraceOnHeader(cursor, end);
+
+            if (open >= 0)
+            {
+                var closeOld = ClosingBrace(open, end);
+
+                return closeOld < 0 ? end : closeOld + 1;
+            }
+
+            return SkipToStatementBoundary(cursor, end);
+        }
+
+        if (cursor < end && _code.Is(cursor, "extending"))
+        {
+            cursor++;
+
+            while (cursor < end && _code.Word(cursor))
+            {
+                cursor = SkipTypeName(cursor, end);
+
+                if (cursor < end && _code.Is(cursor, ","))
+                {
+                    cursor++;
+
+                    continue;
+                }
+
+                break;
+            }
+        }
+
+        if (cursor >= end || !_code.Is(cursor, "{"))
+        {
+            return cursor;
+        }
+
+        var close = ClosingBrace(cursor, end);
+
+        if (close < 0)
+        {
+            return end;
+        }
+
+        if (!hasRefusedRule)
+        {
+            ScanEntityBody(cursor, close, isMigration);
+        }
+
+        return isMigration
+            ? EndItem(close, close + 1, end, isBlockItem: false)
+            : ConsumeOptionalTopLevelSemicolon(close + 1, end);
+    }
+
+    private void ScanEntityBody(int openBrace, int closeBrace, bool isMigration)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";"))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "rules") && _code.Is(i + 1, "{"))
+            {
+                var closeRules = ClosingBrace(i + 1, closeBrace);
+
+                if (closeRules < 0)
+                {
+                    return;
+                }
+
+                ScanRulesBlock(i + 1, closeRules);
+                i = ConsumeOptionalTopLevelSemicolon(closeRules + 1, closeBrace);
+
+                continue;
+            }
+
+            // Old 028 'constraint ...;' / 'annotation ...;' or leading '@...' left behind: skip safely.
+            if (
+                _code.Is(i, "@")
+                || (
+                    (_code.Is(i, "constraint") || _code.Is(i, "annotation"))
+                    && !_code.Is(i + 1, ":")
+                )
+            )
+            {
+                i = SkipToStatementBoundary(i, closeBrace);
+
+                continue;
+            }
+
+            if (_code.Word(i) && _code.Is(i + 1, ":"))
+            {
+                i = ScanMember(i, closeBrace, isBlockItem: true, isMigration);
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private void ScanRulesBlock(int openBrace, int closeBrace)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            // Unconverted '@rule(...)' inside rules block: skip safely without touching.
+            if (_code.Is(i, "@"))
+            {
+                i = SkipToStatementBoundary(i, closeBrace);
+
+                continue;
+            }
+
+            if (!_code.Word(i))
+            {
+                i++;
+
+                continue;
+            }
+
+            var cursor = i + 1;
+
+            if (cursor + 1 < closeBrace && _code.Is(cursor, "::") && _code.Word(cursor + 1))
+            {
+                cursor += 2;
+            }
+
+            if (cursor < closeBrace && _code.Is(cursor, "("))
+            {
+                var close = ClosingParen(cursor, closeBrace);
+
+                if (close < 0)
+                {
+                    return;
+                }
+
+                cursor = close + 1;
+            }
+
+            i = EndItem(cursor - 1, cursor, closeBrace, isBlockItem: true);
+        }
+    }
+
+    private int ScanMember(int nameIndex, int end, bool isBlockItem, bool isMigration)
+    {
+        var cursor = nameIndex + 2; // after 'name:'
+
+        if (cursor >= end || !_code.Word(cursor))
+        {
+            return SkipToStatementBoundary(nameIndex + 1, end);
+        }
+
+        // Check for inline record inside a collection type (048): `List<record { ... }>`.
+        cursor = SkipTypeExpressionScanningInlineRecords(cursor, end, isMigration);
+
+        if (cursor < end && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            cursor = close + 1;
+        }
+
+        if (cursor < end && _code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        // Future-proof for #59 relations: `by (...)`.
+        if (cursor + 1 < end && _code.Is(cursor, "by") && _code.Is(cursor + 1, "("))
+        {
+            var close = ClosingParen(cursor + 1, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            cursor = close + 1;
+
+            if (cursor < end && _code.Is(cursor, "?"))
+            {
+                cursor++;
+            }
+        }
+
+        // Old 028 member block `{ constraint ...; }`: leave untouched.
+        if (cursor < end && _code.Is(cursor, "{"))
+        {
+            var close = ClosingBrace(cursor, end);
+
+            return close < 0 ? end : close + 1;
+        }
+
+        // Member annotations continue across lines (Rule 5).
+        while (cursor < end && _code.Is(cursor, "@"))
+        {
+            var next = SkipOneAnnotation(cursor, end);
+
+            if (next <= cursor)
+            {
+                break;
+            }
+
+            cursor = next;
+        }
+
+        // Optional migration fill: `= literal | std::now() | todo`.
+        if (cursor < end && _code.Is(cursor, "="))
+        {
+            cursor++;
+
+            if (cursor < end && _code.Is(cursor, "-"))
+            {
+                cursor++;
+            }
+
+            if (cursor < end)
+            {
+                if (
+                    _code.Word(cursor)
+                    && cursor + 2 < end
+                    && _code.Is(cursor + 1, "::")
+                    && _code.Word(cursor + 2)
+                )
+                {
+                    cursor += 3;
+
+                    if (cursor < end && _code.Is(cursor, "("))
+                    {
+                        var close = ClosingParen(cursor, end);
+
+                        if (close >= 0)
+                        {
+                            cursor = close + 1;
+                        }
+                    }
+                }
+                else
+                {
+                    cursor++;
+                }
+            }
+        }
+
+        return EndItem(cursor - 1, cursor, end, isBlockItem);
+    }
+
+    private int ScanUnit(int start, int end)
+    {
+        var cursor = start;
+
+        if (_code.Is(cursor, "stream"))
+        {
+            cursor++;
+        }
+
+        var isQuery = _code.Is(cursor, "query");
+        cursor++; // query | mutation
+
+        if (cursor >= end || !_code.Word(cursor))
+        {
+            return start + 1;
+        }
+
+        cursor++; // unit name
+
+        if (cursor < end && _code.Is(cursor, "("))
+        {
+            var closeParen = ClosingParen(cursor, end);
+
+            if (closeParen < 0)
+            {
+                return end;
+            }
+
+            cursor = closeParen + 1;
+        }
+
+        if (cursor >= end || !_code.Is(cursor, "{"))
+        {
+            return cursor;
+        }
+
+        var closeBrace = ClosingBrace(cursor, end);
+
+        if (closeBrace < 0)
+        {
+            return end;
+        }
+
+        if (isQuery)
+        {
+            ScanQueryBody(cursor + 1, closeBrace);
+        }
+        else
+        {
+            ScanMutationBody(cursor + 1, closeBrace, isMigration: false);
+        }
+
+        return ConsumeOptionalTopLevelSemicolon(closeBrace + 1, end);
+    }
+
+    private void ScanQueryBody(int start, int end)
+    {
+        var i = start;
+
+        while (i < end)
+        {
+            if (_code.Is(i, ";"))
+            {
+                var next = i + 1;
+
+                if (next >= end || HasLineBreakBetween(_code[i], _code[next]))
+                {
+                    RemoveToken(_code[i]);
+                }
+
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "from") && _code.Word(i + 1) && _code.Is(i + 2, "in"))
+            {
+                i = SkipSourcePath(i + 3, end);
+
+                continue;
+            }
+
+            if (_code.Is(i, "let") && _code.Word(i + 1) && _code.Is(i + 2, "="))
+            {
+                var exprEnd = ScanQueryExpression(i + 3, end);
+                i = EndItem(exprEnd - 1, exprEnd, end, isBlockItem: false);
+
+                continue;
+            }
+
+            if (_code.Is(i, "where"))
+            {
+                i = ScanQueryExpression(i + 1, end);
+
+                if (i < end && _code.Is(i, "when"))
+                {
+                    i = SkipWhenClause(i, end);
+                }
+
+                continue;
+            }
+
+            if ((_code.Is(i, "left") && _code.Is(i + 1, "join")) || _code.Is(i, "join"))
+            {
+                var cursor = _code.Is(i, "left") ? i + 2 : i + 1;
+                cursor += 2; // alias 'in'
+                cursor = SkipTypeName(cursor, end);
+
+                if (cursor < end && _code.Is(cursor, "on"))
+                {
+                    cursor = ScanQueryExpression(cursor + 1, end);
+                }
+
+                i = cursor;
+
+                continue;
+            }
+
+            if (_code.Is(i, "order") && _code.Is(i + 1, "by"))
+            {
+                i = ScanOrderByTerms(i + 2, end);
+
+                continue;
+            }
+
+            if (_code.Is(i, "skip") || _code.Is(i, "take"))
+            {
+                i = i + 2 <= end ? i + 2 : end;
+
+                if (i < end && _code.Is(i, "when"))
+                {
+                    i = SkipWhenClause(i, end);
+                }
+
+                continue;
+            }
+
+            if (_code.Is(i, "for") && StartsRowLock(i, end))
+            {
+                i = SkipRowLock(i, end);
+
+                continue;
+            }
+
+            if (_code.Is(i, "select"))
+            {
+                i = ScanSelectClause(i, end);
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private int ScanSelectClause(int start, int end)
+    {
+        var cursor = start + 1;
+
+        if (cursor < end && _code.Is(cursor, "distinct"))
+        {
+            cursor++;
+        }
+
+        if (cursor >= end)
+        {
+            return end;
+        }
+
+        if (_code.Is(cursor, "{"))
+        {
+            var close = ClosingBrace(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            ScanShapeBlock(cursor, close);
+            cursor = close + 1;
+        }
+        else if (_code.Word(cursor) && cursor + 1 < end && _code.Is(cursor + 1, "{"))
+        {
+            var close = ClosingBrace(cursor + 1, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            ScanShapeBlock(cursor + 1, close);
+            cursor = close + 1;
+        }
+        else
+        {
+            cursor = ScanQueryExpression(cursor, end);
+        }
+
+        if (cursor + 1 < end && _code.Is(cursor, "into") && _code.Word(cursor + 1))
+        {
+            cursor = SkipQualifiedName(cursor + 1, end);
+        }
+
+        if (cursor < end && _code.Is(cursor, ";"))
+        {
+            var next = cursor + 1;
+
+            if (next >= end || HasLineBreakBetween(_code[cursor], _code[next]))
+            {
+                RemoveToken(_code[cursor]);
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private void ScanShapeBlock(int openBrace, int closeBrace)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            if (!_code.Word(i))
+            {
+                i++;
+
+                continue;
+            }
+
+            int afterField;
+
+            // Named computed field: `name = expr [ { ... } [into Type] ]`.
+            if (i + 1 < closeBrace && _code.Is(i + 1, "=") && !_code.Is(i + 2, ">"))
+            {
+                var cursor = ScanShapeValueExpression(i + 2, closeBrace);
+
+                if (cursor < closeBrace && _code.Is(cursor, "{"))
+                {
+                    var nestedClose = ClosingBrace(cursor, closeBrace);
+
+                    if (nestedClose < 0)
+                    {
+                        return;
+                    }
+
+                    ScanShapeBlock(cursor, nestedClose);
+                    cursor = nestedClose + 1;
+
+                    if (
+                        cursor + 1 < closeBrace
+                        && _code.Is(cursor, "into")
+                        && _code.Word(cursor + 1)
+                        && !HasLineBreakBetween(_code[cursor], _code[cursor + 1])
+                    )
+                    {
+                        cursor = SkipQualifiedName(cursor + 1, closeBrace);
+                    }
+                }
+
+                afterField = cursor;
+            }
+            // Nested shape or element member: `name: { ... } [into Type]` or `name: path`.
+            else if (i + 1 < closeBrace && _code.Is(i + 1, ":"))
+            {
+                var cursor = i + 2;
+
+                if (cursor < closeBrace && _code.Is(cursor, "{"))
+                {
+                    var nestedClose = ClosingBrace(cursor, closeBrace);
+
+                    if (nestedClose < 0)
+                    {
+                        return;
+                    }
+
+                    ScanShapeBlock(cursor, nestedClose);
+                    cursor = nestedClose + 1;
+
+                    if (
+                        cursor + 1 < closeBrace
+                        && _code.Is(cursor, "into")
+                        && _code.Word(cursor + 1)
+                        && !HasLineBreakBetween(_code[cursor], _code[cursor + 1])
+                    )
+                    {
+                        cursor = SkipQualifiedName(cursor + 1, closeBrace);
+                    }
+                }
+                else
+                {
+                    cursor = SkipQualifiedName(cursor, closeBrace);
+                }
+
+                afterField = cursor;
+            }
+            // Bare field or member path: `id` or `u.id` or `u.buyer.name`.
+            else
+            {
+                afterField = SkipSourcePath(i, closeBrace);
+            }
+
+            if (afterField <= i)
+            {
+                i++;
+
+                continue;
+            }
+
+            i = EndItem(afterField - 1, afterField, closeBrace, isBlockItem: true);
+        }
+    }
+
+    private void ScanMutationBody(int start, int end, bool isMigration)
+    {
+        var i = start;
+
+        while (i < end)
+        {
+            if (_code.Is(i, ";"))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "with") && _code.Word(i + 1) && _code.Is(i + 2, "="))
+            {
+                i = ScanWithStatement(i, end);
+
+                continue;
+            }
+
+            if (StartsAtomicBlock(i, end))
+            {
+                i = ScanAtomicBlock(i, end, needsEnd: true);
+
+                continue;
+            }
+
+            if (_code.Is(i, "insert") || _code.Is(i, "update") || _code.Is(i, "delete"))
+            {
+                i = ScanCommand(i, end, isMigration);
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private int ScanWithStatement(int start, int end)
+    {
+        var cursor = start + 3; // after 'with name ='
+
+        if (StartsAtomicBlock(cursor, end))
+        {
+            var afterBlock = ScanAtomicBlock(cursor, end, needsEnd: false);
+
+            return EndItem(afterBlock - 1, afterBlock, end, isBlockItem: false);
+        }
+
+        if (cursor < end && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            ScanMutationBody(cursor + 1, close, isMigration: false);
+
+            return EndItem(close, close + 1, end, isBlockItem: false);
+        }
+
+        return start + 1;
+    }
+
+    private int ScanAtomicBlock(int start, int end, bool needsEnd)
+    {
+        var cursor = start + 1; // after 'atomic'
+
+        if (cursor < end && _code.Is(cursor, "("))
+        {
+            var closeParen = ClosingParen(cursor, end);
+
+            if (closeParen < 0)
+            {
+                return end;
+            }
+
+            cursor = closeParen + 1;
+        }
+
+        if (cursor >= end || !_code.Is(cursor, "{"))
+        {
+            return cursor;
+        }
+
+        var close = ClosingBrace(cursor, end);
+
+        if (close < 0)
+        {
+            return end;
+        }
+
+        ScanMutationBody(cursor + 1, close, isMigration: false);
+
+        return needsEnd ? EndItem(close, close + 1, end, isBlockItem: false) : close + 1;
+    }
+
+    private int ScanCommand(int start, int end, bool isMigration)
+    {
+        var kind = _code[start].Value;
+        var cursor = start + 1;
+        cursor = SkipTypeName(cursor, end);
+
+        if (cursor < end && _code.Word(cursor))
+        {
+            cursor++; // alias
+        }
+
+        if (kind == "insert")
+        {
+            if (cursor + 3 < end && _code.Is(cursor, "from") && _code.Is(cursor + 2, "in"))
+            {
+                cursor += 4;
+            }
+
+            if (cursor + 1 < end && _code.Is(cursor, "matched") && _code.Is(cursor + 1, "by"))
+            {
+                cursor = ScanMatchedBy(cursor + 2, end);
+            }
+
+            if (cursor < end && _code.Is(cursor, "{"))
+            {
+                var close = ClosingBrace(cursor, end);
+
+                if (close < 0)
+                {
+                    return end;
+                }
+
+                ScanAssignmentBlock(cursor, close);
+                cursor = close + 1;
+            }
+
+            if (cursor < end && _code.Is(cursor, "else"))
+            {
+                cursor = ScanInsertElse(cursor, end);
+            }
+        }
+        else if (kind == "update")
+        {
+            if (cursor + 1 < end && _code.Is(cursor, "matched") && _code.Is(cursor + 1, "by"))
+            {
+                cursor = ScanUpdateMatchedBy(cursor + 2, end);
+
+                if (cursor < end && _code.Is(cursor, "{"))
+                {
+                    var close = ClosingBrace(cursor, end);
+
+                    if (close < 0)
+                    {
+                        return end;
+                    }
+
+                    ScanAssignmentBlock(cursor, close);
+                    cursor = close + 1;
+                }
+
+                if (cursor + 1 < end && _code.Is(cursor, "else") && _code.Is(cursor + 1, "insert"))
+                {
+                    cursor = ScanElseInsert(cursor + 2, end);
+                }
+            }
+            else
+            {
+                while (cursor < end && _code.Is(cursor, "where"))
+                {
+                    cursor = ScanCommandClauseExpression(cursor + 1, end);
+
+                    if (cursor < end && _code.Is(cursor, "when"))
+                    {
+                        cursor = SkipWhenClause(cursor, end);
+                    }
+                }
+
+                if (cursor + 1 < end && _code.Is(cursor, "order") && _code.Is(cursor + 1, "by"))
+                {
+                    cursor = ScanOrderByTerms(cursor + 2, end);
+                }
+
+                if (cursor < end && _code.Is(cursor, "take"))
+                {
+                    cursor = cursor + 2 <= end ? cursor + 2 : end;
+                }
+
+                if (cursor + 1 < end && _code.Is(cursor, "skip") && _code.Is(cursor + 1, "locked"))
+                {
+                    cursor += 2;
+                }
+
+                if (cursor < end && _code.Is(cursor, "set"))
+                {
+                    cursor++;
+                }
+
+                if (cursor < end && _code.Is(cursor, "{"))
+                {
+                    var close = ClosingBrace(cursor, end);
+
+                    if (close < 0)
+                    {
+                        return end;
+                    }
+
+                    ScanAssignmentBlock(cursor, close);
+                    cursor = close + 1;
+                }
+            }
+        }
+        else if (kind == "delete")
+        {
+            while (cursor < end && _code.Is(cursor, "where"))
+            {
+                cursor = ScanCommandClauseExpression(cursor + 1, end);
+
+                if (cursor < end && _code.Is(cursor, "when"))
+                {
+                    cursor = SkipWhenClause(cursor, end);
+                }
+            }
+        }
+
+        if (!isMigration && cursor < end && _code.Is(cursor, "returning"))
+        {
+            cursor++;
+
+            if (cursor < end && _code.Is(cursor, "{"))
+            {
+                var close = ClosingBrace(cursor, end);
+
+                if (close < 0)
+                {
+                    return end;
+                }
+
+                ScanShapeBlock(cursor, close);
+                cursor = close + 1;
+            }
+            else if (cursor < end && _code.Word(cursor))
+            {
+                cursor = SkipQualifiedName(cursor, end);
+            }
+
+            if (cursor + 1 < end && _code.Is(cursor, "order") && _code.Is(cursor + 1, "by"))
+            {
+                cursor = ScanOrderByTerms(cursor + 2, end);
+            }
+        }
+
+        return EndItem(cursor - 1, cursor, end, isBlockItem: false);
+    }
+
+    private int ScanMatchedBy(int start, int end)
+    {
+        var cursor = start;
+
+        while (cursor < end)
+        {
+            cursor = SkipQualifiedName(cursor, end);
+
+            if (cursor < end && _code.Is(cursor, ","))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        if (cursor < end && _code.Is(cursor, "where"))
+        {
+            cursor = ScanCommandClauseExpression(cursor + 1, end);
+        }
+
+        return cursor;
+    }
+
+    private int ScanUpdateMatchedBy(int start, int end)
+    {
+        var cursor = start;
+
+        while (cursor < end && !_code.Is(cursor, "{") && !_code.Is(cursor, "where"))
+        {
+            if (_code.Is(cursor, "("))
+            {
+                var close = ClosingParen(cursor, end);
+
+                if (close < 0)
+                {
+                    return end;
+                }
+
+                ScanBalancedExpression(cursor + 1, close);
+                cursor = close + 1;
+
+                continue;
+            }
+
+            cursor++;
+        }
+
+        if (cursor < end && _code.Is(cursor, "where"))
+        {
+            cursor = ScanCommandClauseExpression(cursor + 1, end);
+        }
+
+        return cursor;
+    }
+
+    private int ScanInsertElse(int start, int end)
+    {
+        var cursor = start + 1; // after 'else'
+
+        if (cursor >= end)
+        {
+            return end;
+        }
+
+        if (_code.Is(cursor, "keep") || _code.Is(cursor, "discard"))
+        {
+            return cursor + 1;
+        }
+
+        if (!_code.Is(cursor, "update"))
+        {
+            return cursor;
+        }
+
+        cursor++; // 'update'
+
+        if (cursor < end && _code.Is(cursor, "same"))
+        {
+            cursor++;
+
+            if (cursor < end && _code.Is(cursor, "except"))
+            {
+                cursor = SkipCommaSeparatedPaths(cursor + 1, end);
+            }
+        }
+
+        if (cursor < end && _code.Is(cursor, "if"))
+        {
+            cursor = ScanCommandClauseExpression(cursor + 1, end);
+        }
+
+        if (cursor < end && _code.Is(cursor, "{"))
+        {
+            var close = ClosingBrace(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            ScanAssignmentBlock(cursor, close);
+            cursor = close + 1;
+        }
+
+        if (
+            cursor + 1 < end
+            && _code.Is(cursor, "else")
+            && (_code.Is(cursor + 1, "keep") || _code.Is(cursor + 1, "discard"))
+        )
+        {
+            cursor += 2;
+        }
+
+        return cursor;
+    }
+
+    private int ScanElseInsert(int start, int end)
+    {
+        var cursor = start;
+
+        if (cursor < end && _code.Is(cursor, "same"))
+        {
+            cursor++;
+
+            if (cursor < end && _code.Is(cursor, "except"))
+            {
+                cursor = SkipCommaSeparatedPaths(cursor + 1, end);
+            }
+        }
+
+        if (cursor < end && _code.Is(cursor, "{"))
+        {
+            var close = ClosingBrace(cursor, end);
+
+            if (close < 0)
+            {
+                return end;
+            }
+
+            ScanAssignmentBlock(cursor, close);
+            cursor = close + 1;
+        }
+
+        return cursor;
+    }
+
+    private void ScanAssignmentBlock(int openBrace, int closeBrace)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            var cursor = i;
+
+            if (_code.Is(cursor, "overwrite") && cursor + 1 < closeBrace && _code.Word(cursor + 1))
+            {
+                var afterTarget = SkipAssignmentTarget(cursor + 1, closeBrace);
+
+                if (AssignmentOperatorLength(afterTarget, closeBrace) > 0)
+                {
+                    cursor++;
+                }
+            }
+
+            var opAt = SkipAssignmentTarget(cursor, closeBrace);
+            var opLen = AssignmentOperatorLength(opAt, closeBrace);
+
+            if (opLen == 0)
+            {
+                i++;
+
+                continue;
+            }
+
+            var rhsStart = opAt + opLen;
+            var rhsEnd = ScanAssignmentValue(rhsStart, closeBrace);
+
+            if (rhsEnd <= rhsStart)
+            {
+                i = rhsStart;
+
+                continue;
+            }
+
+            i = EndItem(rhsEnd - 1, rhsEnd, closeBrace, isBlockItem: true);
+        }
+    }
+
+    private int ScanAssignmentValue(int start, int end)
+    {
+        var cursor = start;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var ternaryDepth = 0;
+
+        while (cursor < end)
+        {
+            var token = _code[cursor];
+
+            if (parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+            {
+                if (token.Is(",") || token.Is(";"))
+                {
+                    return cursor;
+                }
+
+                if (
+                    cursor > start
+                    && ternaryDepth == 0
+                    && !IsPendingExpressionToken(cursor - 1)
+                    && StartsAssignment(cursor, end)
+                )
+                {
+                    return cursor;
+                }
+
+                if (
+                    token.Is("?")
+                    && !(cursor > 0 && _code.Is(cursor - 1, "?"))
+                    && !(_code.Is(cursor + 1, "?") || _code.Is(cursor + 1, "."))
+                )
+                {
+                    ternaryDepth++;
+                }
+                else if (token.Is(":") && ternaryDepth > 0)
+                {
+                    ternaryDepth--;
+                }
+            }
+
+            if (token.Is("("))
+            {
+                if (
+                    cursor + 3 < end
+                    && _code.Is(cursor + 1, "from")
+                    && _code.Word(cursor + 2)
+                    && _code.Is(cursor + 3, "in")
+                )
+                {
+                    var close = ClosingParen(cursor, end);
+
+                    if (close >= 0)
+                    {
+                        ScanQueryBody(cursor + 1, close);
+                        cursor = close + 1;
+
+                        continue;
+                    }
+                }
+
+                parenDepth++;
+            }
+            else if (token.Is(")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (token.Is("["))
+            {
+                bracketDepth++;
+            }
+            else if (token.Is("]") && bracketDepth > 0)
+            {
+                bracketDepth--;
+            }
+            else if (token.Is("{"))
+            {
+                braceDepth++;
+            }
+            else if (token.Is("}") && braceDepth > 0)
+            {
+                braceDepth--;
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private int ScanMigrationStatement(int start, int end)
+    {
+        var word = _code[start].Value;
+
+        if (word is "create" or "external" or "adopt")
+        {
+            var cursor = start + 1;
+            var ignored = false;
+            cursor = SkipAnnotations(cursor, end, ref ignored);
+
+            if (StartsExtension(cursor, end))
+            {
+                return ScanBodylessDeclaration(
+                    cursor + 3,
+                    end,
+                    inBlock: false,
+                    beforeEquals: false
+                );
+            }
+
+            if (_code.Is(cursor, "module") && _code.Word(cursor + 1))
+            {
+                return ScanBodylessDeclaration(
+                    cursor + 1,
+                    end,
+                    inBlock: false,
+                    beforeEquals: false
+                );
+            }
+
+            if (_code.Is(cursor, "entity"))
+            {
+                return ScanEntityLike(cursor, end, hasRefusedRule: false, isMigration: true);
+            }
+
+            if (_code.Is(cursor, "session") && _code.Word(cursor + 1) && _code.Is(cursor + 2, ":"))
+            {
+                return ScanSession(cursor + 1, end, inBlock: false);
+            }
+
+            if (_code.Is(cursor, "function") && _code.Word(cursor + 1) && _code.Is(cursor + 2, "("))
+            {
+                return ScanFunction(cursor, end, inBlock: false);
+            }
+
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        if (word == "alter")
+        {
+            var cursor = start + 1;
+            var ignored = false;
+            cursor = SkipAnnotations(cursor, end, ref ignored);
+
+            if (StartsExtension(cursor, end))
+            {
+                return ScanBodylessDeclaration(
+                    cursor + 3,
+                    end,
+                    inBlock: false,
+                    beforeEquals: false
+                );
+            }
+
+            if (_code.Is(cursor, "module") && _code.Word(cursor + 1))
+            {
+                var (last, next) = PullRule7Annotations(cursor + 1, end, beforeEquals: false);
+
+                if (next < end && _code.Is(next, "{"))
+                {
+                    var close = ClosingBrace(next, end);
+
+                    if (close < 0)
+                    {
+                        return end;
+                    }
+
+                    ScanAlterModuleBody(next, close);
+
+                    return EndItem(close, close + 1, end, isBlockItem: false);
+                }
+
+                return EndItem(last, next, end, isBlockItem: false);
+            }
+
+            if (_code.Is(cursor, "entity"))
+            {
+                var afterName = SkipTypeName(cursor + 1, end);
+
+                if (afterName < end && _code.Is(afterName, "{"))
+                {
+                    var close = ClosingBrace(afterName, end);
+
+                    if (close < 0)
+                    {
+                        return end;
+                    }
+
+                    ScanAlterEntityBody(afterName, close);
+
+                    return EndItem(close, close + 1, end, isBlockItem: false);
+                }
+
+                return EndItem(afterName - 1, afterName, end, isBlockItem: false);
+            }
+
+            if (_code.Is(cursor, "session") && _code.Word(cursor + 1) && _code.Is(cursor + 2, ":"))
+            {
+                return ScanSession(cursor + 1, end, inBlock: false);
+            }
+
+            if (_code.Is(cursor, "function") && _code.Word(cursor + 1) && _code.Is(cursor + 2, "("))
+            {
+                return ScanFunction(cursor, end, inBlock: false);
+            }
+
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        if (word == "rename")
+        {
+            var cursor = start + 1;
+
+            if (_code.Is(cursor, "module") || _code.Is(cursor, "entity"))
+            {
+                cursor = SkipTypeName(cursor + 1, end);
+
+                if (cursor < end && _code.Is(cursor, "to"))
+                {
+                    cursor = SkipTypeName(cursor + 1, end);
+
+                    return EndItem(cursor - 1, cursor, end, isBlockItem: false);
+                }
+            }
+
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        if (word is "keep" or "restore" or "drop")
+        {
+            var cursor = start + 1;
+
+            if (StartsExtension(cursor, end))
+            {
+                return EndItem(cursor + 3, cursor + 4, end, isBlockItem: false);
+            }
+
+            if (
+                _code.Is(cursor, "module")
+                || _code.Is(cursor, "entity")
+                || _code.Is(cursor, "session")
+                || _code.Is(cursor, "function")
+            )
+            {
+                var afterName = SkipTypeName(cursor + 1, end);
+
+                return EndItem(afterName - 1, afterName, end, isBlockItem: false);
+            }
+
+            return SkipToStatementBoundary(start + 1, end);
+        }
+
+        if (word == "declare" && _code.Is(start + 1, "{"))
+        {
+            var closeDeclare = ClosingBrace(start + 1, end);
+
+            if (closeDeclare < 0)
+            {
+                return end;
+            }
+
+            ScanTopLevel(start + 2, closeDeclare, inBlock: true);
+            var run = closeDeclare + 1;
+
+            if (run + 1 < end && _code.Is(run, "run") && _code.Is(run + 1, "{"))
+            {
+                var closeRun = ClosingBrace(run + 1, end);
+
+                if (closeRun < 0)
+                {
+                    return end;
+                }
+
+                ScanTopLevel(run + 2, closeRun, inBlock: true);
+
+                return EndItem(closeRun, closeRun + 1, end, isBlockItem: false);
+            }
+
+            return closeDeclare + 1;
+        }
+
+        if (StartsSqlBlock(start, end, out var sqlBrace))
+        {
+            var closeSql = ClosingBrace(sqlBrace, end);
+
+            if (closeSql < 0)
+            {
+                return end;
+            }
+
+            return EndItem(closeSql, closeSql + 1, end, isBlockItem: false);
+        }
+
+        if (word == "todo")
+        {
+            return EndItem(start, start + 1, end, isBlockItem: false);
+        }
+
+        if (word is "insert" or "update" or "delete")
+        {
+            return ScanCommand(start, end, isMigration: true);
+        }
+
+        return start + 1;
+    }
+
+    private void ScanAlterModuleBody(int openBrace, int closeBrace)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "remove") && _code.Is(i + 1, "@"))
+            {
+                var after = SkipOneAnnotation(i + 1, closeBrace);
+                i = EndItem(after - 1, after, closeBrace, isBlockItem: true);
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private void ScanAlterEntityBody(int openBrace, int closeBrace)
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, ","))
+            {
+                RemoveToken(_code[i]);
+                i++;
+
+                continue;
+            }
+
+            var word = _code[i].Value;
+
+            if (word is "add" or "adopt")
+            {
+                var cursor = i + 1;
+
+                if (cursor >= closeBrace)
+                {
+                    break;
+                }
+
+                // Unconverted `@rule` in alter entity: leave untouched.
+                if (_code.Is(cursor, "@"))
+                {
+                    i = SkipToStatementBoundary(cursor, closeBrace);
+
+                    continue;
+                }
+
+                // Member: `add name: Type ...`.
+                if (_code.Word(cursor) && cursor + 1 < closeBrace && _code.Is(cursor + 1, ":"))
+                {
+                    i = ScanMember(cursor, closeBrace, isBlockItem: true, isMigration: true);
+
+                    continue;
+                }
+
+                // Rule: `add [db::]name(...)`.
+                var afterRule = SkipRuleCall(cursor, closeBrace);
+                i = EndItem(afterRule - 1, afterRule, closeBrace, isBlockItem: true);
+
+                continue;
+            }
+
+            if (word is "alter" or "restore")
+            {
+                var cursor = i + 1;
+
+                if (cursor + 1 < closeBrace && _code.Word(cursor) && _code.Is(cursor + 1, ":"))
+                {
+                    i = ScanMember(cursor, closeBrace, isBlockItem: true, isMigration: true);
+
+                    continue;
+                }
+
+                i = SkipToStatementBoundary(cursor, closeBrace);
+
+                continue;
+            }
+
+            if (
+                word == "rename"
+                && i + 3 < closeBrace
+                && _code.Word(i + 1)
+                && _code.Is(i + 2, "to")
+                && _code.Word(i + 3)
+            )
+            {
+                i = EndItem(i + 3, i + 4, closeBrace, isBlockItem: true);
+
+                continue;
+            }
+
+            if ((word is "keep" or "drop") && i + 1 < closeBrace && _code.Word(i + 1))
+            {
+                i = EndItem(i + 1, i + 2, closeBrace, isBlockItem: true);
+
+                continue;
+            }
+
+            if (word == "remove")
+            {
+                var cursor = i + 1;
+
+                if (
+                    cursor + 1 < closeBrace
+                    && _code.Is(cursor, "constraint")
+                    && _code[cursor + 1].Kind == Lexeme.Text
+                )
+                {
+                    i = EndItem(cursor + 1, cursor + 2, closeBrace, isBlockItem: true);
+
+                    continue;
+                }
+
+                if (cursor < closeBrace && _code.Is(cursor, "@"))
+                {
+                    var afterAnn = SkipOneAnnotation(cursor, closeBrace);
+                    i = EndItem(afterAnn - 1, afterAnn, closeBrace, isBlockItem: true);
+
+                    continue;
+                }
+
+                var afterRule = SkipRuleCall(cursor, closeBrace);
+                i = EndItem(afterRule - 1, afterRule, closeBrace, isBlockItem: true);
+
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private int EndItem(int lastTokenIndex, int nextIndex, int limit, bool isBlockItem)
+    {
+        if (lastTokenIndex < 0 || lastTokenIndex >= _code.Count)
+        {
+            return nextIndex;
+        }
+
+        var lastToken = _code[lastTokenIndex];
+
+        if (nextIndex < limit && _code.Is(nextIndex, ";"))
+        {
+            var semi = _code[nextIndex];
+            var after = nextIndex + 1;
+
+            if (after >= limit || HasLineBreakBetween(semi, _code[after]))
+            {
+                RemoveToken(semi);
+            }
+
+            return after;
+        }
+
+        if (isBlockItem && nextIndex < limit && _code.Is(nextIndex, ","))
+        {
+            var comma = _code[nextIndex];
+            var after = nextIndex + 1;
+
+            if (after >= limit || HasLineBreakBetween(comma, _code[after]))
+            {
+                RemoveToken(comma);
+            }
+            else
+            {
+                ReplaceToken(comma, ";");
+            }
+
+            return after;
+        }
+
+        if (nextIndex >= limit || HasLineBreakBetween(lastToken, _code[nextIndex]))
+        {
+            return nextIndex;
+        }
+
+        // Another item starts on the same line without ';'.
+        InsertAfter(lastToken, ";");
+
+        return nextIndex;
+    }
+
+    private int ConsumeOptionalTopLevelSemicolon(int index, int limit)
+    {
+        if (index < limit && _code.Is(index, ";"))
+        {
+            var semi = _code[index];
+            var after = index + 1;
+
+            if (after >= limit || HasLineBreakBetween(semi, _code[after]))
+            {
+                RemoveToken(semi);
+            }
+
+            return after;
+        }
+
+        return index;
+    }
+
+    private int ScanQueryExpression(int start, int end)
+    {
+        var cursor = start;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+
+        while (cursor < end)
+        {
+            var token = _code[cursor];
+
+            if (parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+            {
+                if (token.Is(";"))
+                {
+                    return cursor;
+                }
+
+                if (
+                    cursor > start
+                    && !IsPendingExpressionToken(cursor - 1)
+                    && StartsQueryClause(cursor, end)
+                )
+                {
+                    return cursor;
+                }
+            }
+
+            if (token.Is("("))
+            {
+                if (
+                    cursor + 3 < end
+                    && _code.Is(cursor + 1, "from")
+                    && _code.Word(cursor + 2)
+                    && _code.Is(cursor + 3, "in")
+                )
+                {
+                    var close = ClosingParen(cursor, end);
+
+                    if (close >= 0)
+                    {
+                        ScanQueryBody(cursor + 1, close);
+                        cursor = close + 1;
+
+                        continue;
+                    }
+                }
+
+                parenDepth++;
+            }
+            else if (token.Is(")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (token.Is("["))
+            {
+                bracketDepth++;
+            }
+            else if (token.Is("]") && bracketDepth > 0)
+            {
+                bracketDepth--;
+            }
+            else if (token.Is("{"))
+            {
+                braceDepth++;
+            }
+            else if (token.Is("}") && braceDepth > 0)
+            {
+                braceDepth--;
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private int ScanShapeValueExpression(int start, int end)
+    {
+        var cursor = start;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var ternaryDepth = 0;
+
+        while (cursor < end)
+        {
+            var token = _code[cursor];
+
+            if (parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+            {
+                if (token.Is(",") || token.Is(";") || token.Is("{"))
+                {
+                    return cursor;
+                }
+
+                if (
+                    cursor > start
+                    && ternaryDepth == 0
+                    && !IsPendingExpressionToken(cursor - 1)
+                    && !ContinuesExpressionAt(cursor, end)
+                )
+                {
+                    return cursor;
+                }
+
+                if (
+                    token.Is("?")
+                    && !(cursor > 0 && _code.Is(cursor - 1, "?"))
+                    && !(_code.Is(cursor + 1, "?") || _code.Is(cursor + 1, "."))
+                )
+                {
+                    ternaryDepth++;
+                }
+                else if (token.Is(":") && ternaryDepth > 0)
+                {
+                    ternaryDepth--;
+                }
+            }
+
+            if (token.Is("("))
+            {
+                if (
+                    cursor + 3 < end
+                    && _code.Is(cursor + 1, "from")
+                    && _code.Word(cursor + 2)
+                    && _code.Is(cursor + 3, "in")
+                )
+                {
+                    var close = ClosingParen(cursor, end);
+
+                    if (close >= 0)
+                    {
+                        ScanQueryBody(cursor + 1, close);
+                        cursor = close + 1;
+
+                        continue;
+                    }
+                }
+
+                parenDepth++;
+            }
+            else if (token.Is(")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (token.Is("["))
+            {
+                bracketDepth++;
+            }
+            else if (token.Is("]") && bracketDepth > 0)
+            {
+                bracketDepth--;
+            }
+            else if (token.Is("{"))
+            {
+                braceDepth++;
+            }
+            else if (token.Is("}") && braceDepth > 0)
+            {
+                braceDepth--;
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private int ScanCommandClauseExpression(int start, int end)
+    {
+        var cursor = start;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+
+        while (cursor < end)
+        {
+            var token = _code[cursor];
+
+            if (parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+            {
+                if (token.Is(";") || token.Is("{"))
+                {
+                    return cursor;
+                }
+
+                if (
+                    cursor > start
+                    && !IsPendingExpressionToken(cursor - 1)
+                    && StartsCommandBoundary(cursor, end)
+                )
+                {
+                    return cursor;
+                }
+            }
+
+            if (token.Is("("))
+            {
+                if (
+                    cursor + 3 < end
+                    && _code.Is(cursor + 1, "from")
+                    && _code.Word(cursor + 2)
+                    && _code.Is(cursor + 3, "in")
+                )
+                {
+                    var close = ClosingParen(cursor, end);
+
+                    if (close >= 0)
+                    {
+                        ScanQueryBody(cursor + 1, close);
+                        cursor = close + 1;
+
+                        continue;
+                    }
+                }
+
+                parenDepth++;
+            }
+            else if (token.Is(")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (token.Is("["))
+            {
+                bracketDepth++;
+            }
+            else if (token.Is("]") && bracketDepth > 0)
+            {
+                bracketDepth--;
+            }
+            else if (token.Is("{"))
+            {
+                braceDepth++;
+            }
+            else if (token.Is("}") && braceDepth > 0)
+            {
+                braceDepth--;
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private void ScanBalancedExpression(int start, int end)
+    {
+        for (var cursor = start; cursor < end; cursor++)
+        {
+            if (
+                _code.Is(cursor, "(")
+                && cursor + 3 < end
+                && _code.Is(cursor + 1, "from")
+                && _code.Word(cursor + 2)
+                && _code.Is(cursor + 3, "in")
+            )
+            {
+                var close = ClosingParen(cursor, end);
+
+                if (close >= 0)
+                {
+                    ScanQueryBody(cursor + 1, close);
+                    cursor = close;
+                }
+            }
+        }
+    }
+
+    private int ScanOrderByTerms(int start, int end)
+    {
+        var cursor = start;
+
+        while (cursor < end)
+        {
+            cursor = ScanOrderTermExpression(cursor, end);
+
+            if (cursor < end && (_code.Is(cursor, "ascending") || _code.Is(cursor, "descending")))
+            {
+                cursor++;
+            }
+
+            if (cursor < end && _code.Is(cursor, ","))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return cursor;
+    }
+
+    private int ScanOrderTermExpression(int start, int end)
+    {
+        var cursor = start;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+
+        while (cursor < end)
+        {
+            var token = _code[cursor];
+
+            if (parenDepth == 0 && bracketDepth == 0)
+            {
+                if (token.Is(",") || token.Is(";") || token.Is("{"))
+                {
+                    return cursor;
+                }
+
+                if (
+                    cursor > start
+                    && !IsPendingExpressionToken(cursor - 1)
+                    && (
+                        token.Is("ascending")
+                        || token.Is("descending")
+                        || StartsQueryClause(cursor, end)
+                        || StartsCommandBoundary(cursor, end)
+                    )
+                )
+                {
+                    return cursor;
+                }
+            }
+
+            if (token.Is("("))
+            {
+                parenDepth++;
+            }
+            else if (token.Is(")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (token.Is("["))
+            {
+                bracketDepth++;
+            }
+            else if (token.Is("]") && bracketDepth > 0)
+            {
+                bracketDepth--;
+            }
+
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private bool StartsAssignment(int index, int limit)
+    {
+        var cursor = index;
+
+        if (_code.Is(cursor, "overwrite") && cursor + 1 < limit && _code.Word(cursor + 1))
+        {
+            cursor++;
+        }
+
+        if (cursor >= limit || !_code.Word(cursor))
+        {
+            return false;
+        }
+
+        var opAt = SkipAssignmentTarget(cursor, limit);
+
+        return AssignmentOperatorLength(opAt, limit) > 0;
+    }
+
+    private int SkipAssignmentTarget(int index, int limit)
+    {
+        if (index >= limit || !_code.Word(index))
+        {
+            return index;
+        }
+
+        var cursor = index + 1;
+
+        while (cursor + 1 < limit && _code.Is(cursor, ".") && _code.Word(cursor + 1))
+        {
+            cursor += 2;
+        }
+
+        if (cursor < limit && _code.Is(cursor, "["))
+        {
+            var close = ClosingBracket(cursor, limit);
+
+            if (close < 0)
+            {
+                return limit;
+            }
+
+            cursor = close + 1;
+        }
+
+        return cursor;
+    }
+
+    private int AssignmentOperatorLength(int index, int limit)
+    {
+        if (index >= limit)
+        {
+            return 0;
+        }
+
+        if (_code.Is(index, "=") && (index + 1 >= limit || !_code.Is(index + 1, ">")))
+        {
+            return 1;
+        }
+
+        if (
+            (_code.Is(index, "+") || _code.Is(index, "-"))
+            && index + 1 < limit
+            && _code.Is(index + 1, "=")
+        )
+        {
+            return 2;
+        }
+
+        if (
+            _code.Is(index, "?")
+            && index + 2 < limit
+            && _code.Is(index + 1, "?")
+            && _code.Is(index + 2, "=")
+        )
+        {
+            return 3;
+        }
+
+        return 0;
+    }
+
+    private bool IsPendingExpressionToken(int index)
+    {
+        var token = _code[index];
+
+        if (token.Kind == Lexeme.Word)
+        {
+            return BinaryContinuationWords.Contains(token.Value);
+        }
+
+        if (token.Kind != Lexeme.Punctuation)
+        {
+            return false;
+        }
+
+        return token.Value
+            is "+"
+                or "-"
+                or "*"
+                or "/"
+                or "%"
+                or "&"
+                or "|"
+                or "=="
+                or "!="
+                or "<="
+                or ">="
+                or "<"
+                or ">"
+                or "&&"
+                or "||"
+                or "="
+                or "?"
+                or ":"
+                or "."
+                or "!"
+                or "~"
+                or "::";
+    }
+
+    private bool ContinuesExpressionAt(int index, int limit)
+    {
+        var token = _code[index];
+
+        if (token.Kind == Lexeme.Punctuation)
+        {
+            return token.Value
+                is "+"
+                    or "-"
+                    or "*"
+                    or "/"
+                    or "%"
+                    or "&"
+                    or "|"
+                    or "=="
+                    or "!="
+                    or "<="
+                    or ">="
+                    or "<"
+                    or ">"
+                    or "&&"
+                    or "||"
+                    or "?"
+                    or "."
+                    or "("
+                    or "["
+                    or "::";
+        }
+
+        if (token.Kind == Lexeme.Word)
+        {
+            if (token.Value == "is")
+            {
+                return index + 1 < limit
+                    && (
+                        _code.Is(index + 1, "null")
+                        || (_code.Is(index + 1, "not") && _code.Is(index + 2, "null"))
+                    );
+            }
+
+            if (token.Value == "not")
+            {
+                return index + 1 < limit
+                    && (_code.Is(index + 1, "in") || _code.Is(index + 1, "like"));
+            }
+
+            if (token.Value is "in" or "like" or "as")
+            {
+                // On a new line, `in` / `like` / `as` may be a field named after the keyword if followed by EOL or `:`/`=`.
+                if (
+                    index > 0
+                    && HasLineBreakBetween(_code[index - 1], token)
+                    && (
+                        index + 1 >= limit
+                        || HasLineBreakBetween(token, _code[index + 1])
+                        || _code.Is(index + 1, ":")
+                        || _code.Is(index + 1, "=")
+                        || _code.Is(index + 1, ";")
+                        || _code.Is(index + 1, ",")
+                    )
+                )
+                {
+                    return false;
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool StartsQueryClause(int index, int limit)
+    {
+        var token = _code[index];
+
+        if (token.Kind != Lexeme.Word)
+        {
+            return false;
+        }
+
+        if (QueryClauseStarters.Contains(token.Value))
+        {
+            return true;
+        }
+
+        if (token.Value == "left" && index + 1 < limit && _code.Is(index + 1, "join"))
+        {
+            return true;
+        }
+
+        if (token.Value == "order" && index + 1 < limit && _code.Is(index + 1, "by"))
+        {
+            return true;
+        }
+
+        if (token.Value == "for" && StartsRowLock(index, limit))
+        {
+            return true;
+        }
+
+        if (token.Value == "when" || token.Value == "into")
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool StartsCommandBoundary(int index, int limit)
+    {
+        var token = _code[index];
+
+        if (token.Kind != Lexeme.Word)
+        {
+            return false;
+        }
+
+        if (
+            token.Value
+            is "where"
+                or "when"
+                or "set"
+                or "returning"
+                or "else"
+                or "insert"
+                or "update"
+                or "delete"
+                or "with"
+                or "take"
+        )
+        {
+            return true;
+        }
+
+        if (StartsAtomicBlock(index, limit))
+        {
+            return true;
+        }
+
+        if (token.Value == "order" && index + 1 < limit && _code.Is(index + 1, "by"))
+        {
+            return true;
+        }
+
+        if (token.Value == "skip" && index + 1 < limit && _code.Is(index + 1, "locked"))
+        {
+            return true;
+        }
+
+        if (
+            MigrationCommandStarters.Contains(token.Value) && StartsMigrationStatement(index, limit)
+        )
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool StartsRowLock(int index, int limit) =>
+        index + 1 < limit
+        && (
+            _code.Is(index + 1, "update")
+            || _code.Is(index + 1, "share")
+            || (_code.Is(index + 1, "no") && _code.Is(index + 2, "key"))
+            || (_code.Is(index + 1, "key") && _code.Is(index + 2, "share"))
+        );
+
+    private int SkipRowLock(int start, int limit)
+    {
+        var cursor = start + 1;
+
+        if (_code.Is(cursor, "no") && _code.Is(cursor + 1, "key") && _code.Is(cursor + 2, "update"))
+        {
+            cursor += 3;
+        }
+        else if (_code.Is(cursor, "key") && _code.Is(cursor + 1, "share"))
+        {
+            cursor += 2;
+        }
+        else if (_code.Is(cursor, "update") || _code.Is(cursor, "share"))
+        {
+            cursor++;
+        }
+
+        if (cursor < limit && _code.Is(cursor, "of"))
+        {
+            cursor = SkipCommaSeparatedPaths(cursor + 1, limit);
+        }
+
+        if (cursor + 1 < limit && _code.Is(cursor, "skip") && _code.Is(cursor + 1, "locked"))
+        {
+            cursor += 2;
+        }
+        else if (cursor < limit && _code.Is(cursor, "nowait"))
+        {
+            cursor++;
+        }
+
+        return cursor;
+    }
+
+    private int SkipWhenClause(int start, int limit)
+    {
+        var cursor = start + 1;
+
+        while (cursor < limit && _code.Word(cursor))
+        {
+            cursor++;
+
+            if (cursor < limit && _code.Is(cursor, "&&"))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return cursor;
+    }
+
+    private int SkipCommaSeparatedPaths(int start, int limit)
+    {
+        var cursor = start;
+
+        while (cursor < limit && _code.Word(cursor))
+        {
+            cursor = SkipQualifiedName(cursor, limit);
+
+            if (cursor < limit && _code.Is(cursor, ","))
+            {
+                cursor++;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return cursor;
+    }
+
+    private int SkipSourcePath(int start, int limit)
+    {
+        if (start >= limit || !_code.Word(start))
+        {
+            return start;
+        }
+
+        var cursor = start + 1;
+
+        while (cursor < limit)
+        {
+            if (_code.Is(cursor, ".") && cursor + 1 < limit && _code.Word(cursor + 1))
+            {
+                cursor += 2;
+
+                continue;
+            }
+
+            if (
+                _code.Is(cursor, "?")
+                && cursor + 2 < limit
+                && _code.Is(cursor + 1, ".")
+                && _code.Word(cursor + 2)
+            )
+            {
+                cursor += 3;
+
+                continue;
+            }
+
+            break;
+        }
+
+        return cursor;
+    }
+
+    private int SkipQualifiedName(int start, int limit)
+    {
+        if (start >= limit || !_code.Word(start))
+        {
+            return start;
+        }
+
+        var cursor = start + 1;
+
+        while (cursor + 1 < limit && _code.Is(cursor, ".") && _code.Word(cursor + 1))
+        {
+            cursor += 2;
+        }
+
+        return cursor;
+    }
+
+    private int SkipTypeName(int start, int limit)
+    {
+        if (start >= limit || !_code.Word(start))
+        {
+            return start;
+        }
+
+        return start + 2 < limit && _code.Is(start + 1, ".") && _code.Word(start + 2)
+            ? start + 3
+            : start + 1;
+    }
+
+    private int SkipTypeExpression(int start, int limit) =>
+        SkipTypeExpressionScanningInlineRecords(start, limit, isMigration: false);
+
+    private int SkipTypeExpressionScanningInlineRecords(int start, int limit, bool isMigration)
+    {
+        if (start >= limit || !_code.Word(start))
+        {
+            return start;
+        }
+
+        if (_code.Is(start, "record") && start + 1 < limit && _code.Is(start + 1, "{"))
+        {
+            var close = ClosingBrace(start + 1, limit);
+
+            if (close < 0)
+            {
+                return limit;
+            }
+
+            ScanEntityBody(start + 1, close, isMigration);
+
+            return close + 1;
+        }
+
+        var cursor = SkipTypeName(start, limit);
+
+        if (cursor < limit && _code.Is(cursor, "<"))
+        {
+            cursor++;
+
+            while (cursor < limit && !_code.Is(cursor, ">"))
+            {
+                cursor = SkipTypeExpressionScanningInlineRecords(cursor, limit, isMigration);
+
+                if (cursor < limit && _code.Is(cursor, ","))
+                {
+                    cursor++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (cursor < limit && _code.Is(cursor, ">"))
+            {
+                cursor++;
+            }
+        }
+
+        if (cursor < limit && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, limit);
+
+            if (close >= 0)
+            {
+                cursor = close + 1;
+            }
+        }
+
+        return cursor;
+    }
+
+    private int SkipRuleCall(int start, int limit)
+    {
+        var cursor = start;
+
+        if (cursor < limit && _code.Word(cursor))
+        {
+            cursor++;
+
+            if (cursor + 1 < limit && _code.Is(cursor, "::") && _code.Word(cursor + 1))
+            {
+                cursor += 2;
+            }
+        }
+
+        if (cursor < limit && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, limit);
+
+            if (close >= 0)
+            {
+                cursor = close + 1;
+            }
+        }
+
+        return cursor;
+    }
+
+    private int SkipAnnotations(int start, int limit, ref bool hasRefusedRule)
+    {
+        var cursor = start;
+
+        while (cursor < limit && _code.Is(cursor, "@"))
+        {
+            var nameIdx = cursor + 1;
+
+            if (
+                nameIdx + 2 < limit
+                && _code.Word(nameIdx)
+                && _code.Is(nameIdx + 1, "::")
+                && _code.Word(nameIdx + 2)
+            )
+            {
+                nameIdx += 2;
+            }
+
+            if (
+                nameIdx < limit
+                && _code.Word(nameIdx)
+                && RefusedEntityRules.Contains(_code[nameIdx].Value)
+            )
+            {
+                hasRefusedRule = true;
+            }
+
+            var next = SkipOneAnnotation(cursor, limit);
+
+            if (next <= cursor)
+            {
+                break;
+            }
+
+            cursor = next;
+        }
+
+        return cursor;
+    }
+
+    private int SkipOneAnnotation(int atIndex, int limit)
+    {
+        if (atIndex >= limit || !_code.Is(atIndex, "@"))
+        {
+            return atIndex;
+        }
+
+        var cursor = atIndex + 1;
+
+        if (cursor < limit && _code.Word(cursor))
+        {
+            cursor++;
+
+            if (cursor + 1 < limit && _code.Is(cursor, "::") && _code.Word(cursor + 1))
+            {
+                cursor += 2;
+            }
+        }
+
+        if (cursor < limit && _code.Is(cursor, "("))
+        {
+            var close = ClosingParen(cursor, limit);
+
+            if (close < 0)
+            {
+                return limit;
+            }
+
+            cursor = close + 1;
+        }
+
+        return cursor;
+    }
+
+    private bool StartsExtension(int index, int limit) =>
+        index + 3 < limit
+        && _code.Word(index)
+        && _code.Is(index + 1, "::")
+        && _code.Is(index + 2, "extension")
+        && (_code.Word(index + 3) || _code[index + 3].Kind == Lexeme.Text);
+
+    private bool StartsEntityLike(int index, int limit)
+    {
+        if (index >= limit)
+        {
+            return false;
+        }
+
+        if (
+            (_code.Is(index, "abstract") || _code.Is(index, "external"))
+            && _code.Is(index + 1, "entity")
+        )
+        {
+            return index + 2 < limit && _code.Word(index + 2);
+        }
+
+        return (_code.Is(index, "entity") || _code.Is(index, "trait") || _code.Is(index, "record"))
+            && index + 1 < limit
+            && _code.Word(index + 1);
+    }
+
+    private bool StartsMigrationEntityLike(int index, int limit) =>
+        (_code.Is(index, "create") || _code.Is(index, "adopt") || _code.Is(index, "alter"))
+        && index + 1 < limit;
+
+    private bool StartsUnit(int index, int limit)
+    {
+        if (
+            _code.Is(index, "stream")
+            && _code.Is(index + 1, "query")
+            && index + 2 < limit
+            && _code.Word(index + 2)
+        )
+        {
+            return true;
+        }
+
+        return (_code.Is(index, "query") || _code.Is(index, "mutation"))
+            && index + 2 < limit
+            && _code.Word(index + 1)
+            && (_code.Is(index + 2, "(") || _code.Is(index + 2, "{"));
+    }
+
+    private bool StartsAtomicBlock(int index, int limit) =>
+        _code.Is(index, "atomic")
+        && index + 1 < limit
+        && (_code.Is(index + 1, "{") || _code.Is(index + 1, "("));
+
+    private bool StartsSqlBlock(int index, int limit, out int braceIndex)
+    {
+        if (_code.Is(index, "sql") && index + 1 < limit && _code.Is(index + 1, "{"))
+        {
+            braceIndex = index + 1;
+
+            return true;
+        }
+
+        if (
+            index + 3 < limit
+            && _code.Word(index)
+            && _code.Is(index + 1, "::")
+            && _code.Is(index + 2, "sql")
+            && _code.Is(index + 3, "{")
+        )
+        {
+            braceIndex = index + 3;
+
+            return true;
+        }
+
+        braceIndex = -1;
+
+        return false;
+    }
+
+    private bool StartsMigrationStatement(int index, int limit)
+    {
+        if (index >= limit || !_code.Word(index))
+        {
+            return false;
+        }
+
+        if (StartsSqlBlock(index, limit, out _))
+        {
+            return true;
+        }
+
+        var word = _code[index].Value;
+
+        return word switch
+        {
+            "create" or "alter" or "adopt" => index + 1 < limit
+                && (
+                    _code.Is(index + 1, "module")
+                    || _code.Is(index + 1, "entity")
+                    || _code.Is(index + 1, "session")
+                    || _code.Is(index + 1, "function")
+                    || _code.Is(index + 1, "@")
+                    || StartsExtension(index + 1, limit)
+                ),
+            "rename" => index + 2 < limit
+                && (_code.Is(index + 1, "module") || _code.Is(index + 1, "entity")),
+            "keep" or "restore" or "drop" => index + 1 < limit
+                && (
+                    _code.Is(index + 1, "module")
+                    || _code.Is(index + 1, "entity")
+                    || _code.Is(index + 1, "session")
+                    || _code.Is(index + 1, "function")
+                    || StartsExtension(index + 1, limit)
+                ),
+            "declare" => index + 1 < limit && _code.Is(index + 1, "{"),
+            "todo" => _isMigration || _isWholeFile,
+            "insert" or "update" or "delete" => StartsDataStatement(index, limit),
+            _ => false,
+        };
+    }
+
+    // Distinguishes GoodbQL/GOML data statements ('insert User u { … }', 'update User u …', 'delete User u …')
+    // from SQL ('insert into …', 'update t set col = …', 'delete from …') inside C# strings and Markdown.
+    private bool StartsDataStatement(int index, int limit)
+    {
+        var kind = _code[index].Value;
+
+        if (
+            index + 2 >= limit
+            || !_code.Word(index + 1)
+            || (kind == "insert" && _code.Is(index + 1, "into"))
+            || (kind == "delete" && _code.Is(index + 1, "from"))
+        )
+        {
+            return false;
+        }
+
+        var afterTarget = SkipTypeName(index + 1, limit);
+
+        if (afterTarget >= limit || !_code.Word(afterTarget))
+        {
+            return false;
+        }
+
+        var afterAlias = afterTarget + 1;
+
+        if (kind == "insert")
+        {
+            return afterAlias < limit
+                && (
+                    _code.Is(afterAlias, "{")
+                    || _code.Is(afterAlias, "from")
+                    || _code.Is(afterAlias, "matched")
+                );
+        }
+
+        if (kind == "update")
+        {
+            return afterAlias < limit
+                && (
+                    (_code.Is(afterAlias, "set") && _code.Is(afterAlias + 1, "{"))
+                    || _code.Is(afterAlias, "matched")
+                    || _code.Is(afterAlias, "where")
+                    || _code.Is(afterAlias, "order")
+                    || _code.Is(afterAlias, "take")
+                    || _code.Is(afterAlias, "skip")
+                );
+        }
+
+        // delete Entity alias [where …] [returning …]
+        var targetName = _code[afterTarget - 1].Value;
+
+        if (!char.IsUpper(targetName[0]))
+        {
+            return false;
+        }
+
+        return afterAlias >= limit
+            || _code.Is(afterAlias, ";")
+            || _code.Is(afterAlias, "where")
+            || _code.Is(afterAlias, "returning")
+            || HasLineBreakBetween(_code[afterTarget], _code[afterAlias]);
+    }
+
+    private bool StartsStandaloneMember(int index, int limit) =>
+        index + 2 < limit
+        && _code.Word(index)
+        && _code.Is(index + 1, ":")
+        && _code.Word(index + 2)
+        && (
+            ValueTypesSet.Contains(_code[index + 2].Value)
+            || (_isWholeFile && char.IsUpper(_code[index + 2].Value[0]))
+        );
+
+    private int FindBraceOnHeader(int start, int limit)
+    {
+        var parenDepth = 0;
+
+        for (var i = start; i < limit; i++)
+        {
+            if (_code.Is(i, "("))
+            {
+                parenDepth++;
+            }
+            else if (_code.Is(i, ")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (parenDepth == 0 && _code.Is(i, "{"))
+            {
+                return i;
+            }
+            else if (parenDepth == 0 && _code.Is(i, ";"))
+            {
+                return -1;
+            }
+        }
+
+        return -1;
+    }
+
+    private int SkipToStatementBoundary(int start, int limit)
+    {
+        var braceDepth = 0;
+        var parenDepth = 0;
+
+        for (var i = start; i < limit; i++)
+        {
+            if (_code.Is(i, "{"))
+            {
+                braceDepth++;
+            }
+            else if (_code.Is(i, "}"))
+            {
+                if (braceDepth == 0)
+                {
+                    return i;
+                }
+
+                braceDepth--;
+
+                if (braceDepth == 0 && parenDepth == 0)
+                {
+                    return i + 1;
+                }
+            }
+            else if (_code.Is(i, "("))
+            {
+                parenDepth++;
+            }
+            else if (_code.Is(i, ")") && parenDepth > 0)
+            {
+                parenDepth--;
+            }
+            else if (braceDepth == 0 && parenDepth == 0 && _code.Is(i, ";"))
+            {
+                return i + 1;
+            }
+            else if (
+                braceDepth == 0
+                && parenDepth == 0
+                && i > start
+                && HasLineBreakBetween(_code[i - 1], _code[i])
+            )
+            {
+                return i;
+            }
+        }
+
+        return limit;
+    }
+
+    private int ClosingParen(int open, int limit)
+    {
+        var depth = 0;
+
+        for (var i = open; i < limit; i++)
+        {
+            if (_code.Is(i, "("))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")"))
+            {
+                if (--depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private int ClosingBracket(int open, int limit)
+    {
+        var depth = 0;
+
+        for (var i = open; i < limit; i++)
+        {
+            if (_code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, "]"))
+            {
+                if (--depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private int ClosingBrace(int open, int limit)
+    {
+        var depth = 0;
+
+        for (var i = open; i < limit; i++)
+        {
+            if (_code.Is(i, "{"))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, "}"))
+            {
+                if (--depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private bool HasLineBreakBetween(Token first, Token second)
+    {
+        for (var i = first.End; i < second.Start; i++)
+        {
+            if (GoqlTokens.IsLineEnd(_text[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasCommentBetween(Token first, Token second) =>
+        _all.Any(x => x.Kind == Lexeme.Comment && x.Start >= first.End && x.End <= second.Start);
+
+    private void RemoveToken(Token token)
+    {
+        if (_editedPositions.Add(token.Start))
+        {
+            _edits.Add(new Edit(token.Start, token.End, string.Empty));
+        }
+    }
+
+    private void ReplaceToken(Token token, string replacement)
+    {
+        if (_editedPositions.Add(token.Start))
+        {
+            _edits.Add(new Edit(token.Start, token.End, replacement));
+        }
+    }
+
+    private void ReplaceSpan(int start, int end, string replacement)
+    {
+        if (_editedPositions.Add(start))
+        {
+            _edits.Add(new Edit(start, end, replacement));
+        }
+    }
+
+    private void InsertAfter(Token token, string text)
+    {
+        if (_editedPositions.Add(token.End))
+        {
+            _edits.Add(new Edit(token.End, token.End, text));
+        }
+    }
+}
+
 internal static class GoqlFile
 {
     public static string Convert(
@@ -9896,6 +13367,7 @@ internal static class GoqlFile
         EntityKeyCatalog? external = null
     )
     {
+        var notesBefore = notes.Count;
         NoteUnclosedComment(text, notes);
 
         var converted = ConvertWithoutAggregates(
@@ -9907,19 +13379,24 @@ internal static class GoqlFile
             external
         );
 
-        return AggregateRewriter.Convert(converted, notes, isWholeFile: true);
+        var aggregated = AggregateRewriter.Convert(converted, notes, isWholeFile: true);
+
+        return ApplyLineEnds(aggregated, notes, notesBefore, isWholeFile: true, isMigration);
     }
 
     public static string ConvertUncertain(string text, List<Note> notes)
     {
+        var notesBefore = notes.Count;
         var converted = ConvertWithoutAggregates(text, notes);
 
-        return AggregateRewriter.Convert(
+        var aggregated = AggregateRewriter.Convert(
             converted,
             notes,
             isWholeFile: false,
             requireQueryContext: true
         );
+
+        return ApplyLineEnds(aggregated, notes, notesBefore, isWholeFile: false, isMigration: false);
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -9941,8 +13418,46 @@ internal static class GoqlFile
         );
 
     // A piece of a line, such as the code of a table: what opens a comment there, a glob say, need not close it.
-    public static string ConvertFragment(string text, List<Note> notes) =>
-        AggregateRewriter.Convert(ConvertWithoutAggregates(text, notes), notes, isWholeFile: false);
+    public static string ConvertFragment(string text, List<Note> notes)
+    {
+        var notesBefore = notes.Count;
+        var aggregated = AggregateRewriter.Convert(
+            ConvertWithoutAggregates(text, notes),
+            notes,
+            isWholeFile: false
+        );
+
+        return ApplyLineEnds(
+            aggregated,
+            notes,
+            notesBefore,
+            isWholeFile: false,
+            isMigration: false,
+            allowValueMember: true
+        );
+    }
+
+    private static string ApplyLineEnds(
+        string text,
+        List<Note> notes,
+        int notesBefore,
+        bool isWholeFile,
+        bool isMigration,
+        bool allowValueMember = false
+    ) =>
+        notes.Count > notesBefore
+            ? text
+            : Edit.Apply(
+                text,
+                LineEndsRewriter.Edits(
+                    SqlBlocks.Blanked(text),
+                    inline: false,
+                    notes,
+                    isWholeFile,
+                    isMigration,
+                    allowValueMember
+                )
+            );
 
     private static string ConvertWithoutAggregates(
         string text,
@@ -10330,7 +13845,12 @@ internal static class CSharpFile
 
         NoteSharedFragments(shared, notes);
 
-        return shared;
+        return Apply(
+            shared,
+            notes,
+            OverBlanked((s, inline, found) => LineEndsRewriter.Edits(s, inline, found)),
+            saysUnread: false
+        );
     }
 
     // A member alone, say, is not read as a declaration, and so stays as it was: it is listed.

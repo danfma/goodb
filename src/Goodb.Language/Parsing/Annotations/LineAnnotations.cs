@@ -65,55 +65,7 @@ internal sealed record LineAnnotations(
         var own = AnnotationReader.ReadOnSameLine(tokens);
         var afterOwn = tokens.Position;
 
-        // Temporary Stage-1 compatibility: keep cross-line annotations that explicitly end in ';' (removed in final
-        // Stage-1 refusal commit once the converter is in place).
-        if (AnnotationReader.StartsAnnotation(tokens.Current) && EndsInSemicolon(tokens))
-        {
-            own.AddRange(AnnotationReader.Read(tokens));
-
-            return new AnnotationsAfterDeclaration(own, [], tokens.Position);
-        }
-
         return new AnnotationsAfterDeclaration(own, [], afterOwn);
-    }
-
-    private static bool EndsInSemicolon(TokenStream tokens)
-    {
-        var offset = 0;
-
-        while (AnnotationReader.StartsAnnotation(tokens.PeekAt(offset)))
-        {
-            offset++;
-
-            if (tokens.PeekAt(offset).Kind == TokenKind.DoubleColon)
-            {
-                offset += 2;
-            }
-
-            if (tokens.PeekAt(offset).Kind == TokenKind.LeftParen)
-            {
-                var depth = 1;
-                offset++;
-
-                while (depth > 0 && tokens.PeekAt(offset).Kind != TokenKind.EndOfFile)
-                {
-                    var kind = tokens.PeekAt(offset).Kind;
-
-                    if (kind == TokenKind.LeftParen)
-                    {
-                        depth++;
-                    }
-                    else if (kind == TokenKind.RightParen)
-                    {
-                        depth--;
-                    }
-
-                    offset++;
-                }
-            }
-        }
-
-        return tokens.PeekAt(offset).Kind is TokenKind.Semicolon or TokenKind.Equals;
     }
 }
 

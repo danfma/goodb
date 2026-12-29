@@ -180,3 +180,116 @@ Comma between entity members is an error (090)
 entity E { id: Int @primary, name: String }
 
 ---
+
+==================
+let followed by clause on same line requires semicolon (090)
+:error
+==================
+
+query q() { let a = 1 select a }
+
+---
+
+==================
+let followed by semicolon and clause on same line is valid (090)
+==================
+
+query q() { let a = 1; select a }
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (number_literal))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+Comma between assignments or shape fields is an error (090)
+:error
+==================
+
+mutation m(id: Int, name: String) {
+  insert User u { u.id = id, u.name = name }
+}
+
+---
+
+==================
+Two commands on one line without semicolon is an error (090)
+:error
+==================
+
+mutation m() {
+  insert A a { a.id = 1 } insert B b { b.id = 2 }
+}
+
+---
+
+==================
+Keyword operators continue across a new line while field names start a new item (089, 090)
+==================
+
+query q() {
+  from e in Event
+  select {
+    total = e.payload["total"]
+      as Decimal
+    missing = e.note
+      is null
+    in = e.id
+  }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            name: (identifier)
+            (expression
+              (cast_expression
+                (index_expression
+                  (expression
+                    (member_expression
+                      (expression
+                        (identifier))
+                      (identifier)))
+                  key: (expression
+                    (string_literal)))
+                type: (primitive_type))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (null_test
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier))))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))))
+

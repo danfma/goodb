@@ -22,7 +22,7 @@ query user_by_email(email: String, limit: optional Int) {
   take limit
 # ^ keyword
 #      ^ variable.special
-  select u { id, label = u.name } into app.UserRow
+  select u { id; label = u.name } into app.UserRow
 # ^ keyword
 #        ^ variable
 #            ^ property
@@ -77,7 +77,7 @@ query members(minimum: Int) {
 #                  ^ property
 #                                 ^ variable.special
 #                                         ^ variable.special
-  select a { title, points = score, tags: label, ids: writer.id, writer: { name } }
+  select a { title; points = score; tags: label; ids: writer.id; writer: { name } }
 #        ^ variable
 #            ^ property
 #                   ^ property
@@ -168,7 +168,7 @@ query found_books(text: String, count: Int) {
 #                     ^ function.builtin
 #                                   ^ variable.special
 #                                                           ^ variable.special
-  select { total = count(found), size = text.Length }
+  select { total = count(found); size = text.Length }
 #                  ^ function.builtin
 #                        ^ variable.special
 #                                       ^ variable.special

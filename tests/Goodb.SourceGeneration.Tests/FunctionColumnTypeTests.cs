@@ -131,16 +131,15 @@ public class FunctionColumnTypeTests
     {
         var diagnostics = Diagnostics(
             """
-            module d;
+            module d
             function f(
               a: String
                 @postgres::column_type("daterange"),
               b: String
                 @postgres::column_type("daterange")
-            ): String
-              @postgres::column_type("daterange")
-              = "f";
-            entity E { id: Int @primary; }
+            ): String @postgres::column_type("daterange")
+              = "f"
+            entity E { id: Int @primary }
             """
         );
 

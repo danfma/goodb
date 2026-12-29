@@ -551,25 +551,9 @@ internal sealed partial class UnitParser
         var previous = _tokens[index - 1];
         var current = _tokens[index];
 
-        if (
-            previous is { Kind: TokenKind.Identifier, Text: "extending" }
+        return previous is { Kind: TokenKind.Identifier, Text: "extending" }
             || current.Kind is TokenKind.LeftParen or TokenKind.LeftBrace
-            || current is { Kind: TokenKind.Identifier, Text: "extending" }
-        )
-        {
-            return true;
-        }
-
-        // Temporary Stage-1 compatibility for cross-line scalar annotations ending with ';'.
-        if (_written[index].Kind == TokenKind.Parameter)
-        {
-            var probe = new TokenStream(_filePath, _written, index, []);
-            AnnotationReader.Read(probe);
-
-            return probe.Current.Kind == TokenKind.Semicolon;
-        }
-
-        return false;
+            || current is { Kind: TokenKind.Identifier, Text: "extending" };
     }
 
     // 'database::extension', or 'extension' and a name (043), which the SchemaParser reads.
@@ -645,8 +629,7 @@ internal sealed partial class UnitParser
         var previous = _tokens[index - 1];
         var current = _tokens[index];
 
-        if (
-            previous.Kind
+        return previous.Kind
                 is TokenKind.Colon
                     or TokenKind.Equals
                     or TokenKind.Comma
@@ -656,22 +639,7 @@ internal sealed partial class UnitParser
                     or TokenKind.Colon
                     or TokenKind.Equals
                     or TokenKind.Comma
-                    or TokenKind.Question
-        )
-        {
-            return true;
-        }
-
-        // Temporary Stage-1 compatibility for cross-line function result annotations before '='.
-        if (_written[index].Kind == TokenKind.Parameter)
-        {
-            var probe = new TokenStream(_filePath, _written, index, []);
-            AnnotationReader.Read(probe);
-
-            return probe.Current.Kind == TokenKind.Equals;
-        }
-
-        return false;
+                    or TokenKind.Question;
     }
 
     // `postgres::extension name @schema("…")`, which the SchemaParser reads.
@@ -1975,7 +1943,34 @@ internal sealed partial class UnitParser
             new ScopedName(name.Text, NameOrigin.Let, LocationOf(name)) { Value = value }
         );
 
+        EndLetClause();
+
         return true;
+    }
+
+    // Ends a 'let' binding (090): a new line or ';' is required before any following clause on the same line.
+    private void EndLetClause()
+    {
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+
+            return;
+        }
+
+        if (
+            Current.Kind is TokenKind.RightBrace or TokenKind.RightParen or TokenKind.EndOfFile
+            || IsAtCursor
+            || (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
+        )
+        {
+            return;
+        }
+
+        if (_pos > 0)
+        {
+            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+        }
     }
 
     // join := ['left'] 'join' alias 'in' Entity 'on' expression
@@ -4702,11 +4697,7 @@ internal sealed partial class UnitParser
             }
 
             members.Add(member);
-
-            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
-            {
-                _pos++;
-            }
+            EndUnitBlockItem();
         }
 
         if (!Expect(TokenKind.RightBrace, "'}' to close the composition"))
@@ -4741,11 +4732,7 @@ internal sealed partial class UnitParser
 
             written?.Add(member.Name);
             projection.Add(member);
-
-            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
-            {
-                _pos++;
-            }
+            EndUnitBlockItem();
         }
 
         // An empty projection would be told apart from the row by nothing, and select every column.
@@ -4891,7 +4878,7 @@ internal sealed partial class UnitParser
                     }
 
                     nodes.Add(built);
-                    SkipComma();
+                    EndUnitBlockItem();
 
                     continue;
                 }
@@ -4923,10 +4910,7 @@ internal sealed partial class UnitParser
                 nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([]), location));
             }
 
-            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
-            {
-                _pos++;
-            }
+            EndUnitBlockItem();
         }
 
         if (nodes.Count == 0)
@@ -5051,6 +5035,41 @@ internal sealed partial class UnitParser
         }
     }
 
+    // Ends an item inside a unit's '{ … }' block (shape, projection, composition, returning, or assignment) (090):
+    // accepts ';', a new line, or '}'; refuses ',' (ORM656) and two items on one line without ';' (ORM655).
+    private void EndUnitBlockItem()
+    {
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+
+            return;
+        }
+
+        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile || IsAtCursor)
+        {
+            return;
+        }
+
+        if (Current.Kind == TokenKind.Comma)
+        {
+            _diagnostics.Add(ItemEnd.Comma(_filePath, Current));
+            _pos++;
+
+            return;
+        }
+
+        if (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
+        {
+            return;
+        }
+
+        if (_pos > 0)
+        {
+            _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
+        }
+    }
+
     // Apart from what reads it, which would make the closure of the lambda in every build.
     private void ExpectNameAlone(string alias)
     {
@@ -5101,11 +5120,7 @@ internal sealed partial class UnitParser
 
                 written?.Add(member.Name);
                 members.Add(member);
-
-                if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
-                {
-                    _pos++;
-                }
+                EndUnitBlockItem();
             }
 
             return Expect(TokenKind.RightBrace, "'}' to close the returning projection")
@@ -5306,10 +5321,7 @@ internal sealed partial class UnitParser
                 );
             }
 
-            if (Current.Kind is TokenKind.Semicolon or TokenKind.Comma)
-            {
-                _pos++;
-            }
+            EndUnitBlockItem();
         }
 
         return Expect(TokenKind.RightBrace, "'}' to close the assignment block") && isWhole;

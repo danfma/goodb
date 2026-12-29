@@ -12,6 +12,7 @@
 enum TokenType {
   LINE_END,
   MEMBER_LINE_END,
+  COMMAND_END,
   SAME_LINE,
   SQL_BODY,
   SQL_BODY_POSTGRES,
@@ -359,8 +360,12 @@ static bool is_ident_char(int32_t c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
-// Whether the identifier at `lexer->lookahead` is a Rule-5 clause continuation word.
-static bool starts_continuation_word(TSLexer *lexer) {
+static bool is_operator_continuation(int32_t c) {
+  return c == '+' || c == '-' || c == '*' || c == '/' || c == '%' || c == '&' || c == '|' || c == '=' || c == '!' ||
+         c == '<' || c == '>' || c == '.' || c == '?' || c == '(' || c == '[' || c == ',' || c == '{';
+}
+
+static bool starts_command_continuation(TSLexer *lexer) {
   char word[12];
   unsigned length = 0;
 
@@ -376,21 +381,8 @@ static bool starts_continuation_word(TSLexer *lexer) {
 
   word[length] = '\0';
 
-  if (length == 0) {
-    return false;
-  }
-
-  static const char *const words[] = {
-      "else", "where", "set", "returning", "matched", "order", "take", "skip", "when", "into", "if", "except", "run",
-  };
-
-  for (unsigned i = 0; i < sizeof words / sizeof words[0]; i++) {
-    if (strcmp(word, words[i]) == 0) {
-      return true;
-    }
-  }
-
-  return false;
+  return strcmp(word, "else") == 0 || strcmp(word, "where") == 0 || strcmp(word, "when") == 0 ||
+         strcmp(word, "if") == 0;
 }
 
 // Past what follows the '/*' of a block comment, which does not nest; sets `*saw_newline` if a line break stood
@@ -488,64 +480,6 @@ static bool starts_by_paren(TSLexer *lexer) {
   return skip_trivia(lexer) && lexer->lookahead == '(';
 }
 
-// Temporary Stage-1 compatibility: whether annotations on a later line end in ';' or '='.
-static bool annotations_end_in_semicolon_or_equals(TSLexer *lexer) {
-  while (lexer->lookahead == '@') {
-    lexer->advance(lexer, false);
-
-    while (is_ident_char(lexer->lookahead) || lexer->lookahead == ':') {
-      lexer->advance(lexer, false);
-    }
-
-    if (!skip_trivia(lexer)) {
-      return false;
-    }
-
-    if (lexer->lookahead == '(') {
-      int depth = 1;
-      lexer->advance(lexer, false);
-
-      while (depth > 0 && !lexer->eof(lexer)) {
-        int32_t c = lexer->lookahead;
-
-        if (c == '"') {
-          lexer->advance(lexer, false);
-
-          while (!lexer->eof(lexer) && lexer->lookahead != '"') {
-            if (lexer->lookahead == '\\') {
-              lexer->advance(lexer, false);
-            }
-
-            if (!lexer->eof(lexer)) {
-              lexer->advance(lexer, false);
-            }
-          }
-
-          if (!lexer->eof(lexer)) {
-            lexer->advance(lexer, false);
-          }
-
-          continue;
-        }
-
-        if (c == '(') {
-          depth++;
-        } else if (c == ')') {
-          depth--;
-        }
-
-        lexer->advance(lexer, false);
-      }
-
-      if (!skip_trivia(lexer)) {
-        return false;
-      }
-    }
-  }
-
-  return lexer->lookahead == ';' || lexer->lookahead == '=';
-}
-
 // Reads the name ahead into `word`, which holds nothing when the name is longer than any word looked for or has a
 // character beyond ASCII.
 static void read_name(TSLexer *lexer, char *word, size_t size) {
@@ -576,6 +510,27 @@ static bool skip_scope(TSLexer *lexer) {
   }
 
   return true;
+}
+
+// Keyword operators (`is`, `in`, `not`, `like`, `as`) that continue an expression across a line break (Rule 5),
+// unless followed by `=`/`:`/`;`/`}`/`,`/EOF where they begin a field or assignment named after the word.
+static bool starts_word_operator_continuation(TSLexer *lexer) {
+  char word[8];
+
+  read_name(lexer, word, sizeof word);
+
+  if (strcmp(word, "is") != 0 && strcmp(word, "in") != 0 && strcmp(word, "not") != 0 &&
+      strcmp(word, "like") != 0 && strcmp(word, "as") != 0) {
+    return false;
+  }
+
+  if (!skip_trivia(lexer) || lexer->eof(lexer)) {
+    return false;
+  }
+
+  int32_t after = lexer->lookahead;
+
+  return after != '=' && after != ':' && after != ';' && after != '}' && after != ')' && after != ',';
 }
 
 // Whether 'sql {', 'postgres::sql {' or 'sqlite::sql {' stand right at `lexer->lookahead` (trivia already skipped).
@@ -658,8 +613,8 @@ bool tree_sitter_goml_external_scanner_scan(void *payload, TSLexer *lexer, const
     return true;
   }
 
-  if (!valid_symbols[SAME_LINE] && !valid_symbols[MEMBER_LINE_END] && !valid_symbols[LINE_END] &&
-      !valid_symbols[MISSING_SEMICOLON]) {
+  if (!valid_symbols[SAME_LINE] && !valid_symbols[MEMBER_LINE_END] && !valid_symbols[COMMAND_END] &&
+      !valid_symbols[LINE_END] && !valid_symbols[MISSING_SEMICOLON]) {
     return false;
   }
 
@@ -674,12 +629,10 @@ bool tree_sitter_goml_external_scanner_scan(void *payload, TSLexer *lexer, const
   bool at_eof = lexer->eof(lexer);
   int32_t next = at_eof ? 0 : lexer->lookahead;
 
-  if (valid_symbols[SAME_LINE] && next == '@') {
-    if (!saw_newline || annotations_end_in_semicolon_or_equals(lexer)) {
-      lexer->result_symbol = SAME_LINE;
+  if (valid_symbols[SAME_LINE] && next == '@' && !saw_newline) {
+    lexer->result_symbol = SAME_LINE;
 
-      return true;
-    }
+    return true;
   }
 
   if (valid_symbols[MEMBER_LINE_END]) {
@@ -716,23 +669,49 @@ bool tree_sitter_goml_external_scanner_scan(void *payload, TSLexer *lexer, const
     return false;
   }
 
+  if (valid_symbols[COMMAND_END]) {
+    if (next == ';') {
+      return false;
+    }
+
+    if (at_eof || next == '}' || next == ')') {
+      lexer->result_symbol = COMMAND_END;
+
+      return true;
+    }
+
+    if (saw_newline) {
+      if (is_operator_continuation(next) || starts_command_continuation(lexer)) {
+        return false;
+      }
+
+      lexer->result_symbol = COMMAND_END;
+
+      return true;
+    }
+
+    if (valid_symbols[MISSING_SEMICOLON] && is_before_sql_block_after_trivia(lexer)) {
+      lexer->result_symbol = MISSING_SEMICOLON;
+
+      return true;
+    }
+
+    return false;
+  }
+
   if (valid_symbols[LINE_END]) {
     if (next == ';') {
       return false;
     }
 
-    if (at_eof || next == '}') {
+    if (at_eof || next == '}' || next == ')') {
       lexer->result_symbol = LINE_END;
 
       return true;
     }
 
     if (saw_newline) {
-      if (next == ',' || next == '{' || next == '?' || next == '(') {
-        return false;
-      }
-
-      if (starts_continuation_word(lexer)) {
+      if (is_operator_continuation(next) || starts_word_operator_continuation(lexer)) {
         return false;
       }
 

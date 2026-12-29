@@ -332,7 +332,7 @@ internal static class UnitItems
             return reference;
         }
 
-        var key = string.Join(", ", EntityColumns.KeyMemberNames(referred.Model));
+        var key = string.Join("; ", EntityColumns.KeyMemberNames(referred.Model));
 
         return key.Length == 0
             ? reference

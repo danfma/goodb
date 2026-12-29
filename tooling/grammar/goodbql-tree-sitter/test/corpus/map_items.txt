@@ -5,7 +5,7 @@ One item of a map by its key, and a shape of it (047)
 query item(locale: String) {
   from p in Product
   where p.titles[locale]?.text == "x"
-  select { title = p.titles[locale] { text } into Domain.Title, labels = p.labels["a"] }
+  select { title = p.titles[locale] { text } into Domain.Title; labels = p.labels["a"] }
 }
 
 ---

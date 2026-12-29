@@ -62,7 +62,7 @@ public sealed class MigrationLineEndTests
     public async Task Accepts_semicolon_between_two_items_on_one_line_and_before_closing_brace()
     {
         var file = Parse(
-            "module app; drop entity A; alter entity B { add x: Int; drop y } sql { SELECT 1; }"
+            "module app; drop entity A; alter entity B { add x: Int; drop y }; sql { SELECT 1; }"
         );
 
         await Assert.That(Messages(file)).IsEmpty();
@@ -98,9 +98,30 @@ public sealed class MigrationLineEndTests
         "create entity A {\n  id: Int @primary\n  a: Int\n  b: Int\n  rules { unique(a, b) check(a > 0) }\n}",
         "ORM655(5,23)"
     )]
+    [Arguments(
+        "create entity A { id: Int @primary } create entity B { id: Int @primary }",
+        "ORM655(1,37)"
+    )]
+    [Arguments("alter entity A { drop x } alter entity B { drop y }", "ORM655(1,26)")]
+    [Arguments("alter module m @schema(\"s\") drop entity C", "ORM655(1,28)")]
+    [Arguments("declare { drop entity A } run { todo } drop entity B", "ORM655(1,39)")]
+    [Arguments("sql { SELECT 1; } sql { SELECT 2; }", "ORM655(1,18)")]
+    [Arguments("insert A a { a.id = 1 } insert B b { b.id = 2 }", "ORM655(1,24)")]
+    [Arguments("insert A a { a.id = 1 a.name = \"x\" }", "ORM655(1,22)")]
     public async Task Reports_ORM655_between_two_items_on_one_line(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
+    [Test]
+    public async Task Accepts_semicolon_between_block_ended_migration_statements_on_one_line()
+    {
+        var file = Parse(
+            "create entity A { id: Int @primary }; create entity B { id: Int @primary }; sql { SELECT 1; }; sql { SELECT 2; }; insert A a { a.id = 1 }; insert B b { b.id = 2 }"
+        );
+
+        await Assert.That(Messages(file)).IsEmpty();
+        await Assert.That(file.Statements.Count).IsEqualTo(6);
     }
 
     [Test]
@@ -110,9 +131,28 @@ public sealed class MigrationLineEndTests
         "create entity A {\n  id: Int @primary\n  a: Int\n  b: Int\n  rules {\n    unique(a, b),\n    check(a > 0)\n  }\n}",
         "ORM656(6,17)"
     )]
+    [Arguments("insert A a { a.id = 1, a.name = \"x\" }", "ORM656(1,22)")]
+    [Arguments("update A a where a.id == 1 set { a.name = \"x\", a.other = 1 }", "ORM656(1,46)")]
     public async Task Reports_ORM656_for_comma_between_items_in_block(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
+    [Test]
+    public async Task Recovers_at_line_boundary_when_a_change_is_broken()
+    {
+        var file = Parse(
+            """
+            alter entity Customer {
+              add broken:
+              drop phone
+            }
+            drop entity Legacy
+            """
+        );
+
+        await Assert.That(file.Diagnostics).IsNotEmpty();
+        await Assert.That(file.Statements.Count).IsEqualTo(2);
     }
 
     [Test]

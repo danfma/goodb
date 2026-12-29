@@ -4,7 +4,7 @@ Objects of a shape name the types that they build (046)
 
 query order() {
   from o in Order
-  select o { customer: { name } into Domain.Customer, items: { id } into Item } into Domain.Order
+  select o { customer: { name } into Domain.Customer; items: { id } into Item } into Domain.Order
 }
 
 ---

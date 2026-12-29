@@ -12,6 +12,7 @@ module.exports = grammar({
   externals: $ => [
     $._line_end,
     $._member_line_end,
+    $._command_end,
     $._same_line,
     $._error_sentinel,
   ],
@@ -48,6 +49,7 @@ module.exports = grammar({
     // An item ends with ';', a new line, before '}', or at EOF (090).
     _item_end: $ => choice(';', $._line_end),
     _member_end: $ => choice(';', $._member_line_end),
+    _command_item_end: $ => choice(';', $._command_end),
 
     // An extension of PostgreSQL (043): `postgres::extension unaccent @schema("public")`. The word is not reserved.
     extension_definition: $ => seq($.extension_name, optional($._inline_annotations), $._item_end),
@@ -400,23 +402,21 @@ module.exports = grammar({
       $.join_clause,
     ),
 
-    // `let name = value` and `[left] join alias in Entity on condition` (026).
-    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression, optional(';')),
+    // `let name = value` and `[left] join alias in Entity on condition` (026, 090).
+    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression, $._item_end),
     join_clause: $ => seq(
       optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
     ),
 
-    mutation_statement: $ => seq(
-      choice(
-        $.insert_statement,
-        $.update_statement,
-        $.delete_statement,
-        alias($.binding_of_commands, $.with_clause),
-        $.returning_clause,
-        $.order_by_clause,
-        $.atomic_block,
+    mutation_statement: $ => choice(
+      seq(
+        choice($.insert_statement, $.update_statement, $.delete_statement, $.returning_clause),
+        $._command_item_end,
       ),
-      optional(';'),
+      seq(
+        choice(alias($.binding_of_commands, $.with_clause), $.order_by_clause, $.atomic_block),
+        $._item_end,
+      ),
     ),
 
     // `atomic { … }` and `atomic(mode: "…") { … }`: commands that are all or nothing (070). A word of its own only here.
@@ -491,7 +491,7 @@ module.exports = grammar({
       optional($.row_source),
       optional($.matched_by_clause),
       '{',
-      repeat(seq($.assignment, optional(choice(',', ';')))),
+      repeat(seq($.assignment, $._item_end)),
       '}',
       optional($.else_clause),
     ),
@@ -521,7 +521,7 @@ module.exports = grammar({
       'update',
       optional(seq('same', optional($.except_clause))),
       optional(seq('if', $.expression)),
-      optional(seq('{', repeat(seq($.assignment, optional(choice(',', ';')))), '}')),
+      optional(seq('{', repeat(seq($.assignment, $._item_end)), '}')),
       optional(seq('else', choice('keep', 'discard'))),
     )),
 
@@ -543,13 +543,13 @@ module.exports = grammar({
           optional($.skip_locked_clause),
           'set',
           '{',
-          repeat(seq($.assignment, optional(choice(',', ';')))),
+          repeat(seq($.assignment, $._item_end)),
           '}',
         ),
         seq(
           $.update_matched_by_clause,
           '{',
-          repeat(seq($.assignment, optional(choice(',', ';')))),
+          repeat(seq($.assignment, $._item_end)),
           '}',
           $.else_insert_clause,
         ),
@@ -575,7 +575,7 @@ module.exports = grammar({
     else_insert_clause: $ => seq(
       'else', 'insert',
       optional(seq('same', optional($.except_clause))),
-      optional(seq('{', repeat(seq($.assignment, optional(choice(',', ';')))), '}')),
+      optional(seq('{', repeat(seq($.assignment, $._item_end)), '}')),
     ),
 
     delete_statement: $ => seq(
@@ -602,8 +602,8 @@ module.exports = grammar({
 
     returning_clause: $ => seq('returning', choice($.shape_expression, $.expression)),
 
-    // Fields are separated by new lines or ';' (090); commas stay temporarily tolerated in Stage 1.
-    shape_expression: $ => seq('{', repeat(seq($.shape_field, optional(choice(',', ';')))), '}'),
+    // Fields are separated by new lines or ';' (090); commas between items inside '{ … }' are rejected.
+    shape_expression: $ => seq('{', repeat(seq($.shape_field, $._item_end)), '}'),
     shape_field: $ => choice(
       // free composition: x = path. One item of a map may take a shape, and the type it builds (047).
       seq(

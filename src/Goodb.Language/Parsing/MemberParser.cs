@@ -183,7 +183,11 @@ internal sealed class MemberParser
             _tokens.Asked?.Takes(new ExpectedWords(["by"]));
         }
 
-        if (_tokens.IsKeyword("by"))
+        if (
+            _tokens.IsKeyword("by")
+            && _tokens.Peek.Kind != TokenKind.Colon
+            && (!_tokens.StartsNewLine || _tokens.Peek.Kind == TokenKind.LeftParen)
+        )
         {
             var byLocation = _tokens.LocationOf(_tokens.Current);
             var clause = new ReferenceKeyClauseReader(_tokens);

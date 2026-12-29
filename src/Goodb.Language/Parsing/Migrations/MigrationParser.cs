@@ -1049,14 +1049,16 @@ internal sealed partial class MigrationParser
         }
     }
 
-    // A statement that ends in '}' takes an optional ';'.
+    // A statement that ends in '}' is still an item (090): another statement on the same line requires ';'.
     private void ExpectClosingBrace(string of)
     {
-        ExpectClosingBraceOf(of);
-        _tokens.Accept(TokenKind.Semicolon);
+        if (ExpectClosingBraceOf(of))
+        {
+            ExpectEnd();
+        }
     }
 
-    private void ExpectClosingBraceOf(string of) =>
+    private bool ExpectClosingBraceOf(string of) =>
         _tokens.Expect(TokenKind.RightBrace, $"'}}' to close {of}");
 
     // Whether a statement, a change or a member starts here. An annotation says so on a line of its own alone: after a

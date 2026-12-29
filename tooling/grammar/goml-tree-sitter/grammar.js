@@ -10,7 +10,7 @@ const block = ($, body) => [
   '{',
   optional(field('body', alias(body, $.sql_body))),
   '}',
-  optional(';'),
+  $._end,
 ];
 
 // `database::sql { … }`, which exists in that database only. Neither word is reserved.
@@ -25,6 +25,7 @@ module.exports = grammar(goodbql, {
   externals: $ => [
     $._line_end,
     $._member_line_end,
+    $._command_end,
     $._same_line,
     $._sql_body,
     $._sql_body_postgres,
@@ -55,6 +56,7 @@ module.exports = grammar(goodbql, {
     // 'sql' block follows on the same line without ';', and so does highlighting via `_missing_semicolon`.
     _end: $ => choice(';', $._line_end, $._missing_semicolon),
     _member_end: $ => choice(';', $._member_line_end, $._missing_semicolon),
+    _command_item_end: $ => choice(';', $._command_end, $._missing_semicolon),
 
     source_file: $ => seq(
       optional($.without_transaction),
@@ -75,7 +77,7 @@ module.exports = grammar(goodbql, {
     // A statement over rows (031), written as that of a mutation, without its 'returning'.
     data_statement: $ => seq(
       choice($.insert_statement, $.update_statement, $.delete_statement),
-      optional($._end),
+      $._command_item_end,
     ),
 
     // What 'declare' may hold.
@@ -136,7 +138,7 @@ module.exports = grammar(goodbql, {
       repeat($.member_declaration),
       optional($.rules_block),
       '}',
-      optional(';'),
+      $._end,
     ),
 
     alter_module: $ => seq(
@@ -146,7 +148,7 @@ module.exports = grammar(goodbql, {
       optional($._inline_annotations),
       choice(
         $._end,
-        seq('{', 'remove', $.annotation, $._end, '}', optional(';')),
+        seq('{', 'remove', $.annotation, $._end, '}', $._end),
       ),
     ),
 
@@ -157,7 +159,7 @@ module.exports = grammar(goodbql, {
       $.entity_name,
       choice(
         $._end,
-        seq('{', repeat($._change), '}', optional(';')),
+        seq('{', repeat($._change), '}', $._end),
       ),
     ),
 
@@ -183,7 +185,7 @@ module.exports = grammar(goodbql, {
       repeat($._structural_statement),
       '}',
       $.run_block,
-      optional(';'),
+      $._end,
     ),
 
     run_block: $ => seq('run', '{', repeat(choice($.sql_block, $.todo_statement)), '}'),

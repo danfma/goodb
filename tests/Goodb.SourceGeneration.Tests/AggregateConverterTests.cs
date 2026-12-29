@@ -14,47 +14,47 @@ public sealed class AggregateConverterTests
     [Test]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  where c.orders.Any()\n  select { orders = c.orders.Count() }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  where any(c.orders)\n  select { orders = count(c.orders) }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  where any(c.orders)\n  select { orders = count(c.orders) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  where c.orders.Any(o => o.paid)\n  select { paid = c.orders.Count(o => o.paid) }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  where any(from o in c.orders where o.paid)\n  select { paid = count(from o in c.orders where o.paid) }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  where any(from o in c.orders where o.paid)\n  select { paid = count(from o in c.orders where o.paid) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q(minimum: Decimal) {\n  from c in Customer\n  where c.orders.All(o => o.total >= minimum)\n  select c\n}\n",
-        "module app;\n\nquery q(minimum: Decimal) {\n  from c in Customer\n  where all(from o in c.orders select o.total >= minimum)\n  select c\n}\n"
+        "module app\n\nquery q(minimum: Decimal) {\n  from c in Customer\n  where all(from o in c.orders select o.total >= minimum)\n  select c\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  select {\n    s = c.orders.Sum(o => o.total),\n    a = c.orders.Average(o => o.total),\n    lo = c.orders.Min(o => o.total),\n    hi = c.orders.Max(o => o.total)\n  }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  select {\n    s = sum(from o in c.orders select o.total),\n    a = average(from o in c.orders select o.total),\n    lo = min(from o in c.orders select o.total),\n    hi = max(from o in c.orders select o.total)\n  }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  select {\n    s = sum(from o in c.orders select o.total)\n    a = average(from o in c.orders select o.total)\n    lo = min(from o in c.orders select o.total)\n    hi = max(from o in c.orders select o.total)\n  }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  select (from o in Order where o.paid select o).Count()\n}\n",
-        "module app;\n\nquery q() {\n  select count(from o in Order where o.paid)\n}\n"
+        "module app\n\nquery q() {\n  select count(from o in Order where o.paid)\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = p.tags.Count() }\n}\n",
-        "module app;\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = count(p.tags) }\n}\n"
+        "module app\n\nquery q() {\n  from p in Product\n  where p.name.StartsWith(\"A\") && p.tags.Contains(\"x\")\n  select { n = count(p.tags) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  select { codes = (from o in c.orders select distinct o.code).Count() }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  select { codes = count(from o in c.orders select distinct o.code) }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  select { codes = count(from o in c.orders select distinct o.code) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  left join next in Customer on next.id == c.id + 1\n  select { n = next?.orders.Count() }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  left join next in Customer on next.id == c.id + 1\n  select { n = count(next?.orders) }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  left join next in Customer on next.id == c.id + 1\n  select { n = count(next?.orders) }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q(o: Int) {\n  from c in Customer\n  where c.orders.Any(o => o.total > 0)\n  select c\n}\n",
-        "module app;\n\nquery q(o: Int) {\n  from c in Customer\n  where any(from o1 in c.orders where o1.total > 0)\n  select c\n}\n"
+        "module app\n\nquery q(o: Int) {\n  from c in Customer\n  where any(from o1 in c.orders where o1.total > 0)\n  select c\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  select {\n    n = (from o in c.orders join p in Product on p.code == o.code select p.id).Count(v => c.orders.Any(p => p.quantity == v * 2))\n  }\n}\n",
-        "module app;\n\nquery q() {\n  from c in Customer\n  select {\n    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id where any(from p1 in c.orders where p1.quantity == v * 2))\n  }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  select {\n    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id; where any(from p1 in c.orders where p1.quantity == v * 2))\n  }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q(count: Int) {\n  from c in Customer\n  where c.orders.Any(count => count.total > 0 && count(count.items) > 0)\n  select c\n}\n",
-        "module app;\n\nquery q(count: Int) {\n  from c in Customer\n  where any(from count1 in c.orders where count1.total > 0 && count(count1.items) > 0)\n  select c\n}\n"
+        "module app\n\nquery q(count: Int) {\n  from c in Customer\n  where any(from count1 in c.orders where count1.total > 0 && count(count1.items) > 0)\n  select c\n}\n"
     )]
     public async Task Converts_and_is_idempotent(string before, string expected)
     {
@@ -142,7 +142,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
@@ -171,7 +171,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from p in Parent
@@ -200,11 +200,11 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
-              where any(from o in c.orders let x = o.total where any(from y in c.orders let x1 = y.total + x where x1 > 0))
+              where any(from o in c.orders let x = o.total; where any(from y in c.orders let x1 = y.total + x; where x1 > 0))
               select c
             }
             """;
@@ -219,7 +219,7 @@ public sealed class AggregateConverterTests
     public async Task Ignores_sql_block_contents_when_checking_readability_of_goml()
     {
         const string source = """
-            migration 001_init;
+            migration 001_init
 
             postgres::sql {
               -- comment mentioning .Count( with unmatched " quote and ( paren
@@ -252,7 +252,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
@@ -274,11 +274,11 @@ public sealed class AggregateConverterTests
     public async Task Leaves_call_and_indexer_receivers_untouched()
     {
         const string source = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
-              select { a = foo(x).Count(), b = c.map[k].orders.Count() }
+              select { a = foo(x).Count(); b = c.map[k].orders.Count() }
             }
             """;
 
@@ -302,7 +302,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q(tenant: String) {
               from c in Customer
@@ -332,12 +332,12 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
               select {
-                items = (from o1 in c.orders where any(from o in o1.lines let o2 = o.price where o2 > 0) select o1 { id })
+                items = (from o1 in c.orders where any(from o in o1.lines let o2 = o.price; where o2 > 0) select o1 { id })
               }
             }
             """;
@@ -352,7 +352,7 @@ public sealed class AggregateConverterTests
     public async Task Leaves_double_colon_qualified_receiver_untouched()
     {
         const string source = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
@@ -380,7 +380,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
@@ -417,7 +417,7 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q() {
               from c in Customer
@@ -454,11 +454,11 @@ public sealed class AggregateConverterTests
             """;
 
         const string expected = """
-            module shop;
+            module shop
 
             query q(x: Decimal) {
               from c in Customer
-              where any(from o in c.orders let x1 = o.total where any(from p in Product select distinct { x1 }))
+              where any(from o in c.orders let x1 = o.total; where any(from p in Product select distinct { x1 }))
               select c
             }
             """;

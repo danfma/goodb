@@ -291,7 +291,7 @@ One member of the elements instead of an object (034)
 query titles(order: Int) {
   from p in Person
   where p.id > (order)
-  select p { p.id, titles: text, ids: author.id, notes: { id } }
+  select p { p.id; titles: text; ids: author.id; notes: { id } }
 }
 
 ---
@@ -406,18 +406,18 @@ entity E { a: Int; }
         (primitive_type)))))
 
 ==================
-A comma between assignments, or none
+A semicolon between assignments on one line, or a new line (090)
 ==================
 
 mutation put(id: Int, n: Int) {
-  insert E e matched by e.id { e.id = id, e.n = n }
-  else update { e.n = n, }
+  insert E e matched by e.id { e.id = id; e.n = n }
+  else update { e.n = n; }
 }
 
 mutation bump(id: Int) {
   update E e
   where e.id == id
-  set { e.n += 1, e.m -= 1 }
+  set { e.n += 1; e.m -= 1 }
 }
 
 ---

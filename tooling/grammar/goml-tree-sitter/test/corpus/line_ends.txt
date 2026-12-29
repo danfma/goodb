@@ -118,3 +118,13 @@ Two changes on one line without semicolon is an error (090)
 alter entity A { add x: Int drop y }
 
 ---
+
+==================
+Two block statements on one line without semicolon is an error (090)
+:error
+==================
+
+create entity A { id: Int @primary } create entity B { id: Int @primary }
+
+---
+

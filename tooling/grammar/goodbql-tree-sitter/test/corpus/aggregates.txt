@@ -7,11 +7,11 @@ query summary(minimum: Decimal) {
   let paid = (from o in c.orders where o.paid select o)
   where any(paid) && all(from o in c.orders select o.total >= minimum)
   select {
-    orders = count(c.orders),
-    paid_count = count(from o in c.orders where o.paid),
-    spent = sum(from o in c.orders select o.total),
-    mean = average(from o in c.orders select o.total),
-    least = min(from o in c.orders select o.total),
+    orders = count(c.orders)
+    paid_count = count(from o in c.orders where o.paid)
+    spent = sum(from o in c.orders select o.total)
+    mean = average(from o in c.orders select o.total)
+    least = min(from o in c.orders select o.total)
     most = max(from o in c.orders select o.total)
   }
 }
