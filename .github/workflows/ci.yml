@@ -323,6 +323,7 @@ jobs:
         with:
           name: docs-site
           path: docs/.vitepress/dist
+          retention-days: 7
           overwrite: true
           # The folder is under .vitepress, a hidden one, which the action leaves out by default.
           include-hidden-files: true
@@ -668,6 +669,9 @@ jobs:
       - migrations
       - conformance
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
     steps:
       - name: Verify job outcomes
         id: gate
@@ -740,3 +744,11 @@ jobs:
             --default-npgsql "${DEFAULT_NPGSQL_VERSION}" \
             --extra-npgsql "10.0.4,11.0.0" \
             --summary-file "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete test-result artifacts of green run
+        if: success() && steps.gate.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 tooling/ci/cleanup-test-artifacts.py
