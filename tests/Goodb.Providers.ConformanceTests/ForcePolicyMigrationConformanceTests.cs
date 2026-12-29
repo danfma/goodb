@@ -452,6 +452,171 @@ public sealed class ForcePolicyMigrationConformanceTests
     }
 
     [Test]
+    public async Task Row_security_refusal_adds_way_out_note_and_missing_grant_does_not()
+    {
+        await using var owner = await CreateOwnerAsync();
+        var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
+
+        const string schema = """
+            create module app;
+            create session tenant_id: Uuid;
+            create @postgres::policy(tenant_id == session::tenant_id)
+            entity Venue {
+              id: Int @primary;
+              tenant_id: Uuid @default(session::tenant_id);
+              score: Int;
+              note: String?;
+            }
+            create entity Plain {
+              id: Int @primary;
+              title: String;
+            }
+            """;
+
+        var init = await applier.ApplyAsync(LanguageMigrations.Directory(schema));
+
+        await Assert.That(init.Refusal).IsNull();
+
+        await owner.Superuser.ExecuteAsync(
+            $"""
+            INSERT INTO app.venue (id, tenant_id, score, note) VALUES (1, '{North}', 0, NULL);
+            INSERT INTO app.plain (id, title) VALUES (1, 'old');
+            """
+        );
+
+        // Manually force app.venue outside the schema so both data statement / fill and sql block hit 42501 from
+        // row_security = off.
+        await owner.ExecuteAsOwnerAsync("ALTER TABLE app.venue FORCE ROW LEVEL SECURITY;");
+
+        var dataReport = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; update Venue v where v.score == 0 set { v.score = 10 }"
+            )
+        );
+
+        await Assert.That(dataReport.Refusal).IsNotNull();
+
+        await Assert
+            .That(dataReport.Refusal!.Message)
+            .Contains("force: true")
+            .And.Contains("BYPASSRLS")
+            .And.DoesNotContain("lift and restore");
+
+        var fillReport = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; alter entity Venue { alter note: String? = \"filled\"; }"
+            )
+        );
+
+        await Assert.That(fillReport.Refusal).IsNotNull();
+
+        await Assert
+            .That(fillReport.Refusal!.Message)
+            .Contains("force: true")
+            .And.Contains("BYPASSRLS")
+            .And.DoesNotContain("lift and restore");
+
+        var sqlReport = await applier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; postgres::sql { UPDATE app.venue SET score = 99; }"
+            )
+        );
+
+        await Assert.That(sqlReport.Refusal).IsNotNull();
+
+        await Assert
+            .That(sqlReport.Refusal!.Message)
+            .Contains("FORCE ROW LEVEL SECURITY")
+            .And.Contains("row_security = on");
+
+        // A role without GRANT on an unpoliced table fails with the same SQLSTATE (42501), and must NOT get the
+        // row-security note.
+        var limitedRole = $"miglim_{Guid.NewGuid():N}";
+
+        await owner.Superuser.ExecuteAsync(
+            $"""
+            CREATE ROLE {limitedRole} LOGIN PASSWORD 'migrator' NOSUPERUSER NOBYPASSRLS;
+            GRANT USAGE ON SCHEMA app TO {limitedRole};
+            GRANT USAGE, CREATE ON SCHEMA goodb TO {limitedRole};
+            GRANT ALL ON ALL TABLES IN SCHEMA goodb TO {limitedRole};
+            """
+        );
+
+        var limitedConnection = new NpgsqlConnectionStringBuilder(owner.Superuser.ConnectionString)
+        {
+            Username = limitedRole,
+            Password = "migrator",
+            Timeout = 10,
+        }.ConnectionString;
+
+        await using var limitedDataSource = GoodbPostgres.CreateDataSource(limitedConnection);
+        var limitedApplier = new MigrationApplier(limitedDataSource, AppliedDatabase.ToolVersion);
+
+        var missingGrantSql = await limitedApplier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; postgres::sql { UPDATE app.plain SET title = 'new'; }"
+            )
+        );
+
+        await Assert.That(missingGrantSql.Refusal).IsNotNull();
+        await Assert.That(missingGrantSql.Refusal!.Message).Contains("42501");
+
+        await Assert
+            .That(missingGrantSql.Refusal.Message)
+            .DoesNotContain("row_security = off")
+            .And.DoesNotContain("FORCE ROW LEVEL SECURITY")
+            .And.DoesNotContain("BYPASSRLS");
+
+        var missingGrantData = await limitedApplier.ApplyAsync(
+            LanguageMigrations.Directory(
+                schema,
+                "module app; update Plain p where p.id == 1 set { p.title = \"new\" }"
+            )
+        );
+
+        await Assert.That(missingGrantData.Refusal).IsNotNull();
+        await Assert.That(missingGrantData.Refusal!.Message).Contains("42501");
+
+        await Assert
+            .That(missingGrantData.Refusal.Message)
+            .DoesNotContain("row_security = off")
+            .And.DoesNotContain("FORCE ROW LEVEL SECURITY")
+            .And.DoesNotContain("BYPASSRLS");
+
+        // Also verify PostgresException.Data carries File/Routine on real PostgreSQL for both 42501 sources.
+        await using var conn = new NpgsqlConnection(limitedConnection);
+        await conn.OpenAsync();
+        await using var grantCmd = new NpgsqlCommand("UPDATE app.plain SET title = 'x'", conn);
+
+        var grantEx = await Assert
+            .That(async () => await grantCmd.ExecuteNonQueryAsync())
+            .Throws<PostgresException>();
+
+        await Assert.That(grantEx!.SqlState).IsEqualTo("42501");
+        await Assert.That(grantEx.Data["File"] as string).IsNotEqualTo("rls.c");
+
+        await using var ownerConn = new NpgsqlConnection(owner.ConnectionString);
+        await ownerConn.OpenAsync();
+
+        await using var rlsCmd = new NpgsqlCommand(
+            "BEGIN; SET LOCAL row_security = off; UPDATE app.venue SET score = 1; COMMIT;",
+            ownerConn
+        );
+
+        var rlsEx = await Assert
+            .That(async () => await rlsCmd.ExecuteNonQueryAsync())
+            .Throws<PostgresException>();
+
+        await Assert.That(rlsEx!.SqlState).IsEqualTo("42501");
+        await Assert.That(rlsEx.Data["File"] as string).IsEqualTo("rls.c");
+        await Assert.That(rlsEx.Data["Routine"] as string).IsEqualTo("check_enable_rls");
+    }
+
+    [Test]
     public async Task Call_default_and_sql_check_calling_function_over_forced_table_fail_loudly_and_pure_ones_succeed()
     {
         await using var owner = await CreateOwnerAsync();
@@ -1392,6 +1557,8 @@ public sealed class ForcePolicyMigrationConformanceTests
         public AppliedDatabase Superuser => superuser;
 
         public string Role => role;
+
+        public string ConnectionString => ownerConnection;
 
         public IDataSource DataSource => dataSource;
 

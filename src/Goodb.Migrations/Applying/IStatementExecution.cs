@@ -47,6 +47,9 @@ internal interface IStatementExecution
     /// <summary>What to say of a statement that asks for a value which nothing gives it, or null.</summary>
     string? MissingValueNote(ChangeSql statement);
 
+    /// <summary>What to say of a failure of a statement that the database text alone does not explain, or null.</summary>
+    string? FailureNote(ChangeSql statement, DbException failure) => null;
+
     /// <summary>
     /// The refusal of its own that a failure of a statement is, or null when it is told as any failure.
     /// </summary>

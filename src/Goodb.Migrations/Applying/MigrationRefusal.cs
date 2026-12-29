@@ -198,6 +198,13 @@ internal sealed record MigrationRefusal(string Code, string Message)
             parts.Add(missingValue);
         }
 
+        var failureNote = statement is null ? null : statements.FailureNote(statement, failure);
+
+        if (failureNote is not null)
+        {
+            parts.Add(failureNote);
+        }
+
         if (!migration.RunsInTransaction)
         {
             if (statement is not null && missingValue is null && statements.IsUnanswered(failure))

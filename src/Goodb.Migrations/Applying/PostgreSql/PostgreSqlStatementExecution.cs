@@ -16,6 +16,12 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
 
     public const string DisableRowSecurity = "row_security = off";
 
+    private const string InsufficientPrivilege = "42501";
+
+    private const string RowSecuritySourceFile = "rls.c";
+
+    private const string RowSecuritySourceRoutine = "check_enable_rls";
+
     private bool _forTransactionOnly = true;
 
     public async ValueTask PrepareSessionAsync(
@@ -106,6 +112,22 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
             ? "Note: a sql block is given no value for '$1', or for any such number."
             : null;
 
+    public string? FailureNote(ChangeSql statement, DbException failure)
+    {
+        if (!disableRowSecurity || !IsRowSecurityRefusal(failure))
+        {
+            return null;
+        }
+
+        return statement.IsAsWritten
+            ? "Note: this migration runs with row_security = off. A sql block has to lift and restore "
+                + "FORCE ROW LEVEL SECURITY by itself, or set row_security = on where a policy admits "
+                + "the migrating role (or run migrations as the table owner or a role with BYPASSRLS)."
+            : "Note: this migration runs with row_security = off. Declare force: true in the policy if "
+                + "the table has FORCE ROW LEVEL SECURITY that the schema does not declare, or run "
+                + "migrations as the table owner or a role with BYPASSRLS.";
+    }
+
     public MigrationRefusal? RefusalOf(ChangeSql statement, DbException failure) =>
         statement is ExtensionChangeSql { Need: var need }
         && ExtensionProblem.OfFailure(
@@ -117,4 +139,21 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
             is { } problem
             ? ExtensionRefusals.Of(problem)
             : null;
+
+    // PostgreSQL reports both row-security refusals and missing GRANTs with 42501; the server's error source
+    // (rls.c / check_enable_rls, exposed in PostgresException.Data) separates them regardless of lc_messages.
+    private static bool IsRowSecurityRefusal(DbException failure) =>
+        failure.SqlState == InsufficientPrivilege
+        && (
+            string.Equals(
+                failure.Data["File"] as string,
+                RowSecuritySourceFile,
+                StringComparison.Ordinal
+            )
+            || string.Equals(
+                failure.Data["Routine"] as string,
+                RowSecuritySourceRoutine,
+                StringComparison.Ordinal
+            )
+        );
 }
