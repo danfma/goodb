@@ -162,6 +162,10 @@ The build fails on a link to a page or to an anchor that does not exist. A new p
 `npm run check` fails when a translation changes a code block, and only warns when its English page changed after it was
 translated. After translating or updating `docs/pt/<page>`, run `npm run record -- <page>`.
 
+`npm run check` also checks that every `ORM…` diagnostic descriptor in `src/Goodb.Language/Diagnostics/` has an example
+in `docs/diagnostics/examples/` (or is listed in `docs/diagnostics/missing-examples.txt`). Diagnostic pages are generated
+at site build time and are not committed.
+
 Whoever renames, splits or removes a page of `docs/` corrects the paths in `docs/pt/`, without translating anything:
 
 - Renamed: move `docs/pt/<page>` to the new path and rename its key in `docs/pt/translations.json`, so it keeps the
@@ -186,6 +190,7 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
   every policy.
 - [Migrations](docs/guides/migrations.md)
 - [Naming and generated code](docs/guides/naming-and-generated-code.md)
+- [Diagnostics](docs/diagnostics/index.md)
 - [Architecture](docs/architecture.md)
 - [Design decisions](docs/design-decisions.md)
 

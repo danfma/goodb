@@ -20,6 +20,11 @@ public sealed class DiagnosingTests
 
         var diagnostic = found.Single()!;
         await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM002");
+
+        await Assert
+            .That(diagnostic["codeDescription"]!["href"]!.GetValue<string>())
+            .IsEqualTo("https://danfma.github.io/goodb/diagnostics/ORM002");
+
         await Assert.That(diagnostic["severity"]!.GetValue<int>()).IsEqualTo(1);
         await Assert.That(diagnostic["source"]!.GetValue<string>()).IsEqualTo("goodbql");
         await Assert.That(diagnostic["message"]!.GetValue<string>()).Contains("'Strin'");

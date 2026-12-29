@@ -18,6 +18,7 @@ Trying Goodb in code:
 - Group writes with [sessions and transactions](guides/sessions-and-transactions.md).
 - Keep tenants apart with [session values and policies](guides/multi-tenancy.md).
 - Check [naming and generated code](guides/naming-and-generated-code.md).
+- Look up compiler and migration [diagnostics](diagnostics/index.md).
 - [Test against a real PostgreSQL](guides/testing.md), one database for each test.
 - Change a database with [migrations](guides/migrations.md).
 - Map a schema onto an [existing database](guides/existing-databases.md).
@@ -43,6 +44,7 @@ Reviewing or contributing:
 - [Multi-tenancy](guides/multi-tenancy.md)
 - [Testing](guides/testing.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
+- [Diagnostics](diagnostics/index.md)
 - [Language server in Zed](guides/language-server-zed.md)
 - [Migrations](guides/migrations.md)
 - [Existing databases](guides/existing-databases.md)

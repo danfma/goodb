@@ -60,6 +60,14 @@ internal sealed class ClientDiagnostics(MessageWriter client, PositionEncoding e
         WrittenRange.Write(json, "range"u8, range);
         json.WriteNumber("severity"u8, SeverityOf(diagnostic.Descriptor));
         json.WriteString("code"u8, diagnostic.Descriptor.Id);
+
+        if (diagnostic.Descriptor.HelpLinkUri is { } helpLink)
+        {
+            json.WriteStartObject("codeDescription"u8);
+            json.WriteString("href"u8, helpLink);
+            json.WriteEndObject();
+        }
+
         json.WriteString("source"u8, "goodbql"u8);
         json.WriteString("message"u8, diagnostic.Message);
         json.WriteEndObject();

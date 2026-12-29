@@ -33,6 +33,7 @@ const GROUPS = [
     pt: 'Referência',
     entries: [
       { page: 'guides/naming-and-generated-code', pt: 'Nomes e código gerado' },
+      { page: 'diagnostics/index', title: 'Diagnostics', pt: 'Diagnósticos' },
       { file: 'llms.txt', title: 'llms.txt (for coding agents)', pt: 'llms.txt (para agentes de código)' },
     ],
   },

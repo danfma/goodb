@@ -10,7 +10,14 @@ const parser = new MarkdownIt({ html: true });
 
 /** The English pages, as paths under `docs/`. */
 export function englishPages(docs) {
-  return markdownFiles(docs, (folder) => folder !== LOCALE && folder !== 'node_modules' && !folder.startsWith('.'));
+  return markdownFiles(
+    docs,
+    (folder, path) =>
+      folder !== LOCALE &&
+      folder !== 'node_modules' &&
+      !folder.startsWith('.') &&
+      path !== 'diagnostics/examples',
+  ).filter((file) => !/\[[^\]]+\]\.md$/.test(file));
 }
 
 /** The pages that have a translation, as paths under `docs/pt/`. */
@@ -58,7 +65,7 @@ function markdownFiles(root, entersFolder, folder = '') {
       const path = folder === '' ? entry.name : `${folder}/${entry.name}`;
 
       if (entry.isDirectory()) {
-        return entersFolder(entry.name) ? markdownFiles(root, entersFolder, path) : [];
+        return entersFolder(entry.name, path) ? markdownFiles(root, entersFolder, path) : [];
       }
 
       return entry.name.endsWith('.md') ? [path] : [];

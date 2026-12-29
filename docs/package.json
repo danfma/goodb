@@ -9,8 +9,8 @@
     "dev": "vitepress dev .",
     "build": "vitepress build . && node .vitepress/check-built-links.mjs",
     "preview": "vitepress preview .",
-    "test": "node --test \"markdown/*.test.mjs\" \"translations/*.test.mjs\" \".vitepress/*.test.mjs\"",
-    "check": "node translations/check-translations.mjs",
+    "test": "node --test \"markdown/*.test.mjs\" \"translations/*.test.mjs\" \"diagnostics/*.test.mjs\" \".vitepress/*.test.mjs\"",
+    "check": "node translations/check-translations.mjs && node diagnostics/check-diagnostics.mjs",
     "record": "node translations/check-translations.mjs --record"
   },
   "devDependencies": {

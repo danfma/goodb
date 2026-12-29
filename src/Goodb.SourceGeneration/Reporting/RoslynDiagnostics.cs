@@ -44,7 +44,8 @@ internal static class RoslynDiagnostics
             descriptor.Category,
             Translate(descriptor.DefaultSeverity),
             descriptor.IsEnabledByDefault,
-            descriptor.Description
+            descriptor.Description,
+            descriptor.HelpLinkUri
         );
 
     private static CodeAnalysis.DiagnosticSeverity Translate(

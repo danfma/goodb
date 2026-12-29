@@ -26,6 +26,7 @@ function grammar(file, name, aliases) {
 export default defineConfig({
   title: 'Goodb',
   base: BASE,
+  srcExclude: ['diagnostics/examples/**'],
   markdown: {
     // The blocks of SQL inside `.goql` and `.goml` are coloured by `sql`, which is otherwise loaded only
     // when a page with a block of SQL happens to be rendered first.
