@@ -8,7 +8,7 @@ using BenchmarkDotNet.Running;
 using Goodb.Benchmarks.Reporting;
 using Goodb.Benchmarks.Verification;
 
-var isListing = args.Contains("--list");
+var isListing = args.Contains("--list") || args.Contains("--help") || args.Contains("-h");
 
 if (!isListing && !await EqualityCheck.PassesAsync(typeof(Program).Assembly))
 {

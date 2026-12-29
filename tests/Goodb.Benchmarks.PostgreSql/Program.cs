@@ -21,7 +21,7 @@ if (args is ["relay", .. var relayArguments])
     return 0;
 }
 
-var isListing = args.Contains("--list");
+var isListing = args.Contains("--list") || args.Contains("--help") || args.Contains("-h");
 var hasServer = Environment.GetEnvironmentVariable(BenchDatabase.ConnectionVariable) is not null;
 await using var container = isListing || hasServer ? null : await StartServerAsync();
 

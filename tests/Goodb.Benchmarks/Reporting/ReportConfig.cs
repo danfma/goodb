@@ -15,9 +15,19 @@ public static class ReportConfig
 {
     public static IConfig For(IReadOnlyList<string> arguments)
     {
-        var config = DefaultConfig
-            .Instance.AddDiagnoser(MemoryDiagnoser.Default)
+        var config = ManualConfig
+            .CreateEmpty()
+            .AddLogger(DefaultConfig.Instance.GetLoggers().ToArray())
+            .AddColumnProvider(DefaultConfig.Instance.GetColumnProviders().ToArray())
+            .AddAnalyser(DefaultConfig.Instance.GetAnalysers().ToArray())
+            .AddValidator(DefaultConfig.Instance.GetValidators().ToArray())
+            .AddExporter(
+                DefaultConfig.Instance.GetExporters().Where(x => x is not CsvExporter).ToArray()
+            )
+            .AddDiagnoser(MemoryDiagnoser.Default)
             .AddColumn(StatisticColumn.Median)
+            // Source-generated benchmarks (Goodb + Dapper.AOT) can take longer than the 120s default on shared runners.
+            .WithBuildTimeout(TimeSpan.FromMinutes(10))
             // One unit for every row, so that the documentation site can be built from these files.
             .AddExporter(
                 new CsvExporter(
