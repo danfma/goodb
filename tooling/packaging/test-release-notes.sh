@@ -116,6 +116,7 @@ commit "refactor(api)!: rename the interface"
 commit 'feat!: Reference<T> for @octocat and `Query<T>()`'
 commit 'fix: stray ` before <details> for @hubot'
 commit 'fix: bind `id = @id` in SQL'
+commit 'fix: keep @when_deleted'
 commit "chore: footer only
 
 BREAKING CHANGE: the footer counts"
@@ -136,6 +137,7 @@ has "a BREAKING CHANGE footer marks the commit as breaking" "Footer only"
 has "a title is escaped and mentions nobody, except in code" 'Reference&lt;T> for `@octocat` and `Query<T>()`'
 has "a stray backtick hides nothing in a title" 'Stray  before &lt;details> for `@hubot`'
 has "a mention inside code in a title is left alone" 'Bind `id = @id` in SQL'
+has "an annotation with an underscore is quoted whole" 'Keep `@when_deleted`'
 warns "a revert in the range" "drop the footer"
 warns "a revert as GitHub writes it" "old work"
 git tag v0.2.0-alpha.1

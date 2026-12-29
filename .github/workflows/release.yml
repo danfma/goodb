@@ -155,7 +155,8 @@ jobs:
         id: tag
         run: |
           # Decide by exit status: on 404 `gh api` prints the error body to stdout and ignores --jq.
-          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq .object.sha 2> /dev/null)"; then
+          # The commit of the tag, not .object.sha, which for an annotated tag is that of the tag itself.
+          if tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v$VERSION" --jq .sha 2> /dev/null)"; then
             if [[ $tag_sha != "$GITHUB_SHA" ]]; then
               echo "::error::v$VERSION points to $tag_sha, not $GITHUB_SHA"
               exit 1

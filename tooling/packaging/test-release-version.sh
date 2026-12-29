@@ -54,6 +54,7 @@ commit "feat!: before the first release"
 check "first release" "version=0.1.0-alpha.1 resume=false" "$(release alpha)"
 git tag v0.1.0-alpha.1
 check "HEAD already tagged" "version=0.1.0-alpha.1 resume=true" "$(release alpha)"
+check "another channel on a tagged commit" "version=0.1.0-beta.1 resume=false" "$(release beta)"
 commit "feat: a"
 check "next alpha counts releases" "version=0.1.0-alpha.2 resume=false" "$(release alpha)"
 check "beta channel" "version=0.1.0-beta.1 resume=false" "$(release beta)"

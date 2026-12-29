@@ -92,7 +92,7 @@ escape() {
   printf '%s\n' "$1" \
     | awk 'BEGIN { FS = OFS = "`" } NF && NF % 2 == 0 { gsub(/`/, "") }
         { for (i = 1; i <= NF; i += 2) gsub(/</, "\\&lt;", $i) } 1' \
-    | sed -E -e ':a' -e 's/^((([^`]|`[^`]*`)*[^A-Za-z0-9`])?)(@[A-Za-z0-9][A-Za-z0-9\/-]*)/\1`\4`/' -e 'ta'
+    | sed -E -e ':a' -e 's/^((([^`]|`[^`]*`)*[^A-Za-z0-9`])?)(@[A-Za-z0-9][A-Za-z0-9_\/-]*)/\1`\4`/' -e 'ta'
 }
 
 render() {
