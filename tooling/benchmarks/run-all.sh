@@ -56,6 +56,10 @@ while [ $# -gt 0 ]; do
       sed -n '2,12p' "$0"
       exit 0
       ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
     *)
       positional+=("$1")
       shift
@@ -71,25 +75,38 @@ again_filter=""
 
 case "${positional[0]:-}" in
   round)
+    [ "${#positional[@]}" -eq 3 ] || { echo "usage: $0 round N VERSION" >&2; exit 1; }
     mode="round"
-    round_num="${positional[1]:?usage: $0 round N VERSION}"
-    version="${positional[2]:?usage: $0 round N VERSION}"
+    round_num="${positional[1]}"
+    version="${positional[2]}"
     ;;
   again)
+    [ "${#positional[@]}" -eq 5 ] || { echo "usage: $0 again N SUITE FILTER VERSION" >&2; exit 1; }
     mode="again"
-    round_num="${positional[1]:?usage: $0 again N SUITE FILTER VERSION}"
-    again_suite="${positional[2]:?usage: $0 again N SUITE FILTER VERSION}"
-    again_filter="${positional[3]:?usage: $0 again N SUITE FILTER VERSION}"
-    version="${positional[4]:?usage: $0 again N SUITE FILTER VERSION}"
+    round_num="${positional[1]}"
+    again_suite="${positional[2]}"
+    again_filter="${positional[3]}"
+    version="${positional[4]}"
     ;;
   "")
     echo "usage: $0 [--trial] [--ci] [--rounds N] [--job default|short|dry] <version>" >&2
     exit 1
     ;;
   *)
+    [ "${#positional[@]}" -eq 1 ] || { echo "Unexpected arguments: ${positional[*]}" >&2; exit 1; }
     version="${positional[0]}"
     ;;
 esac
+
+if ! [[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+  echo "Invalid version name: $version" >&2
+  exit 1
+fi
+
+if [ -n "$round_num" ] && ! [[ "$round_num" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Round number must be a positive integer: $round_num" >&2
+  exit 1
+fi
 
 if [ -z "$rounds" ]; then
   rounds=$([ "$trial" -eq 1 ] && echo 1 || echo 3)
@@ -150,7 +167,7 @@ wait_quiet() {
 }
 
 prepare() {
-  if [ "$trial" -eq 0 ] && [ -n "$(git -C "$root" status --porcelain -- src tests tooling Directory.Packages.props)" ]; then
+  if [ "$trial" -eq 0 ] && [ -n "$(git -C "$root" status --porcelain -- src tests tooling/benchmarks Directory.Packages.props)" ]; then
     echo "Commit the sources first: the results name their commit." >&2
     exit 1
   fi
@@ -172,7 +189,7 @@ prepare() {
   dotnet publish -c Release "$first_call/Goodb" -r "$(dotnet --info | awk '/ RID:/ { print $2 }')" \
     -p:NativeAot=true -o "$work/aot" >/dev/null
 
-  commit="$(git -C "$root" log -1 --format=%H -- src tests Directory.Packages.props)"
+  commit="$(git -C "$root" log -1 --format=%H -- src tests tooling/benchmarks Directory.Packages.props)"
 
   if [ "$trial" -eq 0 ] && [ -f "$results/environment.txt" ] && ! grep -q "commit: $commit" "$results/environment.txt"; then
     echo "$results holds results of another commit: move them away first." >&2

@@ -164,6 +164,11 @@ export function renderVersionMarkdown(
     lines.push('');
   }
 
+  if (report.suites.some((suite) => suite.summaryRows.some((row) => row.reMeasured))) {
+    lines.push('Rows marked `†` were re-measured individually after varying by more than 10% across full rounds (see [Noisy rows](#noisy-rows)).');
+    lines.push('');
+  }
+
   if (report.firstCall.length > 0) {
     lines.push('## First call (process cold start)');
     lines.push('');

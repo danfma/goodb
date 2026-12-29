@@ -420,7 +420,7 @@ function readFirstCall(versionDir, runDirs, errors) {
         continue;
       }
 
-      entries.push({ library, ms, workingSet, peak });
+      entries.push({ run: dir, library, ms, workingSet, peak });
     }
   }
 

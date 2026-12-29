@@ -67,12 +67,14 @@ def api_get(path: str, token: str) -> Any:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def fetch_pr_files(repo: str, pr_number: str, token: str) -> list[str]:
+def fetch_pr_files(repo: str, pr_number: str, token: str) -> list[str] | None:
     files: list[str] = []
     page = 1
     while True:
         data = api_get(f"/repos/{repo}/pulls/{pr_number}/files?per_page=100&page={page}", token)
-        if not isinstance(data, list) or not data:
+        if not isinstance(data, list):
+            return None
+        if not data:
             break
         files.extend(str(item.get("filename", "")) for item in data if isinstance(item, dict))
         if len(data) < 100:
@@ -98,6 +100,8 @@ def should_run(args: argparse.Namespace, token: str) -> tuple[bool, str]:
     try:
         if args.event == "pull_request" and args.pr_number:
             files = fetch_pr_files(args.repo, args.pr_number, token)
+            if files is None:
+                return True, f"PR #{args.pr_number} file list unavailable; running benchmark smokes as fallback"
             if touches_benchmarks(files):
                 return True, f"PR #{args.pr_number} touches benchmark paths"
             return False, f"PR #{args.pr_number} does not touch benchmarks, schemas, or tooling/benchmarks"

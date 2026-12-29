@@ -153,6 +153,16 @@ export function operationLabel(operation, parameters = []) {
  * Returns structured data: `verdict` (`'level'`, `'baseline'`, or `'peer'`), `ratio`, and `winner`.
  */
 export function compareRows(baseline, peer, peerName, baselineName = 'Goodb') {
+  if (baseline.value <= 0 || peer.value <= 0) {
+    return {
+      verdict: 'level',
+      ratio: 1,
+      winner: null,
+      baselineName,
+      peerName,
+    };
+  }
+
   if (baseline.high >= peer.low && peer.high >= baseline.low) {
     return {
       verdict: 'level',
@@ -350,7 +360,7 @@ function buildSuiteReport(rawSuite, summarized, unmappedMethods) {
           reMeasured: row.again,
           time: formatDuration(row.value),
           spread: row.sampleCount > 1 ? formatPercent(row.spread) : '—',
-          ratioTime: (row.value / baseline.value).toFixed(2),
+          ratioTime: baseline.value > 0 ? (row.value / baseline.value).toFixed(2) : '—',
           allocated: formatBytes(row.allocated),
           ratioAllocated:
             baseline.allocated > 0 && row.allocated > 0
@@ -376,30 +386,41 @@ function summarizeFirstCall(entries) {
 
   for (const entry of entries) {
     if (!grouped.has(entry.library)) {
-      grouped.set(entry.library, { times: [], workingSets: [], peaks: [] });
+      grouped.set(entry.library, { byRun: new Map(), times: [], workingSets: [], peaks: [] });
     }
 
     const bucket = grouped.get(entry.library);
+    const runKey = entry.run ?? 'run-1';
+
+    if (!bucket.byRun.has(runKey)) {
+      bucket.byRun.set(runKey, []);
+    }
+
+    bucket.byRun.get(runKey).push(entry.ms);
     bucket.times.push(entry.ms);
 
     if (entry.workingSet !== null) bucket.workingSets.push(entry.workingSet);
     if (entry.peak !== null) bucket.peaks.push(entry.peak);
   }
 
+  const runMediansOf = (bucket) => [...bucket.byRun.values()].map((samples) => median(samples));
+
   const goodb = grouped.get('Goodb');
+  const goodbRunMedians = goodb ? runMediansOf(goodb) : [];
   const goodbMedian = goodb ? median(goodb.times) : null;
-  const goodbMin = goodb ? Math.min(...goodb.times) : null;
-  const goodbMax = goodb ? Math.max(...goodb.times) : null;
+  const goodbMin = goodbRunMedians.length > 0 ? Math.min(...goodbRunMedians) : null;
+  const goodbMax = goodbRunMedians.length > 0 ? Math.max(...goodbRunMedians) : null;
 
   return [...grouped.entries()].map(([library, data]) => {
     const medMs = median(data.times);
+    const peerRunMedians = runMediansOf(data);
     let comparison = { verdict: 'self', ratio: 1, winner: null, baselineName: 'Goodb', peerName: library };
 
     if (goodb && goodbMedian !== null && library !== 'Goodb') {
-      const peerMin = Math.min(...data.times);
-      const peerMax = Math.max(...data.times);
+      const peerMin = Math.min(...peerRunMedians);
+      const peerMax = Math.max(...peerRunMedians);
       const rangesOverlap =
-        data.times.length > 1 && goodb.times.length > 1 && goodbMax >= peerMin && peerMax >= goodbMin;
+        peerRunMedians.length > 1 && goodbRunMedians.length > 1 && goodbMax >= peerMin && peerMax >= goodbMin;
 
       if (medMs <= 0 || goodbMedian <= 0 || medMs === goodbMedian || rangesOverlap) {
         comparison = {

@@ -85,6 +85,11 @@ class ShouldRunTests(unittest.TestCase):
             run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
         self.assertTrue(run)
 
+    def test_pr_falls_back_when_api_returns_non_list(self) -> None:
+        with mock.patch.object(MOD, "api_get", return_value={"message": "unexpected"}):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertTrue(run)
+
     def test_fails_safe_to_run_on_api_error(self) -> None:
         with mock.patch.object(MOD, "fetch_pr_files", side_effect=TimeoutError("boom")):
             run, _ = MOD.should_run(self._args(), "token")

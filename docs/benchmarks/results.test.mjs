@@ -486,11 +486,50 @@ test('single-round re-measurement reports dash spread and zero first-call median
     const goodbDetail = pgSuite.detailGroups[0].rows.find((r) => r.method === 'Goodb');
     const noisyEntry = report.noisy.find((n) => n.method === 'Goodb');
     const dapperFirstCall = report.firstCall.find((r) => r.library === 'Dapper.AOT');
+    const markdown = renderVersionMarkdown(report, ['0.1.0-alpha.2'], { isLatest: true });
 
     assert.equal(goodbDetail.spread, '—');
     assert.equal(noisyEntry.finalSpread, '—');
     assert.equal(dapperFirstCall.comparison.verdict, 'level');
     assert.equal(Number.isFinite(dapperFirstCall.comparison.ratio), true);
+    assert.match(markdown, /Rows marked `†` were re-measured individually/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('first-call compares per-round medians robustly against single-process outliers', () => {
+  const root = mkdtempSync(join(tmpdir(), 'goodb-bench-firstcall-rounds-'));
+
+  try {
+    makeFixture(root, '0.1.0-alpha.2', { meanGoodb: 100000, meanDapper: 90000, meanEf: 180000, meanNh: 250000 });
+    const dir = join(root, 'benchmarks/results/0.1.0-alpha.2');
+    // Goodb has a single 200ms outlier inside run-1, but its per-round medians are 40ms and 42ms,
+    // well below EF Core's per-round medians of 100ms and 105ms; Dapper.AOT overlaps (41ms and 44ms).
+    writeFileSync(
+      join(dir, 'run-1/first-call.csv'),
+      [
+        'Library,Round,Milliseconds,WorkingSet,PeakWorkingSet',
+        'Goodb,1,39,30000000,32000000',
+        'Goodb,2,40,30000000,32000000',
+        'Goodb,3,200,30000000,32000000',
+        'Dapper.AOT,1,41,30000000,32000000',
+        'EF Core,1,100,40000000,42000000',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(dir, 'run-2/first-call.csv'),
+      [
+        'Library,Round,Milliseconds,WorkingSet,PeakWorkingSet',
+        'Goodb,1,42,30000000,32000000',
+        'Dapper.AOT,1,44,30000000,32000000',
+        'EF Core,1,105,40000000,42000000',
+      ].join('\n'),
+    );
+
+    const report = summarizeVersion(readRawVersion(root, '0.1.0-alpha.2'));
+    assert.equal(report.firstCall.find((r) => r.library === 'EF Core').comparison.verdict, 'baseline');
+    assert.equal(report.firstCall.find((r) => r.library === 'Dapper.AOT').comparison.verdict, 'level');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

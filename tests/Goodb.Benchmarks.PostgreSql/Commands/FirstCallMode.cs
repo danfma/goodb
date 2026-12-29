@@ -85,6 +85,7 @@ public static class FirstCallMode
         }
 
         var expectedRow = results[0].Run.Row;
+
         var csv = new StringBuilder().AppendLine(
             "Library,Round,Milliseconds,WorkingSet,PeakWorkingSet"
         );
