@@ -555,6 +555,119 @@ public sealed class DeferredCheckpointReleaseTests
         }
     }
 
+    // Superseded inner rollback inside a newer checkpoint must not cancel the newer checkpoint's SAVEPOINT,
+    // so the newer checkpoint can still recover the transaction from the 3B001 failure.
+    [Test]
+    public async Task Superseded_inner_rollback_inside_later_checkpoint_allows_later_checkpoint_to_recover()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            var outer = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("outer-work"));
+
+            var inner = await session.BeginCheckpointAsync();
+            await session.AddEntry(new Label("inner-work"));
+
+            await outer.CommitAsync();
+
+            await using (var later = await session.BeginCheckpointAsync())
+            {
+                var failure = await Assert
+                    .That(async () => await inner.RollbackAsync())
+                    .Throws<PostgresException>();
+
+                await Assert.That(failure!.SqlState).IsEqualTo("3B001");
+                await later.RollbackAsync();
+            }
+
+            await session.AddEntry(new Label("recovered"));
+            await tx.CommitAsync();
+        }
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("inner-work,outer-work,recovered");
+    }
+
+    // Cold PolicyCheck cache: when a checkpoint's first statement triggers an uncached RLS catalog lookup,
+    // the deferred SAVEPOINT is flushed before the catalog query so the checkpoint can roll back cleanly.
+    [Test]
+    public async Task Cold_policy_check_flushes_pending_savepoint_before_catalog_query()
+    {
+        await using var school = await IsolatedSchool.CreateAsync();
+        await using var relay = StallingRelay.To(school.ApplicationConnection);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            relay.Through(school.ApplicationConnection)
+        );
+
+        await using var session = await factory.OpenSessionAsync(
+            IsolatedSchool.ValuesOf(IsolatedSchool.North)
+        );
+
+        await using (var tx = await session.BeginTransactionAsync())
+        {
+            await session.IsolatedAddPupil(1, "before", 10);
+
+            // Drop the policy on isolation.lesson so the cold catalog lookup fails inside the checkpoint.
+            await school.ExecuteAsOwnerAsync("DROP POLICY lesson_policy ON isolation.lesson");
+
+            relay.CountTrips();
+
+            await using (var cp = await session.BeginCheckpointAsync())
+            {
+                await Assert
+                    .That(async () => await session.IsolatedAddLesson(1, "blocked"))
+                    .Throws<InvalidOperationException>();
+
+                await cp.RollbackAsync();
+            }
+
+            await Assert.That(relay.SentText).Contains("SAVEPOINT goodb_unit_");
+            await session.IsolatedAddPupil(2, "after", 20);
+            await tx.CommitAsync();
+        }
+
+        var pupils = await school.RowsAsOwnerAsync("SELECT id FROM isolation.pupil ORDER BY id");
+
+        await Assert.That(pupils).IsEquivalentTo(["1", "2"]);
+    }
+
+    // LockSchemaAsync must carry any pending deferred checkpoint preamble so SAVEPOINT/RELEASE ordering holds.
+    [Test]
+    public async Task LockSchemaAsync_flushes_pending_checkpoint_preamble()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var relay = StallingRelay.To(harness.ConnectionString);
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(
+            relay.Through(harness.ConnectionString)
+        );
+
+        await using var db = await dataSource.OpenAsync();
+        await db.BeginAsync();
+
+        var cp = await db.SetCheckpointAsync();
+        await db.ExecuteAsync(
+            new Goodb.Abstractions.Providers.AdmittedStatement(
+                new Goodb.Abstractions.Querying.PreparedStatement("SELECT 1")
+            )
+        );
+
+        await cp.ReleaseAsync();
+
+        relay.CountTrips();
+        await db.LockSchemaAsync();
+        var lockTrips = relay.Trips;
+        var lockWire = relay.SentText;
+        await db.CommitAsync();
+
+        await Assert.That(lockTrips).IsEqualTo(1);
+        await Assert.That(lockWire).Contains("RELEASE SAVEPOINT goodb_unit_");
+        await Assert.That(lockWire).Contains("pg_advisory_xact_lock");
+    }
+
     // Scenario 3: disposing a factory session after a deferred RELEASE rolls back cleanly with no stray state.
     [Test]
     public async Task Disposing_session_with_pending_release_rolls_back_cleanly()

@@ -76,8 +76,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async ValueTask<int> ExecuteAsync(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        _preamble.MarkDispatched();
+        BeginDispatch(cancellationToken);
 
         try
         {
@@ -101,8 +100,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        _preamble.MarkDispatched();
+        BeginDispatch(cancellationToken);
 
         try
         {
@@ -121,8 +119,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The role is not let through.</exception>
     public async Task<NpgsqlDataReader> OpenReaderAsync(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        _preamble.MarkDispatched();
+        BeginDispatch(cancellationToken);
 
         try
         {
@@ -138,6 +135,12 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => _batch.DisposeAsync();
+
+    private void BeginDispatch(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _preamble.MarkDispatched();
+    }
 
     // A failure of what goes in front, or of the statement when its result is reached, leaves no reader behind: the
     // connection takes nothing, a rollback to a savepoint included, while one is open.

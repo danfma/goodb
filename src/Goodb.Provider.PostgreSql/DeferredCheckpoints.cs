@@ -73,10 +73,19 @@ internal sealed class DeferredCheckpoints
         out bool needsServerRollback
     )
     {
+        // Out-of-order rollback of a checkpoint whose outer savepoint was already released or rolled back: do NOT
+        // disturb newer active/pending checkpoints created after that outer savepoint ended.
+        if (checkpoint.IsSuperseded)
+        {
+            needsServerRollback = true;
+
+            return PreparePreamble();
+        }
+
         SupersedeNestedAfter(checkpoint.Sequence);
         _active.Remove(checkpoint);
 
-        if (!checkpoint.IsSent && !checkpoint.IsSuperseded)
+        if (!checkpoint.IsSent)
         {
             RemovePendingOf(checkpoint);
             needsServerRollback = false;
@@ -87,8 +96,6 @@ internal sealed class DeferredCheckpoints
         RemovePendingOf(checkpoint);
         needsServerRollback = true;
 
-        // If an older outer savepoint was already committed before this inner rollback, flush its RELEASE first so
-        // PostgreSQL reports 3B001 on ROLLBACK TO just as eager RELEASE would.
         return PreparePreamble();
     }
 
