@@ -370,6 +370,10 @@ entity Mark extending TenantOwned {
 }
 ```
 
+A [`@foreign_key`](goodbql-schema.md#a-foreign-key-without-a-navigation) is checked without policies too, and so is its
+`on_delete:`: a `cascade` deletes rows that the session does not see. Name the tenant on both sides, as in
+`@foreign_key(tenant_id, student_id) -> Student(tenant_id, id)`; the build does not warn about one without it.
+
 The tenant may be a reference itself, and part of the key. The policy names the reference, which stands for the key that it
 holds; `shop.id` is not accepted there:
 

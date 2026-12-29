@@ -256,6 +256,27 @@ where it is, since it belongs to its own member.
   it, which has to be filled from the shared one, and one that starts to share leaves that column. `create` writes a
   `declare` block for you to complete.
 
+## Foreign Keys Without A Navigation
+
+A [`@foreign_key`](goodbql-schema.md#a-foreign-key-without-a-navigation) is written in front of `create entity`, and in
+`alter entity` as `add @foreign_key(…) -> …;` and `remove @foreign_key(…) -> …;`.
+
+```goml
+alter entity school.Booking {
+  remove @foreign_key(room_code) -> Room(code);
+  add @foreign_key(room_code, on_delete: "cascade") -> Room(code);
+}
+```
+
+- `create` writes adding, removing and changing (a `remove` and an `add`). Renames of tables, columns and `name:` keep the
+  key and rename the constraint.
+- A column that is kept keeps the keys that are over it alone, as it keeps its `@unique`s. `restore` gives them back to
+  the entity, and `remove constraint "…"` takes one away. A key over a kept member and other columns goes with the `keep`.
+- A kept entity has no foreign key, and a key to it has to be removed first.
+- SQLite rebuilds the table. Rows that refer to nothing are `ORM244`, with the query that lists them.
+- `baseline` lists the keys that the database lacks, and `status` reports declared `on_delete:` mismatches as `ORM598`
+  (`Diverged`) and undeclared database rules as warnings.
+
 ## Collections With A Table Of Their Own
 
 A migration writes [such a collection](goodbql-schema.md#collections-with-a-table-of-their-own) as the schema does, with the

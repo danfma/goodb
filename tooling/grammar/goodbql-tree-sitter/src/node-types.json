@@ -55,6 +55,10 @@
         {
           "type": "dialect",
           "named": true
+        },
+        {
+          "type": "referred_key",
+          "named": true
         }
       ]
     }
@@ -1542,6 +1546,36 @@
     }
   },
   {
+    "type": "referred_key",
+    "named": true,
+    "fields": {
+      "target": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "qualified_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "returning_clause",
     "named": true,
     "fields": {},
@@ -2131,6 +2165,10 @@
   },
   {
     "type": "-=",
+    "named": false
+  },
+  {
+    "type": "->",
     "named": false
   },
   {

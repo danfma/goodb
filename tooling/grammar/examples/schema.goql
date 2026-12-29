@@ -111,6 +111,13 @@ entity Coupon {
   code: String @unique;
 }
 
+# A foreign key without a navigation: a constraint alone, with no member.
+@foreign_key(coupon_code, on_delete: "set_null", name: "redemption_coupon_fk") -> Coupon(code)
+entity Redemption {
+  id: Uuid @primary;
+  coupon_code: String?;
+}
+
 # What a session holds, and what PostgreSQL holds a row to: each shop reads its own notes.
 session shop_id: Uuid;
 session reader_level: Int @setting("legacy.reader_level");

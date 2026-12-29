@@ -1,0 +1,39 @@
+==================
+A foreign key of a target and its columns
+==================
+
+@foreign_key(a, r.id, on_delete: "cascade") -> school.Room(x, y.id)
+entity B { }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument (expression (identifier)))
+        (argument (expression (member_expression (expression (identifier)) (identifier))))
+        (argument (identifier) (string_literal)))
+      (referred_key
+        (type_identifier (identifier) (identifier))
+        (identifier)
+        (qualified_identifier (identifier) (identifier))))
+    (identifier)))
+
+==================
+A foreign key to the primary key
+==================
+
+@foreign_key(a) -> Room
+entity B { }
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list (argument (expression (identifier))))
+      (referred_key (type_identifier (identifier))))
+    (identifier)))

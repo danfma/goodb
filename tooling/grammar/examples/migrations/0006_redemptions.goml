@@ -1,0 +1,13 @@
+// A foreign key without a navigation stands over 'create entity', and is added and removed by what it says.
+module bookshop;
+
+create @foreign_key(coupon_code) -> Coupon(code)
+entity Redemption {
+  id: Uuid @primary;
+  coupon_code: String?;
+}
+
+alter entity Redemption {
+  remove @foreign_key(coupon_code) -> Coupon(code);
+  add @foreign_key(coupon_code, on_delete: "set_null", name: "redemption_coupon_fk") -> Coupon(code);
+}

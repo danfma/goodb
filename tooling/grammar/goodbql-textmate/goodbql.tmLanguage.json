@@ -17,6 +17,9 @@
       "include": "#annotation"
     },
     {
+      "include": "#referred-key"
+    },
+    {
       "include": "#alias"
     },
     {
@@ -156,6 +159,24 @@
       "comment": "A row has no methods, and 'Length' is taken for that of a text: what they are read of is a value.",
       "match": "(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\??\\.\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*\\(|Length\\b))",
       "name": "variable.parameter.goodbql"
+    },
+    "referred-key": {
+      "comment": "'-> Entity' after the columns of a '@foreign_key' (076).",
+      "match": "(->)\\s*(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(\\.)\\s*)?([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.goodbql"
+        },
+        "2": {
+          "name": "variable.other.property.goodbql"
+        },
+        "3": {
+          "name": "punctuation.accessor.goodbql"
+        },
+        "4": {
+          "name": "entity.name.type.goodbql"
+        }
+      }
     },
     "annotation": {
       "patterns": [
@@ -414,6 +435,9 @@
           "include": "#annotation"
         },
         {
+          "include": "#referred-key"
+        },
+        {
           "begin": "\\{",
           "end": "\\}",
           "patterns": [
@@ -532,6 +556,9 @@
             },
             {
               "include": "#annotation"
+            },
+            {
+              "include": "#referred-key"
             },
             {
               "include": "#unit"
@@ -1235,6 +1262,9 @@
           "include": "#annotation"
         },
         {
+          "include": "#referred-key"
+        },
+        {
           "include": "#type"
         },
         {
@@ -1272,6 +1302,9 @@
         },
         {
           "include": "#annotation"
+        },
+        {
+          "include": "#referred-key"
         },
         {
           "include": "#string"

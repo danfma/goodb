@@ -85,9 +85,21 @@ module.exports = grammar({
             field('name', $.identifier),
           ),
         ),
-        optional($.argument_list),
+        optional(seq($.argument_list, optional($.referred_key))),
       )),
     ),
+
+    // `-> Entity(a, b.part)`, the other side of a `@foreign_key` (076). It is read after the arguments of any
+    // annotation; the compiler says which one takes it.
+    referred_key: $ => seq(
+      '->',
+      field('target', alias($.entity_target, $.type_identifier)),
+      optional(seq('(', $._referred_column, repeat(seq(',', $._referred_column)), ')')),
+    ),
+
+    entity_target: $ => $._type_name,
+
+    _referred_column: $ => choice($.identifier, alias($._member_path, $.qualified_identifier)),
 
     argument_list: $ => seq(
       '(',

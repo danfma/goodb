@@ -1457,6 +1457,50 @@ entity Sheet {
   (`@unique(tenant_id, enrollment, student_id, sheet_date)`), or the part alone. A project that treats every warning as
   an error keeps building with `<WarningsNotAsErrors>ORM345</WarningsNotAsErrors>`.
 
+## A Foreign Key Without A Navigation
+
+A reference needs a column of its own (`ORM353`). `@foreign_key` declares the other foreign keys that a database has: a
+second key over columns that are declared already, a key to a `@unique` of the target, or one with an `on_delete:` rule.
+
+```goql
+@foreign_key(tenant_id, student_id) -> Student(tenant_id, id)
+@foreign_key(room_code, on_delete: "cascade", name: "booking_room_fk") -> Room(code)
+@foreign_key(category_id) -> catalog.Category
+entity Booking {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student_id: Uuid;
+  room_code: String;
+  category_id: Uuid?;
+}
+```
+
+It is a constraint alone: no member, no navigation, nothing in C#, and no query changes.
+
+- It stands in front of an `entity`, an `abstract entity` or a `trait`, as many times as needed. Each entity that extends
+  the template has it over its own table. An `external entity` takes none (`ORM563`); it may be the target.
+- The names on each side are read as `@unique` reads them: a value member, `reference.part`, or a reference for all its
+  columns (`ORM558`). The columns are taken in pairs, in the order written, each pair of one type and one column type
+  (`ORM559`). Without parentheses the right side is the primary key of the target.
+- The right side is the primary key of the target or a `@unique` over exactly those columns, in any order. Otherwise
+  `ORM560` writes the `@unique` to add.
+- The same columns to the same target as a reference, or the same pairs as another `@foreign_key`, is `ORM562`.
+- `on_delete:` is `"cascade"`, `"set_null"` or `"restrict"`; without it, `NO ACTION`. `"set_null"` writes `NULL` in every
+  column of the left side, so each has to be optional (`ORM561`). There is no `on_update`.
+- `name:` pins the name of the constraint; without it, `{table}_{columns}_fkey`.
+
+What the database does with it, on both databases unless said:
+
+- **With a `NULL` in any column of the key nothing is checked.** The other columns may then refer to nothing.
+- **PostgreSQL makes no index on the left side.** Create one where the delete of a referred row has to be fast.
+- **The check and the action pass over the [policies](multi-tenancy.md) of PostgreSQL.** A key between tables of tenants
+  names the tenant column, or a row may refer to the row of another tenant, and `cascade` deletes rows that the session
+  does not see.
+- **The count of a `delete` does not have the rows of the cascade.**
+
+Migrations add, remove, rename and change these keys, and `status` compares declared `on_delete:` rules (`ORM598`); see
+[migrations](migrations.md#foreign-keys-without-a-navigation).
+
 ## Session Values And Policies
 
 `session tenant_id: Uuid;` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front

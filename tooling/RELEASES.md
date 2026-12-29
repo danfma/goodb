@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — a foreign key without a navigation (076)
+
+- `@foreign_key(columns, on_delete: "…", name: "…") -> Target(columns)` in front of an `entity`, an `abstract entity` or a
+  `trait`. New diagnostics: `ORM558` to `ORM563`. Migrations create, add, remove and rename it on both databases, and
+  `status` / `baseline` / `apply` check its declared `on_delete:` rule (`ORM598`).
+- Completion, definition and hover for both sides of the arrow and for `on_delete:`. Both grammars read `->`.
+
 ### Break — explicit `stream query`, and an `insert` that counts (081)
 
 - **Break (`query` with `from`):** a `query` with `from` now returns `ValueTask<IReadOnlyList<T>>` instead of

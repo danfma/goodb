@@ -94,6 +94,8 @@
 "??=" @operator
 "-=" @operator
 "=>" @operator
+; The arrow of a foreign key without a navigation (076).
+"->" @operator
 "?." @operator
 "?" @operator
 "-" @operator

@@ -28,6 +28,10 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 076 – Foreign Keys** (`specs/076-foreign-keys/spec.md`): `@foreign_key(…) -> Target(…)` is a constraint alone
+(`EntityModel.ForeignKeys`, `ForeignKeySides`, `ORM558`–`563`), reusing `ForeignKeyDeleteRule` (`Restrict` added) and
+`ForeignKeyReview`. A `ForeignKeyDef` with `IsDeclared` has no member, so migrations match it by columns, target and rule.
+
 **Feature 081 – Explicit Streams and Counting Inserts** (`specs/081-explicit-streams/spec.md`): a `query` with `from` returns `ValueTask<IReadOnlyList<T>>` via `ISession.QueryListAsync`/`IDbSession.QueryListAsync` (no boxing or copy), and `stream query` returns `IAsyncEnumerable<T>` (`ORM584` on rowless query or mutation; `stream` stays free as a name). Plain `insert` without `returning` (including `else discard`/`else update`/`else update … if`) returns `ValueTask<int>` and emits no `RETURNING` (no `SELECT` privilege/policy); `with` bindings of `insert` still return the PK. `tooling/convert-annotations --explicit-streams` rewrites `.goql`/`.cs`/`.md` files idempotently so existing C# compiles unchanged.
 
 **Feature 084 – `@when_deleted(delete | null)`** (`specs/084-when-deleted/spec.md`): to-one references take `@when_deleted(delete)` (`ON DELETE CASCADE`) or `@when_deleted(null)` (`ON DELETE SET NULL`, or `SET NULL (own_cols)` on PostgreSQL 15+ when sharing owner columns, requiring `GoodbDatabase=PostgreSql` / `ORM597`; `ORM595`–`596` for invalid arg/target/required/PK). Without it, SQL stays `NO ACTION` byte for byte. Migrations recreate FKs on rule change (SQLite rebuilds with `foreign_keys=OFF` or adds single-column FKs in place); `ForeignKeyReview` in `SchemaReview` reports declared mismatches as `ORM598` (`Diverged`) and undeclared DB rules as warnings only.
