@@ -161,15 +161,15 @@ stream query isolated_totals() {
   order by l.id
   select {
     id = l.id,
-    marks = l.marks.Count(),
-    pupils = (from p in Pupil where p.id > 0 select p.id).Count(),
-    credits = (from p in Pupil where p.id > 0 select p.credits).Sum()
+    marks = count(l.marks),
+    pupils = count(from p in Pupil where p.id > 0 select p.id),
+    credits = sum(from p in Pupil where p.id > 0 select p.credits)
   }
 }
 
 stream query isolated_graded(grade: Int) {
   from p in Pupil
-  where (from m in Mark where m.grade >= grade && m.pupil.id == p.id select m).Any()
+  where any(from m in Mark where m.grade >= grade && m.pupil.id == p.id)
   order by p.id
   select p
 }
@@ -341,7 +341,7 @@ stream query reach_let(least: Int) {
   let parcels = c.parcels
   where stock >= least
   order by c.aisle, c.level
-  select { label = c.label, stock = stock, parcels = parcels.Count() }
+  select { label = c.label, stock = stock, parcels = count(parcels) }
 }
 
 stream query reach_joined() {
@@ -362,20 +362,20 @@ stream query reach_aggregates() {
   from c in Crate
   where c.level == 1
   select {
-    crates = (from x in Crate select x).Count(),
-    stock = (from x in Crate select x.stock).Sum(),
-    average = (from x in Crate select x.stock).Average(),
-    least = (from x in Crate select x.stock).Min(),
-    most = (from x in Crate select x.stock).Max(),
-    all_small = (from x in Crate select x).All(x => x.stock < 100),
-    parcels = (from x in Parcel select x).Count(),
-    any_south = (from x in Parcel where x.note == "parcel 101" select x).Any()
+    crates = count(from x in Crate),
+    stock = sum(from x in Crate select x.stock),
+    average = average(from x in Crate select x.stock),
+    least = min(from x in Crate select x.stock),
+    most = max(from x in Crate select x.stock),
+    all_small = all(from x in Crate select x.stock < 100),
+    parcels = count(from x in Parcel),
+    any_south = any(from x in Parcel where x.note == "parcel 101")
   }
 }
 
 stream query reach_noted(notes: List<String>) {
   from c in Crate
-  where (from p in Parcel where p.note in notes && p.aisle == c.aisle select p).Any()
+  where any(from p in Parcel where p.note in notes && p.aisle == c.aisle)
   order by c.aisle, c.level
   select c { label }
 }

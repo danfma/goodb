@@ -84,7 +84,7 @@ stream query latest_clock_of_orders() {
   order by c.id, o.id
   select {
     c.id,
-    latest = (from x in c.orders select std::now()).Max()
+    latest = max(from x in c.orders select std::now())
   }
 }
 
@@ -92,10 +92,10 @@ stream query latest_clock_of_orders() {
 stream query counted_by_code(least: optional Int) {
   from c in Customer
   let coded = (from o in c.orders where o.code == "A" select o)
-  where coded.Any()
+  where any(coded)
   where c.id >= least when least
   order by c.id
-  select { c.id, count = coded.Count(), total = coded.Sum(o => o.total), again = coded.Count() }
+  select { c.id, count = count(coded), total = sum(from o in coded select o.total), again = count(coded) }
 }
 
 stream query priced_orders(factor: Decimal, least: Decimal) {
@@ -208,8 +208,8 @@ stream query distinct_members() {
   order by c.id
   select {
     c.id,
-    codes = (from o in c.orders select distinct { o.code }).Count(),
-    any = (from o in c.orders order by o.code take 1 select distinct { o.code }).Any()
+    codes = count(from o in c.orders select distinct { o.code }),
+    any = any(from o in c.orders order by o.code take 1 select distinct { o.code })
   }
 }
 
@@ -220,16 +220,16 @@ stream query distinct_shapes() {
   order by c.id
   select {
     c.id,
-    codes = (from o in c.orders select distinct o { code }).Count(),
-    any = (from o in c.orders order by o.code take 1 select distinct o { code }).Any(),
-    named = named.Count(),
-    halves = (from o in c.orders select distinct o { half = o.quantity > 2 }).Count()
+    codes = count(from o in c.orders select distinct o { code }),
+    any = any(from o in c.orders order by o.code take 1 select distinct o { code }),
+    named = count(named),
+    halves = count(from o in c.orders select distinct o { half = o.quantity > 2 })
   }
 }
 
 stream query customers_with_many_items() {
   from c in Customer
-  where c.orders.Sum(o => o.quantity) > 0
+  where sum(from o in c.orders select o.quantity) > 0
   order by c.id
   select { c.id }
 }
@@ -252,26 +252,26 @@ stream query totals() {
   order by c.id
   select {
     name = c.name,
-    orders = c.orders.Count(),
-    cheap = c.orders.Count(o => o.total < 1),
-    spent = c.orders.Sum(o => o.total),
-    items = c.orders.Sum(o => o.quantity),
-    mean = c.orders.Average(o => o.total),
-    units = c.orders.Average(o => o.quantity),
-    least = c.orders.Min(o => o.total),
-    most = c.orders.Max(o => o.total),
-    first = c.orders.Min(o => o.day),
-    last_code = c.orders.Max(o => o.code),
-    any = c.orders.Any(),
-    any_cheap = c.orders.Any(o => o.total < 1),
-    all_coded = c.orders.All(o => o.code == "A" || o.code == "B")
+    orders = count(c.orders),
+    cheap = count(from o in c.orders where o.total < 1),
+    spent = sum(from o in c.orders select o.total),
+    items = sum(from o in c.orders select o.quantity),
+    mean = average(from o in c.orders select o.total),
+    units = average(from o in c.orders select o.quantity),
+    least = min(from o in c.orders select o.total),
+    most = max(from o in c.orders select o.total),
+    first = min(from o in c.orders select o.day),
+    last_code = max(from o in c.orders select o.code),
+    any = any(c.orders),
+    any_cheap = any(from o in c.orders where o.total < 1),
+    all_coded = all(from o in c.orders select o.code == "A" || o.code == "B")
   }
 }
 
 stream query limit_spent() {
   from c in Customer
-  let spent = c.orders.Sum(o => o.total)
-  where spent <= c.limit && c.orders.Any(o => o.quantity > 1)
+  let spent = sum(from o in c.orders select o.total)
+  where spent <= c.limit && any(from o in c.orders where o.quantity > 1)
   order by spent descending, c.id
   select { name = c.name, spent = spent, left = c.limit - spent }
 }
@@ -281,19 +281,19 @@ stream query outer_values() {
   order by c.id
   select {
     id = c.id,
-    limits = c.orders.Sum(o => c.limit),
-    ones = c.orders.Sum(o => 1),
-    top_two = (from o in c.orders order by o.total descending take 2 select o.total).Sum(),
-    top_two_large = (from o in c.orders order by o.total descending take 2 select o).Count(o => o.total > 15),
-    codes = (from o in c.orders select distinct o.code).Count(),
-    days = (from o in c.orders let next = o.quantity + 1 where next > 2 select next).Max()
+    limits = sum(from o in c.orders select c.limit),
+    ones = sum(from o in c.orders select 1),
+    top_two = sum(from o in c.orders order by o.total descending take 2 select o.total),
+    top_two_large = count(from o in c.orders order by o.total descending take 2 where o.total > 15),
+    codes = count(from o in c.orders select distinct o.code),
+    days = max(from o in c.orders let next = o.quantity + 1 where next > 2 select next)
   }
 }
 
 stream query by_count(least: Int) {
   from c in Customer
-  where c.orders.Count() >= least
-  order by c.orders.Count() descending, c.id
+  where count(c.orders) >= least
+  order by count(c.orders) descending, c.id
   select c
 }
 
@@ -306,7 +306,7 @@ stream query codes_used() {
 
 stream query page_of_totals(take: Int) {
   from c in Customer
-  let n = c.orders.Count()
+  let n = count(c.orders)
   order by n descending, c.id
   take take
   select { name = c.name, n = n, twice = n + n, recent = (from o in c.orders order by o.id select o.id) }
@@ -352,15 +352,15 @@ stream query spent_on_priced(take: Int) {
 
 stream query guarded_after_a_query(least: optional Int, prefix: optional String) {
   from c in Customer
-  where c.orders.Any() && c.id >= least when least
-  where c.orders.Any(o => o.code == prefix) when prefix
+  where any(c.orders) && c.id >= least when least
+  where any(from o in c.orders where o.code == prefix) when prefix
   order by c.id
   select c
 }
 
 stream query guarded_after_a_nested_where(least: optional Int) {
   from c in Customer
-  where (from o in c.orders where o.total > 0 select o).Any() && c.id >= least when least
+  where any(from o in c.orders where o.total > 0) && c.id >= least when least
   order by c.id
   select c
 }
@@ -370,23 +370,23 @@ stream query named_like_references(minimum: Decimal) {
   join customer in Customer on customer.id == o.customer.id
   where customer.limit >= minimum && o.customer.name == customer.name
   order by o.id
-  select { id = o.id, a = customer.name, b = o.customer.name, others = customer.orders.Count() }
+  select { id = o.id, a = customer.name, b = o.customer.name, others = count(customer.orders) }
 }
 
 stream query through_a_reference() {
   from o in Order
-  let siblings = o.customer.orders.Count()
+  let siblings = count(o.customer.orders)
   let mine = (from x in o.customer.orders where x.total > o.total order by x.id select x.id)
   where siblings > 1
   order by o.id
-  select { id = o.id, siblings = siblings, bigger = mine, how_many = mine.Count() }
+  select { id = o.id, siblings = siblings, bigger = mine, how_many = count(mine) }
 }
 
 stream query uncorrelated() {
   from c in Customer
-  where (from o in Order where o.customer.id == c.id && o.quantity > 3 select o).Any()
+  where any(from o in Order where o.customer.id == c.id && o.quantity > 3)
   order by c.id
-  select { name = c.name, biggest = (from o in Order order by o.total descending take 1 select o).Max(o => o.id) }
+  select { name = c.name, biggest = max(from o in Order order by o.total descending take 1 select o.id) }
 }
 
 stream query any_of_a_page(take: Int) {
@@ -394,8 +394,8 @@ stream query any_of_a_page(take: Int) {
   order by c.id
   select {
     id = c.id,
-    first_is_cheap = (from o in c.orders order by o.id take 1 select o).Any(o => o.total < 1),
-    later = (from o in c.orders order by o.id skip 1 take take select o).Count(),
+    first_is_cheap = any(from o in c.orders order by o.id take 1 where o.total < 1),
+    later = count(from o in c.orders order by o.id skip 1 take take),
     after = (from o in c.orders order by o.id take 3 where o.quantity > 1 order by o.quantity descending select o.id)
   }
 }
@@ -404,7 +404,7 @@ stream query join_then_children(take: Int) {
   from o in Order
   join c in Customer on c.id == o.customer.id
   let owner = c.name
-  let n = c.orders.Count()
+  let n = count(c.orders)
   order by n, owner, o.id
   skip 1
   take take
@@ -414,17 +414,17 @@ stream query join_then_children(take: Int) {
 stream query overflowing_sum() {
   from c in Customer
   order by c.id
-  select { total = c.orders.Sum(o => o.quantity) }
+  select { total = sum(from o in c.orders select o.quantity) }
 }
 
 stream query decimal_extremes() {
   from c in Customer
   order by c.id
   select {
-    sum = c.orders.Sum(o => o.total),
-    average = c.orders.Average(o => o.total),
-    least = c.orders.Min(o => o.total),
-    most = c.orders.Max(o => o.total),
+    sum = sum(from o in c.orders select o.total),
+    average = average(from o in c.orders select o.total),
+    least = min(from o in c.orders select o.total),
+    most = max(from o in c.orders select o.total),
     distinct_totals = (from o in c.orders order by o.total select distinct o.total)
   }
 }
@@ -432,15 +432,15 @@ stream query decimal_extremes() {
 stream query real_values() {
   from c in Customer
   order by c.id
-  select { sum = c.orders.Sum(o => o.weight), mean = c.orders.Average(o => o.weight), top = c.orders.Max(o => o.weight) }
+  select { sum = sum(from o in c.orders select o.weight), mean = average(from o in c.orders select o.weight), top = max(from o in c.orders select o.weight) }
 }
 
 stream query codes_of(minimum: Int) {
   from c in Customer
   let codes = (from o in c.orders where o.quantity >= minimum select o.code)
-  where codes.Any()
-  order by codes.Count() descending, c.id
-  select { name = c.name, codes = codes, coded = codes.Count(x => x is not null) }
+  where any(codes)
+  order by count(codes) descending, c.id
+  select { name = c.name, codes = codes, coded = count(from x in codes where x is not null) }
 }
 
 # Names that meet in the statement
@@ -448,7 +448,7 @@ stream query codes_of(minimum: Int) {
 stream query codes_that_differ() {
   from c in Customer
   let mine = (from o in c.orders where o.code is not null select o)
-  where mine.Any(x => mine.Any(y => y.code != x.code))
+  where any(from x in mine where any(from y in mine where y.code != x.code))
   order by c.id
   select c
 }
@@ -465,7 +465,7 @@ stream query members_named_like_rows() {
 
 stream query aliases_that_differ_in_case(least: Int) {
   from o in Order
-  where o.customer.orders.Count() >= least && (from O in Order where O.quantity > o.quantity select O).Any()
+  where count(o.customer.orders) >= least && any(from O in Order where O.quantity > o.quantity)
   order by o.id
   select o
 }
@@ -479,7 +479,7 @@ stream query above(least: Int, id: optional Int) {
     id = c.id,
     plain = (from o in c.orders where o.quantity > least select o.id),
     ordered = (from o in c.orders where o.quantity > least order by o.id select o.id),
-    count = c.orders.Count(o => o.quantity > least)
+    count = count(from o in c.orders where o.quantity > least)
   }
 }
 
@@ -496,7 +496,7 @@ stream query any_distinct(skip: Int) {
   from c in Customer
   order by c.id
   select {
-    second = (from o in c.orders order by o.code skip skip take 1 select distinct o.code).Any()
+    second = any(from o in c.orders order by o.code skip skip take 1 select distinct o.code)
   }
 }
 
@@ -530,7 +530,7 @@ stream query customers_without_a_slot() {
 stream query values_that_differ() {
   from c in Customer
   let mine = (from o in c.orders let n = o.quantity * 10 where n > 0 select n)
-  where mine.Any(x => mine.Any(y => y != x))
+  where any(from x in mine where any(from y in mine where y != x))
   order by c.id
   select c
 }
@@ -580,8 +580,8 @@ stream query named_before_a_lambda() {
   order by c.id
   select {
     id = c.id,
-    n = c.orders.Count(o => mine.Any(y => y == o.code)),
-    m = c.orders.Count(k => mine.Any(y => y == k.code))
+    n = count(from o in c.orders where any(from y in mine where y == o.code)),
+    m = count(from k in c.orders where any(from y in mine where y == k.code))
   }
 }
 
@@ -590,7 +590,7 @@ stream query named_before_a_join() {
   let mine = (from p in c.orders select p)
   join p in Product on p.id == c.id
   order by c.id
-  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+  select { id = c.id, n = count(from y in mine where y.quantity > p.id) }
 }
 
 # A source takes no alias of a row that what it is part of reads, whatever names are visible there.
@@ -599,7 +599,7 @@ stream query named_with_a_join_before_a_join() {
   let mine = (from o in c.orders join p in Product on p.code == o.code select o)
   join p in Product on p.id == c.id
   order by c.id
-  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+  select { id = c.id, n = count(from y in mine where y.quantity > p.id) }
 }
 
 stream query value_of_a_join_beside_a_lambda() {
@@ -607,8 +607,7 @@ stream query value_of_a_join_beside_a_lambda() {
   order by c.id
   select {
     id = c.id,
-    n = (from o in c.orders join p in Product on p.code == o.code select p.id)
-      .Count(v => c.orders.Any(p => p.quantity == v * 2))
+    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id where any(from p1 in c.orders where p1.quantity == v * 2))
   }
 }
 
@@ -617,8 +616,7 @@ stream query any_over_a_value_of_a_join() {
   order by c.id
   select {
     id = c.id,
-    a = (from o in c.orders join p in Product on o.code == p.code select p.price)
-      .Any(v => (from p in Product where p.price > v select p).Any())
+    a = any(from o in c.orders join p in Product on o.code == p.code let v = p.price where any(from p1 in Product where p1.price > v))
   }
 }
 
@@ -683,8 +681,7 @@ stream query count_of_a_page_inside_beside_a_collection() {
   take 5
   select {
     id = c.id,
-    n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
-      .Count(),
+    n = count(from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id),
     all = (from o in c.tickets order by o.id select o.id)
   }
 }
@@ -867,8 +864,8 @@ stream query distinct_order_codes() {
 
 stream query distinct_order_counts() {
   from c in Customer
-  order by c.orders.Count(o => o.quantity > 1) descending
-  select distinct { count = c.orders.Count(o => o.quantity > 1) }
+  order by count(from o in c.orders where o.quantity > 1) descending
+  select distinct { count = count(from o in c.orders where o.quantity > 1) }
 }
 
 stream query largest_quantities_by_owner(factor: Int) {
@@ -877,4 +874,26 @@ stream query largest_quantities_by_owner(factor: Int) {
   take 4
   order by o.customer.id
   select distinct { owner = o.customer.id, scaled = o.quantity * factor }
+}
+
+stream query all_distinct_paged() {
+  from c in Customer
+  order by c.id
+  select {
+    c.id,
+    first_distinct_large = all(from o in c.orders order by o.total > 15 take 1 select distinct o.total > 15),
+    second_distinct_large = all(from o in c.orders order by o.total > 15 skip 1 take 1 select distinct o.total > 15)
+  }
+}
+
+stream query paged_let_aggregates() {
+  from c in Customer
+  let top2 = (from o in c.orders order by o.total descending take 2 select o)
+  order by c.id
+  select {
+    c.id,
+    capped = count(from o in top2 take 5),
+    second_total = sum(from o in top2 skip 1 select o.total),
+    distinct_codes = count(from o in top2 select distinct o.code)
+  }
 }

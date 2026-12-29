@@ -22,8 +22,8 @@ public sealed class SeveralResultsTests
                   take 20
                   select a { id, price }
                 ),
-                total = (from a in Article where a.writer.id == writer select a).Count(),
-                has_done = (from a in Article where a.writer.id == writer && a.done select a).Any()
+                total = count(from a in Article where a.writer.id == writer),
+                has_done = any(from a in Article where a.writer.id == writer && a.done)
               }
             }
             """
@@ -66,15 +66,15 @@ public sealed class SeveralResultsTests
         var result = UnitRun.Of(
             """
             query article_count(writer: Uuid) {
-              select (from a in Article where a.writer.id == writer select a).Count()
+              select count(from a in Article where a.writer.id == writer)
             }
 
             query max_price(writer: Uuid) {
-              select (from a in Article where a.writer.id == writer select a.price).Max()
+              select max(from a in Article where a.writer.id == writer select a.price)
             }
 
             query sum_price(writer: Uuid) {
-              select (from a in Article where a.writer.id == writer select a.price).Sum()
+              select sum(from a in Article where a.writer.id == writer select a.price)
             }
             """
         );
@@ -141,7 +141,7 @@ public sealed class SeveralResultsTests
                   order by a.id
                   select a { id, writer: { name } into App.WriterSummary } into App.ArticleRow
                 ),
-                total = (from a in Article where a.writer.id == writer select a).Count()
+                total = count(from a in Article where a.writer.id == writer)
               } into App.ArticlesPage
             }
             """
@@ -170,11 +170,11 @@ public sealed class SeveralResultsTests
             """
             query summary(writer: Uuid) {
               let matching = (from a in Article where a.writer.id == writer select a)
-              let total = matching.Count()
+              let total = count(matching)
               select {
                 total = total,
                 doubled = total * 2,
-                has_done = matching.Any(a => a.done)
+                has_done = any(from a in matching where a.done)
               }
             }
             """
@@ -210,12 +210,11 @@ public sealed class SeveralResultsTests
                   take size
                   select a { id, title }
                 ),
-                total = (
+                total = count(
                   from a in Article
                   where a.writer.id == writer
                   where a.done == done when done
-                  select a
-                ).Count()
+                )
               }
             }
             """
@@ -247,8 +246,8 @@ public sealed class SeveralResultsTests
             group reports {
               query summary(flag: optional Bool) {
                 select {
-                  total = (from s in Secret where s.owner == session::tenant select s).Count(),
-                  has_any = (from a in Article where a.done == flag when flag select a).Any()
+                  total = count(from s in Secret where s.owner == session::tenant),
+                  has_any = any(from a in Article where a.done == flag when flag)
                 }
               }
             }
@@ -274,24 +273,24 @@ public sealed class SeveralResultsTests
 
     [Test]
     [Arguments("query q() { select { } }", "ORM375")]
-    [Arguments("query q() { select distinct (from a in Article select a).Count() }", "ORM375")]
-    [Arguments("query q() { select (from a in Article select a).Count() where true }", "ORM375")]
+    [Arguments("query q() { select distinct count(from a in Article) }", "ORM375")]
+    [Arguments("query q() { select count(from a in Article) where true }", "ORM375")]
     [Arguments("query q() { let x = 1 where true select x }", "ORM375")]
     [Arguments("query q() { let x = 1 order by x select x }", "ORM375")]
     [Arguments("query q() { let x = 1 take 1 select x }", "ORM375")]
     [Arguments("query q() { let x = 1 for update select x }", "ORM375")]
-    [Arguments("query q() { select (from a in Article select a).Count() into App.Box }", "ORM059")]
+    [Arguments("query q() { select count(from a in Article) into App.Box }", "ORM059")]
     [Arguments(
-        "query q() { select (from a in Article select a { id } into App.Row).Count() }",
+        "query q() { select count(from a in Article select a { id } into App.Row) }",
         "ORM401"
     )]
     [Arguments(
-        "query q(p: optional String) { select (from a in Article where a.title == p select a).Count() }",
+        "query q(p: optional String) { select count(from a in Article where a.title == p) }",
         "ORM061"
     )]
     [Arguments("query q(p: optional Int) { select p }", "ORM065")]
     [Arguments(
-        "query q(p: optional Int) { select (from a in Article select a { id, n = a.words + p }).Count() }",
+        "query q(p: optional Int) { select count(from a in Article select a { id, n = a.words + p }) }",
         "ORM065"
     )]
     [Arguments(
@@ -299,51 +298,48 @@ public sealed class SeveralResultsTests
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article where (from a in Article where a.words == p select a).Any(a => a.id == b.id) when p select b }",
+        "query q(p: optional Int) { from b in Article where any(from a in Article where a.words == p && a.id == b.id) select b }",
         "ORM061"
     )]
     [Arguments(
-        "query q(p: optional Int) { select (from a in Article select a.words + p).Sum(x => x) }",
+        "query q(p: optional Int) { select sum(from a in Article select a.words + p) }",
+        "ORM065"
+    )]
+    [Arguments("query q(p: optional String) { select max(from a in Article select p) }", "ORM065")]
+    [Arguments(
+        "query q(p: optional Int) { let all = (from a in Article select a.words + p) select min(all) }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional String) { select (from a in Article select p).Max(x => x) }",
+        "query q(p: optional Int) { select count(from b in Article where sum(from a in Article select a.words + p) > b.words) }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { let all = (from a in Article select a.words + p) select all.Min(x => x) }",
+        "query q(p: optional Int) { from b in Article select { id = b.id, n = sum(from a in Article select a.words + p) } }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { select (from b in Article where (from a in Article select a.words + p).Sum(x => x) > b.words select b).Count() }",
+        "query q(p: optional Int) { from b in Article let n = max(from a in Article select a.words + p) select { id = b.id, n = n } }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id, n = (from a in Article select a.words + p).Sum(x => x) } }",
+        "query q(p: optional Int) { from b in Article order by count(from a in Article where a.words == p), b.id select b }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article let n = (from a in Article select a.words + p).Max(x => x) select { id = b.id, n = n } }",
+        "query q(p: optional Int) { select count(from a in Article select distinct a.words + p) }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article order by (from a in Article where a.words == p select a).Count(), b.id select b }",
+        "query q(p: optional Int) { select any(from a in Article select distinct a.words + p) }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { select (from a in Article select distinct a.words + p).Count() }",
+        "query q(p: optional Int) { from b in Article select { id = b.id, n = count(from a in Article select distinct a.words + p) } }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { select (from a in Article select distinct a.words + p).Any() }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id, n = (from a in Article select distinct a.words + p).Count() } }",
-        "ORM065"
-    )]
-    [Arguments(
-        "query q(p: optional Int) { from b in Article where (from a in Article select distinct a.words + p).Count() > b.words select b }",
+        "query q(p: optional Int) { from b in Article where count(from a in Article select distinct a.words + p) > b.words select b }",
         "ORM061"
     )]
     [Arguments(
@@ -361,7 +357,7 @@ public sealed class SeveralResultsTests
     public async Task A_condition_without_a_member_is_told_of_the_row_of_its_query()
     {
         var told = UnitRun.Diagnostics(
-            "query q(title: String) { select (from a in Article where true select a).Count() }"
+            "query q(title: String) { select count(from a in Article where true) }"
         );
 
         await Assert.That(told).HasSingleItem();
@@ -372,7 +368,7 @@ public sealed class SeveralResultsTests
     public async Task A_parameter_that_may_be_left_out_is_told_once_wherever_its_collection_is_read()
     {
         var told = UnitRun.DiagnosticIds(
-            "query q(p: optional Int) { let all = (from a in Article select a.words + p) select { n = all.Count(), least = all.Min(x => x), items = all } }"
+            "query q(p: optional Int) { let all = (from a in Article select a.words + p) select { n = count(all), least = min(all), items = all } }"
         );
 
         await Assert.That(told).IsEquivalentTo(["ORM065"]);

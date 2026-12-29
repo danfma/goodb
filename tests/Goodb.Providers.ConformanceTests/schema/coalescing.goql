@@ -105,7 +105,7 @@ query lease_fallback_summary(note: String?) {
   let label = note ?? "none"
   select {
     label = label,
-    highest = (from l in Lease select l.level).Max() ?? 0,
+    highest = max(from l in Lease select l.level) ?? 0,
     titles = (from l in Lease where (l.note ?? "none") == label order by l.id ascending select l.title)
   }
 }

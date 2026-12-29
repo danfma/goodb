@@ -332,7 +332,7 @@ public sealed class CollectionTableDiagnosticsTests
             }
             query labelled(label: String) {
               from o in Order
-              where o.lines.Any(x => x.label == label)
+              where any(from x in o.lines where x.label == label)
               select o { id, lines: { label } }
             }
             """;

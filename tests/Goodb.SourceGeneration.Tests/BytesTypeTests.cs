@@ -57,7 +57,7 @@ public sealed class BytesTypeTests
     [Arguments("query q(v: Bytes) { from f in File select { v = f.data + v } }")]
     [Arguments("query q() { from f in File select { v = -f.data } }")]
     [Arguments("query q() { from f in File select { v = f.name.Length() } }")]
-    [Arguments("query q() { from g in File select { m = (from f in File select f.data).Max() } }")]
+    [Arguments("query q() { from g in File select { m = max(from f in File select f.data) } }")]
     [Arguments("mutation m() { insert File f { f.id = 1 f.data = \"00\" f.name = \"a\" } }")]
     [Arguments("mutation m() { insert File f { f.id = 1 f.data = 0 f.name = \"a\" } }")]
     public async Task What_bytes_do_not_do_is_refused_with_an_error(string unit)

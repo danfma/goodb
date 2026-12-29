@@ -10,11 +10,11 @@ query isolated_pupils_page(offset: Int, size: Int) {
       take size
       select p { id, name }
     ),
-    total = (from p in Pupil select p).Count(),
+    total = count(from p in Pupil),
     tenant = session::tenant_id
   }
 }
 
 query isolated_folder_count(tag: String) {
-  select (from f in Folder where f.tags.Contains(tag) select f).Count()
+  select count(from f in Folder where f.tags.Contains(tag))
 }

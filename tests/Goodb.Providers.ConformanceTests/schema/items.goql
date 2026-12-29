@@ -218,16 +218,16 @@ stream query ware_asked(id: Int, text: String, key: String, address: String) {
   where w.id == id
   let written = w.texts
   select {
-    any = w.texts.Any(),
-    anyOf = w.texts.Any(x => x == text),
-    all = w.texts.All(x => x == text),
-    count = w.texts.Count(),
-    others = w.texts.Count(x => x != text),
-    every = w.every_text.Count(),
-    last = w.ordered.Max(x => x),
-    longest = w.texts.Max(x => x.Length),
-    letters = w.texts.Sum(x => x.Length),
-    everyLetter = w.every_text.Sum(x => x.Length),
+    any = any(w.texts),
+    anyOf = any(from x in w.texts where x == text),
+    all = all(from x in w.texts select x == text),
+    count = count(w.texts),
+    others = count(from x in w.texts where x != text),
+    every = count(w.every_text),
+    last = max(from x in w.ordered select x),
+    longest = max(from x in w.texts select x.Length),
+    letters = sum(from x in w.texts select x.Length),
+    everyLetter = sum(from x in w.every_text select x.Length),
     has = w.texts.Contains(text),
     hasIn = text in written,
     hasKey = w.names.ContainsKey(key),
@@ -254,8 +254,8 @@ stream query items_of_two_owners(locale: String, ware: String, maker: String) {
   from w in Ware
   where w.id == 1
   select {
-    ware = (from x in Ware select x).Any(x => x.titles[locale]?.text == ware),
-    maker = (from x in Maker select x).Any(x => x.titles[locale]?.text == maker)
+    ware = any(from x in Ware where x.titles[locale]?.text == ware),
+    maker = any(from x in Maker where x.titles[locale]?.text == maker)
   }
 }
 
@@ -310,8 +310,8 @@ stream query ware_title_locked(id: Int) {
 # How many values a column holds is read from the row, so it is no aggregate that keeps the row from being locked.
 stream query wares_labelled_locked(least: Int) {
   from w in Ware
-  let labels = w.labels.Count()
-  where labels >= least && w.weights.Count() == 0
+  let labels = count(w.labels)
+  where labels >= least && count(w.weights) == 0
   order by labels descending, w.id
   take 1
   for update nowait

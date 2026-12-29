@@ -62,7 +62,7 @@ public sealed class TypedKeyFeatureTests
 
     [Test]
     [Arguments(
-        "query q(owner: UserId) { from f in Folder where f.documents.Any(d => d.owner == owner) select f }"
+        "query q(owner: UserId) { from f in Folder where any(from d in f.documents where d.owner == owner) select f }"
     )]
     [Arguments(
         "query q(owner: UserId) { from f in Folder join d in Document on d.folder.id == f.id && d.owner == owner select f }"

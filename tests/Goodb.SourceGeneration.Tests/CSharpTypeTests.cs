@@ -88,8 +88,8 @@ public sealed class CSharpTypeTests
           from t in Ticket
           select {
             t.code
-            top = (from u in User select u.email).Max()
-            low = (from u in User select u.level).Min()
+            top = max(from u in User select u.email)
+            low = min(from u in User select u.level)
           }
         }
 
@@ -547,7 +547,7 @@ public sealed class CSharpTypeTests
 
         stream query summaries() {
           from s in Shop
-          select { top = s.emails.Max(), high = s.levels.Max(x => x), typed = s.contacts.Max(x => x.level) }
+          select { top = max(s.emails), high = max(from x in s.levels select x), typed = max(from x in s.contacts select x.level) }
         }
         """;
 
@@ -726,7 +726,7 @@ public sealed class CSharpTypeTests
         stream query first_notes() {
           from u in User
           let mail = u.email
-          select { mail = mail, note = u.notes[1], top = (from o in User select o.email).Max() }
+          select { mail = mail, note = u.notes[1], top = max(from o in User select o.email) }
         }
 
         mutation add(id: UserId, email: Email, boss: UserId) {

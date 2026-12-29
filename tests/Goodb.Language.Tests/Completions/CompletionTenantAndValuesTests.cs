@@ -263,13 +263,13 @@ public sealed class CompletionTenantAndValuesTests
 
         var ofSet = InQuery(Holders, "select { x = p.locales.| }");
         var ofMap = InQuery(Holders, "select { x = p.texts.| }");
-        var ofElement = InQuery(Holders, "select { x = p.locales.Any(v => v.|) }");
+        var ofElement = InQuery(Holders, "select { x = any(from v in p.locales where v.|) }");
         var inShape = InQuery(Holders, "select p { | }");
 
         await Assert
             .That(ofSet)
             .Contains("Contains")
-            .And.Contains("Any")
+            .And.DoesNotContain("Any")
             .And.DoesNotContain("text");
         await Assert.That(ofMap).Contains("ContainsKey").And.DoesNotContain("Contains");
         await Assert.That(ofElement).Contains("StartsWith");

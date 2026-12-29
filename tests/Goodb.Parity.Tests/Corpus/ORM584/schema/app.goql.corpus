@@ -7,7 +7,7 @@ entity Book {
 }
 
 stream query book_count() {
-  select (from b in Book select b).Count()
+  select count(from b in Book)
 }
 
 stream mutation remove_book(id: Int) {

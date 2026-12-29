@@ -39,9 +39,9 @@ public sealed class ValueCollectionSearchDiagnosticsTests
     [Arguments("where p.titles.Contains(\"a\")", "ContainsKey")]
     [Arguments("where \"a\" in p.titles", "ContainsKey")]
     [Arguments("where p.tags.ContainsKey(\"a\")", "a method of a Map")]
-    [Arguments("where p.images.Any(x => x == \"a\")", "does not exist yet")]
-    [Arguments("where p.tags.Count(x => x == \"a\") > 0", "takes no condition")]
-    [Arguments("where p.tags.StartsWith(\"a\")", "does not exist yet")]
+    [Arguments("where any(p.images)", "ORM613")]
+    [Arguments("where count(from x in p.tags where x == \"a\") > 0", "ORM613")]
+    [Arguments("where p.tags.StartsWith(\"a\")", "does not exist")]
     [Arguments("where p.tags like \"a\"", "not a Set<String>")]
     [Arguments("where p.name in set", "'in' takes a list")]
     public async Task A_question_that_cannot_be_is_refused(string clause, string said)

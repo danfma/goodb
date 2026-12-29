@@ -142,8 +142,8 @@ public sealed class DiagnosticPositionTests
     [Arguments("ORM055", "group dialect { query q() { from p in Product select p } }", 7, 7)]
     [Arguments(
         "ORM011",
-        "query q() { from p in Product where (from o in Product select { o.nope }).Any() select p }",
-        67,
+        "query q() { from p in Product where any(from o in Product select { o.nope }) select p }",
+        70,
         4
     )]
     public async Task A_diagnostic_of_a_unit_has_its_file_line_column_and_length(

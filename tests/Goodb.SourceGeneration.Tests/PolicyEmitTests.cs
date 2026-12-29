@@ -53,7 +53,7 @@ public sealed class PolicyEmitTests
 
         query noted_students() {
             from n in Note
-            where (from s in Student where s.id == n.id select s).Any()
+            where any(from s in Student where s.id == n.id)
             select n
         }
 

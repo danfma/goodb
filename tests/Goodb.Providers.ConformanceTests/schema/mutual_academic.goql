@@ -71,7 +71,7 @@ stream query menus_by_operator() {
 
 stream query operators_with_work() {
   from o in platform.Operator
-  where o.menus.Any(m => m.class_group.year > 0)
+  where any(from m in o.menus where m.class_group.year > 0)
   order by o.id
   select o {
     name,

@@ -6,6 +6,6 @@ entity Menu {
 
 query menus() {
   from platform in Menu
-  where (from o in platform.Operator select o).Any()
+  where any(from o in platform.Operator)
   select platform
 }

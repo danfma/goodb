@@ -328,7 +328,7 @@ stream query float_aggregates(id: Int) {
   from s in Sample
   where s.id == id
   select {
-    total = (from o in Sample where o.id > 0 select o.float_v).Sum(),
-    mean = (from o in Sample where o.id > 0 select o.float_v).Average()
+    total = sum(from o in Sample where o.id > 0 select o.float_v),
+    mean = average(from o in Sample where o.id > 0 select o.float_v)
   }
 }

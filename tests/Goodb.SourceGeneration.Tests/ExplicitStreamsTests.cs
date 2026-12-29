@@ -218,11 +218,11 @@ public sealed class ExplicitStreamsTests
         var result = UnitRun.Of(
             """
             stream query article_count() {
-              select (from a in Article select a).Count()
+              select count(from a in Article)
             }
 
             stream query with_let() {
-              let n = (from a in Article select a).Count()
+              let n = count(from a in Article)
               select n
             }
 
@@ -252,7 +252,7 @@ public sealed class ExplicitStreamsTests
               }
 
               stream query grouped_rowless() {
-                select (from a in Article select a).Count()
+                select count(from a in Article)
               }
             }
 

@@ -90,13 +90,13 @@ public sealed class DiagnosingTests
         await using var session = await EditorSession.Open(new SampleProject());
         const string text =
             "module shop;\nentity A { id: Int @primary; }\nquery q() {\n  from a in A\n"
-            + "  select { n = (from b in A select b { id } into App.B).Count() }\n}\n";
+            + "  select { n = count(from b in A select b { id } into App.B) }\n}\n";
 
         var found = await session.OpenDocument("shop.goql", text);
 
         var diagnostic = found.Single()!;
         await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM401");
-        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("4:44-4:48");
+        await Assert.That(EditorSession.RangeOf(diagnostic)).IsEqualTo("4:49-4:53");
     }
 
     [Test]

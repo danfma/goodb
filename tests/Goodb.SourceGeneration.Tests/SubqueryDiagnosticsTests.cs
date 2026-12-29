@@ -16,7 +16,7 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments("from x in ids select x", "ORM140")]
     [Arguments("from a in Article join t in a.tags on t.id == a.id select a", "ORM140")]
     [Arguments(
-        "from a in Article let k = a.tags select { n = (from x in k select x.label).Count() }",
+        "from a in Article let k = a.tags select { n = (from x in k select x.label) }",
         "ORM140"
     )]
     // Conditional access.
@@ -32,13 +32,13 @@ public sealed class SubqueryDiagnosticsTests
     // Collections where they cannot be.
     [Arguments("from a in Article where a.tags select a", "ORM065")]
     [Arguments("from a in Article where (from t in a.tags select t) == 1 select a", "ORM143")]
-    [Arguments("from a in Article select { n = a.tags.Sum() }", "ORM143")]
-    [Arguments("from a in Article select { n = a.tags.Sum(t => t.label) }", "ORM143")]
-    [Arguments("from a in Article where a.tags.All() select a", "ORM143")]
-    [Arguments("from a in Article select { n = a.tags.Count(1) }", "ORM143")]
+    [Arguments("from a in Article select { n = sum(a.tags) }", "ORM610")]
+    [Arguments("from a in Article select { n = sum(from t in a.tags select t.label) }", "ORM611")]
+    [Arguments("from a in Article where all(a.tags) select a", "ORM610")]
+    [Arguments("from a in Article select { n = count(1) }", "ORM610")]
     [Arguments("from a in Article select { n = (from t in a.tags select t) }", "ORM065")]
     [Arguments("from a in Article select { n = a.tags }", "ORM065")]
-    [Arguments("from a in Article select { n = a.writer.Count() }", "ORM065")]
+    [Arguments("from a in Article select { n = count(a.writer) }", "ORM610")]
     [Arguments(
         "from a in Article select { n = (from t in a.tags select { x = (from u in Tag select u.label) }) }",
         "ORM037"
@@ -50,20 +50,20 @@ public sealed class SubqueryDiagnosticsTests
         "ORM144"
     )]
     [Arguments(
-        "from a in Article select { n = (from t in a.tags order by t.id take 1 select distinct t.label).Count() }",
+        "from a in Article select { n = count(from t in a.tags order by t.id take 1 select distinct t.label) }",
         "ORM144"
     )]
     // A shape in a distinct that is counted is checked as the one of a list.
     [Arguments(
-        "from a in Article select { n = (from t in a.tags select distinct x { label }).Count() }",
+        "from a in Article select { n = count(from t in a.tags select distinct x { label }) }",
         "ORM022"
     )]
     [Arguments(
-        "from a in Article select { n = (from t in a.tags select distinct t { nothing }).Count() }",
+        "from a in Article select { n = count(from t in a.tags select distinct t { nothing }) }",
         "ORM011"
     )]
     [Arguments(
-        "from a in Article select { n = (from x in Article select distinct x { tags: { label } }).Count() }",
+        "from a in Article select { n = count(from x in Article select distinct x { tags: { label } }) }",
         "ORM037"
     )]
     // A page without an order.
@@ -93,7 +93,7 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments("order by a.words * 2 select distinct { v = a.words * 2 }")]
     [Arguments("order by a.price * a.words select distinct { v = a.price * a.words }")]
     [Arguments("order by a.editor.name ?? \"x\" select distinct { v = a.editor.name ?? \"x\" }")]
-    [Arguments("order by a.tags.Count() select distinct { v = a.tags.Count() }")]
+    [Arguments("order by count(a.tags) select distinct { v = count(a.tags) }")]
     public async Task A_distinct_result_is_ordered_by_a_computed_value_it_selects(string clauses)
     {
         await Assert
@@ -126,7 +126,7 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments("a.words * x", "a.words * x")]
     [Arguments("a.words * x", "(a.words * (x))")]
     [Arguments("a.price * a.words", "a.price * a.words")]
-    [Arguments("a.tags.Count()", "a.tags.Count()")]
+    [Arguments("count(a.tags)", "count(a.tags)")]
     [Arguments("w", "a.words * 3")]
     [Arguments("a.words * 3", "w")]
     public async Task A_computed_key_of_an_earlier_page_stays_a_key_of_the_distinct_result(
@@ -156,14 +156,14 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
-    [Arguments("update Article a where a.tags.Any() set { a.done = true }")]
-    [Arguments("delete Article a where (from t in a.tags select t).Any()")]
+    [Arguments("update Article a where any(a.tags) set { a.done = true }")]
+    [Arguments("delete Article a where any(from t in a.tags)")]
     public async Task A_mutation_does_not_read_a_collection(string body)
     {
         var diagnostics = UnitRun.Diagnostics($"mutation m() {{ {body} }}");
 
         await Assert.That(diagnostics).IsNotEmpty();
-        await Assert.That(diagnostics[0]).StartsWith("ORM140");
+        await Assert.That(diagnostics[0]).StartsWith("ORM612");
     }
 
     [Test]
@@ -223,11 +223,11 @@ public sealed class SubqueryDiagnosticsTests
     // A named collection is read with the names it was named among, so none that comes later.
     [Arguments(
         "from a in Article let mine = (from t in a.tags where t.label == k select t.label) let k = \"x\" "
-            + "select { n = mine.Count() }"
+            + "select { n = count(mine) }"
     )]
     [Arguments(
         "from a in Article let mine = (from t in a.tags where t.id == b.id select t.label) "
-            + "join b in Article on b.id == a.id select { n = mine.Count() }"
+            + "join b in Article on b.id == a.id select { n = count(mine) }"
     )]
     public async Task A_named_query_reads_no_name_that_comes_later(string body)
     {
@@ -238,12 +238,10 @@ public sealed class SubqueryDiagnosticsTests
 
     [Test]
     // What a query selects is checked, though counting its rows reads none of it.
-    [Arguments("from a in Article select { n = (from t in a.tags select t.nope).Count() }")]
-    [Arguments("from a in Article where (from t in a.tags select { x = t.nope }).Any() select a")]
-    [Arguments(
-        "from a in Article select { n = (from t in a.tags select { t.id, t.nope }).Count() }"
-    )]
-    [Arguments("from a in Article where (from t in a.tags select t { nope }).Any() select a")]
+    [Arguments("from a in Article select { n = count(from t in a.tags select t.nope) }")]
+    [Arguments("from a in Article where any(from t in a.tags select { x = t.nope }) select a")]
+    [Arguments("from a in Article select { n = count(from t in a.tags select { t.id, t.nope }) }")]
+    [Arguments("from a in Article where any(from t in a.tags select t { nope }) select a")]
     [Arguments("from a in Article let x = (from t in a.tags select t.nope) select a")]
     public async Task What_a_counted_query_selects_is_checked(string body)
     {
@@ -254,18 +252,24 @@ public sealed class SubqueryDiagnosticsTests
 
     [Test]
     // One name, one thing, in the query and in those inside it.
-    [Arguments("from a in Article select { n = a.tags.Count(a => a.label == \"x\") }", "ORM064")]
-    [Arguments("from a in Article where a.tags.Any(a => a.label == \"x\") select a", "ORM064")]
+    [Arguments(
+        "from a in Article select { n = count(from a in a.tags where a.label == \"x\") }",
+        "ORM064"
+    )]
+    [Arguments(
+        "from a in Article where any(from a in a.tags where a.label == \"x\") select a",
+        "ORM064"
+    )]
     [Arguments("from a in Article select { n = (from a in a.tags select a.label) }", "ORM064")]
     [Arguments("from a in Article let x = a.words + 1 let x = x * 2 select { n = x }", "ORM064")]
     [Arguments("from a in Article let a = 1 select a", "ORM064")]
     [Arguments("from a in Article join a in Tag on a.id == a.id select a", "ORM064")]
     [Arguments(
-        "from a in Article let t = 1 where a.tags.Any(t => t.label == \"x\") select a",
+        "from a in Article let t = 1 where any(from t in a.tags where t.label == \"x\") select a",
         "ORM064"
     )]
     [Arguments(
-        "from a in Article where a.tags.Any(t => a.tags.Any(t => t.label == \"x\")) select a",
+        "from a in Article where any(from t in a.tags where any(from t in a.tags where t.label == \"x\")) select a",
         "ORM064"
     )]
     // No 'when' inside parentheses.
@@ -279,10 +283,10 @@ public sealed class SubqueryDiagnosticsTests
     )]
     // '?.' on the row a collection is read from.
     [Arguments(
-        "from a in Article left join b in Article on b.id == a.id select { n = b.tags.Count() }",
+        "from a in Article left join b in Article on b.id == a.id select { n = count(b.tags) }",
         "ORM141"
     )]
-    [Arguments("from a in Article select { n = a?.tags.Count() }", "ORM142")]
+    [Arguments("from a in Article select { n = count(a?.tags) }", "ORM142")]
     // A JsonText cannot be told apart from another one.
     [Arguments(
         "from a in Article select { n = (from d in Document select distinct d.text) }",
@@ -308,7 +312,7 @@ public sealed class SubqueryDiagnosticsTests
         );
 
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
-        await Assert.That(diagnostics[0]).Contains("a.tags.Any(");
+        await Assert.That(diagnostics[0]).Contains("any(a.tags)");
     }
 
     [Test]
@@ -319,7 +323,7 @@ public sealed class SubqueryDiagnosticsTests
         );
 
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
-        await Assert.That(diagnostics[0]).Contains("b?.tags.Any(");
+        await Assert.That(diagnostics[0]).Contains("any(b?.tags)");
     }
 
     [Test]
@@ -328,14 +332,14 @@ public sealed class SubqueryDiagnosticsTests
         var diagnostics = UnitRun.Diagnostics("mutation m() { delete Article a where a.tags }");
 
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
-        await Assert.That(diagnostics[0]).DoesNotContain("Any(");
+        await Assert.That(diagnostics[0]).DoesNotContain("any(");
     }
 
     [Test]
     public async Task A_value_computed_once_is_read_again_after_a_page()
     {
         var sql = UnitRun.Generated(
-            "query q() { from a in Article let x = a.words * 2 where a.tags.Any(t => a.words > x) order by a.id take 3 "
+            "query q() { from a in Article let x = a.words * 2 where any(from t in a.tags where a.words > x) order by a.id take 3 "
                 + "select { p = x, q = (from t in a.tags where a.words > x select t.label) } }"
         );
 
@@ -348,7 +352,7 @@ public sealed class SubqueryDiagnosticsTests
     // std::now() is an expression like any other, also where the planners rewrite what reads it.
     [Test]
     [Arguments("from a in Article let n = std::now() where a.created < n select { x = n, y = n }")]
-    [Arguments("from a in Article select { n = (from t in a.tags select std::now()).Max() }")]
+    [Arguments("from a in Article select { n = max(from t in a.tags select std::now()) }")]
     [Arguments(
         "from a in Article join t in Tag on t.article.id == a.id && a.created < std::now() select a"
     )]
@@ -367,7 +371,7 @@ public sealed class SubqueryDiagnosticsTests
         "from a in Article select { n = (from t in a.tags select 2000000000 + 2000000000) }"
     )]
     [Arguments(
-        "from a in Article select { n = (from t in a.tags select 2000000000).Any(v => v + v > 0) }"
+        "from a in Article select { n = any(from t in a.tags let v = 2000000000 where v + v > 0) }"
     )]
     [Arguments("from a in Article let zero = 1 - 1 select { n = a.words / zero }")]
     public async Task A_named_constant_is_held_to_its_type(string body)
@@ -383,15 +387,15 @@ public sealed class SubqueryDiagnosticsTests
     [Test]
     [Arguments("from a in Payload let j = \"{bad\" where a.body == j select a", "ORM065")]
     [Arguments(
-        "from a in Payload where (from p in a.parts select \"{bad\").Any(v => v == a.body) select a",
+        "from a in Payload where any(from p in a.parts let v = \"{bad\" where v == a.body) select a",
         "ORM065"
     )]
     [Arguments(
-        "from a in Payload where (from p in a.parts select a.body).Any(v => v == \"{bad\") select a",
+        "from a in Payload where any(from p in a.parts let v = a.body where v == \"{bad\") select a",
         "ORM290"
     )]
     [Arguments(
-        "from a in Payload where (from p in a.parts where a.body == \"{bad\" select p).Any() select a",
+        "from a in Payload where any(from p in a.parts where a.body == \"{bad\") select a",
         "ORM290"
     )]
     public async Task A_json_text_in_a_query_is_checked_or_refused(string body, string expected)
@@ -432,7 +436,7 @@ public sealed class SubqueryDiagnosticsTests
     {
         var diagnostics = UnitRun.Diagnostics(
             "entity Node { id: Uuid @primary; label: String; next: Node?; }\n"
-                + "query q() { from n in Node select { c = (from m in Node select distinct m { next: { label } }).Count() } }"
+                + "query q() { from n in Node select { c = count(from m in Node select distinct m { next: { label } }) } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();

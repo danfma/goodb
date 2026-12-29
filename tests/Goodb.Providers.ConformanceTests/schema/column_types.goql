@@ -195,9 +195,9 @@ stream query feelings_once() {
 stream query extremes() {
   from a in Account
   select {
-    first = (from x in Account select x.feeling).Min(),
-    last = (from x in Account select x.feeling).Max(),
-    newest = (from x in Account select x.email).Max(),
+    first = min(from x in Account select x.feeling),
+    last = max(from x in Account select x.feeling),
+    newest = max(from x in Account select x.email),
   }
 }
 
@@ -206,7 +206,7 @@ stream query first_note_of() {
   order by a.email
   select {
     email = a.email,
-    note = (from n in Note where n.account.id == a.id select n.label).Min(),
+    note = min(from n in Note where n.account.id == a.id select n.label),
     chosen = a.legacy ?? a.external,
   }
 }

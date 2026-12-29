@@ -109,7 +109,7 @@ public sealed class AliasTests
 
     [Test]
     [Arguments("from e in {0} join t in {1} on t.page == e.id select e")]
-    [Arguments("from e in {0} where (from t in {1} where t.page == e.id select t).Any() select e")]
+    [Arguments("from e in {0} where any(from t in {1} where t.page == e.id) select e")]
     public async Task An_alias_is_the_source_of_a_join_and_of_a_query_in_parentheses(string query)
     {
         const string Schema = """
@@ -137,7 +137,7 @@ public sealed class AliasTests
 
     [Test]
     [Arguments("from e in E join b in Broken on b.id == e.id select e")]
-    [Arguments("from e in E where (from b in Broken select b).Any() select e")]
+    [Arguments("from e in E where any(from b in Broken) select e")]
     public async Task A_broken_alias_as_such_a_source_says_nothing_more(string query)
     {
         var result = GeneratedOutput.Run(

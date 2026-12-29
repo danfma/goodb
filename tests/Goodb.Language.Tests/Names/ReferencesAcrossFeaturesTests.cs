@@ -80,13 +80,13 @@ public sealed class ReferencesAcrossFeaturesTests
           let matching = (from l in Line where l.code == wanted when wanted select l)
           select {
             items = (from l in Line where l.code == wanted when wanted order by l.id skip offset when offset take 10 select l { id, code }),
-            total = matching.Count(),
+            total = count(matching),
             fallback
           }
         }
 
         query lines_count() {
-          select (from l in Line select l).Count()
+          select count(from l in Line)
         }
         """;
 

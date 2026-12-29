@@ -79,7 +79,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book take 1 let t = b.title | select b")]
     [Arguments("from b in Book | where b.id == 1 select b")]
     [Arguments("from b in Book | select distinct b")]
-    [Arguments("from w in Writer where w.books.Any() | select w")]
+    [Arguments("from w in Writer where any(w.books) | select w")]
     public async Task A_row_lock_is_not_offered_where_it_is_refused(string body)
     {
         await Assert.That(Query(body).Intersect(Locks)).IsEmpty();
@@ -102,7 +102,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book skip 1 for update |")]
     [Arguments("from b in Book skip 1 for update of |")]
     [Arguments("from b in Book let w = (from x in Writer for |) select b")]
-    [Arguments("from w in Writer where w.books.Any() for |")]
+    [Arguments("from w in Writer where any(w.books) for |")]
     public async Task Nothing_of_a_row_lock_is_offered_in_one_that_is_refused(string body)
     {
         await Assert.That(Query(body).Except(["select"])).IsEmpty();
@@ -111,7 +111,7 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     public async Task A_row_lock_is_offered_after_what_counts_the_values_of_a_column()
     {
-        var labels = Query("from b in Book where b.tags.Count() > 1 | select b");
+        var labels = Query("from b in Book where count(b.tags) > 1 | select b");
 
         await Assert.That(labels).Contains("for update");
     }
@@ -127,7 +127,7 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     [Arguments("from b in Book | select b")]
     [Arguments("from b in Book order by b.id take 1 | select b")]
-    [Arguments("from b in Book where b.tags.Count() > 1 | select b")]
+    [Arguments("from b in Book where count(b.tags) > 1 | select b")]
     [Arguments("from b in Book for update | select b")]
     [Arguments("from b in Book join w in Writer on w.id == b.writer.id for share of | select b")]
     public async Task What_is_offered_of_a_row_lock_is_accepted(string body)

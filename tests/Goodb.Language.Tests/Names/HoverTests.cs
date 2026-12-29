@@ -299,14 +299,14 @@ public sealed class HoverTests
             module shop;
 
             query order_count(buyer: Uuid) {
-                select (from o in Order where o.buyer.id == buyer select o).Count()
+                select count(from o in Order where o.buyer.id == buyer)
             }
 
             query orders_page(buyer: Uuid, offset: optional Int) {
                 let matching = (from o in Order where o.buyer.id == buyer select o)
                 select {
                     items = (from o in Order where o.buyer.id == buyer order by o.id skip offset when offset take 10 select o { id }),
-                    total = matching.Count()
+                    total = count(matching)
                 }
             }
             """;

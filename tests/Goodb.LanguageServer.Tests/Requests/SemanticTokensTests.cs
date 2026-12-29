@@ -187,19 +187,34 @@ public sealed class SemanticTokensTests
     }
 
     [Test]
-    public async Task A_lambda_parameter_over_values_is_declared_as_a_parameter_of_a_lambda()
+    public async Task Aggregate_functions_are_defaultLibrary_while_names_called_count_keep_their_tokens()
     {
         await using var session = await Open();
-        session.Project.Save("schema.goql", Schema);
+
+        session.Project.Save(
+            "schema.goql",
+            "module shop;\nentity User { id: Uuid @primary; name: String; count: Int; books: Set<Book>(owner: owner); }\n"
+                + "entity Book { id: Uuid @primary; title: String; owner: User; }\n"
+        );
+
         session.Send(
             "units.goql",
-            "module shop;\nquery any(wanted: String) {\n  from b in Book\n  "
-                + "where (from x in Book select x.title).Any(t => t == wanted)\n  select b\n}\n"
+            "module shop;\nquery q(count: Int, wanted: String) {\n  from u in User\n  "
+                + "where any(from b in u.books where b.title == wanted) && u.count == count\n  "
+                + "select { n = count(u.books), s = sum(from b in u.books select b.title.Length) }\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
 
-        await Assert.That(tokens).Contains("Any=method t=variable t=variable.readonly");
+        await Assert.That(tokens).Contains("count=parameter");
+        await Assert.That(tokens).Contains("any=function.defaultLibrary");
+        await Assert.That(tokens).Contains("u=variable count=property count=parameter");
+
+        await Assert
+            .That(tokens)
+            .Contains("count=function.defaultLibrary u=variable books=property");
+
+        await Assert.That(tokens).Contains("sum=function.defaultLibrary");
     }
 
     [Test]

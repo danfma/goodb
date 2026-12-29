@@ -323,7 +323,7 @@ stream query students() {
 
 stream query students_with(count: Int) {
   from s in Student
-  where s.enrollments.Count() == count
+  where count(s.enrollments) == count
   order by s.tenant_id, s.id
   select s { name }
 }
@@ -367,7 +367,7 @@ mutation end_visit(student: Student, code: Int) {
 stream query marked_visits() {
   from v in Visit
   order by v.student, v.code
-  select { tenant = v.student.tenant_id, student = v.student.id, code = v.code, marks = v.marks.Count() }
+  select { tenant = v.student.tenant_id, student = v.student.id, code = v.code, marks = count(v.marks) }
 }
 
 stream query stamps_of_visit(visit: Visit) {

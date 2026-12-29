@@ -156,14 +156,14 @@ public sealed class CompletionMatchedByTests
     }
 
     [Test]
-    public async Task A_lambda_parameter_declaration_is_offered_nothing()
+    public async Task A_from_alias_declaration_inside_an_aggregate_is_offered_nothing()
     {
         var source =
             Schema
             + """
                 query q(id: Int) {
                     from p in Page
-                    select { total = (from q in Page select q).Sum(|x => x.visits) }
+                    select { total = sum(from |q in Page select q.visits) }
                 }
                 """;
 

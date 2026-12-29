@@ -181,9 +181,9 @@ stream query pantry_line_figures() {
   order by l.id
   take 1
   select {
-    least = (from x in Line select x.buffet.id).Min(),
-    most = (from x in Line select x.spare.id).Max(),
-    in_first = (from x in Line where x.buffet.id == 1 select x).Count()
+    least = min(from x in Line select x.buffet.id),
+    most = max(from x in Line select x.spare.id),
+    in_first = count(from x in Line where x.buffet.id == 1)
   }
 }
 

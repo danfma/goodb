@@ -56,7 +56,7 @@ public sealed class RetiredDescriptorCoverageTests
         "ORM064"
     )]
     [Arguments(
-        "query q() { from u in User where (from u in Order select u.id).Any() select u }",
+        "query q() { from u in User where any(from u in Order select u.id) select u }",
         "ORM064"
     )]
     [Arguments(
@@ -64,11 +64,11 @@ public sealed class RetiredDescriptorCoverageTests
         "ORM064"
     )]
     [Arguments(
-        "query q() { from u in User join o in Order on o.user == u.id where (from o in Order select o.id).Any() select u }",
+        "query q() { from u in User join o in Order on o.user == u.id where any(from o in Order select o.id) select u }",
         "ORM064"
     )]
     [Arguments(
-        "query q() { from u in User let x = u.id where (from x in Order select x.id).Any() select u }",
+        "query q() { from u in User let x = u.id where any(from x in Order select x.id) select u }",
         "ORM064"
     )]
     [Arguments("query q() { from u in User let u = u.id select u }", "ORM064")]
@@ -82,7 +82,10 @@ public sealed class RetiredDescriptorCoverageTests
         "query q() { from u in User let o = u.id join o in Order on o.user == u.id select u }",
         "ORM064"
     )]
-    [Arguments("query q() { from u in User where u.orders.Any(u => u.id > 0) select u }", "ORM064")]
+    [Arguments(
+        "query q() { from u in User where any(from u in u.orders where u.id > 0) select u }",
+        "ORM064"
+    )]
     [Arguments(
         "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = u.id, u.name = u.name } }",
         "ORM065"

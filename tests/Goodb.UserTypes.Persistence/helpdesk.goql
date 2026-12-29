@@ -161,9 +161,9 @@ stream query ranges(id: MemberId) {
   from m in Member
   where m.id == id
   select {
-    highest = (from other in Member select other.priority).Max(),
-    lowest = (from other in Member select other.priority).Min(),
-    first = (from t in Ticket select t.number).Min()
+    highest = max(from other in Member select other.priority),
+    lowest = min(from other in Member select other.priority),
+    first = min(from t in Ticket select t.number)
   }
 }
 

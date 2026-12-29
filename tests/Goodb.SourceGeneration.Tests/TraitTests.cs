@@ -136,7 +136,7 @@ public sealed class TraitTests
         "entity E { id: Int @primary; } query q() { from e in E join t in T on t.x == e.id select e }"
     )]
     [Arguments(
-        "entity E { id: Int @primary; } query q() { from e in E where (from t in T select t).Any() select e }"
+        "entity E { id: Int @primary; } query q() { from e in E where any(from t in T) select e }"
     )]
     public async Task A_trait_is_no_type(string use)
     {

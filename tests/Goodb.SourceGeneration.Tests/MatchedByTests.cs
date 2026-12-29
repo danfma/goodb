@@ -520,7 +520,7 @@ public sealed class MatchedByTests
 
     [Test]
     [Arguments("else update same if i.owner.name == name")]
-    [Arguments("else update same if (from o in Owner where o.id == i.owner select o).Any()")]
+    [Arguments("else update same if any(from o in Owner where o.id == i.owner)")]
     public async Task Navigation_or_subquery_in_if_is_ORM093(string tail)
     {
         var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
@@ -534,7 +534,7 @@ public sealed class MatchedByTests
     public async Task Aggregate_in_if_is_ORM093()
     {
         var unit =
-            "mutation m(id: Int, name: String) { insert Owner o matched by o.id { o.id = id o.name = name } else update same if o.items.Count() > 0 }";
+            "mutation m(id: Int, name: String) { insert Owner o matched by o.id { o.id = id o.name = name } else update same if count(o.items) > 0 }";
 
         var diagnostics = Diagnostics(unit);
 
@@ -759,7 +759,7 @@ public sealed class MatchedByTests
                 i.code = code
                 i.name = name
                 i.stock = stock
-              } else update same if (from o in Owner select o).Any()
+              } else update same if (from o in Owner select o)
             }
             """
         );

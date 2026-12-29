@@ -58,13 +58,13 @@ stream query parcel_codes() {
 }
 
 query parcel_count() {
-  select { total = (from p in Parcel select p).Count() }
+  select { total = count(from p in Parcel) }
 }
 
 query parcel_overview() {
   select {
     items = (from p in Parcel order by p.id select { p.id, p.code }),
-    total = (from p in Parcel select p).Count(),
-    has_any = (from p in Parcel select p).Any()
+    total = count(from p in Parcel),
+    has_any = any(from p in Parcel)
   }
 }

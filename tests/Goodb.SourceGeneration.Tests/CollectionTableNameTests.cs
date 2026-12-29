@@ -19,7 +19,7 @@ public sealed class CollectionTableNameTests
     [Test]
     [Arguments("where t.Contains(tag)")]
     [Arguments("where tag in t")]
-    [Arguments("where t.Any(x => x == tag)")]
+    [Arguments("where any(from x in t where x == tag)")]
     public async Task A_name_of_a_collection_is_asked_as_the_collection(string filter)
     {
         var units =

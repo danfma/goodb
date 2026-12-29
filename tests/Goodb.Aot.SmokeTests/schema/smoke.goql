@@ -379,12 +379,12 @@ stream query order_totals(id: Int, factor: Decimal) {
   from o in Order
   let paid = (from p in o.payments select p.amount)
   left join a in Agenda on a.id == o.id
-  where o.id == id && o.payments.Any(p => p.amount > 0)
+  where o.id == id && any(from p in o.payments where p.amount > 0)
   select {
-    count = o.payments.Count()
-    total = paid.Sum()
-    largest = paid.Max()
-    mean = paid.Average()
+    count = count(o.payments)
+    total = sum(paid)
+    largest = max(paid)
+    mean = average(paid)
     scaled = (from p in o.payments order by p.amount select p.amount * factor)
     agenda = a?.id
   }
@@ -460,7 +460,7 @@ mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id, b.seat = seat
 
 stream query seat_bookings(seat: Seat) {
   from s in Seat
-  where s.bookings.Any(b => b.seat == seat)
+  where any(from b in s.bookings where b.seat == seat)
   select s { row, column, bookings: { id, seat: { row, column } } }
 }
 
@@ -554,7 +554,7 @@ stream query parcels(ids: List<ParcelId>, speed: optional Speed) {
     p.id
     p.tracking
     p.speed
-    last = (from other in Parcel select other.id).Max()
+    last = max(from other in Parcel select other.id)
   }
 }
 
@@ -678,11 +678,11 @@ query payment_page(order: Int, offset: Int, min_amount: optional Decimal) {
       take 2
       select p { id, amount } into Goodb.Aot.SmokeTests.PaymentSummary
     ),
-    total = matching.Count(),
-    has_large = matching.Any(p => p.amount >= 50)
+    total = count(matching),
+    has_large = any(from p in matching where p.amount >= 50)
   } into Goodb.Aot.SmokeTests.PaymentPage
 }
 
 query payment_count(order: Int) {
-  select (from p in Payment where p.order.id == order select p).Count()
+  select count(from p in Payment where p.order.id == order)
 }

@@ -177,14 +177,14 @@ public sealed class CoalesceAssignmentTests
             }
 
             query highest_level() {
-              select (from l in Lease select l.level).Max() ?? 0
+              select max(from l in Lease select l.level) ?? 0
             }
 
             query lease_summary(note: String?) {
               let label = note ?? "none"
               select {
                 label = label,
-                highest = (from l in Lease select l.level).Max() ?? 0,
+                highest = max(from l in Lease select l.level) ?? 0,
                 matching = (from l in Lease where (l.note ?? "none") == label order by l.id select l { id, name })
               }
             }

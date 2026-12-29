@@ -34,12 +34,12 @@ public sealed class CompletionRowlessTests
     public async Task Inside_select_of_a_rowless_query_into_and_let_and_when_are_offered()
     {
         var afterComposition = Asked.Labels(
-            Schema + "query q() { select { total = (from o in Order select o).Count() } | }"
+            Schema + "query q() { select { total = count(from o in Order) } | }"
         );
 
         var insideSubqueryWhere = Asked.Labels(
             Schema
-                + "query q(flag: optional Bool) { select (from o in Order where o.open == flag | select o).Count() }"
+                + "query q(flag: optional Bool) { select count(from o in Order where o.open == flag |) }"
         );
 
         var insideSubqueryTake = Asked.Labels(

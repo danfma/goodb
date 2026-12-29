@@ -18,4 +18,4 @@ entity Article {
 
 entity Tag { id: Uuid @primary; label: String; article: Article; }
 
-query q(ids: List<Uuid>) { from a in Article select { n = a.tags.Sum() } }
+query q(ids: List<Uuid>) { from a in Article where (from t in a.tags select t) == 1 select a }

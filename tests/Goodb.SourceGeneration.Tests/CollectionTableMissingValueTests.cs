@@ -66,8 +66,8 @@ public sealed class CollectionTableMissingValueTests
     [Arguments("where p.titles.ContainsKey(maybe)")]
     [Arguments("where p.tags.Contains(null)")]
     [Arguments("where p.addresses.Contains(maybe_address)")]
-    [Arguments("where p.tags.Any(x => x == maybe)")]
-    [Arguments("where p.addresses.Any(a => a.zip == null)")]
+    [Arguments("where any(from x in p.tags where x == maybe)")]
+    [Arguments("where any(from a in p.addresses where a.zip == null)")]
     public async Task No_item_that_may_be_missing_is_sought(string filter)
     {
         var diagnostics = Filled.Diagnostics(
@@ -106,9 +106,9 @@ public sealed class CollectionTableMissingValueTests
     }
 
     [Test]
-    [Arguments("where p.addresses.Any(a => a.zip is null)")]
-    [Arguments("where p.addresses.Any(a => a.zip != text)")]
-    [Arguments("where p.places.Any(a => a.zip is not null)")]
+    [Arguments("where any(from a in p.addresses where a.zip is null)")]
+    [Arguments("where any(from a in p.addresses where a.zip != text)")]
+    [Arguments("where any(from a in p.places where a.zip is not null)")]
     public async Task An_optional_member_of_an_item_is_asked_for_its_absence(string filter)
     {
         var units = $"query q({Parameters}) {{ from p in Product {filter} select p {{ id }} }}";

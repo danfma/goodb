@@ -317,7 +317,7 @@ stream query seats() {
 
 stream query seats_with_tickets(count: Int) {
   from s in Seat
-  where s.tickets.Count() == count && s.notes.Any()
+  where count(s.tickets) == count && any(s.notes)
   order by s.row, s.column
   select s { label }
 }

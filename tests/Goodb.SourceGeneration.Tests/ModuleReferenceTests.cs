@@ -197,7 +197,7 @@ public sealed class ModuleReferenceTests
 
             query q() {
               from platform in Menu
-              where (from o in platform.Operator where o.id == platform.operator_id select o).Any()
+              where any(from o in platform.Operator where o.id == platform.operator_id)
               select platform
             }
             """;

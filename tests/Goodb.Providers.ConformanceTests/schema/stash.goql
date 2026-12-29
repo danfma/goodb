@@ -277,11 +277,11 @@ stream query crates_logged(at: DateTime) { from c in Crate where c.log.ContainsK
 stream query crate_sizes() {
   from c in Crate
   order by c.id
-  select { tags = c.tags.Count(), images = c.images.Count(), titles = c.titles.Count(), tagged = c.tags.Contains("b") }
+  select { tags = count(c.tags), images = count(c.images), titles = count(c.titles), tagged = c.tags.Contains("b") }
 }
 
 stream query crates_with_many(minimum: Int) {
-  from c in Crate where c.tags.Count() + c.titles.Count() >= minimum order by c.id select c
+  from c in Crate where count(c.tags) + count(c.titles) >= minimum order by c.id select c
 }
 
 mutation drop_tagged(tag: String) { delete Crate c where c.tags.Contains(tag) }

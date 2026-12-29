@@ -20,8 +20,6 @@ public sealed class DefinitionRepositoryTests
         NameKind.Let,
         NameKind.Binding,
         NameKind.RowAlias,
-        NameKind.LambdaParameter,
-        NameKind.LambdaValue,
         NameKind.DatabaseFunction,
         NameKind.Module,
         NameKind.SessionValue,

@@ -1,0 +1,3 @@
+module app;
+
+function count(value: Int): Int = "count";

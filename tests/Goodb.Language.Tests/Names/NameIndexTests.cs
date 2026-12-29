@@ -40,7 +40,7 @@ public sealed class NameIndexTests
               from b in Book
               let next = b.owner.name
               where b.title == wanted && b.owner.name.Length > 0
-              select { next, b.title, size = b.title.Trim().Length, mine = b.owner.books.Any(o => o.title == wanted), tagged = b.owner.tags.Contains(wanted), other = (from x in Book select x.title).Any(t => t == wanted) }
+              select { next, b.title, size = b.title.Trim().Length, mine = any(from o in b.owner.books where o.title == wanted), tagged = b.owner.tags.Contains(wanted), other = any(from x in Book where x.title == wanted) }
             }
             """
         );
@@ -54,9 +54,9 @@ public sealed class NameIndexTests
                     + "b:RowAlias title:Member wanted:Parameter b:RowAlias owner:Member name:Member Length:BuiltinMember "
                     + "next:Let b:RowAlias title:Member "
                     + "size:ResultMember b:RowAlias title:Member Trim:Method Length:BuiltinMember "
-                    + "mine:ResultMember b:RowAlias owner:Member books:Member Any:Method o:LambdaParameter o:LambdaParameter title:Member wanted:Parameter "
+                    + "mine:ResultMember any:AggregateFunction o:RowAlias b:RowAlias owner:Member books:Member o:RowAlias title:Member wanted:Parameter "
                     + "tagged:ResultMember b:RowAlias owner:Member tags:Member Contains:Method wanted:Parameter "
-                    + "other:ResultMember x:RowAlias Book:Entity x:RowAlias title:Member Any:Method t:LambdaValue t:LambdaValue wanted:Parameter"
+                    + "other:ResultMember any:AggregateFunction x:RowAlias Book:Entity x:RowAlias title:Member wanted:Parameter"
             );
     }
 
@@ -93,7 +93,7 @@ public sealed class NameIndexTests
               let matching = (from b in Book where b.owner.id == owner where b.title == title when title select b)
               select {
                 items = (from b in Book where b.owner.id == owner where b.title == title when title order by b.id take 10 select b { id, title }),
-                total = matching.Count()
+                total = count(matching)
               }
             }
             """
@@ -107,7 +107,7 @@ public sealed class NameIndexTests
                     + "b:RowAlias title:Member title:Parameter title:Parameter b:RowAlias "
                     + "items:ResultMember b:RowAlias Book:Entity b:RowAlias owner:Member id:Member owner:Parameter "
                     + "b:RowAlias title:Member title:Parameter title:Parameter b:RowAlias id:Member b:RowAlias id:Member title:Member "
-                    + "total:ResultMember matching:Let Count:Method"
+                    + "total:ResultMember count:AggregateFunction matching:Let"
             );
     }
 
@@ -301,19 +301,19 @@ public sealed class NameIndexTests
 
     [Test]
     [Arguments(
-        "query q() { from b in Book let n = (from x in User select x.name).Count() let x = b.title select { n, y = (from z in Book select x).Max() } }",
+        "query q() { from b in Book let n = count(from x in User select x.name) let x = b.title select { n, y = max(from z in Book select x) } }",
         "x:RowAlias@1 x:RowAlias@1 x:Let@3 x:Let@3"
     )]
     [Arguments(
-        "query q() { from u in User select { n = (from x in Book select x.title).Count(), m = u.books.Any(x => (from t in x.owner.books select t).Any()) } }",
-        "x:RowAlias@1 x:RowAlias@1 x:LambdaParameter@3 x:LambdaParameter@3"
-    )]
-    [Arguments(
-        "query q() { from u in User select { n = (from x in Book select x).Count(), m = (from x in User select x).Count() } }",
+        "query q() { from u in User select { n = count(from x in Book select x.title), m = any(from x in u.books where any(from t in x.owner.books)) } }",
         "x:RowAlias@1 x:RowAlias@1 x:RowAlias@3 x:RowAlias@3"
     )]
     [Arguments(
-        "query q() { from u in User select { longest = (from b in Book let x = b.owner.name select x).Max() } }",
+        "query q() { from u in User select { n = count(from x in Book), m = count(from x in User) } }",
+        "x:RowAlias@1 x:RowAlias@2"
+    )]
+    [Arguments(
+        "query q() { from u in User select { longest = max(from b in Book let x = b.owner.name select x) } }",
         "x:Let@1 x:Let@1"
     )]
     public async Task A_name_used_again_after_its_query_is_what_is_declared_then(

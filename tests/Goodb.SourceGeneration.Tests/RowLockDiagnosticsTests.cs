@@ -32,9 +32,9 @@ public sealed class RowLockDiagnosticsTests
 
     [Test]
     [Arguments("from a in Article for update select distinct { a.title }", "distinct")]
-    [Arguments("from a in Article for update select { n = a.tags.Count() }", "Count")]
-    [Arguments("from a in Article where a.tags.Any() for update select a", "Any")]
-    [Arguments("from a in Article let n = a.tags.Count() for share select { n = n }", "Count")]
+    [Arguments("from a in Article for update select { n = count(a.tags) }", "count")]
+    [Arguments("from a in Article where any(a.tags) for update select a", "any")]
+    [Arguments("from a in Article let n = count(a.tags) for share select { n = n }", "count")]
     [Arguments(
         "from a in Article order by a.title take 2 where a.done for update select a",
         "page"
@@ -71,9 +71,9 @@ public sealed class RowLockDiagnosticsTests
 
     // How many values a column holds is read from the row, as any other of its values is.
     [Test]
-    [Arguments("where s.words.Count() > 0 for update select s")]
-    [Arguments("let n = s.words.Count() order by n for update select { s.id, n = n }")]
-    [Arguments("where s.notes.Count() > 0 for update select s")]
+    [Arguments("where count(s.words) > 0 for update select s")]
+    [Arguments("let n = count(s.words) order by n for update select { s.id, n = n }")]
+    [Arguments("where count(s.notes) > 0 for update select s")]
     public async Task The_number_of_values_of_a_column_is_no_aggregate(string body)
     {
         var diagnostics = UnitRun.Diagnostics(

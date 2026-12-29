@@ -13,26 +13,26 @@ query orders_page(customer: Int, offset: Int) {
       take 2
       select o { id, total }
     ),
-    total = (from o in Order where o.customer.id == customer select o).Count(),
-    has_large = (from o in Order where o.customer.id == customer && o.total >= 20 select o).Any(),
-    all_positive = (from o in Order where o.customer.id == customer select o).All(o => o.total > 0),
-    sum_total = (from o in Order where o.customer.id == customer select o.total).Sum(),
-    avg_total = (from o in Order where o.customer.id == customer select o.total).Average(),
-    min_total = (from o in Order where o.customer.id == customer select o.total).Min(),
-    max_total = (from o in Order where o.customer.id == customer select o.total).Max()
+    total = count(from o in Order where o.customer.id == customer),
+    has_large = any(from o in Order where o.customer.id == customer && o.total >= 20),
+    all_positive = all(from o in Order where o.customer.id == customer select o.total > 0),
+    sum_total = sum(from o in Order where o.customer.id == customer select o.total),
+    avg_total = average(from o in Order where o.customer.id == customer select o.total),
+    min_total = min(from o in Order where o.customer.id == customer select o.total),
+    max_total = max(from o in Order where o.customer.id == customer select o.total)
   }
 }
 
 query order_count(customer: Int) {
-  select (from o in Order where o.customer.id == customer select o).Count()
+  select count(from o in Order where o.customer.id == customer)
 }
 
 query has_any_order(customer: Int) {
-  select (from o in Order where o.customer.id == customer select o).Any()
+  select any(from o in Order where o.customer.id == customer)
 }
 
 query max_order_total(customer: Int) {
-  select (from o in Order where o.customer.id == customer select o.total).Max()
+  select max(from o in Order where o.customer.id == customer select o.total)
 }
 
 query customer_order_ids(customer: Int) {
@@ -53,17 +53,17 @@ query orders_page_into(customer: Int, offset: Int) {
         customer: { name } into Goodb.Providers.ConformanceTests.OrderBuyerDto
       } into Goodb.Providers.ConformanceTests.OrderSummaryDto
     ),
-    total = (from o in Order where o.customer.id == customer select o).Count()
+    total = count(from o in Order where o.customer.id == customer)
   } into Goodb.Providers.ConformanceTests.OrdersPageDto
 }
 
 query orders_summary_with_let(customer: Int, min_qty: Int) {
   let matching = (from o in Order where o.customer.id == customer && o.quantity >= min_qty select o)
-  let total = matching.Count()
+  let total = count(matching)
   select {
     total = total,
     doubled = total * 2,
-    has_large = matching.Any(o => o.total >= 20)
+    has_large = any(from o in matching where o.total >= 20)
   }
 }
 
@@ -86,8 +86,8 @@ query orders_search(customer: Int, size: Int, code: optional String, min_total: 
       take size
       select o { id, total }
     ),
-    total = filtered.Count(),
-    has_any = filtered.Any()
+    total = count(filtered),
+    has_any = any(filtered)
   }
 }
 
@@ -98,11 +98,10 @@ query orders_plain_optional(code: optional String) {
       where o.code == code when code
       select o.id
     ),
-    total = (
+    total = count(
       from o in Order
       where o.code == code when code
-      select o
-    ).Count()
+    )
   }
 }
 
@@ -111,7 +110,7 @@ query orders_with_params_and_clock(label: String, note: String?, count_floor: In
     label = label,
     note = note,
     now = std::now(),
-    above_floor = (from o in Order where o.quantity >= count_floor select o).Count()
+    above_floor = count(from o in Order where o.quantity >= count_floor)
   }
 }
 
@@ -119,7 +118,7 @@ group store_pages {
   query fixed_summary(customer: Int) {
     select {
       ids = (from o in Order where o.customer.id == customer order by o.id select o.id),
-      total = (from o in Order where o.customer.id == customer select o).Count()
+      total = count(from o in Order where o.customer.id == customer)
     }
   }
 
@@ -132,21 +131,20 @@ group store_pages {
         order by o.id
         select o.id
       ),
-      total = (
+      total = count(
         from o in Order
         where o.customer.id == customer
         where o.code == code when code
-        select o
-      ).Count()
+      )
     }
   }
 }
 
 query snapshot_orders(gate: Int) {
   select {
-    before = (from o in Order select o).Count(),
+    before = count(from o in Order),
     waited = wait_gate(gate),
-    after = (from o in Order select o).Count(),
+    after = count(from o in Order),
     items = (from o in Order order by o.id select o { id })
   }
 }
@@ -163,7 +161,7 @@ function absent(value: Int): Int = postgres::"public.goodb_absent", sqlite::"goo
 
 query unreadable_beside_count() {
   select {
-    before = (from o in Order select o).Count(),
+    before = count(from o in Order),
     broken = absent(1),
     items = (from o in Order order by o.id select o { id })
   }
@@ -171,14 +169,13 @@ query unreadable_beside_count() {
 
 # A page that may be left out, in a condition that may be left out.
 query orders_over_ranked(min_qty: optional Int, size: optional Int, code: optional String) {
-  select (
+  select count(
     from o in Order
     where o.quantity >= min_qty
-      && o.total >= (from p in Order order by p.total, p.id skip 1 take size when size select p.total).Max()
+      && o.total >= max(from p in Order order by p.total, p.id skip 1 take size when size select p.total)
       when min_qty
     where o.code == code when code
-    select o
-  ).Count()
+  )
 }
 
 # Feature 070: what a query of several results reads after a block, and after the batch beside it.

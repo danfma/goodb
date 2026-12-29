@@ -228,9 +228,11 @@ public sealed class ModuleReferenceFeatureTests
 
     // A name that the unit introduced is that, whatever module has the same one.
     [Test]
-    [Arguments("from p in Page let lines = p.parts select { n = lines.Count() }")]
-    [Arguments("from p in Page select { n = p.parts.Sum(lines => lines.total) }")]
-    [Arguments("from p in Page where p.parts.Any(lines => lines.name.Contains(\"a\")) select p")]
+    [Arguments("from p in Page let lines = p.parts select { n = count(lines) }")]
+    [Arguments("from p in Page select { n = sum(from lines in p.parts select lines.total) }")]
+    [Arguments(
+        "from p in Page where any(from lines in p.parts where lines.name.Contains(\"a\")) select p"
+    )]
     public async Task A_let_or_a_lambda_parameter_may_have_the_name_of_a_module(string body)
     {
         const string app =

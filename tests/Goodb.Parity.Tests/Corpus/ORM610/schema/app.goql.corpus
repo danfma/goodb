@@ -1,0 +1,17 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Int @primary;
+  customer: Customer;
+  total: Decimal;
+}
+
+query q() {
+  from c in Customer
+  select { n = sum(c.orders) }
+}

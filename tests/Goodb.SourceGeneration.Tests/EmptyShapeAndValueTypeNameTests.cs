@@ -15,7 +15,7 @@ public sealed class EmptyShapeAndValueTypeNameTests
     [Arguments("query q() { from a in Article select distinct { } }")]
     [Arguments("query q() { from a in Article select { } into App.Row }")]
     [Arguments(
-        "query q() { from a in Article let n = (from b in Article select { }).Count() select a { title } }"
+        "query q() { from a in Article let n = count(from b in Article select { }) select a { title } }"
     )]
     [Arguments("query q() { from a in Article select a { } }")]
     public async Task An_empty_shape_is_refused(string unit)

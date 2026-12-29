@@ -1,0 +1,17 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Int @primary;
+  customer: Customer;
+  status: String;
+}
+
+query q() {
+  from c in Customer
+  select { n = sum(from o in c.orders select o.status) }
+}

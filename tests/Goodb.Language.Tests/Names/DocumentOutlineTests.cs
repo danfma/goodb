@@ -32,14 +32,14 @@ public sealed class DocumentOutlineTests
         query one() { from m in Menu select m }
 
         query count_menus() {
-          select (from m in Menu select m).Count()
+          select count(from m in Menu)
         }
 
         group admin {
           mutation drop_all() { delete Menu m }
 
           query summary() {
-            select { total = (from m in Menu select m).Count() }
+            select { total = count(from m in Menu) }
           }
         }
         """;

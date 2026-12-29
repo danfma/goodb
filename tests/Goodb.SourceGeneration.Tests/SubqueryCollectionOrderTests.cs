@@ -23,13 +23,13 @@ public sealed class SubqueryCollectionOrderTests
         """;
 
     [Test]
-    [Arguments("o.lines.Count()")]
-    [Arguments("o.lines.Sum(x => x.price)")]
-    [Arguments("o.lines.Min(x => x.price)")]
-    [Arguments("o.lines.Any()")]
-    [Arguments("o.lines.All(x => x.price > 0)")]
-    [Arguments("(from l in o.lines select l.price).Average()")]
-    [Arguments("(from l in o.lines select distinct l.price).Count()")]
+    [Arguments("count(o.lines)")]
+    [Arguments("sum(from x in o.lines select x.price)")]
+    [Arguments("min(from x in o.lines select x.price)")]
+    [Arguments("any(o.lines)")]
+    [Arguments("all(from x in o.lines select x.price > 0)")]
+    [Arguments("average(from l in o.lines select l.price)")]
+    [Arguments("count(from l in o.lines select distinct l.price)")]
     public async Task An_aggregate_over_a_list_orders_nothing(string aggregate)
     {
         var code = Generated($"query q() {{ from o in Order select {{ v = {aggregate} }} }}");

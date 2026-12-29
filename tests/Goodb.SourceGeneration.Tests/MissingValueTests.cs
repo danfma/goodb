@@ -293,7 +293,7 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article let x = p + 1 let y = x + 1 where a.words > y || a.words < y || x == 1 select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 where a.words > 0 && (from b in Article where b.words > x && b.id == a.id select b).Any() && x == 1 select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1 where a.words > 0 && any(from b in Article where b.words > x && b.id == a.id) && x == 1 select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article let x = p + 1 order by a.id take 3 where a.words > x select a }"
@@ -302,10 +302,10 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article let x = p + 1 order by a.id take 3 where a.words > x && a.words < x select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article where b.id == a.id select p + b.words).Max() select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article where b.id == a.id select p + b.words) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let m = (from b in Article where b.id == a.id select p + b.words).Max() where a.words > m && m > 0 select a }"
+        "query q(p: Int?) { from a in Article let m = max(from b in Article where b.id == a.id select p + b.words) where a.words > m && m > 0 select a }"
     )]
     [Arguments("query q(p: Int?) { from a in Article where a.words > (a.done ? p : 1) select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words > (a.done ? 1 : p) select a }")]
@@ -328,16 +328,16 @@ public sealed class MissingValueTests
     [Arguments("query q(p: Int?) { from a in Article where a.words > (p ?? p) select a }")]
     [Arguments("query q(p: DateTime?) { from a in Article where a.created < p select a }")]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article where b.id == a.id select p).Min() select a }"
+        "query q(p: Int?) { from a in Article where a.words > min(from b in Article where b.id == a.id select p) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article where b.id == a.id select p).Average() select a }"
+        "query q(p: Int?) { from a in Article where a.words > average(from b in Article where b.id == a.id select p) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article select b.words + p).Max(x => x + 1) select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = b.words + p select x + 1) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article select b).Min(b => b.words * p) select a }"
+        "query q(p: Int?) { from a in Article where a.words > min(from b in Article select b.words * p) select a }"
     )]
     [Arguments(
         "function f(value: Int?): Int? = \"f\"; query q(p: Int?) { from a in Article where a.words > f(p) select a }"
@@ -357,27 +357,27 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article let x = p + 1 where a.words > (x ?? 0) && a.words < (x ?? 9) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words < (from b in Article select distinct b.words + p).Count() select a }"
+        "query q(p: Int?) { from a in Article where a.words < count(from b in Article select distinct b.words + p) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words < (from b in Article let x = p + 1 order by b.id take 3 select x + x).Count() select a }"
+        "query q(p: Int?) { from a in Article where a.words < count(from b in Article let x = p + 1 order by b.id take 3 select x + x) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words < (from b in Article select b.words + p).Sum() select a }"
+        "query q(p: Int?) { from a in Article where a.words < sum(from b in Article select b.words + p) select a }"
     )]
     // What a query inside filters, orders or joins by leaves no value of it missing.
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article let x = p + 1 where b.words > (x ?? 0) && b.words < (x ?? 9) select b.words).Max() select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = p + 1 where b.words > (x ?? 0) && b.words < (x ?? 9) select b.words) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > (from b in Article order by b.words + p take 1 select b.words).Max() select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article order by b.words + p take 1 select b.words) select a }"
     )]
     // A sum and a count have a value whatever they read, also beside a member that may have none.
     [Arguments(
-        "query q(p: Int?) { from a in Article where (from b in Article select b.words + p).Sum() + a.rating > 0 select a }"
+        "query q(p: Int?) { from a in Article where sum(from b in Article select b.words + p) + a.rating > 0 select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where (from b in Article select distinct b.words + p).Count() + a.rating > 0 select a }"
+        "query q(p: Int?) { from a in Article where count(from b in Article select distinct b.words + p) + a.rating > 0 select a }"
     )]
     public async Task A_value_that_has_one_again_is_compared(string unit)
     {

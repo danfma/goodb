@@ -168,4 +168,56 @@ public sealed class AggregateConformanceTests
             )
             .IsEqualTo("ada 4 8 1,2,3,5|bob 1 2 4");
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task All_with_distinct_and_paging_slices_distinct_values(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.AllDistinctPaged().ToListAsync();
+
+        // Ada has totals [10.10, 20.20, 0.30, 0.10], so distinct (total > 15) is [false, true]:
+        // take 1 -> [false] (False), skip 1 take 1 -> [true] (True).
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x => $"{x.Id}:{x.FirstDistinctLarge}:{x.SecondDistinctLarge}")
+                )
+            )
+            .IsEqualTo("1:False:True|2:True:True|3:True:True");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Paged_let_collection_keeps_inner_page_under_outer_skip_and_take(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.PagedLetAggregates().ToListAsync();
+
+        // Ada's top 2 totals are [20.20 (B), 10.10 (A)]: take 5 still yields 2 rows; skip 1 yields [10.10];
+        // distinct codes over top 2 yields 2 (B, A) rather than all 3 (B, A, null).
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x =>
+                        FormattableString.Invariant(
+                            $"{x.Id}:{x.Capped}:{x.SecondTotal:0.##}:{x.DistinctCodes}"
+                        )
+                    )
+                )
+            )
+            .IsEqualTo("1:2:10.1:2|2:1:0:1|3:0:0:0");
+    }
 }

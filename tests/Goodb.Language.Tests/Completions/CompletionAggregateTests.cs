@@ -1,0 +1,294 @@
+namespace Goodb.SourceGeneration.Completions;
+
+/// <summary>Completions for aggregate functions and what goes inside their parentheses (087).</summary>
+public sealed class CompletionAggregateTests
+{
+    private const string Schema = """
+        module shop;
+
+        entity Customer {
+            id: Int @primary;
+            name: String;
+            orders: Set<Order>;
+            tags: Set<String>;
+            notes: Set<String>(from: Note, value: text);
+            labels: Set<String>(table: "customer_labels");
+        }
+
+        entity Order {
+            id: Int @primary;
+            customer: Customer;
+            code: String;
+            total: Decimal;
+            paid: Bool;
+        }
+
+        entity Note {
+            id: Int @primary;
+            customer: Customer;
+            text: String;
+        }
+
+        """;
+
+    private static readonly string[] Aggregates =
+    [
+        "count",
+        "any",
+        "all",
+        "sum",
+        "average",
+        "min",
+        "max",
+    ];
+
+    [Test]
+    [Arguments("from c in Customer where | select c")]
+    [Arguments("from c in Customer let n = | select c")]
+    [Arguments("from c in Customer select { n = | }")]
+    [Arguments("select |")]
+    public async Task Query_value_positions_offer_all_seven_aggregate_functions(string body)
+    {
+        var labels = Asked.Labels(Schema + $"query q() {{ {body} }}");
+
+        foreach (var aggregate in Aggregates)
+        {
+            await Assert.That(labels).Contains(aggregate);
+        }
+    }
+
+    [Test]
+    public async Task Row_and_value_collections_no_longer_offer_removed_PascalCase_methods()
+    {
+        var ofOrders = Asked.Labels(
+            Schema + "query q() { from c in Customer where c.orders.| select c }"
+        );
+
+        var ofTags = Asked.Labels(
+            Schema + "query q() { from c in Customer where c.tags.| select c }"
+        );
+
+        await Assert
+            .That(ofOrders)
+            .DoesNotContain("Count")
+            .And.DoesNotContain("Any")
+            .And.DoesNotContain("Sum");
+
+        await Assert
+            .That(ofTags)
+            .Contains("Contains")
+            .And.DoesNotContain("Count")
+            .And.DoesNotContain("Any");
+    }
+
+    [Test]
+    public async Task Inside_count_and_any_offers_from_collections_and_let_collections()
+    {
+        const string Prefix =
+            Schema
+            + "query q() { from c in Customer let paid = (from o in c.orders where o.paid select o) ";
+
+        var inCount = Asked.Labels(Prefix + "select { n = count(|) } }");
+        var inAny = Asked.Labels(Prefix + "where any(|) select c }");
+
+        await Assert
+            .That(inCount)
+            .Contains("from")
+            .And.Contains("c.orders")
+            .And.Contains("c.tags")
+            .And.Contains("c.notes")
+            .And.Contains("paid");
+
+        await Assert
+            .That(inAny)
+            .Contains("from")
+            .And.Contains("c.orders")
+            .And.Contains("c.notes")
+            .And.Contains("paid")
+            .And.DoesNotContain("c.tags");
+    }
+
+    [Test]
+    public async Task Inside_all_and_summary_aggregates_offers_what_they_accept()
+    {
+        const string Prefix =
+            Schema
+            + "query q() { from c in Customer "
+            + "let paid = (from o in c.orders where o.paid select o) "
+            + "let flags = (from o in c.orders select o.paid) "
+            + "let totals = (from o in c.orders select o.total) ";
+
+        var inAll = Asked.Labels(Prefix + "where all(|) select c }");
+        var inSum = Asked.Labels(Prefix + "select { s = sum(|) } }");
+        var inMax = Asked.Labels(Prefix + "select { m = max(|) } }");
+
+        await Assert
+            .That(inAll)
+            .Contains("from")
+            .And.Contains("flags")
+            .And.DoesNotContain("paid")
+            .And.DoesNotContain("totals")
+            .And.DoesNotContain("c.orders")
+            .And.DoesNotContain("c.notes")
+            .And.DoesNotContain("c.tags");
+
+        await Assert
+            .That(inSum)
+            .Contains("from")
+            .And.Contains("totals")
+            .And.DoesNotContain("paid")
+            .And.DoesNotContain("flags")
+            .And.DoesNotContain("c.orders")
+            .And.DoesNotContain("c.notes")
+            .And.DoesNotContain("c.tags");
+
+        await Assert
+            .That(inMax)
+            .Contains("from")
+            .And.Contains("c.notes")
+            .And.Contains("totals")
+            .And.DoesNotContain("paid")
+            .And.DoesNotContain("flags")
+            .And.DoesNotContain("c.orders")
+            .And.DoesNotContain("c.tags");
+    }
+
+    [Test]
+    public async Task Inside_from_of_an_aggregate_offers_entities_collections_and_let_collections()
+    {
+        var labels = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer let paid = (from o in c.orders where o.paid select o) "
+                + "select { n = count(from x in |) } }"
+        );
+
+        await Assert
+            .That(labels)
+            .Contains("Order")
+            .And.Contains("c.orders")
+            .And.Contains("c.notes")
+            .And.Contains("paid");
+    }
+
+    [Test]
+    public async Task Inside_count_in_a_mutation_offers_only_column_value_collections()
+    {
+        var labels = Asked.Labels(Schema + "mutation m() { delete Customer c where count(|) > 0 }");
+
+        await Assert
+            .That(labels)
+            .Contains("c.tags")
+            .And.DoesNotContain("from")
+            .And.DoesNotContain("c.orders");
+    }
+
+    [Test]
+    public async Task Summary_over_inline_subquery_infers_result_type_for_member_completions()
+    {
+        var throughLet = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer let m = max(from o in c.orders select o.code) where m.| select c }"
+        );
+
+        var direct = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer where max(from o in c.orders select o.code).| select c }"
+        );
+
+        await Assert.That(throughLet).Contains("StartsWith").And.Contains("Length");
+        await Assert.That(direct).Contains("StartsWith").And.Contains("Length");
+    }
+
+    [Test]
+    public async Task Self_referencing_let_does_not_overflow_stack_during_completion()
+    {
+        var inSum = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer let a = (from o in c.orders select a) select { s = sum(|) } }"
+        );
+
+        var onLet = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer let a = (from o in c.orders select a) where a.| select c }"
+        );
+
+        await Assert.That(inSum).Contains("from");
+        await Assert.That(onLet).IsEmpty();
+    }
+
+    [Test]
+    public async Task Incomplete_function_without_result_type_does_not_throw_during_aggregate_completion()
+    {
+        var labels = Asked.Labels(
+            Schema
+                + "function broken(): ; "
+                + "query q() { from c in Customer let f = (from o in c.orders select broken()) select { s = sum(|) } }"
+        );
+
+        await Assert.That(labels).Contains("from").And.DoesNotContain("f");
+    }
+
+    [Test]
+    public async Task Let_bound_scalar_table_collection_is_not_offered_to_summary_or_all_aggregates()
+    {
+        const string Prefix =
+            Schema
+            + "query q() { from c in Customer "
+            + "let raw_labels = c.labels "
+            + "let selected_labels = (from x in c.labels select x) ";
+
+        var inCount = Asked.Labels(Prefix + "select { n = count(|) } }");
+        var inMax = Asked.Labels(Prefix + "select { m = max(|) } }");
+
+        await Assert.That(inCount).Contains("raw_labels").And.Contains("selected_labels");
+        await Assert.That(inMax).DoesNotContain("raw_labels").And.Contains("selected_labels");
+    }
+
+    [Test]
+    public async Task Nested_select_offers_aggregate_functions_and_invalid_table_aggregate_has_no_members()
+    {
+        var nestedSelect = Asked.Labels(
+            Schema
+                + "query q() { from c in Customer select { s = sum(from o in c.orders select |) } }"
+        );
+
+        var bareTableMin = Asked.Labels(
+            Schema + "query q() { from c in Customer where min(c.labels).| select c }"
+        );
+
+        await Assert.That(nestedSelect).Contains("count").And.Contains("sum");
+        await Assert.That(bareTableMin).IsEmpty();
+    }
+
+    [Test]
+    public async Task Cross_module_inline_subquery_preserves_module_qualifier_for_aggregate_type_inference()
+    {
+        const string Billing = """
+            module billing;
+
+            entity Invoice {
+                id: Int @primary;
+                number: String;
+            }
+            """;
+
+        const string Local = """
+            module shop;
+
+            entity Invoice {
+                id: Int @primary;
+                amount: Decimal;
+            }
+
+            query q() {
+                from i in Invoice
+                where max(from b in billing.Invoice select b.number).|
+                select i
+            }
+            """;
+
+        var labels = Asked.Labels(Local, Billing);
+
+        await Assert.That(labels).Contains("StartsWith").And.Contains("Length");
+    }
+}

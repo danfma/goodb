@@ -304,6 +304,48 @@ public sealed class HoverTests
         await Assert.That(annotationHover).Contains("ON DELETE SET NULL");
     }
 
+    [Test]
+    public async Task Aggregate_functions_show_their_signature_kind_and_description_on_hover()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "units.goql",
+            """
+            module shop;
+
+            query summary() {
+              from u in User
+              where any(from b in Book where b.owner.id == u.id)
+              select {
+                total = count(from b in Book where b.owner.id == u.id),
+                ok = all(from b in Book where b.owner.id == u.id select b.title != ""),
+                letters = sum(from b in Book where b.owner.id == u.id select b.title.Length),
+                mean = average(from b in Book where b.owner.id == u.id select b.title.Length),
+                first = min(from b in Book where b.owner.id == u.id select b.title),
+                last = max(from b in Book where b.owner.id == u.id select b.title)
+              }
+            }
+            """
+        );
+
+        var (_, countHover, _) = await Shown(session, "count(");
+        var (_, anyHover, _) = await Shown(session, "any(");
+        var (_, allHover, _) = await Shown(session, "all(");
+        var (_, sumHover, _) = await Shown(session, "sum(");
+        var (_, avgHover, _) = await Shown(session, "average(");
+        var (_, minHover, _) = await Shown(session, "min(");
+        var (_, maxHover, _) = await Shown(session, "max(");
+
+        await Assert.That(countHover).Contains("aggregate function").And.Contains("count(");
+        await Assert.That(anyHover).Contains("aggregate function").And.Contains("any(");
+        await Assert.That(allHover).Contains("aggregate function").And.Contains("all(");
+        await Assert.That(sumHover).Contains("aggregate function").And.Contains("sum(");
+        await Assert.That(avgHover).Contains("aggregate function").And.Contains("average(");
+        await Assert.That(minHover).Contains("aggregate function").And.Contains("min(");
+        await Assert.That(maxHover).Contains("aggregate function").And.Contains("max(");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

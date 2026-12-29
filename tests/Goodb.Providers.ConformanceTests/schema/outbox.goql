@@ -222,21 +222,21 @@ stream query outbox_deliveries() {
 query outbox_summary() {
   select {
     ids = (from m in Message order by m.id select m.id),
-    jobs = (from j in Job select j).Count()
+    jobs = count(from j in Job)
   }
 }
 
 # The dispatcher may read the messages, and no table of the tenants.
 query outbox_summary_with_tenants() {
   select {
-    messages = (from m in Message select m).Count(),
-    tenants = (from t in Tenant select t).Count()
+    messages = count(from m in Message),
+    tenants = count(from t in Tenant)
   }
 }
 
 query outbox_summary_of_session() {
   select {
-    messages = (from m in Message select m).Count(),
+    messages = count(from m in Message),
     tenant = session::tenant_id
   }
 }

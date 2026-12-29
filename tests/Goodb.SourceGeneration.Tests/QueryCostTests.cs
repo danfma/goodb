@@ -16,11 +16,11 @@ public sealed class QueryCostTests
     [Test]
     [Arguments(
         "let q = (from t in a.tags where t.label == \"constant\" select t) "
-            + "select { x = q.Count(), y = q.Count(), z = q.Any() }"
+            + "select { x = count(q), y = count(q), z = any(q) }"
     )]
     [Arguments(
         "let q = (from t in a.tags select \"constant\") "
-            + "select { x = q.Count(v => v != a.title), y = q.Count(v => v != a.title), z = q.Max() }"
+            + "select { x = count(from v in q where v != a.title), y = count(from v in q where v != a.title), z = max(q) }"
     )]
     public async Task A_constant_of_a_named_collection_is_bound_once(string clauses)
     {
@@ -79,7 +79,7 @@ public sealed class QueryCostTests
                 )
         );
 
-        return AllocatedBy($"query q() {{ from a in Article {lets} select {{ n = q0.Count() }} }}");
+        return AllocatedBy($"query q() {{ from a in Article {lets} select {{ n = count(q0) }} }}");
     }
 
     private static long AllocatedBy(string unit)

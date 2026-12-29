@@ -130,8 +130,8 @@ public sealed class MapItemDiagnosticsTests
     [Test]
     [Arguments("from p in Product where p.names.ContainsKey(\"a\") select p")]
     [Arguments("from p in Product where p.names[\"a\"] == \"b\" select p")]
-    [Arguments("from p in Product where p.names.Count() > 0 select p")]
-    [Arguments("from p in Product where p.names.Any(x => x == \"a\") select p")]
+    [Arguments("from p in Product where count(p.names) > 0 select p")]
+    [Arguments("from p in Product where any(from x in p.names where x == \"a\") select p")]
     [Arguments("from p in Product select p { id, names }")]
     public async Task A_read_of_a_map_of_values_without_a_key_says_so_and_does_not_crash(
         string query

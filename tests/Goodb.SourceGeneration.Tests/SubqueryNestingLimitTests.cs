@@ -29,8 +29,8 @@ public sealed class SubqueryNestingLimitTests
         [
             ("(from b# in x.all select ", "x.id", ")"),
             ("(from b# in B where ", "true", " select b#.id)"),
-            ("x.all.Count(b# => ", "true", ")"),
-            ("x.all.Any(b# => ((", "true", ")))"),
+            ("count(from b# in x.all where ", "true", ")"),
+            ("any(from b# in x.all where ((", "true", ")))"),
         ];
 
     [Test]
@@ -90,7 +90,7 @@ public sealed class SubqueryNestingLimitTests
         await AssertReported(
             "query q() { from x in A let c0 = x.all "
                 + Chain(Huge, i => $"let c{i} = c{i - 1} ")
-                + $"select {{ n = c{Huge}.Count() }} }}"
+                + $"select {{ n = count(c{Huge}) }} }}"
         );
 
     // Each reads the one before it twice, so what is written doubles with each.
@@ -102,9 +102,9 @@ public sealed class SubqueryNestingLimitTests
                 + Chain(
                     40,
                     i =>
-                        $"let c{i} = (from b{i} in x.all where c{i - 1}.Count() > 0 && c{i - 1}.Any() select b{i}.id) "
+                        $"let c{i} = (from b{i} in x.all where count(c{i - 1}) > 0 && any(c{i - 1}) select b{i}.id) "
                 )
-                + "select { n = c40.Count() } }"
+                + "select { n = count(c40) } }"
         );
     }
 
@@ -125,7 +125,7 @@ public sealed class SubqueryNestingLimitTests
                 + Chain(30, i => $"let v{i} = v{i - 1} + v{i - 1} - v{i - 1} ")
                 + "where v30 > 0 order by x.id "
                 + Repeated("take 1 where x.id > 0 ", 8)
-                + "select { x.id, n = x.all.Count(a => x.all.Count(b => x.all.Any(c => c.id > 0)) > 0) } }"
+                + "select { x.id, n = count(from a in x.all where count(from b in x.all where any(from c in x.all where c.id > 0)) > 0) } }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -152,41 +152,54 @@ public sealed class SubqueryNestingLimitTests
     public async Task A_value_deep_as_its_uses_and_its_body_together_is_reported()
     {
         var sum = string.Join(" + ", Enumerable.Repeat("1", 480));
-        var inner = $"(from d in x.all select d.id).Sum(v => v + {sum})";
+        var inner = $"sum(from d in x.all let v = d.id select v + {sum})";
 
         await AssertReported(
-            $"query q() {{ from x in A select {{ n = (from b in x.all select {inner}).Sum(w => w + {sum}) }} }}"
+            $"query q() {{ from x in A select {{ n = sum(from b in x.all let w = {inner} select w + {sum}) }} }}"
         );
     }
 
     [Test]
     public async Task A_value_that_each_level_writes_thirty_times_is_reported()
     {
+        var lets = new System.Text.StringBuilder();
         var value = "x.id";
 
         for (var i = 1; i <= 5; i++)
         {
             var uses = string.Join(" + ", Enumerable.Repeat($"v{i}", 30));
-            value = $"(from b{i} in x.all select {value}).Sum(v{i} => {uses})";
+
+            lets.Append(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"let s{i} = (from b{i} in x.all select {value}) "
+            );
+
+            value = $"sum(from v{i} in s{i} select {uses})";
         }
 
-        await AssertReported($"query q() {{ from x in A select {{ n = {value} }} }}");
+        await AssertReported($"query q() {{ from x in A {lets}select {{ n = {value} }} }}");
     }
 
-    // A value read once is written where it is read, so the name a lambda gives to it writes all of it again.
+    // A value read once is written where it is read, so the alias of a layered aggregate writes all of it again.
     [Test]
     public async Task A_value_written_where_it_is_read_counts_at_each_use_of_its_name()
     {
+        var lets = new System.Text.StringBuilder();
         var value = "x.id";
 
         for (var i = 1; i <= 5; i++)
         {
             var uses = string.Join(" + ", Enumerable.Repeat($"q{i}", 30));
-            value =
-                $"(from b{i} in x.all let u{i} = {value} + b{i}.id select u{i}).Sum(q{i} => {uses})";
+
+            lets.Append(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"let s{i} = (from b{i} in x.all let u{i} = {value} + b{i}.id select u{i}) "
+            );
+
+            value = $"sum(from q{i} in s{i} select {uses})";
         }
 
-        await AssertReported($"query q() {{ from x in A select {{ n = {value} }} }}");
+        await AssertReported($"query q() {{ from x in A {lets}select {{ n = {value} }} }}");
     }
 
     // The keys of an order are written again in every page that follows it.
@@ -198,7 +211,7 @@ public sealed class SubqueryNestingLimitTests
         for (var i = 1; i <= 5; i++)
         {
             var pages = Repeated($"take 1 where b{i}.id > 0 ", 32);
-            key = $"(from b{i} in x.all order by {key}, b{i}.id {pages}select b{i}.id).Sum()";
+            key = $"sum(from b{i} in x.all order by {key}, b{i}.id {pages}select b{i}.id)";
         }
 
         await AssertReported($"query q() {{ from x in A select {{ n = {key} }} }}");

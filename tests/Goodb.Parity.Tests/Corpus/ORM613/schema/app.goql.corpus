@@ -1,0 +1,12 @@
+module app;
+
+entity Product {
+  id: Int @primary;
+  tags: Set<String>;
+}
+
+query q() {
+  from p in Product
+  where any(p.tags)
+  select p
+}

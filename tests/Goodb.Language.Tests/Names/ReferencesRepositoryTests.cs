@@ -15,6 +15,7 @@ public sealed class ReferencesRepositoryTests
         NameKind.BuiltinMember,
         NameKind.Method,
         NameKind.Function,
+        NameKind.AggregateFunction,
         NameKind.Database,
         NameKind.Annotation,
         NameKind.Rule,

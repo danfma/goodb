@@ -338,15 +338,15 @@ public sealed class IntoShapeTests
     }
 
     [Test]
-    [Arguments("select { n = (from i in o.items select i { id } into Domain.Item).Count() }")]
-    [Arguments("select { n = (from i in o.items select i { id } into Domain.Item).Any() }")]
+    [Arguments("select { n = count(from i in o.items select i { id } into Domain.Item) }")]
+    [Arguments("select { n = any(from i in o.items select i { id } into Domain.Item) }")]
     [Arguments(
         "let unread = (from i in o.items select i { id } into Domain.Item)\n  select { id = o.id }"
     )]
     [Arguments(
-        "where (from i in o.items select i { id } into Domain.Item).Count() > 0\n  select o { id }"
+        "where count(from i in o.items select i { id } into Domain.Item) > 0\n  select o { id }"
     )]
-    [Arguments("select { n = (from i in o.items select i { order: { code } into A.B }).Count() }")]
+    [Arguments("select { n = count(from i in o.items select i { order: { code } into A.B }) }")]
     [Arguments(
         "let unread = (from i in o.items select i { order: { code } into A.B })\n  select { id = o.id }"
     )]

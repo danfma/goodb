@@ -99,8 +99,8 @@ stream query words_up_to(id: Long) {
   from p in Person
   where p.id == id
   select {
-    total = (from q in Person where q.id <= p.id select q).Sum(x => word_count(x.name)),
-    most = (from q in Person select q).Max(x => fold(x.name))
+    total = sum(from q in Person where q.id <= p.id select word_count(q.name)),
+    most = max(from q in Person select fold(q.name))
   }
 }
 

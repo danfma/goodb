@@ -21,13 +21,11 @@ public sealed class SubquerySchemaTests
         "from o in Order select { n = (from t in Tag where t.order.id == o.id select t.id) }"
     )]
     [Arguments(
-        "from o in Order select { n = (from t in Tag where t.id == o.id select t.id).Count() }"
+        "from o in Order select { n = count(from t in Tag where t.id == o.id select t.id) }"
     )]
     [Arguments("from o in Order join t in Tag on t.id == o.id select { o.id, tag = t.id }")]
     [Arguments("from o in Order left join t in Tag on t.id == o.id select { o.id, tag = t?.id }")]
-    [Arguments(
-        "from o in Order let n = (from t in Tag select t.id) select { o.id, n = n.Count() }"
-    )]
+    [Arguments("from o in Order let n = (from t in Tag select t.id) select { o.id, n = count(n) }")]
     public async Task An_alias_is_the_entity_wherever_a_query_reads_one(string query)
     {
         var aliased = query.Replace("in Order", "in Sale").Replace("in Tag", "in Label");
@@ -57,7 +55,7 @@ public sealed class SubquerySchemaTests
 
     // What the unit itself gives the name to comes before the module, wherever a source stands.
     [Test]
-    [Arguments("let Label = (from t in Tag select t.id) select { n = Label.Count() }", "")]
+    [Arguments("let Label = (from t in Tag select t.id) select { n = count(Label) }", "")]
     [Arguments("let Label = o.total select { n = (from t in Label select t.id) }", "ORM140")]
     [Arguments("let Label = o.total join t in Label on t.id == o.id select { o.id }", "ORM140")]
     [Arguments("select { n = (from t in Many select t.id) }", "ORM140")]
@@ -112,7 +110,7 @@ public sealed class SubquerySchemaTests
             """;
 
         var units = Read(
-            "from o in Order select { n = (from Label in o.tags select Label { label }).Count() }"
+            "from o in Order select { n = count(from Label in o.tags select Label { label }) }"
         );
 
         await Assert.That(Filled.Diagnostics(Tags, units)).IsEmpty();
@@ -153,8 +151,8 @@ public sealed class SubquerySchemaTests
     }
 
     [Test]
-    [Arguments("u.written.Count()", "writer_id")]
-    [Arguments("u.edited.Sum(p => p.size)", "editor_id")]
+    [Arguments("count(u.written)", "writer_id")]
+    [Arguments("sum(from p in u.edited select p.size)", "editor_id")]
     [Arguments("(from p in u.edited select p.id)", "editor_id")]
     public async Task A_collection_is_read_by_the_reference_that_owns_it(
         string value,
@@ -192,7 +190,7 @@ public sealed class SubquerySchemaTests
 
         var diagnostics = Filled.Diagnostics(
             Posts,
-            Read("from u in User select { n = u.written.Count() }")
+            Read("from u in User select { n = count(u.written) }")
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -214,7 +212,7 @@ public sealed class SubquerySchemaTests
 
         var diagnostics = Filled.Diagnostics(
             schema,
-            Read("from u in User select { n = u.written.Count() }")
+            Read("from u in User select { n = count(u.written) }")
         );
 
         await Assert.That(diagnostics.Select(x => x[..6])).IsEquivalentTo([expected]);

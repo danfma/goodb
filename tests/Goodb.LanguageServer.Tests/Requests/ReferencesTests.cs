@@ -126,7 +126,7 @@ public sealed class ReferencesTests
               let fallback = label ?? "none"
               select {
                 items = (from b in Book order by b.id select b { id, title }),
-                total = (from b in Book select b).Count(),
+                total = count(from b in Book),
                 fallback
               }
             }

@@ -49,7 +49,7 @@ public sealed class CompletionCollectionTableTests
     {
         var labels = Asked.Labels(
             Shop
-                + $"query q() {{ from c in Customer where c.addresses.Any(x => {written}) select c {{ id }} }}"
+                + $"query q() {{ from c in Customer where any(from x in c.addresses where {written}) select c {{ id }} }}"
         );
 
         foreach (var member in expected.Split(','))
@@ -62,8 +62,10 @@ public sealed class CompletionCollectionTableTests
     public async Task The_key_of_a_map_and_the_shape_of_the_items_are_offered()
     {
         var keys = Asked.Labels(
-            Shop + "query q() { from c in Customer where c.places.Any(x => x.|) select c { id } }"
+            Shop
+                + "query q() { from c in Customer where any(from x in c.places where x.|) select c { id } }"
         );
+
         var shaped = Asked.Labels(
             Shop + "query q() { from c in Customer select c { addresses: { | } } }"
         );
@@ -74,9 +76,9 @@ public sealed class CompletionCollectionTableTests
     }
 
     [Test]
-    [Arguments("c.addresses.|", "Any,All,Count,Contains", "ContainsKey,Sum")]
-    [Arguments("c.tags.|", "Any,All,Count,Contains", "ContainsKey,Sum,Max")]
-    [Arguments("c.places.|", "Any,All,Count,ContainsKey", "Contains,Sum")]
+    [Arguments("c.addresses.|", "Contains", "Any,All,Count,ContainsKey,Sum")]
+    [Arguments("c.tags.|", "Contains", "Any,All,Count,ContainsKey,Sum,Max")]
+    [Arguments("c.places.|", "ContainsKey", "Any,All,Count,Contains,Sum")]
     public async Task A_table_is_asked_with_its_own_methods(
         string written,
         string offered,

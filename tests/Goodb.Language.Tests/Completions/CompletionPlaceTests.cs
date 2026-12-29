@@ -142,10 +142,10 @@ public sealed class CompletionPlaceTests
             "total"
         );
         yield return (
-            "query q() { from o in Order where o.lines.~ select o }",
-            "Count",
-            "Count,Any,Sum",
-            "total"
+            "query q() { from o in Order where ~ select o }",
+            "count",
+            "count,any,all,sum,average,min,max",
+            "Count"
         );
         yield return (
             "query q(wanted: Int) { from o in Order let t = o.total where ~ select o }",

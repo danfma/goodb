@@ -83,7 +83,7 @@ stream query badges_with(stop: Stop) {
 
 stream query badges_stamped(stamp: Bytes) {
   from b in Badge
-  where b.stops.Any(x => x.stamp == stamp)
+  where any(from x in b.stops where x.stamp == stamp)
   select { id = b.id }
 }
 
@@ -109,8 +109,8 @@ mutation remove_stop(id: MemberId, label: String) {
 
 stream query callers_at(at: Visit, mail: Email) {
   from c in Caller
-  where c.stops.Any(x => x.at == at && x.mail == mail)
-  select { id = c.id, mails = c.stops.Count() }
+  where any(from x in c.stops where x.at == at && x.mail == mail)
+  select { id = c.id, mails = count(c.stops) }
 }
 
 mutation add_visitor(id: Int, badge: Uuid) {

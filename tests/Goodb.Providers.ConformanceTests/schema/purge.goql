@@ -204,8 +204,8 @@ entity Log {
 # Feature 056: several results in one statement.
 query purge_summary() {
   select {
-    notes = (from n in Note select n).Count(),
-    folders = (from f in Folder select f).Count()
+    notes = count(from n in Note),
+    folders = count(from f in Folder)
   }
 }
 

@@ -1,0 +1,15 @@
+module app;
+
+entity Customer {
+  id: Int @primary;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Int @primary;
+  customer: Customer;
+}
+
+mutation m() {
+  delete Customer c where any(c.orders)
+}

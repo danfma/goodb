@@ -40,7 +40,9 @@ public sealed class ReferenceKeyReadTests
     [Arguments(
         "query q(b: Int) { from t in Tin where t.shelf.buffet.id == b select { s = t.shelf.number } }"
     )]
-    [Arguments("query q() { from b in Buffet select { m = b.lines.Sum(x => x.spare.id) } }")]
+    [Arguments(
+        "query q() { from b in Buffet select { m = sum(from x in b.lines select x.spare.id) } }"
+    )]
     // A value of a part of the key that shares its other column.
     [Arguments("query q() { from p in Pin select { n = p.slot.shelf.number } }")]
     [Arguments("query q() { from p in Pin select p { slot: { shelf: { number } } } }")]

@@ -291,23 +291,23 @@ stream query quote_figures(id: Long) {
   let lines = q.by_weight
   let cheap = (from d in q.discounts where d.amount < 10 select d.amount)
   select {
-    count = lines.Count(),
-    heavy = q.lines.Count(x => x.weight > 1),
-    total = lines.Sum(x => x.weight),
-    top = q.lines.Max(x => x.position),
-    positive = q.by_rank.All(x => x.position > 0),
-    any = q.lines.Any(),
-    paid = q.discounts.Sum(d => d.amount),
-    codes = q.discounts.Count(),
-    cheap_total = cheap.Sum(),
-    first_two = (from l in q.by_weight order by l.quote.id take 2 select l.weight).Sum(),
-    kinds = (from l in q.lines select distinct l.rank).Count()
+    count = count(lines),
+    heavy = count(from x in q.lines where x.weight > 1),
+    total = sum(from x in lines select x.weight),
+    top = max(from x in q.lines select x.position),
+    positive = all(from x in q.by_rank select x.position > 0),
+    any = any(q.lines),
+    paid = sum(from d in q.discounts select d.amount),
+    codes = count(q.discounts),
+    cheap_total = sum(cheap),
+    first_two = sum(from l in q.by_weight order by l.quote.id take 2 select l.weight),
+    kinds = count(from l in q.lines select distinct l.rank)
   }
 }
 
 stream query quotes_with_lines(customer: optional String) {
   from q in Quote
-  let many = q.lines.Count()
+  let many = count(q.lines)
   where many > 0
   where q.customer == customer when customer
   order by many, q.id
@@ -324,7 +324,7 @@ stream query quote_pairs(size: Int) {
     q.id,
     mine = (from l in same.lines select l.id),
     theirs = (from l in next?.lines select l.id),
-    their_count = next?.lines.Count()
+    their_count = count(next?.lines)
   }
 }
 

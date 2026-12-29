@@ -133,7 +133,7 @@ query basket_of(id: Int) {
 }
 
 query baskets_with_price(price: Decimal) {
-  from b in Basket where b.lines.Any(l => l.price == price) select { b.id }
+  from b in Basket where any(from l in b.lines where l.price == price) select { b.id }
 }
 
 query dear_baskets(code: String) {

@@ -349,7 +349,7 @@ public sealed class PostgreSqlAloneTests
             query overview() {
               select {
                 items = (from p in Parcel order by p.id select { p.id, p.code }),
-                total = (from p in Parcel select p).Count()
+                total = count(from p in Parcel)
               }
             }
             """;

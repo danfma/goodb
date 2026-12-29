@@ -17,7 +17,7 @@ stream query products_tagged(tag: String) {
   from p in Product
   where p.tags.Contains(tag)
   order by p.id
-  select { id = p.id, tags = p.tags.Count(), steps = p.steps.Count(x => x == tag) }
+  select { id = p.id, tags = count(p.tags), steps = count(from x in p.steps where x == tag) }
 }
 
 stream query products_titled(locale: String) {
@@ -29,7 +29,7 @@ stream query products_titled(locale: String) {
 
 stream query products_priced_above(limit: Decimal) {
   from p in Product
-  where p.prices.Any(x => x > limit)
+  where any(from x in p.prices where x > limit)
   order by p.id
   select { id = p.id }
 }
@@ -158,9 +158,9 @@ stream query customer_streets(id: Long) {
 
 stream query customers_on(street: String) {
   from c in Customer
-  where c.addresses.Any(x => x.street == street)
+  where any(from x in c.addresses where x.street == street)
   order by c.id
-  select { id = c.id, count = c.addresses.Count(), numbered = c.places.All(x => x.number > 0) }
+  select { id = c.id, count = count(c.addresses), numbered = all(from x in c.places select x.number > 0) }
 }
 
 mutation add_full_customer(id: Long, addresses: List<Address>, places: Map<String, Address>) {
@@ -267,14 +267,14 @@ stream query meter_wides(id: Int) {
 # Feature 052 beside the items of a record: an optional member of one is missing, and asked for so.
 stream query customers_without_zip() {
   from c in Customer
-  where c.addresses.Any(x => x.zip is null)
+  where any(from x in c.addresses where x.zip is null)
   order by c.id
   select { id = c.id }
 }
 
 stream query customers_with_another_zip(zip: String) {
   from c in Customer
-  where c.addresses.Any(x => x.zip != zip)
+  where any(from x in c.addresses where x.zip != zip)
   order by c.id
   select { id = c.id }
 }
@@ -299,14 +299,14 @@ stream query products_tagged_locked(tag: String) {
 # and are read where a member of an item is (048, FR-032).
 stream query customers_first_street(street: String) {
   from c in Customer
-  where c.addresses.Any(x => x.position == 0 && x.street == street)
+  where any(from x in c.addresses where x.position == 0 && x.street == street)
   order by c.id
   select c { id }
 }
 
 stream query customers_addressed_by_self() {
   from c in Customer
-  where c.addresses.All(x => x.customer.id == c.id)
+  where all(from x in c.addresses select x.customer.id == c.id)
   order by c.id
   select c { id }
 }
@@ -319,14 +319,14 @@ stream query customer_positions(id: Long) {
 
 stream query customers_with_a_later_street(street: String) {
   from c in Customer
-  where c.addresses.Any(x => x.position > 0 && x.street == street)
+  where any(from x in c.addresses where x.position > 0 && x.street == street)
   order by c.id
-  select c { id, count = c.addresses.Count() }
+  select c { id, count = count(c.addresses) }
 }
 
 stream query customers_with_a_place(label: String) {
   from c in Customer
-  where c.places.Any(x => x.key == label && x.customer.id == c.id)
+  where any(from x in c.places where x.key == label && x.customer.id == c.id)
   order by c.id
   select c { id }
 }
