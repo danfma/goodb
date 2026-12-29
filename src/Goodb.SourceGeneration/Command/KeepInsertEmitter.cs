@@ -242,7 +242,7 @@ internal static class KeepInsertEmitter
                 $"await {UnitWriter.SessionName}.ExecuteBatchAsync({batch}, {cancellationToken}).ConfigureAwait(false);"
             );
 
-            WriteMissingCheck(w, missingCondition, missingMessage);
+            MissingRowWriter.Write(w, missingCondition, missingMessage);
 
             return;
         }
@@ -264,7 +264,7 @@ internal static class KeepInsertEmitter
             $"await {UnitWriter.SessionName}.ExecuteBatchAsync({batch}, {cancellationToken}).ConfigureAwait(false);"
         );
 
-        WriteMissingCheck(w, missingCondition, missingMessage);
+        MissingRowWriter.Write(w, missingCondition, missingMessage);
         w.Line($"await {tx}.CommitAsync({cancellationToken}).ConfigureAwait(false);");
         w.Close();
         w.Open("else");
@@ -273,19 +273,7 @@ internal static class KeepInsertEmitter
             $"await {UnitWriter.SessionName}.ExecuteBatchAsync({batch}, {cancellationToken}).ConfigureAwait(false);"
         );
 
-        WriteMissingCheck(w, missingCondition, missingMessage);
-        w.Close();
-    }
-
-    private static void WriteMissingCheck(
-        SourceWriter w,
-        string missingCondition,
-        string missingMessage
-    )
-    {
-        w.Open($"if ({missingCondition})");
-        w.Line($"{UnitWriter.SessionName}.ForbidCommit();");
-        w.Line($"throw new global::System.InvalidOperationException(\"{missingMessage}\");");
+        MissingRowWriter.Write(w, missingCondition, missingMessage);
         w.Close();
     }
 }

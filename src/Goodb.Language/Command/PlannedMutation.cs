@@ -53,6 +53,15 @@ internal sealed record PlannedCommand(
     public bool MayReturnNoRow => Result is not null && Command.MayReturnNoRow;
 
     /// <summary>
+    /// Whether the command counts its rows (081) and a count of none is a failure, not an answer: an insert that neither
+    /// discards a conflict nor has a list, which only the database keeps from writing, as with a trigger.
+    /// </summary>
+    public bool CountsARowThatHasToBe =>
+        Result is null
+        && Command is { Kind: CommandKind.Insert, Rows: null, MayReturnNoRow: false }
+        && Command.Conflict is not { IsFromUpdate: true };
+
+    /// <summary>
     /// The second statement of <c>on conflict (…) keep</c> (080), which selects the row(s) by the conflict target;
     /// null for every other command.
     /// </summary>

@@ -294,6 +294,78 @@ public sealed class InsertCountTests
         await Assert
             .That(commands)
             .Contains("public async global::System.Threading.Tasks.ValueTask<int> AddTwo(");
+
+        // The first has nobody to see its count, and the last gives it to the caller.
+        await Assert.That(commands.Split("wrote no row").Length - 1).IsEqualTo(1);
+        await Assert.That(commands).Contains("the insert into 'Author' wrote no row");
+    }
+
+    // In a block of its own the next one makes the first a run of one statement, and without it they are one batch.
+    [Test]
+    [Arguments("insert Author x { x.id = first, x.name = a }", true)]
+    [Arguments(
+        "insert Author x matched by x.id { x.id = first, x.name = a } else update same",
+        true
+    )]
+    [Arguments("insert Author x matched by x.id { x.id = first, x.name = a } else discard", false)]
+    [Arguments(
+        "insert Author x matched by x.id { x.id = first, x.name = a } else update if x.name != a { x.name = a }",
+        false
+    )]
+    [Arguments("update Author x where x.id == first set { x.name = a }", false)]
+    [Arguments("update Author x matched by x.id == first { x.name = a } else insert same", false)]
+    public async Task A_dropped_count_of_none_fails_only_where_a_row_had_to_be_written(
+        string dropped,
+        bool fails
+    )
+    {
+        const string Last = "insert Author y { y.id = second, y.name = b }";
+
+        foreach (var last in new[] { Last, $"atomic {{ {Last} }}" })
+        {
+            var result = UnitRun.Of(
+                $"mutation add_two(first: Uuid, second: Uuid, a: String, b: String) {{ {dropped} {last} }}"
+            );
+
+            await Assert.That(result.Diagnostics.Where(x => x.Id != "ORM585")).IsEmpty();
+            await Assert.That(CommandsTree(result).Contains("wrote no row")).IsEqualTo(fails);
+        }
+    }
+
+    // Its owner is read back by its key, and the items are written over the owners found (048).
+    [Test]
+    public async Task An_insert_with_a_collection_table_fails_too_where_nobody_sees_it()
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    """
+                    module app;
+
+                    entity Product {
+                      id: Long @primary;
+                      tags: Set<String>(table: "product_tags");
+                    }
+
+                    mutation add_two(first: Long, second: Long, tags: Set<String>) {
+                      atomic {
+                        insert Product p { p.id = first p.tags = tags }
+                        insert Product q { q.id = second q.tags = tags }
+                      }
+                    }
+                    """
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var commands = CommandsTree(result);
+
+        await Assert.That(commands.Split("wrote no row").Length - 1).IsEqualTo(1);
+        await Assert.That(commands).Contains("ValueTask<int> AddTwo(");
     }
 
     private static string CommandsTree(Microsoft.CodeAnalysis.GeneratorDriverRunResult result) =>

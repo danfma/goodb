@@ -15,12 +15,13 @@
   (rows written: `1` for plain `insert` and `else update`, `1` or `0` for `else discard` and `else update … if`) and
   emits no `RETURNING` clause, so PostgreSQL needs no `SELECT` privilege and applies no `SELECT` policy to a plain
   `insert`. Ask for a `@generated` key or entity explicitly with `returning u.id` or `returning u`. A `with` binding
-  of an `insert` without `returning` keeps returning the primary key.
+  of an `insert` without `returning` keeps returning the primary key. Where a trigger of the database suppresses the row,
+  the method gives `0` and no longer throws; an `insert` before the last command of a mutation, whose count nobody sees,
+  still throws.
 - **Migration tool:** run
-  `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …` to
-  add
-  `stream` before every `query` with `from` and `returning <alias>` on every terminal plain `insert` without one so
-  existing C# compiles unchanged; running it twice changes nothing, and unreadable files are left untouched. Then
+  `dotnet run --file tooling/convert-annotations/convert-annotations.cs -- --explicit-streams <file or directory> …`
+  to add `stream` before every `query` with `from` and `returning <alias>` on every terminal plain `insert` without one
+  so existing C# compiles unchanged; running it twice changes nothing, and unreadable files are left untouched. Then
   remove `stream` or `returning` where lists and counts are preferred.
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, completion, hover, and semantic tokens
   support `stream query` and the updated signatures.

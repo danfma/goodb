@@ -136,7 +136,8 @@ internal static class StatementSequenceEmitter
             planned,
             step.Result,
             step.Target,
-            mayReturnNoRow: binding is null && planned.MayReturnNoRow
+            mayReturnNoRow: binding is null && planned.MayReturnNoRow,
+            isUnseen: step.IsDropped
         );
 
         if (isByItself)
@@ -308,12 +309,21 @@ internal static class StatementSequenceEmitter
                     ? $"{batch}.AddRow<{step.Result.Clr}?>({statement}, {step.Result.Materializer}, mayGiveNoRow: true)"
                 : $"{batch}.AddRow<{step.Result.Clr}>({statement}, {step.Result.Materializer})";
 
-            w.Line(step.IsDropped ? $"{added};" : $"var {step.Answer} = {added};");
+            w.Line(
+                step.IsDropped && !step.IsUnseenInsert
+                    ? $"{added};"
+                    : $"var {step.Answer} = {added};"
+            );
         }
 
         w.Line(
             $"await {UnitWriter.SessionName}.ExecuteBatchAsync({batch}, {cancellationToken}).ConfigureAwait(false);"
         );
+
+        foreach (var step in steps.Where(x => x.IsUnseenInsert))
+        {
+            MissingRowWriter.WriteUnseen(w, $"{step.Answer}.RowsAffected", step.Run.Step);
+        }
 
         foreach (var step in steps)
         {
@@ -359,6 +369,13 @@ internal static class StatementSequenceEmitter
             : planned.Result is null ? Write(statement, cancellationToken)
             : Command(w, step, cancellationToken);
 
+        if (step.IsUnseenInsert)
+        {
+            MissingRowWriter.WriteUnseen(w, call, planned);
+
+            return;
+        }
+
         w.Line(step.IsDropped ? $"{call};" : $"{step.Target} = {call};");
     }
 
@@ -399,6 +416,9 @@ internal static class StatementSequenceEmitter
     {
         /// <summary>Whether no name holds what it gives and it is not the result of the mutation.</summary>
         public bool IsDropped => !IsLast && Run.Binding is null;
+
+        /// <summary>Whether it is an insert that has to write its row, and nobody sees whether it did.</summary>
+        public bool IsUnseenInsert => IsDropped && Run.Step.CountsARowThatHasToBe;
 
         public string Answer => MethodScope.Answer + Suffix;
 

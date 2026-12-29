@@ -60,6 +60,9 @@ stream query all_books() {
 - **FR-010**: In a `with`, a binding of an `insert` without `returning` stays the primary key of the row: there it is
   a name of the row that was written (`p.author = u`), and not a result.
 - **FR-011**: A key that the database makes is asked for: `returning u.id`. The build says nothing where it is not.
+- **FR-014**: An `insert` without a name that is not the last of its mutation has nobody to see its count. Where it has
+  to write a row (no `else discard`, no `if`, no list) and writes none, as under a trigger that suppresses it, the call
+  throws and nothing of its block or of the transaction of the session is kept, as before (070). The last one gives `0`.
 
 ### Measured
 

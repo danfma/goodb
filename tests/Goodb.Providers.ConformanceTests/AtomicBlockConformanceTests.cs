@@ -300,6 +300,30 @@ public sealed class AtomicBlockConformanceTests
         await Assert.That(await KeptAsync(harness)).IsEqualTo("first,taken");
     }
 
+    // Its count is dropped, so nobody would see that the row is not there (081).
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_insert_without_a_name_that_writes_no_row_undoes_its_block(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await SuppressAsync(harness, provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert
+            .That(async () =>
+                await session.TwoBlocks(
+                    new Label("first"),
+                    new Label("suppressed-second"),
+                    new Label("third")
+                )
+            )
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("wrote no row");
+
+        await Assert.That(await KeptAsync(harness)).IsEqualTo("first");
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]

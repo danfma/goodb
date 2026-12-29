@@ -37,7 +37,7 @@ stream query shelves() { from s in Shelf order by s.id select { s.id } }
 
 # A statement before the block, three in it and one after it. Those in the block read their label back.
 mutation place(before: Label, first: Label, middle: Label, last: Label, after: Label) {
-  with before_id = (insert Entry b { b.label = before })
+  insert Entry b { b.label = before }
 
   with placed = atomic {
     with f = (insert Entry x { x.label = first } returning x.label)
@@ -49,7 +49,7 @@ mutation place(before: Label, first: Label, middle: Label, last: Label, after: L
 }
 
 mutation place_at_a_checkpoint(before: Label, first: Label, middle: Label, last: Label, after: Label) {
-  with before_id = (insert Entry b { b.label = before })
+  insert Entry b { b.label = before }
 
   with placed = atomic(mode: "checkpoint") {
     with f = (insert Entry x { x.label = first } returning x.label)

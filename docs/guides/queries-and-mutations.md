@@ -1418,7 +1418,9 @@ A list of one row costs more than a plain insert, about twice on either database
 ## Several Commands And `atomic`
 
 A mutation runs its commands in the order they are written, and gives what the last one gives. A command before the last
-that no `with` binds runs, and what it returns is dropped.
+that no `with` binds runs, and what it returns is dropped. An `insert` there that writes no row, as under a trigger that
+suppresses it, throws `InvalidOperationException`, because nobody would see its count; `else discard` and
+`else update … if` may write none. As the last command it gives `0`.
 
 **Several commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a
 later one fails. `atomic { … }` says which commands are all or nothing:

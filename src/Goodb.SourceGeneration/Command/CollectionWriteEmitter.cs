@@ -31,10 +31,24 @@ internal sealed class CollectionWriteEmitter(
 
     private string Owner => MethodScope.ReservedPrefix + "owner" + suffix;
 
-    /// <summary>Writes the step, assigning its result, or the number of rows without one, to <paramref name="target"/>.</summary>
-    public void Write(PlannedCommand step, StepResult result, string target, bool mayReturnNoRow)
+    /// <summary>
+    /// Writes the step, assigning its result, or the number of rows without one, to <paramref name="target"/>. A step
+    /// that <paramref name="isUnseen"/> fails where it had to write a row and wrote none.
+    /// </summary>
+    public void Write(
+        PlannedCommand step,
+        StepResult result,
+        string target,
+        bool mayReturnNoRow,
+        bool isUnseen
+    )
     {
         WriteOwners(step, result);
+
+        if (isUnseen && step.CountsARowThatHasToBe)
+        {
+            MissingRowWriter.WriteUnseen(writer, $"{Owners}.Count", step);
+        }
 
         foreach (var write in step.Collections)
         {
