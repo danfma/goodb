@@ -359,6 +359,39 @@ public sealed class WhenDeletedTests
         await Assert.That(errors.Select(x => x.Id)).Contains("ORM596");
     }
 
+    [Test]
+    public async Task Shared_null_in_abstract_entity_whose_shared_member_is_on_concrete_reports_ORM597_once_with_own_column()
+    {
+        const string schema = """
+            module app;
+
+            @primary(tenant_id, id)
+            entity Lead {
+                tenant_id: Uuid;
+                id: Int;
+            }
+
+            abstract entity ScopedContract {
+                lead: Lead(tenant_id: tenant_id)? @when_deleted(null);
+            }
+
+            @primary(tenant_id, id)
+            entity Contract extending ScopedContract {
+                tenant_id: Uuid;
+                id: Int;
+            }
+            """;
+
+        var errors = ErrorsOf(Run(schema));
+
+        await Assert.That(errors.Select(x => x.Id)).IsEquivalentTo(["ORM597"]);
+
+        var message = errors[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("ON DELETE SET NULL (lead_id)");
+        await Assert.That(message).DoesNotContain("lead_tenant_id");
+    }
+
     private static GeneratorDriverRunResult Run(string schema, string? database = null)
     {
         var compilation = CSharpCompilation.Create(

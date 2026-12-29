@@ -87,7 +87,14 @@ internal static class DeleteRuleRules
                 );
             }
 
-            if (reference.Shared.Count > 0 && !database.IsPostgreSqlAlone())
+            if (
+                reference.Shared.Count > 0
+                && !database.IsPostgreSqlAlone()
+                && (
+                    !entity.IsTemplate
+                    || referred.SharedProblemOf(entity, reference, convention) is null
+                )
+            )
             {
                 var own = OwnColumnList(entity, reference, referred, convention);
 
