@@ -38,10 +38,12 @@ internal sealed class PreparedMigration
     public IReadOnlyList<string> Notes { get; private init; } = [];
 
     /// <summary>
-    /// The notes of its script, which looks at no database: <see cref="Notes"/>, and that the conditions of the adopted
-    /// indexes are not compared, as <c>apply</c> compares them.
+    /// What else is said by who looks at no database: the conditions of adopted indexes, which <c>apply</c> compares.
     /// </summary>
-    public IReadOnlyList<string> ScriptNotes { get; private init; } = [];
+    public IReadOnlyList<string> UncomparedConditions { get; private init; } = [];
+
+    /// <summary>The notes of its script, which looks at no database.</summary>
+    public IReadOnlyList<string> ScriptNotes => [.. Notes, .. UncomparedConditions];
 
     /// <summary>What it says of a table that is there, and makes nothing of (049).</summary>
     public IReadOnlyList<UnmadePolicy> Unmade { get; private init; } = [];
@@ -128,8 +130,8 @@ internal sealed class PreparedMigration
             Unwritable = unwritable,
             UnnamedCall = unnamedCall,
             TouchesRows = touchesRows,
-            Notes = [.. notes ?? [], .. NotesOf(adopted, comparesConditions: true)],
-            ScriptNotes = [.. notes ?? [], .. NotesOf(adopted, comparesConditions: false)],
+            Notes = [.. notes ?? [], .. CollationNotesOf(adopted)],
+            UncomparedConditions = [.. ConditionNotesOf(adopted)],
             Adopted = adopted,
             Unmade = [.. UnmadeOf(changes, writer)],
             Policies = changes
@@ -140,30 +142,26 @@ internal sealed class PreparedMigration
         };
     }
 
-    // How a unique index tells two values apart is not compared, nor, by who looks at no database, what a condition
-    // says, so who adopts such an index is told.
-    private static IEnumerable<string> NotesOf(
-        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted,
-        bool comparesConditions
-    )
-    {
-        foreach (var (stated, source) in adopted)
-        {
-            var (name, condition) = (stated.Index.Name, stated.Index.Condition);
+    // How a unique index tells two values apart is not compared, so who adopts such an index is told.
+    private static IEnumerable<string> CollationNotesOf(
+        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
+    ) =>
+        adopted
+            .Where(x => x.Index.Index.IsUnique)
+            .Select(x =>
+                $"{x.Source}: the operator classes and collations of the adopted unique index \"{x.Index.Index.Name}\" "
+                + "are not compared with those of its columns, so it may take for one value what the column tells apart."
+            );
 
-            if (condition is not null && !comparesConditions)
-            {
-                yield return $"{source}: the condition of the adopted index \"{name}\" is not compared with that of "
-                    + "the database.";
-            }
-
-            if (stated.Index.IsUnique)
-            {
-                yield return $"{source}: the operator classes and collations of the adopted unique index \"{name}\" are "
-                    + "not compared with those of its columns, so it may take for one value what the column tells apart.";
-            }
-        }
-    }
+    private static IEnumerable<string> ConditionNotesOf(
+        IEnumerable<(StatedIndex Index, StatementSource Source)> adopted
+    ) =>
+        adopted
+            .Where(x => x.Index.Index.Condition is not null)
+            .Select(x =>
+                $"{x.Source}: the condition of the adopted index \"{x.Index.Index.Name}\" is not compared with that of "
+                + "the database."
+            );
 
     // What makes a policy, says one that is there already (049), or makes one that a table lacks.
     private static AddPolicy? PolicyOf(DatabaseChange change) =>

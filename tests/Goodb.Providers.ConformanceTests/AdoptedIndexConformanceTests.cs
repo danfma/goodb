@@ -308,6 +308,7 @@ public sealed class AdoptedIndexConformanceTests
     {
         var created =
             $"create module app; create entity Notice {{ id: Int @primary; tenant_id: Int; state: {type}; }}";
+
         var adopted =
             $"module app; alter entity Notice {{ adopt @unique(tenant_id, where: {declared}, name: \"ux_open\"); }}";
 
@@ -347,24 +348,38 @@ public sealed class AdoptedIndexConformanceTests
                 + $"ALTER TABLE app.notice OWNER TO \"{role}\""
         );
 
-        builder.Username = role;
-        builder.Password = "secret";
+        try
+        {
+            builder.Username = role;
+            builder.Password = "secret";
 
-        await using var roleDataSource = GoodbPostgres.CreateDataSource(builder.ConnectionString);
-        var warnings = new List<string>();
+            await using var roleDataSource = GoodbPostgres.CreateDataSource(
+                builder.ConnectionString
+            );
+            var warnings = new List<string>();
 
-        var report = await new MigrationApplier(
-            roleDataSource,
-            AppliedDatabase.ToolVersion
-        ).ApplyAsync(Directory(Notices, AdoptedOpen), onWarning: warnings.Add);
+            var report = await new MigrationApplier(
+                roleDataSource,
+                AppliedDatabase.ToolVersion
+            ).ApplyAsync(Directory(Notices, AdoptedOpen), onWarning: warnings.Add);
 
-        await Assert.That(report.Refusal?.Message).IsNull();
-        await Assert.That(report.Applied).Contains("0002_m2");
+            await Assert.That(report.Refusal?.Message).IsNull();
+            await Assert.That(report.Applied).Contains("0002_m2");
 
-        await Assert
-            .That(warnings.Single(x => x.Contains("condition")))
-            .Contains("The condition of index \"ux_open\" on \"app\".\"notice\" was not compared")
-            .And.Contains("temporary table");
+            await Assert
+                .That(warnings.Single(x => x.Contains("condition")))
+                .Contains(
+                    "The condition of index \"ux_open\" on \"app\".\"notice\" was not compared"
+                )
+                .And.Contains("temporary table");
+        }
+        finally
+        {
+            // A role is of the whole server, and outlives the database of the test.
+            await database.ExecuteAsync(
+                $"REASSIGN OWNED BY \"{role}\" TO CURRENT_USER; DROP OWNED BY \"{role}\"; DROP ROLE \"{role}\""
+            );
+        }
     }
 
     [Test]

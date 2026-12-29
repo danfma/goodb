@@ -54,9 +54,9 @@ internal static class AdoptedIndexCheck
                         )
                     );
                 }
-                else if (found.Condition is { } condition)
+                else if (found.Condition is IndexConditionComparison.NotCompared notCompared)
                 {
-                    warnings.Add($"{source}: {IndexReview.ConditionWarning(found, condition)}");
+                    warnings.Add($"{source}: {found.SaidOf(notCompared)}");
                 }
             }
         }

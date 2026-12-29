@@ -8,6 +8,8 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// </summary>
 internal static class SqliteIndexCondition
 {
+    private const string UnreadReason = "its SQL could not be read.";
+
     public static IndexConditionComparison? Compare(string catalogSql, string declaredConditionSql)
     {
         var catalogTokens = SqliteToken.Of(catalogSql);
@@ -15,7 +17,7 @@ internal static class SqliteIndexCondition
 
         if (catalogTokens is null || declaredTokens is null)
         {
-            return new IndexConditionComparison.NotCompared();
+            return new IndexConditionComparison.NotCompared(UnreadReason);
         }
 
         var actual = Normalize([.. catalogTokens.SkipWhile(x => !x.Is("WHERE")).Skip(1)]);
@@ -23,7 +25,7 @@ internal static class SqliteIndexCondition
 
         if (actual.Length == 0)
         {
-            return new IndexConditionComparison.NotCompared();
+            return new IndexConditionComparison.NotCompared(UnreadReason);
         }
 
         if (string.Equals(actual, declared, StringComparison.Ordinal))

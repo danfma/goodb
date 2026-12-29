@@ -29,4 +29,20 @@ internal sealed record IndexFindings(string Table, string Index)
 
     public static IndexFindings Missing(string table, string index) =>
         new(table, index) { IsNameTaken = false, Differences = ["there is no such index"] };
+
+    /// <summary>What is said of a condition that differs or was not compared.</summary>
+    public string SaidOf(IndexConditionComparison comparison) =>
+        comparison switch
+        {
+            IndexConditionComparison.Differs(var actual, var declared) =>
+                $"The condition of index {Index} on {Table} differs from the migrations: "
+                    + $"database has {actual}, migrations declare {declared}.",
+            IndexConditionComparison.NotCompared(null) =>
+                $"The condition of index {Index} on {Table} was not compared.",
+            IndexConditionComparison.NotCompared(var reason) =>
+                $"The condition of index {Index} on {Table} was not compared: {reason}",
+            _ => throw new NotSupportedException(
+                $"Unknown index condition comparison: {comparison.GetType().Name}"
+            ),
+        };
 }

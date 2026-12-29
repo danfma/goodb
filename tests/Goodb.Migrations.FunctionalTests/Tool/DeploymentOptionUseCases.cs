@@ -44,6 +44,32 @@ public sealed class DeploymentOptionUseCases
             .Because(elsewhere.Transcript);
     }
 
+    // 'script' looks at no database, so it says on the console too that no condition was compared.
+    [Test]
+    public async Task A_script_warns_that_the_condition_of_an_adopted_index_is_not_compared()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop");
+        await run.RunAsync("create", "--empty", "--name", "adopted");
+
+        run.Write(
+            "0002_adopted.goml",
+            "module shop;\nalter entity Customer { adopt @unique(id, where: id > 0, name: \"live\"); }\n"
+        );
+
+        await run.RunAsync("lock");
+
+        var script = await run.RunAsync("script", "--provider", ToolDatabase.Sqlite);
+
+        await Assert
+            .That(script.Error)
+            .Contains("the condition of the adopted index \"live\" is not compared")
+            .Because(script.Transcript);
+    }
+
     // A status only reads: a path that is mistyped must not leave a database behind.
     [Test]
     public async Task A_status_of_a_SQLite_file_that_is_not_there_creates_none()

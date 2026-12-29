@@ -206,7 +206,7 @@ internal static class DeploymentCommands
             return 1;
         }
 
-        ProblemPresenter.Warn(chosen.SelectMany(x => x.Notes));
+        ProblemPresenter.Warn(chosen.SelectMany(x => x.ScriptNotes));
 
         ProblemPresenter.Warn(
             chosen
