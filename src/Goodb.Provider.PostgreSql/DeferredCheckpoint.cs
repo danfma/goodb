@@ -10,12 +10,12 @@ namespace Goodb.Provider.PostgreSql;
 /// </summary>
 internal sealed class DeferredCheckpoint(
     PostgreSqlSession session,
-    NpgsqlTransaction transaction,
+    IPostgreSqlUnit unit,
     SavepointName name,
     int sequence
 ) : IDbCheckpoint
 {
-    public NpgsqlTransaction Transaction => transaction;
+    public IPostgreSqlUnit Unit => unit;
 
     public SavepointName Name => name;
 
@@ -35,11 +35,11 @@ internal sealed class DeferredCheckpoint(
     public void MarkSuperseded() => IsSuperseded = true;
 
     public Task ReleaseOnServerAsync(CancellationToken cancellationToken) =>
-        transaction.ReleaseAsync(name, cancellationToken);
+        unit.Transaction.ReleaseAsync(name, cancellationToken);
 
     public async Task RollbackOnServerAsync()
     {
-        await transaction.RollbackAsync(name, CancellationToken.None).ConfigureAwait(false);
-        await transaction.ReleaseAsync(name, CancellationToken.None).ConfigureAwait(false);
+        await unit.Transaction.RollbackAsync(name, CancellationToken.None).ConfigureAwait(false);
+        await unit.Transaction.ReleaseAsync(name, CancellationToken.None).ConfigureAwait(false);
     }
 }

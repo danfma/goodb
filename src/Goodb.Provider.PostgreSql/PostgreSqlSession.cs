@@ -92,7 +92,7 @@ internal sealed class PostgreSqlSession(
             {
                 ThrowIfBusy(owns);
 
-                return _checkpoints.Create(this, connection, unit.Transaction);
+                return _checkpoints.Create(this, connection, unit);
             }
 
             var savepoint = await Savepoint
@@ -136,7 +136,8 @@ internal sealed class PostgreSqlSession(
             cancellationToken.ThrowIfCancellationRequested();
 
             // A checkpoint from an already-ended transaction must never touch the current transaction's queue.
-            if (_unit is not { } unit || !ReferenceEquals(unit.Transaction, checkpoint.Transaction))
+            // Compare IPostgreSqlUnit (fresh per BeginAsync), because Npgsql reuses one NpgsqlTransaction per connection.
+            if (!ReferenceEquals(_unit, checkpoint.Unit))
             {
                 await checkpoint.ReleaseOnServerAsync(cancellationToken).ConfigureAwait(false);
 
@@ -190,7 +191,7 @@ internal sealed class PostgreSqlSession(
 
     internal async ValueTask RollbackDeferredAsync(DeferredCheckpoint checkpoint)
     {
-        if (_unit is not { } unit || !ReferenceEquals(unit.Transaction, checkpoint.Transaction))
+        if (!ReferenceEquals(_unit, checkpoint.Unit))
         {
             return;
         }
@@ -200,6 +201,11 @@ internal sealed class PostgreSqlSession(
         try
         {
             ThrowIfBusy(owns);
+
+            if (!ReferenceEquals(_unit, checkpoint.Unit))
+            {
+                return;
+            }
 
             var before = _checkpoints!.PrepareForRollback(checkpoint, out var needsServerRollback);
 

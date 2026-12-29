@@ -22,12 +22,12 @@ internal sealed class DeferredCheckpoints
     public DeferredCheckpoint Create(
         PostgreSqlSession session,
         NpgsqlConnection connection,
-        NpgsqlTransaction transaction
+        IPostgreSqlUnit unit
     )
     {
         var checkpoint = new DeferredCheckpoint(
             session,
-            transaction,
+            unit,
             SavepointName.NextOf(connection),
             ++_nextSequence
         );
