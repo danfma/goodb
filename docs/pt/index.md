@@ -15,12 +15,13 @@ Se o projeto é novo para você:
 Para experimentar o Goodb no código:
 
 - Leia os [primeiros passos](getting-started.md).
-- Aprenda a [linguagem de schema GoodbQL](../guides/goodbql-schema.md) (em inglês).
-- Aprenda [queries e mutations](../guides/queries-and-mutations.md) (em inglês).
+- Aprenda [fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês).
+- Aprenda [queries](../guides/queries.md), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) e [mutations](../guides/mutations.md) (em inglês).
 - Agrupe escritas com [sessões e transações](../guides/sessions-and-transactions.md) (em inglês).
 - Mantenha os tenants separados com [valores de sessão e policies](../guides/multi-tenancy.md) (em inglês).
 - Consulte [nomes e código gerado](../guides/naming-and-generated-code.md) (em inglês).
 - Altere um banco de dados com [migrations](../guides/migrations.md) (em inglês).
+- Avance com [tipos em C# e recursos do banco](../guides/custom-types-and-database-features.md) e [grupos, coleções, funções e SQL](../guides/advanced-units.md) (em inglês).
 - Mapeie um schema sobre um [banco de dados existente](../guides/existing-databases.md) (em inglês).
 - Veja os diagnósticos enquanto escreve, com o [language server no Zed](../guides/language-server-zed.md) (em inglês).
 
@@ -38,14 +39,20 @@ Para revisar ou contribuir:
 
 - [Primeiros passos](getting-started.md)
 - [Status das funcionalidades](../status.md) (em inglês)
-- [Guia de schema GoodbQL](../guides/goodbql-schema.md) (em inglês)
-- [Guia de queries e mutations](../guides/queries-and-mutations.md) (em inglês)
+- [Fundamentos do schema](../guides/schema-basics.md) (em inglês)
+- [Tipos, constraints e índices](../guides/types-and-constraints.md) (em inglês)
+- [Referências e coleções](../guides/references-and-collections.md) (em inglês)
+- [Queries](../guides/queries.md) (em inglês)
+- [Shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) (em inglês)
+- [Mutations](../guides/mutations.md) (em inglês)
 - [Sessões e transações](../guides/sessions-and-transactions.md) (em inglês)
 - [Multi-tenancy](../guides/multi-tenancy.md) (em inglês)
+- [Migrations](../guides/migrations.md) (em inglês)
+- [Tipos em C# e recursos do banco](../guides/custom-types-and-database-features.md) (em inglês)
+- [Grupos, coleções, funções e SQL](../guides/advanced-units.md) (em inglês)
+- [Bancos de dados existentes](../guides/existing-databases.md) (em inglês)
 - [Nomes e código gerado](../guides/naming-and-generated-code.md) (em inglês)
 - [Language server no Zed](../guides/language-server-zed.md) (em inglês)
-- [Migrations](../guides/migrations.md) (em inglês)
-- [Bancos de dados existentes](../guides/existing-databases.md) (em inglês)
 - [Arquitetura](../architecture.md) (em inglês)
 - [Decisões de design](../design-decisions.md) (em inglês)
 - [Fontes do SpecKit](../speckit-sources.md) (em inglês)

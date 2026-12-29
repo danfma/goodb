@@ -693,5 +693,5 @@ SQLite**. It is no test of one that runs on PostgreSQL:
 - **It has no policies.** `@postgres::policy` runs on SQLite **without the isolation**: every session reads and writes the
   rows of every tenant, and a test of isolation proves nothing.
 - **It has other types.** A `Uuid`, a `Decimal` and a `DateTime` are kept as text, and what the two databases do with
-  them differs ([queries and mutations](queries-and-mutations.md), [existing databases](existing-databases.md)).
+  them differs ([queries](queries.md), [existing databases](existing-databases.md)).
 - **It has other behaviour**: one writer at a time, no row locks (`for update`), no extensions.

@@ -70,7 +70,7 @@ transaction only, so nothing stays on a pooled connection, behind PgBouncer in t
 An application that keeps its own connection, and already sets these values itself, gives them to
 [the session over that connection](#over-a-connection-that-sets-the-values-itself).
 
-A tenant may be kept in a column of [another type](goodbql-schema.md#column-types), such as
+A tenant may be kept in a column of [another type](custom-types-and-database-features.md#column-types), such as
 `tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);`: the session value stays a `Uuid`,
 and Goodb casts it where it meets the column.
 
@@ -78,7 +78,7 @@ An `insert` that leaves out a member with `@default(session::name)` writes the v
 given to a reference that shares the tenant, throws `SharedPartMismatchException` before anything is sent. So does an
 `update` whose `where` says the tenant (`where p.tenant_id == session::tenant_id && p.id == id`). A policy does not count:
 an `update` that does not say the tenant can only compare the key with the row, so the statement throws the same
-exception, and [its transaction is over](queries-and-mutations.md#a-key-of-another-owner).
+exception, and [its transaction is over](shapes-joins-and-subqueries.md#a-key-of-another-owner).
 
 ### The Tenant In The Key
 
@@ -344,13 +344,13 @@ janitor writes the rows of that tenant, as any role does.
 
 `EnsureCreatedAsync` creates each table and its policy in one transaction. It adds no policy to a table that exists.
 
-A query that [locks rows](queries-and-mutations.md#row-locks) gets those that also pass the policies of `update`. The policy
+A query that [locks rows](shapes-joins-and-subqueries.md#row-locks) gets those that also pass the policies of `update`. The policy
 of Goodb holds for every command, so this differs only where the database has another one.
 
-A unit that reads [the key of a reference alone](queries-and-mutations.md#the-key-of-a-reference) does not join its target,
+A unit that reads [the key of a reference alone](shapes-joins-and-subqueries.md#the-key-of-a-reference) does not join its target,
 so the policy of the target filters nothing there: the policy of the entity that refers is what holds its rows.
 
-A [collection with a table of its own](goodbql-schema.md#collections-with-a-table-of-their-own) of a policed entity has
+A [collection with a table of its own](references-and-collections.md#collections-with-a-table-of-their-own) of a policed entity has
 a policy too, which reaches an item only where the row of its owner is. The application's role needs the same rights on
 these tables as on that of the owner, and with `schema:` also `USAGE` on that schema. An entity with a `for:` policy takes no
 such collection (`ORM552`).

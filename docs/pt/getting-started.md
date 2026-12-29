@@ -159,13 +159,13 @@ Regras importantes para começar:
 
 - `module app;` mapeia o módulo para o schema do banco de dados e para o segmento do namespace gerado.
 - Os membros usam `name: Type`, seguido de `;`, com as annotations antes do `;`: `id: Uuid @primary;`.
-- Os value types são escritos em PascalCase: `Uuid`, `String`, `Int`, `DateTime` e os demais no [guia de schema](../guides/goodbql-schema.md#value-types) (em inglês).
+- Os value types são escritos em PascalCase: `Uuid`, `String`, `Int`, `DateTime` e os demais em [fundamentos do schema](../guides/schema-basics.md#value-types) (em inglês).
 - Os membros são obrigatórios por padrão.
 - `?` marca um valor opcional.
 - `author: User` é uma referência única. A entidade em C# tem a chave dela, `AuthorId`.
 - `posts: Set<Post>` é uma coleção de relacionamento. Uma query a lê ao nomeá-la no shape que seleciona.
 
-Mais detalhes: [guia de schema GoodbQL](../guides/goodbql-schema.md) (em inglês).
+Mais detalhes: [fundamentos do schema](../guides/schema-basics.md) (em inglês).
 
 ## Escreva uma mutation
 
@@ -183,7 +183,7 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime) {
 }
 ```
 
-Essa unit gera um método C# chamado `CreateUser`. A inferência do resultado de um insert e as opções de `returning` estão em [queries e mutations](../guides/queries-and-mutations.md) (em inglês).
+Essa unit gera um método C# chamado `CreateUser`. A inferência do resultado de um insert e as opções de `returning` estão em [mutations](../guides/mutations.md) (em inglês).
 
 ## Escreva uma query
 

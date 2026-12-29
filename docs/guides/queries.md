@@ -1,0 +1,468 @@
+# Queries
+
+Reading data with `query` and `stream query`: aliases, parameters, projections, predicates, arithmetic, text operations, sorting, optional filters, and paging.
+
+## Query
+
+```goql
+query users_by_email(email: String) {
+  from u in User
+  where u.email == email
+  select u
+}
+```
+
+A query is `from`, then clauses, then `select`:
+
+```text
+from -> (where | let | join | left join | order by | skip | take)* -> select [distinct]
+```
+
+Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their
+order as a tiebreaker:
+
+```goql
+query cheapest_of_the_biggest() {
+  from o in Order
+  order by o.total descending
+  take 10
+  order by o.total
+  select o
+}
+```
+
+`skip` comes before `take`, and neither is repeated without another clause in between (`ORM025`).
+
+Members are always read through their alias, such as `u.email`. See [Names](#names).
+
+## Names
+
+A member has the alias of its entity in front (`p.name`), so a bare name in an expression is never a member. It is a parameter, a
+`with` binding, or a name that a clause introduces.
+
+```goql
+query search(name: optional String, ids: List<Int>, page: Int) {
+  from p in Product
+  where p.name == name when name
+  where p.id in ids
+  order by p.id
+  skip page take 20
+  select p
+}
+```
+
+- **One name, one thing.** A parameter and an alias, a parameter and a `with` binding, or a binding and an alias cannot share a name
+  (`ORM064`, naming both). An inner scope does not hide an outer name. The command in the parentheses of a `with` binding is a scope of
+  its own, which sees the parameters and the bindings before it, so two bindings may use the same alias inside their parentheses.
+- **Unknown names.** A bare name that is none of these is a build error that suggests the closest name in scope (`ORM012`), or
+  `p.name` when the entity in scope has that member (`ORM024`).
+- **Words of the language** such as `order`, `by`, `from`, `skip`, `take` or `when` can name a parameter: the position decides, as in
+  `skip skip take take` or `x.order = order`. `true`, `false`, `null` and `not` cannot (`ORM064`).
+
+### A forgotten alias
+
+`where id == id` would compare a parameter with itself and, in a `delete`, remove every row. It does not build:
+
+- a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `s.Contains(s)` included (`ORM070`);
+- each condition joined by `&&` at the top of a `where` has to read a member, so `id == 1` and `all` alone are errors that suggest the
+  alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`;
+- in a calculation assigned to a member, a bare name equal to that member is an error when the calculation does not read the member
+  itself (`ORM072`): in `p.total = total + amount`, write `p.total` for the member, or give the parameter another name.
+  `p.total = total`, `p.total = p.total + total` and `p.total += total` are valid. In an `insert` no member can be read, so the
+  parameter needs another name.
+
+The conditions of a schema `check` name members without an alias and have no parameters; these rules do not apply to them.
+
+## Parameters
+
+The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
+(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot start with `__`
+(`ORM117`) or be declared twice (`ORM130`).
+
+`name: Type?` is a parameter whose value may be missing, written as a member is. See
+[writing a missing value](mutations.md#writing-a-missing-value).
+
+## Parameters Compared With Values
+
+A parameter has a type that compares with what it meets, in `where` and everywhere else an expression is written, or the
+unit is `ORM058` (`ORM048` for a `DateTime` with a `LocalDateTime`): the member's own type, two numbers or two texts.
+As in C#, a `Decimal` is not compared with a `Float` or a `Double`. A `Json` or `JsonText` parameter also compares with a
+`String` or `Char` member, and a `String` that holds a JSON document with a `Json` member; a `Char` does not. This is wider
+than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
+
+## Projection Query
+
+```goql
+query user_contacts(since: DateTime) {
+  from u in User
+  where u.created_at >= since
+  order by u.email ascending
+  select {
+    u.id
+    u.email
+  }
+}
+```
+
+`select u` returns full entities. `select { ... }` returns a distinct generated projection type with exactly the selected members.
+
+## Predicates
+
+From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
+`like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
+
+How far an expression goes is limited, so that the compiler and both databases can run it, in `where`, `select`, assignments,
+`order by` and `check` alike (`ORM001`):
+
+- parentheses, `!`, signs, `??`, `?:` and the arguments of a method nest at most 128 deep;
+- a chain such as `a && b && c`, `a + b + c` or `a.Trim().Trim()` makes an expression at most 512 levels deep, so about 500
+  operations in a row. A longer list of values is written `x in [...]` or passed as a list parameter.
+
+The limits are those of one expression. Repeated `where` clauses are joined by `AND` and not counted together, and SQLite
+refuses a statement whose conditions are more than 1000 levels deep.
+
+| Form | Meaning |
+| --- | --- |
+| `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
+| `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member, to a call that returns `Bool`, or to parentheses. |
+| `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
+| `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
+| `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
+| `std::now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
+
+`where` may be repeated, and every clause applies:
+
+```goql
+query posts_to_review(author: String) {
+  from p in Post
+  where p.status == "draft" || p.status == "review"
+  where p.author.email == author && p.deleted_at is null
+  select p
+}
+```
+
+Comparisons with a missing value follow SQL: `p.status != "draft"` does not return a row without a status. This differs from C#.
+
+A condition may navigate references, such as `p.author.email`. A reference that is absent on a row does not drop the row when
+another side of `||` matches.
+
+`in` sends a list parameter as one value, so the statement is the same for any number of items. An empty list matches nothing, and
+`not in` with an empty list matches everything.
+
+### Literals of `Uuid`, dates, times and JSON
+
+A text is a `Uuid`, a date, a time or a JSON document where the other side of a comparison, or the member it is stored in, has that type:
+
+```goql
+query recent_orders() {
+  from o in Order
+  where o.placed_at >= "2024-03-01T00:00:00-03:00" && o.due in ["2024-03-05", "2024-03-06"]
+  where o.customer.id != "0f8fad5b-d9cb-469f-a165-70867728950e"
+  select o
+}
+```
+
+| Type | Written as | Other text |
+| --- | --- | --- |
+| `Uuid` | 32 hexadecimal digits, in any case, with or without hyphens or braces: `"0f8fad5b-d9cb-469f-a165-70867728950e"` | `ORM270` |
+| `DateTime` | ISO 8601 **with** an offset: `"2024-01-31T13:45:00Z"`, `"2024-01-31 10:45:00.5-03:00"` | `ORM271` |
+| `LocalDateTime` | ISO 8601 **without** an offset: `"2024-01-31T13:45:00"` | `ORM272` |
+| `Date` | `"yyyy-MM-dd"` | `ORM273` |
+| `Time` | `"HH:mm"` or `"HH:mm:ss"`, with up to seven decimals | `ORM274` |
+| `Json`, `JsonText` | A JSON document, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"` | `ORM290` |
+
+The text is checked when the project is built, and a custom scalar takes the literals of its type. The value is bound as a
+parameter of the type would be, so it finds the rows that a parameter wrote and the other way around, on both databases. A fraction of
+a second is kept to the microsecond, and a `DateTime` is the instant it says, whatever its offset.
+
+It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`), in `c ? a : b` and `??`, and in the values of
+`insert` and `update`. A `JsonText` has no comparison, so a text compared with one is `ORM041` whatever it says.
+
+A JSON document is any JSON value, such as `"[1, 2]"`, `"true"` or `"\"text\""`. Its backslashes are those of GoodbQL first: the
+JSON escape `\n` is written `\\n`. A `Json` refuses what `jsonb` cannot hold: `\u0000`, half of a surrogate pair, and a number with more than 131072
+digits before the point or 16383 after it, once its exponent has moved the point (`1e131072`, `1e-16384`). A zero has no
+digits before the point, so `0e1000000` is taken; its decimals count, and no exponent goes beyond 1073741823. A
+`JsonText` keeps any number. A `Json` is compared
+as a parameter with the same text is: PostgreSQL compares documents, so the order of keys and the spaces do not count, and
+SQLite compares the texts.
+
+A value that an `insert` or an `update` assigns directly, not computed, is refused with the codes of the
+[schema](schema-basics.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others, a JSON document included. Two literals
+compared with each other are texts.
+
+### `std::now()`
+
+`std::now()` is the instant by the clock of the database, compared and computed with as a `DateTime`:
+
+```goql
+query expired_sessions() {
+  from s in Session
+  where s.expires_at < std::now()
+  select s
+}
+
+mutation close_expired() {
+  update Session s
+  where s.expires_at < std::now()
+  set { s.closed_at = std::now() }
+}
+```
+
+It goes where a `DateTime` goes: `where`, a computed value such as `s.closed_at ?? std::now()`, and an assignment. An
+assignment of `std::now()` alone also takes a `String`, as [Values The Schema Fills](types-and-constraints.md#datetime) says. It
+is no `LocalDateTime` (`ORM048`), `Date` or `Time`, it takes no arithmetic, and a `@check` does not read it: SQLite takes no
+clock in a constraint. As any condition, one must read a member of the row (`ORM071`).
+
+The two databases agree within a statement and not within a transaction:
+
+| Two `std::now()` in | PostgreSQL | SQLite |
+| --- | --- | --- |
+| One statement, on every row | The same instant | The same instant |
+| Two statements of one transaction, such as the commands of an [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) block | The same instant: that at which the transaction began | Each statement reads the clock again |
+| Two transactions | Each has its own | Each has its own |
+
+So on PostgreSQL, inside a long transaction, `std::now()` stays behind: a row that was written with a later time of the
+application, or committed by others since the transaction began, can be after it. SQLite's clock stops at the millisecond
+while a `DateTime` holds microseconds, so a value written less than a millisecond before can also be after `std::now()`.
+Do not rely on `==` with `std::now()`.
+
+The clock is that of the database: the machine of the server for PostgreSQL, the process itself for SQLite. The time zone
+of the session changes nothing, because a `DateTime` is an instant.
+
+## Arithmetic
+
+`+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an
+assignment. A `check` constraint computes too, with [its own limits](types-and-constraints.md#check-constraints). The result type is the one C# would give:
+
+| Operands | Result |
+| --- | --- |
+| `Byte`, `Short`, `Int` with each other | `Int` |
+| `Long` with `Byte` … `Long` | `Long` |
+| `Float` with `Byte` … `Float` | `Float` |
+| `Double` with `Byte` … `Double` | `Double` |
+| `Decimal` with `Byte` … `Long` or `Decimal` | `Decimal` |
+| `Decimal` with `Float` or `Double` | build error, in arithmetic and in comparisons |
+| `Char`, `Bool`, `Uuid`, dates, times, JSON | build error |
+
+- Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
+- A number literal takes the type of the other side when its value fits; otherwise a whole number is an `Int`, `Long` or `Decimal`, and a
+  number with a fraction a `Double`.
+- Integer division truncates towards zero, and `%` takes the sign of the dividend. A zero divisor of an integer, written or computed from literals (`1 - 1`), or a literal one of a `Decimal`, is a
+  build error. `%` of a `Float` or `Double` is a build error.
+
+### Computations over literals
+
+A computation of whole numbers alone has to stay in the type it is computed in, as C# requires (CS0220): otherwise it is a
+build error, `ORM065` in a unit and `ORM132` in a `check`. That holds for every step and for a sign, so both
+`2000000000 * 2` and `-(-2147483647 - 1)` are refused where they are computed as an `Int`. The type is that of the
+computation: with a `Long` member `big`, `big < 2000000000 * 2` is computed as a `Long`, and beside a `Double` member
+`d < 2000000000 * 2` is computed as a `Double`, so both are accepted. In a `check`, a step of whole numbers that fits
+its type stays in it: in `d < 1000000000 * 2 * 2` the first product is an `Int`, the second is computed from it, and the
+check is refused. Write `2.0` to compute in a `Double`.
+
+No suffix writes a `Long`. A whole number beyond `Int` is one, so write the result (`4000000000`) where a `Long` is taken,
+such as in a member of `select { … }` or beside a `Long` member. An `Int` cannot hold it at all. No whole type is wider
+than `Long`.
+
+### Decimal
+
+Both databases give the same digits. `+ - * %` are exact, and `/` is rounded to 12 decimal places, half away from zero. A computed value
+that is stored or returned is rounded, only when it is longer, to the 28 significant digits a `decimal` holds. SQLite computes with
+functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
+
+A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == x` with `x = 1.0000000000000000001` is false for `n = 1`.
+A whole number compared with a `Float` or a `Double` is converted to it first, as in C#: `a.n == x` with a `Float` `x = 16777216` is
+true for `n = 16777217`. SQLite has no single precision, so the provider registers the function `goodb_single` for it; a `check` that
+compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
+
+A `check`, `min`, `max`, `range` or `one_of` of the schema that makes such a comparison now writes the conversion in its definition, so the
+next `EnsureCreated` or migration that creates it writes it. A constraint that exists stays as it is until you replace it,
+with a `sql` block of a migration.
+
+On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
+`Decimal` do not.
+
+### Where The Databases Differ
+
+| Case | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Integer beyond the range of its type | The statement fails, for a `Byte` too, which is a `smallint`. | Stored or computed in 64 bits; reading it as the member's type fails. |
+| Integer or real divided by zero | The statement fails. | NULL: a `where` drops the row, a required column refuses it, an optional one stores it, and a required selected value fails to read. |
+| `Decimal` divided by zero | The statement fails. | The statement fails. |
+| `Float` | Single precision. | Double precision: the last digits can differ. |
+| Writing a `Float` or `Double` NaN | Stored. | The call throws. |
+| Writing text with a NUL character | The call throws. | Stored. |
+| Writing text with an unpaired surrogate | The call throws. | Stored with U+FFFD in its place, without an error. |
+| `-0.0` in a `Float` or `Double` | Read back as written. | Read back as `0.0`. |
+| Scale of a `Decimal` | Kept: `1.50` is read back as `1.50`. | Not kept: `1.50` is read back as `1.5`, and `100` as `100.0`. The values are equal. |
+
+## Text
+
+| Form | Meaning |
+| --- | --- |
+| `a + b` | Concatenation of `String` and `Char`, at least one a `String`. |
+| `s.Contains(x)`, `s.StartsWith(x)`, `s.EndsWith(x)` | `x` taken literally, case-sensitive. An empty `x` matches every text that is not missing. |
+| `s like "a%_"` | A **literal** pattern, case-sensitive: `%` is any run, `_` one character, `\\%`, `\\_`, `\\\\` are themselves. A parameter is a build error. |
+| `s.ToLower()`, `s.ToUpper()` | SQLite changes ASCII letters only (warning `ORM066`); PostgreSQL follows the collation of the database. |
+| `s.Trim()` | Removes what C# `char.IsWhiteSpace` accepts. |
+| `s.Length` | An `Int` counting code points, not the UTF-16 units of C#. |
+
+Concatenation follows SQL: if **either side is missing, the result is missing**. C# would treat it as empty text. Write
+`(u.nickname ?? "") + u.name` to get that.
+
+## Choices
+
+`c ? a : b` takes a `Bool` condition and two values of one type, or numbers of which one converts implicitly to the other. A missing
+condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`. It is also
+written in a [check and a policy](types-and-constraints.md#check-constraints), and `a.x ??= b` assigns it
+([below](mutations.md#assigning-only-what-is-missing)).
+
+## Order
+
+`order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:
+
+```goql
+query posts_by_weight(bonus: Int) {
+  from p in Post
+  order by p.author.name, p.title.Length * 2 + bonus descending, p.summary ?? p.title
+  select p
+}
+```
+
+A member may be reached through references. An `optional` parameter cannot appear in `order by` or in `select`. A key that can be missing
+(an optional member, one behind an optional reference, or an expression with such an operand) follows the same rule. A missing value sorts as in C# `OrderBy` on every
+database: first when ascending, last when descending.
+
+PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
+order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
+`(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
+
+### Text
+
+The order of texts is the database's: Goodb writes no `COLLATE`, for `order by` as for `<`, `<=`, `>` and `>=` between texts.
+PostgreSQL follows the collation of the database; SQLite compares bytes, so capital letters come before small ones and accented
+letters come last. With the words `ana`, `Bruno` and `Álvaro`:
+
+```goql
+query words_in_order() { from w in Word order by w.text select { w.text } }
+
+mutation remove_words_below(bound: String) { delete Word w where w.text < bound }
+```
+
+| | PostgreSQL (`en_US.utf8`) | SQLite |
+| --- | --- | --- |
+| `words_in_order()` | `Álvaro`, `ana`, `Bruno` | `Bruno`, `ana`, `Álvaro` |
+| `remove_words_below("C")` removes | all three | `Bruno` |
+
+So the collation also decides which rows a range filter of an `update` or a `delete` reaches. `==` and `!=` are not affected by it
+(with a deterministic collation, which PostgreSQL databases have unless one of your own says otherwise). The collation of a PostgreSQL
+database depends on where it was created: the `-alpine` images, for one, order `en_US.utf8` as bytes.
+
+## Optional Filters
+
+A clause that depends on an `optional` parameter says so with `when`:
+
+```goql
+query search_posts(status: String, author: optional String, title: optional String) {
+  from p in Post
+  where p.status == status
+  where p.author.email == author when author
+  where p.title == title || p.status == title when title
+  select p
+}
+```
+
+The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
+several joined by `&&`. It asks whether the value was supplied: `when flag` on an `optional Bool` also applies for `false`.
+
+An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`). The SQL is
+assembled from pieces fixed at build time.
+
+## Paging
+
+```goql
+query user_page(offset: Int, size: Int) {
+  from u in User
+  order by u.email
+  skip offset
+  take size
+  select u
+}
+```
+
+`skip` and `take` accept an integer literal or parameter, and may take a `when` like `where` does. A negative literal is a build error
+(`ORM068`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
+a warning).
+
+In a result with collections or queries in parentheses, the page counts root rows and is chosen before the children are read, so
+only the children of the page's rows are read.
+
+To fetch a page of rows together with the total count in one statement and one snapshot of the database, omit `from` and select
+both in one object:
+
+```goql
+query order_page(customer: Uuid, offset: Int, size: Int) {
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      order by o.day descending
+      skip offset
+      take size
+      select o { id, total }
+    ),
+    total = (from o in Order where o.customer.id == customer select o).Count()
+  }
+}
+```
+
+The method returns `ValueTask<OrderPageResult>` (see [Several Results Without `from`](shapes-joins-and-subqueries.md#several-results-without-from)).
+
+## Lists And Explicit Streams (`stream query`)
+
+A `query` with `from` returns `ValueTask<IReadOnlyList<T>>`: it runs as soon as it is called, reads every row before returning
+without boxing or copying the list, gives an empty list (never `null`) when no row matches, and releases the reader immediately
+so the next command of a transaction can run right away. A failure at any row fails the call.
+
+```csharp
+var users = await session.UsersByEmail("ada@example.com");
+var user = users.SingleOrDefault();
+```
+
+When you want to stream rows one by one — for a large export or early exit — declare `stream query` (at module level or inside
+a `group`):
+
+```goql
+stream query all_books() {
+  from b in Book order by b.id select b
+}
+```
+
+A `stream query` returns `IAsyncEnumerable<T>`: nothing is sent until it is enumerated, each enumeration sends it again, and
+while open it holds the connection until the last row or disposal. `stream` is a keyword only before `query` (members,
+parameters, aliases, groups, and units may still be named `stream`). Writing `stream` before a query without `from` or before
+a `mutation` is `ORM584`.
+
+`session.QueryAsync(...)` (raw SQL written in C#) stays a stream (`IAsyncEnumerable<T>`). From .NET 10 on, `System.Linq` has
+`SingleOrDefaultAsync()`, `FirstOrDefaultAsync()`, `AnyAsync()` and `ToListAsync()` for async streams with no extra package.
+
+A query without `from` always produces one row and returns `ValueTask<T>` directly:
+
+```csharp
+var page = await session.OrdersPage(customerId, offset: 0);
+var count = await session.OrderCount(customerId);
+```
+
+### Is there one?
+
+To ask only whether a matching row exists without reading any row back, write a query without `from` using `.Any()`:
+
+```goql
+query has_open_order(customer: Uuid) {
+  select (from o in Order where o.customer.id == customer && o.open select o).Any()
+}
+```
+
+```csharp
+bool open = await session.HasOpenOrder(customerId);
+```

@@ -1,0 +1,346 @@
+# Groups, Collections, Functions, And Raw SQL
+
+Organizing units into groups, reading and updating value collections and collection tables, calling database functions, running raw SQL, and unit naming rules.
+
+## Groups
+
+`group` gathers units under one property of the session:
+
+```goodbql
+group products {
+  query by_id(id: Int) {
+    from p in Product
+    where p.id == id
+    select p
+  }
+
+  mutation rename(id: Int, name: String) {
+    update Product p
+    where p.id == id
+    set { p.name = name }
+  }
+}
+```
+
+```csharp
+await session.Products.Rename(3, "Syrup");
+
+var products = session.Products; // a struct that holds only the session: nothing is allocated
+
+foreach (var product in await products.ById(3)) { }
+```
+
+- The group name is snake_case, because it becomes a property (`ORM052`). Grouping is optional: units outside a group stay
+  directly on the session.
+- A group holds `query` and `mutation` units, not entities or scalars, and no other group (`ORM051`).
+- A group may be split over several files of the same folder and module.
+- A group is a view of the session: its units run in the open [transaction](sessions-and-transactions.md), whether you reach it
+  from the session or from `transaction.Session`.
+- A result type the generator declares carries the group's name: `ProductsByNameResult`.
+
+Add your own members to a group with an extension block. `Session` is the session the group came from:
+
+```csharp
+extension(ProductsGroup products)
+{
+    public async ValueTask RenameAll(IReadOnlyDictionary<int, string> names)
+    {
+        await using var transaction = await products.Session.JoinOrBeginTransactionAsync();
+
+        foreach (var (id, name) in names)
+        {
+            await products.Rename(id, name);
+        }
+
+        await transaction.CommitAsync();
+    }
+}
+```
+
+The build refuses these names:
+
+| Code | Case |
+| --- | --- |
+| `ORM053` | A group and a unit outside any group have the same C# name |
+| `ORM054` | A type the group needs (`ProductsGroup`, `ShopGroups`) is an entity, or the group is called `<module>_groups` |
+| `ORM055` | A group, or a unit outside any group, named like a member of the session or of `object`, such as `dialect` or `get_type` |
+| `ORM056` | A unit of a group called `session`, `equals`, `get_hash_code`, `get_type`, `to_string` or like the group's own type |
+| `ORM057` | Two units of one group, or two units outside any group, with the same C# name, in any of the files |
+
+A group named like an entity (`group product` with `entity Product`) is fine.
+
+Two modules may each declare `group products`. A file that imports both namespaces cannot use `session.Products` (`CS9286`): import
+one, or name the other group's type:
+
+```csharp
+using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
+
+var products = new CatalogProducts(session);
+```
+
+## Collections Of Values
+
+[A collection of values](references-and-collections.md#collections-of-values) is a column, and these statements read, write and search it.
+`Set<V>`, `List<V>`, `Bag<V>` and `Map<K, V>` are also types of a parameter, with the C# types of the member.
+
+```goql
+mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title: String) {
+  update Product p where p.id == id set {
+    p.tags += tag
+    p.titles[language] = title
+  }
+}
+
+query tagged(tag: String) {
+  from p in Product
+  where p.tags.Contains(tag) && p.titles.ContainsKey("en")
+  select p { id, tags, images = p.images.Count() }
+}
+```
+
+**Writing.** Each statement computes the new value from the stored one, so two that run at once keep the items of both.
+
+| Written | Does |
+| --- | --- |
+| `p.tags = tags` | writes the whole collection, from a parameter of the same kind and types |
+| `p.tags += x` | a `Set` adds what is not there; a `List` or a `Bag` appends. `x` is one value or a parameter of the collection type |
+| `p.tags -= x` | removes every item equal to `x`, or to one of the items of `x` |
+| `p.titles[key] = value` | sets one item of a `Map` |
+| `p.titles -= key` | removes one item of a `Map`, whether or not it was there |
+
+An `insert` that leaves the member out writes an empty collection. One statement assigns a member once.
+
+**Searching.** `p.tags.Contains(x)` and `x in p.tags` are the same, on a `Set`, a `List` and a `Bag`; `p.titles.ContainsKey(k)`
+asks a `Map`; `Count()` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
+
+On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes](types-and-constraints.md#indexes)):
+
+```goodbql
+@postgres::index(tags, using: "gin")
+@postgres::index(titles, using: "gin")
+entity Product {
+  id: Int @primary;
+  tags: Set<String>;
+  titles: Map<String, String>;
+}
+```
+
+A collection [read from an entity](references-and-collections.md#read-from-an-entity) is read and searched the same way, and is written
+through that entity.
+
+### One Item Of A Map
+
+`map[key]` is the item of the key, in `select`, `where` and `let`. There may be none, so it is **always optional**:
+
+```goql
+query titled(locale: String) {
+  from p in Product
+  let title = p.titles[locale]
+  where title is not null
+  select p { id, title = title }
+}
+```
+
+- The key is any expression of the type of the key of the map. A literal of another type does not build.
+- In a map of values the item is the value. In a [map of entities](references-and-collections.md#collections) it is the entity:
+  `p.titles[locale]?.text`, `title = p.titles[locale] { text }` in a shape, or the whole of it.
+- The optional rules apply: `?.` reaches a member, and `is null` or `is not null` asks whether there is an item.
+- An item of a map of entities is read with a join on the owner and the key, which the index of the unique key serves. Naming
+  the same item more than once reads it once.
+- Only a `Map` has items by key. A `List`, a `Set` and a `Bag` refuse `[…]` (`ORM405`): the position of an element of a `List`
+  would be ambiguous, since its index may have holes.
+
+## Collections With A Table Of Their Own
+
+[A collection with `table`](references-and-collections.md#collections-with-a-table-of-their-own) is written with the spellings above: `=`,
+`+=`, `-=`, `p.titles[key] = value` and `p.titles -= key`. A `record` and the collections of it are types of a parameter.
+
+```goql
+mutation move_in(id: Long, address: Address) {
+  update Customer c where c.id == id set { c.addresses += address }
+}
+
+query living_at(zip: String) {
+  from c in Customer
+  where c.addresses.Any(a => a.zip == zip)
+  select c { id, addresses: { street, zip } }
+}
+```
+
+- A command that changes such a table runs several statements in **one transaction**: its own, or that of the session or of
+  the block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic) that holds it. The first locks the rows of the
+  owner, so that two appends to one `List` both stay. On PostgreSQL the statements over the items of all the owners are one
+  round trip.
+- `=` deletes the items that are not in the new collection and inserts or updates the rest.
+- Two keys of a `Map` that are stored as one (a date and time or a time of day, to the microsecond) throw before anything is
+  written.
+- `+=` adds what a `Set` does not have and appends to a `List` after its highest position. `-=` removes every equal item, all
+  members of a `record` compared; the positions keep their gap.
+- When the owner has `@concurrency`, the command adds 1 to its version, whether or not an item changed.
+- The result of an `update` is the number of rows of the owner that it matched.
+- The key of an owner that has items cannot change: the foreign key of the items refuses it, as that of a reference does.
+- An `insert` may assign a whole collection, and leaves empty what it does not assign. `+=`, `-=`, `[key]` and `else update`
+  with such an assignment fail the build.
+- `Any`, `All`, `Count`, `Contains`, `in` and `ContainsKey` read the rows of the owner. In the lambda, `a` is the value, or the
+  item of a `record` with its members.
+
+## Functions Of The Database
+
+A [declared function](custom-types-and-database-features.md#functions-of-the-database) is called by its name in its module, and as
+`module.name` from another (`module::name` is `ORM105`). A call is an expression of the declared type, anywhere an expression is: `where`, `select`,
+`order by`, `let`, `join … on`, aggregates, shapes, the values of an `insert` or an `update`, and as an argument of another
+call.
+
+```goql
+query by_name(name: String) {
+  from u in User
+  where unaccent(u.name) == unaccent(name)
+  order by unaccent(u.name)
+  select { u.id, plain = unaccent(u.name) }
+}
+```
+
+An argument is converted to the type of its parameter as C# converts without a cast, and one that can be null goes only to a
+parameter with `?` (`ORM373`). Values of the caller are bound, never written into the SQL.
+
+A query can also select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…), … }` a
+record `{Unit}Result`. Its method returns a `ValueTask`, as that of every query without `from`: see
+[Several Results Without `from`](shapes-joins-and-subqueries.md#several-results-without-from). A function is declared to give one value. One that gives
+several rows in the database (`RETURNS SETOF`), or none, makes such a query throw `InvalidOperationException`: read its rows
+with a [statement of your own](#sql-of-your-own).
+
+```goql
+query next_number(seq: String) {
+  select next_number_of(seq)
+}
+```
+
+In a query over rows, how many times the database calls a function is for it to decide, so one that gives another result each
+time, as the next number of a sequence, may give one number for all the rows on one database and one for each on the other. Call
+it in an `insert`, or in a query without `from`.
+
+A parameter or a result may name the PostgreSQL type of its value, so that a column of that type is passed as it is and
+everything else is cast to it: see [column types of a function](custom-types-and-database-features.md#column-types-of-a-function).
+
+A `@check` does not call a function (`ORM374`): the database asks there that it give the same result every time, which
+the declaration does not say. A `@default` may call one, with literals as arguments: see
+[a default that a function gives](schema-basics.md#a-default-that-a-function-gives).
+
+## SQL Of Your Own
+
+For what GoodbQL does not say yet, such as a recursive query or a session variable, a session runs SQL that you write,
+with a typed result and in the same transaction as the units. **The build does not check this SQL**: a mistake in it, or a
+column read as another type, is an error when it runs. It is the SQL of one database, so keep it beside the code that knows
+which one it has.
+
+- `session.QueryAsync(new CompiledQuery<T>(statement, row => …))` gives the rows. `row.GetValue<T>(i)` reads the column at
+  position `i`, from 0, and `row.IsNull(i)` says whether it is NULL; read an optional column only after asking.
+- `session.ExecuteWriteAsync(statement)` runs a statement that changes rows and gives how many it changed.
+- `new PreparedStatement(sql, parameters => parameters.Write(1, value))` carries the values, which are never written into the
+  SQL. The first parameter is 1. PostgreSQL writes it `$1`, `$2`, …; on SQLite write `@p1`, `@p2`, …, which are the names
+  that its provider binds.
+
+This walks a tree of categories on PostgreSQL, which takes a recursive query:
+
+```csharp
+using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
+
+public sealed record Category(int Id, string? Note);
+
+public static class CategoryTree
+{
+    private const string Subtree = """
+        WITH RECURSIVE subtree AS (
+            SELECT id, note FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id, c.note FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        SELECT id, note FROM subtree ORDER BY id
+        """;
+
+    private const string Hide = """
+        WITH RECURSIVE subtree AS (
+            SELECT id FROM categories WHERE id = $1
+            UNION ALL
+            SELECT c.id FROM categories c JOIN subtree s ON c.parent_id = s.id
+        )
+        UPDATE categories SET hidden_by = $2 WHERE id IN (SELECT id FROM subtree)
+        """;
+
+    extension(ISession session)
+    {
+        public IAsyncEnumerable<Category> CategoriesUnder(int root) =>
+            session.QueryAsync(new CompiledQuery<Category>(
+                new PreparedStatement(Subtree, parameters => parameters.Write(1, root)),
+                static row => new Category(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
+
+        public ValueTask<int> HideCategoriesUnder(int root, string editor) =>
+            session.ExecuteWriteAsync(new PreparedStatement(
+                Hide,
+                parameters =>
+                {
+                    parameters.Write(1, root);
+                    parameters.Write(2, editor);
+                }));
+    }
+}
+```
+
+The statements take part in the transaction of the session, as the units do:
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+
+var under = await session.CategoriesUnder(1).ToListAsync();
+var hidden = await session.HideCategoriesUnder(1, "editor-1");
+
+await transaction.CommitAsync();
+```
+
+A query runs only when it is read, and one call of a session ends before the next begins: here `ToListAsync` reads all the rows
+before `HideCategoriesUnder` runs.
+
+## Unit Names
+
+The build also refuses, at the line that writes it, a name that the database or C# cannot take:
+
+| Code | Case |
+| --- | --- |
+| `ORM028` | Two members of one result, shape, `returning` list or entity with one C# name, such as `a_b` and `aB` |
+| `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
+| `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
+| `ORM131` | Two types of one namespace with one name: an entity, its `<Entity>Binding`, `<Module>Queries`, `<Module>Commands`, the struct of a group, and the records of results and shapes (`<Unit>Result`, and `<Unit>Result<Reference>` for a nested shape) |
+| `ORM150` | `returning` of one optional member on an `update` or a `delete` |
+
+An entity is a class of its own name, so a name that C# keeps (`class`, `int`, `event`, `record`, `file`, `var` and the
+like) is `ORM115`, as are `Equals` and `GetHashCode` for an entity with a primary key.
+
+A parameter or a `with` binding may be a C# keyword or a name the generated code uses, but not one that starts with `__`
+(`ORM117`). The names of one unit differ from each other, since they share one scope: a parameter or binding with the
+name of one before it is `ORM130`. A
+unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
+
+An entity member, or a reference to one entity, keeps its column when it is renamed:
+`version: Int @column("xmin_value");`.
+For such a rename `migration create` writes a `todo` with the `rename` in a comment: take the comment out, and the column
+stays as it is ([migrations](migrations.md#the-files)).
+
+## Removed Forms
+
+| Removed | Write instead |
+| --- | --- |
+| `from User u` | `from u in User` |
+| `@email` | `email` |
+| `asc`, `desc` | `ascending`, `descending` |
+| `orderby` | `order by` |
+| `limit`, `offset` | `take`, `skip` |
+| `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
+| `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
+| `on conflict (…) update \| ignore \| keep` | `matched by … { … } else update \| discard \| keep` |
+
+Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
+(`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `matchedby` (`matched by`), `notin` (`not in`), `isnull`,
+`isnot` and `isnotnull` (`is null`, `is not`, `is not null`). The error is `ORM020`. As names, these words stay free.
+
+See the [migration note](../../tooling/docs/migration-016-predicates.md).

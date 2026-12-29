@@ -194,13 +194,13 @@ await using var session = await factory.OpenSessionAsync();
 await session.CreateUser(id, "ada@example.com", DateTime.UtcNow); // already durable
 ```
 
-Goodb opens no transaction that nobody asked for. A mutation of [several commands](queries-and-mutations.md#several-commands-and-atomic)
+Goodb opens no transaction that nobody asked for. A mutation of [several commands](mutations.md#several-commands-and-atomic)
 sends no `BEGIN` and sets no savepoint outside of an `atomic` block, on either database, also when a `with` takes more than
 one round trip: **what a command wrote before another failed may stay** when there is no transaction. A transaction of yours
 undoes it, as it does for any two calls.
 
 One command is always all or nothing, also when Goodb makes several statements of it, as of one that changes a
-[collection with a table of its own](goodbql-schema.md#collections-with-a-table-of-their-own): it joins your transaction or
+[collection with a table of its own](references-and-collections.md#collections-with-a-table-of-their-own): it joins your transaction or
 its block, or sends a `BEGIN` and a `COMMIT` of its own, one round trip more.
 
 A `StatementBatch` that you build yourself and run with `ExecuteBatchAsync` is sent once: after a failure, outside a
@@ -222,7 +222,7 @@ silence the warning on purpose in the `.csproj` with `<NoWarn>$(NoWarn);ORM585</
 ## All Or Nothing: `atomic`
 
 A block is never half saved: a failure of the database, a row that does not come (a trigger that turns an `insert` into
-nothing), a [converter](goodbql-schema.md) of yours that throws and a cancellation undo all of it.
+nothing), a [converter](custom-types-and-database-features.md#types-of-your-own-in-c) of yours that throws and a cancellation undo all of it.
 
 | Mode | Without a transaction | Inside a transaction of the session |
 | --- | --- | --- |
@@ -263,11 +263,11 @@ await transaction.CommitAsync();
   `take`, and a date and time of the wrong kind passed to a mutation of several commands, which is checked before its first
   statement. A mutation that throws after a statement of it ran forbids the commit, also when no statement failed: an
   `insert` that a trigger of the database turns into nothing lacks the row it has to give.
-- A `returning` that finds no row is not a failure: it gives `null` ([Returning](queries-and-mutations.md#returning)).
+- A `returning` that finds no row is not a failure: it gives `null` ([Returning](mutations.md#returning)).
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
-- The units of a [group](queries-and-mutations.md#groups) take part like any other: `session.Todos.Create(…)` and
+- The units of a [group](advanced-units.md#groups) take part like any other: `session.Todos.Create(…)` and
   `transaction.Session.Todos.Create(…)` both run inside the transaction.
-- A query that [locks rows](queries-and-mutations.md#row-locks) runs only inside a transaction, and holds them until it ends.
+- A query that [locks rows](shapes-joins-and-subqueries.md#row-locks) runs only inside a transaction, and holds them until it ends.
 
 ## Two Transactions At Once
 
@@ -333,7 +333,7 @@ await transaction.CommitAsync(); // both, or neither
   exception is a unit that cannot be rolled back alone, described below: Goodb then ends the transaction, with nothing saved.
 - `BeginTransactionAsync` throws `InvalidOperationException` on such a session. It could not keep its promise: nothing stops you
   from committing a part that was left without commit.
-- A query that [locks rows](queries-and-mutations.md) locks them in your transaction, until you end it.
+- A query that [locks rows](shapes-joins-and-subqueries.md#row-locks) locks them in your transaction, until you end it.
 - `JoinOrBeginTransactionAsync`, and so every [`atomic`](#all-or-nothing-atomic) block, sets a **savepoint**. A block that fails
   leaves nothing, and your transaction goes on, on PostgreSQL too. A command outside of a block sets none, unless Goodb
   makes several statements of it. When you use it yourself, everything that runs on the connection until its commit,

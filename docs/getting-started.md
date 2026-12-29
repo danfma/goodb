@@ -159,13 +159,13 @@ Important first-pass rules:
 
 - `module app;` maps the module to the database schema and generated namespace segment.
 - Members use `name: Type`, followed by `;`, and annotations before the `;`: `id: Uuid @primary;`.
-- Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in the [schema guide](guides/goodbql-schema.md#value-types).
+- Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in [schema basics](guides/schema-basics.md#value-types).
 - Members are required by default.
 - `?` marks an optional value.
 - `author: User` is a single reference. The C# entity has its key, `AuthorId`.
 - `posts: Set<Post>` is a relationship collection. A query reads it by naming it in the shape it selects.
 
-More detail: [GoodbQL schema guide](guides/goodbql-schema.md).
+More detail: [schema basics](guides/schema-basics.md), [types, constraints, and indexes](guides/types-and-constraints.md), and [references and collections](guides/references-and-collections.md).
 
 ## Author A Mutation
 
@@ -183,7 +183,7 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime) {
 }
 ```
 
-This unit generates a C# method named `CreateUser`. Insert result inference and `returning` options are covered in [queries and mutations](guides/queries-and-mutations.md).
+This unit generates a C# method named `CreateUser`. Insert result inference and `returning` options are covered in [mutations](guides/mutations.md).
 
 ## Author A Query
 

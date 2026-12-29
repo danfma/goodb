@@ -196,7 +196,7 @@ made yourself, with the next number in its name, `goodb migration lock` adds the
 
 ## External Entities
 
-A migration declares an [external entity](goodbql-schema.md#external-entities) with a statement that does nothing to the
+A migration declares an [external entity](custom-types-and-database-features.md#external-entities) with a statement that does nothing to the
 database. The replay needs it, since a reference to it takes the type of its key.
 
 ```goml
@@ -214,7 +214,7 @@ external entity platform.Operator {
   `baseline`, it says that the database has what it says. A constraint that the table does not have is not created. Its
   policy is written after it, in an `alter entity` that makes it:
   [taking over a table with row level security](existing-databases.md#taking-over-a-table-that-has-row-level-security).
-  An [index](goodbql-schema.md) that the external declaration did not have is written after it too, in an
+  An [index](types-and-constraints.md#indexes) that the external declaration did not have is written after it too, in an
   `alter entity` that makes it. If the table has it already, write [`adopt`](#adopting-an-index) in place of that `add`.
 
 `apply`, `status` and `baseline` look at the database for every external entity before anything runs: the table, each
@@ -239,7 +239,7 @@ where it is, since it belongs to its own member.
 
 ## Collections With A Table Of Their Own
 
-A migration writes [such a collection](goodbql-schema.md#collections-with-a-table-of-their-own) as the schema does, with the
+A migration writes [such a collection](references-and-collections.md#collections-with-a-table-of-their-own) as the schema does, with the
 `record` of its items written where it stands:
 
 ```goml
@@ -288,7 +288,7 @@ The hash of a migration is that of its text, so run `goodb migration lock` after
 
 ## Checks Written In SQL
 
-A [check written in SQL](goodbql-schema.md#checks-written-in-sql) is in a migration as it is in the schema. A change of its
+A [check written in SQL](types-and-constraints.md#checks-written-in-sql) is in a migration as it is in the schema. A change of its
 text, database or name is a `remove` and an `add`. `remove @postgres::check(name: "x")` removes that of PostgreSQL, and
 `remove @check(name: "x")` every check of that name. SQL that the database refuses stops the migration that adds it.
 
@@ -315,8 +315,8 @@ lets it run. A new database, or a check that is added again later, gets the old 
 ## Data Statements
 
 A migration writes rows with the `insert`, `update` and `delete` of a
-[mutation](queries-and-mutations.md), with literals and `std::now()`; `set` takes `+=`, `-=` and
-[`??=`](queries-and-mutations.md#assigning-only-what-is-missing):
+[mutation](mutations.md), with literals and `std::now()`; `set` takes `+=`, `-=` and
+[`??=`](mutations.md#assigning-only-what-is-missing):
 
 ```goodbql
 insert Plan p { p.id = 1 p.name = "free" }
@@ -357,7 +357,7 @@ that would lose a column, a view or a trigger that the files do not know (`ORM24
 
 ## Extensions
 
-`create` writes the [extensions](goodbql-schema.md#extensions-of-postgresql) of the schema before the modules and tables, in
+`create` writes the [extensions](custom-types-and-database-features.md#extensions-of-postgresql) of the schema before the modules and tables, in
 the order of their declarations:
 
 ```
@@ -391,7 +391,7 @@ catalogue allows; `apply` then says the error of the database with the same code
 
 ## Indexes
 
-A migration says an [index](goodbql-schema.md#indexes) in the words of the schema:
+A migration says an [index](types-and-constraints.md#indexes) in the words of the schema:
 
 ```goql
 create @index(status, where: status == "open", name: "ix_ticket_open")
@@ -518,7 +518,7 @@ or without `force: true`), and refuses the migration that brings a `@policy`.
 
 ## Functions That Defaults Call
 
-A [default that a function gives](goodbql-schema.md#a-default-that-a-function-gives) is in a migration with the
+A [default that a function gives](schema-basics.md#a-default-that-a-function-gives) is in a migration with the
 declaration of its function, which `create` writes before what calls it:
 
 ```
@@ -552,7 +552,7 @@ table has rows. Add the member as optional, fill it from your program, and requi
 
 ## Functions That Are Missing
 
-On PostgreSQL, `status` says which [functions that the schema declares](goodbql-schema.md#functions-of-the-database) the
+On PostgreSQL, `status` says which [functions that the schema declares](custom-types-and-database-features.md#functions-of-the-database) the
 database does not have, by name and types of the parameters, and `status --check` fails for them. It asks the database to
 resolve each call, without running it, so it needs the project and a connection. `apply`
 builds no project of its own accord; with `--project` it ends by saying the same as a warning.

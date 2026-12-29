@@ -79,7 +79,7 @@ entity Post {
 ```
 
 `posts` is the other side of `author` and has no column; `tags`, a collection of values, is a column of `Post`
-([schema guide](docs/guides/goodbql-schema.md#collections-of-values)).
+([references and collections](docs/guides/references-and-collections.md#collections-of-values)).
 
 and the queries and mutations over them, in the same file or another one of the module:
 
@@ -181,14 +181,21 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
 - [Documentation index](docs/index.md)
 - [Getting started](docs/getting-started.md)
 - [Capability status](docs/status.md)
-- [GoodbQL schema guide](docs/guides/goodbql-schema.md)
-- [Queries and mutations guide](docs/guides/queries-and-mutations.md)
+- [Schema basics](docs/guides/schema-basics.md)
+- [Types, constraints, and indexes](docs/guides/types-and-constraints.md)
+- [References and collections](docs/guides/references-and-collections.md)
+- [Queries](docs/guides/queries.md)
+- [Shapes, joins, and subqueries](docs/guides/shapes-joins-and-subqueries.md)
+- [Mutations](docs/guides/mutations.md)
 - [Sessions and transactions](docs/guides/sessions-and-transactions.md)
 - [Multi-tenancy](docs/guides/multi-tenancy.md)
 - [Testing against a real PostgreSQL](docs/guides/testing.md): one database for each test, from a template. Run the
   application under test as a role that is no superuser, has no `BYPASSRLS` and owns no table: the others pass over
   every policy.
 - [Migrations](docs/guides/migrations.md)
+- [Custom types and database features](docs/guides/custom-types-and-database-features.md)
+- [Groups, collections, functions, and raw SQL](docs/guides/advanced-units.md)
+- [Existing databases](docs/guides/existing-databases.md)
 - [Naming and generated code](docs/guides/naming-and-generated-code.md)
 - [Diagnostics](docs/diagnostics/index.md)
 - [Architecture](docs/architecture.md)

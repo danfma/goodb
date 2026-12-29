@@ -95,7 +95,7 @@ var sessions = GoodbSqlite.CreateSessionFactory(
 );
 ```
 
-It receives and returns values as SQLite stores them ([guide](../../docs/guides/goodbql-schema.md)).
+It receives and returns values as SQLite stores them ([guide](../../docs/guides/custom-types-and-database-features.md#functions-of-the-database)).
 
 ## Out of scope
 

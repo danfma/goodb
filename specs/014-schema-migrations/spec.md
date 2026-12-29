@@ -1,6 +1,6 @@
 # Feature Specification: Schema Migrations
 
-> **Historical record.** The syntax in this feature's documents is the one of its time. `from Entity alias`, `@parameter`, `orderby` and `limit`/`offset` were removed by feature 016, and `.dql`/`.dqls` files are now `.goql`. For today's syntax see the [guides](../../docs/guides/queries-and-mutations.md).
+> **Historical record.** The syntax in this feature's documents is the one of its time. `from Entity alias`, `@parameter`, `orderby` and `limit`/`offset` were removed by feature 016, and `.dql`/`.dqls` files are now `.goql`. For today's syntax see the [guides](../../docs/index.md).
 
 **Feature Branch**: `014-schema-migrations`
 

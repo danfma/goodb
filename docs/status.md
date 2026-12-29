@@ -13,19 +13,19 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `order` or its `index`, the member that keeps the position of each element and that an insert fills, and a `Map` its `key`, written in parentheses after the type, with `owner` where the element refers back more than once. A `Set` is an `IReadOnlySet` over the key of its elements; `Bag` is a list without an order. A shape may take one member of the elements. |
-| Collections of values (`Set<String>`, `Map<String, String>`) as a column of their owner | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-of-values). Read, written by one statement, and searched on PostgreSQL and SQLite. Optional ones and reading one item do not exist yet. |
-| Collections of values with a table of their own (`table:`), `record` items in a `List` or a `Map` | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-with-a-table-of-their-own). PostgreSQL and SQLite, migrations included. Many-to-many, a `Set` of a `record` and reading one item (`map[key]`) of such a table do not exist yet. |
+| Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema basics](guides/schema-basics.md). A `List` has its `order` or its `index`, the member that keeps the position of each element and that an insert fills, and a `Map` its `key`, written in parentheses after the type, with `owner` where the element refers back more than once. A `Set` is an `IReadOnlySet` over the key of its elements; `Bag` is a list without an order. A shape may take one member of the elements. |
+| Collections of values (`Set<String>`, `Map<String, String>`) as a column of their owner | **Implemented** | See the [schema guide](guides/references-and-collections.md#collections-of-values). Read, written by one statement, and searched on PostgreSQL and SQLite. Optional ones and reading one item do not exist yet. |
+| Collections of values with a table of their own (`table:`), `record` items in a `List` or a `Map` | **Implemented** | See the [schema guide](guides/references-and-collections.md#collections-with-a-table-of-their-own). PostgreSQL and SQLite, migrations included. Many-to-many, a `Set` of a `record` and reading one item (`map[key]`) of such a table do not exist yet. |
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | Goodb counts a `concurrency` member: 0 at the insert, `+ 1` in every `update`. The condition on the version stays in the `where` of the mutation. |
-| Checks written in SQL (`language: "sql"`), and checks of one database (`@postgres::check`, `@sqlite::check`) | **Implemented** | See the [schema guide](guides/goodbql-schema.md#checks-written-in-sql). Goodb does not read the SQL; none on a `scalar`. |
+| Checks written in SQL (`language: "sql"`), and checks of one database (`@postgres::check`, `@sqlite::check`) | **Implemented** | See the [schema guide](guides/types-and-constraints.md#checks-written-in-sql). Goodb does not read the SQL; none on a `scalar`. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
 | `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables are not: a specification of their own. |
-| Names across files and modules (`module.Name`) | **Implemented** | A name is looked for in its module, then in the whole project. See the [schema guide](guides/goodbql-schema.md#names-across-files-and-modules). |
-| `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/goodbql-schema.md#external-entities). |
+| Names across files and modules (`module.Name`) | **Implemented** | A name is looked for in its module, then in the whole project. See the [schema guide](guides/schema-basics.md#names-across-files-and-modules). |
+| `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/custom-types-and-database-features.md#external-entities). |
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |
 | `Json` and `JsonText` | **Implemented** | |
 | Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
-| Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/goodbql-schema.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
+| Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/types-and-constraints.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
 | Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is empty and not published yet. |
 
@@ -33,17 +33,17 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries and mutations](guides/queries-and-mutations.md). |
+| `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries](guides/queries.md) and [mutations](guides/mutations.md). |
 | Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
-| Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/queries-and-mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
+| Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`insert … matched by … else update \| keep \| discard`, `same`/`except`, `if`, and `update … matched by … else insert`) | **Implemented** | |
-| Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/queries-and-mutations.md#row-locks). |
+| Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/shapes-joins-and-subqueries.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
-| Queries without `from` (several results or a single value in one round trip) | **Implemented** | Returns `ValueTask<T>` (`ValueTask<{Unit}Result>` or the value) from one SQL statement and one snapshot, with `let`, `into`, optional filters, `group`, `session::` and policies. See [several results without `from`](guides/queries-and-mutations.md#several-results-without-from). |
+| Queries without `from` (several results or a single value in one round trip) | **Implemented** | Returns `ValueTask<T>` (`ValueTask<{Unit}Result>` or the value) from one SQL statement and one snapshot, with `let`, `into`, optional filters, `group`, `session::` and policies. See [several results without `from`](guides/shapes-joins-and-subqueries.md#several-results-without-from). |
 | Grouping (`group by`) | **Planned** | |
-| Records as parameters, and an insert from a list of them (`insert … from row in list`) | **Implemented** | One statement on PostgreSQL and SQLite. See [the guide](guides/queries-and-mutations.md#an-insert-from-a-list). A record as a member of an entity, and unions of records, do not exist. |
+| Records as parameters, and an insert from a list of them (`insert … from row in list`) | **Implemented** | One statement on PostgreSQL and SQLite. See [the guide](guides/mutations.md#an-insert-from-a-list). A record as a member of an entity, and unions of records, do not exist. |
 
 ## Runtime, Providers And Tools
 
@@ -53,14 +53,14 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | Applications for .NET 11 | **Implemented** | With the same packages, built for `net10.0`; CI publishes one with Native AOT and creates its migration. |
 | PostgreSQL provider | **Implemented** | |
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
-| The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/goodbql-schema.md#bytes). |
-| SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/queries-and-mutations.md#sql-of-your-own). |
+| The `Bytes` value type | **Implemented** | On PostgreSQL and SQLite; no literals, order or streaming. See [the schema guide](guides/types-and-constraints.md#bytes). |
+| SQL of your own | **Implemented** | A session runs it with a typed result; the build does not check it. See [the guide](guides/advanced-units.md#sql-of-your-own). |
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
 | `atomic` blocks, as a transaction or a checkpoint | **Implemented** | Several commands are not all or nothing without one. See [all or nothing](guides/sessions-and-transactions.md#all-or-nothing-atomic). |
 | The statements of a mutation in one round trip | **Partial** | PostgreSQL, for the statements that need no value from the database between them; SQLite runs them one by one. See [sessions and transactions](guides/sessions-and-transactions.md). |
-| Functions of the database with PostgreSQL column types | **Implemented** | `@postgres::column_type` on parameters and result. See [the schema guide](guides/goodbql-schema.md#column-types-of-a-function). |
+| Functions of the database with PostgreSQL column types | **Implemented** | `@postgres::column_type` on parameters and result. See [the schema guide](guides/custom-types-and-database-features.md#column-types-of-a-function). |
 | A length of two bounds, `@length(min, max)` | **Implemented** | One constraint, on `String` and `Bytes`. |
-| Defaults that a function of the database gives | **Implemented** | `@default(f())` with a declared function; on SQLite the application registers it. See [the guide](guides/goodbql-schema.md#a-default-that-a-function-gives). |
+| Defaults that a function of the database gives | **Implemented** | `@default(f())` with a declared function; on SQLite the application registers it. See [the guide](guides/schema-basics.md#a-default-that-a-function-gives). |
 | Session values and policies (multi-tenancy) | **Implemented** | PostgreSQL holds them; SQLite runs `@postgres::policy` without isolation. The tenant may lead a key of several members, and a policy may be for a role (`to:`), as that of a process that serves every tenant. See [multi-tenancy](guides/multi-tenancy.md). |
 | Logging the SQL through `Microsoft.Extensions.Logging` | **Implemented** | Category `Goodb.Sql`; values of parameters only when asked for. See [logging the SQL](guides/sessions-and-transactions.md#logging-the-sql). |
 | A session over a connection and a transaction of the application | **Implemented** | PostgreSQL and SQLite; a unit inside it is a savepoint. See [a transaction that is already open](guides/sessions-and-transactions.md#in-a-transaction-that-is-already-open). |

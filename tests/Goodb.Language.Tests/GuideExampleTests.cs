@@ -19,7 +19,10 @@ public sealed class GuideExampleTests
         [
             "README.md",
             "docs/getting-started.md",
-            "docs/guides/goodbql-schema.md",
+            "docs/guides/schema-basics.md",
+            "docs/guides/types-and-constraints.md",
+            "docs/guides/references-and-collections.md",
+            "docs/guides/custom-types-and-database-features.md",
             "docs/architecture.md",
             "docs/design-decisions.md",
         ];

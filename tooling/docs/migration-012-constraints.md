@@ -1,7 +1,7 @@
 # Migration Guide — Feature 012 (EdgeQL-Style Constraints + PascalCase Types)
 
 > **Superseded in part (028).** The `constraint …;` blocks this guide describes were replaced by annotations
-> (`@primary`, `@unique`, `@check`, …). See "Annotations" in [the schema guide](../../docs/guides/goodbql-schema.md);
+> (`@primary`, `@unique`, `@check`, …). See "Annotations" in [types, constraints, and indexes](../../docs/guides/types-and-constraints.md#annotations);
 > `tooling/convert-annotations` rewrites a file.
 
 Feature 012 is a **breaking (MAJOR)** change to the GoodbQL schema language. This guide lists every

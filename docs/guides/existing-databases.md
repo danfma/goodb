@@ -36,7 +36,7 @@ entity Work {
 A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.WriterId` above reads
 `author_ref`. On PostgreSQL the table is in the schema of its module (`"shelf"."tbl_works"`). SQLite has no schemas: there the
 table is `"tbl_works"`, and an entity without `@table` is `"shelf.work"`
-([SQLite table names](goodbql-schema.md#table-names-on-sqlite)).
+([SQLite table names](custom-types-and-database-features.md#table-names-on-sqlite)).
 
 ### Schemas
 
@@ -75,7 +75,7 @@ entity Note {
   queries and mutations alone may leave it out.
 - Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
   in the schema are one table on SQLite. A project that
-  [runs on PostgreSQL alone](goodbql-schema.md#a-schema-that-runs-on-postgresql-alone) says `<GoodbDatabase>` and keeps
+  [runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) says `<GoodbDatabase>` and keeps
   both.
 
 ## What Has To Fit
@@ -92,9 +92,9 @@ Goodb does not read the database to check it against the schema, so these are yo
 - **Defaults and versions.** Goodb writes a `@default` value itself, and counts a `@concurrency` member itself, so neither
   needs anything from the table. Defaults of an existing table are not compared with the schema.
 - **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
-  [schema guide](goodbql-schema.md); on SQLite, read [the formats](#sqlite-formats) below.
+  [schema basics](schema-basics.md); on SQLite, read [the formats](#sqlite-formats) below.
 - **Other column types.** On PostgreSQL, a column of another type is said with
-  [`@postgres::column_type`](goodbql-schema.md#column-types): a `Uuid` kept in text is
+  [`@postgres::column_type`](custom-types-and-database-features.md#column-types): a `Uuid` kept in text is
   `id: Uuid @primary @postgres::column_type("varchar(36)");`, and its values have to be in lower case. The baseline does not
   check it. Once the values are sound, removing the annotation gives a migration that turns the column into `uuid`, with the
   columns that refer to it.
@@ -111,13 +111,13 @@ writer: Writer @column("author_ref");
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
 
 `EnsureCreated` creates the schemas and tables that are missing and leaves a table that exists as it is, without adding
-constraints to it, but for the [indexes](goodbql-schema.md#indexes) that it lacks. A role that may not create schemas can use `public`. Any other schema that the module names needs the
+constraints to it, but for the [indexes](types-and-constraints.md#indexes) that it lacks. A role that may not create schemas can use `public`. Any other schema that the module names needs the
 right to create schemas in the database, even when the schema is there: PostgreSQL asks for it before it looks.
 
 ## Tables Of Another Project
 
 A table that another project owns, or that nobody here changes, is an
-[`external entity`](goodbql-schema.md#external-entities): it is mapped as any other, `EnsureCreated` and the migrations never
+[`external entity`](custom-types-and-database-features.md#external-entities): it is mapped as any other, `EnsureCreated` and the migrations never
 create, alter or drop it, and `apply`, `status` and `baseline` check that the declared columns are there
 ([`ORM436`](migrations.md#external-entities)).
 

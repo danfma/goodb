@@ -1,0 +1,586 @@
+# Types, Constraints, And Indexes
+
+Annotations, check constraints, indexes, date/time, decimal, JSON, and binary types, plus reusable `alias`, `scalar`, `trait`, and `abstract entity` declarations.
+
+## Annotations
+
+An annotation is `@name` or `@name(arguments)`. It has one place:
+
+- What declares **one thing** in a line takes its annotations **after** its type or name, and always ends in `;`:
+  `module sales @schema("vendas");`, `scalar Money extending Decimal @min(0);`, `name: String @max_length(120);`.
+- An `entity`, an `abstract entity` and a `trait` take them **in front**.
+
+A member with several may continue on the lines below, indented under it:
+
+```goql
+entity Customer {
+  id: Long @primary;
+  code: String @unique
+    @column("customer_code")
+    @regex("^[A-Z]{3}[0-9]+$");
+}
+```
+
+```goql
+scalar Money extending Decimal @min(0);
+
+@table("tb_invoices")
+@unique(customer, number)
+@check(issued_at <= due_at, name: "invoice_dates")
+entity Invoice {
+  id: Long @primary;
+  number: Int;
+  issued_at: Date;
+  due_at: Date;
+  customer: Customer @column("customer_ref");
+  total: Money;
+}
+
+@primary(invoice, position)
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+```
+
+| Annotation | On | Says |
+| --- | --- | --- |
+| `@primary` | a member or scalar; an entity, with members | Primary key |
+| `@concurrency` | a member or scalar | Optimistic concurrency token, counted by Goodb |
+| `@generated` | a member | The database fills the key |
+| `@default(value)` | a member | What an insert writes when the member is left out |
+| `@unique` | a member or scalar; an entity, with members | No two rows alike; with `where:`, a [partial unique index](#partial-unique-indexes) |
+| `@index` | a member; an entity, with members | An [index](#indexes) |
+| `@check(expression)` | a member, scalar or entity | A condition each row meets ([or SQL](#checks-written-in-sql)) |
+| `@one_of(a, b, …)` | a member or scalar | One of these values |
+| `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included; a `range` whose least is over its most is `ORM118` |
+| `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
+| `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length: characters of a `String`, bytes of a `Bytes` |
+| `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint; a least over the most is `ORM118` |
+| `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
+| `@column("…")` | a member or a to-one reference | The name of its column |
+| `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
+| `@schema("…")` | `module` | The database schema of its tables |
+
+- On a member or a scalar, an annotation is about it and names no member. On an entity, `@primary`, `@unique` and
+  `@check` say which members. Those names are identifiers, and each is checked (`ORM031`).
+- `@length(1, 4096)` is one constraint, `CHECK (length(x) >= 1 AND length(x) <= 4096)`, with one name, as a table that
+  exists often has it (`octet_length` for `Bytes`). `@min_length(1) @max_length(4096)` are two. The least length above the
+  most is an error (`ORM118`).
+- Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
+- Constraints and `@column` of an abstract entity and of a trait are inherited, and so are the constraints of a custom
+  scalar. `@table` is not: neither has a table.
+- A composite primary key may name required references, along with other members. A reference to such an entity has
+  [one column for each part](references-and-collections.md#references-to-a-composite-key). A key of one reference is not supported.
+- Only `@check`, `@index`, and `@unique` over an entity, may be written twice on one declaration.
+- A `query`, a `mutation` and a `group` have no annotation yet.
+
+Errors: `ORM036` an annotation where it has no meaning (one after the name of an entity or a trait included), `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
+with nothing after it, `ORM109` wrong arguments.
+
+### One Database Only
+
+`database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
+`sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
+database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
+`@unique` never may. Four annotations take a database: [`@check`](#checks-written-in-sql), as `@postgres::check` or
+`@sqlite::check`, [`@postgres::index`](#what-only-postgresql-has), which creates nothing on SQLite,
+[`@postgres::column_type`](custom-types-and-database-features.md#column-types) and [`@postgres::policy`](multi-tenancy.md); SQLite refuses
+the last two (`ORM391`, `ORM358`). A prefix on any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+database ([migrations](migrations.md#sql-blocks)).
+
+### Texts In An Annotation
+
+A text in a schema goes to the database as it is written. The only escape is `\"`: a backslash followed by anything else
+is a backslash and that character, so `@default("a\nb")` holds the four characters `a`, `\`, `n`, `b`. A unit is
+different and reads `\"`, `\\`, `\n`, `\r` and `\t` ([queries and mutations](queries.md)).
+
+A schema does not decode them because its texts are the definition of the database. `@regex` and `@check` carry patterns
+whose backslashes mean something to the database, one rule holds for every text of a schema, so that a `@check` and a
+`@default` say the same value with the same text, and decoding would silently change the columns and constraints of an
+existing database. To put a line break in a value, write it as a line break inside the quotes. A line that ends in
+`CR LF` puts both characters in the value.
+
+### From The Earlier Syntax
+
+Earlier versions wrote constraints and database names in blocks, after names and, later, as annotations in front of a
+member, a scalar or a module. Those forms no longer build: each is one `ORM105` that shows the new text. So are
+`@order_by` and `@key`, which are options of their collection now. To rewrite files
+(`.goql`, GoodbQL in C# strings, and Markdown code blocks), run from a
+checkout of this repository:
+
+```bash
+dotnet run --file tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+```
+
+It keeps comments and blank lines, and lists what it could not convert. It also rewrites `.goml` files, and says so when
+the hash of a migration changed; `goodb migration lock` then writes the hash to the lock. A converted file is left as it
+is.
+
+| Earlier | Now |
+| --- | --- |
+| `@primary id: Uuid;` | `id: Uuid @primary;` |
+| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
+| `@schema("public") module sales;` | `module sales @schema("public");` |
+| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
+| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
+| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
+| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
+| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
+| `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
+| `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
+| `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
+| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
+| `module sales db("public");` | `module sales @schema("public");` |
+
+## Check Constraints
+
+`@check(…)` takes the same [predicates](queries.md#predicates) as `where`, over the members of the entity,
+with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` is not
+accepted.
+
+A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
+comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
+differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
+number with a fraction, `+` of two texts, a condition that is not one, and calls, `like` and `? :`. A text that does
+not parse is a syntax error (`ORM001`, `ORM020`). A
+[schema that runs on PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) computes more.
+
+A check passes where its condition is unknown, which is what a missing value makes of a comparison: a row without a
+`level` passes `@check(level <= 5)`. `??` says what a missing value counts as, with the rule of
+[`??`](queries.md#choices): `@check((level ?? 0) <= 5)`. A `??` over a `Decimal` or a `Float` is `ORM132`,
+as SQLite would compare it in another way than the column; a policy of `@postgres::policy` and a schema of PostgreSQL
+alone take it.
+
+A check computes in the types C# gives, so `b * b` over two `Byte` or `Short` columns is an `Int` and `n + 0.5` over a `Long`
+is a `Double`. Where PostgreSQL would compute in a narrower type, or exactly, the definition states the type
+(`CAST("b" AS integer) * "b"`), and only there. `EnsureCreated` and the migrations leave a constraint that exists as it is,
+also when a later version of Goodb would write it in another way: replace it with a `sql` block. Whole numbers
+written together stay whole, as in C#: `price >= 1 + 2` compares with 3, and `1 / 2` is 0. A computation of them that
+[leaves its type](queries.md#computations-over-literals) is refused (`ORM132`).
+
+A division by a column is not the same on the two databases. Where `d` is 0, `n / d > 0` or `n % d > 0` fails the statement on
+PostgreSQL, while SQLite computes NULL, which a check accepts. Add `d != 0` to the condition to refuse the row: PostgreSQL may
+still report the division first, so the error differs, but both refuse.
+
+A literal compared with a `DateTime` or a `Decimal` follows the rules of those types, below.
+
+### Checks Written In SQL
+
+What GoodbQL cannot say is written in SQL, and says so with `language: "sql"`:
+
+```goql
+@check(issued_at <= due_at, name: "invoice_dates")
+@check("length(code) = 11", language: "sql", name: "code_length")
+@postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
+@postgres::check(amount > 0, name: "positive")
+entity Invoice { id: Long @primary; code: String; amount: Int; issued_at: Date; due_at: Date; }
+```
+
+- **Without `language:` the condition is GoodbQL**, which the build checks. Write it without quotes, as in the first
+  line; `@check("amount > 0")` means the same. `language:` takes `"goql"`, the default, and `"sql"` (`ORM500`).
+- **SQL is a text** (`ORM501`) and has to have a `name:` (`ORM502`). The text is written into the definition as it is,
+  with `\"` read as a quote, in parentheses. Goodb does not read it: it only refuses what would leave the parentheses, an
+  unmatched parenthesis, a `;` or a comment outside quotes, or a quoted text that is not closed (`ORM503`). It names
+  columns, not members.
+- **An SQL that the database refuses is found when the migration runs**, or when `EnsureCreated` creates the table, not by
+  the build. `@check` without a prefix gives the same text to both databases, so both have to understand it.
+- **A prefix keeps a check to one database**, whatever its language: `@postgres::check`, `@sqlite::check`. A name may be
+  written once for each database, for a rule that each spells its own way; otherwise a repeated name is `ORM032`.
+- It stands before an entity, an abstract entity or a trait, and on a member, where the SQL still has to name the column.
+  It does not stand on a `scalar` (`ORM504`), whose members have columns of different names.
+- A rename of a column leaves the SQL as it was written: see [migrations](migrations.md#checks-written-in-sql).
+
+## Constraint Names
+
+A constraint takes the name given with `name: "…"` in its annotation. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
+63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
+between them. A name given with `name:` is used as written, so two that are the same in their first 63 bytes are one name
+and a build error (`ORM032`). The same holds for two columns of an entity, the key of a reference (`owner_id`) among them,
+and for two tables of a module (`ORM013`).
+
+Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. One that repeats
+another is left out. When they say different things it is a build error (`ORM032`), and one of them needs a `name:`.
+The generator does not number them, because a number would change with the order of the declarations.
+
+A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
+a member declares the key without a name and the `unique` has one, the key takes that name.
+
+A table that was created before names were shortened holds the long name cut by PostgreSQL. A migration that renames or
+removes such a constraint looks it up by that cut name. `EnsureCreated` adds no constraint to a table that exists.
+
+## Indexes
+
+```goql
+entity User { id: Long @primary; }
+
+@index(tenant_id, created_at desc)
+@index(status, where: status == "open", name: "ix_ticket_open")
+@unique(venue, name, where: deleted_at is null)
+@index(owner)
+entity Ticket {
+  id: Long @primary;
+  tenant_id: Long;
+  created_at: DateTime;
+  status: String;
+  venue: String;
+  name: String;
+  deleted_at: DateTime?;
+  email: String @index;
+  owner: User;
+}
+```
+
+`@index` changes nothing in the C# or in what a query means. It is created on both databases, by `EnsureCreated` and by
+[migrations](migrations.md#indexes).
+
+- In front of an `entity`, `@index` names the members in the order of the index, each followed by `asc` or `desc` if wanted.
+  After the type of a member, it indexes that member alone and names none. An `abstract entity` and a `trait` give their
+  indexes to who extends them, each over its own table.
+- A reference stands for its columns. A collection of values is one column and may be a member; a collection of entities
+  and a `JsonText` may not (`ORM508`), and neither may a member named twice.
+- A column that several members bring, as [references that share](references-and-collections.md#references-that-share-members-of-the-owner) a tenant do,
+  is in the index once, at its first place. A member that adds no column is refused (`ORM508`): write `@index(tenant_id, child)`, not `@index(child, tenant_id)`.
+- `where:` indexes only the rows that meet a condition, written as that of [`@check`](#check-constraints) without quotes.
+  It reads the members of the entity alone: a path through a reference, a subquery, a parameter, `std::now()` and
+  `session::` are refused (`ORM509`), as the databases refuse them.
+- What GoodbQL cannot say is written in SQL, as in a [check](#checks-written-in-sql):
+  `@index(at, where: "deleted_at IS NULL", language: "sql", name: "ix_live")`, and the same on `@unique(…, where:)`. It
+  names columns, takes a `name:` (`ORM502`), and the database reads it, not the build. A renamed column leaves the text as
+  it was: remove the index and add it with the new name in that migration, or SQLite refuses to build the table again.
+  Such an index in a `trait` that two entities extend would have one name twice (`ORM032`).
+- Members have no `nulls first` or `nulls last`: each database keeps its own place for NULL.
+- There are no operator classes, expressions or functions as members.
+- A name that is not given is `{table}_{columns}_idx`, cut at 63 bytes with a hash where it does not fit. On SQLite,
+  which has one set of names for the whole file, the derived name of an index of a table without `@table` starts with the
+  module, as the table does. Two declarations that say the same are one index; two that say something else and would have
+  one name are `ORM032`, and one of them needs `name:`.
+- `EnsureCreated` creates, on a table that exists, the indexes that are missing by name, and leaves the others. It fails, and
+  makes nothing, where such a table has no column for one or holds rows that a partial `@unique` refuses. For each index
+  that is missing, PostgreSQL asks for the owner of the table, and holds back writes to it until `EnsureCreated`
+  ends: where that matters at the start of an application, use migrations.
+- Goodb creates no index that the schema does not say, not even for a [foreign key](references-and-collections.md#foreign-keys).
+
+### Partial Unique Indexes
+
+`@unique(…, where: …)` says that no two rows that meet the condition are alike. It is an index and **not a constraint**:
+no foreign key, `Map` key or `GetAsync` relies on it. It takes no `desc`, its derived name ends in `_key`, and `@primary`
+takes no `where:`.
+
+An [upsert](mutations.md#upsert-matched-by--else) may name its members after `matched by`; the build writes the condition of
+the index.
+
+### What Only PostgreSQL Has
+
+```goql
+@postgres::index(tags, using: "gin")
+@postgres::index(venue, include: (status, name))
+entity Event {
+  id: Long @primary;
+  venue: String;
+  status: String;
+  name: String;
+  tags: List<String>;
+}
+```
+
+`using:` is `"btree"`, `"hash"`, `"gin"`, `"gist"` or `"brin"`, and `include:` is a member, or members in parentheses, that
+the index carries without ordering by them. SQLite creates nothing for `@postgres::index`. The build refuses (`ORM510`)
+`desc` with a method other than `btree`, several members with `hash`, `include:` with a method other than `btree` and
+`gist`, a member whose columns are all in the key of the index and is in `include:`, `using:` or `include:` on `@index` or `@unique`, and
+`@sqlite::index`. Whether the method can index the type of a column is left to PostgreSQL: `gin` over a `String`, say,
+needs an extension.
+
+## DateTime
+
+A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `std::now()`, entities,
+shapes and collections.
+
+- **Writing.** A `Utc` value is stored as it is and a `Local` value is converted to UTC. An `Unspecified` value does not say
+  which instant it is: it throws `ArgumentException` before anything is sent. Say what it is with
+  `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or `DateTimeKind.Local`.
+- **Reading.** Every value comes back with `Kind = Utc`.
+- **Precision.** Microseconds: finer digits are cut off, on both databases.
+  The last microsecond of year 9999 stands for `DateTime.MaxValue`, which PostgreSQL holds as `infinity`; a bound of a
+  constraint that is cut to it means the same, for `DateTime` and `LocalDateTime`.
+- **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
+  constraint. Anything else is a build error (`ORM046`).
+- **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
+  offset), so that the order of the texts is the order of the instants. `std::now()` produces the same format, to the
+  millisecond that SQLite's clock has.
+
+For a date and time of day with no zone, such as an appointment or opening hours, use `LocalDateTime`.
+
+### Values Stored By Earlier Versions
+
+- **Values written from local time stay wrong.** Earlier versions stored a `Local` or `Unspecified` value as its wall-clock
+  time, without converting it. Nothing in the database tells those rows apart, so Goodb does not change them: they are read as
+  UTC. If you know which rows they are and which zone wrote them, correct them yourself.
+- **SQLite text of another width.** Old rows are read correctly, but filters, ordering and uniqueness compare the texts, and
+  `2024-01-01 10:00:00` is not the same text as `2024-01-01 10:00:00.000000`: a filter by equality misses the row, and `>=`
+  leaves out a row that is exactly on the bound. Rewrite the old rows, once for each `DateTime` column (the table of entity
+  `Meeting` of module `calendar` is `calendar.meeting`):
+
+```sql
+UPDATE "calendar.meeting"
+SET "at" = substr(CASE WHEN length("at") = 19 THEN "at" || '.' ELSE "at" END || '000000', 1, 26)
+WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*';
+```
+
+A text with a `T` or an offset was not written by Goodb from a `DateTime` parameter, so the statement leaves it alone.
+
+- **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression. A table that
+  already exists keeps the old one until you replace it, with a `sql` block of a migration.
+
+## LocalDateTime
+
+A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
+is read. It is a `System.DateTime` in C#.
+
+```goql
+entity Appointment {
+  id: Uuid @primary;
+  starts: LocalDateTime @min("2000-01-01T00:00:00");
+  cancelled: LocalDateTime?;
+}
+```
+
+| | `DateTime` | `LocalDateTime` |
+| --- | --- | --- |
+| Means | An instant | A date and time without a zone |
+| PostgreSQL column | `timestamptz` | `timestamp without time zone` |
+| SQLite column | `TEXT`, in UTC | `TEXT`, as written |
+| `Kind` to write | `Utc` or `Local` | `Unspecified` |
+| `Kind` read back | `Utc` | `Unspecified` |
+| `std::now()` | Yes | No (`ORM049` assigned, `ORM048` compared) |
+| Literal | `"2024-01-31T13:45:00Z"` (`ORM046`) | `"2024-01-31T13:45:00"` (`ORM050`) |
+
+- **Writing.** A `Utc` or `Local` value throws `ArgumentException` before anything is sent, since storing it would drop its zone.
+  Convert it to the zone you mean, then use `DateTime.SpecifyKind(value, DateTimeKind.Unspecified)`. `new DateTime(2024, 1, 31, 9, 0, 0)`
+  is already `Unspecified`.
+- **Mixing** the two types in a filter, an assignment or a `check` is a build error (`ORM048`; `ORM044` through a `with` binding).
+- **Precision.** Microseconds, as for `DateTime`. On SQLite the text is `yyyy-MM-dd HH:mm:ss.ffffff`, so it sorts by time.
+- **Changing** a member from one type to the other is a change that `migration create` leaves to you, as a `declare` with a
+  `todo`. The values are not converted for you: only the application knows which zone they are in.
+
+## Decimal
+
+A `Decimal` compares, sorts and is unique by its numeric value on both databases, with all the digits of `decimal`.
+
+- **Storage.** `numeric` on PostgreSQL; `TEXT` on SQLite, because SQLite has no exact decimal type.
+- **The SQLite collation.** Goodb compares that text with a collation of its own, `goodb_decimal`, which it registers on every
+  connection it opens. The column is declared with it, and every filter and `order by` on a `Decimal` names it. Comparing
+  is several times slower than on an integer; an index (from `primary` or `unique`) serves equality and range filters.
+- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error: `ORM047`
+  in a `check` or an assignment, `ORM065` in `where`.
+- **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
+  the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
+  `no such collation sequence: goodb_decimal`.
+- **A value computed beyond what a `decimal` holds**, in size or in digits, compares and sorts by its number. Earlier
+  versions ordered it as text; a database that indexed such a value needs `REINDEX goodb_decimal`.
+- **Text that is not a number**, written by another tool, sorts after every number, by its bytes. Reading such a row fails.
+- **Tables created by earlier versions** have the column without the collation. Filters and `order by` are numeric all the same,
+  because they name it, but those tables keep their old indexes and constraints, which compare text: a filter cannot use the
+  index, a `check` with a bound may accept or reject the wrong values, and `1` and `1.0` can be told apart by `unique` if
+  another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
+  again and copy its rows, with the collation registered on the connection that does it.
+
+## JSON
+
+Two types hold a JSON document. Both are `string` in C#, and both take any valid document:
+
+| | `Json` | `JsonText` |
+| --- | --- | --- |
+| PostgreSQL column | `jsonb` | `json` |
+| SQLite column | `TEXT` | `TEXT` |
+| Gives back the exact text | On SQLite only: PostgreSQL reorders keys and drops spacing and repeated keys | Yes |
+| `==` and `!=` in filters | Yes | No (`ORM041`) |
+| `unique`, `one_of`, `check` with `==` or `!=` | Yes | No (`ORM030`) |
+| Sorting, `<`, `>` (`ORM041`), `primary`, `concurrency` (`ORM030`) | No | No |
+
+Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
+same document with its keys in another order is different.
+
+## Bytes
+
+`Bytes` is binary content, such as a file, a digest or a key of a cipher: `bytea` on PostgreSQL and `BLOB` on SQLite.
+
+```goql
+entity Attachment {
+  id: Uuid @primary;
+  content: Bytes @max_length(1048576);
+  digest: Bytes @unique;
+  preview: Bytes?;
+}
+```
+
+- `==` and `!=` compare the content in the database, and `x in list` takes a `List<Bytes>` parameter. `Length` counts bytes,
+  written `a.content.Length` or `a.content.Length()`; a `@check` has no `Length`, so bound it with `@max_length`,
+  `@min_length` or `@length`, which count bytes too.
+- An empty value is not a missing one.
+- There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three
+  steps: the column as optional, a `todo;` to replace by the SQL that fills it, and the column as required.
+- Nothing orders it (`order by`, `<`, `Min`, `Max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
+  no element of a [collection of values](references-and-collections.md#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
+  memory would miss. `@unique` works.
+- **The generated records compare references.** Two results with the same bytes are not `Equals`; compare them with
+  `SequenceEqual`, or give a `scalar` over `Bytes` a [type of your own](custom-types-and-database-features.md#types-of-your-own-in-c) that compares by content.
+- In a collection of a shape, SQLite sends the rows as JSON, which holds no bytes: each value travels as twice its size in
+  hexadecimal text and is decoded as it is read. PostgreSQL sends an array of `bytea`.
+
+## Assigned Values
+
+What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the
+member's type, so both databases receive the same thing:
+
+| Member | Literal |
+| --- | --- |
+| `String` | `"text"` |
+| `Char` | `"x"`, one character |
+| `Byte`, `Short`, `Int`, `Long` | `42` or `-42`, within the range of the type |
+| `Float`, `Double` | `1.5` or `-1.5` |
+| `Decimal` | `1.5` or `-1.5`, in quotes or not |
+| `Uuid` | `"0f8fad5b-d9cb-469f-a165-70867728950e"` |
+| `DateTime` | `"2024-01-31T13:45:00Z"`, with its offset |
+| `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
+| `Date` | `"2024-01-31"` |
+| `Time` | `"13:45:00"`, cut to the microsecond |
+| `Bool` | `true` or `false` |
+| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000`, no half of a surrogate pair and no number with more than 131072 digits before the point or 16383 after it. In a schema, only `\"` is an escape of GoodbQL, so the escapes of the JSON are written once, as `\n`, and a quote inside one of its strings as `\u0022` |
+
+A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
+exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
+`max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
+
+Bounds and allowed values may be negative (`@range(-5, 5)`) and may have an exponent (`@max(1.5e-3)`), which no query or
+mutation takes. A numeric member takes unquoted numbers, a `String` or a `Char`
+quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
+takes, or with a length that is not a whole number, is `ORM118`. A value of `one_of` is one that the member can hold,
+so a fraction, an exponent or a number out of range on an integer member, and a text of more than one character on a `Char`,
+is `ORM058`, as in a `check` with `in`; a bound is only compared with, and `@max(2.5)` on an `Int` is taken. In front of an entity only `@check`, and `@unique` and
+`@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
+about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036` too.
+
+A unit that writes a value that `one_of` does not list, or compares a member with one by `==`, `!=` or `in`, is a build
+error (`ORM425`): the value is never stored, so it is never found. This looks at values written in the unit, not at
+parameters, and not at a column of another [type](custom-types-and-database-features.md#column-types), which may compare otherwise. `<` and `>` take any value
+of the type, and so does what a comparison falls back to by `??` or `? :`, as in `u.role == (role ?? "")`, which may be
+meant to match no row. What an assignment falls back to is written, so it has to be listed. A member of an
+`external entity` is left out, as its table is not asked for its constraints, and so is one of a trait that such an
+entity extends. In a database that was taken over without the constraint, rows may
+hold another value: pass it as a parameter to find them.
+
+A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
+`ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
+`String` with `Char`. A `Bool` is written as `@check(done)` or `@check(!done)`. A `check` nests and chains only as far as
+any [expression](queries.md#predicates) does.
+
+## Names For Types And Shared Members
+
+| | What it is | Has rules | |
+| --- | --- | --- | --- |
+| `alias` | another name for a type, a collection included | no | `alias Titles = Map<String, Title>;` |
+| `scalar` | a value with constraints | yes | `scalar Locale extending String @max_length(5);` |
+| `trait` | members that entities reuse | those of the members | `trait Audited { created_at: DateTime; }` |
+| `abstract entity` | an entity that others inherit from, a table for each concrete entity | those of the members | `abstract entity Party { … }` |
+
+An **alias** is gone after the build reads it: the C#, the SQL and the migrations are those of the type that it names. It
+may name a value type, a `scalar`, an entity, a collection with its type arguments or another alias, may be declared after
+its use and in any file of its module, and serves members, collections, the base of a scalar, `extending`, parameters and
+the entity of a unit. It takes no annotation (a type with rules is a `scalar`) and no `?`, which stands where a member is
+declared. An alias of nothing is `ORM320`, one of itself `ORM321`, an optional one `ORM322`, and a name that something
+else has `ORM323`.
+
+```goql
+alias Money = Decimal;
+
+entity Invoice {
+  id: Uuid @primary;
+  total: Money;
+  discount: Money?;
+}
+```
+
+A **scalar** is a type of its own name with rules that every member of it gets:
+
+```goql
+scalar Locale extending String @max_length(5);
+
+entity Title {
+  id: Uuid @primary;
+  locale: Locale;
+}
+```
+
+A unit declares a parameter with the name of a scalar too (`locale: Locale`, `optional locale: Locale`,
+`locales: List<Locale>`), of the C# type of its base, or of [a type of yours](custom-types-and-database-features.md#types-of-your-own-in-c). A parameter checks
+no constraint of the scalar: the database checks what is written, and a value that no row can hold matches none. Where the
+files of a module declare one scalar over two bases, it is no parameter type (`ORM001`). A `Set`, `Bag` or `Map`
+parameter takes the value types only, not a scalar. A scalar has no name of a type of the language or of an entity of its
+module (`ORM323`).
+
+A **trait** is members that entities, abstract entities and other traits take with `extending`, as many as they like. It
+has no table and no C# type or interface, is not queried and is no type of a member (`ORM324`). It takes what an
+`abstract entity` takes, `@unique(…)` and `@check(…)` in front of it included, and is declared before what extends it, in
+the same file. A trait reached by two ways counts once; two members of one name from two places are `ORM034`; a trait
+extends traits alone.
+
+```goql
+trait Audited {
+  created_at: DateTime;
+  updated_at: DateTime?;
+}
+
+abstract entity Party {
+  id: Uuid @primary;
+  name: String;
+}
+
+entity Person extending Party, Audited {
+  birth: Date;
+}
+```
+
+An **abstract entity** says that each entity that extends it *is* one of it, with a table of its own for each:
+
+```goql
+abstract entity Party {
+  id: Uuid @primary;
+  name: String;
+}
+
+entity Company extending Party {
+  tax_number: String;
+}
+```
+
+## Tables The Build Refuses
+
+| Code | Case |
+| --- | --- |
+| `ORM030` | A concurrency token that is not a number |
+| `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
+| `ORM156` | `@default` on a `@generated` or `@concurrency` member, on a key (but that of a session value on a key of several members), or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
+| `ORM157` | `@concurrency` on an optional member or a member of the key |
+| `ORM032` | Two tables, constraints or indexes that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case, and schemas exactly, which are those that `@schema("…")` and `@table("…", schema: "…")` give. SQLite has no schemas, so the name of an index has to be the only one among the tables and indexes of all modules, also in a project of PostgreSQL alone; it names no constraint in a schema, and asks for nothing more of one |
+| `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
+| `ORM013` | An entity declared twice in a module, or two entities that would be one table |
+| `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
+| `ORM133` | An entity with no value and no reference to one entity |
+
+A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
+
+A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
+differently in the DDL. A table that already exists keeps the old constraint until you replace it, with a `sql` block of a
+migration.
+
+A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
+a `Guid` parameter is bound as. A constraint that already had one stays until you replace it. On SQLite, a key
+that another tool stored in lower case is still another text.
+
+`std::now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
+it. Units also [compare and compute with it](queries.md#stdnow). On any other
+member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
+
+A reference takes the literals of the key it points to, and a custom scalar those of its base type.
+
+A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
+`Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.

@@ -1,0 +1,454 @@
+# Shapes, Joins, And Subqueries
+
+Loading related entities with shapes, projecting into your own C# types with `into`, working with references and composite keys, joins, `let`, subqueries, aggregates, rowless queries, and row locks.
+
+## Shape Query
+
+A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
+
+```goql
+query article_with_tags(id: Uuid) {
+  from a in Article
+  where a.id == id
+  select a {
+    title,
+    writer: { name },
+    tags: { id, label, owner: { name } }
+  }
+}
+```
+
+The result is a tree of immutable records: `Writer` is a nested record, nullable when the reference is optional, and `Tags` is a
+collection of the [kind it was declared with](references-and-collections.md#collections), empty when there are no elements. A shape of a `Set`
+has to select the key of its elements. Every value reads exactly as it does through the entity.
+
+- The elements of a `List` come in its `order`; those of the other collections in no particular order.
+- A shape is nested at most 32 deep, a member path such as `a.writer.name` has at most 32 members after the alias, and
+  the type name after `into` has at most 32 parts after the first (`ORM001`).
+- An element can select references at any depth, but not another collection (`ORM037`).
+- The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
+  (`ORM039`), its elements cannot be told unless the collection says so with
+  [`owner:`](references-and-collections.md#owner).
+
+A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
+member is null for a row without one, so a record named in `into` has to declare it as nullable.
+
+### One Member Instead Of An Object
+
+A collection can give one member of its elements, without a record around it. Where `Article` has `tags: Bag<Tag>`:
+
+```goql
+query article_labels(id: Uuid) {
+  from a in Article
+  where a.id == id
+  select a { id, tags: label }
+}
+```
+
+The name before the colon is the collection, and the one after it the member. Over a `List` or a `Bag`, `Tags` is an
+`IReadOnlyList` of the values, and over a `Map` an `IReadOnlyDictionary` from the key to the value. The member is a value member, or the id of a single reference (`owner.id`); an optional one gives optional values. An
+object, a collection or a longer path is `ORM304`. A `Set` takes only the member that is its whole key, such as `tags: id`,
+which gives an `IReadOnlySet` of the ids.
+
+## Into A Type Of Your Own
+
+A composition may build a type you declare, such as a record of your application layer:
+
+```goql
+query article_feed(id: Uuid) {
+  from a in Article
+  where a.id == id
+  select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
+}
+```
+
+```csharp
+public sealed record ArticleFeedDto(string AuthorName, string Headline);
+```
+
+The members are matched to the constructor parameters **by name**, not by position: the generated code is
+`new ArticleFeedDto(Headline: ..., AuthorName: ...)`. The name of a parameter is the member's name in PascalCase (`last_name`
+fills `LastName`), so a class whose constructor parameters are camelCase does not match. A member whose name the constructor
+does not have (`CS1739`), a required parameter that no member fills (`CS7036`) and a wrong type (`CS1503`) are C# build errors
+on the generated call.
+
+### A Shape And Its Objects
+
+The root of a shape, and each nested object, to-one or to-many, may name the type that it builds, after its `}`:
+
+```goql
+query order(id: Uuid) {
+  from o in Order
+  where o.id == id
+  select o {
+    id,
+    customer: { id, name } into Domain.Customer,
+    items: { id, quantity } into Domain.OrderItem
+  } into Domain.Order
+}
+```
+
+```csharp
+public sealed record Customer(Guid Id, string Name);
+
+public sealed record OrderItem(Guid Id, int Quantity);
+
+public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> Items);
+```
+
+- Each `into` stands alone. A nested object without it keeps its generated record, and an `into` on a nested object asks none
+  of the root, nor the reverse. The record of the root or of a node names the type of the user by that type.
+- The constructor is called with named arguments, as after a composition, and the types need no interface and no reference to
+  Goodb. The SQL is that of the shape without `into`.
+- An optional reference without a row gives `null`, so the parameter it fills has to take it.
+- A collection keeps the kind it was declared with: `IReadOnlySet`, `IReadOnlyList` or `IReadOnlyDictionary` of your type.
+- **A `Set` compares your type by the key of its elements**, which the shape has to select: by the properties named as the
+  members of the key (`Id`; for a key that holds a reference, `Owner.Id`), not by the `Equals` of the type. A type without
+  such a property is a C# error (`CS0117`). Classes, records and structs work.
+
+A query in parentheses names the type of its rows in the same way, after its shape or its composition:
+
+```goql
+select {
+  recent = (from o in c.orders order by o.day descending take 3 select o { id, total } into Domain.OrderSummary)
+}
+```
+
+A query of a group takes `into` as any other. `returning` takes no shape and no `into`.
+
+`into` follows a shape or a composition. After a `select` of an entity, of members (`{ a.id, a.title }`) or of a value it is
+`ORM059`; after one member of a collection (`tags: label into T`), whose elements are values, `ORM400`; and in a query in
+parentheses whose rows are no member of the result, such as the source of a `Count`, `ORM401`.
+
+A member called `into` that follows a nested shape needs the comma: `writer: { name }, into`.
+
+## The Key Of A Reference
+
+The row that refers holds the key of its target, so reading members of that key alone joins nothing:
+
+```goql
+query badges_of(owner: Long) {
+  from b in Badge
+  where b.owner.id == owner
+  order by b.owner.id
+  select b { id, owner: { id } }
+}
+```
+
+This is so in `where`, `order by`, `select`, shapes, `let`, aggregates, and the `where` of an `update` or a `delete`, for
+a key of one member or of several. An optional reference that is not there reads as `null`, as through a join.
+
+The target is joined when something else is read from it: another member, a collection, or a shape that names either. The
+join is of the whole row, so a shape such as `owner: { id, name }` reads its `id` from the joined row too.
+
+One value is read through the join all the same: where a part of the key is itself a reference that shares a column with
+another part, the member that it shares (`p.slot.shelf.buffet.id`, for which `p.slot.buffet.id` joins nothing).
+
+What is read from the row is what the row holds, whether or not its target can be read. Where a join would leave a row out,
+reading the key alone keeps it:
+
+- in a database that has no foreign key for the reference ([baseline](existing-databases.md#migrations-the-baseline)), a row
+  that points at no row;
+- a row that points at one that a [policy](multi-tenancy.md) of the target hides. The policy of the entity of the row
+  holds as ever, but the policy of the target does not filter the rows that refer to it. To keep only rows whose target the
+  session can read, read a member of it that is not of its key, or say the condition on the entity that refers.
+
+## References To A Composite Key
+
+A [reference to an entity with a composite key](references-and-collections.md#references-to-a-composite-key) is used as any other. Each
+form works on every column of it:
+
+```goql
+query by_slot(slot: Slot) {
+  from r in Reservation
+  where r.slot == slot
+  order by r.slot
+  select { id = r.id, row = r.slot.row, label = r.slot.label }
+}
+```
+
+| Form | What it does |
+| --- | --- |
+| `r.slot = slot` | writes every column; a parameter or a `with` binding that holds a key of `Slot` |
+| `==`, `!=` | equal when every column is, different when any is |
+| `is null`, `is not null` | as for any optional member |
+| `r.slot.row` | read from the row itself, without a join |
+| `r.slot.label` | one join, on every column |
+| shapes, `join`, `let`, `order by` (in the order of the key), `matched by`, collections | every column |
+
+**A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
+`optional Slot` is one that may be missing. An entity with a key of one member is no type of a parameter (`ORM553`, which
+names the type to write): `visit: Int`, not `visit: Visit`. A name that several other modules declare takes its module,
+`venue: hall.Venue` (`ORM043`). A list of entities is refused (`ORM555`): a `List` parameter holds only value types and
+scalars, or [records](mutations.md#an-insert-from-a-list) in a mutation. Anywhere one value is expected, such as `<`, `+` or a
+member of a `select`, the reference is `ORM342`: name its parts.
+
+## A Reference Compared With Its Key
+
+A reference to an entity with a key of one member is compared, with `==` and `!=`, with a parameter or a `with` binding of
+the type of that key, or of a scalar over it. It reads the foreign key column of the row, without a join. A reference declared
+with [members that it shares](references-and-collections.md#references-that-share-members-of-the-owner) is not compared so: name its key.
+
+```goql
+query badges_of(owner: Long) { from b in Badge where b.owner == owner select b }
+```
+
+Everything else names the member: a literal, another reference, `<`, `in`, `order by` and `select` take `b.owner.id`
+(`ORM065`).
+
+## References That Share Members
+
+A [reference that shares members of its owner](references-and-collections.md#references-that-share-members-of-the-owner) is read,
+compared and followed with every pair of columns. It is written with its own columns only:
+
+```goql
+mutation move(id: Uuid, tenant: Uuid, student: Uuid) {
+  update Enrollment e where e.id == id && e.tenant_id == tenant set { e.student = student }
+}
+```
+
+- `e.student = …` writes `student_id` alone. The shared member is assigned by its own member (`e.tenant_id = …`), and an
+  `insert` that leaves it out is the same error as for any required member.
+- When the key of the target is composite, the parameter or `with` binding that is assigned holds a whole key, and **its
+  shared parts have to be those of the row**: the values that the row holds once it is written. Otherwise the call throws
+  [`SharedPartMismatchException`](#a-key-of-another-owner). The same holds for a key copied from another reference
+  (`e.mentor = e.other`), and for the `update` of a conflict. An optional reference that is given none is not compared.
+- When the key of the target does not hold the shared member (a key of one member, or a member that is only in the
+  `@unique` beside the key), there is nothing to compare: the foreign key alone refuses a row of another owner.
+- `r.a == r.b` between two such references compares every pair.
+- A `Set` of them in a shape selects every member of the key of the element, the shared one included.
+
+### A Key Of Another Owner
+
+```csharp
+try
+{
+    await session.Move(id, tenant, student); // student.TenantId has to be the tenant of the enrollment
+}
+catch (SharedPartMismatchException mismatch)
+{
+    // mismatch.Entity "school.Enrollment", mismatch.Reference "student", mismatch.Member "tenant_id"
+    // mismatch.Position is the 0-based index in an insert from a list, or null otherwise
+}
+```
+
+No row is written, also by an `update` that reaches several rows of which one differs. The exception names no value, and
+is not how "no row was found" looks: that stays a count of 0 or a null result. For an item of an `insert` from a list,
+`Position` gives the zero-based index of the item and the message also names the index and the list parameter; without a
+list, or when the database found the mismatch, `Position` is `null`.
+
+- When the statement gives both values, they are compared before anything is sent, so a transaction of yours stays able
+  to commit. A date and time is compared to the microsecond, as it is stored. Parameters, members of a
+  `record` (for a list, those of each item), literals, session values and the key of a `with` binding are values it gives, and the statement gives the shared member by one of:
+  - assigning it (`e.tenant_id = tenant`);
+  - in the `where` of an `update`, comparing it with `==`, alone or joined by `&&`
+    (`where e.tenant_id == tenant && e.id == id`, or by the key of a reference, `e.holder.id == holder`);
+  - for `else update`, writing it in the insert where `matched by` holds it
+    (`matched by e.tenant_id, e.id`).
+- As in an `insert`, the comparison comes first, whatever rows are there. An `update` that would reach no row throws
+  instead of answering 0 or null. An upsert whose `update` of the conflict is given a key of another owner throws too when
+  there is no conflict, although its insert alone would have been accepted: nothing is inserted.
+- Where only the database knows the value, the statement compares it, without another round trip: the `where` does not
+  fix it (`||`, `!=`, a range, a calculation, a value of another type), the value is a `with` binding that may be null, or
+  it is, or is compared through, a `String` in a column of another [type](custom-types-and-database-features.md#column-types), which may
+  compare otherwise than C#. It
+  fails as any statement does: **the transaction is over**, and
+  [cannot be committed](sessions-and-transactions.md#after-an-error). PostgreSQL logs the failure as an invalid boolean
+  (`22P02`), with a text that names the member.
+- After a `with` binding has run, a mismatch undoes the block [`atomic`](sessions-and-transactions.md#all-or-nothing-atomic)
+  that holds the two commands. Without a block, what the binding wrote stays; in a transaction of the session, the
+  transaction can no longer be committed.
+
+## Joins
+
+```goql
+query priced_orders() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  order by o.id
+  select { id = o.id, price = p?.price }
+}
+```
+
+The `on` condition compares a member of the joined row with names read before it. The alias of a `left join` may have no row, so its
+members are read with `?.` (`ORM141`), and `?.` is written nowhere else (`ORM142`). `where p is null` keeps the rows without a
+match. Its collections are written the same way, as in `(from l in p?.lines select l.id)`, and are empty where there is no row. Select the members of a joined row; the row as a whole is not selected.
+
+Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
+as the source of the outer query. A mutation reads no collection (`ORM140`, or `ORM065` for one named alone); `let` and `join` are syntax errors there (`ORM001`),
+as is every form of this section in a `check`.
+
+## Let
+
+`let name = value` names a value that every later clause, and the result, can read. A value read more than once is computed once.
+`let` of a collection or of a query in parentheses names the query, which is read where it is used.
+
+```goql
+query spent_within_limit() {
+  from c in Customer
+  let spent = c.orders.Sum(o => o.total)
+  where spent <= c.limit
+  order by spent descending, c.id
+  select { name = c.name, left = c.limit - spent }
+}
+```
+
+## Queries In Parentheses
+
+A query in parentheses reads a collection of a row (`c.orders`) or an entity (`Order`). It can be a member of the result, with its
+own `where`, `order by`, `skip`, `take` and `distinct`, read in the same round trip:
+
+```goql
+query recent_orders() {
+  from c in Customer
+  order by c.id
+  select {
+    name = c.name,
+    recent = (from o in c.orders order by o.day descending take 3 select { o.id, o.day }),
+    codes = (from o in c.orders order by o.code select distinct o.code)
+  }
+}
+```
+
+It may use the names of the query around it; the reverse is not possible. It selects members (`{ o.id }` or `{ n = value }`), a shape
+(`o { id }`) or one value (`o.code`), and takes no `when`. A collection inside a collection is not supported (`ORM037`).
+
+A `List` is read in its order. An `order by` of the query goes first and the order of the list breaks its ties, so a `take` picks
+the same rows every time; `distinct` results are ordered only by what they select. A query in parentheses over a `Map` gives a
+list in no stated order: only a shape gives a dictionary.
+
+Queries in parentheses and aggregates nest at most 8 deep, a `let` is made of another at most 32 deep, and clauses follow a page
+at most 32 times.
+
+## Aggregates
+
+`Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` take a collection of a row, a query in parentheses or a `let` of one, in
+any clause. A lambda names the row (`c.orders.Sum(o => o.total)`). `Count` and `Any` need none; `All` needs one; the others need one
+unless the query selects a single value. A filter through them never repeats the rows of the outer query.
+
+| Method | Type | Of no rows |
+|---|---|---|
+| `Any`, `All` | `Bool` | false, true |
+| `Count` | `Int` | 0 |
+| `Sum` | `Int` for `Byte`, `Short` and `Int`; otherwise the type of the values | 0 |
+| `Average` | `Double` for whole numbers; otherwise the type of the values | null |
+| `Min`, `Max` | the type of the values: numbers, texts, dates and times | null |
+
+A `Decimal` sum, minimum and maximum are exact on both databases, and an average is rounded to 12 places, half away from zero. A sum
+that does not fit its type fails.
+
+## Several Results Without `from`
+
+A query that needs several results at once, or a single aggregate over a table, has no main `from`. Everything is evaluated in
+one statement and one round trip, and always gives one row: the generated method returns `ValueTask<{Unit}Result>` (or
+`ValueTask<T>` when selecting a single value), not `IAsyncEnumerable`.
+
+**One snapshot.** All the results are read from the same snapshot of the database, on PostgreSQL at any isolation level and on
+SQLite, with no transaction to begin: the total counts the rows that the page was taken from, whatever others commit meanwhile.
+Two calls are two statements, and may see different data. The exception is what a declared function reads by itself: on
+PostgreSQL a `VOLATILE` function, which is the default of `CREATE FUNCTION`, takes a new snapshot for its own queries at
+`read committed`. Declare one that only reads as `STABLE`.
+
+```goql
+query orders_page(customer: Uuid, offset: Int, status: optional String) {
+  let matching = (
+    from o in Order
+    where o.customer.id == customer
+    where o.status == status when status
+    select o
+  )
+  select {
+    items = (
+      from o in Order
+      where o.customer.id == customer
+      where o.status == status when status
+      order by o.day descending
+      skip offset
+      take 20
+      select o { id, total }
+    ),
+    total = matching.Count(),
+    has_open = matching.Any(o => o.open)
+  }
+}
+
+query order_count(customer: Uuid) {
+  select (from o in Order where o.customer.id == customer select o).Count()
+}
+```
+
+- Each selected value may be a query in parentheses (a collection or an aggregate), a call of a declared function, a parameter,
+  a `let` defined before `select`, `session::name`, `std::now()`, or an expression over them.
+- Aggregates over no rows follow the rules above: `Count` is `0`, `Any` is `false`, `All` is `true`, `Sum` is `0`, and
+  `Average`, `Min`, and `Max` are `null`.
+- `into` works on the top-level `select { … }` and on any nested shape or query in parentheses; `into` on a single-value
+  `select` is `ORM059`.
+- Optional filters (`where … when`, `skip … when`, `take … when`) work inside the parenthesized queries of a query without
+  `from`, and so do `group`, `session::x`, and `@postgres::policy`.
+- Row clauses at the top level (`where`, `join`, `order by`, `skip`, `take`, row locks), `select distinct`, and an empty
+  `select { }` are refused (`ORM375`).
+
+## Row Locks
+
+A query can lock the rows that it reads until its transaction ends. PostgreSQL only.
+
+```goql
+query take_jobs(count: Int) {
+  from j in Job
+  where j.taken_on is null
+  order by j.id
+  take count
+  for update skip locked
+  select j
+}
+```
+
+The clause stands after `take` and before `select`, once in a query. It is `for update`, `for no key update`, `for share` or
+`for key share`, followed by nothing, `skip locked` or `nowait`. Its words are not reserved: a member or a parameter may be
+called `share` or `of`.
+
+| Strength | For |
+| --- | --- |
+| `for update` | A row that will be deleted, or whose key will change. It also makes an insert of a row that refers to it wait. |
+| `for no key update` | A row that will be updated. Others can still insert rows that refer to it. |
+| `for share` | A row that must not change while it is read. Others can read it with `for share` too. |
+| `for key share` | A row that must stay and keep its key. Others can update its other columns. |
+
+**Which rows.** Only those of the entity of `from`. What navigations and joins read, and the collections read beside a row, are
+not locked. `for update of a` locks the row of a `join` instead, and `of c, w` those of both. The row of a `left join` cannot
+be locked (`ORM493`). With `take` and collections, the rows of the page are locked.
+
+**A transaction is needed.** Outside one the lock would end with the statement, so the method throws
+`InvalidOperationException` before anything is sent. So does a stream that is read after its transaction ended. A
+transaction that was given to the session with its connection counts as well.
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+
+foreach (var job in await session.TakeJobs(10))
+{
+    // … mark it as taken, in the same transaction
+}
+
+await transaction.CommitAsync();
+```
+
+**What PostgreSQL does.**
+
+- Without `skip locked` or `nowait`, the query waits for the transaction that holds a row.
+- `nowait` fails with the `PostgresException` of the driver, `SqlState` `55P03`, and the transaction can only be rolled back.
+- `skip locked` leaves out the rows that others hold, so it gives an incomplete view of the table **on purpose**: use it for a
+  queue, not for a report.
+- At `read committed`, a query with `order by` and a lock can return rows out of order: it sorts them, then waits for a lock
+  and reads the row as it is by then.
+- A collection read beside a locked row is read as of the start of the statement.
+- The role needs the `UPDATE` privilege, and with row level security the rows must also pass the policies of `update`; the
+  others are not returned. `for share` and `for key share` ask the same.
+
+**SQLite** has no row lock: the method throws `NotSupportedException` there. A project that references the SQLite provider and
+not the PostgreSQL one does not build (`ORM494`). The build reads only the references, so a project with both providers, or
+with neither, builds.
+
+**Not with** `select distinct`, an aggregate (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`), `skip` (PostgreSQL would
+also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
+(`ORM492`). How many values a [column holds](references-and-collections.md#collections-of-values) (`j.tags.Count()`) is no aggregate, and may be asked.

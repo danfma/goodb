@@ -22,7 +22,7 @@ session.UsersByEmail("ada@example.com")
 
 Likewise, `create_user` becomes `CreateUser`.
 
-A [group](queries-and-mutations.md#groups) name is snake_case too. `group old_products` in module `shop` becomes:
+A [group](advanced-units.md#groups) name is snake_case too. `group old_products` in module `shop` becomes:
 
 | Generated | Name |
 | --- | --- |
@@ -167,7 +167,7 @@ public static class UserContactsExtensions
 }
 ```
 
-A member may have the type of the user that a [scalar with `@csharp`](goodbql-schema.md#types-of-your-own-in-c) names.
+A member may have the type of the user that a [scalar with `@csharp`](custom-types-and-database-features.md#types-of-your-own-in-c) names.
 
 ## Mutation Results
 
@@ -179,7 +179,7 @@ Mutation result inference depends on whether `returning` is written:
 - `returning { ... }`: projection shape.
 
 On `update`, `delete`, `else discard`, and conditional `else update … if` (without `else keep`), a `returning` shape is nullable, and `null` means that no row matched
-([Returning](queries-and-mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.
+([Returning](mutations.md#returning)). In a `with` binding, an `insert` without `returning` still binds the inserted primary key.
 
 ## Generated SQL Readability
 

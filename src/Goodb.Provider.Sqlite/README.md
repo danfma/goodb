@@ -43,7 +43,7 @@ await GoodbSqlite.EnsureCreatedAsync(connectionString);                       //
 
 ## Functions
 
-A [function that the schema declares](../../docs/guides/goodbql-schema.md#functions-of-the-database) is one the program
+A [function that the schema declares](../../docs/guides/custom-types-and-database-features.md#functions-of-the-database) is one the program
 registers on each connection:
 
 ```csharp

@@ -29,8 +29,8 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | README overview and differentiators | `README.md` | Constitution, `001`, `002`, `003`, current `src/` layout. |
 | README status and prerequisites | `README.md`, `docs/status.md` | `global.json`, `build.sh`, `Goodb.slnx`, `001`, `004`, `005`, current source tree. |
 | Getting started sample | `docs/getting-started.md` | `samples/Goodb.Sample.Quickstart/`, `003` grammar contract. |
-| Schema language | `docs/guides/goodbql-schema.md` | `001` plan/data-model/contracts, sample `.goql`. |
-| Query and mutation language | `docs/guides/queries-and-mutations.md` | `002` write design, `003` grammar/generated-code contracts, sample `.goql`. |
+| Schema language | `docs/guides/schema-basics.md`, `types-and-constraints.md`, `references-and-collections.md`, `custom-types-and-database-features.md` | `001` plan/data-model/contracts, sample `.goql`. |
+| Query and mutation language | `docs/guides/queries.md`, `shapes-joins-and-subqueries.md`, `mutations.md`, `advanced-units.md` | `002` write design, `003` grammar/generated-code contracts, sample `.goql`. |
 | Naming and generated code | `docs/guides/naming-and-generated-code.md` | `001` plan, `003` plan/contracts, sample program. |
 | Architecture | `docs/architecture.md` | `001` plan, constitution, `Goodb.slnx`, current `src/`, `samples/`, and `tests/`. |
 | Provider status | `docs/status.md`, `docs/architecture.md`, `docs/design-decisions.md` | `001` PostgreSQL direction, current provider projects, `005` SQLite/NMemory spec. |

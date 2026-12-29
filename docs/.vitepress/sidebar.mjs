@@ -18,13 +18,19 @@ const GROUPS = [
     title: 'Guides',
     pt: 'Guias',
     entries: [
-      { page: 'guides/goodbql-schema', pt: 'Schema em GoodbQL' },
-      { page: 'guides/queries-and-mutations', pt: 'Queries e mutations' },
+      { page: 'guides/schema-basics', pt: 'Fundamentos do schema' },
+      { page: 'guides/types-and-constraints', pt: 'Tipos, constraints e índices' },
+      { page: 'guides/references-and-collections', pt: 'Referências e coleções' },
+      { page: 'guides/queries', pt: 'Queries' },
+      { page: 'guides/shapes-joins-and-subqueries', pt: 'Shapes, joins e subqueries' },
+      { page: 'guides/mutations', pt: 'Mutations' },
       { page: 'guides/sessions-and-transactions', pt: 'Sessões e transações' },
       { page: 'guides/multi-tenancy', title: 'Multi-tenancy', pt: 'Multi-tenancy' },
       { page: 'guides/migrations', pt: 'Migrations' },
-      { page: 'guides/existing-databases', pt: 'Bancos de dados existentes' },
       { page: 'guides/testing', pt: 'Testes' },
+      { page: 'guides/custom-types-and-database-features', pt: 'Tipos em C# e recursos do banco' },
+      { page: 'guides/advanced-units', pt: 'Grupos, coleções, funções e SQL' },
+      { page: 'guides/existing-databases', pt: 'Bancos de dados existentes' },
       { page: 'guides/language-server-zed', pt: 'Language server no Zed' },
     ],
   },
@@ -49,8 +55,8 @@ const GROUPS = [
   },
 ];
 
-/** The pages that no menu lists: the home page is reached by the name of the site. */
-export const NOT_IN_THE_SIDEBAR = ['index.md'];
+/** The pages that no menu lists: the home page and redirect stubs for split guides. */
+export const NOT_IN_THE_SIDEBAR = ['index.md', 'guides/goodbql-schema.md', 'guides/queries-and-mutations.md'];
 
 /**
  * @param {object} site `docs` is the folder of the pages, `locale` is `en` or `pt`, and `translated`

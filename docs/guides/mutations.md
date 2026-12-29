@@ -1,0 +1,546 @@
+# Mutations
+
+Writing data with `mutation`: `insert`, `update`, `delete`, missing values, schema-filled members, `returning`, upserts (`matched by … else`), record parameters, bulk list inserts, `atomic` blocks, and `with` bindings.
+
+## Mutation
+
+```goql
+mutation create_user(id: Uuid, email: String, created_at: DateTime) {
+  insert User u {
+    u.id = id
+    u.email = email
+    u.created_at = created_at
+  }
+}
+```
+
+Mutations support `insert`, `update`, and `delete`. Assignment uses a single `=` inside insert and set bodies.
+
+The right side may be computed. In `set`, it may read members of the row being changed (not through a reference), and `+=` and `-=` add to
+and subtract from the stored value:
+
+```goql
+mutation take_stock(id: Uuid, n: Int) {
+  update Product p
+  where p.id == id && p.stock >= n
+  set {
+    p.stock -= n
+    p.sold = p.sold + n
+  }
+}
+```
+
+The computation happens in the database, so no read comes first and concurrent commands do not lose each other's changes. A computed value
+must convert implicitly to the member, as in C#, and must not be able to be missing when the member is required. `+=` also appends text. A
+missing stored value stays missing. An `insert` has no stored row, so it takes computations over parameters and literals only.
+
+The `where` of an `update` or `delete` takes the same predicates as a query, including references:
+
+```goql
+mutation archive_posts_of(email: String) {
+  update Post p
+  where p.author.email == email && p.status != "archived"
+  set { p.status = "archived" }
+}
+```
+
+A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
+
+A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
+twice (`ORM028`), a function of the standard library other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
+reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
+declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
+
+## Assigning Only What Is Missing
+
+`??=` writes a value where none is stored, and leaves the one that is:
+
+```goql
+mutation touch_lease(id: Uuid, note: String?) {
+  update Lease l where l.id == id
+  set { l.touched_at ??= std::now(), l.note ??= note ?? "none" }
+}
+```
+
+`a.x ??= b` is `a.x = a.x ?? b`, with the same rules, types and SQL; `b` is all that follows, a `? :` included. It goes
+in `set`, in `else update` (and `update … matched by`) and in the data statements of migrations, and not in an `insert` or an
+`overwrite`. The member on the left may be missing, or is a `String`. A reference, an item of a `Map` and a collection
+take none, and `??= null` is refused.
+
+- The row counts as updated, and its `@concurrency` member counts, even where each value was already there.
+- In an upsert the left side is the stored row, not the one that the `insert` proposes.
+- It is one statement, so two that run at the same time do not overwrite one another.
+
+## Writing A Missing Value
+
+A parameter written `name: Type?` may have no value, and `null` is that value where one is assigned:
+
+```goql
+mutation end_membership(id: Uuid, last_day: Date?) {
+  update Membership m where m.id == id
+  set { m.valid_to = last_day }
+}
+
+mutation reopen(id: Uuid) {
+  update Membership m where m.id == id
+  set { m.valid_to = null }
+}
+```
+
+The C# parameter is `DateOnly?`, `string?` and so on, with no default: the caller always says it. It takes a value type or the
+key of an entity (`seat: Seat?` is a `SeatKey?`), and no `List`, `Set`, `Bag` or `Map` (`ORM333`). It is not
+`optional name: Type`, which leaves a filter out; writing both is an error.
+
+`null` is also a branch of a `? :` that is itself the value assigned, in the same places, nested ones included. Its type is that
+of the member and of the other branch:
+
+```goql
+mutation lock(id: Uuid, keep: Bool, until: DateTime) {
+  update Account a where a.id == id
+  set { a.locked_until = keep ? until : null }
+}
+```
+
+Both branches `null` is refused. In a condition, a comparison, a selection or under another operator (`??`, `+`), `null` is
+`ORM001`, and a required member refuses such a value as it refuses `null` (`ORM065`). A reference to a composite key takes a
+whole key, which a `? :` is not.
+
+`null` is written in `insert`, `set`, `overwrite`, `else update` and a data statement of a migration. It goes,
+as a `Type?` parameter does, to an optional member or an optional reference, all columns of its own for a composite one; a
+member that a reference shares is not written. Assigning either to a required member is a build error (`ORM065`); a collection
+of values is always required, and holds nothing as an empty collection. A `@default` member is written as missing, not as the
+default: only leaving it out gives the default.
+
+A `Type?` parameter is used as an optional member is: on the left of `??`, in arithmetic and text, in a selected value, as an
+argument of a [function](advanced-units.md#functions-of-the-database) that takes a missing value, and in `is null` and `is not null`. While it
+may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Contains`, the key of `map[key]`), it is no condition of its own, and
+`skip` and `take` do not take it (`ORM065`). For a filter that is left out without a value, declare `optional` and write
+[`when`](queries.md#optional-filters).
+
+## Values The Schema Fills
+
+```goql
+entity Order {
+  id: Long @primary @generated;
+  created_at: DateTime @default(std::now());
+  status: String @default("open");
+  version: Int @concurrency;
+  total: Decimal;
+}
+```
+
+| Member | Who writes it | May a command assign it? |
+| --- | --- | --- |
+| `@generated` | The database, at the insert | Only with `overwrite`, in an `insert` |
+| `@default(value)` | Goodb, in the SQL of an `insert` that leaves it out | Yes, with a plain assignment |
+| `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
+| [the `index` of a `List`](references-and-collections.md#list-with-an-index) | The statement of an `insert` that leaves it out: the next position of the owner | Yes, with a plain assignment |
+
+A `@default(session::name)` is such a default, also on a member of a
+[key of several members](multi-tenancy.md#the-tenant-in-the-key): the `insert` still returns the whole key.
+
+```goql
+mutation place_order(total: Decimal) {
+  insert Order o { o.total = total }
+  returning o
+}
+```
+
+`returning`, and a `with` binding, give what was filled. The XML documentation of the generated method names what the
+command did not write: "Filled by the database: `id`. Filled by the schema: `created_at` = now, `status` = "open",
+`version` = 0."
+
+- An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
+- A default stands for a member that is **left out**. An optional member that is assigned a
+  [missing value](#writing-a-missing-value), `null` or a `Type?` parameter without a value, is stored as missing.
+- Every [`std::now()`](queries.md#stdnow) of one statement is the same instant.
+- A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
+
+### Writing Over A Filled Value
+
+An import carries the keys and versions that the rows already have:
+
+```goql
+mutation import_order(id: Long, total: Decimal, version: Int) {
+  insert Order o {
+    overwrite o.id = id
+    overwrite o.version = version
+    o.total = total
+  }
+}
+```
+
+`overwrite` stands in an `insert`, over a `@generated` or `@concurrency` member, and nowhere else (`ORM159`).
+
+On PostgreSQL, a key that was written does **not** move the sequence of the column, so a later insert can draw the same key
+and fail with a unique violation (`23505`). After an import, move the sequence once:
+
+```sql
+SELECT setval(pg_get_serial_sequence('"app"."order"', 'id'), (SELECT max("id") FROM "app"."order"));
+```
+
+SQLite goes on from the greatest key it has seen, and needs nothing.
+
+## Returning
+
+Without `returning`, every write command — plain `insert`, `update`, `delete`, list `insert`, `else discard`, `else update`, and `else update … if` — returns `ValueTask<int>`, the number of rows written (`1` for a plain `insert`, `1` or `0` when a conflict discards or a condition refuses). Its SQL has no `RETURNING`, so PostgreSQL asks a plain `insert` (without `else`) for no `SELECT` privilege and applies no `SELECT` policy to the new row.
+
+To read back a `@generated` key or any columns, write `returning`:
+
+```goql
+mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
+  insert User u {
+    u.id = id
+    u.email = email
+    u.created_at = created_at
+  }
+  returning u.id
+}
+```
+
+- `returning u` returns the entity.
+- `returning u.id` returns a scalar.
+- `returning { u.id, u.email }` returns a projection.
+
+In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).
+
+On an `update`, a `delete`, `else discard`, or `else update … if` (without `else keep`), the row may not be there:
+
+- With `returning`, the method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
+  (`Guid?`). Not finding the row is an ordinary result, so the call does not fail and a transaction of the caller can commit.
+- `returning u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
+  there. Write `returning { u.nickname }`.
+- When several rows match, all of them change, and the method returns the first one the database sends, which is not a
+  chosen one.
+
+An `insert` with `returning`, without `else`, with `else keep`, or with an unconditional `else update`, always gives a row, so its result is not nullable.
+
+## Upsert (`matched by … else`)
+
+A write by a key comes from one of two sides: an `insert` that may meet a row, or an `update` that may meet none. The
+command says what is tried, `matched by` how a row is recognised, and `else` what happens otherwise:
+
+```goodbql
+# An insert that may meet a row: count the visit and keep the first one.
+mutation visit_page(id: Int, path: String, at: DateTime) {
+  insert Page p matched by p.path {
+    p.id = id
+    p.path = path
+    p.first_visit = at
+    p.last_visit = at
+    p.visits = 1
+  } else update same except p.first_visit {
+    p.visits += 1
+  }
+  returning p
+}
+
+# Only what is newer; otherwise the stored row comes back untouched.
+mutation record_reading(id: Int, seen_at: DateTime, value: Decimal) {
+  insert Reading r matched by r.id {
+    r.id = id
+    r.seen_at = seen_at
+    r.value = value
+  } else update same if r.seen_at <= seen_at
+    else keep
+  returning r
+}
+
+# An update that may meet none.
+mutation touch_page(id: Int, path: String, at: DateTime) {
+  update Page p matched by p.path == path {
+    p.last_visit = at
+    p.visits += 1
+  } else insert same {
+    p.id = id
+    p.first_visit = at
+    p.visits = 1
+  }
+  returning p
+}
+```
+
+Both sides compile to **one statement** (`INSERT … ON CONFLICT … DO UPDATE` / `DO NOTHING`), atomic, in one round trip —
+never an `update` followed by an `insert` — so two sessions over the same key do not lose each other's changes or race
+between statements. Nothing is read before the write.
+
+With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a
+unique violation (`23505`) on the other key, because `ON CONFLICT` watches only the key `matched by` names. Run the call
+again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run the whole unit
+of work again. Goodb does not retry by itself. `insert … { … } else discard`, without `matched by`, watches every key.
+
+### What may meet a row (`insert … matched by … else`)
+
+- **Key (`matched by`)**: names the primary key, one `@unique` constraint, or the members of a
+  [partial unique index](types-and-constraints.md#partial-unique-indexes), in any order; a reference stands for its foreign key
+  (`ORM090`). `matched by` is written also for the primary key. Only `else discard` goes without it, and then means any
+  unique key; `else keep` or `else update` without `matched by`, and `matched by` without `else`, are `ORM590`.
+- **`where` after `matched by`**: picks between two partial unique indexes over the same members (`ORM512`). It matches
+  the condition of the index (`ORM511`), and a non-partial key takes none (`ORM514`). With one partial index, leave it
+  out: the build writes it. An index over the one `Int` or `Long` key with other members is no target (`ORM093`) on
+  SQLite; a project for [PostgreSQL alone](custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) takes it.
+- **`else discard`**: leaves the existing row untouched and returns `null` (or omits the row in a list). Without
+  `matched by`, it watches any unique key (and on PostgreSQL, any non-deferrable exclusion constraint such as
+  `EXCLUDE USING gist` added in `postgres::sql`, though not a deferrable one). Violations of `NOT NULL`, checks, or
+  foreign keys still fail.
+- **`else keep`**: leaves the existing row untouched and returns it (the second statement of the batch, in the same round
+  trip). Requires `returning` or a `with` binding (`ORM581`). Does not increment `@concurrency`. Over a list, optional
+  target members and partial unique indexes are refused (`ORM582`).
+- **`else update`**: every block is whole. Write `same` to copy the `insert` assignments (excluding primary key members,
+  `matched by` members, and `overwrite` assignments); an assignment in `{ … }` wins over the copied one, and
+  `except alias.member, …` leaves a copied member out (`ORM591` for a member not copied or assigned in the block). Neither
+  `same` nor `{ … }`, or a `same` that leaves nothing, is `ORM059`.
+- **In `else update` and `if`**: the alias is the **stored** row; parameters and the list item are what comes. `=` takes
+  what it takes in `set`, `+=` and `-=` change the stored value, and `??=` fills a missing one. Assigning a `matched by`
+  member is `ORM091`; assigning a primary key member is `ORM592`. Defaults do not touch the row; a counted `@concurrency`
+  member gets 1 more; `overwrite` and `@generated` are refused; the alias cannot be `excluded` (`ORM093`).
+- **Condition (`if`)**: takes members of the row, parameters, list item members, `session::x`, and literals — no other
+  entity, no subquery, no aggregate (`ORM093`), and it must read the stored row (`ORM594`). When `if` does not hold, the
+  row stays completely untouched: no value changes, no `@concurrency` bump, no `UPDATE` trigger fires. **A comparison with
+  a missing (`NULL`) value does not hold**; write `r.seen_at is null || r.seen_at <= seen_at` if a missing stored value
+  should be replaced. What the method returns when refused is chosen by the trailing `else keep` or `else discard`
+  (default: `else discard`).
+- **Generated keys**: `matched by` on a `@generated` primary key without `overwrite` can never meet a row (`ORM160`). On
+  another unique key it works as usual and `returning` gives the stored key (on PostgreSQL a conflicting row still
+  consumes a sequence value).
+- **Rights and locking (PostgreSQL)**: both `insert … else update` and `update … else insert` execute
+  `INSERT … ON CONFLICT DO UPDATE`, so the database role needs **both `INSERT` and `UPDATE` rights** (and `for: "insert"`
+  and `for: "update"` policies both apply), even when the row already exists. When `if` does not hold, PostgreSQL still
+  locks the conflicting row for the duration of the transaction.
+
+### What may meet none (`update … matched by … else insert`)
+
+- `matched by` gives the key values with `==` alone (`p.path == path, …`, plus optional `where` for a partial index); the
+  new row gets its key from there. `update … matched by` without `else insert`, or over a list, is `ORM590`. So is a
+  key value that may be missing (`null`, a `name: Type?`, an optional member of a record, an optional `with` value): a
+  missing value meets no row, and each call would insert one more. A computed value (`a ?? b`, a function) is not judged.
+- The `where` of a partial index only chooses the index: it does not filter the row that is updated. A new row that does
+  not satisfy it stays outside the index, so the next call does not meet it and inserts another. Assign in `else insert`
+  the members that the `where` reads.
+- `else insert same` copies the `=` assignments of the `update` block. A `+=`, `-=`, `??=`, map-key update, or value
+  reading the stored row has no meaning in a new row (`ORM593`) until `{ … }` assigns it or `except` names it.
+- Every required member without a default must have a value for the new row, **even when the row nearly always exists**:
+  both PostgreSQL and SQLite validate the proposed new row first.
+- `else insert` takes no `if`, `keep`, or `discard` (`ORM594`); write conditional updates from the `insert` side.
+
+### What the method gives
+
+| When the row exists | The row | One row (`returning`) | A list (`returning`) |
+| --- | --- | --- | --- |
+| `else keep` | stays | stored row | stored row |
+| `else discard` | stays | `null` | omitted |
+| `else update` / `update … else insert` | changes | changed row | changed row |
+| `else update if …`, refused | stays | by trailing `else` (`null` or stored row) | by trailing `else` (omitted or stored row) |
+
+Without `returning`, every form returns `ValueTask<int>`, the number of rows written (`1` for a plain `insert` or `else update`, `1` or `0` for `else discard` or `else update if …`); a row that stayed is not counted. What may be
+`null` is refused in a `with` binding (`ORM092`) and for `returning` of a single optional member (`ORM093`). The previous
+row (`old`) is not available (`ORM093`). The new words (`matched`, `same`, `except`, `keep`, `discard`) are keywords only
+in these clauses and stay usable as names of members, parameters, and aliases. See
+[the specification](../../specs/083-matched-by/spec.md).
+
+## Records As Parameters
+
+A `record` is a type with members and no table, key or life of its own. It is declared at the level of a module, and a
+mutation takes one, or a list of them, as a parameter:
+
+```goql
+record NewShift {
+  id: Uuid;
+  name: String;
+  starts_at: Time;
+  ends_at: Time?;
+}
+
+mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
+  insert VenueShift s {
+    s.tenant_id = tenant_id
+    s.id = shift.id
+    s.venue = venue
+    s.name = shift.name
+    s.starts_at = shift.starts_at
+    s.ends_at = shift.ends_at
+  }
+}
+```
+
+`NewShift` is a `sealed partial record` of C# (`public`, or as `GoodbAccessibility` says), and `shift: NewShift` takes one. `shift.member` is written wherever a
+parameter of the type of that member can be. A member that holds a reference to an entity with a composite key is that key
+(`venue: VenueKey`), and is written whole. The record itself is no value (`ORM441`), a member it does not have is `ORM444`,
+and a query takes no record but as a [collection of records](references-and-collections.md#collections-with-a-table-of-their-own) does.
+
+## An Insert From A List
+
+`from item in list` writes one row for each item of a parameter of type `List<Record>`:
+
+```goql
+mutation add_shifts(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
+  insert VenueShift s from row in shifts {
+    s.tenant_id = tenant_id
+    s.id = row.id
+    s.venue = venue
+    s.name = row.name
+    s.starts_at = row.starts_at
+    s.ends_at = row.ends_at
+  }
+}
+```
+
+It is **one statement**, whose text does not change with the number of items: PostgreSQL reads one array for each member
+that is used (`unnest`), and SQLite one JSON array (`json_each`). Everything a plain `insert` fills is filled, and either
+every row is written or none.
+
+- Without `returning` the method gives `ValueTask<int>`, the number of rows written. With `returning` it gives
+  `ValueTask<IReadOnlyList<T>>`. Without `order by`, **the order of its rows is not promised**: take the key, or whatever
+  tells which item a row came from, along. Append `order by row` (using the alias of the item) after `returning` to get
+  the rows in the exact order of the input list:
+
+  ```goql
+  mutation add_shifts_ordered(tenant_id: Uuid, venue: Venue, shifts: List<NewShift>) {
+    insert VenueShift s from row in shifts {
+      s.tenant_id = tenant_id
+      s.id = row.id
+      s.venue = venue
+      s.name = row.name
+      s.starts_at = row.starts_at
+    }
+    returning s
+    order by row
+  }
+  ```
+
+  - Only the bare alias of the item is accepted — no member, direction, or second item (`ORM578`). `order by` without
+    `from … in` or without `returning` is `ORM579`; an entity without a primary key is `ORM580`.
+  - Goodb matches rows to items using the primary key (computed once in a materialized CTE for defaults, ordered by the
+    identity column for `@generated` without calling `nextval`), or by the `matched by` target for `else update` / `else keep`,
+    without requiring the key in `returning`. On SQLite, `order by row` inserts one row at a time inside a transaction or
+    savepoint so the order holds by construction and a failure at any item leaves nothing.
+  - With `else discard` (or `else update … if …` without `else keep`) and `order by row`, discarded items produce no row
+    and the remaining rows keep their relative order (position *i* of the result is no longer item *i*).
+  - If a trigger replaces the key so that a written row matches no input item, the method throws `InvalidOperationException`
+    and forbids committing an active session transaction.
+  - The statement runs once when the call is awaited — ignoring the returned list still writes the rows, and enumerating
+    it twice never writes again.
+- An empty list writes nothing and sends nothing. A null list or item throws `ArgumentNullException`.
+- A position that an insert computes (`index:`) follows the order of the list, for each owner, after the positions the
+  owner has. Two inserts at once may take the same positions, as two plain inserts may; a `@unique` over the owner and the
+  position refuses the second, whole.
+- A reference that shares members of the row and gets a key of another owner refuses the whole statement
+  (`SharedPartMismatchException`).
+- `matched by … else` (`else discard`, `else keep`, `else update`) applies to each item. In `else update`, `row.name` is
+  the value that the item would have written, so the insert has to assign that member as it is to a column of its type,
+  and a reference that shares members of the row is not read (`ORM445`). One key twice in the list with `else update`
+  fails on both databases and writes nothing — with `if` too, because the statement counts items per key itself. With
+  `else keep`, or with `else update` and `order by row`, a target with an optional member or a partial unique index is
+  refused (`ORM582`).
+- After a `with` binding, a list is inserted after its parent. A binding does not hold many rows (`ORM443`). Before the last
+  command of a mutation, what the list returns is dropped.
+- `from … in` takes nothing but a parameter that is a list of records (`ORM442`): a list of plain values is not one. It is
+  not written in a migration, does not write a collection with `table:`, and reads at most 64 members (`ORM443`).
+
+### What it costs
+
+Measured on one machine (arm64, 4 cores, the server in a local container), each way in a transaction that is rolled
+back (`InsertManyRows` in the two benchmark projects):
+
+| Rows | PostgreSQL, list | PostgreSQL, loop | SQLite, list | SQLite, loop |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.50 ms | 0.22 ms | 0.12 ms | 0.07 ms |
+| 100 | 0.99 ms | 12 ms | 0.42 ms | 1.6 ms |
+| 10 000 | 46 ms | 1 121 ms | 42 ms | 155 ms |
+
+A list of one row costs more than a plain insert, about twice on either database. So:
+
+- **Where there is always one row, write a plain `insert`**, with the values or a record as its parameter.
+- **Where the caller has a collection** (an import, the lines of an order), write the insert from a list, also if it often
+  holds one item. It is one statement and one round trip however many rows it writes, all or none of them; a loop of
+  plain inserts costs a round trip for each row, and keeps them together only inside a transaction.
+
+## Several Commands And `atomic`
+
+A mutation runs its commands in the order they are written, and gives what the last one gives. A command before the last
+that no `with` binds runs, and what it returns is dropped. An `insert` there that writes no row, as under a trigger that
+suppresses it, throws `InvalidOperationException`, because nobody would see its count; `else discard` and
+`else update … if` may write none. As the last command it gives `0`.
+
+**Several commands are not all or nothing by themselves.** Outside a transaction, what one of them wrote may stay when a
+later one fails. `atomic { … }` says which commands are all or nothing:
+
+```goql
+mutation place_order(id: Uuid, item: Uuid, note: String) {
+  insert Audit a { a.note = note }   # commits on its own when the caller has no transaction
+
+  atomic {                           # the same as atomic(mode: "transaction")
+    with o = (insert Order x { x.id = id })
+    insert Item i { i.id = item i.order = o }
+  }
+}
+
+mutation try_reserve(id: Uuid) {
+  atomic(mode: "checkpoint") {       # needs a transaction of the caller; undoes the block alone
+    update Seat s where s.id == id set { s.taken = true }
+    insert Reservation r { r.seat = id }
+  }
+}
+```
+
+- The block gives what its last command gives, and is the result of the mutation when it is the last thing in it.
+  `with total = atomic { … }` binds that value.
+- A name bound inside a block is not seen after it, and no name is declared twice in a mutation.
+- There is no `on failure`: a failure always leaves the mutation as an exception. So a block in a block is refused
+  (`ORM541`), as is a block in a query (`ORM542`), one that does not end in a command (`ORM543`) and a mode other than
+  `"transaction"` or `"checkpoint"` (`ORM540`).
+- `atomic` is a word only where a command starts and `{` or `(` follows it: a parameter, a member, a function or an alias
+  of that name is read as before.
+- **`ORM585` (warning):** a mutation with more than one write command that are not all in one `atomic` block warns when
+  they cannot be sent in one round trip on PostgreSQL (for example because a later command needs a `@generated` or
+  `@default(f())` key from an earlier `with`), or for any multi-command write mutation in a project that references the
+  SQLite provider alone. The warning names the first command that would stay and appears even if the caller always opens a
+  transaction, since the build cannot see it; wrap the commands in `atomic { … }` (which costs nothing inside a transaction
+  of the session), or leave it on purpose with `<NoWarn>$(NoWarn);ORM585</NoWarn>` in the project file. A single command
+  never warns, even when Goodb makes several statements of it, nor does a mutation containing `atomic(mode: "checkpoint")`
+  (which already refuses running outside a transaction).
+
+What each mode sends and what a failure leaves is in
+[Sessions And Transactions](sessions-and-transactions.md#all-or-nothing-atomic).
+
+## With Value Flow
+
+`with` binds the result of a command so that a later one can use it:
+
+```goql
+mutation create_user_with_post(
+  uid: Uuid, email: String, created_at: DateTime, pid: Uuid, title: String) {
+  atomic {
+    with u = (insert User x {
+      x.id = uid
+      x.email = email
+      x.created_at = created_at
+    })
+    insert Post p {
+      p.id = pid
+      p.title = title
+      p.status = "draft"
+      p.author = u
+    }
+    returning p.id
+  }
+}
+```
+
+A binding holds **one value**, and the build checks that the value fits each member it is assigned to:
+
+| The binding's command | The value |
+| --- | --- |
+| `insert` without `returning` | The primary key of the new row |
+| `returning x.member` | That member |
+| `update` or `delete` without `returning` | The number of affected rows (`Int`) |
+| `returning x` or `returning { ... }` | None: build error `ORM045` |
+
+`ORM044` refuses a value of another type than the member; a nullable value for a required member; and, for a reference, an
+affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
+so `a.id` is not a value: write `returning x.id` in the binding.
+
+A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
+the method throws `InvalidOperationException`, and the block around it is undone. Without a block, what the commands before
+it wrote stays; in a transaction of the session, the transaction can no longer be committed. The last statement of the
+mutation follows [Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
