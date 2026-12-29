@@ -24,7 +24,7 @@
   so existing C# compiles unchanged; running it twice changes nothing, and unreadable files are left untouched. Then
   remove `stream` or `returning` where lists and counts are preferred.
 - **Editors:** both Tree-sitter grammars (`goodbql`, `goml`), TextMate grammar, completion, hover, and semantic tokens
-  support `stream query` and the updated signatures.
+  support `stream query` and the updated signatures. The Zed extension pins them, as version 0.24.0.
 
 ### Migrations — `status` compares the `where` condition of a partial index (063)
 
