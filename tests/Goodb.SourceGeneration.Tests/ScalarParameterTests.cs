@@ -98,7 +98,9 @@ public sealed class ScalarParameterTests
             .GetRunResult()
             .Diagnostics;
 
-        await Assert.That(diagnostics.Select(x => x.Id).SequenceEqual(["ORM001"])).IsTrue();
+        await Assert
+            .That(diagnostics.Select(x => x.Id).SequenceEqual(["ORM660", "ORM660"]))
+            .IsTrue();
     }
 
     // What is refused is told where it is declared, and the unit that uses it is given up, not read as one of the base.

@@ -571,8 +571,8 @@ entity Title {
 
 A unit declares a parameter with the name of a scalar too (`locale: Locale`, `optional locale: Locale`,
 `locales: List<Locale>`), of the C# type of its base, or of [a type of yours](custom-types-and-database-features.md#types-of-your-own-in-c). A parameter checks
-no constraint of the scalar: the database checks what is written, and a value that no row can hold matches none. Where the
-files of a module declare one scalar over two bases, it is no parameter type (`ORM001`). A `Set`, `Bag` or `Map`
+no constraint of the scalar: the database checks what is written, and a value that no row can hold matches none. Every file
+of a module that declares a scalar gives it the same base; two bases are `ORM660`, at each declaration. A `Set`, `Bag` or `Map`
 parameter takes the value types only, not a scalar. A scalar has no name of a type of the language or of an entity of its
 module (`ORM323`), and neither has an entity or a trait a value type's (`ORM413` for a `record`).
 

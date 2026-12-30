@@ -2358,6 +2358,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM660 — files of one module that declare one scalar with different bases (131).</summary>
+    public static readonly DiagnosticDescriptor ScalarBaseDisagreement = new(
+        id: "ORM660",
+        title: "One scalar with two bases",
+        messageFormat: "Scalar '{0}' is declared with different bases, {1}; give every declaration of it the same base",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A parameter of a scalar with <c>@csharp</c> after <c>skip</c> or <c>take</c> (045).</summary>
     public static readonly DiagnosticDescriptor CSharpTypeAsRowCount = new(
         id: "ORM398",

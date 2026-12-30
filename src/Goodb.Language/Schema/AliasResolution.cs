@@ -52,6 +52,9 @@ internal sealed class AliasResolution
 
     private readonly string _module;
 
+    // The scalars that the files of the module declare with different bases.
+    private readonly HashSet<string> _disputed = new(System.StringComparer.Ordinal);
+
     // What a name means that the module does not declare (049).
     private readonly System.Func<string, ForeignType?> _foreign;
 
@@ -98,6 +101,9 @@ internal sealed class AliasResolution
         {
             Scalars = scalars,
             RefusedScalars = resolution.RefusedScalars(files, scalars),
+            DisputedScalars = new EquatableArray<string>([
+                .. resolution._disputed.OrderBy(x => x, System.StringComparer.Ordinal),
+            ]),
             Records = new EquatableArray<string>([
                 .. resolution
                     ._declared.Where(x => x.Value == DeclaredName.Record)
@@ -187,7 +193,7 @@ internal sealed class AliasResolution
             .Where(x => HasItsName(x.Scalar))
             .GroupBy(x => x.Scalar.Name)
             .OrderBy(x => x.Key, System.StringComparer.Ordinal)
-            .Select(x => ConvertedScalar(x.Key, x) ?? PlainScalar(x.Key, x))
+            .Select(x => ConvertedScalar(x.Key, x) ?? PlainScalar(files, x.Key, x))
             .OfType<ModuleScalar>();
 
         return new EquatableArray<ModuleScalar>([.. scalars]);
@@ -220,20 +226,61 @@ internal sealed class AliasResolution
         return new ModuleScalar(name, type.Base, type);
     }
 
-    // No diagnostic says which of two bases is meant, so a scalar with both is left unknown to the units.
+    // Which of two bases is meant cannot be told, so a scalar with both is refused to the units (131).
     private ModuleScalar? PlainScalar(
+        IReadOnlyList<FileDeclarations> files,
         string name,
         IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
     )
     {
+        var based = declarations
+            .Select(x => (x.File, Base: BaseOf(x.Scalar)))
+            .Where(x => x.Base is not null)
+            .GroupBy(x => x.Base!)
+            .Select(x => (Base: x.Key, x.First().File))
+            .ToList();
+
+        if (based.Count > 1)
+        {
+            ReportBaseDisagreement(files, name, based, declarations);
+
+            return null;
+        }
+
         if (declarations.Any(x => x.Scalar.CSharp is not null || x.Scalar.IsCSharpRefused))
         {
             return null;
         }
 
-        var bases = declarations.Select(x => BaseOf(x.Scalar)).OfType<string>().Distinct().ToList();
+        return based is [var only] ? new ModuleScalar(name, only.Base, CSharp: null) : null;
+    }
 
-        return bases is [var only] ? new ModuleScalar(name, only, CSharp: null) : null;
+    // Said at every declaration, each base with a file that writes it.
+    private void ReportBaseDisagreement(
+        IReadOnlyList<FileDeclarations> files,
+        string name,
+        IReadOnlyList<(string Base, int File)> based,
+        IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
+    )
+    {
+        _disputed.Add(name);
+
+        var told = based
+            .Select(x => $"'{x.Base}' ({System.IO.Path.GetFileName(files[x.File].FilePath)})")
+            .ToList();
+
+        var bases = $"{string.Join(", ", told.Take(told.Count - 1))} and {told[told.Count - 1]}";
+
+        foreach (var (file, scalar) in declarations)
+        {
+            Report(
+                file,
+                DiagnosticDescriptors.ScalarBaseDisagreement,
+                scalar.Location,
+                name,
+                bases
+            );
+        }
     }
 
     // One that another file declares well has its type, as the units see it.
@@ -246,6 +293,7 @@ internal sealed class AliasResolution
                 .SelectMany(x => x.Scalars)
                 .Where(x => HasItsName(x) && (x.IsCSharpRefused || BaseOf(x) is null))
                 .Select(x => x.Name)
+                .Concat(_disputed)
                 .Except(scalars.Select(x => x.Name))
                 .OrderBy(x => x, System.StringComparer.Ordinal),
         ]);

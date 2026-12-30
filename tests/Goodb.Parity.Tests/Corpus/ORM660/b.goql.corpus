@@ -1,0 +1,9 @@
+module d
+
+scalar Code extending Int
+
+query by_code(code: Code) {
+  from u in User
+  where u.id == 1
+  select u
+}

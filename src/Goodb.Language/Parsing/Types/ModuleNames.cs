@@ -64,6 +64,12 @@ internal sealed record ModuleNames(
     public EquatableArray<string> RefusedScalars { get; init; } = new([]);
 
     /// <summary>
+    /// Those of <see cref="RefusedScalars"/> that the files of the module declare with different bases (131). Elsewhere
+    /// in the project a member of one is read by the first declaration, so that nothing but the declarations is wrong.
+    /// </summary>
+    public EquatableArray<string> DisputedScalars { get; init; } = new([]);
+
+    /// <summary>
     /// The names of scalars and aliases that several other modules declare, written where the module of the file declares
     /// none (049).
     /// </summary>

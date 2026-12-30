@@ -235,6 +235,13 @@ internal sealed record ProjectDeclarations(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, NameHolder>> holders
     )
     {
+        // Which of two bases is meant is said at the declarations (131), and not again where the scalar is used.
+        var disputed = new HashSet<(string Module, string Name)>(
+            files.SelectMany(x =>
+                x.Names.Module.DisputedScalars.Select(n => (x.Declarations.ModuleName, n))
+            )
+        );
+
         var named = files.SelectMany(
             x =>
                 x.Declarations.Named.Where(n =>
@@ -249,7 +256,9 @@ internal sealed record ProjectDeclarations(
                     file.Declarations.ModuleName,
                     declared.Name,
                     declared.Kind,
-                    declared.Shape ?? string.Empty,
+                    disputed.Contains((file.Declarations.ModuleName, declared.Name))
+                        ? string.Empty
+                        : declared.Shape ?? string.Empty,
                     declared.Extends
                 )
         );

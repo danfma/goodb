@@ -1,0 +1,8 @@
+module d
+
+scalar Code extending String
+
+entity User {
+  id: Int @primary
+  code: Code
+}

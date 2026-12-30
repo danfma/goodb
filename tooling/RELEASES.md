@@ -8,6 +8,13 @@
   table and the type it gets, for each database of the project. The copies are among them: references, collection tables
   and what refers to these. Nothing told of them, so SQL written for the named member alone left them as they were.
 
+### A scalar declared with two bases is reported at its declarations (`ORM660`)
+
+- Files of one module that declare a `scalar` over different base types now get `ORM660` at every declaration, also when
+  nothing uses the scalar. Before, the error was `ORM001` (unknown parameter type) or an ambiguous name at whatever used
+  it. A project that built with such a scalar, because nothing used it or because each file used it only in its own
+  members, no longer does: give every declaration the same base.
+
 ### Converter: a check with a list stays in `rules`
 
 - `tooling/convert-annotations` no longer moves a `check` of two members to one of them when its condition has a list
