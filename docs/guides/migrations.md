@@ -184,6 +184,8 @@ you edit it as you need:
 - `todo` where only you know the answer, such as the value of a required member for the rows that exist. The build, `apply`
   and `script` refuse the file (`ORM237`) until it is replaced.
 - `declare { … } run { … }` for a change that cannot be written, such as another type or key, or one already made by hand.
+  Where it changes the type or the size of a column, the comment over it names each column that takes the new type, for
+  each database: the copies of references, of collection tables, and of what refers to these are changed by your SQL only.
 
 After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
 is the hash in the history of the database: a changed one is refused (`ORM240`).

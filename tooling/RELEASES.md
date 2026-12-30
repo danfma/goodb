@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Migrations — a `declare` names the columns that take a new type (#130)
+
+- The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its
+  table and the type it gets, for each database of the project. The copies are among them: references, collection tables
+  and what refers to these. Nothing told of them, so SQL written for the named member alone left them as they were.
+
 ### Converter: a check with a list stays in `rules`
 
 - `tooling/convert-annotations` no longer moves a `check` of two members to one of them when its condition has a list
