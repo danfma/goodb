@@ -38,6 +38,29 @@ public sealed class CompletionMatchedByTests
         """;
 
     [Test]
+    public async Task Does_not_offer_the_primary_key_in_else_update()
+    {
+        const string source = """
+            module app
+
+            entity Page {
+              id: Int @primary
+              path: String @unique
+              visits: Int
+            }
+
+            mutation m(id: Int, path: String) {
+              insert Page p matched by p.path { p.id = id; p.path = path; p.visits = 1 }
+              else update { p.|
+            """;
+
+        var labels = Asked.At(source).Items.Select(x => x.Label).ToList();
+
+        await Assert.That(labels).Contains("visits");
+        await Assert.That(labels).DoesNotContain("id");
+    }
+
+    [Test]
     [Arguments("insert Page p |", "matched,{ … }")]
     [Arguments("insert Page p matched |", "by")]
     [Arguments("insert Page p matched by |", "p.id,p.path")]

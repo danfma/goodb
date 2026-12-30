@@ -38,6 +38,9 @@ internal static class RowMemberItems
                 .Properties(entity, subject)
                 .Where(x => entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers),
             RowMemberUse.MisplacedOverwrite => [],
+            // The key of a row that is there is not written (083).
+            RowMemberUse.ConflictUpdate => Assignable(entity, expected.Use, subject)
+                .Where(x => !EntityColumns.KeyNames(entity.Model).Contains(x.Label)),
             _ => Assignable(entity, expected.Use, subject),
         };
 
