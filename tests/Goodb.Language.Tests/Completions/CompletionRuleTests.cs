@@ -103,6 +103,14 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
+    public async Task Empty_returning_braces_offer_row_members_at_cursor()
+    {
+        var labels = Labels("mutation m() { delete Item i where i.id == 1 returning { | } }");
+
+        await Assert.That(labels).Contains("i.label").And.Contains("i.note");
+    }
+
+    [Test]
     public async Task A_string_that_ends_in_an_escaped_quote_is_not_closed()
     {
         var labels = Labels("query q() { from i in Item where i.label == \"a\\\"|");

@@ -249,7 +249,7 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
 
 - `returning u` returns the entity.
 - `returning u.id` returns a scalar.
-- `returning { u.id; u.email }` returns a projection.
+- `returning { u.id; u.email }` returns a projection (at least one member; an empty `returning { }` is `ORM001`).
 
 In a `with` binding, an `insert` without `returning` still binds the primary key of the written row (`p.author = u`).
 

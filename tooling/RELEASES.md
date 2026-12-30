@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Break — an empty `returning { }` projection
+
+- **Breaking**: `returning { }` in a mutation (`insert`, `update`, `delete`, or inside `with`) is a syntax error
+  (`ORM001`). Name at least one member, or write `returning a` for the whole entity.
+
 ### Editors — completion between the parentheses of an annotation
 
 - Completion inside an annotation or a rule (`@max_length(…)`, `@column(…)`, `@default(…)`, `check(…)`, `index(…)`)

@@ -4881,6 +4881,16 @@ internal sealed partial class UnitParser
                 EndUnitBlockItem();
             }
 
+            // An empty projection has no members; refuse it as select { } is refused.
+            if (members.Count == 0 && Current.Kind == TokenKind.RightBrace)
+            {
+                Error(
+                    $"a returning projection needs at least one member between '{{' and '}}'; name the members or write 'returning {alias}'"
+                );
+
+                return null;
+            }
+
             return Expect(TokenKind.RightBrace, "'}' to close the returning projection")
                 ? new ReturningShape(
                     ReturningKind.Projection,
