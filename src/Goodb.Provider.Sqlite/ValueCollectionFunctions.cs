@@ -81,8 +81,13 @@ internal static class ValueCollectionFunctions
         {
             switch (function(texts))
             {
-                case string text:
+                case string text when text.Length == 0:
+                    // A span of no bytes has no address, which SQLite reads as NULL.
                     raw.sqlite3_result_text(context, text);
+                    break;
+                case string text:
+                    // With the length, so that a character zero does not end the text.
+                    raw.sqlite3_result_text(context, Encoding.UTF8.GetBytes(text));
                     break;
                 case long number:
                     raw.sqlite3_result_int64(context, number);

@@ -337,6 +337,63 @@ public sealed class MapItemConformanceTests
         await Assert.That(wares[2].Shaped).IsNull();
     }
 
+    [Test]
+    public async Task SQLite_reads_a_map_value_with_the_character_zero_whole()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var inserted = await session.AddWare(
+            1,
+            "en",
+            Day,
+            Code,
+            new Dictionary<string, string> { ["k"] = "a\0b", ["k\0x"] = "c\0d" },
+            new Dictionary<int, decimal>(),
+            new Dictionary<Guid, bool>(),
+            new Dictionary<DateOnly, DateTime>()
+        );
+
+        await Assert.That(inserted.Labels["k"]).IsEqualTo("a\0b");
+        await Assert.That(inserted.Labels["k\0x"]).IsEqualTo("c\0d");
+
+        var byKey = (await session.ItemValues(1, "k", Day, Code, 1).ToListAsync()).Single();
+        var byNulKey = (await session.ItemValues(1, "k\0x", Day, Code, 1).ToListAsync()).Single();
+
+        await Assert.That(byKey.Label).IsEqualTo("a\0b");
+        await Assert.That(byNulKey.Label).IsEqualTo("c\0d");
+
+        await Assert.That(await session.Relabel(1, "updated", "x\0y")).IsEqualTo(1);
+
+        var updated = (await session.ItemValues(1, "updated", Day, Code, 1).ToListAsync()).Single();
+
+        await Assert.That(updated.Label).IsEqualTo("x\0y");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_empty_text_value_in_a_map_is_read_as_empty_text(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddWare(
+            1,
+            "en",
+            Day,
+            Code,
+            new Dictionary<string, string> { ["blank"] = string.Empty },
+            new Dictionary<int, decimal>(),
+            new Dictionary<Guid, bool>(),
+            new Dictionary<DateOnly, DateTime>()
+        );
+
+        var row = (await session.ItemValues(1, "blank", Day, Code, 1).ToListAsync()).Single();
+
+        await Assert.That(row.Label).IsEqualTo(string.Empty);
+    }
+
     internal static async Task Fill(ISession session)
     {
         await session.AddMaker(1);
