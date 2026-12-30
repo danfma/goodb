@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feat/line-ends`
 
-**Status**: In progress
+**Status**: Implemented
 
 ## Context
 

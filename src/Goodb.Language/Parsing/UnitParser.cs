@@ -1983,7 +1983,7 @@ internal sealed partial class UnitParser
             return;
         }
 
-        if (_pos > 0)
+        if (_pos > 0 && Current.Kind == TokenKind.Identifier)
         {
             _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
         }
@@ -5080,7 +5080,7 @@ internal sealed partial class UnitParser
             return;
         }
 
-        if (_pos > 0)
+        if (_pos > 0 && Current.Kind == TokenKind.Identifier)
         {
             _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
         }

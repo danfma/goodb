@@ -174,7 +174,7 @@ internal sealed record MigrationProposal(
             // The module has to be one that the migrations give: without one the file is left empty.
             var modules = replayed.Replay.Final.Modules;
 
-            return modules.Count > 0 ? $"module {modules[0].ModuleName};\n" : string.Empty;
+            return modules.Count > 0 ? $"module {modules[0].ModuleName}\n" : string.Empty;
         }
 
         return plan is { Text.Length: > 0 } ? plan.Text : null;

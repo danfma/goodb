@@ -145,11 +145,7 @@ internal static class ReplacementText
 
         var moved = string.Join(
             "; ",
-            block
-                .OfTheEntity()
-                .Select(x => x.NewText)
-                .Where(x => x.Length > 0)
-                .Select(WithoutAt)
+            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0).Select(WithoutAt)
         );
 
         var text =

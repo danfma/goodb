@@ -11070,7 +11070,13 @@ internal sealed class LineEndsRewriter
                 continue;
             }
 
-            i = EndItem(afterField - 1, afterField, closeBrace, isBlockItem: true, isShapeField: true);
+            i = EndItem(
+                afterField - 1,
+                afterField,
+                closeBrace,
+                isBlockItem: true,
+                isShapeField: true
+            );
         }
     }
 
@@ -11325,7 +11331,7 @@ internal sealed class LineEndsRewriter
             }
         }
 
-        return EndItem(cursor - 1, cursor, end, isBlockItem: false);
+        return EndItem(cursor - 1, cursor, end, isBlockItem: false, isCommand: true);
     }
 
     private int ScanMatchedBy(int start, int end)
@@ -11829,7 +11835,7 @@ internal sealed class LineEndsRewriter
 
         if (word is "insert" or "update" or "delete")
         {
-            return ScanCommand(start, end, isMigration: true);
+            return ScanCommand(start, end, isMigration: _isMigration);
         }
 
         return start + 1;
@@ -11984,7 +11990,8 @@ internal sealed class LineEndsRewriter
         int limit,
         bool isBlockItem,
         bool isShapeField = false,
-        bool isMember = false
+        bool isMember = false,
+        bool isCommand = false
     )
     {
         if (lastTokenIndex < 0 || lastTokenIndex >= _code.Count)
@@ -12030,7 +12037,16 @@ internal sealed class LineEndsRewriter
         }
 
         // Another item starts on the same line without ';'.
-        if (ShouldInsertSemicolonBetween(lastTokenIndex, nextIndex, limit, isShapeField, isMember))
+        if (
+            ShouldInsertSemicolonBetween(
+                lastTokenIndex,
+                nextIndex,
+                limit,
+                isShapeField,
+                isMember,
+                isCommand
+            )
+        )
         {
             InsertAfter(lastToken, ";");
         }
@@ -12071,12 +12087,18 @@ internal sealed class LineEndsRewriter
         int nextIndex,
         int limit,
         bool isShapeField,
-        bool isMember
+        bool isMember,
+        bool isCommand
     )
     {
         if (IsHole(_code[lastTokenIndex]) || IsHole(_code[nextIndex]))
         {
             return false;
+        }
+
+        if (isCommand)
+        {
+            return StartsNextCommandOrMigration(nextIndex, limit);
         }
 
         var next = _code[nextIndex];
@@ -12101,6 +12123,36 @@ internal sealed class LineEndsRewriter
         }
 
         return next.Is("@") && nextIndex + 1 < limit && _code.Word(nextIndex + 1);
+    }
+
+    private bool StartsNextCommandOrMigration(int index, int limit)
+    {
+        if (index >= limit)
+        {
+            return false;
+        }
+
+        if (
+            _code.Is(index, "with")
+            && index + 2 < limit
+            && _code.Word(index + 1)
+            && _code.Is(index + 2, "=")
+        )
+        {
+            return true;
+        }
+
+        if (StartsAtomicBlock(index, limit))
+        {
+            return true;
+        }
+
+        if (_code.Is(index, "module") && index + 1 < limit && _code.Word(index + 1))
+        {
+            return true;
+        }
+
+        return StartsMigrationStatement(index, limit);
     }
 
     private static bool IsHole(Token token) =>
@@ -12955,7 +13007,20 @@ internal sealed class LineEndsRewriter
 
             while (cursor < limit && !_code.Is(cursor, ">"))
             {
+                var beforeArg = cursor;
                 cursor = SkipTypeExpressionScanningInlineRecords(cursor, limit, isMigration);
+
+                if (cursor == beforeArg && !_code.Is(cursor, ","))
+                {
+                    if (_code.Is(cursor, "|") || _code.Is(cursor, "~"))
+                    {
+                        cursor++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
 
                 if (cursor < limit && _code.Is(cursor, "?"))
                 {
@@ -13521,7 +13586,13 @@ internal static class GoqlFile
             requireQueryContext: true
         );
 
-        return ApplyLineEnds(aggregated, notes, notesBefore, isWholeFile: false, isMigration: false);
+        return ApplyLineEnds(
+            aggregated,
+            notes,
+            notesBefore,
+            isWholeFile: false,
+            isMigration: false
+        );
     }
 
     public static string ConvertExplicitStreams(string text, List<Note> notes) =>
@@ -13973,8 +14044,9 @@ internal static class CSharpFile
         return Apply(
             shared,
             notes,
-            OverBlanked((s, inline, found) =>
-                LineEndsRewriter.Edits(s, inline, found, keepTrailingSemicolon: inline)
+            OverBlanked(
+                (s, inline, found) =>
+                    LineEndsRewriter.Edits(s, inline, found, keepTrailingSemicolon: inline)
             ),
             saysUnread: false,
             passConcatenationAsInline: true
@@ -14134,7 +14206,10 @@ internal static class CSharpFile
             var code = source[(start + 1)..(end - 1)];
             result
                 .Remove(start + 1, code.Length)
-                .Insert(start + 1, Apply(code, found, editsOf, saysUnread, passConcatenationAsInline));
+                .Insert(
+                    start + 1,
+                    Apply(code, found, editsOf, saysUnread, passConcatenationAsInline)
+                );
             notes.AddRange(found.Select(x => x with { Line = x.Line + line }));
         }
 

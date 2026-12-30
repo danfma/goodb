@@ -482,10 +482,7 @@ internal sealed class MigrationPlanner
             || references.Any(x => !HasKeyFor(pair, x))
         )
         {
-            _declare.Add(
-                pair.QualifiedName,
-                name => line with { Code = $"restore entity {name}" }
-            );
+            _declare.Add(pair.QualifiedName, name => line with { Code = $"restore entity {name}" });
 
             // A 'unique' without a name goes after its twins, when it is the one that is left.
             var removals = ofPartsThatLeft
@@ -686,10 +683,6 @@ internal sealed class MigrationPlanner
             ? new[] { "Its foreign keys go; the table and its data stay." }
             : null;
 
-        return new ChangeLine(
-            $"keep entity {entity.Name}",
-            comments,
-            $"drop entity {entity.Name}"
-        );
+        return new ChangeLine($"keep entity {entity.Name}", comments, $"drop entity {entity.Name}");
     }
 }

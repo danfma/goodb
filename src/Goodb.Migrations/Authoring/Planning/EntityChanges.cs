@@ -186,12 +186,7 @@ internal sealed class EntityChanges
 
         _changes.Add(
             BlockPosition.Alteration,
-            ChangeLine.Writing(
-                "alter",
-                text,
-                Fill(isFilled),
-                comments.Count > 0 ? comments : null
-            ),
+            ChangeLine.Writing("alter", text, Fill(isFilled), comments.Count > 0 ? comments : null),
             isDeclared,
             member.Name
         );
