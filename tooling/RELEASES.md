@@ -44,7 +44,9 @@
 
 - `contract.id shared`, and `contract.id shared with contract.id`, are one `ORM628` that says what to write: `contract
   shared` (or `contract shared with <reference>`) where the owner has a reference to the same entity, and otherwise
-  `contract.id shared with <value member>`. `ORM351` adds the same where `with` names no value member. No syntax is new.
+  `contract.id shared with <value member>`. `ORM351` adds the same where the name after `with` is a reference of the
+  owner, or no value member while there is a reference to share whole. In a `.goml` file the message is as before.
+  No syntax is new.
 
 ### Foreign keys — the name of the key of a reference: `@foreign_key(name: "…")` (091)
 

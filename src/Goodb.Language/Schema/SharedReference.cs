@@ -111,7 +111,13 @@ internal sealed class SharedReference<TEntity>(
                 );
             }
 
-            var problem = ResolvePart(owner, reference, referred, item, isAllShared, held, own);
+            var problem = WithWayToShare(
+                ResolvePart(owner, reference, referred, item, isAllShared, held, own),
+                owner,
+                reference,
+                referred,
+                item
+            );
 
             if (problem is { HoldsColumns: false })
             {
@@ -192,17 +198,7 @@ internal sealed class SharedReference<TEntity>(
 
         if (PartName.PartOf(item.Part) is not null)
         {
-            var dotted = ResolveDottedPart(
-                owner,
-                referred,
-                referredModel,
-                item,
-                isAllShared,
-                held,
-                own
-            );
-
-            return WithWayToShare(dotted, owner, reference, referred, item);
+            return ResolveDottedPart(owner, referred, referredModel, item, isAllShared, held, own);
         }
 
         if (referredModel.Properties.FirstOrDefault(x => x.Name == item.Part) is { } property)
@@ -360,7 +356,7 @@ internal sealed class SharedReference<TEntity>(
     }
 
     // How 'ref.part' of the target is shared: the whole of 'ref', with a reference of the owner to the same entity that
-    // can hold it, or else its value, in a member of the owner. Null where the part is no part of a reference.
+    // can hold it, or else its value, in a member of the owner. Null where neither would be accepted.
     private SharingWay? WayToShare(
         TEntity owner,
         ReferenceModel reference,
@@ -393,35 +389,25 @@ internal sealed class SharedReference<TEntity>(
 
         var columns = resolution.ColumnsOf(referred, partReference, next);
 
-        if (
-            columns.Problem is { IsCircular: true }
-            || !PartName.Named(item.Part, columns.Columns).Any()
-        )
+        if (columns.Problem is { IsCircular: true })
         {
             return null;
         }
 
-        var isAllShared = reference.KeyParts.All(x => x.IsShared || x.RefusedAt is not null);
+        var named = PartName.Named(item.Part, columns.Columns).ToList();
 
-        var forms = EntityColumns
+        if (named.Count == 0)
+        {
+            return null;
+        }
+
+        var others = EntityColumns
             .ToOne(model(owner))
             .Where(x => x.Name != reference.Name && target(owner, x) == next)
-            .Where(x =>
-                HoldReference(
-                    owner,
-                    referred,
-                    partReference,
-                    next,
-                    item with
-                    {
-                        Part = memberName,
-                        SharedWith = x.Name,
-                    },
-                    isAllShared,
-                    new Dictionary<string, ReferenceColumn>(StringComparer.Ordinal)
-                )
-                    is null
-            )
+            .ToList();
+
+        var forms = others
+            .Where(x => CanShareWhole(owner, reference, referred, partReference, next, item, x))
             .Select(x =>
                 x.Name == memberName
                     ? $"'{memberName} shared'"
@@ -437,10 +423,62 @@ internal sealed class SharedReference<TEntity>(
             );
         }
 
+        return named is [var column] && GoodbType.From(column.DslType).CanIdentify
+            ? ValueMemberWay(owner, item, next, others)
+            : null;
+    }
+
+    // Whether the reference of the owner can hold the whole of the part, beside what the other parts are held by.
+    private bool CanShareWhole(
+        TEntity owner,
+        ReferenceModel reference,
+        TEntity referred,
+        ReferenceModel part,
+        TEntity next,
+        ReferenceByPart item,
+        ReferenceModel holder
+    )
+    {
+        var held = new Dictionary<string, ReferenceColumn>(StringComparer.Ordinal);
+        var own = new Dictionary<string, KeyColumn>(StringComparer.Ordinal);
+        var isAllShared = reference.IsAllShared;
+
+        foreach (var other in reference.KeyParts.Where(x => x.IsShared && x.Part != item.Part))
+        {
+            ResolvePart(owner, reference, referred, other, isAllShared, held, own);
+        }
+
+        var whole = item with { Part = part.Name, SharedWith = holder.Name };
+
+        return HoldReference(owner, referred, part, next, whole, isAllShared, held) is null;
+    }
+
+    private SharingWay ValueMemberWay(
+        TEntity owner,
+        ReferenceByPart item,
+        TEntity next,
+        List<ReferenceModel> others
+    )
+    {
+        var ownerName = model(owner).Name;
         var member = item.Part.Replace('.', '_');
 
+        var way =
+            $"to share '{item.Part}', hold it in a value member of '{ownerName}': write '{item.Part} shared with {member}'";
+
+        if (others.Count == 0)
+        {
+            return new SharingWay(way, IsWhole: false);
+        }
+
+        var names = string.Join(" and ", others.Select(x => $"'{x.Name}'"));
+
+        var optional = others.All(x => x.IsRequired)
+            ? string.Empty
+            : $", without '?' on a reference to '{model(next).Name}' that then shares every part";
+
         return new SharingWay(
-            $"to share '{item.Part}', hold it in a value member of '{model(owner).Name}': write '{item.Part} shared with {member}', and share '{member}' in the reference of '{model(owner).Name}' to '{model(next).Name}' too",
+            $"{way}, and share '{member}' in {names} too{optional}",
             IsWhole: false
         );
     }

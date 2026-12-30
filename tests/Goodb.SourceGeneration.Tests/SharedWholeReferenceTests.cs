@@ -83,6 +83,7 @@ public sealed class SharedWholeReferenceTests
         );
 
         await Assert.That(messages.Count).IsEqualTo(1);
+
         await Assert
             .That(messages[0])
             .Contains("'contract shared with first' or 'contract shared with second'");
@@ -122,17 +123,95 @@ public sealed class SharedWholeReferenceTests
 
     [Test]
     [Arguments("tenant_id shared with contract.id", "'with' takes a member of 'Bill'")]
-    [Arguments("nothing.id shared", "needs 'with'")]
+    [Arguments("tenant_id shared, nothing.id shared", "needs 'with'")]
     public async Task Any_other_part_keeps_one_error(string part, string says)
     {
-        var messages = Messages($"term: Term by ({part}, id)");
+        var messages = Messages($"tenant_id_2: Uuid\n  term: Term by ({part}, id)");
 
         await Assert
             .That(messages.Count(x => x.StartsWith("ORM628", StringComparison.Ordinal)))
             .IsEqualTo(1);
+
+        await Assert.That(string.Join(" | ", messages)).Contains(says);
+        await Assert.That(messages.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task An_optional_member_before_the_refused_part_adds_no_error()
+    {
+        var messages = Messages(
+            "org: Uuid?\n"
+                + "  contract: Contract by (tenant_id shared, id)\n"
+                + "  term: Term? by (tenant_id shared with org, contract.id shared)"
+        );
+
+        await Assert.That(messages.Count).IsEqualTo(1);
+        await Assert.That(messages[0]).StartsWith("ORM628");
+    }
+
+    [Test]
+    public async Task A_reference_that_would_clash_with_another_part_is_not_offered()
+    {
+        var messages = Messages(
+            "other_tenant: Uuid\n"
+                + "  deal: Contract by (tenant_id shared with other_tenant, id)\n"
+                + "  term: Term by (tenant_id shared, contract.id shared, id)"
+        );
+
+        await Assert.That(messages.Count).IsEqualTo(1);
+        await Assert.That(messages[0]).DoesNotContain("contract shared with deal");
+        await Assert.That(messages[0]).Contains("share 'contract_id' in 'deal' too");
+    }
+
+    [Test]
+    public async Task An_optional_reference_is_said_to_lose_its_mark()
+    {
+        var messages = Messages(
+            "contract: Contract? by (tenant_id shared, id)\n"
+                + "  term: Term by (tenant_id shared, contract.id shared, id)"
+        );
+
+        await Assert.That(messages.Count).IsEqualTo(1);
         await Assert
-            .That(messages.Single(x => x.StartsWith("ORM628", StringComparison.Ordinal)))
-            .Contains(says);
+            .That(messages[0])
+            .Contains("share 'contract_id' in 'contract' too, without '?'");
+    }
+
+    [Test]
+    public async Task Without_any_reference_no_reference_is_named()
+    {
+        var messages = Messages("term: Term by (tenant_id shared, contract.id shared, id)");
+
+        await Assert.That(messages.Count).IsEqualTo(1);
+        await Assert.That(messages[0]).DoesNotContain("too");
+    }
+
+    [Test]
+    public async Task A_part_of_several_columns_is_not_said_to_be_held_by_one_member()
+    {
+        const string schema = """
+            module app
+
+            entity Deal { a: Int; b: Int; rules { primary(a, b) } }
+            entity Contract { id: Int @primary; deal: Deal; rules { unique(deal, id) } }
+            entity Term { id: Int @primary; contract: Contract by (deal, id); rules { unique(contract, id) } }
+            entity Bill { id: Int @primary; term: Term by (contract.deal shared, contract.id, id) }
+            """;
+
+        var result = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", schema))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        var messages = result
+            .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}")
+            .ToList();
+
+        await Assert
+            .That(messages.Count(x => x.Contains("ORM628", StringComparison.Ordinal)))
+            .IsEqualTo(1);
+
+        await Assert.That(string.Join(" | ", messages)).DoesNotContain("contract_deal");
     }
 
     private static List<string> Messages(string members)

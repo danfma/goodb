@@ -334,8 +334,9 @@ entity Bill {
 `term` may be optional, and `contract` may not (`ORM351`): with a null in `contract_id` the database would take any
 `term_id`. There is no `contract.id shared`, and the error says what to write instead.
 
-`contract shared` needs a reference of the owner to the same entity. Where there is none that can be shared, as with an
-optional one, hold the column in a value member and share it in both references, naming the part down to its value:
+`contract shared` needs a reference of the owner to the same entity. Where there is none that can be shared, as with no
+such reference, or with an optional one while `term` has columns of its own, hold the column in a value member and share
+it in both references, naming the part down to its value:
 
 ```goql
 entity Contract {

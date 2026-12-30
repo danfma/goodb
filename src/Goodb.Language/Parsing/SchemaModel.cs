@@ -555,7 +555,7 @@ internal sealed record ReferenceModel(
     public bool HasSharedParts => KeyParts.Any(x => x.IsShared);
 
     /// <summary>Whether every part of an explicit <c>by (…)</c> key is shared with a member of the owner (086).</summary>
-    public bool IsAllShared => KeyParts.Count > 0 && KeyParts.All(x => x.IsShared);
+    public bool IsAllShared => KeyParts.Count > 0 && KeyParts.All(x => x.IsMeantShared);
 
     /// <summary>
     /// Parenthesized <c>(name: value)</c> pairs whose names are all collection options, kept for
@@ -627,6 +627,9 @@ internal sealed record ReferenceByPart(
     /// otherwise.
     /// </summary>
     public LocationInfo? RefusedAt { get; init; }
+
+    /// <summary>Whether the part is shared, or was written to be and refused.</summary>
+    public bool IsMeantShared => IsShared || RefusedAt is not null;
 
     /// <summary>Canonical written form of this part inside <c>by (…)</c>.</summary>
     public string Written =>
