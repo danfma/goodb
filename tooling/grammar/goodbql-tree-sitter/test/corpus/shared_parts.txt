@@ -127,7 +127,7 @@ Key parameter with by clause and writing a reference by part (086)
 query by_room(room: Room by (tenant_id, code), backup: Room? by (tenant_id, code)) {
   from b in Booking
   where b.room == room
-  select b { id, room }
+  select b { id; room }
 }
 
 mutation set_code(id: Uuid, code: String) {

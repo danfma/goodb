@@ -168,9 +168,9 @@ record BookingInput {
 }
 
 mutation add_booking_by_keys(
-  id: Int
-  tenant_id: Int
-  org_id: Int
+  id: Int,
+  tenant_id: Int,
+  org_id: Int,
   room: Room by (tenant_id, code),
   aliased_room: Room by (tenant_id, code),
   optional_room: Room? by (tenant_id, code),
@@ -189,10 +189,10 @@ mutation add_booking_by_keys(
 }
 
 mutation add_booking_by_parts(
-  id: Int
-  tenant_id: Int
-  org_id: Int
-  room_code: String
+  id: Int,
+  tenant_id: Int,
+  org_id: Int,
+  room_code: String,
   aliased_code: String,
   optional_code: String?,
   global_code: String
@@ -238,8 +238,8 @@ mutation add_bookings_batch(rows: List<BookingInput>) {
 mutation add_room_and_booking_by_returning(
   room_id: Int,
   booking_id: Int,
-  tenant_id: Int
-  code: String
+  tenant_id: Int,
+  code: String,
   global_code: String,
   name: String
 ) {

@@ -323,7 +323,7 @@ internal sealed class ShapeValidator(
         return false;
     }
 
-    // A to-one reference projected by name alone (e.g. `select b { id, student }`) yields its typed key (086).
+    // A to-one reference projected by name alone (e.g. `select b { id; student }`) yields its typed key (086).
     private bool ValidateReferenceKey(ShapeNode node, CatalogEntity entity)
     {
         var reference = entity.Model.References.FirstOrDefault(x =>

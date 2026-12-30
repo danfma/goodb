@@ -217,7 +217,7 @@ This specification covers the whole of `#59`, split into four sequential parts d
   - `==` / `!=` compares keys of the same type (`b.student == student`). Comparing a reference with a plain value is
     `ORM634` (tells the author to write `b.student.id == id` or pass a key); comparing incompatible key types is
     `ORM635`.
-  - `select b { id, student }` projects the typed key.
+  - `select b { id; student }` projects the typed key.
   - Backlink collections (`bookings: Set<Booking>` in `Room`) join on the reference's key pairs, not only the primary key.
 - **Writing**:
   - `b.student = student` writes the reference's own columns and checks shared parts (`SharedPartMismatchException`).

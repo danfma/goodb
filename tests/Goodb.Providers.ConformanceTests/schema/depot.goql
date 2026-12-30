@@ -23,7 +23,7 @@ entity Crate {
 mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id; d.name = name } returning d }
 
 mutation store_crate(id: Int, owner: Int, code: String, amount: Int) {
-  insert Crate c matched by c.owner; c.code { c.id = id; c.owner.id = owner; c.code = code; c.stock = amount }
+  insert Crate c matched by c.owner, c.code { c.id = id; c.owner.id = owner; c.code = code; c.stock = amount }
   else update { c.stock += amount }
   returning c.stock
 }
@@ -52,7 +52,7 @@ record CrateArrival {
 }
 
 mutation store_crates(arrivals: List<CrateArrival>) {
-  insert Crate c from row in arrivals matched by c.owner; c.code { c.id = row.id; c.owner.id = row.owner; c.code = row.code; c.stock = row.amount }
+  insert Crate c from row in arrivals matched by c.owner, c.code { c.id = row.id; c.owner.id = row.owner; c.code = row.code; c.stock = row.amount }
   else update { c.stock = row.amount }
   returning c.stock
 }
