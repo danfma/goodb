@@ -59,7 +59,8 @@
   `null` keys group identically on PostgreSQL and SQLite; `group` and `by` remain unreserved names.
 - **Diagnostics & editors:** adds `ORM615`–`ORM619`, updates `ORM491` for row locks with `group`, and removes grouping
   from `ORM140`. Tree-sitter (`goodbql`, `goml`), TextMate, Zed highlight queries, completion (`g.` offers only group
-  keys; `from x in g` offers kept members), hover, and semantic tokens support `group … by … into g`.
+  keys; `from x in g` offers kept members), hover, and semantic tokens support `group … by … into g`. The
+  Zed extension pins the grammars, as version 0.34.0.
 
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
