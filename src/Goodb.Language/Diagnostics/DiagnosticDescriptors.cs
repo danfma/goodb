@@ -3064,6 +3064,36 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM625 — <c>@foreign_key</c> on a reference without a name that a foreign key may have, or with more than it.</summary>
+    public static readonly DiagnosticDescriptor InvalidForeignKeyName = new(
+        id: "ORM625",
+        title: "Invalid name of a foreign key",
+        messageFormat: "'@foreign_key' on '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM626 — <c>@foreign_key</c> on what is no reference to one entity.</summary>
+    public static readonly DiagnosticDescriptor MisplacedForeignKeyName = new(
+        id: "ORM626",
+        title: "Name of a foreign key where there is none",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM627 — <c>@foreign_key</c> on a reference of an <c>external entity</c>.</summary>
+    public static readonly DiagnosticDescriptor ForeignKeyNameOfExternalEntity = new(
+        id: "ORM627",
+        title: "Name of a foreign key of an external entity",
+        messageFormat: "'@foreign_key' on '{0}.{1}': the external entity '{0}' has no foreign key that Goodb creates or changes; leave the annotation out",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM628 — invalid <c>by (…)</c> key clause on a reference or non-reference member (086).</summary>
     public static readonly DiagnosticDescriptor InvalidReferenceKeyClause = new(
         id: "ORM628",

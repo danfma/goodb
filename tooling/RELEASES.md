@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Foreign keys — the name of the key of a reference: `@foreign_key(name: "…")` (091)
+
+- `student: Student @foreign_key(name: "fk_booking_student") @when_deleted(delete)` names the foreign key of a to-one
+  reference, as written, in the DDL of both databases, in migrations and in what `baseline` and `status` say. Without it
+  the name is `{table}_{column}_fkey`, as before. It goes after the key: `room: Room by (tenant_id shared, code)
+  @foreign_key(name: "fk_booking_room")`. On PostgreSQL, a name that is given, changed or removed renames the key; on SQLite
+  it is written when the table is next written again.
+- `ORM625` (something else than one name), `ORM626` (a value, a collection or a scalar), `ORM627` (an `external entity`);
+  `ORM032` counts the name. `@foreign_key(…) -> Target(…)` in front of an entity stays removed (`ORM105`).
+- On PostgreSQL, a migration finds the foreign key that it drops or renames by its columns and its target, in any order, and
+  no more by its name alone, which may be that of another key. Where a database has no such key, a rename fails and a drop
+  has nothing to do.
+- Completion offers it on a reference, with `name:`, and hover explains it.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

@@ -10,8 +10,9 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ForeignKeys
 {
     /// <summary>
-    /// One for each to-one reference, named <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only
-    /// reaches the entities of <paramref name="targets"/>; one that reaches none, or one without a key, throws: without its key the column would have a type that nobody chose.
+    /// One for each to-one reference, named as <c>@foreign_key</c> says (091), or <c>{table}_{column}_fkey</c>
+    /// (shortened past 63 bytes). A reference only reaches the entities of <paramref name="targets"/>; one that reaches
+    /// none, or one without a key, throws: without its key the column would have a type that nobody chose.
     /// </summary>
     public static IReadOnlyList<ForeignKeyDef> Of(
         EntityModel entity,
@@ -72,7 +73,7 @@ internal static class ForeignKeys
             : reference.DeleteRule;
 
         return new ForeignKeyDef(
-            NameOf(table, columns),
+            NameOf(table, reference, columns),
             new EquatableArray<ForeignKeyColumn>([
                 .. columns.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
             ]),
@@ -81,6 +82,7 @@ internal static class ForeignKeys
         {
             DeleteRule = deleteRule,
             SetNullColumns = SetNullColumnsOf(deleteRule, columns),
+            IsNameWritten = reference.ForeignKeyName is not null,
         };
     }
 
@@ -132,9 +134,14 @@ internal static class ForeignKeys
 
         return EntityColumns
             .ToOne(entity)
-            .Select(x => (NameOf(table, targets.ColumnsOf(entity, x, convention)), x.Name));
+            .Select(x => (NameOf(table, x, targets.ColumnsOf(entity, x, convention)), x.Name));
     }
 
-    public static string NameOf(string table, IReadOnlyList<ReferenceColumn> columns) =>
-        ConstraintNames.Of($"{table}_{string.Join("_", columns.Select(x => x.Column))}", "fkey");
+    private static string NameOf(
+        string table,
+        ReferenceModel reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        reference.ForeignKeyName?.Name.Value
+        ?? ConstraintNames.Of($"{table}_{string.Join("_", columns.Select(x => x.Column))}", "fkey");
 }

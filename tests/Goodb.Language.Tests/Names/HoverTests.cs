@@ -659,6 +659,28 @@ public sealed class HoverTests
         await Assert.That(backupHover.Places[0].DeleteAction).IsEqualTo("ON DELETE SET NULL");
     }
 
+    [Test]
+    public async Task The_name_of_a_foreign_key_says_what_it_names()
+    {
+        const string schema = """
+            module shop
+
+            entity Room {
+              id: Int @primary
+            }
+
+            entity Stay {
+              id: Int @primary
+              room: Room @foreign_key(name: "fk_stay_room")
+            }
+            """;
+
+        var hover = HoverOn(schema, "foreign_key(name");
+
+        await Assert.That(hover.Declaration).IsEqualTo("@foreign_key(name: \"...\")");
+        await Assert.That(hover.Comment).Contains("in place of the derived");
+    }
+
     private static Hover HoverOn(string text, string marker, int skip = 0, string? inside = null) =>
         Ask(text, marker, skip, inside)
         ?? throw new InvalidOperationException($"Nothing at {marker}");

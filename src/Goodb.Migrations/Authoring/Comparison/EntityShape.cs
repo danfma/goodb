@@ -177,6 +177,9 @@ internal sealed record MemberShape(
     /// <summary>The delete rule declared by <c>@when_deleted</c> on a reference (084, 086).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
+    /// <summary>The name that a reference gives its foreign key, or null for the derived one.</summary>
+    public string? ForeignKeyName { get; init; }
+
     /// <summary>Whether every part of this reference is shared with members of its owner (owns no column, 086).</summary>
     public bool IsAllShared => IsReference && Column is null;
 

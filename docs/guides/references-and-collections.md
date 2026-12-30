@@ -40,7 +40,10 @@ query posts_with_author() {
 
 A single reference is a foreign key on both databases, named `{table}_{column}_fkey` (with one `_{column}` for each column
 of a composite key), such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
-and ends in a hash). The column has the type of the key. Without `@when_deleted`, a write that refers to a row that does
+and ends in a hash). `@foreign_key(name: "…")` after the type, or after `by (…)`, gives it another name, used exactly as it is
+written: `writer: Author @foreign_key(name: "fk_article_writer")`. The name, of 63 bytes at most, is all that it takes (`ORM625`): the columns and
+the target are those of the reference. It is refused on a value or a collection (`ORM626`) and in an `external entity`
+(`ORM627`), and two constraints of one table may not have one name (`ORM032`). The column has the type of the key. Without `@when_deleted`, a write that refers to a row that does
 not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`).
 
 `@when_deleted(delete)`, `@when_deleted(null)`, and `@when_deleted(restrict)` choose the `ON DELETE` rule of the foreign key:

@@ -119,10 +119,7 @@ internal static class EntityRulePlacement
     {
         var misplaced = annotations
             .Where(x =>
-                !x.IsRule
-                && !x.IsMalformed
-                && !RemovedAnnotationNames.Is(x.Name)
-                && IsEntityRule(x.Name)
+                !x.IsRule && !x.IsMalformed && !RemovedAnnotationNames.Is(x) && IsEntityRule(x.Name)
             )
             .ToList();
 

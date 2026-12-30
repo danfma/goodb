@@ -637,6 +637,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "name"),
             ("@postgres::index(|)", "name,using"),
             ("@when_deleted(|)", ""),
+            ("@foreign_key(|)", ""),
         ];
 
     public static IEnumerable<(string Annotation, string Expected)> ScalarCases() =>
@@ -668,6 +669,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", ""),
             ("@postgres::index(|)", ""),
             ("@when_deleted(|)", ""),
+            ("@foreign_key(|)", ""),
         ];
 
     public static IEnumerable<(string Annotation, string Expected)> EntityCases() =>
@@ -699,6 +701,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "id,code,amount,tenant,account"),
             ("@postgres::index(|)", "id,code,amount,tenant,account"),
             ("@when_deleted(|)", ""),
+            ("@foreign_key(|)", ""),
         ];
 
     public static IEnumerable<(string Annotation, string Expected)> TraitCases() =>
@@ -730,6 +733,7 @@ public sealed class CompletionAnnotationArgumentTests
             ("@index(|)", "code,amount,tenant,account"),
             ("@postgres::index(|)", "code,amount,tenant,account"),
             ("@when_deleted(|)", ""),
+            ("@foreign_key(|)", ""),
         ];
 
     // A rule of an entity is written in its 'rules', without '@': in front of it, nothing is offered inside it (085).

@@ -32,6 +32,7 @@ entity Work {
 | Column of a value | `@column("…")` after its type | The member name |
 | Column of a reference | `@column("…")` after its type | `<reference>_id` |
 | Constraint | `name: "…"` in its annotation | Derived from the table and columns |
+| Foreign key of a reference | `@foreign_key(name: "…")` after its type | `<table>_<column>_fkey` |
 
 A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.Writer` (a `WriterKey`) above reads
 `author_ref`. On PostgreSQL the table is in the schema of its module (`"shelf"."tbl_works"`). SQLite has no schemas: there the
@@ -118,6 +119,42 @@ entity Work {
 ```goql
 writer: Writer @column("author_ref")
 ```
+
+A foreign key that the database has under another name keeps it when the reference says so:
+
+<!-- example:goql
+entity Student {
+  id: Int @primary
+}
+
+entity Room {
+  id: Int @primary
+  tenant_id: Int
+  code: String
+
+  rules {
+    unique(tenant_id, code)
+  }
+}
+-->
+```goql
+entity Booking {
+  id: Int @primary
+  tenant_id: Int
+  student: Student @foreign_key(name: "fk_booking_student") @when_deleted(delete)
+  room: Room by (tenant_id shared, code) @foreign_key(name: "fk_booking_room")
+}
+```
+
+Migrations, `baseline` and `status` find a foreign key by its columns and its target, whatever its name is, so nothing fails
+without the annotation. But a migration that changes the delete rule makes the key again, and then it has the name of the
+schema: without `@foreign_key`, the derived one.
+
+- **PostgreSQL.** A name that is given, changed or removed later renames the key. `baseline`, `status` and `apply` remark a
+  key whose name is not the one that `@foreign_key` gives, with the `ALTER TABLE … RENAME CONSTRAINT` that corrects it.
+- **SQLite** renames no constraint. The new name is written when the table is next written again, and until then `status`
+  says nothing of it. A script that drops the reference in the meantime stops, since it only knows the new name; `apply`
+  finds the key.
 
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
 

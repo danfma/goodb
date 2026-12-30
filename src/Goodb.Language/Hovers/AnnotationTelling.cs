@@ -15,6 +15,12 @@ internal static class AnnotationTelling
                     + "when some foreign key columns are required shared members); restrict emits ON DELETE RESTRICT. "
                     + "Database-level actions bypass row-level security policies and do not increment @concurrency."
             ),
+            AnnotationCatalog.ForeignKey => (
+                "@foreign_key(name: \"...\")",
+                "Names the foreign key of the reference, as it is written, in place of the derived "
+                    + "{table}_{column}_fkey. Its columns and its target are those of the reference; "
+                    + "'@when_deleted' says its ON DELETE action."
+            ),
             _ => null,
         };
 

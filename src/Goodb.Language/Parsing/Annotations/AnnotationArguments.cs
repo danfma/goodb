@@ -49,7 +49,7 @@ internal static class AnnotationArguments
         Annotation annotation,
         AnnotationTarget target
     ) =>
-        CommaFault(annotation)
+        CommaFault(definition, annotation)
         ?? FunctionFault(definition, annotation)
         ?? NamedFault(definition, annotation)
         ?? PositionalFault(definition, annotation, target);
@@ -69,6 +69,7 @@ internal static class AnnotationArguments
             : definition.Name == AnnotationCatalog.Policy ? OfPolicy
             : definition.Constraint is not null ? NameOnly
             : definition.Name == AnnotationCatalog.Table ? OfTable
+            : definition.Name == AnnotationCatalog.ForeignKey ? NameOnly
             : definition.Name == AnnotationCatalog.CSharp ? OfCSharp
             : definition.Name == AnnotationCatalog.ColumnType ? OfColumnType
             : [];
@@ -88,8 +89,10 @@ internal static class AnnotationArguments
         && !IsIndex(definition, annotation)
         && annotation.Arguments.Any(x => x.Name is Using or Include);
 
-    private static string? CommaFault(Annotation annotation) =>
-        annotation.EndsInComma ? "a ',' has an argument after it" : null;
+    private static string? CommaFault(AnnotationDefinition definition, Annotation annotation) =>
+        annotation.EndsInComma && definition.Name != AnnotationCatalog.ForeignKey
+            ? "a ',' has an argument after it"
+            : null;
 
     // The reader writes a call, of which there is only std::now(), as a value of the kind '::'.
     private static string? FunctionFault(AnnotationDefinition definition, Annotation annotation) =>
@@ -102,8 +105,8 @@ internal static class AnnotationArguments
     {
         var accepted = NamedArgumentsOf(definition, annotation);
 
-        // '@when_deleted' reports any invalid argument shape as ORM595 in DeclarationAnnotations.
-        if (definition.Name == AnnotationCatalog.WhenDeleted)
+        // '@when_deleted' (ORM595) and '@foreign_key' (ORM625) report any invalid argument shape in DeclarationAnnotations.
+        if (definition.Name is AnnotationCatalog.WhenDeleted or AnnotationCatalog.ForeignKey)
         {
             return null;
         }
@@ -240,9 +243,9 @@ internal static class AnnotationArguments
             return null;
         }
 
-        if (definition.Name == AnnotationCatalog.WhenDeleted)
+        if (definition.Name is AnnotationCatalog.WhenDeleted or AnnotationCatalog.ForeignKey)
         {
-            // Every argument rule of '@when_deleted' is reported as ORM595 in DeclarationAnnotations.
+            // Every argument rule of these two is reported as ORM595 and ORM625 in DeclarationAnnotations.
             return null;
         }
 

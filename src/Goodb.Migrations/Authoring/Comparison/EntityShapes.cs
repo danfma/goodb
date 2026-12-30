@@ -182,6 +182,7 @@ internal static class EntityShapes
             {
                 KeyParts = KeyPartsOf(reference),
                 DeleteRule = reference.DeleteRule,
+                ForeignKeyName = reference.ForeignKeyName?.Name.Value,
             });
 
     // A reference to a key of several is one member over all of its columns.
@@ -239,6 +240,7 @@ internal static class EntityShapes
             KeyParts = KeyPartsOf(reference),
             OwnReferenced = new EquatableArray<string>([.. own.Select(x => x.Referenced)]),
             DeleteRule = reference?.DeleteRule ?? ForeignKeyDeleteRule.None,
+            ForeignKeyName = reference?.ForeignKeyName?.Name.Value,
         };
     }
 

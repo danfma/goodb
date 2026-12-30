@@ -309,12 +309,20 @@ internal sealed class RelationNames(TargetDatabase database)
         {
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
+            // Two derived names over the same columns are not told, and one that is written is that of no other key.
+            var target = key.IsNameWritten
+                ? $" to {key.References.Schema}.{key.References.Name}"
+                : "";
+
             yield return Of(
                 key.Name,
-                $"foreign key {ownTable} {columns}",
+                $"foreign key {ownTable} {columns}{target}",
                 $"the foreign key of '{entity.Name}' over '{columns}'",
                 RelationScope.Table
-            );
+            ) with
+            {
+                IsWritten = key.IsNameWritten,
+            };
         }
     }
 

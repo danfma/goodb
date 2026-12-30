@@ -62,3 +62,41 @@ entity Contract {
           (argument
             (expression
               (identifier))))))))
+
+==================
+Name of the foreign key of a reference
+==================
+
+entity Booking {
+  room: Room? by (tenant_id shared, code) @foreign_key(name: "fk_booking_room") @when_deleted(null)
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (type_identifier
+          (identifier)))
+      (reference_by_clause
+        (reference_by_part
+          part: (reference_by_name
+            member: (identifier))
+          shared: (identifier))
+        (reference_by_part
+          part: (reference_by_name
+            member: (identifier))))
+      (annotation
+        name: (identifier)
+        (argument_list
+          (argument
+            name: (identifier)
+            (string_literal))))
+      (annotation
+        name: (identifier)
+        (argument_list
+          (argument
+            (null_literal)))))))

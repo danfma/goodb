@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -107,6 +108,13 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { DeleteRule = DeleteRuleOf(tokens, annotation, target) };
             }
+            else if (definition.Name == AnnotationCatalog.ForeignKey)
+            {
+                declared = declared with
+                {
+                    ForeignKeyName = ForeignKeyNameOf(tokens, annotation, target),
+                };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -156,6 +164,52 @@ internal static class DeclarationAnnotations
         }
 
         return new DeclaredDeleteRule(rule, annotation.Location);
+    }
+
+    // Null once what is wrong with '@foreign_key' is said (ORM625).
+    private static WrittenForeignKeyName? ForeignKeyNameOf(
+        TokenStream tokens,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        if (
+            annotation.EndsInComma
+            || annotation.Arguments
+                is not [{ Name: AnnotationArguments.Name, Kind: TokenKind.String } argument]
+        )
+        {
+            return RefuseForeignKeyName(
+                tokens,
+                annotation,
+                target,
+                "it takes the name of the foreign key and nothing else, as in '@foreign_key(name: \"fk_booking_room\")'; "
+                    + "the columns and the target are those of the reference, and '@when_deleted' says the delete rule"
+            );
+        }
+
+        var text = TextLiteral.DecodeSchema(argument.Value);
+
+        return DatabaseIdentifier.Read(text, out var problem) is { } name
+            ? new WrittenForeignKeyName(name, annotation.Location)
+            : RefuseForeignKeyName(tokens, annotation, target, problem!);
+    }
+
+    private static WrittenForeignKeyName? RefuseForeignKeyName(
+        TokenStream tokens,
+        Annotation annotation,
+        AnnotationTarget target,
+        string fault
+    )
+    {
+        tokens.Report(
+            DiagnosticDescriptors.InvalidForeignKeyName,
+            annotation.Location,
+            target.Name,
+            fault
+        );
+
+        return null;
     }
 
     // Null once what is wrong with it is said.
@@ -227,6 +281,7 @@ internal static class DeclarationAnnotations
     /// <summary>Whether the annotation says nothing without arguments where it stands.</summary>
     public static bool NeedsArguments(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.IsArgumentRequired
+        || definition.Name == AnnotationCatalog.ForeignKey
         || (target.IsEntity && definition.Constraint is not null)
         // Its expression is what it says.
         || definition.Constraint == ConstraintKind.Check
@@ -281,7 +336,10 @@ internal static class DeclarationAnnotations
         HashSet<string> seen
     )
     {
-        if (RemovedAnnotationNames.Is(annotation.Name))
+        if (
+            RemovedAnnotationNames.Is(annotation)
+            || (annotation.Name == AnnotationCatalog.ForeignKey && target.IsEntity)
+        )
         {
             RemovedAnnotationNames.Refuse(tokens, annotation);
 
@@ -320,7 +378,9 @@ internal static class DeclarationAnnotations
         if (AnnotationPlacement.Refusal(definition, annotation, target) is { } refusal)
         {
             tokens.Report(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                definition.Name == AnnotationCatalog.ForeignKey
+                    ? DiagnosticDescriptors.MisplacedForeignKeyName
+                    : DiagnosticDescriptors.InvalidAnnotationOrTarget,
                 annotation.Location,
                 refusal
             );

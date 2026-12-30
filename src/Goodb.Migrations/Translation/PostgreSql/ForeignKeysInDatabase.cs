@@ -59,7 +59,18 @@ internal sealed class ForeignKeysInDatabase
             }
 
             // A target that is between two modules leaves the key as it is.
-            next[new(key.Entity, member)] = wanted ?? inDatabase with { Member = member };
+            next[new(key.Entity, member)] =
+                wanted
+                ?? inDatabase with
+                {
+                    Member = member,
+                    Definition = AsRenamed(inDatabase, key.Entity, columns) with
+                    {
+                        References =
+                            after.GetValueOrDefault(inDatabase.TargetId)?.Table
+                            ?? inDatabase.Definition.References,
+                    },
+                };
 
             if (wanted is not null && wanted.Definition.Name != inDatabase.Definition.Name)
             {
@@ -134,6 +145,25 @@ internal sealed class ForeignKeysInDatabase
             _keys.Remove(key);
         }
     }
+
+    // The key under the names that its columns have by now, which it is found by.
+    private static ForeignKeyDef AsRenamed(
+        PhysicalForeignKey inDatabase,
+        int owner,
+        IReadOnlyDictionary<int, ColumnComparison> columns
+    ) =>
+        inDatabase.Definition with
+        {
+            Columns = new([
+                .. inDatabase.Definition.Columns.Select(x => new ForeignKeyColumn(
+                    Renamed(columns, owner, x.Column),
+                    Renamed(columns, inDatabase.TargetId, x.Referenced)
+                )),
+            ]),
+            SetNullColumns = new([
+                .. inDatabase.Definition.SetNullColumns.Select(x => Renamed(columns, owner, x)),
+            ]),
+        };
 
     // Whether the key that is wanted is over the columns of the one that is there, under the names they have by now.
     private static bool HasTheColumnsOf(

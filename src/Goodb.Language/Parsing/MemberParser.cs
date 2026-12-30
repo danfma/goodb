@@ -414,6 +414,7 @@ internal sealed class MemberParser
             HasRemovedSharedForm = signature.HasRemovedSharedForm,
             DeleteRule = onReference.DeleteRule?.Rule ?? ForeignKeyDeleteRule.None,
             DeleteRuleLocation = onReference.DeleteRule?.Location,
+            ForeignKeyName = onReference.ForeignKeyName,
         };
 
         return new ReferenceMember(reference)

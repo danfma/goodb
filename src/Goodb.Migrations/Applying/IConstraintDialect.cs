@@ -31,4 +31,7 @@ internal interface IConstraintDialect
     );
 
     string? FormatValidateRemedy(TableRef table, string constraintName);
+
+    /// <summary>What gives a constraint another name, or null where the database renames none.</summary>
+    string? FormatRenameRemedy(TableRef table, string from, string to);
 }

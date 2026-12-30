@@ -92,7 +92,7 @@ internal static class ConstraintSql
         return constraint.Kind switch
         {
             ConstraintIrKind.PrimaryKey => new ChangeSql(
-                Block(Renaming(table, 'p', "TRUE", name, change.Name)),
+                Block(Renaming(table, 'p', IsNamedOr(name, "TRUE"), name, change.Name)),
                 source
             ),
             ConstraintIrKind.Unique => new ChangeSql(
@@ -107,20 +107,22 @@ internal static class ConstraintSql
     }
 
     public static ChangeSql Rename(RenameForeignKey change, StatementSource source) =>
-        new(
-            Block(
-                Renaming(
-                    Renderer.QualifyTable(change.Table),
-                    'f',
-                    IsForeignKey(change.ForeignKey),
-                    change.ForeignKey.Name,
-                    change.Name
-                )
-            ),
-            source
-        );
+        new(Block(RenamingForeignKey(change)), source);
 
-    // Renames the constraint of the kind that has the old name, or else one that 'isIt' finds. Nothing is run when
+    // Without a key over the columns nothing is renamed: the name alone may be that of another one.
+    private static string RenamingForeignKey(RenameForeignKey change)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+        var (from, to) = (change.ForeignKey.Name, change.Name);
+        var missing = $"{table} has no foreign key \"{from}\" over the columns of its reference";
+
+        return "DECLARE found name; BEGIN "
+            + Found(table, 'f', IsForeignKey(change.ForeignKey), from, to)
+            + $"IF found IS NULL THEN RAISE EXCEPTION USING ERRCODE = '42704', MESSAGE = {Literal(missing)}; END IF; "
+            + $"IF found <> {Literal(to)}::name THEN {ConstraintCatalog.Rename(table, "found", to)} END IF; END";
+    }
+
+    // Renames the constraint of the kind that 'isIt' finds, the one of the old name before any other. Nothing is run when
     // that one has the new name already, as in a database that was taken over.
     private static string Renaming(string table, char kind, string isIt, string from, string to) =>
         "DECLARE found name; BEGIN "
@@ -135,22 +137,33 @@ internal static class ConstraintSql
         var taken = $"SELECT 1 {Of(table, 'u')} AND {isOver} AND k.conname = {Literal(to)}::name";
 
         return "DECLARE found name; BEGIN "
-            + Finding(table, 'u', isOver, constraint.Name, to)
+            + Finding(table, 'u', IsNamedOr(constraint.Name, isOver), constraint.Name, to)
             + $"IF found <> {Literal(to)}::name THEN "
             + $"IF EXISTS ({taken}) THEN {ConstraintCatalog.Drop(table, "found")} "
             + $"ELSE {ConstraintCatalog.Rename(table, "found", to)} END IF; END IF; END";
     }
 
     private static string Finding(string table, char kind, string isIt, string from, string to) =>
-        $"SELECT k.conname INTO found {Of(table, kind)} AND (k.conname = {Literal(from)}::name OR ({isIt})) "
-        + $"ORDER BY k.conname <> {Literal(from)}::name, k.conname <> {Literal(to)}::name, k.conname LIMIT 1; "
+        Found(table, kind, isIt, from, to)
         // With none of either, the statement fails and names the one it looked for.
         + $"found := coalesce(found, {Literal(from)}); ";
 
-    private static string IsForeignKey(ForeignKeyDef key) =>
-        $"(k.conname = {Literal(key.Name)}::name OR ({IsOver([.. key.Columns.Select(x => x.Column)])} "
-        // The table referred to may be gone, and with it the key: then only the name is left to look for.
-        + $"AND k.confrelid = to_regclass({Literal(Renderer.QualifyTable(key.References))})))";
+    private static string Found(string table, char kind, string isIt, string from, string to) =>
+        $"SELECT k.conname INTO found {Of(table, kind)} AND {isIt} "
+        + $"ORDER BY k.conname <> {Literal(from)}::name, k.conname <> {Literal(to)}::name, k.conname LIMIT 1; ";
+
+    // By its columns and its target: a schema may give it a name that the database has for another one, which is not to
+    // be touched. Only where no table has the name of the target is the name of the key looked at.
+    private static string IsForeignKey(ForeignKeyDef key)
+    {
+        var target = $"to_regclass({Literal(Renderer.QualifyTable(key.References))})";
+
+        return $"({Pairs([.. key.Columns.Select(x => (x.Column, x.Referenced))])} AND (k.confrelid = {target} "
+            + $"OR ({target} IS NULL AND k.conname = {Literal(key.Name)}::name)))";
+    }
+
+    private static string IsNamedOr(string name, string isIt) =>
+        $"(k.conname = {Literal(name)}::name OR ({isIt}))";
 
     private static RowsThatRefuse RowsOutside(string table, ConstraintDef constraint) =>
         new(

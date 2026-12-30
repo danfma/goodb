@@ -225,15 +225,23 @@ internal sealed class SqliteScriptText(HistorySchema schema) : IScriptText
         }
     }
 
-    // The keys to the target that are over those columns and no other.
+    // The keys that hold in those columns, and in no other, the columns of the target beside them. A key that was written
+    // without the columns of its target has none here, and is over its primary key.
     private static string KeysOf(string table, SqliteStep step)
     {
-        var columns = step.KeyColumns!.Select(x => Literal(SqliteNameComparer.Fold(x))).ToList();
-        var isOfTheKey = $"lower(\"from\") IN ({string.Join(", ", columns)})";
+        var pairs = step.KeyColumns!.Zip(
+                step.TargetColumns!,
+                static (own, referred) =>
+                    $"lower(\"from\") = {Literal(SqliteNameComparer.Fold(own))} "
+                    + $"AND coalesce(lower(\"to\") = {Literal(SqliteNameComparer.Fold(referred))}, 1)"
+            )
+            .ToList();
+
+        var isOfTheKey = string.Join(" OR ", pairs);
 
         return $"SELECT 1 FROM pragma_foreign_key_list({Literal(table)}) WHERE lower(\"table\") = "
             + $"{Literal(SqliteNameComparer.Fold(step.Target!))} GROUP BY id "
-            + $"HAVING count(*) = {columns.Count} AND sum({isOfTheKey}) = {columns.Count}";
+            + $"HAVING count(*) = {pairs.Count} AND sum({isOfTheKey}) = {pairs.Count}";
     }
 
     // How many checks of a name there are, as Goodb writes them. One that is written in another way is not counted, so the

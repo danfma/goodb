@@ -1439,7 +1439,7 @@ internal sealed class SchemaParser
         var type = _tokens.TextFrom(first);
         List<Annotation> all = [.. annotations, .. AnnotationReader.ReadForMember(_tokens)];
         MemberNamesInAnnotations.Say(_tokens.Said, all, entity, isOfEntity: false);
-        var removed = all.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
+        var removed = all.Where(x => RemovedAnnotationNames.Is(x)).ToList();
 
         DeclarationAnnotations.Read(
             _tokens,

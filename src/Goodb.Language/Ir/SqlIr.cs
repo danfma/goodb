@@ -391,6 +391,9 @@ internal sealed record ForeignKeyDef(
     /// <summary>What the database does when the row referred to is deleted (048, 084).</summary>
     public ForeignKeyDeleteRule DeleteRule { get; init; }
 
+    /// <summary>Whether the schema gives the name, so that two of one name are two keys and never one.</summary>
+    public bool IsNameWritten { get; init; }
+
     /// <summary>
     /// The columns set to <c>NULL</c> by <c>ON DELETE SET NULL (…)</c> on PostgreSQL 15+ when a reference shares
     /// columns of its owner (084); empty for plain <c>ON DELETE SET NULL</c> or any other rule.

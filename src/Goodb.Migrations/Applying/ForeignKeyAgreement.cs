@@ -84,6 +84,11 @@ internal static class ForeignKeyAgreement
                 );
             }
 
+            if (NameRemark(table.Table, definition, matched, actual, dialect) is { } remark)
+            {
+                warnings.Add($"{tableLabel} {KeyLabel(matched, cols, target)} {remark}");
+            }
+
             if (
                 !matched.IsValid
                 && matched.Name is { } fkName
@@ -105,6 +110,44 @@ internal static class ForeignKeyAgreement
             Missing = missing,
             ValidationWarnings = validationWarnings,
         };
+    }
+
+    // Of a name that the schema writes: a derived one is that of no database that was taken over.
+    private static string? NameRemark(
+        TableRef table,
+        ForeignKeyDef definition,
+        FoundForeignKey matched,
+        IReadOnlyList<FoundForeignKey> actual,
+        IConstraintDialect dialect
+    )
+    {
+        if (
+            !definition.IsNameWritten
+            || matched.Name is not { } found
+            || dialect.FormatRenameRemedy(table, found, definition.Name) is not { } rename
+        )
+        {
+            return null;
+        }
+
+        var written = dialect.NormalizeName(definition.Name);
+
+        var holder = actual.FirstOrDefault(x =>
+            x.Name is { } name && dialect.NameComparer.Equals(name, written)
+        );
+
+        if (holder is null)
+        {
+            return $"is named \"{definition.Name}\" in the schema. {rename}";
+        }
+
+        // The one of that name, or another one over the same columns to the same target.
+        return
+            ColumnsMatch(definition.Columns, holder.Columns, dialect)
+            && TargetsMatch(holder.Target, matched.Target, dialect)
+            ? null
+            : $"is named \"{definition.Name}\" in the schema, which is the name of another foreign key of the table: "
+                + "correct '@foreign_key(name: …)'.";
     }
 
     private static string MissingMessage(

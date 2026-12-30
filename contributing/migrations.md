@@ -43,6 +43,9 @@ Each change of a schema is a `DatabaseChange`. A new one answers, and a wrong an
   SQLite.
 - Never compare the condition of the catalog with the text of the schema: PostgreSQL writes it back in words of its own.
   `PostgreSqlIndexCondition` has PostgreSQL write both. One that cannot be compared is a warning, and never a refusal.
+- A foreign key is found by its columns and its target, and its name is what the next one gets. A name alone finds none:
+  databases that were taken over have names that no schema says, and a schema may give a key the name of another one,
+  which `DROP CONSTRAINT` would then take.
 - An `external entity` is never created, altered or dropped. Its table is only checked (`ExternalTableCheck`,
   [049](../specs/049-module-references/spec.md)).
 - `adopt` runs nothing and records what is there. An index is looked for before its migration (`AdoptedIndexCheck`), and

@@ -60,6 +60,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules
 | `@length(min, max)` | a member or scalar | Both bounds of the length, as one constraint; a least over the most is `ORM118`, and so is `@length(n)` |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
 | `@column("…")` | a member or a to-one reference | The name of its column |
+| `@foreign_key(name: "…")` | a to-one reference | The [name of its foreign key](references-and-collections.md#foreign-keys) |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
 | `@schema("…")` | `module` | The database schema of its tables |
 

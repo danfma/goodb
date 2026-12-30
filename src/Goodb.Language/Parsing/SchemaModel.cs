@@ -595,7 +595,15 @@ internal sealed record ReferenceModel(
 
     /// <summary>Where <c>@when_deleted(…)</c> is written, or null when using the default rule (084).</summary>
     public LocationInfo? DeleteRuleLocation { get; init; }
+
+    /// <summary>The name that <c>@foreign_key(name: "…")</c> gives its foreign key; null for the derived one.</summary>
+    public WrittenForeignKeyName? ForeignKeyName { get; init; }
 }
+
+/// <summary>The name of a foreign key as a reference gives it.</summary>
+/// <param name="Name">The name, used as it is written.</param>
+/// <param name="Location">Where <c>@foreign_key</c> stands.</param>
+internal sealed record WrittenForeignKeyName(DatabaseIdentifier Name, LocationInfo Location);
 
 /// <summary>One part of the target key named in <c>by (…)</c> on a reference (086).</summary>
 /// <param name="Part">The member (or <c>ref.part</c>) of the target.</param>

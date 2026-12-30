@@ -225,6 +225,13 @@ internal static class DeclarationText
                 referenceAnnotations.Add($"@column({GoodbqlText.Quoted(named)})");
             }
 
+            if (reference.ForeignKeyName is { } key)
+            {
+                referenceAnnotations.Add(
+                    $"@{AnnotationCatalog.ForeignKey}({AnnotationArguments.Name}: {GoodbqlText.Quoted(key.Name)})"
+                );
+            }
+
             if (reference.DeleteRule != ForeignKeyDeleteRule.None)
             {
                 referenceAnnotations.Add(

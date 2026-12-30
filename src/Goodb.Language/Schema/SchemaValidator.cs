@@ -126,7 +126,10 @@ internal static class SchemaValidator
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(
                 entities,
-                x => DeleteRuleRules.Problems(x, referred, convention, database)
+                x =>
+                    DeleteRuleRules
+                        .Problems(x, referred, convention, database)
+                        .Concat(ForeignKeyNameRules.Problems(x, referred, convention))
             )
         );
 

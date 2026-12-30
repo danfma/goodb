@@ -23,6 +23,20 @@ internal static class ConstraintCatalog
         + "]) WITH ORDINALITY AS c(name, n) JOIN pg_attribute a ON a.attrelid = k.conrelid "
         + "AND a.attname = c.name::name AND NOT a.attisdropped ORDER BY c.n)";
 
+    /// <summary>
+    /// Whether a foreign key holds in exactly these columns the columns of its target beside them, in any order: a table
+    /// may have another one over the same columns, to others of the target.
+    /// </summary>
+    public static string Pairs(IReadOnlyCollection<(string Column, string Referenced)> pairs) =>
+        $"cardinality(k.conkey) = {pairs.Count} AND {pairs.Count} = (SELECT count(*) FROM unnest("
+        + $"{Names(pairs.Select(x => x.Column))}, {Names(pairs.Select(x => x.Referenced))}) AS p(own, referred) "
+        + "JOIN pg_attribute o ON o.attrelid = k.conrelid AND o.attname = p.own AND NOT o.attisdropped "
+        + "JOIN pg_attribute r ON r.attrelid = k.confrelid AND r.attname = p.referred AND NOT r.attisdropped "
+        + "JOIN unnest(k.conkey, k.confkey) AS t(own, referred) ON t.own = o.attnum AND t.referred = r.attnum)";
+
+    private static string Names(IEnumerable<string> names) =>
+        $"ARRAY[{string.Join(", ", names.Select(PostgreSqlText.Literal))}]::name[]";
+
     /// <summary><c>EXECUTE</c> of an <c>ALTER TABLE</c> with a constraint whose name is in a variable.</summary>
     public static string Drop(string table, string variable) =>
         $"EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', {PostgreSqlText.Literal(table)}, {variable});";

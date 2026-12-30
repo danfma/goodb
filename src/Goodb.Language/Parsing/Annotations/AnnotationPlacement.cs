@@ -18,6 +18,14 @@ internal static class AnnotationPlacement
                 + "with rules is a 'scalar'";
         }
 
+        if (definition.Name == AnnotationCatalog.ForeignKey)
+        {
+            return target.Kind == DeclarationKind.Reference
+                ? null
+                : $"'@foreign_key' names the foreign key of a reference to one entity, which '{target.Name}' is not; "
+                    + "write it after the type of a reference, as in 'room: Room @foreign_key(name: \"…\")'";
+        }
+
         if (target.Kind == DeclarationKind.Extension && definition.Name != AnnotationCatalog.Schema)
         {
             return $"'@{definition.Name}' does not go on an extension, which takes '@schema(\"…\")'";
@@ -164,7 +172,8 @@ internal static class AnnotationPlacement
             : null;
     }
 
-    // A to-one reference takes '@column', '@when_deleted', '@unique' (over all its columns) and '@index'.
+    // A to-one reference takes '@column', '@when_deleted', '@foreign_key', '@unique' (over all its columns) and
+    // '@index'.
     private static string? OverReference(
         AnnotationDefinition definition,
         Annotation annotation,

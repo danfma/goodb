@@ -27,7 +27,7 @@ internal sealed record LineAnnotations(
     /// <param name="written">The declaration with the given annotations in their place, without its <c>;</c>.</param>
     public void ReportOldPlace(TokenStream tokens, string what, System.Func<string, string> written)
     {
-        var misplaced = Before.Where(x => !RemovedAnnotationNames.Is(x.Name)).ToList();
+        var misplaced = Before.Where(x => !RemovedAnnotationNames.Is(x)).ToList();
 
         if (misplaced.Count == 0 || All.Any(x => x.IsMalformed))
         {
@@ -47,7 +47,7 @@ internal sealed record LineAnnotations(
             DiagnosticDescriptors.RemovedDeclarationSyntax,
             misplaced[0].Location,
             $"an annotation before {what}",
-            $"'{written(Written(All.Where(x => !RemovedAnnotationNames.Is(x.Name))))}'"
+            $"'{written(Written(All.Where(x => !RemovedAnnotationNames.Is(x))))}'"
         );
     }
 

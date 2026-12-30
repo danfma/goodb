@@ -46,6 +46,8 @@ internal sealed class SqliteConstraintDialect : IConstraintDialect
 
     public string? FormatValidateRemedy(TableRef table, string constraintName) => null;
 
+    public string? FormatRenameRemedy(TableRef table, string from, string to) => null;
+
     public static IReadOnlyList<ConstraintDef> ExpectedOf(PhysicalTable table) =>
         [
             .. SqliteTranslation

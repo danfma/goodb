@@ -289,6 +289,9 @@ ORM621  | GoodbQL | Error    | Second 'rules' block
 ORM622  | GoodbQL | Error    | Empty 'rules' block
 ORM623  | GoodbQL | Error    | Rule belongs on its member
 ORM624  | GoodbQL | Error    | Annotation option belongs in 'rules'
+ORM625  | GoodbQL | Error    | Invalid name of a foreign key
+ORM626  | GoodbQL | Error    | Name of a foreign key where there is none
+ORM627  | GoodbQL | Error    | Name of a foreign key of an external entity
 ORM628  | GoodbQL | Error    | Invalid 'by' key clause
 ORM629  | GoodbQL | Error    | Member cannot be part of a referenced key
 ORM630  | GoodbQL | Error    | All-shared reference optionality mismatch

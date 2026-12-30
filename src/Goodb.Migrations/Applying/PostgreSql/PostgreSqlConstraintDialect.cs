@@ -61,6 +61,9 @@ internal sealed class PostgreSqlConstraintDialect(string currentSchema) : IConst
     public string FormatValidateRemedy(TableRef table, string constraintName) =>
         $"Run: ALTER TABLE {Renderer.QualifyTable(table)} VALIDATE CONSTRAINT {Renderer.Quote(constraintName)};";
 
+    public string FormatRenameRemedy(TableRef table, string from, string to) =>
+        $"Run: ALTER TABLE {Renderer.QualifyTable(table)} RENAME CONSTRAINT {Renderer.Quote(from)} TO {Renderer.Quote(to)};";
+
     public static IReadOnlyList<ConstraintDef> ExpectedOf(PhysicalTable table) =>
         [
             .. PostgreSqlTranslation

@@ -65,6 +65,9 @@ internal sealed record Annotation(
     /// <summary>The text of a <c>@check</c> with <c>language: "sql"</c> (061), with its escapes read.</summary>
     public string? Sql { get; init; }
 
+    /// <summary>Whether <c>-> Target(…)</c> follows it, as in the removed <c>@foreign_key</c> of an entity (086).</summary>
+    public bool HasRemovedTarget { get; init; }
+
     /// <summary>What of it a completion is asked for.</summary>
     public AnnotationCursor Cursor { get; init; }
 

@@ -408,7 +408,7 @@ internal static class AnnotationReader
                 tokens.Error($"expected '(' after '{prefix}{name.Text}'");
             }
 
-            SkipForeignKeyTarget(tokens, name, isRule);
+            var hasRemovedTarget = SkipForeignKeyTarget(tokens, name, isRule);
 
             return new Annotation(
                 name.Text,
@@ -421,6 +421,7 @@ internal static class AnnotationReader
             )
             {
                 IsRule = isRule,
+                HasRemovedTarget = hasRemovedTarget,
             };
         }
 
@@ -459,6 +460,7 @@ internal static class AnnotationReader
                 ModuleWritten = body.ModuleWritten,
                 IsRule = isRule,
                 Captured = captured,
+                HasRemovedTarget = body.HasRemovedTarget,
             };
 
             return body.Condition.Text is { } text && !body.IsMalformed
@@ -524,7 +526,7 @@ internal static class AnnotationReader
             tokens.SkipPastClosingParenthesis(opened);
         }
 
-        SkipForeignKeyTarget(tokens, name, isRule);
+        var hasRemovedTarget = SkipForeignKeyTarget(tokens, name, isRule);
 
         return new ParenthesizedBody(
             new EquatableArray<AnnotationArgument>([.. arguments]),
@@ -532,20 +534,17 @@ internal static class AnnotationReader
             endsInComma,
             isMalformed,
             cursor,
-            moduleWritten
+            moduleWritten,
+            hasRemovedTarget
         );
     }
 
     // Consumes the '-> Target(…)' tail of a removed '@foreign_key', so that only ORM105 is reported (086).
-    private static void SkipForeignKeyTarget(TokenStream tokens, Token name, bool isRule)
+    private static bool SkipForeignKeyTarget(TokenStream tokens, Token name, bool isRule)
     {
-        if (
-            isRule
-            || name.Text != RemovedAnnotationNames.ForeignKey
-            || !tokens.Accept(TokenKind.Arrow)
-        )
+        if (isRule || name.Text != AnnotationCatalog.ForeignKey || !tokens.Accept(TokenKind.Arrow))
         {
-            return;
+            return false;
         }
 
         if (tokens.Current.Kind == TokenKind.Identifier)
@@ -557,6 +556,8 @@ internal static class AnnotationReader
         {
             tokens.SkipPastClosingParenthesis(tokens.Position);
         }
+
+        return true;
     }
 
     private static AnnotationCursor CursorIn(
@@ -1121,7 +1122,8 @@ internal static class AnnotationReader
         bool EndsInComma,
         bool IsMalformed,
         AnnotationCursor Cursor,
-        string? ModuleWritten
+        string? ModuleWritten,
+        bool HasRemovedTarget
     );
 }
 
