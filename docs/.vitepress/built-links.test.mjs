@@ -154,3 +154,30 @@ test('flags links, assets, directories, traversal, locales, and search entries t
     rmSync(outer, { recursive: true, force: true });
   }
 });
+
+test('the search of the published part must not find a page of the next one', async () => {
+  const dist = mkdtempSync(join(tmpdir(), 'dist-parts-'));
+  try {
+    for (const [folder, base] of [['', '/goodb/'], ['next/', '/goodb/next/']]) {
+      mkdirSync(join(dist, folder, 'assets/chunks'), { recursive: true });
+      writeFileSync(join(dist, folder, 'index.html'), '<h1>Home</h1>');
+
+      // The published index also has an entry of the next part.
+      const ids = folder === '' ? [`${base}index.html`, `${base}next/index.html`] : [`${base}index.html`];
+
+      writeFileSync(
+        join(dist, folder, 'assets/chunks/@localSearchIndexroot.a.js'),
+        `export default ${JSON.stringify({ documentIds: { ...ids } })};`,
+      );
+    }
+
+    const report = await checkBuiltSite(dist, { base: '/goodb/', next: 'next/', locales: ['root'] });
+
+    assert.deepEqual(
+      report.broken.map(({ href, reason }) => `${href}: ${reason}`),
+      ['/goodb/next/index.html: search entry of /goodb/next/'],
+    );
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+});

@@ -127,19 +127,31 @@ export function latestPublishedTag(tags) {
 }
 
 /**
- * Resolves the version-notice state for the current commit in `repositoryRoot`.
- * When `requireTag` is true and no SemVer `v*` tag is present, throws instead of degrading.
+ * What the published part of the site is built from: the branch `docs-v<version>` of the remote when it
+ * exists, which carries corrections to the documentation of that version, and else the newest tag. `ref` is
+ * what git reads, and `name` is what GitHub addresses use.
  */
-export function readVersionNotice(repositoryRoot, { requireTag = false } = {}) {
-  const tagOutput = runGit(repositoryRoot, ['tag', '--list', 'v*']);
-  const tags = tagOutput ? tagOutput.split(/\r?\n/).filter(Boolean) : [];
-  const latest = latestPublishedTag(tags);
+export function publishedSource(repositoryRoot) {
+  const latest = latestTag(repositoryRoot);
 
   if (latest === null) {
-    if (requireTag) {
-      throw new Error('No v* release tag found in git; fetch tags before publishing the site.');
-    }
+    throw new Error('No v* release tag found in git; fetch tags before publishing the site.');
+  }
 
+  const branch = `docs-v${latest.version}`;
+  const remote = `refs/remotes/origin/${branch}`;
+  const hasBranch = runGit(repositoryRoot, ['rev-parse', '--verify', '--quiet', remote]) !== null;
+
+  return hasBranch
+    ? { ...latest, name: branch, ref: remote }
+    : { ...latest, name: latest.tag, ref: `refs/tags/${latest.tag}` };
+}
+
+/** Resolves the version-notice state for the current commit in `repositoryRoot`. */
+export function readVersionNotice(repositoryRoot) {
+  const latest = latestTag(repositoryRoot);
+
+  if (latest === null) {
     return { show: true, tag: null, version: null };
   }
 
@@ -152,6 +164,12 @@ export function readVersionNotice(repositoryRoot, { requireTag = false } = {}) {
     tag: latest.tag,
     version: latest.version,
   };
+}
+
+function latestTag(repositoryRoot) {
+  const tagOutput = runGit(repositoryRoot, ['tag', '--list', 'v*']);
+
+  return latestPublishedTag(tagOutput ? tagOutput.split(/\r?\n/).filter(Boolean) : []);
 }
 
 function compareScalar(a, b) {

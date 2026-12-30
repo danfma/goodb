@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vitepress';
-import { compareVersions, latestPublishedTag, parseVersion, readVersionNotice } from './version.mjs';
+import { compareVersions, latestPublishedTag, parseVersion, publishedSource, readVersionNotice } from './version.mjs';
 import { noticeForPage } from './version-notice.mjs';
 
 const docsDir = fileURLToPath(new URL('..', import.meta.url));
@@ -86,14 +86,14 @@ test('picks the newest valid v* tag and ignores non-semver tags', () => {
   assert.equal(compareVersions('v1.0.0+build.1', 'v1.0.0+build.2'), 0);
 });
 
-test('without any tag, shows the next-version notice by default and fails when a tag is required', () => {
+test('without any tag, shows the next-version notice, and has nothing to publish', () => {
   const repo = mkdtempSync(join(tmpdir(), 'goodb-version-notag-'));
   try {
     initRepo(repo);
     commitFile(repo, 'a.txt', '1', 'chore: initial');
 
     assert.deepEqual(readVersionNotice(repo), { show: true, tag: null, version: null });
-    assert.throws(() => readVersionNotice(repo, { requireTag: true }), /No v\* release tag/);
+    assert.throws(() => publishedSource(repo), /No v\* release tag/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

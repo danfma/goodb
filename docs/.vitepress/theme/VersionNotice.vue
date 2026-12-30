@@ -9,6 +9,7 @@ const notice = computed(() =>
   noticeForPage(theme.value.versionNotice, {
     locale: localeIndex.value,
     relativePath: page.value.relativePath,
+    publishedHref: page.value.publishedHref,
   }),
 );
 </script>
@@ -16,7 +17,7 @@ const notice = computed(() =>
 <template>
   <aside v-if="notice" class="version-notice" :aria-label="notice.label">
     <p>
-      <template v-if="notice.version">{{ notice.beforeVersion }}<strong>{{ notice.version }}</strong>{{ notice.afterVersion }}<a :href="notice.href">{{ notice.linkText }}</a>{{ notice.afterLink }}</template>
+      <template v-if="notice.version">{{ notice.beforeVersion }}<strong>{{ notice.version }}</strong>{{ notice.afterVersion }}<a :href="notice.href" target="_self">{{ notice.linkText }}</a>{{ notice.afterLink }}</template>
       <template v-else>{{ notice.lead }}</template>
       <template v-if="notice.diagnosticNote">{{ ' ' }}{{ notice.diagnosticNote }}</template>
     </p>

@@ -21,25 +21,42 @@ export function brokenLinks(dist, { base = '/' } = {}) {
 /**
  * Verifies the entire built site under `base`: links, anchors, assets, every locale home page and
  * cross-locale links, and the local search index chunks for each locale.
+ *
+ * With `next`, the folder of a second part of the site, the links and assets of both are checked together,
+ * since each part links to the other, and the home pages and search indexes of each on their own.
  */
-export async function checkBuiltSite(dist, { base = '/', locales = ['root', 'pt'] } = {}) {
-  const normalizedBase = normalizeBase(base);
-  const built = readBuiltPages(dist);
-  const linkReport = checkLinksAndAssets(dist, built, normalizedBase);
-  const broken = [
-    ...linkReport.broken,
-    ...checkLocales(built, normalizedBase, locales),
-  ];
+export async function checkBuiltSite(dist, { base = '/', next, locales = ['root', 'pt'] } = {}) {
+  const root = normalizeBase(base);
+  const all = readBuiltPages(dist);
+  const links = checkLinksAndAssets(dist, all, root);
+  const broken = [...links.broken];
+  let searchDocs = 0;
 
-  const search = await checkSearchIndexes(dist, built, normalizedBase, locales);
-  broken.push(...search.broken);
+  const parts =
+    next === undefined
+      ? [{ directory: dist, built: all, base: root }]
+      : [
+          { directory: dist, built: without(all, next), base: root, not: `${root}${next}` },
+          { directory: join(dist, next), built: readBuiltPages(join(dist, next)), base: `${root}${next}` },
+        ];
+
+  for (const part of parts) {
+    const search = await checkSearchIndexes(part.directory, part.built, part.base, locales, part.not);
+    searchDocs += search.searchDocs;
+    broken.push(...checkLocales(part.built, part.base, locales), ...search.broken);
+  }
+
+  return { broken, count: links.count, assets: links.assets, pages: links.pages, searchDocs };
+}
+
+/** `built` without what is under the folder `prefix`. */
+function without({ files, pages, anchors }, prefix) {
+  const kept = ([page]) => !page.startsWith(prefix);
 
   return {
-    broken,
-    count: linkReport.count,
-    assets: linkReport.assets,
-    pages: linkReport.pages,
-    searchDocs: search.searchDocs,
+    files: files.filter((file) => !file.startsWith(prefix)),
+    pages: new Map([...pages].filter(kept)),
+    anchors: new Map([...anchors].filter(kept)),
   };
 }
 
@@ -122,7 +139,7 @@ function checkLocales({ pages }, base, locales) {
   return broken;
 }
 
-async function checkSearchIndexes(dist, { files, pages, anchors }, base, locales) {
+async function checkSearchIndexes(dist, { files, pages, anchors }, base, locales, not) {
   const broken = [];
   let searchDocs = 0;
 
@@ -155,6 +172,11 @@ async function checkSearchIndexes(dist, { files, pages, anchors }, base, locales
 
     for (const id of ids) {
       searchDocs += 1;
+
+      if (not !== undefined && id.startsWith(not)) {
+        broken.push({ page: chunk, href: id, reason: `search entry of ${not}` });
+        continue;
+      }
 
       if (!id.startsWith(expectedPrefix)) {
         broken.push({ page: chunk, href: id, reason: `search entry outside ${expectedPrefix}` });

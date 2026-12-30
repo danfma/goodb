@@ -146,13 +146,23 @@ All grammars and extensions are maintained under `tooling/`. See the [Editor Int
 
 `docs/` builds as a static site with [VitePress](https://vitepress.dev), with search, in English and in Brazilian
 Portuguese (`docs/pt/`). It is published at [https://danfma.github.io/goodb/](https://danfma.github.io/goodb/) by
-`.github/workflows/pages.yml` on pushes to `main`. Running it locally needs Node.js 22 or later:
+`.github/workflows/pages.yml` on pushes to `main` and after a release.
+
+The site has two parts. The root is the documentation of the last published version, built from its tag, and
+`next/` is that of `main`. A correction to the published documentation waits for the next release, unless its
+commit is also on a branch `docs-v<version>`, such as `docs-v0.1.0-alpha.2`: the root is then built from that
+branch, at the next run of the workflow (a push to the branch starts none; run it from `main`).
+
+The tools of the tag build its pages; `docs/.vitepress/frame.mjs` and the theme of the working tree are put over
+them, which add the switch between versions.
+
+Running it locally needs Node.js 22 or later:
 
 ```sh
 cd docs
 npm ci
-npm run dev                       # http://localhost:5173/goodb/, reloads while you write
-npm run build && npm run preview  # the built site, as CI makes it
+npm run dev                       # http://localhost:5173/goodb/, the working tree, reloads while you write
+npm run build && npm run preview  # both parts, as CI makes them; needs the release tags
 npm test && npm run check         # keeps the translations with their English pages
 ```
 

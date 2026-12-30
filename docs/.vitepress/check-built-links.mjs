@@ -1,11 +1,11 @@
-// Run by `npm run build`, after VitePress.
+// Run by `npm run build`, after `build-site.mjs`.
 import { fileURLToPath } from 'node:url';
 import { checkBuiltSite } from './built-links.mjs';
-import { BASE, LOCALES } from './site.mjs';
+import { BASE, LOCALES, NEXT } from './site.mjs';
 
 const { broken, count, assets, pages, searchDocs } = await checkBuiltSite(
   fileURLToPath(new URL('dist', import.meta.url)),
-  { base: BASE, locales: LOCALES },
+  { base: BASE, next: NEXT, locales: LOCALES },
 );
 
 for (const { page, href, reason } of broken) {

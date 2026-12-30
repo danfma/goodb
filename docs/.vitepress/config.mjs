@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitepress';
 import { translatedPages } from '../markdown/pages.mjs';
+import { partFromEnvironment, withPart } from './frame.mjs';
 import { githubAnchor, linksOutsideDocs } from './markdown-links.mjs';
 import { english, portuguese, portugueseSearch } from './locales.mjs';
 import { BASE } from './site.mjs';
@@ -12,9 +13,7 @@ const repository = {
   repositoryUrl: 'https://github.com/danfma/goodb',
 };
 
-const versionNotice = readVersionNotice(repository.repositoryRoot, {
-  requireTag: process.env.GOODB_DOCS_REQUIRE_RELEASE_TAG === '1',
-});
+const versionNotice = readVersionNotice(repository.repositoryRoot);
 
 const docs = fileURLToPath(new URL('..', import.meta.url));
 
@@ -28,7 +27,7 @@ function grammar(file, name, aliases) {
   return { ...JSON.parse(readFileSync(url, 'utf8')), name, aliases };
 }
 
-export default defineConfig({
+const config = defineConfig({
   title: 'Goodb',
   base: BASE,
   srcExclude: ['diagnostics/examples/**'],
@@ -58,3 +57,5 @@ export default defineConfig({
     },
   },
 });
+
+export default withPart(config, partFromEnvironment());

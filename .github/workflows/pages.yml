@@ -11,8 +11,7 @@ on:
       # Shiki syntax highlighting reads the TextMate grammars directly.
       - 'tooling/grammar/goodbql-textmate/**'
       - '.github/workflows/pages.yml'
-  # Rebuilds the site after Release publishes a new tag, so the version notice updates (or hides when
-  # main is at the released tag). release.yml creates releases with GITHUB_TOKEN (which does not fire
+  # Rebuilds the site after Release publishes a new tag, whose documentation takes the root. release.yml creates releases with GITHUB_TOKEN (which does not fire
   # `on: release`), and the github-pages environment only permits deployments from `main`.
   workflow_run:
     workflows: [ Release ]
@@ -37,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The root of the site is built from the last tag, or from its branch `docs-v<version>`.
+          fetch-depth: 0
           fetch-tags: true
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -54,8 +55,6 @@ jobs:
           npm run check
 
       - name: Build and verify links, assets, locales, and search
-        env:
-          GOODB_DOCS_REQUIRE_RELEASE_TAG: '1'
         run: npm run build
 
       - name: Upload Pages artifact
