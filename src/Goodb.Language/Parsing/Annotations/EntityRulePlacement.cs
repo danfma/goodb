@@ -47,6 +47,7 @@ internal static class EntityRulePlacement
 
         var countBefore = rules.Count;
         var hadErrorOrCursor = false;
+        tokens.IsInRulesBlock = true;
 
         while (tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
@@ -90,6 +91,8 @@ internal static class EntityRulePlacement
             tokens.Error($"unexpected '{TokenStream.Describe(tokens.Current)}' in 'rules' block");
             tokens.SkipLine();
         }
+
+        tokens.IsInRulesBlock = false;
 
         if (rules.Count == countBefore && !hadErrorOrCursor)
         {

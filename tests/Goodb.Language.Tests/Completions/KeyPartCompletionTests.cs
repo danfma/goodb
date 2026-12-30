@@ -10,20 +10,10 @@ public sealed class KeyPartCompletionTests
 
         """;
 
-    private const string Members = """
-        {
-            id: Uuid @primary;
-            tenant_id: Uuid;
-            student_id: Uuid;
-            sheet_date: Date;
-            enrollment: Enrollment by (tenant_id shared, id, student_id shared);
-        }
-        """;
-
     [Test]
     public async Task A_key_is_offered_the_part_of_a_reference_that_shares()
     {
-        var labels = Asked.Labels(School + "@unique(tenant_id, |)\nentity Sheet " + Members);
+        var labels = Asked.Labels(SheetWithRule("unique(tenant_id, |);"));
 
         await Assert.That(labels).Contains("enrollment");
         await Assert.That(labels).Contains("enrollment.id");
@@ -34,9 +24,7 @@ public sealed class KeyPartCompletionTests
     public async Task A_conflict_is_offered_the_part_that_a_key_names()
     {
         var labels = Asked.Labels(
-            School
-                + "@unique(tenant_id, enrollment.id, sheet_date)\nentity Sheet "
-                + Members
+            SheetWithRule("unique(tenant_id, enrollment.id, sheet_date);")
                 + "\nmutation m(t: Uuid) { insert Sheet s matched by s.tenant_id, | { s.tenant_id = t } else discard }"
         );
 
@@ -47,7 +35,7 @@ public sealed class KeyPartCompletionTests
     [Test]
     public async Task A_partial_unique_where_condition_is_not_offered_a_reference_part()
     {
-        var labels = Asked.Labels(School + "@unique(tenant_id, where: |)\nentity Sheet " + Members);
+        var labels = Asked.Labels(SheetWithRule("unique(tenant_id, where: |);"));
 
         await Assert.That(labels).DoesNotContain("enrollment.id");
     }
@@ -114,4 +102,20 @@ public sealed class KeyPartCompletionTests
         await Assert.That(labels).DoesNotContain("missing.id");
         await Assert.That(labels).DoesNotContain("keyless.id");
     }
+
+    private static string SheetWithRule(string rule) =>
+        $$"""
+            {{School}}
+            entity Sheet {
+                id: Uuid @primary;
+                tenant_id: Uuid;
+                student_id: Uuid;
+                sheet_date: Date;
+                enrollment: Enrollment by (tenant_id shared, id, student_id shared);
+
+                rules {
+                    {{rule}}
+                }
+            }
+            """;
 }

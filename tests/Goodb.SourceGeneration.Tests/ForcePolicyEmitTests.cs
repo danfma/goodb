@@ -121,28 +121,34 @@ public sealed class ForcePolicyEmitTests
     }
 
     [Test]
-    [Arguments("@policy(tenant_id == session::tenant_id, force: true)")]
-    [Arguments("@postgres::policy(true, to: \"dispatcher\", force: true)")]
-    [Arguments("@postgres::policy(true, to: \"janitor\", for: \"select\", force: true)")]
-    [Arguments("@postgres::policy(tenant_id == session::tenant_id, force: false)")]
-    [Arguments("@postgres::policy(tenant_id == session::tenant_id, force: \"true\")")]
-    [Arguments("@postgres::policy(tenant_id == session::tenant_id, force: 1)")]
-    [Arguments("@postgres::policy(tenant_id == session::tenant_id, force: (true))")]
-    public async Task Invalid_force_reports_ORM583(string annotation)
+    [Arguments("policy(tenant_id == session::tenant_id, force: true);")]
+    [Arguments("postgres::policy(true, to: \"dispatcher\", force: true);")]
+    [Arguments("postgres::policy(true, to: \"janitor\", for: \"select\", force: true);")]
+    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: false);")]
+    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: \"true\");")]
+    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: 1);")]
+    [Arguments("postgres::policy(tenant_id == session::tenant_id, force: (true));")]
+    public async Task Invalid_force_reports_ORM583(string rule)
     {
         var schema = $$"""
             {{Header}}
 
-            {{annotation}}
             entity Venue {
                 id: Int @primary;
                 tenant_id: Uuid @default(session::tenant_id);
+
+                rules {
+                  {{rule}}
+                }
             }
             """;
 
         var diagnostics = Run(schema).Diagnostics;
 
-        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM583");
+        await Assert
+            .That(diagnostics.Select(x => x.Id))
+            .Contains("ORM583")
+            .And.DoesNotContain("ORM105");
     }
 
     [Test]

@@ -57,16 +57,32 @@ public sealed class ReviewFindingsTests
     }
 
     [Test]
-    [Arguments("@check")]
-    [Arguments("@check(a > 0 a)")]
-    public async Task A_check_without_its_expression_is_one_located_error(string constraint)
+    [Arguments("check;", "'check'")]
+    [Arguments("check(a > 0 a);", "'check('")]
+    public async Task A_check_without_its_expression_is_one_located_error(
+        string rule,
+        string expected
+    )
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            $"{constraint} entity Price {{ id: Uuid @primary; a: Int; }}"
+            $$"""
+            entity Price {
+              id: Uuid @primary;
+              a: Int;
+
+              rules {
+                {{rule}}
+              }
+            }
+            """
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM001");
+        await Assert
+            .That(diagnostics[0])
+            .StartsWith("ORM001")
+            .And.Contains(expected)
+            .And.DoesNotContain("@check");
     }
 
     [Test]

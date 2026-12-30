@@ -111,6 +111,53 @@ public sealed class SqlCheckTests
     }
 
     [Test]
+    public async Task Sql_without_quotes_shows_the_rule_form_in_rules_and_the_annotation_form_on_a_member()
+    {
+        var inRules = Read(Entity("check(amount > 0, language: \"sql\", name: \"c\");"))
+            .Diagnostics.Single();
+
+        var onMember = Read(
+            """
+            module d;
+            entity E {
+              id: Int @primary;
+              amount: Int @check(amount > 0, language: "sql", name: "c");
+            }
+            """
+        )
+            .Diagnostics.Single();
+
+        await Assert.That(inRules.Descriptor.Id).IsEqualTo("ORM501");
+
+        await Assert
+            .That(inRules.Message)
+            .Contains(
+                "as in check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")"
+            )
+            .And.DoesNotContain("@check");
+
+        await Assert.That(onMember.Descriptor.Id).IsEqualTo("ORM501");
+
+        await Assert
+            .That(onMember.Message)
+            .Contains("@check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")");
+    }
+
+    [Test]
+    public async Task Sql_without_quotes_after_an_at_in_rules_shows_the_form_without_it()
+    {
+        var problems = Read(
+            Entity("@check(amount > 0, language: \"sql\", name: \"c\");")
+        ).Diagnostics;
+
+        await Assert
+            .That(problems.Single(x => x.Descriptor.Id == "ORM501").Message)
+            .EndsWith(
+                "as in check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")"
+            );
+    }
+
+    [Test]
     public async Task Another_language_is_told_both()
     {
         var problem = Read(Entity("check(\"a\", language: \"tsql\", name: \"c\");"))

@@ -44,31 +44,67 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Entity_constraint_unknown_member_reports_ORM031()
     {
         var ids = DiagnosticIds(
-            "module d;\n@unique(a, ghost) entity E { id: Uuid @primary; a: String; }"
+            """
+            module d;
+
+            entity E {
+              id: Uuid @primary;
+              a: String;
+
+              rules {
+                unique(a, ghost);
+              }
+            }
+            """
         );
-        await Assert.That(ids).Contains("ORM031");
+
+        await Assert.That(ids).Contains("ORM031").And.DoesNotContain("ORM105");
     }
 
     [Test]
-    [Arguments("", "a: Int @primary; b: Int @primary;", "ORM036")]
-    [Arguments("@primary(b)", "a: Int @primary; b: Int;", "ORM036")]
-    [Arguments("@primary(a) @primary(b)", "a: Int; b: Int;", "ORM107")]
-    [Arguments("@primary(a)", "a: Int @primary;", "ORM036")]
-    public async Task A_second_primary_key_is_refused(string ofTheEntity, string members, string id)
+    [Arguments("", "a: Int @primary;\nb: Int @primary;", "ORM036")]
+    [Arguments("primary(b, c);", "a: Int @primary;\nb: Int;\nc: Int;", "ORM036")]
+    [Arguments("primary(a, b);\nprimary(b, c);", "a: Int;\nb: Int;\nc: Int;", "ORM107")]
+    [Arguments("primary(a, b);", "a: Int @primary;\nb: Int;", "ORM036")]
+    public async Task A_second_primary_key_is_refused(string rules, string members, string id)
     {
-        var ids = DiagnosticIds($$"""module d; {{ofTheEntity}} entity E { {{members}} }""");
+        var rulesBlock = string.IsNullOrEmpty(rules)
+            ? string.Empty
+            : $"\n  rules {{\n    {rules}\n  }}";
 
-        await Assert.That(ids).Contains(id);
+        var ids = DiagnosticIds(
+            $$"""
+            module d;
+
+            entity E {
+              {{members}}{{rulesBlock}}
+            }
+            """
+        );
+
+        await Assert.That(ids).Contains(id).And.DoesNotContain("ORM105");
     }
 
     [Test]
     [Arguments("", "a: Int @primary;")]
-    [Arguments("@primary(a, b)", "a: Int; b: Int;")]
-    public async Task One_primary_key_is_accepted(string ofTheEntity, string members)
+    [Arguments("primary(a, b);", "a: Int;\nb: Int;")]
+    public async Task One_primary_key_is_accepted(string rules, string members)
     {
-        var ids = DiagnosticIds($$"""module d; {{ofTheEntity}} entity E { {{members}} }""");
+        var rulesBlock = string.IsNullOrEmpty(rules)
+            ? string.Empty
+            : $"\n  rules {{\n    {rules}\n  }}";
 
-        await Assert.That(ids).DoesNotContain("ORM036");
+        var ids = DiagnosticIds(
+            $$"""
+            module d;
+
+            entity E {
+              {{members}}{{rulesBlock}}
+            }
+            """
+        );
+
+        await Assert.That(ids).IsEmpty();
     }
 
     // PostgreSQL keeps 63 bytes of a name.

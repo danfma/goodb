@@ -485,7 +485,7 @@ internal static class AnnotationReader
 
         var condition =
             hasCondition || isOfAnIndex
-                ? CheckConditionReader.Read(tokens, name.Text)
+                ? CheckConditionReader.Read(tokens, name.Text, isRule)
                 : WrittenCondition.None;
 
         var isRead =

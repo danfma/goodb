@@ -346,13 +346,11 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task The_command_of_a_policy_is_offered_once_it_has_a_role()
     {
-        const string entity = "entity Product { id: Int @primary; tenant: Uuid }";
-
-        var of = Asked.Labels(Tenant + "@postgres::policy(true, to: \"janitor\", |)\n" + entity);
-        var general = Asked.Labels(Tenant + "@postgres::policy(true, |)\n" + entity);
+        var of = Asked.Labels(ProductWithRule("postgres::policy(true, to: \"janitor\", |);"));
+        var general = Asked.Labels(ProductWithRule("postgres::policy(true, |);"));
 
         var written = Asked.Labels(
-            Tenant + "@postgres::policy(true, to: \"janitor\", for: \"select\", |)\n" + entity
+            ProductWithRule("postgres::policy(true, to: \"janitor\", for: \"select\", |);")
         );
 
         await Assert.That(of).IsEquivalentTo(["for", "name"]);
@@ -366,9 +364,7 @@ public sealed class CompletionTenantAndValuesTests
     public async Task The_four_commands_are_offered_after_for(string argument)
     {
         var list = Asked.At(
-            Tenant
-                + $"@postgres::policy(true, to: \"janitor\", {argument})\n"
-                + "entity Product { id: Int @primary; tenant: Uuid; }"
+            ProductWithRule($"postgres::policy(true, to: \"janitor\", {argument});")
         );
 
         await Assert
@@ -380,20 +376,16 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task Force_is_offered_on_general_postgres_policy_and_not_with_to_or_on_plain_policy()
     {
-        const string entity = "entity Venue { id: Int @primary; tenant: Uuid }";
-
         var general = Asked.Labels(
-            Tenant + "@postgres::policy(tenant == session::tenant_id, |)\n" + entity
+            VenueWithRule("postgres::policy(tenant == session::tenant_id, |);")
         );
 
-        var plain = Asked.Labels(Tenant + "@policy(tenant == session::tenant_id, |)\n" + entity);
+        var plain = Asked.Labels(VenueWithRule("policy(tenant == session::tenant_id, |);"));
 
-        var withRole = Asked.Labels(
-            Tenant + "@postgres::policy(true, to: \"janitor\", |)\n" + entity
-        );
+        var withRole = Asked.Labels(VenueWithRule("postgres::policy(true, to: \"janitor\", |);"));
 
         var afterForce = Asked.Labels(
-            Tenant + "@postgres::policy(tenant == session::tenant_id, force: true, |)\n" + entity
+            VenueWithRule("postgres::policy(tenant == session::tenant_id, force: true, |);")
         );
 
         await Assert.That(general).IsEquivalentTo(["force", "name", "to"]);
@@ -408,23 +400,17 @@ public sealed class CompletionTenantAndValuesTests
     public async Task True_is_offered_after_force(string argument)
     {
         var list = Asked.At(
-            Tenant
-                + $"@postgres::policy(tenant == session::tenant_id, {argument})\n"
-                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+            VenueWithRule($"postgres::policy(tenant == session::tenant_id, {argument});")
         );
 
         await Assert.That(list.Items.Select(x => x.Text)).IsEquivalentTo(["true"]);
 
         var onPlain = Asked.Labels(
-            Tenant
-                + $"@policy(tenant == session::tenant_id, {argument})\n"
-                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+            VenueWithRule($"policy(tenant == session::tenant_id, {argument});")
         );
 
         var withRole = Asked.Labels(
-            Tenant
-                + $"@postgres::policy(true, to: \"janitor\", {argument})\n"
-                + "entity Venue { id: Int @primary; tenant: Uuid; }"
+            VenueWithRule($"postgres::policy(true, to: \"janitor\", {argument});")
         );
 
         await Assert.That(onPlain).IsEmpty();
@@ -433,11 +419,11 @@ public sealed class CompletionTenantAndValuesTests
 
     // Only a policy takes 'for:'.
     [Test]
-    [Arguments("@check(id > 1, for: |)")]
-    [Arguments("@unique(id, for: |)")]
-    public async Task No_command_is_offered_in_another_annotation(string annotation)
+    [Arguments("check(id > 1, for: |);")]
+    [Arguments("unique(id, for: |);")]
+    public async Task No_command_is_offered_in_another_annotation(string rule)
     {
-        var list = Asked.At(Tenant + annotation + "\nentity Product { id: Int @primary }");
+        var list = Asked.At(ProductWithRule(rule));
 
         await Assert.That(list.Items.Select(x => x.Text)).DoesNotContain("\"select\"");
     }
@@ -505,4 +491,30 @@ public sealed class CompletionTenantAndValuesTests
 
     private static IReadOnlyList<string> InQuery(string holders, string select) =>
         Asked.Labels(Catalogue + holders + "query q() { from p in Product " + select + " }");
+
+    private static string ProductWithRule(string rule) =>
+        $$"""
+            {{Tenant}}
+            entity Product {
+              id: Int @primary;
+              tenant: Uuid;
+
+              rules {
+                {{rule}}
+              }
+            }
+            """;
+
+    private static string VenueWithRule(string rule) =>
+        $$"""
+            {{Tenant}}
+            entity Venue {
+              id: Int @primary;
+              tenant: Uuid;
+
+              rules {
+                {{rule}}
+              }
+            }
+            """;
 }

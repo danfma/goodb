@@ -24,6 +24,54 @@ public sealed class CompletionEntityRulesTests
     }
 
     [Test]
+    [Arguments("@index(|)")]
+    [Arguments("@index(code, |)")]
+    [Arguments("@unique(|)")]
+    [Arguments("@primary(|)")]
+    [Arguments("@check(|)")]
+    [Arguments("@postgres::policy(|)")]
+    [Arguments("@postgres::policy(session::|)")]
+    [Arguments("@postgres::policy(true, |)")]
+    [Arguments("@sqlite::policy(|)")]
+    [Arguments("@sqlite::policy(session::|)")]
+    public async Task Removed_entity_rule_annotations_before_entity_offer_nothing(string annotation)
+    {
+        var schema = $$"""
+            module shop;
+
+            session tenant_id: Uuid;
+
+            {{annotation}}
+            entity Product {
+              id: Int @primary;
+              code: String;
+              tenant_id: Uuid;
+            }
+            """;
+
+        await Assert.That(Asked.Labels(schema)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("abstract entity")]
+    [Arguments("trait")]
+    public async Task Removed_entity_rule_annotations_before_what_entities_extend_offer_nothing(
+        string declaration
+    )
+    {
+        var schema = $$"""
+            module shop;
+
+            @index(|)
+            {{declaration}} Coded {
+              code: String;
+            }
+            """;
+
+        await Assert.That(Asked.Labels(schema)).IsEmpty();
+    }
+
+    [Test]
     public async Task Inside_rules_unprefixed_rule_keywords_are_offered_without_table()
     {
         var labels = Asked.Labels(

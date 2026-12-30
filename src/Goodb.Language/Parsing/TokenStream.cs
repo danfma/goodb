@@ -66,6 +66,9 @@ internal sealed class TokenStream
     /// <summary>Where a completion is asked for, if one is.</summary>
     public AskedCursor? Asked { get; }
 
+    /// <summary>Whether what is read stands inside a <c>rules</c> block, where a rule has no <c>@</c> (085).</summary>
+    public bool IsInRulesBlock { get; set; }
+
     public bool IsAtCursor => Current.Kind == TokenKind.Cursor;
 
     /// <summary>Whether the cursor stands between <paramref name="position"/> and the place reached.</summary>

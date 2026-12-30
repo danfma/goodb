@@ -145,19 +145,34 @@ public sealed class ValueCollectionDeclarationTests
     }
 
     [Test]
-    [Arguments("@unique(id, values)")]
-    [Arguments("@primary(id, values)")]
-    [Arguments("@check(values is not null)")]
-    public async Task A_constraint_of_the_entity_cannot_name_it(string annotation)
+    [Arguments("unique(id, values);")]
+    [Arguments("primary(id, values);")]
+    [Arguments("check(values is not null);")]
+    public async Task A_constraint_of_the_entity_cannot_name_it(string rule)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module app\n{annotation} entity Product {{ id: Long; values: List<String>; }}"
+            $$"""
+            module app;
+
+            entity Product {
+              id: Long;
+              values: List<String>;
+
+              rules {
+                {{rule}}
+              }
+            }
+            """
         );
 
         await Assert
             .That(diagnostics.Where(x => x.StartsWith("ORM332 ", StringComparison.Ordinal)))
             .Count()
             .IsEqualTo(1);
+
+        await Assert
+            .That(diagnostics.Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .IsEmpty();
     }
 
     [Test]

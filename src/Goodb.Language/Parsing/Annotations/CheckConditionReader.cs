@@ -14,17 +14,21 @@ internal static class CheckConditionReader
 {
     private const string Check = "check";
 
-    private const string SqlOfACheck =
+    private const string SqlOfMemberCheck =
         "@check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")";
 
+    // A rule is also added by 'alter entity', which has no 'rules' block: the example of one names no place.
+    private const string SqlOfRuleCheck =
+        "check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")";
+
     private const string SqlOfAnIndex =
-        "@index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")";
+        "index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")";
 
     /// <summary>
     /// Reads the condition that stands first, or reports why it cannot be read. That of an index stands after
     /// <c>where:</c>, so only its language is taken here.
     /// </summary>
-    public static WrittenCondition Read(TokenStream tokens, string annotation)
+    public static WrittenCondition Read(TokenStream tokens, string annotation, bool isRule)
     {
         var isCheck = annotation == Check;
         var isOfAnIndex = annotation is AnnotationCatalog.Index or AnnotationCatalog.Unique;
@@ -68,10 +72,14 @@ internal static class CheckConditionReader
         // Before the condition is read, since SQL without quotes does not read as GoodbQL.
         if (asSaid.IsSql)
         {
-            return RefuseSqlWithoutText(tokens, written!.Value, SqlOfACheck);
+            return RefuseSqlWithoutText(
+                tokens,
+                written!.Value,
+                isRule || tokens.IsInRulesBlock ? SqlOfRuleCheck : SqlOfMemberCheck
+            );
         }
 
-        return ReadExpression(tokens, annotation);
+        return ReadExpression(tokens, annotation, isRule);
     }
 
     /// <summary>The condition after <c>where:</c> of an index, in the language that the annotation says.</summary>
@@ -221,7 +229,7 @@ internal static class CheckConditionReader
 
     // Unread when there is an expression that cannot be read, which is then reported. `name:` at the start is the named
     // argument of a check that has no expression.
-    private static WrittenCondition ReadExpression(TokenStream tokens, string name)
+    private static WrittenCondition ReadExpression(TokenStream tokens, string name, bool isRule)
     {
         if (
             tokens.Current.Kind == TokenKind.RightParen
@@ -258,7 +266,9 @@ internal static class CheckConditionReader
                 tokens.Asked?.Takes(new ExpectedWords([]));
             }
 
-            tokens.Error($"expected ')' to close '@{name}('");
+            var prefix = isRule ? string.Empty : "@";
+
+            tokens.Error($"expected ')' to close '{prefix}{name}('");
         }
 
         return isFollowed ? WrittenCondition.Of(check) : WrittenCondition.Unread;

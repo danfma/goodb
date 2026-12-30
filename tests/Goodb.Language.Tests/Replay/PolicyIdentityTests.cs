@@ -111,7 +111,7 @@ public class PolicyIdentityTests
     )]
     public async Task A_call_of_a_function_in_a_policy_is_refused(string change)
     {
-        var said = Replayed.Said(Created($"@policy({Tenant})"), "module app\n" + change);
+        var said = Replayed.Said(Created($"policy({Tenant});"), "module app;\n" + change);
 
         await Assert.That(said).Contains("ORM374");
     }

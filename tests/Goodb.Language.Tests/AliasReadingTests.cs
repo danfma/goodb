@@ -215,10 +215,13 @@ public sealed class AliasReadingTests
                 """
                 module app;
 
-                @primary(parent, seq)
                 entity Child {
                     parent: Parent;
                     seq: Int;
+
+                    rules {
+                        primary(parent, seq);
+                    }
                 }
                 """
             ),

@@ -26,15 +26,24 @@ public sealed class ReferenceKeyTests
 
     [Test]
     [Arguments("", "code: Int? @primary;")]
-    [Arguments("@primary(code)", "code: Int?;")]
-    [Arguments("@primary(code)", "code: String?;")]
+    [Arguments("", "code: String? @primary;")]
+    [Arguments("primary(code, seq);", "code: Int?;\nseq: Int;")]
+    [Arguments("primary(code, seq);", "code: String?;\nseq: Int;")]
     public async Task An_entity_with_an_optional_key_member_still_compiles(
-        string ofTheEntity,
+        string rule,
         string members
     )
     {
+        var rulesBlock = string.IsNullOrEmpty(rule)
+            ? string.Empty
+            : $"\n  rules {{\n    {rule}\n  }}";
+
         var errors = GeneratedCodeCompilation.Errors(
-            $$"""{{ofTheEntity}} entity Target { {{members}} }""",
+            $$"""
+            entity Target {
+              {{members}}{{rulesBlock}}
+            }
+            """,
             ""
         );
 

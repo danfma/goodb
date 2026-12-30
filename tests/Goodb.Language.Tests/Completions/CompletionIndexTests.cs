@@ -10,23 +10,21 @@ namespace Goodb.SourceGeneration.Completions;
 // Feature 039 over feature 063: what an index is offered between its parentheses.
 public sealed class CompletionIndexTests
 {
-    private const string Members = "entity P { id: Int @primary; n: Int }";
-
     [Test]
-    [Arguments("@index(n, |)", "where,name,language")]
-    [Arguments("@postgres::index(n, |)", "where,name,language,using,include")]
-    [Arguments("@index(n, where: n > 1, |)", "name,language")]
-    [Arguments("@unique(n, |)", "where,name")]
-    [Arguments("@unique(n, where: n > 1, |)", "name,language")]
-    [Arguments("@unique(n, where: \"n > 1\", |)", "name,language")]
-    [Arguments("@unique(n, where: \"n > 1\", lan|)", "language")]
-    [Arguments("@unique(n, where: \"n > 1\", |name: \"a\")", "language")]
+    [Arguments("index(n, |);", "where,name,language")]
+    [Arguments("postgres::index(n, |);", "where,name,language,using,include")]
+    [Arguments("index(n, where: n > 1, |);", "name,language")]
+    [Arguments("unique(n, |);", "where,name")]
+    [Arguments("unique(n, where: n > 1, |);", "name,language")]
+    [Arguments("unique(n, where: \"n > 1\", |);", "name,language")]
+    [Arguments("unique(n, where: \"n > 1\", lan|);", "language")]
+    [Arguments("unique(n, where: \"n > 1\", |name: \"a\");", "language")]
     public async Task An_index_is_offered_the_names_that_it_does_not_have(
-        string annotation,
+        string rule,
         string expected
     )
     {
-        var labels = Asked.Labels($"module shop\n{annotation}\n{Members}");
+        var labels = Asked.Labels(InRules(rule));
 
         foreach (var name in expected.Split(','))
         {
@@ -35,15 +33,15 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
-    [Arguments("@index(|)")]
-    [Arguments("@index(|n)")]
-    [Arguments("@postgres::index(|n, include: (id))")]
-    [Arguments("@unique(|)")]
-    [Arguments("@unique(|n, name: \"a\")")]
-    [Arguments("@primary(|)")]
-    public async Task An_entity_is_offered_its_members_before_any_name(string annotation)
+    [Arguments("index(|);")]
+    [Arguments("index(|n);")]
+    [Arguments("postgres::index(|n, include: (id));")]
+    [Arguments("unique(|);")]
+    [Arguments("unique(|n, name: \"a\");")]
+    [Arguments("primary(|);")]
+    public async Task An_entity_is_offered_its_members_before_any_name(string rule)
     {
-        var labels = Asked.Labels($"module shop\n{annotation}\n{Members}");
+        var labels = Asked.Labels(InRules(rule));
 
         await Assert.That(labels).IsEquivalentTo(["id", "n"]);
     }
@@ -94,7 +92,19 @@ public sealed class CompletionIndexTests
     public async Task Table_and_csharp_annotations_do_not_offer_entity_members()
     {
         await Assert
-            .That(Asked.Labels($"module shop\n@table(|)\n{Members}"))
+            .That(
+                Asked.Labels(
+                    """
+                    module shop;
+
+                    @table(|)
+                    entity P {
+                      id: Int @primary;
+                      n: Int;
+                    }
+                    """
+                )
+            )
             .IsEquivalentTo(["schema"]);
 
         await Assert
@@ -112,11 +122,10 @@ public sealed class CompletionIndexTests
 
     // It is wrong already: a member comes before the names, and none of these makes it right.
     [Test]
-    [Arguments("@unique(name: \"a\", |)")]
-    [Arguments("@index(where: n > 1, |)")]
-    public async Task An_entity_that_names_no_member_is_offered_nothing_after_a_name(
-        string annotation
-    ) => await Assert.That(Asked.Labels($"module shop\n{annotation}\n{Members}")).IsEmpty();
+    [Arguments("unique(name: \"a\", |);")]
+    [Arguments("index(where: n > 1, |);")]
+    public async Task An_entity_that_names_no_member_is_offered_nothing_after_a_name(string rule) =>
+        await Assert.That(Asked.Labels(InRules(rule))).IsEmpty();
 
     [Test]
     [Arguments("t.|", "venue,name")]
@@ -179,22 +188,39 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
-    [Arguments("@postgres::policy(|)", "id,tenant,name,account,session::tenant")]
-    [Arguments("@check(|)", "id,tenant,name,account")]
-    [Arguments("@index(name, where: |)", "id,tenant,name,account")]
-    [Arguments("@unique(name, where: |)", "id,tenant,name,account")]
+    [Arguments("postgres::policy(|);", "id,tenant,name,account,session::tenant")]
+    [Arguments("check(|);", "id,tenant,name,account")]
+    [Arguments("index(name, where: |);", "id,tenant,name,account")]
+    [Arguments("unique(name, where: |);", "id,tenant,name,account")]
     public async Task A_condition_offers_only_single_value_members_and_single_column_references(
-        string annotation,
+        string rule,
         string expected
     )
     {
         var schema = $$"""
-            module shop
-            session tenant: Uuid
-            entity Account { id: Uuid @primary }
-            entity Ticket { code: String; number: Int; rules { primary(code, number) } }
-            entity Document { id: Int @primary; title: String; folder: Folder }
-            {{annotation}}
+            module shop;
+
+            session tenant: Uuid;
+
+            entity Account {
+              id: Uuid @primary;
+            }
+
+            entity Ticket {
+              code: String;
+              number: Int;
+
+              rules {
+                primary(code, number);
+              }
+            }
+
+            entity Document {
+              id: Int @primary;
+              title: String;
+              folder: Folder;
+            }
+
             entity Folder {
               id: Int @primary;
               tenant: Uuid;
@@ -204,6 +230,10 @@ public sealed class CompletionIndexTests
               ticket: Ticket?;
               documents: Map<String, Document>(key: title);
               titles: Set<String>(from: Document, value: title);
+
+              rules {
+                {{rule}}
+              }
             }
             """;
 
@@ -213,20 +243,36 @@ public sealed class CompletionIndexTests
     }
 
     [Test]
-    [Arguments("@index(|)", "id,tenant,name,tags,account,ticket")]
-    [Arguments("@unique(|)", "id,tenant,name,account,ticket")]
-    [Arguments("@primary(|)", "id,tenant,name,account,ticket")]
+    [Arguments("index(|);", "id,tenant,name,tags,account,ticket")]
+    [Arguments("unique(|);", "id,tenant,name,account,ticket")]
+    [Arguments("primary(|);", "id,tenant,name,account,ticket")]
     public async Task Index_and_key_annotations_never_offer_relationship_or_read_collections(
-        string annotation,
+        string rule,
         string expected
     )
     {
         var schema = $$"""
-            module shop
-            entity Account { id: Uuid @primary }
-            entity Ticket { code: String; number: Int; rules { primary(code, number) } }
-            entity Document { id: Int @primary; title: String; folder: Folder }
-            {{annotation}}
+            module shop;
+
+            entity Account {
+              id: Uuid @primary;
+            }
+
+            entity Ticket {
+              code: String;
+              number: Int;
+
+              rules {
+                primary(code, number);
+              }
+            }
+
+            entity Document {
+              id: Int @primary;
+              title: String;
+              folder: Folder;
+            }
+
             entity Folder {
               id: Int @primary;
               tenant: Uuid;
@@ -236,6 +282,10 @@ public sealed class CompletionIndexTests
               ticket: Ticket?;
               documents: Map<String, Document>(key: title);
               titles: Set<String>(from: Document, value: title);
+
+              rules {
+                {{rule}}
+              }
             }
             """;
 
@@ -243,4 +293,18 @@ public sealed class CompletionIndexTests
 
         await Assert.That(labels).IsEquivalentTo(expected.Split(','));
     }
+
+    private static string InRules(string rule) =>
+        $$"""
+            module shop;
+
+            entity P {
+              id: Int @primary;
+              n: Int;
+
+              rules {
+                {{rule}}
+              }
+            }
+            """;
 }

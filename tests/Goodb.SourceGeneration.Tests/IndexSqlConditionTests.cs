@@ -47,6 +47,22 @@ public sealed class IndexSqlConditionTests
     }
 
     [Test]
+    public async Task Sql_index_without_quotes_shows_the_rules_form()
+    {
+        var diagnostic = Diagnostics("index(b, where: b > 0, language: \"sql\", name: \"n\");", "")
+            .Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM501");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains(
+                "as in index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")"
+            )
+            .And.DoesNotContain("@index");
+    }
+
+    [Test]
     [Arguments("postgres::index(b, where: \"s <> $$)$$\", language: \"sql\", name: \"n\");")]
     [Arguments("index(b, language: \"sql\", name: \"n\", where: \"length(s) > 0\");")]
     public async Task SQL_that_stays_in_its_parentheses_is_accepted(string annotations)

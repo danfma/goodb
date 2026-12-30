@@ -70,6 +70,27 @@ public sealed class MigrationDiagnosticTests
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
     }
 
+    // 'alter entity' has no 'rules' block, so the example of the message names no place.
+    [Test]
+    [Arguments(
+        "add check(amount > 0, language: \"sql\", name: \"c\");",
+        "check(\"length(code) = 11\", language: \"sql\", name: \"code_length\")"
+    )]
+    [Arguments(
+        "add index(code, where: amount > 0, language: \"sql\", name: \"c\");",
+        "index(code, where: \"deleted_at IS NULL\", language: \"sql\", name: \"ix_code\")"
+    )]
+    public async Task Sql_without_quotes_in_alter_entity_shows_a_rule_that_can_be_written_there(
+        string change,
+        string example
+    )
+    {
+        var diagnostic = Parse($"alter entity A {{ {change} }}").Diagnostics.Single();
+
+        await Assert.That(diagnostic.Descriptor.Id).IsEqualTo("ORM501");
+        await Assert.That(diagnostic.Message).EndsWith($"as in {example}");
+    }
+
     [Test]
     [Arguments("create entity A { x: Int; }", true)]
     [Arguments("create entity A { x: Int; y: int; }", false)]

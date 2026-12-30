@@ -229,7 +229,7 @@ public sealed class CollectionOrderTests
     [Test]
     public async Task A_map_is_a_dictionary_whose_elements_do_not_show_a_key_left_out()
     {
-        var schema = Schema("items: Map<String, Line>(key: code);", "@unique(order, code)");
+        var schema = Schema("items: Map<String, Line>(key: code);", "unique(order, code);");
         const string Units = "query read() { from o in Order select o { items: { position } } }";
         var generated = Filled.Generated(schema, Units);
 

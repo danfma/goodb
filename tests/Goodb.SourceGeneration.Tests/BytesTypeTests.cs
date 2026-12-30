@@ -78,22 +78,33 @@ public sealed class BytesTypeTests
     [Arguments("", "v: Bytes @range(1, 2);", "ORM030")]
     [Arguments("", "v: Bytes @primary;", "ORM030")]
     [Arguments("", "v: Bytes @concurrency;", "ORM030")]
-    [Arguments("@primary(id, v)", "v: Bytes;", "ORM030")]
+    [Arguments("primary(id, v);", "v: Bytes;", "ORM030")]
     [Arguments("", "v: Bytes @default(\"00\");", "ORM058")]
     public async Task A_constraint_or_a_default_bytes_cannot_have_is_refused(
-        string ofTheEntity,
+        string rule,
         string members,
         string id
     )
     {
         var key =
-            ofTheEntity.Contains("@primary", StringComparison.Ordinal) ? "id: Uuid;"
+            rule.Contains("primary(", StringComparison.Ordinal) ? "id: Uuid;"
             : members.Contains("@primary", StringComparison.Ordinal) ? string.Empty
             : "id: Uuid @primary;";
 
-        var ids = DiagnosticIds($"{ofTheEntity} entity Bad {{ {key} {members} }}");
+        var rulesBlock = string.IsNullOrEmpty(rule)
+            ? string.Empty
+            : $"\n  rules {{\n    {rule}\n  }}";
 
-        await Assert.That(ids).Contains(id);
+        var ids = DiagnosticIds(
+            $$"""
+            entity Bad {
+              {{key}}
+              {{members}}{{rulesBlock}}
+            }
+            """
+        );
+
+        await Assert.That(ids).Contains(id).And.DoesNotContain("ORM105");
     }
 
     [Test]

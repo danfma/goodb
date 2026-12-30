@@ -15,8 +15,6 @@ public sealed class PolicyWaysInTests
         + "session tenant_id: Uuid\n"
         + "function owner_of(id: Int): Uuid = \"owner_of\"\n";
 
-    private const string Members = "{ id: Int @primary; tenant_id: Uuid; }\n";
-
     private static Diagnostic[] Diagnostics(string policy, string declaration) =>
         GeneratorTestHarness
             .CreateDriver(
@@ -30,12 +28,56 @@ public sealed class PolicyWaysInTests
     private static string Declared(string policy, string declaration) =>
         declaration switch
         {
-            "entity" => $"{policy}\nentity E {Members}",
-            "trait" => $"{policy}\ntrait Owned {{ tenant_id: Uuid; }}\n"
-                + "entity E extending Owned { id: Int @primary; }",
-            "abstract entity" => $"{policy}\nabstract entity Owned {{ tenant_id: Uuid; }}\n"
-                + "entity E extending Owned { id: Int @primary; }",
-            _ => $"{policy}\ntrait Unused {{ tenant_id: Uuid; }}\nentity E {Members}",
+            "entity" => $$"""
+                entity E {
+                  id: Int @primary;
+                  tenant_id: Uuid;
+
+                  rules {
+                    {{policy}}
+                  }
+                }
+                """,
+            "trait" => $$"""
+                trait Owned {
+                  tenant_id: Uuid;
+
+                  rules {
+                    {{policy}}
+                  }
+                }
+
+                entity E extending Owned {
+                  id: Int @primary;
+                }
+                """,
+            "abstract entity" => $$"""
+                abstract entity Owned {
+                  tenant_id: Uuid;
+
+                  rules {
+                    {{policy}}
+                  }
+                }
+
+                entity E extending Owned {
+                  id: Int @primary;
+                }
+                """,
+            _ => $$"""
+                trait Unused {
+                  tenant_id: Uuid;
+
+                  rules {
+                    {{policy}}
+                  }
+                }
+
+                entity E {
+                  id: Int @primary;
+                  tenant_id: Uuid;
+                }
+                """,
         };
 
     [Test]
@@ -46,7 +88,7 @@ public sealed class PolicyWaysInTests
     public async Task A_policy_of_SQLite_is_refused(string declaration)
     {
         var diagnostics = Diagnostics(
-            "@sqlite::policy(tenant_id == session::tenant_id)",
+            "sqlite::policy(tenant_id == session::tenant_id);",
             declaration
         );
 
@@ -72,8 +114,10 @@ public sealed class PolicyWaysInTests
         string condition
     )
     {
-        var diagnostics = Diagnostics($"@postgres::policy({condition})", declaration);
+        var diagnostics = Diagnostics($"postgres::policy({condition});", declaration);
         var refusal = diagnostics.FirstOrDefault(x => x.Id == "ORM374");
+
+        await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("ORM105");
 
         await Assert
             .That(refusal?.GetMessage(System.Globalization.CultureInfo.InvariantCulture))

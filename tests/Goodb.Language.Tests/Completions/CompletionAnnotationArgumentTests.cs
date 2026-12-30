@@ -106,7 +106,7 @@ public sealed class CompletionAnnotationArgumentTests
         string expected
     )
     {
-        var labels = Asked.Labels(Preamble + $"{annotation}\nentity Order {EntityBody}");
+        var labels = Asked.Labels(Preamble + Declared(annotation, "entity Order", EntityBody));
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
@@ -118,7 +118,7 @@ public sealed class CompletionAnnotationArgumentTests
         string expected
     )
     {
-        var labels = Asked.Labels(Preamble + $"{annotation}\ntrait Auditable {TraitBody}");
+        var labels = Asked.Labels(Preamble + Declared(annotation, "trait Auditable", TraitBody));
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
@@ -239,7 +239,7 @@ public sealed class CompletionAnnotationArgumentTests
 
     [Test]
     [Arguments("@table(|)\nabstract entity Base { code: String; }", "")]
-    [Arguments("@unique(|)\nabstract entity Base { code: String; }", "code")]
+    [Arguments("abstract entity Base { code: String; rules { unique(|); } }", "code")]
     [Arguments("alias Label = String @max_length(|);", "")]
     [Arguments("alias Label = String @max_length(10, |);", "")]
     [Arguments("alias Label = String @unique(|);", "")]
@@ -522,7 +522,7 @@ public sealed class CompletionAnnotationArgumentTests
         string expected
     )
     {
-        var labels = Asked.Labels(Preamble + $"{annotation}\nentity Order {EntityBody}");
+        var labels = Asked.Labels(Preamble + Declared(annotation, "entity Order", EntityBody));
 
         await Assert.That(labels).IsEquivalentTo(Split(expected));
     }
@@ -575,7 +575,7 @@ public sealed class CompletionAnnotationArgumentTests
         string annotation
     )
     {
-        var labels = Asked.Labels(Preamble + $"{annotation}\nentity Order {EntityBody}");
+        var labels = Asked.Labels(Preamble + Declared(annotation, "entity Order", EntityBody));
 
         await Assert.That(labels).IsEquivalentTo(["id", "code", "amount", "tenant", "account"]);
     }
@@ -590,7 +590,7 @@ public sealed class CompletionAnnotationArgumentTests
     )
     {
         var texts = Asked
-            .At(Preamble + $"{annotation}\nentity Order {EntityBody}")
+            .At(Preamble + Declared(annotation, "entity Order", EntityBody))
             .Items.Select(x => x.Text)
             .ToList();
 
@@ -731,6 +731,12 @@ public sealed class CompletionAnnotationArgumentTests
             ("@postgres::index(|)", "code,amount,tenant,account"),
             ("@when_deleted(|)", ""),
         ];
+
+    // A rule of an entity is written in its 'rules', without '@': in front of it, nothing is offered inside it (085).
+    private static string Declared(string annotation, string declaration, string body) =>
+        EntityRulePlacement.IsEntityRule(AnnotationNameOf(annotation))
+            ? $"{declaration} {body[..^1]} rules {{ {annotation[1..]}; }} }}"
+            : $"{annotation}\n{declaration} {body}";
 
     private static string AnnotationNameOf(string written)
     {
