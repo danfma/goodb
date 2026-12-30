@@ -27,7 +27,7 @@ No file is ever named. A name of an entity, a trait, an abstract entity, a scala
 
 When more than one declaration outside of the module has the name, the build fails (`ORM043`): write `module.Name`, which
 means that declaration and no other. `module.Name` is read wherever such a name is: the type of a member, the element of a
-collection, `extending`, `alias Name = module.Type;`, the type of a parameter, `from x in module.Entity`, `join`,
+collection, `extending`, `alias Name = module.Type`, the type of a parameter, `from x in module.Entity`, `join`,
 `insert`, `update` and `delete`.
 
 <!-- example:goql schema/class_group.goql
@@ -100,6 +100,15 @@ entity Account {
 ```
 
 A member is required unless `?` follows its type. A required value is `required` in C#; an optional one is nullable.
+
+### Line Ends, Semicolons, And Commas
+
+A **new line** ends each item in `.goql` and `.goml` files: top-level declarations, entity and record members, rules inside `rules { … }`, `let` clauses, assignments in `insert`/`set`/`else update`, fields in `select`/`returning`/shapes, and migration statements.
+
+- Write `;` only between two items on the same line (`entity E { id: Int @primary; name: String }`). Two items on one line without `;` are refused (`ORM655`). A trailing `;` at the end of a line is still accepted so existing applied migrations keep their hash, though new code omits it.
+- Write `,` only in lists — inside `( … )`, `[ … ]`, `order by a, b`, `matched by a, b`, `for update of a, b`, or `extending A, B`. A comma between items inside `{ … }` is refused (`ORM656`).
+- Inside `( … )` and `[ … ]`, a new line does not end the item. Outside them, an item continues onto the next line when the line ends with an operator (`=`, `+`, `&&`, `??`, `?`, `:`, `.`, `?.`, …) or when the next line starts with a binary operator, `.`/`?.`, `?`, `:`, `by (`, or (for entity members) `@`.
+- For top-level declarations without a body (`module`, `scalar`, `session`, `function`, `postgres::extension`), annotations belong on the same line; an `@` on the next line belongs to the declaration below (`@table("…")` before `entity`).
 
 ## Value Types
 
@@ -296,7 +305,7 @@ function new_id(): Uuid = postgres::"pg_catalog.uuidv7"
 trait Identified { id: Uuid @primary @default(new_id()) }
 ```
 
-In another module, `entity Menu extending platform.Identified { name: String; }` is all there is to write: the `id` of a
+In another module, `entity Menu extending platform.Identified { name: String }` is all there is to write: the `id` of a
 `Menu` is filled by `platform.new_id()`.
 
 `platform::new_id()` is `ORM156`: a module takes a `.`.
@@ -329,7 +338,7 @@ A function with no name for SQLite is left out of the SQLite column, and a unit 
 
 Keys of version 7 are ordered by time, which keeps an index compact. There are two ways to have one:
 
-- **from the database**, with `function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";` and `@default(uuidv7())`
+- **from the database**, with `function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7"` and `@default(uuidv7())`
   (PostgreSQL 18; on an older one, `gen_random_uuid()` gives version 4);
 - **from the application**, with no default, passing `Guid.CreateVersion7()` to the mutation. This works on every
   database.
@@ -365,7 +374,7 @@ The primary key and each unique constraint are the keys an [upsert](mutations.md
 
 ## Session Values And Policies
 
-`session tenant_id: Uuid;` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front
+`session tenant_id: Uuid` declares a value that a session holds, and `@policy(tenant_id == session::tenant_id)` in front
 of an entity or a trait keeps each session to its own rows (`@postgres::policy` on PostgreSQL alone, without isolation on
 SQLite). See [multi-tenancy](multi-tenancy.md), with what a policy does not protect.
 

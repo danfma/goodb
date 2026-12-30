@@ -25,11 +25,11 @@ entity Student extending TenantOwned {
 }
 ```
 
-- `session tenant_id: Uuid;` declares a value that a session holds. The setting of the database is `school.tenant_id`;
+- `session tenant_id: Uuid` declares a value that a session holds. The setting of the database is `school.tenant_id`;
   `@setting("app.tenant_id")` after the type names another one, for a database that already has policies of this kind.
   The type is a value type, without `?`.
 - `session::tenant_id` reads it, in `policy`, `@default` and units.
-- `postgres::policy(condition);` holds on PostgreSQL only. `policy(condition);` has to hold on every database. The
+- `postgres::policy(condition)` holds on PostgreSQL only. `policy(condition)` has to hold on every database. The
   condition is what `check` takes, plus `session::`, and reads at least one session value. `name:` pins the name of the
   policy.
 - A policy stands in the `rules` block of an `entity`, an `abstract entity` or a `trait`. It governs reads and writes.
@@ -85,7 +85,7 @@ Take the tenant from what you have authenticated, never from what the request sa
 life of the session; open another session for another tenant. A program with session values in several modules passes a
 list of records.
 
-Modules of one database may read one setting: declare `session tenant_id: Uuid @setting("app.tenant_id");` in each, with
+Modules of one database may read one setting: declare `session tenant_id: Uuid @setting("app.tenant_id")` in each, with
 the same type. `OpenSessionAsync` then refuses two records that give it different values.
 
 A session without values **throws**, before anything is sent, on a unit that touches a policed entity or uses
@@ -98,7 +98,7 @@ An application that keeps its own connection, and already sets these values itse
 [the session over that connection](#over-a-connection-that-sets-the-values-itself).
 
 A tenant may be kept in a column of [another type](custom-types-and-database-features.md#column-types), such as
-`tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);`: the session value stays a `Uuid`,
+`tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)`: the session value stays a `Uuid`,
 and Goodb casts it where it meets the column.
 
 An `insert` that leaves out a member with `@default(session::name)` writes the value of the session. A key of another tenant,
@@ -451,7 +451,7 @@ The `goodb migration` command writes and applies session values and policies:
   existing policy.
 - `create` never removes or changes a policy, or takes `force: true` off, by itself. It writes that as a comment for you
   to decide.
-- `remove postgres::policy(…);` (other than purely gaining `force: true`) is destructive: `apply` needs
+- `remove postgres::policy(…)` (other than purely gaining `force: true`) is destructive: `apply` needs
   `--allow-destructive`. Gaining or losing `force: true` emits only `FORCE` / `NO FORCE` without recreating the policy.
 - `apply` changes a table and its policy in one transaction, so no other connection sees one without the other.
 - `apply` (once it ran), `status` and `baseline` ask PostgreSQL for the policies and `relforcerowsecurity` of the tables

@@ -52,7 +52,7 @@ has to select the key of its elements. Every value reads exactly as it does thro
   (`ORM039`), its elements cannot be told unless the collection says so with
   [`owner:`](references-and-collections.md#owner).
 
-A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
+A composition such as `select { title = a.title; editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
 
 ### One Member Instead Of An Object
@@ -199,11 +199,11 @@ select {
 
 A query of a group takes `into` as any other. `returning` takes no shape and no `into`.
 
-`into` follows a shape or a composition. After a `select` of an entity, of members (`{ a.id, a.title }`) or of a value it is
+`into` follows a shape or a composition. After a `select` of an entity, of members (`{ a.id; a.title }`) or of a value it is
 `ORM059`; after one member of a collection (`tags: label into T`), whose elements are values, `ORM400`; and in a query in
 parentheses whose rows are no member of the result, such as the source of a `Count`, `ORM401`.
 
-A member called `into` that follows a nested shape needs the comma: `writer: { name }, into`.
+A member called `into` that follows a nested shape on the same line needs `;`: `writer: { name }; into`.
 
 ## The Key Of A Reference
 
@@ -234,7 +234,7 @@ This is so in `where`, `order by`, `select`, shapes, `let`, aggregates, and the 
 a key of one member or of several. An optional reference that is not there reads as `null`, as through a join.
 
 The target is joined when something else is read from it: another member, a collection, or a shape that names either. The
-join is of the whole row, so a shape such as `owner: { id, name }` reads its `id` from the joined row too.
+join is of the whole row, so a shape such as `owner: { id; name }` reads its `id` from the joined row too.
 
 One value is read through the join all the same: where a part of the key is itself a reference that shares a column with
 another part, the member that it shares (`p.slot.shelf.buffet.id`, for which `p.slot.buffet.id` joins nothing).

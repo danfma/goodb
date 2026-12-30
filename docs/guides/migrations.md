@@ -99,9 +99,9 @@ goodb migration status
 ```text
 State: Drift
 Drift: 'goodb migration create' would write:
-  module planner;
+  module planner
   alter entity Task {
-    add done: Bool?;
+    add done: Bool?
   }
 ```
 
@@ -273,13 +273,13 @@ alter entity Customer {
 - `create` writes `add` for a new one and `alter` for one whose options or `record` changed; the rows stay. A column that
   `owner`, `key`, `index` or `value` names anew is renamed, and so is one that is named after a renamed owner.
 - **What destroys rows is left to you.** For a collection or a member of a `record` that left the schema, `create` writes a
-  `todo;` with what to write. `drop titles;` drops the table, and `apply` runs it only with `--allow-destructive`. There is no
+  `todo` with what to write. `drop titles` drops the table, and `apply` runs it only with `--allow-destructive`. There is no
   `keep` for a collection.
 - A change that the rows cannot follow (another kind, a narrower type, values to `record`, a required member of a `record`)
-  is a `todo;` too: write it with `declare`, or move the rows with `sql`.
+  is a `todo` too: write it with `declare`, or move the rows with `sql`.
 - **A renamed member of a `record`** is one that leaves and one that is new. Keep its column with `@column`: when nothing
-  else changed, `create` leaves a `todo;` with the `declare` that keeps the values. A `@check` that names the member counts
-  as a change, and the `todo;` then says what the `declare` has to be about. To rename the column too, the `run` of the
+  else changed, `create` leaves a `todo` with the `declare` that keeps the values. A `@check` that names the member counts
+  as a change, and the `todo` then says what the `declare` has to be about. To rename the column too, the `run` of the
   `declare` renames it and, on PostgreSQL, each constraint that is named after it (`ALTER TABLE … RENAME CONSTRAINT`).
 - Turning a column into a table, or back, moves data: `create` writes nothing (`ORM418`). Write a migration with
   `create --empty`: add the member under another name, copy the values with `sql`, drop the old one and rename the new one.
@@ -311,8 +311,8 @@ The hash of a migration is that of its text, so run `goodb migration lock` after
 ## Checks Written In SQL
 
 A [check written in SQL](types-and-constraints.md#checks-written-in-sql) is in a migration as it is in the schema. A change of its
-text, database or name is a `remove` and an `add`. `remove postgres::check(name: "x");` removes that of PostgreSQL, and
-`remove check(name: "x");` every check of that name. SQL that the database refuses stops the migration that adds it.
+text, database or name is a `remove` and an `add`. `remove postgres::check(name: "x")` removes that of PostgreSQL, and
+`remove check(name: "x")` every check of that name. SQL that the database refuses stops the migration that adds it.
 
 Renaming a column does not change the text of a check. The database rewrites the constraint that it has, while the schema
 and the migrations keep the old name. `create` says so in a comment where it writes or suggests a rename. Change the SQL
@@ -502,7 +502,7 @@ alter entity Ticket {
 }
 ```
 
-- `create entity … { … rules { index(…); } }` and `add index(…);` bring an index, and `remove index(name: "…");` takes away the index of that name, which is the
+- `create entity … { … rules { index(…) } }` and `add index(…)` bring an index, and `remove index(name: "…")` takes away the index of that name, which is the
   one PostgreSQL has, written or derived; a partial unique index too. A member restated by `alter` or `restore` says no
   index.
 - `migration create` writes what differs. A changed index is removed and added.
@@ -521,7 +521,7 @@ alter entity Ticket {
 
 ### Adopting An Index
 
-`create` looks at no database, so for an index that the database already has it writes `add index(…);` (or `rules { index(…); }` in `create entity`),
+`create` looks at no database, so for an index that the database already has it writes `add index(…)` (or `rules { index(…) }` in `create entity`),
 which fails with `42P07`, or `already exists` on SQLite. Change the word:
 
 <!-- example:goml
@@ -628,8 +628,8 @@ and `baseline` also check `relforcerowsecurity` where the schema declares `force
 (and leaving an undeclared `FORCE` untouched with a warning, which `status --strict` ends with 1 for: declare
 `force: true` where the table keeps it).
 
-Any PostgreSQL migration that contains a `.goml` data statement, a column fill (`alter c: T = value;` or
-`alter c: T? = value;`), a column added with `@default(f())`, a check written in SQL (`language: "sql"`), or an `sql`
+Any PostgreSQL migration that contains a `.goml` data statement, a column fill (`alter c: T = value` or
+`alter c: T? = value`), a column added with `@default(f())`, a check written in SQL (`language: "sql"`), or an `sql`
 block runs with `SET LOCAL row_security = off` (or `SET row_security = off` for `without transaction` migrations, reset
 afterwards) in both `apply` and `script`, whether or not `force: true` is declared in the schema. A migration of pure
 DDL alone keeps its text, and a table owner without `FORCE` sees no difference.
@@ -681,7 +681,7 @@ traits: `@default(platform.uuidv7())`. `create function` comes before what calls
 `create` writes a function with the first default that calls it, and leaves `drop function` for you, as a comment. One
 that moved to another module of the schema, the same function in the database, is the exception: `create` writes
 `drop function` for the former declaration once no default calls it. The migration that takes the last member off it,
-leaving only what is kept to call it, asks with `todo;`; where only what is kept called it already, `create` writes
+leaving only what is kept to call it, asks with `todo`; where only what is kept called it already, `create` writes
 nothing until nothing does. A new
 signature of a function that a default calls is a comment too: order it with the change of the default.
 
@@ -729,6 +729,15 @@ See [`baseline`](existing-databases.md#migrations-the-baseline). `mark <migratio
 running it, and `--forget` removes its record. Neither looks at the database. A migration of an earlier version of Goodb (a
 `.json` file) is not read: drop its history table and take the database over with `baseline`. Neither command creates a
 SQLite database: a path without a file is refused, and so is a database in memory, which would lose the record.
+
+### Upgrading Syntax In Applied Migrations
+
+A trailing `;` at the end of a line stays accepted, so applied `.goml` files that end their statements in `;` keep their
+hash and need no change. If an applied `.goml` file uses a form that a newer version removed (such as commas inside `{ … }`,
+entity annotations outside `rules`, or `Target(a: b)`), convert it with `tooling/convert-annotations`, refresh
+`migrations.lock` with `goodb migration lock`, and on any database where those migrations were already applied, re-record
+their hashes without touching tables or rows: run `goodb migration mark <name> --forget` in reverse order for the rewritten
+migrations, then `goodb migration mark <name> --applied` in forward order.
 
 ## Status In CI
 

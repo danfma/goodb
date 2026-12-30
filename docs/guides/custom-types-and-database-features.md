@@ -93,7 +93,7 @@ A unit of any file of the module declares a parameter with the name of the scala
 type: `email: Email`, `email: optional Email`, `ids: List<Email>`. A list holds no null: one is refused when the statement
 is bound. A parameter declared with the base, such as `email: String`, stays a `string` and is bound as it is.
 
-A session value declared with the scalar (`session tenant: TenantId;`) has your type in the record that opens a session and
+A session value declared with the scalar (`session tenant: TenantId`) has your type in the record that opens a session and
 in what a unit selects. An item of a `Map` of entities has the types of its members. A collection that is read from an
 entity, such as `Set<String>(from: Contact, value: email)`, holds values of the base that it is declared with.
 
@@ -203,8 +203,8 @@ A module is a database schema, an entity a table and a member a column. The name
 
 - `@table("…")` before an entity names its table, as written: `@table("recent_posts") entity RecentPost { … }`.
 - `@column("…")` after the type of a member names its column, as written:
-  `email: String @column("email_address");`, or on a single reference
-  `writer: User @column("author_ref");`, where no `_id` is added. Without it the column of a reference is
+  `email: String @column("email_address")`, or on a single reference
+  `writer: User @column("author_ref")`, where no `_id` is added. Without it the column of a reference is
   `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so an annotation there is a build
   error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
   does.
@@ -358,7 +358,7 @@ loses its trailing spaces.
 
 **The types have to exist.** Goodb creates none. [An extension that the schema declares](#extensions-of-postgresql) gives
 its types: migrations activate it before the tables, and the type is named with the schema of the extension
-(`@postgres::column_type("ext.citext")` with `postgres::extension citext @schema("ext");`). An `enum` is created before
+(`@postgres::column_type("ext.citext")` with `postgres::extension citext @schema("ext")`). An `enum` is created before
 the tables. Keep the schema of an extension on the `search_path`: a `unique` works from anywhere, but a statement does not
 find the operators of a type elsewhere, and `citext` then compares as `text`.
 

@@ -6,42 +6,42 @@ Annotations, check constraints, indexes, date/time, decimal, JSON, and binary ty
 
 An annotation is `@name` or `@name(arguments)`. It has one place:
 
-- What declares **one thing** in a line takes its annotations **after** its type or name, and always ends in `;`:
-  `module sales @schema("vendas");`, `scalar Money extending Decimal @min(0);`, `name: String @max_length(120);`.
-- An `entity`, an `abstract entity` and a `trait` take them **in front**.
+- What declares **one thing** takes its annotations **after** its type or name, and ends at the new line (or `;` before another item on the same line):
+  `module sales @schema("vendas")`, `scalar Money extending Decimal @min(0)`, `name: String @max_length(120)`. Outside an entity, annotations of a single-line declaration stay on its line; `@` on the next line belongs to the declaration below.
+- `@table(…)` stands **before** an `entity` or `external entity`; entity-level rules live in `rules { … }` at the end of the body.
 
 A member with several may continue on the lines below, indented under it:
 
 <!-- example:name customer -->
 ```goql
 entity Customer {
-  id: Long @primary;
+  id: Long @primary
   code: String @unique
     @column("customer_code")
-    @regex("^[A-Z]{3}[0-9]+$");
+    @regex("^[A-Z]{3}[0-9]+$")
 }
 ```
 
 <!-- example:uses customer -->
 ```goql
-scalar Money extending Decimal @min(0);
+scalar Money extending Decimal @min(0)
 
 @table("tb_invoices")
 entity Invoice {
-  id: Long @primary;
-  number: Int;
-  issued_at: Date;
-  due_at: Date;
-  customer: Customer @column("customer_ref");
-  total: Money;
+  id: Long @primary
+  number: Int
+  issued_at: Date
+  due_at: Date
+  customer: Customer @column("customer_ref")
+  total: Money
 
   rules {
-    unique(customer, number);
-    check(issued_at <= due_at, name: "invoice_dates");
+    unique(customer, number)
+    check(issued_at <= due_at, name: "invoice_dates")
   }
 }
 
-entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules { primary(invoice, position); } }
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; rules { primary(invoice, position) } }
 ```
 
 | Annotation | On | Says |
@@ -120,23 +120,24 @@ is.
 
 | Earlier | Now |
 | --- | --- |
-| `@primary id: Uuid;` | `id: Uuid @primary;` |
-| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3);` |
-| `@schema("public") module sales;` | `module sales @schema("public");` |
-| `id: Uuid { constraint primary; }` | `id: Uuid @primary;` |
-| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name");` |
-| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130);` |
-| `email: String { annotation column("mail"); }` | `email: String @column("mail");` |
-| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3);` |
-| `entity E { … constraint unique on (a, b); }` | `entity E { … rules { unique(a, b); } }` |
-| `entity E { … constraint check (a < b) as ordered; }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
+| `@primary id: Uuid;` | `id: Uuid @primary` |
+| `@max_length(3) scalar Code extending String;` | `scalar Code extending String @max_length(3)` |
+| `@schema("public") module sales;` | `module sales @schema("public")` |
+| `id: Uuid { constraint primary; }` | `id: Uuid @primary` |
+| `name: String { constraint unique as user_name; }` | `name: String @unique(name: "user_name")` |
+| `age: Int { constraint range(min = 0, max = 130); }` | `age: Int @range(0, 130)` |
+| `email: String { annotation column("mail"); }` | `email: String @column("mail")` |
+| `scalar Code extending String { constraint max_length(3); }` | `scalar Code extending String @max_length(3)` |
+| `entity E { … constraint unique on (a, b); }` | `entity E { … rules { unique(a, b) } }` |
+| `entity E { … constraint check (a < b) as ordered; }` | `entity E { … rules { check(a < b, name: "ordered") } }` |
 | `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
-| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
-| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
-| `module sales db("public");` | `module sales @schema("public");` |
-| `@unique(a, b) entity E { … }` | `entity E { … rules { unique(a, b); } }` |
-| `@check(a < b, name: "ordered") entity E { … }` | `entity E { … rules { check(a < b, name: "ordered"); } }` |
-| `@postgres::policy(…) entity E { … }` | `entity E { … rules { postgres::policy(…); } }` |
+| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc])` |
+| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code)` |
+| `module sales db("public");` | `module sales @schema("public")` |
+| `@unique(a, b) entity E { … }` | `entity E { … rules { unique(a, b) } }` |
+| `@check(a < b, name: "ordered") entity E { … }` | `entity E { … rules { check(a < b, name: "ordered") } }` |
+| `@postgres::policy(…) entity E { … }` | `entity E { … rules { postgres::policy(…) } }` |
+| `select a { id, title }` | `select a { id; title }` (or separate lines) |
 
 ## Check Constraints
 
@@ -176,16 +177,16 @@ What GoodbQL cannot say is written in SQL, and says so with `language: "sql"`:
 
 ```goql
 entity Invoice {
-  id: Long @primary;
-  code: String;
-  amount: Int @postgres::check(amount > 0, name: "positive");
-  issued_at: Date;
-  due_at: Date;
+  id: Long @primary
+  code: String
+  amount: Int @postgres::check(amount > 0, name: "positive")
+  issued_at: Date
+  due_at: Date
 
   rules {
-    check(issued_at <= due_at, name: "invoice_dates");
-    check("length(code) = 11", language: "sql", name: "code_length");
-    postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits");
+    check(issued_at <= due_at, name: "invoice_dates")
+    check("length(code) = 11", language: "sql", name: "code_length")
+    postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "code_digits")
   }
 }
 ```
@@ -225,23 +226,23 @@ removes such a constraint looks it up by that cut name. `EnsureCreated` adds no 
 ## Indexes
 
 ```goql
-entity User { id: Long @primary; }
+entity User { id: Long @primary }
 
 entity Ticket {
-  id: Long @primary;
-  tenant_id: Long;
-  created_at: DateTime;
-  status: String;
-  venue: String;
-  name: String;
-  deleted_at: DateTime?;
-  email: String @index;
-  owner: User @index;
+  id: Long @primary
+  tenant_id: Long
+  created_at: DateTime
+  status: String
+  venue: String
+  name: String
+  deleted_at: DateTime?
+  email: String @index
+  owner: User @index
 
   rules {
-    index(tenant_id, created_at desc);
-    index(status, where: status == "open", name: "ix_ticket_open");
-    unique(venue, name, where: deleted_at is null);
+    index(tenant_id, created_at desc)
+    index(status, where: status == "open", name: "ix_ticket_open")
+    unique(venue, name, where: deleted_at is null)
   }
 }
 ```
@@ -289,14 +290,14 @@ the index.
 
 ```goql
 entity Event {
-  id: Long @primary;
-  venue: String;
-  status: String;
-  name: String;
-  tags: List<String> @postgres::index(using: "gin");
+  id: Long @primary
+  venue: String
+  status: String
+  name: String
+  tags: List<String> @postgres::index(using: "gin")
 
   rules {
-    postgres::index(venue, include: (status, name));
+    postgres::index(venue, include: (status, name))
   }
 }
 ```
@@ -356,9 +357,9 @@ is read. It is a `System.DateTime` in C#.
 
 ```goql
 entity Appointment {
-  id: Uuid @primary;
-  starts: LocalDateTime @min("2000-01-01T00:00:00");
-  cancelled: LocalDateTime?;
+  id: Uuid @primary
+  starts: LocalDateTime @min("2000-01-01T00:00:00")
+  cancelled: LocalDateTime?
 }
 ```
 
@@ -424,8 +425,8 @@ A `query` or `mutation` reads a field inside a `Json` document by naming its obj
 
 ```goql
 entity Event {
-  id: Uuid @primary;
-  payload: Json;
+  id: Uuid @primary
+  payload: Json
 }
 
 query high_value_events(city: String, minimum: Decimal) {
@@ -434,9 +435,9 @@ query high_value_events(city: String, minimum: Decimal) {
   where e.payload["customer"]["city"] as String == city && total >= minimum
   order by total descending
   select {
-    id = e.id,
-    city = e.payload["customer"]["city"] as String,
-    total = total,
+    id = e.id
+    city = e.payload["customer"]["city"] as String
+    total = total
     label = e.payload["label"] as String ?? "unlabeled"
   }
 }
@@ -463,10 +464,10 @@ query high_value_events(city: String, minimum: Decimal) {
 
 ```goql
 entity Attachment {
-  id: Uuid @primary;
-  content: Bytes @max_length(1048576);
-  digest: Bytes @unique;
-  preview: Bytes?;
+  id: Uuid @primary
+  content: Bytes @max_length(1048576)
+  digest: Bytes @unique
+  preview: Bytes?
 }
 ```
 
@@ -475,7 +476,7 @@ entity Attachment {
   `@min_length` or `@length`, which count bytes too.
 - An empty value is not a missing one.
 - There is no literal, so no `@default`: pass a parameter. For a required `Bytes` column, `migration create` writes three
-  steps: the column as optional, a `todo;` to replace by the SQL that fills it, and the column as required.
+  steps: the column as optional, a `todo` to replace by the SQL that fills it, and the column as required.
 - Nothing orders it (`order by`, `<`, `Min`, `Max`), and it is no `@primary` or `@concurrency`, no `key:` of a collection and
   no element of a [collection of values](references-and-collections.md#collections-of-values). C# compares a `byte[]` by reference, so a lookup by it in
   memory would miss. `@unique` works.
@@ -535,9 +536,9 @@ any [expression](queries.md#predicates) does.
 
 | | What it is | Has rules | |
 | --- | --- | --- | --- |
-| `alias` | another name for a type, a collection included | no | `alias Titles = Map<String, Title>;` |
-| `scalar` | a value with constraints | yes | `scalar Locale extending String @max_length(5);` |
-| `trait` | members that entities reuse | those of the members | `trait Audited { created_at: DateTime; }` |
+| `alias` | another name for a type, a collection included | no | `alias Titles = Map<String, Title>` |
+| `scalar` | a value with constraints | yes | `scalar Locale extending String @max_length(5)` |
+| `trait` | members that entities reuse | those of the members | `trait Audited { created_at: DateTime }` |
 | `abstract entity` | an entity that others inherit from, a table for each concrete entity | those of the members | `abstract entity Party { … }` |
 
 An **alias** is gone after the build reads it: the C#, the SQL and the migrations are those of the type that it names. It
@@ -548,23 +549,23 @@ declared. An alias of nothing is `ORM320`, one of itself `ORM321`, an optional o
 else has `ORM323`.
 
 ```goql
-alias Money = Decimal;
+alias Money = Decimal
 
 entity Invoice {
-  id: Uuid @primary;
-  total: Money;
-  discount: Money?;
+  id: Uuid @primary
+  total: Money
+  discount: Money?
 }
 ```
 
 A **scalar** is a type of its own name with rules that every member of it gets:
 
 ```goql
-scalar Locale extending String @max_length(5);
+scalar Locale extending String @max_length(5)
 
 entity Title {
-  id: Uuid @primary;
-  locale: Locale;
+  id: Uuid @primary
+  locale: Locale
 }
 ```
 
@@ -583,17 +584,17 @@ extends traits alone.
 
 ```goql
 trait Audited {
-  created_at: DateTime;
-  updated_at: DateTime?;
+  created_at: DateTime
+  updated_at: DateTime?
 }
 
 abstract entity Party {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 
 entity Person extending Party, Audited {
-  birth: Date;
+  birth: Date
 }
 ```
 
@@ -601,12 +602,12 @@ An **abstract entity** says that each entity that extends it *is* one of it, wit
 
 ```goql
 abstract entity Party {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 
 entity Company extending Party {
-  tax_number: String;
+  tax_number: String
 }
 ```
 

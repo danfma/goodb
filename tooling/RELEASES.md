@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Break — a new line ends an item (090)
+
+- **Break (line-ended items in `.goql` and `.goml`):** a new line now ends each item — top-level declarations, entity and
+  record members, rules in `rules { … }`, `let` clauses, mutation assignments (`insert`, `set`, `else update`, `update …
+  matched by`), fields of `select`/`returning`/shapes, and migration statements. Write `;` only between two items on the
+  same line (`ORM655` when two items share a line without `;`). A trailing `;` at the end of a line stays accepted so
+  existing applied `.goml` migrations keep their hashes without change.
+- **Break (commas only in lists, `ORM656`):** commas are now accepted only in lists (`( … )`, `[ … ]`, `order by`,
+  `matched by`, `for update of`, `extending`). A comma between items inside `{ … }` (projections, shapes, `returning`,
+  entities, records, rules, assignments) is refused with `ORM656`.
+- **Break (top-level annotations stay on their line):** for declarations without a body (`module`, `scalar`, `session`,
+  `function`, `postgres::extension`), annotations belong on the same line; an `@` starting a later line belongs to the
+  declaration below (such as `@table("…")` before `entity`). Member annotations inside an entity may still continue on
+  indented lines starting with `@`, and expressions continue across lines inside `( … )`/`[ … ]` or across operators and
+  `.`/`?.`/`by (`.
+- **Authoring & diagnostics:** `goodb migration create` and build diagnostics now emit line-ended GoodbQL and GoML without
+  trailing `;` (using `; ` only between items on one line, such as inline `record { a: Int; b: String }`).
+- **Converter & tooling:** `tooling/convert-annotations` removes trailing `;` at end of line, replaces commas inside
+  `{ … }` with `;` or new lines, and inserts `;` where two items shared a line without one across `.goql`, `.goml`, C#
+  strings, and Markdown idempotently (preserving comments and `sql { … }` blocks). Both Tree-sitter grammars (`goodbql`,
+  `goml`, with external line-end scanners), TextMate grammars, and `Goodb.LanguageServer` (diagnostics, hover, semantic
+  tokens, completion) support the new rules. For applied `.goml` files that used a removed form, run the converter,
+  `goodb migration lock`, and `goodb migration mark <name> --forget` / `--applied`.
+- **Diagnostics:** added `ORM655` (two items on one line without `;`) and `ORM656` (comma used as block item separator).
+
 ### Break — reference keys with `by (…)`, every part shared, and `@when_deleted(restrict)` (086, part 1)
 
 - **Break (`by (…)` reference key syntax):** a reference now declares an alternate key or shared parts with `by (…)` —

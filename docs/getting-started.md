@@ -158,8 +158,8 @@ entity Post {
 
 Important first-pass rules:
 
-- `module app;` maps the module to the database schema and generated namespace segment.
-- Members use `name: Type`, followed by `;`, and annotations before the `;`: `id: Uuid @primary;`.
+- `module app` maps the module to the database schema and generated namespace segment.
+- Each item ends with a new line (or `;` between two on the same line); annotations follow the type: `id: Uuid @primary`.
 - Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in [schema basics](guides/schema-basics.md#value-types).
 - Members are required by default.
 - `?` marks an optional value.

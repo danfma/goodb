@@ -110,7 +110,7 @@ mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title
 query tagged(tag: String) {
   from p in Product
   where p.tags.Contains(tag) && p.titles.ContainsKey("en")
-  select p { id, tags, images = count(p.images) }
+  select p { id; tags; images = count(p.images) }
 }
 ```
 
@@ -133,9 +133,9 @@ On PostgreSQL the searches are `@>` and `?`, which a GIN index serves ([indexes]
 
 ```goodbql
 entity Product {
-  id: Int @primary;
-  tags: Set<String> @postgres::index(using: "gin");
-  titles: Map<String, String> @postgres::index(using: "gin");
+  id: Int @primary
+  tags: Set<String> @postgres::index(using: "gin")
+  titles: Map<String, String> @postgres::index(using: "gin")
 }
 ```
 
@@ -152,7 +152,7 @@ query titled(locale: String) {
   from p in Product
   let title = p.titles[locale]
   where title is not null
-  select p { id, title = title }
+  select p { id; title = title }
 }
 ```
 
@@ -189,7 +189,7 @@ mutation move_in(id: Long, address: Address) {
 query living_at(zip: String) {
   from c in Customer
   where any(from a in c.addresses where a.zip == zip)
-  select c { id, addresses: { street, zip } }
+  select c { id; addresses: { street; zip } }
 }
 ```
 
@@ -230,14 +230,14 @@ query by_name(name: String) {
   from u in User
   where unaccent(u.name) == unaccent(name)
   order by unaccent(u.name)
-  select { u.id, plain = unaccent(u.name) }
+  select { u.id; plain = unaccent(u.name) }
 }
 ```
 
 An argument is converted to the type of its parameter as C# converts without a cast, and one that can be null goes only to a
 parameter with `?` (`ORM373`). Values of the caller are bound, never written into the SQL.
 
-A query can also select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…), … }` a
+A query can also select calls without `from`, and gives one row: `select f(…)` gives the value, and `select { a = f(…); … }` a
 record `{Unit}Result`. Its method returns a `ValueTask`, as that of every query without `from`: see
 [Several Results Without `from`](shapes-joins-and-subqueries.md#several-results-without-from). A function is declared to give one value. One that gives
 several rows in the database (`RETURNS SETOF`), or none, makes such a query throw `InvalidOperationException`: read its rows
@@ -359,7 +359,7 @@ name of one before it is `ORM130`. A
 unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
 
 An entity member, or a reference to one entity, keeps its column when it is renamed:
-`version: Int @column("xmin_value");`.
+`version: Int @column("xmin_value")`.
 For such a rename `migration create` writes a `todo` with the `rename` in a comment: take the comment out, and the column
 stays as it is ([migrations](migrations.md#the-files)).
 
@@ -376,6 +376,7 @@ stays as it is ([migrations](migrations.md#the-files)).
 | `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
 | `on conflict (…) update \| ignore \| keep` | `matched by … { … } else update \| discard \| keep` |
 | `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` |
+| `select a { id, title }` (comma inside `{ … }`) | `select a { id; title }` or one item per line |
 
 Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
 (`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `matchedby` (`matched by`), `notin` (`not in`), `isnull`,

@@ -92,7 +92,7 @@ entity Contract {
   - **Triggers run.** Database `AFTER DELETE` and `AFTER UPDATE` triggers on referencing tables fire when rows are cascaded
     or nulled.
   - **An index over the reference matters for speed.** Deleting a referenced row looks up referencing rows by the foreign
-    key columns. Without an index (`account: Account @index @when_deleted(delete);`), both PostgreSQL and SQLite scan the
+    key columns. Without an index (`account: Account @index @when_deleted(delete)`), both PostgreSQL and SQLite scan the
     referencing table on every parent delete.
   - **Migration `delete` data statements on SQLite.** SQLite migrations run with `PRAGMA foreign_keys = OFF` (needed for
     table rebuilds), so a `.goml` `delete` data statement in a migration does not fire `ON DELETE CASCADE` or
@@ -105,7 +105,7 @@ member of the target with `@primary`, or declare a value member instead. A refer
 
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
   Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Say it
-  where that matters: `writer: User @index;`, or [`@index(writer, …)`](types-and-constraints.md#indexes) in front of the entity.
+  where that matters: `writer: User @index`, or [`@index(writer, …)`](types-and-constraints.md#indexes) in front of the entity.
 - **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are checked
   by each statement, not at commit, so one of the two references has to be optional (`Team?`): insert that row first without
   it, then set it. Deleting them needs the same step the other way round. A row with a required reference to its own entity can
@@ -251,12 +251,12 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
   several references may share it, and it may be a reference to the same entity when the target part is a reference.
   Target key parts themselves must be required (`ORM629`).
 - **Every part shared.** A reference may share every part of its key with members that exist on the owner for their own
-  reason (such as `room: Room by (code shared with room_code);`, or a child whose primary key is shared:
-  `parent_id: Uuid @primary; tenant_id: Uuid; parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);`).
+  reason (such as `room: Room by (code shared with room_code)`, or a child whose primary key is shared:
+  `parent_id: Uuid @primary; tenant_id: Uuid; parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete)`).
   It owns no column of its own (`@column` is `ORM631`) and is written through its shared owner members. Here alone a shared
   member may be optional, in which case the reference must also be optional (`?`, `ORM630`): when any shared part is null,
   there is no relation. If every shared member is required, `?` is refused (`ORM630`).
-- **Optional.** The `?` stands on the type, before `by`: `room: Room? by (tenant_id shared, code);` (putting `?` after `by (…)`
+- **Optional.** The `?` stands on the type, before `by`: `room: Room? by (tenant_id shared, code)` (putting `?` after `by (…)`
   or writing an invalid `by` clause is `ORM628`). When the reference owns columns, only its own columns are optional; with them
   null there is no reference, whatever the shared member holds.
 - **Contextual keywords.** `by`, `shared`, and `with` remain free as entity and member names.
@@ -725,8 +725,8 @@ As an item of a collection with `table:`, a record holds values only and at most
 never compared, so an item that has one is not removed with `-=` nor sought with `Contains`.
 
 **Reading.** Like a collection of entities, it is not a member of the entity class: a shape takes it, as
-`select c { id, titles, addresses }`, and it comes in the same round trip. A `List` comes in the order of its positions. A
-`List` or `Map` of a `record` takes a shape of its members too, `addresses: { street, zip }`.
+`select c { id; titles; addresses }`, and it comes in the same round trip. A `List` comes in the order of its positions. A
+`List` or `Map` of a `record` takes a shape of its members too, `addresses: { street; zip }`.
 [Writing and searching](advanced-units.md#collections-with-a-table-of-their-own) are as for a column.
 
 **The columns that the table has for itself.** An item of a `record` is read with its members and with two or three names
