@@ -733,7 +733,8 @@ A trailing `;` at the end of a line stays accepted, so applied `.goml` files tha
 hash and need no change. If an applied `.goml` file uses a form that a newer version removed (such as commas inside `{ … }`,
 entity annotations outside `rules`, or `Target(a: b)`), convert it with `tooling/convert-annotations` and refresh
 `migrations.lock` with `goodb migration lock`. Then, on each database that applied a converted file, record the history
-again, which touches no table and no row:
+again, which touches no table and no row. Do not begin while `status` gives `ORM241` for a record without its file:
+`mark --applied` cannot record that one again.
 
 1. From the last recorded migration back to the first converted one, run `goodb migration mark <name> --forget` for every
    one, converted or not.
