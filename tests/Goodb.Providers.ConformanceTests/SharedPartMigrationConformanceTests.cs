@@ -1,3 +1,4 @@
+using System;
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
@@ -191,6 +192,29 @@ public sealed class SharedPartMigrationConformanceTests
                     "UPDATE school.enrollment SET student_id = 8 WHERE id = 12"
                 )
             )
+            .ThrowsException();
+    }
+
+    [Test]
+    [MethodDataSource(typeof(KeptReferenceCases), nameof(KeptReferenceCases.All))]
+    public async Task A_kept_reference_by_any_key_comes_back_with_its_rows(KeptReferenceCase kept)
+    {
+        await using var database = await AppliesAsync(
+            kept.Schema,
+            $"sql {{ INSERT INTO school.room ({kept.TargetColumns}) VALUES ({kept.TargetRow}); "
+                + $"INSERT INTO school.stay (id, tenant_id, {kept.Columns}) VALUES (10, 1, {kept.Held}) }}",
+            kept.Change,
+            kept.Back
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync($"SELECT id, tenant_id, {kept.Columns} FROM school.stay")
+            )
+            .IsEquivalentTo([$"10|1|{kept.Held.Replace(", ", "|", StringComparison.Ordinal)}"]);
+
+        await Assert
+            .That(async () => await database.ExecuteAsync("DELETE FROM school.room"))
             .ThrowsException();
     }
 

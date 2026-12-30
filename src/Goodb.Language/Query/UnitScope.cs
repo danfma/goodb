@@ -701,7 +701,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return referred;
     }
 
-    // The reference that a name ends at, and the entity that declares it: the path goes on into the key it holds.
+    // The member that a reference by another key refers by, or null for one that holds the primary key.
     private string? OtherKeyPartOf(HeldColumns held)
     {
         if (!held.IsReference)
@@ -728,6 +728,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return (reference.KeyParts.FirstOrDefault(x => !x.IsShared) ?? reference.KeyParts[0]).Part;
     }
 
+    // The reference that a name ends at, and the entity that declares it: the path goes on into the key it holds.
     private (CatalogEntity Owner, ReferenceModel Reference) LastReferenceOf(HeldColumns held)
     {
         var (owner, reference) = (held.Owner, held.Reference);

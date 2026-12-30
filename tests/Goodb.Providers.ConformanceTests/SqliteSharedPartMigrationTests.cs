@@ -1,3 +1,4 @@
+using System;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -116,6 +117,38 @@ public sealed class SqliteSharedPartMigrationTests
                 )
             )
             .IsEquivalentTo(Enrolled);
+    }
+
+    [Test]
+    [MethodDataSource(typeof(KeptReferenceCases), nameof(KeptReferenceCases.All))]
+    public async Task A_kept_reference_by_any_key_comes_back_with_its_rows(KeptReferenceCase kept)
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(kept.Schema);
+
+        await database.ExecuteAsync(
+            $"INSERT INTO \"school.room\" ({kept.TargetColumns}) VALUES ({kept.TargetRow}); "
+                + $"INSERT INTO \"school.stay\" (id, tenant_id, {kept.Columns}) VALUES (10, 1, {kept.Held})"
+        );
+
+        string[] migrations = [kept.Schema, kept.Change, kept.Back];
+        await database.AppliesAsync(migrations);
+
+        await Assert.That(await database.DifferenceAsync(migrations)).IsEmpty();
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    $"SELECT id, tenant_id, {kept.Columns} FROM \"school.stay\""
+                )
+            )
+            .IsEquivalentTo([$"10|1|{kept.Held.Replace(", ", "|", StringComparison.Ordinal)}"]);
+
+        await Assert
+            .That(async () =>
+                await database.ExecuteAsync("PRAGMA foreign_keys = ON; DELETE FROM \"school.room\"")
+            )
+            .ThrowsException();
     }
 
     [Test]

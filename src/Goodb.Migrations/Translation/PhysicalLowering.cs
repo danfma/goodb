@@ -278,27 +278,33 @@ internal static class PhysicalLowering
         NamingConvention convention
     ) =>
         references
-            .Select(x =>
-                (Reference: x, Columns: referred.ColumnsOf(model, x.Member, convention).Own())
-            )
-            .Where(x => IsPartOfAKey(x.Reference, referred) || x.Columns.Count > 1)
+            .Select(x => (Reference: x, Columns: referred.ColumnsOf(model, x.Member, convention)))
+            .Where(x => IsPartOfAKey(x.Reference, referred, x.Columns))
             .SelectMany(x =>
-                x.Columns.Select(column =>
-                    (
-                        column.Column,
-                        column.Referenced,
-                        Path: MembersAlong(x.Reference.Target?.Entity, column.Path, targets)
+                x.Columns.Own()
+                    .Select(column =>
+                        (
+                            column.Column,
+                            column.Referenced,
+                            Path: MembersAlong(x.Reference.Target?.Entity, column.Path, targets)
+                        )
                     )
-                )
             )
             .ToDictionary(x => x.Column, x => (x.Referenced, x.Path));
 
-    // Whether what a reference holds is part of a key of several columns, whatever of it the owner shares.
-    private static bool IsPartOfAKey(StateReference reference, ReferenceTargets referred) =>
+    // Whether what a reference holds is part of a key of several columns. A kept one says what it was when it was kept.
+    private static bool IsPartOfAKey(
+        StateReference reference,
+        ReferenceTargets referred,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
         reference.Frozen is { } kept
-            ? kept.Referenced.Length > 0
-            : referred.Target(reference.Member) is { } target
-                && EntityColumns.HasCompositeKey(target);
+            ? kept.Referenced.Length > 0 || columns.Own().Count > 1
+            : ReferredKey.IsNamedByParts(
+                reference.Member,
+                referred.Target(reference.Member),
+                columns
+            );
 
     // Whether the target has the constraint over what a reference shares of it, which a migration may take away before
     // the reference goes, or give later: without it there is no foreign key.
@@ -457,7 +463,7 @@ internal static class PhysicalLowering
             var (member, frozen, target) = reference;
             var parts = referred.ColumnsOf(model, member, convention);
             var own = parts.Own();
-            var isComposite = IsPartOfAKey(reference, referred) || own.Count > 1;
+            var isComposite = IsPartOfAKey(reference, referred, parts);
 
             var hasKey =
                 target is { Entity: var found }

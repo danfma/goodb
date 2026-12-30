@@ -147,7 +147,7 @@ internal static class KeptColumns
     {
         var all = targets.ColumnsOf(owner, reference, convention);
         var own = all.Own();
-        var isComposite = all.Count > 1;
+        var isComposite = ReferredKey.IsNamedByParts(reference, targets.Target(reference), all);
 
         return
         [

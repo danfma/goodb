@@ -200,7 +200,9 @@ internal static class EntityShapes
         var all = reference is not null ? targets.ColumnsOf(entity, reference, convention) : [];
 
         var own = all.Own();
-        var isOfSeveral = reference is not null && all.Count > 1;
+        var isOfSeveral =
+            reference is not null
+            && ReferredKey.IsNamedByParts(reference, targets.Target(reference), all);
 
         var property = entity.Properties.FirstOrDefault(x => x.Name == name);
 

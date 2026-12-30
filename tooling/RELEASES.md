@@ -37,8 +37,8 @@
   - comparing by value one that also shares a part, `b.room == code` (`ORM342`): compare the part,
     `b.room.code == code`;
   - comparing it with a reference that holds a different key (`ORM065` or `ORM342`): compare the parts;
-  - a `with` binding that holds the primary key, assigned to or compared with it (`ORM065`): `returning x.part`, and compare `b.room.part` where a part is
-    shared;
+  - a `with` binding that holds the primary key, assigned to or compared with it (`ORM065`): `returning x.part`, and
+    compare `b.room.part` where a part is shared;
   - `by (…)` on a member of a `record` (`ORM413`): leave it out, or write the parts as value members.
 - **C# changes again in 0.1.0-alpha.3:** `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`, `RoomCode: string`) become one
   member of a typed key (`Student: StudentKey`), so C# that uses them has to change. Columns and SQL do not change.
