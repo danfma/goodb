@@ -40,6 +40,7 @@ public sealed class CompletionWhenDeletedTests
     [Test]
     [Arguments("account: Account @when_deleted(|);")]
     [Arguments("lead: Lead? @when_deleted(|);")]
+    [Arguments("account: Account by (id) @when_deleted(|);")]
     public async Task Offers_delete_null_and_restrict_inside_when_deleted(string member)
     {
         var list = Asked.At($"{Header}entity Contract {{ id: Int @primary; {member} }}");

@@ -205,7 +205,7 @@ public sealed class CompletionAnnotationArgumentTests
     {
         var labels = Asked.Labels(Preamble + declaration);
 
-        await Assert.That(labels).IsEquivalentTo(["delete", "null"]);
+        await Assert.That(labels).IsEquivalentTo(["delete", "null", "restrict"]);
     }
 
     [Test]
