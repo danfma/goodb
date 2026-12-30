@@ -528,6 +528,37 @@ public sealed class MatchedByTests
     }
 
     [Test]
+    public async Task List_upsert_reading_json_value_emits_DuplicateKeyInList()
+    {
+        const string JsonSchema = """
+            module shop
+            entity Doc { id: Int @primary; payload: Json; label: String? }
+            record DocRow { id: Int; payload: Json }
+            mutation m(rows: List<DocRow>) {
+              insert Doc d from row in rows matched by d.id {
+                d.id = row.id
+                d.payload = row.payload
+              } else update {
+                d.label = d.payload["label"] as String
+              }
+            }
+            """;
+
+        var result = RunRaw(JsonSchema);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var generated = result
+            .GeneratedTrees.Single(x =>
+                x.FilePath.EndsWith(".commands.g.cs", System.StringComparison.Ordinal)
+            )
+            .ToString();
+
+        await Assert.That(generated).Contains("DuplicateKeyInList = rows.Count > 1");
+        await Assert.That(generated).Contains("goodb-duplicate-key|shop.Doc|id|rows|");
+    }
+
+    [Test]
     [Arguments("else update same if stock > 0")]
     [Arguments("else update same else keep returning i")]
     [Arguments("else update same else discard")]

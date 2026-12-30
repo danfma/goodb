@@ -610,19 +610,4 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
             || text.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("REPLACE", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static async ValueTask<bool> ReadNextAsync(
-        SqliteDataReader reader,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (SqliteException x) when (SqliteFailure.Translate(x) is { } translated)
-        {
-            throw translated;
-        }
-    }
 }
