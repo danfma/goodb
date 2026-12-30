@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import importlib.util
 import sys
 import unittest
@@ -94,6 +95,69 @@ class ShouldRunTests(unittest.TestCase):
         with mock.patch.object(MOD, "fetch_pr_files", side_effect=TimeoutError("boom")):
             run, _ = MOD.should_run(self._args(), "token")
         self.assertTrue(run)
+
+    def test_pr_runs_when_a_file_was_renamed_out_of_the_benchmarks(self) -> None:
+        renamed = [{"filename": "src/Moved.cs", "previous_filename": "tests/Goodb.Benchmarks/Moved.cs"}]
+        with mock.patch.object(MOD, "api_get", return_value=renamed):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertTrue(run)
+
+    def test_push_runs_when_a_file_was_renamed_out_of_the_benchmarks(self) -> None:
+        renamed = {"files": [{"filename": "src/Moved.cs", "previous_filename": "tooling/benchmarks/Moved.cs"}]}
+        with mock.patch.object(MOD, "api_get", return_value=renamed):
+            run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
+        self.assertTrue(run)
+
+    def test_pr_falls_back_when_the_list_reaches_3000_files(self) -> None:
+        def page(path: str, _token: str) -> list[dict[str, str]]:
+            number = int(path.rsplit("=", 1)[1])
+            return [{"filename": f"src/File{number}-{i}.cs"} for i in range(100)] if number <= 30 else []
+
+        with mock.patch.object(MOD, "api_get", side_effect=page):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertTrue(run)
+
+    def test_pr_skips_when_a_full_list_is_below_the_limit(self) -> None:
+        def page(path: str, _token: str) -> list[dict[str, str]]:
+            number = int(path.rsplit("=", 1)[1])
+            count = 100 if number <= 29 else 99
+            return [{"filename": f"src/File{number}-{i}.cs"} for i in range(count)]
+
+        with mock.patch.object(MOD, "api_get", side_effect=page):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertFalse(run)
+
+    def test_other_events_and_a_pr_without_number_run(self) -> None:
+        for event, number in (("merge_group", ""), ("workflow_dispatch", ""), ("", ""), ("pull_request", "")):
+            with self.subTest(event=event, number=number):
+                run, _ = MOD.should_run(self._args(event=event, pr_number=number), "token")
+                self.assertTrue(run)
+
+    def test_runs_when_an_item_cannot_be_read(self) -> None:
+        unreadable = (
+            "src/A.cs",
+            {},
+            {"filename": ""},
+            {"filename": 1},
+            {"filename": "src/A.cs", "previous_filename": 1},
+        )
+        for item in unreadable:
+            with self.subTest(item=item):
+                with mock.patch.object(MOD, "api_get", return_value=[item]):
+                    run, _ = MOD.should_run(self._args(), "token")
+                self.assertTrue(run)
+                with mock.patch.object(MOD, "api_get", return_value={"files": [item]}):
+                    run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
+                self.assertTrue(run)
+
+    def test_runs_on_an_unexpected_exception(self) -> None:
+        with mock.patch.object(MOD, "api_get", side_effect=http.client.IncompleteRead(b"")):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertTrue(run)
+
+    def test_a_change_of_the_check_or_of_the_workflow_runs(self) -> None:
+        self.assertTrue(MOD.touches_benchmarks(["tooling/ci/check-benchmark-changes.py"]))
+        self.assertTrue(MOD.touches_benchmarks([".github/workflows/ci.yml"]))
 
 
 if __name__ == "__main__":

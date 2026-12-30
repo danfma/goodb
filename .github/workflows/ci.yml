@@ -545,13 +545,13 @@ jobs:
 
       - name: Benchmark smoke (BenchmarkDotNet Dry job)
         # Exercises the comparative ORM benchmark suite (Goodb vs Dapper.AOT, EF Core, NHibernate over
-        # in-memory SQLite) end to end without a full measurement. Runs only when the change touches
-        # the benchmark projects, their schemas, or tooling/benchmarks; the ci gate accepts skipping it.
-        if: matrix.shard == 1 && steps.benchmark-changes.outputs.run == 'true'
+        # in-memory SQLite) end to end without a full measurement. Skipped only when the whole list of
+        # changed files was read and none touches the benchmarks; the ci gate accepts skipping it.
+        if: matrix.shard == 1 && steps.benchmark-changes.outputs.run != 'false'
         run: dotnet run -c Release --project tests/Goodb.Benchmarks -- --filter '*' --job dry
 
       - name: PostgreSQL benchmark smoke (BenchmarkDotNet Dry job)
-        if: matrix.shard == 1 && steps.benchmark-changes.outputs.run == 'true'
+        if: matrix.shard == 1 && steps.benchmark-changes.outputs.run != 'false'
         run: dotnet run -c Release --project tests/Goodb.Benchmarks.PostgreSql -- --filter '*' --job dry
 
       - name: Upload test TRX results

@@ -2,8 +2,10 @@
 """Determine whether CI should run the BenchmarkDotNet dry-run smoke steps.
 
 Returns `run=true` when the pull request (or push) changes the benchmark projects,
-their schemas, or `tooling/benchmarks/`. Fails safe to `run=true` if the GitHub API
-cannot be reached or returns an unexpected response, and `run=false` otherwise.
+their schemas, `tooling/benchmarks/`, this script or the CI workflow. Returns `run=false`
+only when the full list of changed files was read and none of them is one of those.
+Everything else runs: another event, an API that cannot be reached, a list that may be
+cut, or an answer that is not as expected.
 """
 
 from __future__ import annotations
@@ -12,7 +14,6 @@ import argparse
 import json
 import os
 import sys
-import urllib.error
 import urllib.request
 from typing import Any
 
@@ -24,7 +25,15 @@ BENCHMARK_PREFIXES = (
     "tooling/benchmarks/",
 )
 
-BENCHMARK_FILES = ("Directory.Packages.props", "tests/Directory.Build.props")
+BENCHMARK_FILES = (
+    "Directory.Packages.props",
+    "tests/Directory.Build.props",
+    "tooling/ci/check-benchmark-changes.py",
+    ".github/workflows/ci.yml",
+)
+
+# GitHub's pull request files API gives at most 3000 files.
+PR_FILES_LIMIT = 3000
 
 # GitHub's compare API caps the returned `files` list at 300 entries without pagination.
 COMPARE_FILES_LIMIT = 300
@@ -44,7 +53,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def touches_benchmarks(paths: list[str]) -> bool:
-    """Return True if any changed path belongs to the benchmarks, their schemas, packages, or tooling/benchmarks."""
+    """Return True if any changed path belongs to the benchmarks, their packages, tooling, or CI check."""
     for path in paths:
         normalized = path.replace("\\", "/").lstrip("/")
         if normalized in BENCHMARK_FILES or any(normalized.startswith(prefix) for prefix in BENCHMARK_PREFIXES):
@@ -67,20 +76,38 @@ def api_get(path: str, token: str) -> Any:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def changed_paths(items: list[Any]) -> list[str] | None:
+    """The paths of the items, with the old path of a renamed file. None if an item cannot be read."""
+    paths: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        filename = item.get("filename")
+        previous = item.get("previous_filename")
+        if not isinstance(filename, str) or not filename:
+            return None
+        if previous is not None and not isinstance(previous, str):
+            return None
+        paths.append(filename)
+        if previous:
+            paths.append(previous)
+    return paths
+
+
 def fetch_pr_files(repo: str, pr_number: str, token: str) -> list[str] | None:
-    files: list[str] = []
+    items: list[Any] = []
     page = 1
     while True:
         data = api_get(f"/repos/{repo}/pulls/{pr_number}/files?per_page=100&page={page}", token)
         if not isinstance(data, list):
             return None
-        if not data:
-            break
-        files.extend(str(item.get("filename", "")) for item in data if isinstance(item, dict))
+        items.extend(data)
+        if len(items) >= PR_FILES_LIMIT:
+            return None
         if len(data) < 100:
             break
         page += 1
-    return files
+    return changed_paths(items)
 
 
 def fetch_push_files(repo: str, before: str, sha: str, token: str) -> list[str] | None:
@@ -90,7 +117,7 @@ def fetch_push_files(repo: str, before: str, sha: str, token: str) -> list[str] 
     raw = data.get("files") if isinstance(data, dict) else None
     if not isinstance(raw, list) or len(raw) >= COMPARE_FILES_LIMIT:
         return None
-    return [str(item.get("filename", "")) for item in raw if isinstance(item, dict)]
+    return changed_paths(raw)
 
 
 def should_run(args: argparse.Namespace, token: str) -> tuple[bool, str]:
@@ -100,22 +127,20 @@ def should_run(args: argparse.Namespace, token: str) -> tuple[bool, str]:
     try:
         if args.event == "pull_request" and args.pr_number:
             files = fetch_pr_files(args.repo, args.pr_number, token)
-            if files is None:
-                return True, f"PR #{args.pr_number} file list unavailable; running benchmark smokes as fallback"
-            if touches_benchmarks(files):
-                return True, f"PR #{args.pr_number} touches benchmark paths"
-            return False, f"PR #{args.pr_number} does not touch benchmarks, schemas, or tooling/benchmarks"
-
-        if args.event == "push":
+            subject = f"PR #{args.pr_number}"
+        elif args.event == "push":
             files = fetch_push_files(args.repo, args.before, args.sha, token)
-            if files is None:
-                return True, "push compare range unavailable; running benchmark smokes as fallback"
-            if touches_benchmarks(files):
-                return True, "push touches benchmark paths"
-            return False, "push does not touch benchmarks, schemas, or tooling/benchmarks"
+            subject = "push"
+        else:
+            return True, f"event '{args.event}' has no list of changed files; running benchmark smokes as fallback"
 
-        return False, f"event '{args.event}' does not trigger benchmark smokes"
-    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as exc:
+        if files is None:
+            return True, f"{subject} file list unavailable or incomplete; running benchmark smokes as fallback"
+        if touches_benchmarks(files):
+            return True, f"{subject} touches benchmark paths"
+        return False, f"{subject} does not touch benchmarks, schemas, or tooling/benchmarks"
+    # Any failure here must run the smokes: a skip needs a list that was read in full.
+    except Exception as exc:  # noqa: BLE001
         return True, f"GitHub API check failed ({exc}); running benchmark smokes as fallback"
 
 
