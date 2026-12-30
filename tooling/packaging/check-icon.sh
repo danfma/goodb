@@ -18,9 +18,10 @@ fail() {
   exit 1
 }
 
-# The width and the height are the two numbers of four bytes after the signature and the name of the first chunk.
-size=$(od -An -tx1 -j16 -N8 "$icon" | tr -d ' \n')
-[[ $size == 0000008000000080 ]] || fail "$icon" "is not of 128 by 128"
+# The signature of a PNG is its first 8 bytes. The width and the height are the two numbers of four bytes after it and
+# after the length and the name of the first chunk.
+head=$(od -An -tx1 -N24 "$icon" | tr -d '[:space:]')
+[[ $head == 89504e470d0a1a0a*0000008000000080 ]] || fail "$icon" "is not a PNG of 128 by 128"
 
 # entry <name pattern>: a file at the root of the package.
 entry() {
