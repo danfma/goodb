@@ -200,17 +200,14 @@ internal sealed record FileDeclarations(
     {
         var annotations = AnnotationReader.Read(tokens);
 
-        if (!tokens.IsKeyword("module") || tokens.Peek.Kind != TokenKind.Identifier)
+        if (!tokens.IsKeyword("module"))
         {
             return (ModuleNames.UnnamedModule, annotations);
         }
 
         tokens.Advance();
 
-        if (
-            tokens.StartsDeclarationWithoutAnnotations()
-            && (tokens.StartsNewLine || !ItemEnd.IsNewLine(tokens.Current, tokens.Peek))
-        )
+        if (!tokens.StartsModuleName())
         {
             return (ModuleNames.UnnamedModule, []);
         }

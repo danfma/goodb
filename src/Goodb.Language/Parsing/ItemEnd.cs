@@ -4,8 +4,8 @@ namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
 /// Shared line-ending rules for items in both <c>.goql</c> and <c>.goml</c> files (090): a new line ends an item,
-/// <c>;</c> separates two items on one line (and is accepted silently at line end or before <c>}</c>), and <c>,</c>
-/// between items of a <c>{ … }</c> block is refused.
+/// <c>;</c> separates two items on one line (and is accepted silently at line end, alone on the next line after an
+/// item, or before <c>}</c>), and <c>,</c> between items of a <c>{ … }</c> block is refused.
 /// </summary>
 internal static class ItemEnd
 {

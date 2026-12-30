@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
@@ -221,7 +222,7 @@ internal sealed class FunctionSyntax
     )
     {
         var annotations = inParentheses
-            ? AnnotationReader.Read(_tokens)
+            ? AnnotationReader.ReadForMember(_tokens)
             : AnnotationReader.ReadOnSameLine(_tokens);
 
         if (annotations.Count == 0)
@@ -249,7 +250,10 @@ internal sealed class FunctionSyntax
             _tokens.Asked?.Takes(new ExpectedType(place, []));
         }
 
-        if (first.Kind != TokenKind.Identifier)
+        if (
+            first.Kind != TokenKind.Identifier
+            || (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+        )
         {
             _tokens.Error($"expected the type of {what}");
             return null;
@@ -433,7 +437,7 @@ internal sealed class FunctionSyntax
 
                 return;
             }
-        } while (_tokens.Accept(TokenKind.Comma));
+        } while (AcceptNextTarget());
 
         _tokens.EndsItem(inBlock: _inBlock, startsNext: _tokens.StartsItem);
 
@@ -449,6 +453,32 @@ internal sealed class FunctionSyntax
             Refuse(location, "a database is named twice");
         }
     }
+
+    private bool AcceptNextTarget()
+    {
+        if (_tokens.Current.Kind != TokenKind.Comma)
+        {
+            return false;
+        }
+
+        if (_inBlock && !StartsTargetAfterComma())
+        {
+            return false;
+        }
+
+        _tokens.Advance();
+
+        return true;
+    }
+
+    private bool StartsTargetAfterComma() =>
+        _tokens.Peek.Kind is TokenKind.String or TokenKind.Cursor
+        || (
+            _tokens.Peek.Kind == TokenKind.Identifier
+            && _tokens.PeekAt(2).Kind == TokenKind.DoubleColon
+            && _tokens.PeekAt(3)
+                is not { Kind: TokenKind.Identifier, Text: "sql" or ExtensionWord.Keyword }
+        );
 
     private bool ReadTarget(List<FunctionTarget> targets)
     {

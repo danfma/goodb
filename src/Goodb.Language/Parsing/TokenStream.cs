@@ -107,6 +107,17 @@ internal sealed class TokenStream
     /// <summary>Goes on from where such a parser stopped.</summary>
     public void MoveTo(int position) => _pos = System.Math.Min(position, _tokens.Count - 1);
 
+    /// <summary>
+    /// Clears transient diagnostics and suggestions and moves to <paramref name="position"/>, keeping the parenthesis
+    /// matching cache intact for reuse across skipped declarations.
+    /// </summary>
+    public void ResetTo(int position)
+    {
+        _diagnostics.Clear();
+        Suggestions.Clear();
+        MoveTo(position);
+    }
+
     public Token Current => _tokens[_pos];
 
     public Token Peek => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
@@ -247,8 +258,7 @@ internal sealed class TokenStream
     }
 
     /// <summary>Says that what <paramref name="name"/> names is declared from <paramref name="first"/> to here.</summary>
-    public void Covered(Token name, Token first, Token? last = null) =>
-        Said?.Covers(name, first, last ?? Previous);
+    public void Covered(Token name, Token first) => Said?.Covers(name, first, Previous);
 
     /// <summary>The source text from the start of <paramref name="first"/> to the end of the last token read.</summary>
     public string TextFrom(Token first) =>
@@ -331,10 +341,71 @@ internal sealed class TokenStream
         StartsDeclarationWithoutAnnotationsAt(_pos);
 
     /// <summary>
-    /// Whether the current position begins a top-level <c>.goql</c> declaration, possibly preceded by annotations
-    /// (such as <c>@table("t") entity B</c>), for recovering when an enclosing <c>}</c> is missing (090).
+    /// Whether the current token can be read as the name after <c>module</c>, rather than the start of a declaration
+    /// following an unfinished <c>module</c> (090).
+    /// </summary>
+    public bool StartsModuleName() =>
+        Current.Kind == TokenKind.Identifier
+        && !(
+            StartsDeclarationWithoutAnnotations()
+            && (StartsNewLine || !ItemEnd.IsNewLine(Current, Peek))
+        );
+
+    /// <summary>
+    /// Whether the current position begins a top-level declaration (or migration statement when reading a
+    /// <c>.goml</c> file), possibly preceded by annotations, for recovering when an enclosing delimiter is missing
+    /// (090).
     /// </summary>
     public bool StartsTopLevelDeclarationWithAnnotations() => StartsTopLevelDeclarationAt(_pos);
+
+    private bool StartsStatementWithoutAnnotationsAt(int index) =>
+        _isMigration
+            ? StartsMigrationStatementAt(index)
+            : StartsDeclarationWithoutAnnotationsAt(index);
+
+    private bool StartsMigrationStatementAt(int index)
+    {
+        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
+
+        var first = At(0);
+        var second = At(1);
+
+        if (first.Kind != TokenKind.Identifier || second.Kind == TokenKind.Colon)
+        {
+            return false;
+        }
+
+        if (first.Text == "todo")
+        {
+            return true;
+        }
+
+        if (first.Text is "declare" or "run" or "sql")
+        {
+            return second.Kind == TokenKind.LeftBrace;
+        }
+
+        if (second.Kind == TokenKind.DoubleColon && DatabaseName.Named(first.Text) is not null)
+        {
+            return true;
+        }
+
+        return first.Text
+                is "module"
+                    or "create"
+                    or "external"
+                    or "adopt"
+                    or "alter"
+                    or "rename"
+                    or "keep"
+                    or "restore"
+                    or "drop"
+                    or "insert"
+                    or "update"
+                    or "delete"
+                    or "without"
+            && second.Kind is TokenKind.Identifier or TokenKind.Parameter;
+    }
 
     private bool StartsDeclarationWithoutAnnotationsAt(int index)
     {
@@ -371,7 +442,7 @@ internal sealed class TokenStream
 
     private bool StartsTopLevelDeclarationAt(int start)
     {
-        if (StartsDeclarationWithoutAnnotationsAt(start))
+        if (StartsStatementWithoutAnnotationsAt(start))
         {
             return true;
         }
@@ -415,7 +486,7 @@ internal sealed class TokenStream
             }
         }
 
-        return index < _tokens.Count && StartsDeclarationWithoutAnnotationsAt(index);
+        return index < _tokens.Count && StartsStatementWithoutAnnotationsAt(index);
     }
 
     private bool StartsMigrationStatement() =>

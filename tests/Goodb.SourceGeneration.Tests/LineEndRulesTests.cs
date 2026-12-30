@@ -977,6 +977,8 @@ public sealed class LineEndRulesTests
     [Arguments("alias A = String(10")]
     [Arguments("function f(x: Int")]
     [Arguments("function f(x: Int,")]
+    [Arguments("function f(x:")]
+    [Arguments("function f():")]
     [Arguments("postgres::extension citext @schema(\"x\"")]
     [Arguments("scalar A extending Int @min(1")]
     public async Task Unfinished_declaration_does_not_swallow_following_query(string broken)
@@ -1024,6 +1026,7 @@ public sealed class LineEndRulesTests
     [Arguments("session t: Int")]
     [Arguments("record R { id: Int }")]
     [Arguments("postgres::extension citext")]
+    [Arguments("module other")]
     public async Task Missing_module_name_does_not_name_module_after_following_declaration(
         string nextDeclaration
     )
@@ -1260,6 +1263,99 @@ public sealed class LineEndRulesTests
         var result = await Task.Run(() => Run(text)).WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task Unclosed_function_parameter_list_does_not_steal_annotation_from_following_entity()
+    {
+        const string text = """
+            module app
+            function f(x: Int
+            @table("tb_items")
+            entity Item {
+              id: Int @primary
+            }
+            """;
+
+        var parsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        var entity = parsed.Entities.Single(x => x.Name == "Item");
+        await Assert.That(entity.NameOverride).IsEqualTo("tb_items");
+    }
+
+    [Test]
+    public async Task All_three_parsers_agree_on_module_name_followed_by_semicolon_on_next_line()
+    {
+        const string text = "module\nsession;\nentity E { id: Int @primary }";
+
+        var unitParsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+        );
+
+        var fileDecls = Goodb.SourceGeneration.Parsing.Types.FileDeclarations.Read(
+            "schema/app.goql",
+            text
+        );
+
+        var schemaParsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert.That(schemaParsed.ModuleName).IsEqualTo("session");
+        await Assert.That(unitParsed.ModuleName).IsEqualTo("session");
+        await Assert.That(fileDecls.ModuleName).IsEqualTo("session");
+        await Assert.That(unitParsed.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task Hostile_many_unclosed_parentheses_on_one_line_grow_linearly_and_recover_trailing_query()
+    {
+        static (TimeSpan Elapsed, IReadOnlyList<string> Queries) Measure(int count)
+        {
+            var repeated = string.Concat(
+                Enumerable.Repeat("scalar S extending Int @min(1 ", count)
+            );
+
+            var text =
+                $"module app\nentity E {{ id: Int @primary }}\n{repeated}\nquery after() {{ from e in E select e }}\n";
+
+            var started = System.Diagnostics.Stopwatch.StartNew();
+
+            var parsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+                "schema/app.goql",
+                text,
+                Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+            );
+
+            started.Stop();
+
+            return (started.Elapsed, [.. parsed.Queries.Select(x => x.Name)]);
+        }
+
+        // Warm up JIT before comparing growth of 4x input size (linear stays well below quadratic 16x).
+        _ = Measure(100);
+        var small = Measure(1000);
+        var large = Measure(4000);
+
+        await Assert.That(small.Queries).IsEquivalentTo(["after"]);
+        await Assert.That(large.Queries).IsEquivalentTo(["after"]);
+
+        var ratio =
+            large.Elapsed.TotalMilliseconds / Math.Max(small.Elapsed.TotalMilliseconds, 0.5);
+        await Assert.That(ratio).IsLessThan(12.0);
     }
 
     private static GeneratorDriverRunResult Run(string text) =>

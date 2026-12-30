@@ -270,6 +270,65 @@ public sealed class MigrationLineEndTests
     }
 
     [Test]
+    public async Task Comma_after_function_in_declare_block_reports_ORM656_while_keeping_target_lists()
+    {
+        var createdFunction = Parse(
+            "declare { create function f(x: Int): Int = \"f\", keep entity B } run { todo }"
+        );
+
+        await Assert.That(Places(createdFunction)).IsEqualTo("ORM656(1,47)");
+        var createdDeclare = (Declare)createdFunction.Statements.Single();
+        await Assert.That(createdDeclare.Changes.Count).IsEqualTo(2);
+
+        var alteredFunction = Parse(
+            "declare { alter function f(x: Int): Int = \"f\", keep entity B } run { todo }"
+        );
+
+        await Assert.That(Places(alteredFunction)).IsEqualTo("ORM656(1,46)");
+        var alteredDeclare = (Declare)alteredFunction.Statements.Single();
+        await Assert.That(alteredDeclare.Changes.Count).IsEqualTo(2);
+
+        var multiTargetComma = Parse(
+            "declare { create function f(x: Int): Int = postgres::\"f\", sqlite::\"f\", keep entity B } run { todo }"
+        );
+
+        await Assert.That(Places(multiTargetComma)).IsEqualTo("ORM656(1,70)");
+        var multiCommaDeclare = (Declare)multiTargetComma.Statements.Single();
+        await Assert.That(multiCommaDeclare.Changes.Count).IsEqualTo(2);
+
+        var multiTargetValid = Parse(
+            "declare { create function f(x: Int): Int = postgres::\"f\", sqlite::\"f\"\n keep entity B } run { todo }"
+        );
+
+        await Assert.That(Places(multiTargetValid)).IsEmpty();
+        var multiValidDeclare = (Declare)multiTargetValid.Statements.Single();
+        await Assert.That(multiValidDeclare.Changes.Count).IsEqualTo(2);
+
+        var malformedSecondTarget = Parse(
+            "declare { create function f(x: Int): Int = postgres::\"f\", sqlite::g } run { todo }"
+        );
+
+        var malformedIds = malformedSecondTarget.Diagnostics.Select(x => x.Descriptor.Id).ToList();
+
+        await Assert.That(malformedIds).Contains("ORM230");
+        await Assert.That(malformedIds).DoesNotContain("ORM656");
+    }
+
+    [Test]
+    [Arguments("declare {\n  create function f(x:\n  keep entity B\n} run { todo }")]
+    [Arguments("declare {\n  create function f():\n  keep entity B\n} run { todo }")]
+    public async Task Unfinished_function_in_migration_does_not_swallow_following_keep_entity(
+        string text
+    )
+    {
+        var parsed = Parse(text);
+
+        await Assert.That(parsed.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM230");
+        var declare = parsed.Statements.OfType<Declare>().Single();
+        await Assert.That(declare.Changes.OfType<KeepDeclaration>().Count()).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Foreign_key_in_migration_rules_and_alter_finishes_within_time_limit()
     {
         var inRules = await Task.Run(() =>
