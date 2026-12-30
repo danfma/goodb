@@ -69,6 +69,45 @@ public sealed class WrongUseUseCases
     }
 
     [Test]
+    [Arguments("ORM105", "create entity E { @primary id: Int }\n")]
+    [Arguments("ORM655", "create entity E { id: Int @primary name: String }\n")]
+    [Arguments("ORM656", "create entity E { id: Int @primary, name: String }\n")]
+    public async Task A_migration_in_a_removed_form_says_how_to_go_on(string code, string entity)
+    {
+        var run = await StatusOfAsync("create module m\n" + entity);
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains(code).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("cannot be read.").Because(run.Transcript);
+        await Assert
+            .That(run.Error)
+            .Contains("tooling/convert-annotations")
+            .Because(run.Transcript);
+        await Assert.That(run.Error).Contains("goodb migration lock").Because(run.Transcript);
+        await Assert.That(run.Error).Contains("mark <name> --forget").Because(run.Transcript);
+        await Assert.That(run.Error).Contains("mark <name> --applied").Because(run.Transcript);
+    }
+
+    [Test]
+    public async Task A_migration_with_another_syntax_error_is_only_said_to_be_unreadable()
+    {
+        var run = await StatusOfAsync("create module m\ncreate entity E { id: }\n");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("cannot be read.").Because(run.Transcript);
+        await Assert.That(run.Error).DoesNotContain("convert-annotations").Because(run.Transcript);
+    }
+
+    private static async Task<ProcessRun> StatusOfAsync(string migration)
+    {
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.goml", migration);
+        solution.Write("migrations/migrations.lock", Locked("init", migration));
+
+        return await solution.GoodbAsync(".", "migration", "status");
+    }
+
+    [Test]
     public async Task A_database_that_cannot_be_reached_and_a_file_that_cannot_be_read()
     {
         using var solution = new UserSolution();

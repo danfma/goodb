@@ -1590,7 +1590,10 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AppliedMigrationChanged = new(
         id: "ORM240",
         title: "Applied migration changed",
-        messageFormat: "{0} was applied with another content. Restore the file; write a new migration for the change.",
+        messageFormat: "{0} was applied with another content. Restore the file; write a new migration for the change. "
+            + "Only for a file that was converted to a newer syntax and changes nothing else, record it again: "
+            + "'goodb migration mark {0} --forget', then 'goodb migration mark {0} --applied'. Never for a real change: "
+            + "'mark' runs nothing, and the database would stay without it.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

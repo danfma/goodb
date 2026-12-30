@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Files;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.Tool.CommandLine;
 using Goodb.Tool.Presentation;
@@ -16,6 +18,9 @@ internal sealed record FolderReading(ReadableDirectory Directory, bool HasProble
 internal sealed class MigrationsFolder
 {
     private const string Default = "migrations";
+
+    // What a file of an earlier syntax is refused with.
+    private static readonly string[] RemovedForms = ["ORM105", "ORM655", "ORM656"];
 
     private MigrationsFolder(string path) => Path = path;
 
@@ -53,9 +58,24 @@ internal sealed class MigrationsFolder
 
         var directory =
             reading.Directory
-            ?? throw new CommandFailedException($"The migrations of '{Path}' cannot be read.");
+            ?? throw new CommandFailedException(CannotBeRead(reading.Diagnostics));
 
         return new FolderReading(directory, hasEarlier || reading.Diagnostics.Count > 0);
+    }
+
+    // After an upgrade that removed a form, the errors say what to write, and not what to do with what was applied.
+    private string CannotBeRead(IReadOnlyList<DiagnosticInfo> diagnostics)
+    {
+        var message = $"The migrations of '{Path}' cannot be read.";
+
+        return diagnostics.Any(x => x.IsError && RemovedForms.Contains(x.Descriptor.Id))
+            ? message
+                + Environment.NewLine
+                + "If these files were written for an earlier version, convert them with "
+                + "tooling/convert-annotations, run 'goodb migration lock', and on each database that applied a "
+                + "converted one, run 'goodb migration mark <name> --forget' and then "
+                + "'goodb migration mark <name> --applied'."
+            : message;
     }
 
     /// <summary>

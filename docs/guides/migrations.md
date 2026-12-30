@@ -188,11 +188,8 @@ you edit it as you need:
 After editing a file, run `goodb migration lock`. A stale hash is a warning (`ORM235`). What protects an **applied** migration
 is the hash in the history of the database: a changed one is refused (`ORM240`).
 
-When a breaking syntax upgrade (such as moving entity rules into `rules { … }`) rewrites already-applied `.goml` files,
-their hashes change. After converting the files and running `goodb migration lock`, any database that is kept and already
-recorded those migrations will report `ORM240` until its history matches the new hashes: re-record each rewritten applied
-migration with `goodb migration mark <name> --forget` followed by `goodb migration mark <name> --applied` (no tables or
-rows are touched, and the SQL that was applied stays the same).
+A breaking syntax upgrade rewrites applied files too: see
+[Upgrading Syntax In Applied Migrations](#upgrading-syntax-in-applied-migrations).
 
 `CRLF` and `LF` are the same for the hash and for `create`, so a checkout with other line ends is no change. The text of a
 migration that is applied keeps the line ends of its file, which the warning `ORM530` tells of when they are inside a text.
