@@ -833,7 +833,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         foreach (var reference in entity.Model.References)
         {
             if (
-                reference is { IsRequired: true, Kind: ReferenceKind.Ref }
+                reference is { IsRequired: true, IsRefused: false, Kind: ReferenceKind.Ref }
                 && unit.Entities.Target(entity, reference) is { } target
                 && (reference.HasExplicitKey || EntityColumns.HasIdentity(target.Model))
             )

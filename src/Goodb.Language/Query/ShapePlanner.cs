@@ -341,13 +341,14 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return (new NamedResultType(clrKeyType, IsNullable: true), guarded);
     }
 
-    // The typed key that a row holds of a to-one reference, assembled into the entity's key property (086).
+    // The typed key that a row holds of a to-one reference, assembled into the entity's key property (086). None of one
+    // that the schema refuses, which a unit that selects the whole row does not name.
     private ConstructionArgument? HeldKey(
         Owner element,
         ReferenceModel reference,
         IShapeColumns columns
     ) =>
-        PlanReferenceKey(element, reference, columns) is { } planned
+        !reference.IsRefused && PlanReferenceKey(element, reference, columns) is { } planned
             ? new ConstructionArgument(reference.Name, planned.Read)
             : null;
 

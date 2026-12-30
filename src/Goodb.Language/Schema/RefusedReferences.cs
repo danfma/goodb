@@ -11,7 +11,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal sealed class RefusedReferences(ReferenceTargets targets, NamingConvention convention)
 {
-    /// <summary>Whether an error of the schema says that the reference cannot hold the key of its target.</summary>
+    /// <summary>
+    /// Whether an error of the schema says that the reference cannot hold the key of its target: a rule of
+    /// <see cref="SchemaValidator"/> that comes to that has to be here too.
+    /// </summary>
     public bool Contains(EntityModel owner, ReferenceModel reference)
     {
         if (

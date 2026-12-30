@@ -619,17 +619,35 @@ public sealed class RefusedReferenceColumnsTests
     [Test]
     public async Task Error_of_a_unit_that_does_not_name_the_refused_reference_is_still_reported()
     {
-        var result = Run(
-            BaseEntities
-                + "\n"
-                + MarkWithWrongSharedReference
-                + "\nquery q() { from m in Mark where m.unknown == 1 select m }"
-        );
+        const string query = "query q() { from m in Mark where m.unknown == 1 select m }";
+
+        var result = Run(BaseEntities + "\n" + MarkWithWrongSharedReference + "\n" + query);
 
         await Assert.That(result.Results[0].Exception).IsNull();
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id))
             .IsEquivalentTo(["ORM351", "ORM011"]);
+    }
+
+    [Test]
+    public async Task Key_read_through_a_refused_reference_of_its_target_does_not_stop_the_generator()
+    {
+        var schema = $$"""
+            {{BaseEntities}}
+            entity Seat {
+              room: Room by (missing)
+              n: Int
+              rules { primary(room, n) }
+            }
+            entity Ticket { id: Uuid @primary; seat: Seat }
+            query q(r: Room) { from t in Ticket where t.seat.room == r select t }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM350"]);
     }
 
     [Test]
@@ -654,9 +672,11 @@ public sealed class RefusedReferenceColumnsTests
         var result = Run(schema);
 
         await Assert.That(result.Results[0].Exception).IsNull();
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM351"]);
+
         await Assert.That(result.Diagnostics.Length).IsEqualTo(2);
     }
 
