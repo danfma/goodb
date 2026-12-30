@@ -947,7 +947,51 @@
           }
         },
         {
-          "match": "\\b(into)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
+          "comment": "Grouping clause (087): `group <alias | { … }> by <key>, … into <alias>`.",
+          "match": "\\b(group)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s+by\\b)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(group)(?=\\s*\\{)",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(by)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=(?!=))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.property.goodbql"
+            },
+            "3": {
+              "name": "keyword.operator.goodbql"
+            }
+          }
+        },
+        {
+          "match": "(,)\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(=(?!=))",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.goodbql"
+            },
+            "2": {
+              "name": "variable.other.property.goodbql"
+            },
+            "3": {
+              "name": "keyword.operator.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(into)\\s+([A-Za-z_][A-Za-z0-9_]*\\s*\\.\\s*[A-Za-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[A-Za-z_][A-Za-z0-9_]*)*|[A-Z][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"
@@ -959,6 +1003,17 @@
                   "name": "entity.name.type.goodbql"
                 }
               ]
+            }
+          }
+        },
+        {
+          "match": "\\b(into)\\s+([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
             }
           }
         },
@@ -1113,7 +1168,7 @@
           }
         },
         {
-          "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|:))",
+          "match": "\\b(where|by|on)\\s+(?!(?:distinct|not|true|false|null|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|:|=(?!=)))",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

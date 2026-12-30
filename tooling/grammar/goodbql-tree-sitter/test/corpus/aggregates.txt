@@ -187,3 +187,302 @@ query summary(minimum: Decimal) {
                         (expression
                           (identifier))
                         (identifier)))))))))))))
+
+==================
+Grouping with group by into and group shape (087)
+==================
+
+query sales_by_shop(since: Date) {
+  from o in Order
+  where o.day >= since
+  group o by shop = o.shop, o.status into g
+  let revenue = sum(from x in g select x.total)
+  where count(g) > 1
+  order by revenue descending
+  select {
+    g.shop
+    g.status
+    revenue
+    buyers = count(from x in g where x.status == "paid" select distinct x.customer)
+  }
+}
+
+query grouped_shape() {
+  from o in Order
+  join c in Currency on c.code == o.currency
+  let net = o.total * c.rate
+  group { o.total; c.rate; net } by o.shop into g
+  select { g.shop; s = sum(from x in g select x.net) }
+}
+
+query unreserved_group_and_by() {
+  from by in Group
+  group by by by.group, by = by.by into g
+  select { g.group; g.by; n = count(g) }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        name: (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))))
+    (query_statement
+      (group_clause
+        rows: (identifier)
+        (group_key
+          name: (identifier)
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        (group_key
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        alias: (identifier)))
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (function_call
+            function: (identifier)
+            (query_statement
+              (from_clause
+                (identifier)
+                (qualified_identifier
+                  (identifier))))
+            (query_statement
+              (select_clause
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier)))))))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (function_call
+                function: (identifier)
+                (expression
+                  (identifier))))
+            (binary_operator)
+            (expression
+              (number_literal))))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (identifier)))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (identifier)))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier))))
+                (query_statement
+                  (where_clause
+                    (expression
+                      (binary_expression
+                        (expression
+                          (member_expression
+                            (expression
+                              (identifier))
+                            (identifier)))
+                        (binary_operator)
+                        (expression
+                          (string_literal))))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (join_clause
+        (identifier)
+        (identifier)
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))))))
+    (query_statement
+      (group_clause
+        rows: (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (identifier))))
+        (group_key
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        alias: (identifier)))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (query_statement
+                  (from_clause
+                    (identifier)
+                    (qualified_identifier
+                      (identifier))))
+                (query_statement
+                  (select_clause
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier))))))))))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (group_clause
+        rows: (identifier)
+        (group_key
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        (group_key
+          name: (identifier)
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))))
+        alias: (identifier)))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            name: (identifier)
+            (expression
+              (function_call
+                function: (identifier)
+                (expression
+                  (identifier))))))))))

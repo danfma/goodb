@@ -240,6 +240,7 @@
 ; Declared member / field names
 (member_declaration name: (identifier) @property)
 (shape_field name: (identifier) @property)
+(group_key name: (identifier) @property)
 
 ; Names of values where they are not an expression: declared, or in a place that takes nothing else.
 (parameter name: (identifier) @variable.parameter @variable.special)

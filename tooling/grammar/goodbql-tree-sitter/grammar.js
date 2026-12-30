@@ -401,13 +401,28 @@ module.exports = grammar({
       $.with_clause,
       $.let_clause,
       $.join_clause,
+      $.group_clause,
     ),
 
-    // `let name = value` and `[left] join alias in Entity on condition` (026, 090). A clause may follow a `let` on its
-    // line; the build refuses another `let` there without a ';', which is not told here.
+    // `let name = value`, `[left] join alias in Entity on condition` (026, 090), and `group <rows> by <key>, … into <alias>`
+    // (087). A clause may follow a `let` on its line; the build refuses another `let` there without a ';', which is not
+    // told here.
     let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression, optional(';')),
     join_clause: $ => seq(
       optional('left'), 'join', $.identifier, 'in', $._type_name, 'on', $.expression,
+    ),
+    group_clause: $ => seq(
+      'group',
+      field('rows', choice($.shape_expression, $.identifier)),
+      'by',
+      $.group_key,
+      repeat(seq(',', $.group_key)),
+      'into',
+      field('alias', $.identifier),
+    ),
+    group_key: $ => choice(
+      seq(field('name', $.identifier), '=', $.expression),
+      $.expression,
     ),
 
     mutation_statement: $ => choice(

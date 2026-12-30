@@ -358,3 +358,30 @@ query json_values(city: String, as: String) {
 #                                           ^ keyword
 #                                              ^ type.builtin
 }
+
+query grouped_sales() {
+  from o in Order
+  group o by shop = o.shop, o.status into g
+# ^ keyword
+#       ^ variable
+#         ^ keyword
+#            ^ property
+#                 ^ operator
+#                   ^ variable
+#                     ^ property
+#                           ^ variable
+#                             ^ property
+#                                    ^ keyword
+#                                         ^ variable
+  select { g.shop; g.status; n = count(g); total = sum(from x in g select x.total) }
+#          ^ variable
+#            ^ property
+#                  ^ variable
+#                    ^ property
+#                            ^ property
+#                                ^ function.builtin
+#                                                  ^ function.builtin
+#                                                      ^ keyword
+#                                                           ^ variable
+#                                                             ^ keyword
+}
