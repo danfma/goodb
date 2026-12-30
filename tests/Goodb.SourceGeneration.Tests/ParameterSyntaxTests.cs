@@ -43,7 +43,7 @@ public sealed class ParameterSyntaxTests
         "mutation m(id: Uuid, title: String) { update Article a where a.id == id set { a.title = @title } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, title: String) { with w = (insert Author x { x.id = id x.name = title }) insert Tag t { t.id = id t.label = title t.article = @title } }"
+        "mutation m(id: Uuid, title: String) { with w = (insert Author x { x.id = id; x.name = title }); insert Tag t { t.id = id; t.label = title; t.article = @title } }"
     )]
     public async Task A_use_with_the_prefix_states_the_name_without_it(string unit)
     {
@@ -77,12 +77,12 @@ public sealed class ParameterSyntaxTests
         "did you mean 'size'?"
     )]
     [Arguments(
-        "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key t.article = key t.label = lable } }",
+        "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article = key; t.label = lable } }",
         "'lable'",
         "did you mean 'label'?"
     )]
     [Arguments(
-        "mutation m(id: Uuid, name: String) { with writer = (insert Author x { x.id = id x.name = name }) insert Tag t { t.id = id t.label = name t.article = writter } }",
+        "mutation m(id: Uuid, name: String) { with writer = (insert Author x { x.id = id; x.name = name }); insert Tag t { t.id = id; t.label = name; t.article = writter } }",
         "'writter'",
         "did you mean 'writer'?"
     )]
@@ -136,32 +136,32 @@ public sealed class ParameterSyntaxTests
     [Arguments("mutation m(a: String) { insert Tag a { a.label = \"x\" } }", "a", "ORM064")]
     [Arguments("mutation m(a: Uuid) { delete Article a where a.id == a }", "a", "ORM064")]
     [Arguments(
-        "mutation m(a: Uuid, n: String) { with w = (insert Author a { a.id = a a.name = n }) delete Tag t where t.id == w }",
+        "mutation m(a: Uuid, n: String) { with w = (insert Author a { a.id = a; a.name = n }); delete Tag t where t.id == w }",
         "a",
         "ORM064"
     )]
     [Arguments(
-        "mutation m(w: Uuid, n: String) { with w = (insert Author x { x.id = w x.name = n }) delete Tag t where t.id == w }",
+        "mutation m(w: Uuid, n: String) { with w = (insert Author x { x.id = w; x.name = n }); delete Tag t where t.id == w }",
         "w",
         "ORM130"
     )]
     [Arguments(
-        "mutation m(id: Uuid, n: String) { with t = (insert Author x { x.id = id x.name = n }) delete Tag t where t.id == id }",
+        "mutation m(id: Uuid, n: String) { with t = (insert Author x { x.id = id; x.name = n }); delete Tag t where t.id == id }",
         "t",
         "ORM064"
     )]
     [Arguments(
-        "mutation m(id: Uuid, n: String) { with a = (insert Author x { x.id = id x.name = n }) with x = (insert Author y { y.id = id y.name = n }) delete Tag t where t.id == id }",
+        "mutation m(id: Uuid, n: String) { with a = (insert Author x { x.id = id; x.name = n }); with x = (insert Author y { y.id = id; y.name = n }); delete Tag t where t.id == id }",
         "x",
         "ORM064"
     )]
     [Arguments(
-        "mutation m(id: Uuid, n: String) { with a = (insert Author a { a.id = id a.name = n }) delete Tag t where t.id == id }",
+        "mutation m(id: Uuid, n: String) { with a = (insert Author a { a.id = id; a.name = n }); delete Tag t where t.id == id }",
         "a",
         "ORM064"
     )]
     [Arguments(
-        "mutation m(id: Uuid, n: String) { with w = (insert Author x { x.id = id x.name = n }) with w = (insert Author y { y.id = id y.name = n }) delete Tag t where t.id == id }",
+        "mutation m(id: Uuid, n: String) { with w = (insert Author x { x.id = id; x.name = n }); with w = (insert Author y { y.id = id; y.name = n }); delete Tag t where t.id == id }",
         "w",
         "ORM130"
     )]
@@ -178,7 +178,7 @@ public sealed class ParameterSyntaxTests
     public async Task Each_bound_command_is_a_scope_of_its_own()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(id: Uuid, other: Uuid, n: String) { with a = (insert Author x { x.id = id x.name = n }) with b = (insert Author x { x.id = other x.name = n }) delete Tag x where x.id == id }"
+            "mutation m(id: Uuid, other: Uuid, n: String) { with a = (insert Author x { x.id = id; x.name = n }); with b = (insert Author x { x.id = other; x.name = n }); delete Tag x where x.id == id }"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -251,7 +251,7 @@ public sealed class ParameterSyntaxTests
               from a in Article
               where (a.words + {{word}}) > ({{word}}) && a.words == {{word}}
               order by a.id
-              select { x = {{word}} y = a.rating ?? {{word}} z = {{word}} + 1 }
+              select { x = {{word}}; y = a.rating ?? {{word}}; z = {{word}} + 1 }
             }
 
             mutation write(id: Uuid, {{word}}: Int) {
@@ -265,7 +265,7 @@ public sealed class ParameterSyntaxTests
             }
 
             mutation add(id: Uuid, {{word}}: Int) {
-              with w = (insert Author x { x.id = id x.name = "n" })
+              with w = (insert Author x { x.id = id; x.name = "n" })
               insert Article a {
                 a.id = id
                 a.title = "t"

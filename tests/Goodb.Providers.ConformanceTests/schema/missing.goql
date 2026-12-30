@@ -1,66 +1,66 @@
 # Feature 052: a missing value written by a mutation, from a parameter that may be missing and from 'null'.
-module missing;
+module missing
 
-scalar Code extending String @max_length(10);
-scalar Rank extending Int @min(0);
-scalar Seen extending DateTime;
+scalar Code extending String @max_length(10)
+scalar Rank extending Int @min(0)
+scalar Seen extending DateTime
 
 entity Owner {
-  id: Int @primary;
+  id: Int @primary
 }
 
 entity Seat {
-  row: Int;
-  column: Int;
+  row: Int
+  column: Int
 
   rules {
-    primary(row, column);
+    primary(row, column)
   }
 }
 
 entity Student {
-  id: Int @primary;
-  tenant: Int;
+  id: Int @primary
+  tenant: Int
 
   rules {
-    unique(tenant, id);
+    unique(tenant, id)
   }
 }
 
 entity Holder {
-  id: Int @primary;
-  tenant: Int;
-  text: String?;
-  letter: Char?;
-  tiny: Byte?;
-  small: Short?;
-  whole: Int?;
-  large: Long?;
-  single: Float?;
-  real: Double?;
-  price: Decimal?;
-  flag: Bool?;
-  token: Uuid?;
-  instant: DateTime?;
-  wall: LocalDateTime?;
-  day: Date?;
-  hour: Time?;
-  document: Json?;
-  exact: JsonText?;
-  code: Code?;
-  rank: Rank?;
-  seen: Seen?;
-  status: String? @default("open");
-  owner: Owner?;
-  seat: Seat?;
-  student: Student? by (tenant shared, id);
+  id: Int @primary
+  tenant: Int
+  text: String?
+  letter: Char?
+  tiny: Byte?
+  small: Short?
+  whole: Int?
+  large: Long?
+  single: Float?
+  real: Double?
+  price: Decimal?
+  flag: Bool?
+  token: Uuid?
+  instant: DateTime?
+  wall: LocalDateTime?
+  day: Date?
+  hour: Time?
+  document: Json?
+  exact: JsonText?
+  code: Code?
+  rank: Rank?
+  seen: Seen?
+  status: String? @default("open")
+  owner: Owner?
+  seat: Seat?
+  student: Student? by (tenant shared, id)
 }
 
 mutation add_owner(id: Int) { insert Owner o { o.id = id } returning o }
 
-mutation add_seat(row: Int, column: Int) { insert Seat s { s.row = row s.column = column } returning s }
+mutation add_seat(row: Int, column: Int) { insert Seat s { s.row = row; s.column = column } returning s }
 
-mutation add_student(id: Int, tenant: Int) { insert Student s { s.id = id s.tenant = tenant } returning s }
+mutation add_student(id: Int, tenant: Int) { insert Student s { s.id = id; s.tenant = tenant } returning s }
 
 mutation add_holder(
   id: Int, tenant: Int, text: String?, letter: Char?, tiny: Byte?, small: Short?, whole: Int?, large: Long?,
@@ -70,11 +70,11 @@ mutation add_holder(
   status: String?, owner: Int?, seat: Seat?, student: Int?
 ) {
   insert Holder h {
-    h.id = id h.tenant = tenant h.text = text h.letter = letter h.tiny = tiny h.small = small h.whole = whole
-    h.large = large h.single = single h.real = real h.price = price h.flag = flag h.token = token
-    h.instant = instant h.wall = wall h.day = day h.hour = hour h.document = document h.exact = exact
-    h.code = code h.rank = rank h.seen = seen
-    h.status = status h.owner = owner h.seat = seat h.student = student
+    h.id = id; h.tenant = tenant; h.text = text; h.letter = letter; h.tiny = tiny; h.small = small; h.whole = whole
+    h.large = large; h.single = single; h.real = real; h.price = price; h.flag = flag; h.token = token
+    h.instant = instant; h.wall = wall; h.day = day; h.hour = hour; h.document = document; h.exact = exact
+    h.code = code; h.rank = rank; h.seen = seen
+    h.status = status; h.owner = owner; h.seat = seat; h.student = student
   } returning h
 }
 
@@ -87,41 +87,41 @@ mutation set_holder(
 ) {
   update Holder h where h.id == id
   set {
-    h.text = text h.letter = letter h.tiny = tiny h.small = small h.whole = whole h.large = large
-    h.single = single h.real = real h.price = price h.flag = flag h.token = token h.instant = instant
-    h.wall = wall h.day = day h.hour = hour h.document = document h.exact = exact h.code = code h.rank = rank
-    h.seen = seen h.status = status
-    h.owner = owner h.seat = seat h.student = student
+    h.text = text; h.letter = letter; h.tiny = tiny; h.small = small; h.whole = whole; h.large = large
+    h.single = single; h.real = real; h.price = price; h.flag = flag; h.token = token; h.instant = instant
+    h.wall = wall; h.day = day; h.hour = hour; h.document = document; h.exact = exact; h.code = code; h.rank = rank
+    h.seen = seen; h.status = status
+    h.owner = owner; h.seat = seat; h.student = student
   }
 }
 
 mutation clear_holder(id: Int) {
   update Holder h where h.id == id
   set {
-    h.text = null h.letter = null h.tiny = null h.small = null h.whole = null h.large = null h.single = null
-    h.real = null h.price = null h.flag = null h.token = null h.instant = null h.wall = null h.day = null
-    h.hour = null h.document = null h.exact = null h.code = null h.rank = null h.seen = null h.status = null h.owner = null h.seat = null
+    h.text = null; h.letter = null; h.tiny = null; h.small = null; h.whole = null; h.large = null; h.single = null
+    h.real = null; h.price = null; h.flag = null; h.token = null; h.instant = null; h.wall = null; h.day = null
+    h.hour = null; h.document = null; h.exact = null; h.code = null; h.rank = null; h.seen = null; h.status = null; h.owner = null; h.seat = null
     h.student = null
   }
 }
 
 mutation add_empty(id: Int, tenant: Int) {
-  insert Holder h { h.id = id h.tenant = tenant h.status = null h.owner = null h.seat = null } returning h
+  insert Holder h { h.id = id; h.tenant = tenant; h.status = null; h.owner = null; h.seat = null } returning h
 }
 
-mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id h.tenant = tenant } returning h }
+mutation add_defaulted(id: Int, tenant: Int) { insert Holder h { h.id = id; h.tenant = tenant } returning h }
 
 # 'on conflict', with a parameter and with the word.
 mutation put_holder(id: Int, tenant: Int, day: Date?, seat: Seat?, student: Int?) {
-  insert Holder h matched by h.id { h.id = id h.tenant = tenant h.day = day h.seat = seat h.student = student }
-  else update { h.day = day h.seat = seat h.student = student h.text = null } returning h
+  insert Holder h matched by h.id { h.id = id; h.tenant = tenant; h.day = day; h.seat = seat; h.student = student }
+  else update { h.day = day; h.seat = seat; h.student = student; h.text = null } returning h
 }
 
 # A binding before the statement, and what 'returning' reads back.
 mutation add_then_hold(owner: Int, id: Int, instant: DateTime?, wall: LocalDateTime?) {
   atomic {
     with added = (insert Owner o { o.id = owner })
-    insert Holder h { h.id = id h.tenant = 1 h.owner = added h.instant = instant h.wall = wall h.text = null } returning h
+    insert Holder h { h.id = id; h.tenant = 1; h.owner = added; h.instant = instant; h.wall = wall; h.text = null } returning h
   }
 }
 
@@ -133,7 +133,7 @@ mutation reschedule(id: Int, day: Date?) {
 
 mutation raise(id: Int, by: Int?) {
   update Holder h where h.id == id
-  set { h.whole = (by ?? 0) + 1 h.large = by h.text = by is null ? "none" : "some" }
+  set { h.whole = (by ?? 0) + 1; h.large = by; h.text = by is null ? "none" : "some" }
 }
 
 stream query holders() { from h in Holder order by h.id select h }
@@ -146,55 +146,55 @@ stream query held_when_given(seat: Seat?) { from h in Holder where h.id < 0 || s
 stream query echoes(word: String?, number: Int?, when_seen: DateTime?) {
   from h in Holder
   order by h.id
-  select { word = word, or_text = word ?? h.text, number = number, when_seen = when_seen, absent = number is null }
+  select { word = word; or_text = word ?? h.text; number = number; when_seen = when_seen; absent = number is null }
 }
 
 
 # The shared parts of a key that may be missing (040).
 entity Pupil {
-  tenant: Int;
-  id: Int;
+  tenant: Int
+  id: Int
 
   rules {
-    primary(tenant, id);
+    primary(tenant, id)
   }
 }
 
 entity Slot {
-  at: DateTime;
-  id: Int;
+  at: DateTime
+  id: Int
 
   rules {
-    primary(at, id);
+    primary(at, id)
   }
 }
 
 entity Booking {
-  id: Int @primary;
-  tenant: Int;
-  at: DateTime;
-  pupil: Pupil? by (tenant shared, id);
-  slot: Slot? by (at shared, id);
+  id: Int @primary
+  tenant: Int
+  at: DateTime
+  pupil: Pupil? by (tenant shared, id)
+  slot: Slot? by (at shared, id)
 }
 
-mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant p.id = id } returning p }
+mutation add_pupil(tenant: Int, id: Int) { insert Pupil p { p.tenant = tenant; p.id = id } returning p }
 
-mutation add_slot(at: DateTime, id: Int) { insert Slot s { s.at = at s.id = id } returning s }
+mutation add_slot(at: DateTime, id: Int) { insert Slot s { s.at = at; s.id = id } returning s }
 
 # Both the part and the member are given by the caller, so C# compares them.
 mutation add_booking(id: Int, tenant: Int, at: DateTime, pupil: Pupil?, slot: Slot?) {
-  insert Booking b { b.id = id b.tenant = tenant b.at = at b.pupil = pupil b.slot = slot } returning b
+  insert Booking b { b.id = id; b.tenant = tenant; b.at = at; b.pupil = pupil; b.slot = slot } returning b
 }
 
 # The member is the stored one, so the statement compares them.
 mutation move_booking(id: Int, pupil: Pupil?, slot: Slot?) {
   update Booking b where b.id == id
-  set { b.pupil = pupil b.slot = slot }
+  set { b.pupil = pupil; b.slot = slot }
 }
 
 mutation clear_booking(id: Int) {
   update Booking b where b.id == id
-  set { b.pupil = null b.slot = null }
+  set { b.pupil = null; b.slot = null }
 }
 
 stream query bookings() { from b in Booking order by b.id select b }
@@ -206,18 +206,18 @@ mutation pick_holder(
 ) {
   update Holder h where h.id == id
   set {
-    h.token = keep ? new_token : null h.instant = keep ? new_instant : null h.wall = keep ? null : new_wall
-    h.whole = keep ? (also ? new_whole : null) : null h.price = keep ? new_price : null
-    h.document = keep ? new_document : null h.day = keep ? "2026-01-02" : null
-    h.hour = keep ? null : also ? null : "05:06:07" h.owner = keep ? new_owner : null
+    h.token = keep ? new_token : null; h.instant = keep ? new_instant : null; h.wall = keep ? null : new_wall
+    h.whole = keep ? (also ? new_whole : null) : null; h.price = keep ? new_price : null
+    h.document = keep ? new_document : null; h.day = keep ? "2026-01-02" : null
+    h.hour = keep ? null : also ? null : "05:06:07"; h.owner = keep ? new_owner : null
   }
   returning h
 }
 
 mutation put_picked(id: Int, keep: Bool, new_token: Uuid, new_instant: DateTime) {
   insert Holder h matched by h.id {
-    h.id = id h.tenant = 1 h.token = keep ? new_token : null h.instant = keep ? null : new_instant
+    h.id = id; h.tenant = 1; h.token = keep ? new_token : null; h.instant = keep ? null : new_instant
   }
-  else update { h.token = keep ? new_token : null h.instant = keep ? null : new_instant }
+  else update { h.token = keep ? new_token : null; h.instant = keep ? null : new_instant }
   returning h
 }

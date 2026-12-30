@@ -213,7 +213,7 @@ internal static partial class DocumentationExampleCompiler
     }
 
     private static string EnsureModuleHeader(string text, string moduleName) =>
-        ModuleHeader().IsMatch(text) ? text : $"module {moduleName};\n\n{text}";
+        ModuleHeader().IsMatch(text) ? text : $"module {moduleName}\n\n{text}";
 
     private static Dictionary<string, string> BuildProperties(
         IReadOnlyDictionary<string, string> properties

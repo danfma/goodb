@@ -16,7 +16,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
 
     private const string Composed = "/shop/caf\u00e9/caf\u00e9.goql";
 
-    private const string Entity = "module menu;\nentity Dish {\n  id: Uuid @primary;\n}\n";
+    private const string Entity = "module menu\nentity Dish {\n  id: Uuid @primary\n}\n";
 
     private readonly SavedFolders _disk = new();
     private readonly ToldDiagnostics _told = new();
@@ -42,7 +42,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     public async Task A_text_that_keeps_a_carriage_return_is_warned_of()
     {
         const string Text =
-            "module menu;\r\nentity Dish { id: Uuid @primary; name: String @default(\"a\r\nb\"); }\r\n";
+            "module menu\r\nentity Dish { id: Uuid @primary; name: String @default(\"a\r\nb\") }\r\n";
 
         NewDiagnosis().Run(Opened("/shop/dish.goql", Text), CancellationToken.None);
 
@@ -117,7 +117,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         };
 
         var state = Opened("/shop/units.goql", Samples.Unit)
-            .With(Document("/bad/other.goql", 1, "module other;\n"));
+            .With(Document("/bad/other.goql", 1, "module other\n"));
 
         NewDiagnosis().Run(state, CancellationToken.None);
 
@@ -201,7 +201,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
     [Test]
     public async Task A_change_of_one_file_reads_that_file_alone()
     {
-        _disk.Files["/shop/other.goql"] = "module other;\n";
+        _disk.Files["/shop/other.goql"] = "module other\n";
         var (diagnosis, state) = Analyzed();
 
         diagnosis.Run(state.WithChanged([Change("/shop/schema.goql")]), CancellationToken.None);
@@ -240,7 +240,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
 
         diagnosis.Run(state, CancellationToken.None);
         _disk.Listed.Clear();
-        _disk.Files["/shop/new/more.goql"] = "module more;\n";
+        _disk.Files["/shop/new/more.goql"] = "module more\n";
 
         diagnosis.Run(
             state.WithChanged([Change("/shop/new", hasMoved: true)]),
@@ -316,9 +316,9 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         const string after = "/shop/Dish.goql";
         _disk.IgnoresCase = true;
         _disk.Files[before] = Entity;
-        _disk.Files["/shop/other.goql"] = "module menu;\n";
+        _disk.Files["/shop/other.goql"] = "module menu\n";
         var diagnosis = NewDiagnosis();
-        var state = Opened("/shop/other.goql", "module menu;\n");
+        var state = Opened("/shop/other.goql", "module menu\n");
         diagnosis.Run(state, CancellationToken.None);
         Told();
 

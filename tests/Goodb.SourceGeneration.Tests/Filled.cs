@@ -14,7 +14,7 @@ internal static class Filled
         Errors(
             Run(
                 new TestAdditionalText("schema/app.goql", schema),
-                new TestAdditionalText("schema/units.goql", $"module app;\n{units}")
+                new TestAdditionalText("schema/units.goql", $"module app\n{units}")
             )
         );
 

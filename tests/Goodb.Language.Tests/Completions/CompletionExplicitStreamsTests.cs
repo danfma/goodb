@@ -8,11 +8,11 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionExplicitStreamsTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Book {
-          id: Uuid @primary;
-          title: String;
+          id: Uuid @primary
+          title: String
         }
 
         """;

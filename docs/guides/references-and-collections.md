@@ -17,9 +17,9 @@ entity User {
 <!-- example:uses user -->
 ```goql
 entity Post {
-  id: Uuid @primary;
-  author: User;
-  reviewer: User?;
+  id: Uuid @primary
+  author: User
+  reviewer: User?
 }
 ```
 
@@ -32,7 +32,7 @@ a query names what it needs of it, and gets it in the same round trip:
 query posts_with_author() {
   from p in Post
   where p.author.email != ""
-  select p { id, author: { email } }
+  select p { id; author: { email } }
 }
 ```
 
@@ -60,10 +60,10 @@ entity Plan {
 -->
 ```goql
 entity Contract {
-  id: Uuid @primary;
-  account: Account @when_deleted(delete);   # ON DELETE CASCADE: deleting the account deletes its contracts
-  lead: Lead? @when_deleted(null);          # ON DELETE SET NULL: deleting the lead clears lead_id
-  plan: Plan @when_deleted(restrict);       # ON DELETE RESTRICT: deleting the plan is refused immediately
+  id: Uuid @primary
+  account: Account @when_deleted(delete)   # ON DELETE CASCADE: deleting the account deletes its contracts
+  lead: Lead? @when_deleted(null)          # ON DELETE SET NULL: deleting the lead clears lead_id
+  plan: Plan @when_deleted(restrict)       # ON DELETE RESTRICT: deleting the plan is refused immediately
 }
 ```
 
@@ -159,24 +159,24 @@ A reference to an entity with `@primary(a, b)` is written as any other. It is he
 
 ```goql
 entity Slot {
-  row: Int;
-  column: Int;
-  label: String;
-  reservations: Set<Reservation>;
+  row: Int
+  column: Int
+  label: String
+  reservations: Set<Reservation>
 
   rules {
-    primary(row, column);
+    primary(row, column)
   }
 }
 
 entity Reservation {
-  id: Uuid @primary;
-  slot: Slot;      # slot_row, slot_column
-  moved: Slot?;    # moved_row, moved_column
-  day: Date;
+  id: Uuid @primary
+  slot: Slot      # slot_row, slot_column
+  moved: Slot?    # moved_row, moved_column
+  day: Date
 
   rules {
-    unique(slot, day);
+    unique(slot, day)
   }
 }
 ```
@@ -211,30 +211,30 @@ add `shared` when an owner member of the same name holds that part, or `shared w
 
 ```goql
 entity Room {
-  id: Uuid @primary;
-  tenant_id: Uuid;
-  code: String;
-  name: String;
+  id: Uuid @primary
+  tenant_id: Uuid
+  code: String
+  name: String
 
   rules {
-    unique(tenant_id, code);
+    unique(tenant_id, code)
   }
 }
 
 entity Student {
-  id: Uuid @primary;
-  tenant_id: Uuid;
+  id: Uuid @primary
+  tenant_id: Uuid
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Booking {
-  id: Uuid @primary;
-  tenant_id: Uuid;
-  student: Student by (tenant_id shared, id) @when_deleted(delete);  # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id) ON DELETE CASCADE
-  room: Room by (tenant_id shared, code);                             # FOREIGN KEY (tenant_id, room_code) REFERENCES room (tenant_id, code)
+  id: Uuid @primary
+  tenant_id: Uuid
+  student: Student by (tenant_id shared, id) @when_deleted(delete)  # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id) ON DELETE CASCADE
+  room: Room by (tenant_id shared, code)                             # FOREIGN KEY (tenant_id, room_code) REFERENCES room (tenant_id, code)
 }
 ```
 
@@ -309,14 +309,14 @@ entity Enrollment {
 -->
 ```goql
 entity Sheet {
-  id: Uuid @primary;
-  tenant_id: Uuid;
-  student_id: Uuid;
-  sheet_date: Date;
-  enrollment: Enrollment by (tenant_id shared, student_id shared, id);
+  id: Uuid @primary
+  tenant_id: Uuid
+  student_id: Uuid
+  sheet_date: Date
+  enrollment: Enrollment by (tenant_id shared, student_id shared, id)
 
   rules {
-    unique(tenant_id, enrollment.id, sheet_date);
+    unique(tenant_id, enrollment.id, sheet_date)
   }
 }
 ```
@@ -352,7 +352,7 @@ entity Post {
 ```goql
 query users_with_posts() {
   from u in User
-  select u { email, posts: { id, title } }
+  select u { email; posts: { id; title } }
 }
 ```
 
@@ -370,20 +370,20 @@ What is about the collection stands in parentheses after its type. A name there,
 <!-- example:name invoice_collections -->
 ```goql
 entity Invoice {
-  id: Long @primary;
-  lines: List<InvoiceLine>(order: [group_no desc, position]);
-  discounts: Map<String, Discount>(key: code);
-  notes: Set<Note>;
-  marks: Bag<Mark>;
+  id: Long @primary
+  lines: List<InvoiceLine>(order: [group_no desc, position])
+  discounts: Map<String, Discount>(key: code)
+  notes: Set<Note>
+  marks: Bag<Mark>
 }
 
-entity InvoiceLine { id: Long @primary; invoice: Invoice; group_no: Int; position: Int; description: String; }
+entity InvoiceLine { id: Long @primary; invoice: Invoice; group_no: Int; position: Int; description: String }
 
-entity Discount { id: Long @primary; invoice: Invoice; code: String; amount: Decimal; rules { unique(invoice, code); } }
+entity Discount { id: Long @primary; invoice: Invoice; code: String; amount: Decimal; rules { unique(invoice, code) } }
 
-entity Note { id: Long @primary; invoice: Invoice; text: String; }
+entity Note { id: Long @primary; invoice: Invoice; text: String }
 
-entity Mark { id: Long @primary; invoice: Invoice; text: String; }
+entity Mark { id: Long @primary; invoice: Invoice; text: String }
 ```
 
 Nothing of the options is in the database, and no migration changes because of them. They are about reading, save that
@@ -401,12 +401,12 @@ with several, `owner:` says which one (`ORM039`):
 
 ```goql
 entity User {
-  id: Uuid @primary;
-  written: Set<Post>(owner: writer);
-  edited: Set<Post>(owner: editor);
+  id: Uuid @primary
+  written: Set<Post>(owner: writer)
+  edited: Set<Post>(owner: editor)
 }
 
-entity Post { id: Uuid @primary; title: String; writer: User; editor: User?; }
+entity Post { id: Uuid @primary; title: String; writer: User; editor: User? }
 ```
 
 The name has to be a single reference of the element to the entity that has the collection (`ORM301`). An entity that
@@ -444,8 +444,8 @@ entity InvoiceLine {
 -->
 ```goql
 entity Invoice {
-  id: Long @primary;
-  lines: List<InvoiceLine>(order: [priority desc, position]);
+  id: Long @primary
+  lines: List<InvoiceLine>(order: [priority desc, position])
 }
 ```
 
@@ -470,14 +470,14 @@ written.
 <!-- example:name indexed_invoice -->
 ```goql
 entity Invoice {
-  id: Long @primary;
-  lines: List<InvoiceLine>(index: position);
-  notes: List<Note>(index: seq, start: 1);
+  id: Long @primary
+  lines: List<InvoiceLine>(index: position)
+  notes: List<Note>(index: seq, start: 1)
 }
 
-entity InvoiceLine { id: Long @primary @generated; invoice: Invoice; position: Int; description: String; }
+entity InvoiceLine { id: Long @primary @generated; invoice: Invoice; position: Int; description: String }
 
-entity Note { id: Long @primary @generated; invoice: Invoice; seq: Short; text: String; }
+entity Note { id: Long @primary @generated; invoice: Invoice; seq: Short; text: String }
 ```
 
 A read orders the elements by the member, ascending, and then by the primary key.
@@ -497,7 +497,7 @@ VALUES ($1, $2, COALESCE((SELECT max("position") + 1 FROM "billing"."invoice_lin
 <!-- example:uses indexed_invoice -->
 ```goql
 mutation add_line(invoice: Long, description: String) {
-  insert InvoiceLine l { l.invoice = invoice l.description = description }
+  insert InvoiceLine l { l.invoice = invoice; l.description = description }
   returning l.position
 }
 ```
@@ -596,10 +596,10 @@ A collection whose element is a value, not an entity, is **one column of the tab
 
 ```goql
 entity Product {
-  id: Long @primary;
-  tags: Set<String>;
-  images: List<String> @column("image_urls");
-  titles: Map<String, String>;
+  id: Long @primary
+  tags: Set<String>
+  images: List<String> @column("image_urls")
+  titles: Map<String, String>
 }
 ```
 
@@ -643,15 +643,15 @@ and `value:` its member that is the value:
 
 ```goql
 entity Product {
-  id: Long @primary;
-  emails: Set<String>(from: Contact, value: address);
-  history: List<String>(from: Contact, value: address, order: [position]);
-  titles: Map<String, String>(from: ProductTitle, key: locale, value: text);
+  id: Long @primary
+  emails: Set<String>(from: Contact, value: address)
+  history: List<String>(from: Contact, value: address, order: [position])
+  titles: Map<String, String>(from: ProductTitle, key: locale, value: text)
 }
 
-entity Contact { id: Long @primary; product: Product; address: String; position: Int; }
+entity Contact { id: Long @primary; product: Product; address: String; position: Int }
 
-entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; rules { unique(product, locale); } }
+entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; rules { unique(product, locale) } }
 ```
 
 - The table is the one of the entity. The product has **no column** for the collection, and adding or removing such a member
@@ -674,15 +674,15 @@ members of an item that is more than one value:
 <!-- example:name customer_tables -->
 ```goql
 record Address {
-  street: String @max_length(40);
-  number: Int;
-  zip: String? @column("zip_code");
+  street: String @max_length(40)
+  number: Int
+  zip: String? @column("zip_code")
 }
 
 entity Customer {
-  id: Long @primary;
-  titles: Map<String, String>(table: "customer_titles", owner: "cust_ref", key: "locale", value: "text");
-  addresses: List<Address>(table: "customer_addresses", index: "seq");
+  id: Long @primary
+  titles: Map<String, String>(table: "customer_titles", owner: "cust_ref", key: "locale", value: "text")
+  addresses: List<Address>(table: "customer_addresses", index: "seq")
 }
 ```
 
@@ -743,7 +743,7 @@ that the table adds, which a query uses wherever it can name a member of the ite
 query customers_first_street(street: String) {
   from c in Customer
   where any(from x in c.addresses where x.position == 0 && x.street == street)
-  select c { id, addresses: { street, position, customer: { id } } }
+  select c { id; addresses: { street; position; customer: { id } } }
 }
 ```
 

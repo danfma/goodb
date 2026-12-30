@@ -23,32 +23,32 @@ public sealed class IndexAsDeclaredConformanceTests
 {
     // Conditions, orders and included columns, and names that PostgreSQL cuts.
     private const string Created = """
-        create module shop;
+        create module shop
         create                   entity Sale {
-          id: Int @primary;
-          status: String @index;
-          at: Int;
-          code: String;
-          deleted: Int;
-          tags: List<String> @postgres::index(using: "gin");
-          a_member_whose_name_is_long_enough_to_be_cut_by_postgresql_in_an_index: Int @index;
+          id: Int @primary
+          status: String @index
+          at: Int
+          code: String
+          deleted: Int
+          tags: List<String> @postgres::index(using: "gin")
+          a_member_whose_name_is_long_enough_to_be_cut_by_postgresql_in_an_index: Int @index
 
           rules {
-            index(status, at desc);
-            unique(code, where: deleted == 0);
-            postgres::index(code, include: (status, at));
-            index(at, where: "at > 0", language: "sql", name: "ix_at");
-            unique(at, where: status == "open" || code != "", name: "open_at");
+            index(status, at desc)
+            unique(code, where: deleted == 0)
+            postgres::index(code, include: (status, at))
+            index(at, where: "at > 0", language: "sql", name: "ix_at")
+            unique(at, where: status == "open" || code != "", name: "open_at")
           }
         }
         """;
 
     private static readonly string[] Changes =
     [
-        "alter entity Sale { rename status to state; rename at to moment; }",
-        "rename entity Sale to Order;",
-        "alter entity Sale { alter at: Long; alter code: String?; }",
-        "alter module shop @schema(\"shop_two\");",
+        "alter entity Sale { rename status to state; rename at to moment }",
+        "rename entity Sale to Order",
+        "alter entity Sale { alter at: Long; alter code: String? }",
+        "alter module shop @schema(\"shop_two\")",
     ];
 
     public static IEnumerable<string> Projects() => RepositorySchemas.Projects;

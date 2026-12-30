@@ -16,12 +16,12 @@ public sealed class NamingDiagnosticTests
     {
         // `userId` resolves to `user_id` under snake_case, which is the column `owner` asks for.
         const string schema = """
-            module shop;
+            module shop
 
             entity Thing {
-              id: Uuid @primary;
-              userId: Int;
-              owner: Int @column("user_id");
+              id: Uuid @primary
+              userId: Int
+              owner: Int @column("user_id")
             }
             """;
 
@@ -37,12 +37,12 @@ public sealed class NamingDiagnosticTests
     public async Task Distinct_names_do_not_collide()
     {
         const string schema = """
-            module shop;
+            module shop
 
             entity Thing {
-              id: Uuid @primary;
-              userId: Int;
-              tenantId: Int;
+              id: Uuid @primary
+              userId: Int
+              tenantId: Int
             }
             """;
 
@@ -65,7 +65,7 @@ public sealed class NamingDiagnosticTests
     )
     {
         var schema =
-            "module shop;\nentity Other { id: Int @primary; }\n"
+            "module shop\nentity Other { id: Int @primary }\n"
             + "entity Thing {\n  id: Uuid @primary;\n"
             + members
             + "\n}\n";

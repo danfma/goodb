@@ -4,15 +4,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ItemWithoutRowTests
 {
     private const string Schema = """
-        module app;
-        entity City { id: Int @primary; venues: Set<Venue>(owner: city); main: Venue?; }
+        module app
+        entity City { id: Int @primary; venues: Set<Venue>(owner: city); main: Venue? }
         entity Venue {
-          id: Int @primary;
-          city: City;
-          shifts: Map<String, Shift>(key: name);
-          tags: Map<String, Int>;
+          id: Int @primary
+          city: City
+          shifts: Map<String, Shift>(key: name)
+          tags: Map<String, Int>
         }
-        entity Shift { id: Int @primary; venue: Venue; name: String; rules { unique(venue, name); } }
+        entity Shift { id: Int @primary; venue: Venue; name: String; rules { unique(venue, name) } }
         """;
 
     private static string[] Refused(string query) =>
@@ -25,7 +25,7 @@ public sealed class ItemWithoutRowTests
     [Arguments("""x = tags["N"]""", "v.tags[key]")]
     public async Task The_row_of_a_query_is_written_by_its_alias(string value, string written)
     {
-        var refused = Refused($$"""from v in Venue select v { id, {{value}} }""");
+        var refused = Refused($$"""from v in Venue select v { id; {{value}} }""");
 
         await Assert.That(refused).Count().IsEqualTo(1);
         await Assert.That(refused[0]).StartsWith("ORM405 ");
@@ -51,7 +51,7 @@ public sealed class ItemWithoutRowTests
     public async Task The_elements_of_a_collection_are_named_by_a_query_in_parentheses()
     {
         var refused = Refused(
-            """from c in City select c { venues: { id, x = shifts["N"] { id } } }"""
+            """from c in City select c { venues: { id; x = shifts["N"] { id } } }"""
         );
 
         await Assert.That(refused).Count().IsEqualTo(1);
@@ -61,7 +61,7 @@ public sealed class ItemWithoutRowTests
         var written = Refused(
             """
             from c in City
-            select c { venues = (from venue in c.venues select venue { id, x = venue.shifts["N"] { id } }) }
+            select c { venues = (from venue in c.venues select venue { id; x = venue.shifts["N"] { id } }) }
             """
         );
 

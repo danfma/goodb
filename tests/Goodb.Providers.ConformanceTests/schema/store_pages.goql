@@ -1,7 +1,7 @@
 # Feature 056: queries without 'from' returning several results or one value in a single row.
-module store;
+module store
 
-function wait_gate(gate: Int): Int = postgres::"public.goodb_wait_gate";
+function wait_gate(gate: Int): Int = postgres::"public.goodb_wait_gate"
 
 query orders_page(customer: Int, offset: Int) {
   select {
@@ -11,14 +11,14 @@ query orders_page(customer: Int, offset: Int) {
       order by o.day descending, o.id descending
       skip offset
       take 2
-      select o { id, total }
-    ),
-    total = count(from o in Order where o.customer.id == customer),
-    has_large = any(from o in Order where o.customer.id == customer && o.total >= 20),
-    all_positive = all(from o in Order where o.customer.id == customer select o.total > 0),
-    sum_total = sum(from o in Order where o.customer.id == customer select o.total),
-    avg_total = average(from o in Order where o.customer.id == customer select o.total),
-    min_total = min(from o in Order where o.customer.id == customer select o.total),
+      select o { id; total }
+    )
+    total = count(from o in Order where o.customer.id == customer)
+    has_large = any(from o in Order where o.customer.id == customer && o.total >= 20)
+    all_positive = all(from o in Order where o.customer.id == customer select o.total > 0)
+    sum_total = sum(from o in Order where o.customer.id == customer select o.total)
+    avg_total = average(from o in Order where o.customer.id == customer select o.total)
+    min_total = min(from o in Order where o.customer.id == customer select o.total)
     max_total = max(from o in Order where o.customer.id == customer select o.total)
   }
 }
@@ -48,11 +48,11 @@ query orders_page_into(customer: Int, offset: Int) {
       skip offset
       take 2
       select o {
-        id,
-        total,
+        id
+        total
         customer: { name } into Goodb.Providers.ConformanceTests.OrderBuyerDto
       } into Goodb.Providers.ConformanceTests.OrderSummaryDto
-    ),
+    )
     total = count(from o in Order where o.customer.id == customer)
   } into Goodb.Providers.ConformanceTests.OrdersPageDto
 }
@@ -61,8 +61,8 @@ query orders_summary_with_let(customer: Int, min_qty: Int) {
   let matching = (from o in Order where o.customer.id == customer && o.quantity >= min_qty select o)
   let total = count(matching)
   select {
-    total = total,
-    doubled = total * 2,
+    total = total
+    doubled = total * 2
     has_large = any(from o in matching where o.total >= 20)
   }
 }
@@ -84,9 +84,9 @@ query orders_search(customer: Int, size: Int, code: optional String, min_total: 
       order by o.id
       skip offset when offset
       take size
-      select o { id, total }
-    ),
-    total = count(filtered),
+      select o { id; total }
+    )
+    total = count(filtered)
     has_any = any(filtered)
   }
 }
@@ -97,7 +97,7 @@ query orders_plain_optional(code: optional String) {
       from o in Order
       where o.code == code when code
       select o.id
-    ),
+    )
     total = count(
       from o in Order
       where o.code == code when code
@@ -107,9 +107,9 @@ query orders_plain_optional(code: optional String) {
 
 query orders_with_params_and_clock(label: String, note: String?, count_floor: Int) {
   select {
-    label = label,
-    note = note,
-    now = std::now(),
+    label = label
+    note = note
+    now = std::now()
     above_floor = count(from o in Order where o.quantity >= count_floor)
   }
 }
@@ -117,7 +117,7 @@ query orders_with_params_and_clock(label: String, note: String?, count_floor: In
 group store_pages {
   query fixed_summary(customer: Int) {
     select {
-      ids = (from o in Order where o.customer.id == customer order by o.id select o.id),
+      ids = (from o in Order where o.customer.id == customer order by o.id select o.id)
       total = count(from o in Order where o.customer.id == customer)
     }
   }
@@ -130,7 +130,7 @@ group store_pages {
         where o.code == code when code
         order by o.id
         select o.id
-      ),
+      )
       total = count(
         from o in Order
         where o.customer.id == customer
@@ -142,27 +142,27 @@ group store_pages {
 
 query snapshot_orders(gate: Int) {
   select {
-    before = count(from o in Order),
-    waited = wait_gate(gate),
-    after = count(from o in Order),
+    before = count(from o in Order)
+    waited = wait_gate(gate)
+    after = count(from o in Order)
     items = (from o in Order order by o.id select o { id })
   }
 }
 
 # A function of the database that gives several rows, or none, against its declaration.
-function several(count: Int): Int = postgres::"public.goodb_several";
+function several(count: Int): Int = postgres::"public.goodb_several"
 
 query several_rows(count: Int) {
   select several(count)
 }
 
 # A function that gives no value, against its declaration, read after a value that can be.
-function absent(value: Int): Int = postgres::"public.goodb_absent", sqlite::"goodb_absent";
+function absent(value: Int): Int = postgres::"public.goodb_absent", sqlite::"goodb_absent"
 
 query unreadable_beside_count() {
   select {
-    before = count(from o in Order),
-    broken = absent(1),
+    before = count(from o in Order)
+    broken = absent(1)
     items = (from o in Order order by o.id select o { id })
   }
 }
@@ -181,12 +181,12 @@ query orders_over_ranked(min_qty: optional Int, size: optional Int, code: option
 # Feature 070: what a query of several results reads after a block, and after the batch beside it.
 mutation add_two_orders(customer: Int, first: Int, second: Int, total: Decimal, day: Date) {
   atomic {
-    insert Order a { a.id = first, a.customer = customer, a.total = total, a.quantity = 1, a.day = day }
-    insert Order b { b.id = second, b.customer = customer, b.total = total, b.quantity = 1, b.day = day } returning b
+    insert Order a { a.id = first; a.customer = customer; a.total = total; a.quantity = 1; a.day = day }
+    insert Order b { b.id = second; b.customer = customer; b.total = total; b.quantity = 1; b.day = day } returning b
   }
 }
 
 mutation add_two_orders_without_a_block(customer: Int, first: Int, second: Int, total: Decimal, day: Date) {
-  insert Order a { a.id = first, a.customer = customer, a.total = total, a.quantity = 1, a.day = day }
-  insert Order b { b.id = second, b.customer = customer, b.total = total, b.quantity = 1, b.day = day } returning b
+  insert Order a { a.id = first; a.customer = customer; a.total = total; a.quantity = 1; a.day = day }
+  insert Order b { b.id = second; b.customer = customer; b.total = total; b.quantity = 1; b.day = day } returning b
 }

@@ -14,7 +14,7 @@ public sealed class JsonTypeTests
         var generated = Generate(
             """
             mutation create(id: Uuid, data: Json, raw: JsonText) {
-              insert Doc d { d.id = id d.data = data d.raw = raw }
+              insert Doc d { d.id = id; d.data = data; d.raw = raw }
             }
             query by_data(data: Json) { from d in Doc where d.data == data select d }
             """
@@ -62,7 +62,7 @@ public sealed class JsonTypeTests
     [Test]
     public async Task A_Json_primary_key_reports_ORM030()
     {
-        var ids = DiagnosticIds("entity Bad { data: Json @primary; }");
+        var ids = DiagnosticIds("entity Bad { data: Json @primary }");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -73,12 +73,12 @@ public sealed class JsonTypeTests
         var ids = DiagnosticIds(
             """
             entity Good {
-              id: Uuid @primary;
-              size: Int;
-              data: Json @unique;
+              id: Uuid @primary
+              size: Int
+              data: Json @unique
 
               rules {
-                check(size > 0 && data != "{}");
+                check(size > 0 && data != "{}")
               }
             }
             """
@@ -96,10 +96,10 @@ public sealed class JsonTypeTests
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Run(string units)
     {
         var source = $$"""
-            module app;
+            module app
 
-            entity Doc { id: Uuid @primary; data: Json; raw: JsonText; }
-            entity Note { id: Uuid @primary; doc: Doc; }
+            entity Doc { id: Uuid @primary; data: Json; raw: JsonText }
+            entity Note { id: Uuid @primary; doc: Doc }
 
             {{units}}
             """;

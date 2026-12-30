@@ -177,7 +177,7 @@ public sealed class SqlCheckTests
     public async Task SQL_does_not_stand_on_a_scalar(string annotation)
     {
         var schema = Read(
-            $"module d; scalar S extending Int {annotation}; entity E {{ id: Int @primary; s: S; }}"
+            $"module d; scalar S extending Int; {annotation}; entity E {{ id: Int @primary; s: S; }}"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM504");
@@ -213,16 +213,16 @@ public sealed class SqlCheckTests
 
     [Test]
     [Arguments(
-        "abstract entity B { code: String; @BASE } entity E extending B { id: Int @primary; }"
+        "abstract entity B { code: String; @BASE } entity E extending B { id: Int @primary }"
     )]
-    [Arguments("trait B { code: String; @BASE } entity E extending B { id: Int @primary; }")]
+    [Arguments("trait B { code: String; @BASE } entity E extending B { id: Int @primary }")]
     public async Task SQL_of_a_base_is_inherited(string module)
     {
         const string check = "rules { check(\"code <> ''\", language: \"sql\", name: \"c\"); }";
 
         var declared = module.Replace("@BASE", check);
 
-        var schema = Read("module d; " + declared);
+        var schema = Read("module d " + declared);
 
         await Assert.That(Ids(schema)).IsEqualTo(string.Empty);
         await Assert.That(Ddl(schema, PostgreSqlRenderer.Instance)).Contains("CHECK (code <> '')");
@@ -301,13 +301,13 @@ public sealed class SqlCheckTests
     )
     {
         const string Plain = """
-            module d;
-            scalar Mail extending String @postgres::check(mail != "x", name: "mail_scalar");
+            module d
+            scalar Mail extending String @postgres::check(mail != "x", name: "mail_scalar")
             entity E {
-              id: Int @primary;
-              mail: Mail @check("length(mail) > 5", language: "sql", name: "mail_length") @check(mail != "y");
-              code: String @check("length(code) = 3", language: "sql", name: "code_length");
-              data: Bytes @check("length(data) = 4", language: "sql", name: "data_length") @length(4, 4);
+              id: Int @primary
+              mail: Mail @check("length(mail) > 5", language: "sql", name: "mail_length") @check(mail != "y")
+              code: String @check("length(code) = 3", language: "sql", name: "code_length")
+              data: Bytes @check("length(data) = 4", language: "sql", name: "data_length") @length(4, 4)
             }
             """;
 
@@ -333,7 +333,7 @@ public sealed class SqlCheckTests
     {
         var schema = Read(
             "module d; scalar Mail extending String @csharp(\"Domain.Email\") "
-                + "@check(\"value <> ''\", language: \"sql\", name: \"c\"); entity E { id: Int @primary; m: Mail; }"
+                + "@check(\"value <> ''\", language: \"sql\", name: \"c\"); entity E { id: Int @primary; m: Mail }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM504");
@@ -353,7 +353,7 @@ public sealed class SqlCheckTests
         $"{prefix}check(\"{sql.Replace("\"", "\\\"")}\", language: \"sql\", name: \"c\");";
 
     private static string Entity(string rules) =>
-        $"module d;\nabstract entity Base {{ code: String; amount: Int; at: Int; }}\nentity E extending Base {{\n  id: Int @primary;\n  rules {{\n{rules}\n  }}\n}}";
+        $"module d\nabstract entity Base {{ code: String; amount: Int; at: Int }}\nentity E extending Base {{\n  id: Int @primary\n  rules {{\n{rules}\n  }}\n}}";
 
     private static SchemaModel Read(string text) =>
         SchemaReader.Read("schema/app.goql", text, NamingConvention.SnakeCase);

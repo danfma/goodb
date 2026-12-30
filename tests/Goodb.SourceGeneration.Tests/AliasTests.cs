@@ -10,88 +10,88 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class AliasTests
 {
     private const string Written = """
-        module app;
+        module app
 
-        scalar Locale extending String @max_length(5);
+        scalar Locale extending String @max_length(5)
 
         entity Title {
-          id: Uuid @primary;
-          page: Page;
-          locale: Locale;
-          text: String;
-          price: Decimal;
-          discount: Decimal?;
-          siblings: Map<Locale, Title>(key: locale);
+          id: Uuid @primary
+          page: Page
+          locale: Locale
+          text: String
+          price: Decimal
+          discount: Decimal?
+          siblings: Map<Locale, Title>(key: locale)
 
           rules {
-            unique(page, locale);
+            unique(page, locale)
           }
         }
 
         entity Page {
-          id: Uuid @primary;
-          ordered: List<Title>(order: text);
-          titles: Set<Title>;
-          by_locale: Map<Locale, Title>(key: locale);
+          id: Uuid @primary
+          ordered: List<Title>(order: text)
+          titles: Set<Title>
+          by_locale: Map<Locale, Title>(key: locale)
         }
 
         query by_id(id: Uuid) { from t in Title where t.id == id select t }
         query by_ids(ids: List<Uuid>) { from t in Title where t.id in ids select t }
-        query pages() { from p in Page select p { id, titles: { id, price } } }
+        query pages() { from p in Page select p { id; titles: { id; price } } }
         query priced(price: optional Decimal) { from t in Title where t.price == price when price select t }
         mutation add(id: Uuid, page: Uuid, locale: String, text: String, price: Decimal) {
-          insert Title t { t.id = id t.page = page t.locale = locale t.text = text t.price = price }
+          insert Title t { t.id = id; t.page = page; t.locale = locale; t.text = text; t.price = price }
         }
         mutation reprice(id: Uuid, price: Decimal) { update Title t where t.id == id set { t.price = price } }
         mutation drop(id: Uuid) { delete Title t where t.id == id }
         """;
 
     private const string Aliased = """
-        module app;
+        module app
 
-        scalar Locale extending Text @max_length(5);
+        scalar Locale extending Text @max_length(5)
 
         entity Title {
-          id: Key @primary;
-          page: Sheet;
-          locale: Language;
-          text: Text;
-          price: Money;
-          discount: Money?;
-          siblings: Siblings(key: locale);
+          id: Key @primary
+          page: Sheet
+          locale: Language
+          text: Text
+          price: Money
+          discount: Money?
+          siblings: Siblings(key: locale)
 
           rules {
-            unique(page, locale);
+            unique(page, locale)
           }
         }
 
         entity Page {
-          id: Key @primary;
-          ordered: List<Entry>(order: text);
-          titles: Titles;
-          by_locale: Map<Language, Entry>(key: locale);
+          id: Key @primary
+          ordered: List<Entry>(order: text)
+          titles: Titles
+          by_locale: Map<Language, Entry>(key: locale)
         }
 
         query by_id(id: Key) { from t in Entry where t.id == id select t }
         query by_ids(ids: Keys) { from t in Title where t.id in ids select t }
-        query pages() { from p in Sheet select p { id, titles: { id, price } } }
+        query pages() { from p in Sheet select p { id; titles: { id; price } } }
         query priced(price: optional Money) { from t in Title where t.price == price when price select t }
         mutation add(id: Key, page: Key, locale: Text, text: Text, price: Money) {
-          insert Entry t { t.id = id t.page = page t.locale = locale t.text = text t.price = price }
+          insert Entry t { t.id = id; t.page = page; t.locale = locale; t.text = text; t.price = price }
         }
         mutation reprice(id: Key, price: Money) { update Entry t where t.id == id set { t.price = price } }
         mutation drop(id: Key) { delete Entry t where t.id == id }
 
-        alias Text = String;
-        alias Key = Uuid;
-        alias Money = Amount;
-        alias Amount = Decimal;
-        alias Language = Locale;
-        alias Entry = Title;
-        alias Sheet = Page;
-        alias Titles = Set<Entry>;
-        alias Siblings = Map<Language, Entry>;
-        alias Keys = List<Key>;
+        alias Text = String
+        alias Key = Uuid
+        alias Money = Amount
+        alias Amount = Decimal
+        alias Language = Locale
+        alias Entry = Title
+        alias Sheet = Page
+        alias Titles = Set<Entry>
+        alias Siblings = Map<Language, Entry>
+        alias Keys = List<Key>
         """;
 
     [Test]
@@ -113,11 +113,11 @@ public sealed class AliasTests
     public async Task An_alias_is_the_source_of_a_join_and_of_a_query_in_parentheses(string query)
     {
         const string Schema = """
-            module app;
-            entity Page { id: Uuid @primary; }
-            entity Title { id: Uuid @primary; page: Uuid; }
-            alias Sheet = Page;
-            alias Entry = Title;
+            module app
+            entity Page { id: Uuid @primary }
+            entity Title { id: Uuid @primary; page: Uuid }
+            alias Sheet = Page
+            alias Entry = Title
             """;
 
         var written = GeneratedOutput.Run(
@@ -141,7 +141,7 @@ public sealed class AliasTests
     public async Task A_broken_alias_as_such_a_source_says_nothing_more(string query)
     {
         var result = GeneratedOutput.Run(
-            $"module app; entity E {{ id: Int @primary; }} alias Broken = Nothing; query q() {{ {query} }}"
+            $"module app; entity E {{ id: Int @primary }} alias Broken = Nothing; query q() {{ {query} }}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
@@ -151,16 +151,16 @@ public sealed class AliasTests
     public async Task An_alias_is_declared_in_any_file_of_the_module_and_used_before_it()
     {
         var split = GeneratedOutput.Run(
-            ("schema/app.goql", "module app; entity A { id: Key @primary; }"),
-            ("schema/types.goql", "module app; alias Key = Uuid;"),
+            ("schema/app.goql", "module app; entity A { id: Key @primary }"),
+            ("schema/types.goql", "module app; alias Key = Uuid"),
             (
                 "schema/units.goql",
                 "module app; query q(id: Key) { from a in A where a.id == id select a }"
             )
         );
         var written = GeneratedOutput.Run(
-            ("schema/app.goql", "module app; entity A { id: Uuid @primary; }"),
-            ("schema/types.goql", "module app;"),
+            ("schema/app.goql", "module app; entity A { id: Uuid @primary }"),
+            ("schema/types.goql", "module app"),
             (
                 "schema/units.goql",
                 "module app; query q(id: Uuid) { from a in A where a.id == id select a }"
@@ -177,8 +177,8 @@ public sealed class AliasTests
     public async Task An_alias_of_another_module_is_reached()
     {
         var result = GeneratedOutput.Run(
-            ("schema/types.goql", "module other; alias Key = Uuid;"),
-            ("schema/app.goql", "module app; entity A { id: Key @primary; }")
+            ("schema/types.goql", "module other; alias Key = Uuid"),
+            ("schema/app.goql", "module app; entity A { id: Key @primary }")
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -188,10 +188,10 @@ public sealed class AliasTests
     public async Task An_alias_of_an_abstract_entity_can_be_extended()
     {
         var aliased = GeneratedOutput.Run(
-            "module app; abstract entity Party { id: Uuid @primary; } alias P = Party; entity A extending P { }"
+            "module app; abstract entity Party { id: Uuid @primary } alias P = Party; entity A extending P { }"
         );
         var written = GeneratedOutput.Run(
-            "module app; abstract entity Party { id: Uuid @primary; } entity A extending Party { }"
+            "module app; abstract entity Party { id: Uuid @primary } entity A extending Party { }"
         );
 
         await Assert.That(aliased.Diagnostics).IsEmpty();
@@ -201,9 +201,9 @@ public sealed class AliasTests
     }
 
     [Test]
-    [Arguments("alias A = String?;")]
-    [Arguments("alias A = List<B?>;")]
-    [Arguments("alias A = Map<String?, B>;")]
+    [Arguments("alias A = String;?;")]
+    [Arguments("alias A = List<B;?>;")]
+    [Arguments("alias A = Map<String;?, B>;")]
     public async Task An_alias_is_not_optional(string alias)
     {
         var result = GeneratedOutput.Run(
@@ -217,7 +217,7 @@ public sealed class AliasTests
     public async Task An_alias_takes_no_annotation_and_the_message_names_the_scalar()
     {
         var result = GeneratedOutput.Run(
-            "module app; @max_length(5) alias A = String; entity B { id: Int @primary; a: A; }"
+            "module app; @max_length(5) alias A = String; entity B { id: Int @primary; a: A }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM036"]);
@@ -225,10 +225,10 @@ public sealed class AliasTests
     }
 
     [Test]
-    [Arguments("alias A = A;", "A -> A")]
-    [Arguments("alias A = B; alias B = C; alias C = A;", "A -> B -> C -> A")]
-    [Arguments("alias A = List<A>;", "A -> A")]
-    [Arguments("alias A = Map<A, B>;", "A -> A")]
+    [Arguments("alias A = A", "A -> A")]
+    [Arguments("alias A = B; alias B = C; alias C = A", "A -> B -> C -> A")]
+    [Arguments("alias A = List<A>", "A -> A")]
+    [Arguments("alias A = Map<A, B>", "A -> A")]
     public async Task An_alias_of_itself_is_one_error_that_names_the_cycle(
         string aliases,
         string cycle
@@ -236,7 +236,7 @@ public sealed class AliasTests
     {
         var result = GeneratedOutput.Run(
             $$"""
-            module app;
+            module app
             {{aliases}}
             entity E { id: Int @primary; a: A; other: A?; }
             query q(a: A) { from e in E select e }
@@ -252,24 +252,24 @@ public sealed class AliasTests
     public async Task A_cycle_over_two_files_is_reported_once()
     {
         var result = GeneratedOutput.Run(
-            ("schema/a.goql", "module app; alias A = B;"),
-            ("schema/b.goql", "module app; alias B = A; entity E { id: Int @primary; a: A; }")
+            ("schema/a.goql", "module app; alias A = B"),
+            ("schema/b.goql", "module app; alias B = A; entity E { id: Int @primary; a: A }")
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM321"]);
     }
 
     [Test]
-    [Arguments("alias A = Nothing;")]
-    [Arguments("alias A = str;")]
-    [Arguments("alias A = Set<Nothing>;")]
-    [Arguments("alias A = Map<Nothing, B>;")]
-    [Arguments("alias A = Nothing; alias C = A;")]
+    [Arguments("alias A = Nothing")]
+    [Arguments("alias A = str")]
+    [Arguments("alias A = Set<Nothing>")]
+    [Arguments("alias A = Map<Nothing, B>")]
+    [Arguments("alias A = Nothing; alias C = A")]
     public async Task An_alias_of_what_does_not_exist_is_reported_once_where_it_is(string aliases)
     {
         var result = GeneratedOutput.Run(
             $$"""
-            module app;
+            module app
             {{aliases}}
             entity B { id: Int @primary; a: A; other: A?; }
             query q(a: A) { from b in B select b }
@@ -285,26 +285,26 @@ public sealed class AliasTests
     }
 
     [Test]
-    [Arguments("alias B = String;")]
-    [Arguments("alias Code = String;")]
-    [Arguments("alias Shared = String;")]
-    [Arguments("alias Template = String;")]
-    [Arguments("alias Audited = String;")]
-    [Arguments("alias String = Int;")]
-    [Arguments("alias List = Int;")]
-    [Arguments("alias Twice = Int; alias Twice = Long;")]
+    [Arguments("alias B = String")]
+    [Arguments("alias Code = String")]
+    [Arguments("alias Shared = String")]
+    [Arguments("alias Template = String")]
+    [Arguments("alias Audited = String")]
+    [Arguments("alias String = Int")]
+    [Arguments("alias List = Int")]
+    [Arguments("alias Twice = Int; alias Twice = Long")]
     public async Task A_name_that_something_has_is_refused(string alias)
     {
         var result = GeneratedOutput.Run(
-            ("schema/other.goql", "module app; entity Shared { id: Int @primary; }"),
+            ("schema/other.goql", "module app; entity Shared { id: Int @primary }"),
             (
                 "schema/app.goql",
                 $$"""
-                module app;
-                scalar Code extending String;
-                abstract entity Template { x: Int; }
-                trait Audited { y: Int; }
-                entity B { id: Int @primary; name: String; }
+                module app
+                scalar Code extending String
+                abstract entity Template { x: Int }
+                trait Audited { y: Int }
+                entity B { id: Int @primary; name: String }
                 {{alias}}
                 """
             )
@@ -317,7 +317,7 @@ public sealed class AliasTests
     public async Task A_message_about_a_member_names_the_alias()
     {
         var result = GeneratedOutput.Run(
-            "module app; alias Text = String; entity B { id: Int @primary; a: Text @min(1); }"
+            "module app; alias Text = String; entity B { id: Int @primary; a: Text @min(1) }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM030"]);
@@ -329,10 +329,10 @@ public sealed class AliasTests
     {
         var result = GeneratedOutput.Run(
             """
-            module app;
-            alias Pair = Two;
-            entity Two { a: Int; b: Int; rules { primary(a, b); } }
-            entity C { id: Int @primary; pair: Pair @column("x"); }
+            module app
+            alias Pair = Two
+            entity Two { a: Int; b: Int; rules { primary(a, b) } }
+            entity C { id: Int @primary; pair: Pair @column("x") }
             """
         );
 
@@ -344,7 +344,7 @@ public sealed class AliasTests
     public async Task A_collection_of_a_collection_alias_is_refused()
     {
         var result = GeneratedOutput.Run(
-            "module app; alias Many = Set<B>; entity B { id: Int @primary; b: B?; all: List<Many>; }"
+            "module app; alias Many = Set<B>; entity B { id: Int @primary; b: B?; all: List<Many> }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM001");
@@ -354,7 +354,7 @@ public sealed class AliasTests
     public async Task A_collection_alias_takes_no_question_mark()
     {
         var result = GeneratedOutput.Run(
-            "module app; alias Many = Set<B>; entity B { id: Int @primary; all: Many?; }"
+            "module app; alias Many = Set<B>; entity B { id: Int @primary; all: Many? }"
         );
 
         await Assert.That(GeneratedOutput.Ids(result).Distinct()).IsEquivalentTo(["ORM001"]);
@@ -365,8 +365,8 @@ public sealed class AliasTests
     {
         var result = GeneratedOutput.Run(
             """
-            module app;
-            entity alias { id: Int @primary; trait: Int; alias: String; }
+            module app
+            entity alias { id: Int @primary; trait: Int; alias: String }
             query trait(alias: Int) { from trait in alias where trait.id == alias select trait }
             mutation alias(trait: Int) { delete alias alias where alias.trait == trait }
             """
@@ -380,10 +380,10 @@ public sealed class AliasTests
     {
         var schema = new TestAdditionalText(
             "schema/app.goql",
-            "module app; entity A { id: Key @primary; }"
+            "module app; entity A { id: Key @primary }"
         );
-        var types = new TestAdditionalText("schema/types.goql", "module app; alias Key = Uuid;");
-        var units = new TestAdditionalText("schema/units.goql", "module app;");
+        var types = new TestAdditionalText("schema/types.goql", "module app; alias Key = Uuid");
+        var units = new TestAdditionalText("schema/units.goql", "module app");
         var driver = GeneratorTestHarness.CreateDriver(schema, types, units);
         var compilation = CSharpCompilation.Create("Test");
 
@@ -412,16 +412,16 @@ public sealed class AliasTests
     {
         var schema = new TestAdditionalText(
             "schema/app.goql",
-            "module app; entity A { id: Key @primary; }"
+            "module app; entity A { id: Key @primary }"
         );
-        var types = new TestAdditionalText("schema/types.goql", "module app; alias Key = Uuid;");
+        var types = new TestAdditionalText("schema/types.goql", "module app; alias Key = Uuid");
         var driver = GeneratorTestHarness.CreateDriver(schema, types);
         var compilation = CSharpCompilation.Create("Test");
 
         driver = driver.RunGenerators(compilation);
         driver = driver.ReplaceAdditionalText(
             types,
-            new TestAdditionalText("schema/types.goql", "module app; alias Key = Long;")
+            new TestAdditionalText("schema/types.goql", "module app; alias Key = Long")
         );
         driver = driver.RunGenerators(compilation);
 

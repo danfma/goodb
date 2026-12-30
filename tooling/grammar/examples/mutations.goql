@@ -1,5 +1,5 @@
 // Writes: insert, update, delete, 'on conflict', 'with' and what they return.
-module bookshop;
+module bookshop
 
 mutation add_author(name: String, country: String) {
   insert Author a {
@@ -58,13 +58,13 @@ mutation register(email: String, name: String) {
 }
 
 mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
-  insert Review r matched by r.id { r.id = id r.book = book r.rating = rating }
+  insert Review r matched by r.id { r.id = id; r.book = book; r.rating = rating }
   else discard returning r
 }
 
 # One statement for every item of the list.
 mutation add_reviews(book: Uuid, reviews: List<NewReview>) {
-  insert Review r from row in reviews { r.id = row.id r.book = book r.rating = row.rating }
+  insert Review r from row in reviews { r.id = row.id; r.book = book; r.rating = row.rating }
 }
 
 # Two writes in one transaction: the second reads what the first returned.
@@ -85,7 +85,7 @@ mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, 
 
 # The position of the illustration is the next one of its book.
 mutation illustrate(id: Uuid, book: Uuid, caption: String) {
-  insert Illustration i { i.id = id i.book = book i.caption = caption }
+  insert Illustration i { i.id = id; i.book = book; i.caption = caption }
   returning i.position
 }
 

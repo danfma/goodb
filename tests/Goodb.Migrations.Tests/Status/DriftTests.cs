@@ -16,9 +16,9 @@ namespace Goodb.Migrations.Tests.Status;
 public sealed class DriftTests
 {
     private const string Created =
-        "create module shop;\ncreate entity Item {\n  id: Int @primary;\n}\n";
+        "create module shop\ncreate entity Item {\n  id: Int @primary\n}\n";
 
-    private const string Changed = "module shop; entity Item { id: Int @primary; code: Int?; }";
+    private const string Changed = "module shop; entity Item { id: Int @primary; code: Int? }";
 
     [Test]
     public async Task What_create_would_write_is_drift()
@@ -44,7 +44,7 @@ public sealed class DriftTests
     public async Task A_project_that_does_not_build_has_no_drift_but_its_diagnostics()
     {
         var status = await StatusOf(
-            "module shop; entity Item { id: Int @primary; other: Missing; }",
+            "module shop; entity Item { id: Int @primary; other: Missing }",
             "snake_case"
         );
 

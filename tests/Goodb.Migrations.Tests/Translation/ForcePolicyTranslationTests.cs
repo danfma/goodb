@@ -23,31 +23,31 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class ForcePolicyTranslationTests
 {
     private const string UnforcedCreated = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          name: String?;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          name: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
 
     private const string ForcedCreated = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          name: String?;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          name: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true);
+            postgres::policy(tenant_id == session::tenant_id, force: true)
           }
         }
         """;
@@ -59,10 +59,10 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             UnforcedCreated,
             """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id);
-              add postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id)
+              add postgres::policy(tenant_id == session::tenant_id, force: true)
             }
             """
         );
@@ -82,10 +82,10 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             ForcedCreated,
             """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id, force: true);
-              add postgres::policy(tenant_id == session::tenant_id);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true)
+              add postgres::policy(tenant_id == session::tenant_id)
             }
             """
         );
@@ -109,9 +109,9 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             ForcedCreated,
             """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true)
             }
             """
         );
@@ -138,8 +138,8 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             ForcedCreated,
             """
-            module app;
-            alter entity Venue { alter name: String = "unnamed"; }
+            module app
+            alter entity Venue { alter name: String = "unnamed" }
             """
         );
 
@@ -172,7 +172,7 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             ForcedCreated,
             """
-            module app;
+            module app
             update Venue v where v.id > 0 set { v.name = "updated" }
             """
         );
@@ -200,7 +200,7 @@ public sealed class ForcePolicyTranslationTests
     {
         var ddlOnlyForcedScript = ScriptOf(
             ForcedCreated,
-            "module app; alter entity Venue { add extra: Int?; }"
+            "module app; alter entity Venue { add extra: Int? }"
         );
 
         await Assert.That(ddlOnlyForcedScript).DoesNotContain("row_security");
@@ -217,7 +217,7 @@ public sealed class ForcePolicyTranslationTests
 
         var unforcedFillScript = ScriptOf(
             UnforcedCreated,
-            "module app; alter entity Venue { alter name: String? = \"filled\"; }"
+            "module app; alter entity Venue { alter name: String? = \"filled\" }"
         );
 
         await Assert
@@ -259,7 +259,7 @@ public sealed class ForcePolicyTranslationTests
         var txScript = ScriptOf(
             ForcedCreated,
             """
-            module app;
+            module app
             postgres::sql {
               SET LOCAL row_security = on;
               UPDATE app.venue SET name = 'x';
@@ -282,7 +282,7 @@ public sealed class ForcePolicyTranslationTests
         var noTxScript = ScriptOf(
             ForcedCreated,
             """
-            without transaction;
+            without transaction
             postgres::sql { SET row_security = on; }
             postgres::sql { UPDATE app.venue SET name = 'y'; }
             """
@@ -302,17 +302,17 @@ public sealed class ForcePolicyTranslationTests
     public async Task Call_default_and_sql_check_count_as_row_touching_while_literal_default_and_goodbql_check_do_not()
     {
         const string withFunction = """
-            create module app;
-            create session tenant_id: Uuid;
-            create function next_tag(): String = postgres::"app.next_tag";
+            create module app
+            create session tenant_id: Uuid
+            create function next_tag(): String = postgres::"app.next_tag"
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """;
@@ -320,7 +320,7 @@ public sealed class ForcePolicyTranslationTests
         var callDefault = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
             withFunction,
-            "module app; alter entity Venue { add tag: String @default(next_tag()); }"
+            "module app; alter entity Venue { add tag: String @default(next_tag()) }"
         );
 
         await Assert.That(callDefault.TouchesRows).IsTrue();
@@ -329,7 +329,7 @@ public sealed class ForcePolicyTranslationTests
             .That(
                 ScriptOf(
                     withFunction,
-                    "module app; alter entity Venue { add tag: String @default(next_tag()); }"
+                    "module app; alter entity Venue { add tag: String @default(next_tag()) }"
                 )
             )
             .Contains("SET LOCAL row_security = off;");
@@ -337,7 +337,7 @@ public sealed class ForcePolicyTranslationTests
         var literalDefault = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
             withFunction,
-            "module app; alter entity Venue { add tag: String @default(\"plain\"); }"
+            "module app; alter entity Venue { add tag: String @default(\"plain\") }"
         );
 
         await Assert.That(literalDefault.TouchesRows).IsFalse();
@@ -346,9 +346,9 @@ public sealed class ForcePolicyTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             withFunction,
             """
-            module app;
+            module app
             alter entity Venue {
-              add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+              add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn")
             }
             """
         );
@@ -360,9 +360,9 @@ public sealed class ForcePolicyTranslationTests
                 ScriptOf(
                     withFunction,
                     """
-                    module app;
+                    module app
                     alter entity Venue {
-                      add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn");
+                      add postgres::check("app.check_score(score)", language: "sql", name: "venue_score_fn")
                     }
                     """
                 )
@@ -372,7 +372,7 @@ public sealed class ForcePolicyTranslationTests
         var goodbqlCheck = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
             withFunction,
-            "module app; alter entity Venue { add check(score >= 0, name: \"venue_score_pos\"); }"
+            "module app; alter entity Venue { add check(score >= 0, name: \"venue_score_pos\") }"
         );
 
         await Assert.That(goodbqlCheck.TouchesRows).IsFalse();
@@ -383,22 +383,22 @@ public sealed class ForcePolicyTranslationTests
     {
         var script = ScriptOf(
             """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             external entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid;
+              id: Int @primary
+              tenant_id: Uuid
             }
             """,
             """
-            module app;
+            module app
             adopt
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """
@@ -415,16 +415,16 @@ public sealed class ForcePolicyTranslationTests
         var migration = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
             """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              tags: Set<String>(table: "venue_tags");
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              tags: Set<String>(table: "venue_tags")
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """
@@ -539,10 +539,10 @@ public sealed class ForcePolicyTranslationTests
             SqliteMigrationDatabase.Instance,
             UnforcedCreated,
             """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id);
-              add postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id)
+              add postgres::policy(tenant_id == session::tenant_id, force: true)
             }
             """
         );

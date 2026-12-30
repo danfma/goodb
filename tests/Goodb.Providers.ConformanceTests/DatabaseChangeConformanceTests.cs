@@ -18,14 +18,14 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task New_tables_and_keys_that_refer_to_each_other()
     {
-        var before = LoweredSchema.Of("module app; entity Tag { id: Int @primary; }");
+        var before = LoweredSchema.Of("module app; entity Tag { id: Int @primary }");
 
         var after = LoweredSchema.Of(
-            "module app; entity Tag { id: Int @primary; }",
+            "module app; entity Tag { id: Int @primary }",
             """
-            module team;
-            entity Team { id: Long @primary @generated; name: String @unique; lead: Member?; }
-            entity Member { id: Int @primary; team: Team; age: Int? @check(age >= 0); }
+            module team
+            entity Team { id: Long @primary @generated; name: String @unique; lead: Member? }
+            entity Member { id: Int @primary; team: Team; age: Int? @check(age >= 0) }
             """
         );
 
@@ -46,10 +46,10 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_table_is_created_with_the_foreign_keys_that_it_is_given()
     {
-        var before = LoweredSchema.Of("module app; entity Tag { id: Int @primary; }");
+        var before = LoweredSchema.Of("module app; entity Tag { id: Int @primary }");
 
         var after = LoweredSchema.Of(
-            "module app; entity Tag { id: Int @primary; } entity Item { id: Int @primary; tag: Tag; up: Item?; }"
+            "module app; entity Tag { id: Int @primary } entity Item { id: Int @primary; tag: Tag; up: Item? }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(before);
@@ -63,11 +63,11 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_table_and_its_schema_are_dropped_without_cascade()
     {
         var before = LoweredSchema.Of(
-            "module app; entity Tag { id: Int @primary; }",
-            "module old; entity Gone { id: Int @primary; } entity Kept { id: Int @primary; gone: Gone?; }"
+            "module app; entity Tag { id: Int @primary }",
+            "module old; entity Gone { id: Int @primary } entity Kept { id: Int @primary; gone: Gone? }"
         );
 
-        var after = LoweredSchema.Of("module app; entity Tag { id: Int @primary; }");
+        var after = LoweredSchema.Of("module app; entity Tag { id: Int @primary }");
         await using var database = await ChangedDatabase.CreateAsync(before);
 
         // What refers to a table, or is in a schema, is never taken with it.
@@ -114,18 +114,18 @@ public sealed class DatabaseChangeConformanceTests
 
         static string Schema(string name) =>
             $$"""
-                module app;
-                entity Owner { id: Int @primary; }
+                module app
+                entity Owner { id: Int @primary }
                                 entity {{name}} {
-                  id: Int @primary;
-                  mail: String @unique;
-                  age: Int @min(0);
-                  rank: Int @max(10, name: "ceiling");
-                  parent: Owner?;
+                  id: Int @primary
+                  mail: String @unique
+                  age: Int @min(0)
+                  rank: Int @max(10, name: "ceiling")
+                  parent: Owner?
 
                   rules {
-                    unique(mail, age);
-                    check(age >= rank);
+                    unique(mail, age)
+                    check(age >= rank)
                   }
                 }
                 """;
@@ -159,11 +159,11 @@ public sealed class DatabaseChangeConformanceTests
 
         static string Schema(string mail, string boss) =>
             $$"""
-                module app;
+                module app
                 entity Customer {
-                  id: Int @primary;
-                  mail: String {{mail}} @unique @check(mail != "\"mail\"");
-                  boss: Customer? {{boss}};
+                  id: Int @primary
+                  mail: String; {{mail}} @unique @check(mail != "\"mail\"");
+                  boss: Customer?; {{boss}}
                 }
                 """;
     }
@@ -190,11 +190,11 @@ public sealed class DatabaseChangeConformanceTests
 
         static string Schema(string first, string second) =>
             $$"""
-                module app;
+                module app
                 entity Item {
-                  id: Int @primary;
-                  a: Int @unique(name: "{{first}}");
-                  b: Int @unique(name: "{{second}}");
+                  id: Int @primary
+                  a: Int @unique(name: "{{first}}")
+                  b: Int @unique(name: "{{second}}")
                 }
                 """;
     }
@@ -203,13 +203,13 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_table_moves_to_another_schema_with_all_it_holds()
     {
         var before = LoweredSchema.Of(
-            "module app; entity Owner { id: Long @primary @generated; name: String @unique; } "
-                + "entity Pet { id: Int @primary; owner: Owner; }"
+            "module app; entity Owner { id: Long @primary @generated; name: String @unique } "
+                + "entity Pet { id: Int @primary; owner: Owner }"
         );
 
         var after = LoweredSchema.Of(
             "module app; @table(\"owner\", schema: \"people\") entity Owner { id: Long @primary @generated; "
-                + "name: String @unique; } entity Pet { id: Int @primary; owner: Owner; }"
+                + "name: String @unique } entity Pet { id: Int @primary; owner: Owner }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(before);
@@ -231,8 +231,8 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_schema_is_renamed()
     {
-        var before = LoweredSchema.Of("module sales; entity Order { id: Int @primary; }");
-        var after = LoweredSchema.Of("module commerce; entity Order { id: Int @primary; }");
+        var before = LoweredSchema.Of("module sales; entity Order { id: Int @primary }");
+        var after = LoweredSchema.Of("module commerce; entity Order { id: Int @primary }");
         await using var database = await ChangedDatabase.CreateAsync(before);
 
         await database.RunAsync(new RenameSchema("sales", "commerce"));
@@ -243,21 +243,21 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task Columns_are_added_to_rows_that_are_there()
     {
-        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary; }");
+        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary }");
 
         var after = LoweredSchema.Of(
             """
-            module app;
+            module app
             entity Item {
-              id: Int @primary;
-              filled: String;
-              status: String @default("open");
-              level: Int @default(5);
-              note: String?;
-              other: String?;
-              seen: DateTime @default(std::now());
-              version: Int @concurrency;
-              code: String? @unique @max_length(3);
+              id: Int @primary
+              filled: String
+              status: String @default("open")
+              level: Int @default(5)
+              note: String?
+              other: String?
+              seen: DateTime @default(std::now())
+              version: Int @concurrency
+              code: String? @unique @max_length(3)
             }
             """
         );
@@ -301,10 +301,10 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_collection_of_values_is_added_to_a_table_with_rows()
     {
-        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary; }");
+        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary }");
 
         var after = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; tags: Set<String>; titles: Map<String, String>; }"
+            "module app; entity Item { id: Int @primary; tags: Set<String>; titles: Map<String, String> }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(before);
@@ -326,10 +326,10 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_required_column_without_a_value_is_refused_by_rows()
     {
-        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary; }");
+        var before = LoweredSchema.Of("module app; entity Item { id: Int @primary }");
 
         var after = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; phone: String; }"
+            "module app; entity Item { id: Int @primary; phone: String }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(before);
@@ -350,11 +350,11 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_column_becomes_required_once_its_rows_are_filled_and_optional_again()
     {
         var optional = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; phone: String?; }"
+            "module app; entity Item { id: Int @primary; phone: String? }"
         );
 
         var required = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; phone: String; }"
+            "module app; entity Item { id: Int @primary; phone: String }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(optional);
@@ -416,16 +416,16 @@ public sealed class DatabaseChangeConformanceTests
 
         static string Schema(params string[] types) =>
             $$"""
-                module app;
+                module app
                 entity Item {
-                  id: {{types[0]}} @primary @generated;
-                  a: {{types[1]}} @min(0);
-                  b: {{types[2]}};
-                  c: {{types[3]}} @default(7);
-                  d: {{types[4]}};
-                  e: {{types[5]}};
-                  f: {{types[6]}} @max(100);
-                  g: {{types[7]}};
+                  id: {{types[0]}} @primary @generated
+                  a: {{types[1]}} @min(0)
+                  b: {{types[2]}}
+                  c: {{types[3]}} @default(7)
+                  d: {{types[4]}}
+                  e: {{types[5]}}
+                  f: {{types[6]}} @max(100)
+                  g: {{types[7]}}
                 }
                 """;
     }
@@ -439,7 +439,7 @@ public sealed class DatabaseChangeConformanceTests
     public async Task Any_other_change_of_type_is_not_an_operation(string from, string to)
     {
         var schema = LoweredSchema.Of(
-            $"module app; entity Item {{ id: Int @primary; a: {from}; b: {to}; }}"
+            $"module app; entity Item {{ id: Int @primary; a: {from}; b: {to} }}"
         );
 
         await Assert
@@ -459,10 +459,10 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_default_is_set_changed_and_dropped()
     {
-        var none = LoweredSchema.Of("module app; entity Item { id: Int @primary; a: String; }");
+        var none = LoweredSchema.Of("module app; entity Item { id: Int @primary; a: String }");
 
         var one = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: String @default(\"it's\"); }"
+            "module app; entity Item { id: Int @primary; a: String @default(\"it's\") }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(none);
@@ -495,8 +495,8 @@ public sealed class DatabaseChangeConformanceTests
     public async Task Constraints_and_foreign_keys_are_added_renamed_and_removed()
     {
         const string Plain =
-            "module app; entity Owner { id: Int @primary; } entity Item { id: Int @primary; a: Int; "
-            + "owner_ref: Int? @column(\"owner_id\"); }";
+            "module app; entity Owner { id: Int @primary } entity Item { id: Int @primary; a: Int; "
+            + "owner_ref: Int? @column(\"owner_id\") }";
 
         var plain = LoweredSchema.Of(Plain);
         var constrained = LoweredSchema.Of(Constrained("item_a_key", "cap", "item_owner_id_fkey"));
@@ -531,21 +531,21 @@ public sealed class DatabaseChangeConformanceTests
         await database.ShouldBeAsync(plain);
 
         static string Constrained(string unique, string check, string foreignKey) =>
-            $"module app; entity Owner {{ id: Int @primary; }} entity Item {{ id: Int @primary; "
-            + $"a: Int @unique(name: \"{unique}\") @max(9, name: \"{check}\"); owner: Owner?; }}";
+            $"module app; entity Owner {{ id: Int @primary }} entity Item {{ id: Int @primary; "
+            + $"a: Int @unique(name: \"{unique}\") @max(9, name: \"{check}\"); owner: Owner? }}";
     }
 
     [Test]
     public async Task Rows_that_a_constraint_refuses_are_found_by_its_query()
     {
         var plain = LoweredSchema.Of(
-            "module app; entity Owner { id: Int @primary; } "
-                + "entity Item { id: Int @primary; a: Int?; b: String?; owner: Int?; o: Int? @column(\"owner_id\"); }"
+            "module app; entity Owner { id: Int @primary } "
+                + "entity Item { id: Int @primary; a: Int?; b: String?; owner: Int?; o: Int? @column(\"owner_id\") }"
         );
 
         var constrained = LoweredSchema.Of(
-            "module app; entity Owner { id: Int @primary; } entity Item { id: Int @primary; "
-                + "a: Int? @max(9); b: String? @regex(\"^x\"); owner: Int?; o: Owner? @column(\"owner_id\"); rules { unique(a, b); } }"
+            "module app; entity Owner { id: Int @primary } entity Item { id: Int @primary; "
+                + "a: Int? @max(9); b: String? @regex(\"^x\"); owner: Int?; o: Owner? @column(\"owner_id\"); rules { unique(a, b) } }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(plain);
@@ -633,20 +633,20 @@ public sealed class DatabaseChangeConformanceTests
         await database.ShouldBeAsync(
             LoweredSchema.Of(
                 "module app; entity Client { id: Int @primary; mail: String; "
-                    + "parent: Int? @column(\"parent_id\"); }"
+                    + "parent: Int? @column(\"parent_id\") }"
             )
         );
 
         static string Schema(string name) =>
-            $"module app; entity {name} {{ id: Int @primary; mail: String @unique; parent: {name}?; }}";
+            $"module app; entity {name} {{ id: Int @primary; mail: String @unique; parent: {name}? }}";
     }
 
     [Test]
     public async Task A_foreign_key_made_by_hand_to_another_table_stays()
     {
         var schema = LoweredSchema.Of(
-            "module app; entity Owner { id: Int @primary; } entity Other { id: Int @primary; } "
-                + "entity Item { id: Int @primary; owner: Owner?; }"
+            "module app; entity Owner { id: Int @primary } entity Other { id: Int @primary } "
+                + "entity Item { id: Int @primary; owner: Owner? }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(schema);
@@ -672,7 +672,7 @@ public sealed class DatabaseChangeConformanceTests
     public async Task Of_two_unique_over_one_column_the_one_with_a_dependent_stays()
     {
         var schema = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: Int @unique; }"
+            "module app; entity Item { id: Int @primary; a: Int @unique }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(schema);
@@ -715,11 +715,11 @@ public sealed class DatabaseChangeConformanceTests
     public async Task Of_two_unique_over_one_column_the_kept_one_is_renamed_only_to_a_name_that_is_free()
     {
         var first = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"first\"); }"
+            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"first\") }"
         );
 
         var second = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"second\"); }"
+            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"second\") }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(first);
@@ -736,7 +736,7 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_removal_while_another_unique_stays_takes_only_what_is_there()
     {
         var schema = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"first\"); }"
+            "module app; entity Item { id: Int @primary; a: Int @unique(name: \"first\") }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(schema);
@@ -751,7 +751,7 @@ public sealed class DatabaseChangeConformanceTests
     [Test]
     public async Task A_name_with_a_quote_is_only_a_name()
     {
-        var schema = LoweredSchema.Of("module app; entity Item { id: Int @primary; a: Int; }");
+        var schema = LoweredSchema.Of("module app; entity Item { id: Int @primary; a: Int }");
 
         await using var database = await ChangedDatabase.CreateAsync(schema);
 
@@ -774,7 +774,7 @@ public sealed class DatabaseChangeConformanceTests
             );
 
         static string Checked(string entity, string name) =>
-            $"module app; entity {entity} {{ id: Int @primary; a: Int @check(a > 0, name: \"{name}\"); }}";
+            $"module app; entity {entity} {{ id: Int @primary; a: Int @check(a > 0, name: \"{name}\") }}";
 
         var renames = DerivedNames.Between([
             Table("First", "a", "b"),
@@ -810,10 +810,10 @@ public sealed class DatabaseChangeConformanceTests
 
         static string First(string check, string unique) =>
             $"module app; entity First {{ id: Int @primary; a: Int @check(a > 0, name: \"{check}\"); "
-            + $"b: Int @unique(name: \"{unique}\"); }}";
+            + $"b: Int @unique(name: \"{unique}\") }}";
 
         static string Second(string unique) =>
-            $"module app; entity Second {{ id: Int @primary; b: Int @unique(name: \"{unique}\"); }}";
+            $"module app; entity Second {{ id: Int @primary; b: Int @unique(name: \"{unique}\") }}";
 
         var renames = DerivedNames.Between([
             Table(First("x", "n"), First("n", "m")),
@@ -837,7 +837,7 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_sql_block_reaches_the_server_as_it_is_written()
     {
         var schema = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; tags: String?; }"
+            "module app; entity Item { id: Int @primary; tags: String? }"
         );
 
         await using var database = await ChangedDatabase.CreateAsync(schema);
@@ -870,8 +870,8 @@ public sealed class DatabaseChangeConformanceTests
     public async Task A_change_that_cannot_stand_is_not_constructed()
     {
         var schema = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; a: Int @unique; }",
-            "module team; entity Member { id: Int @primary @generated; other: Member?; }"
+            "module app; entity Item { id: Int @primary; a: Int @unique }",
+            "module team; entity Member { id: Int @primary @generated; other: Member? }"
         );
 
         var table = schema.Table("Item");
@@ -938,7 +938,7 @@ public sealed class DatabaseChangeConformanceTests
     private static ConstraintDef CheckOf(string column) =>
         LoweredSchema
             .Of(
-                $"module app; entity Item {{ id: Int @primary; {column}: Int @check({column} > 0, name: \"c\"); }}"
+                $"module app; entity Item {{ id: Int @primary; {column}: Int @check({column} > 0, name: \"c\") }}"
             )
             .Constraint("Item", "c");
 

@@ -3,7 +3,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes of the policies of roles (065).</summary>
 public class CreateRolePolicyTests
 {
-    private const string Session = "module app; session tenant_id: Uuid;";
+    private const string Session = "module app; session tenant_id: Uuid";
 
     private const string General = "postgres::policy(tenant_id == session::tenant_id)";
 

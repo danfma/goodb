@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Tests.Files;
 public class DirectoryReadingTests
 {
     private const string Created =
-        "create module shop;\ncreate entity Item {\n  id: Int @primary;\n}\n";
+        "create module shop\ncreate entity Item {\n  id: Int @primary\n}\n";
 
     [Test]
     public async Task A_file_with_a_byte_order_mark_is_read_to_be_applied()

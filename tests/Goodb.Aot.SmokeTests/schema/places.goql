@@ -1,10 +1,10 @@
 # A reference that crosses two modules (049).
-module places;
+module places
 
 entity Place {
-  id: Uuid @primary;
-  name: String;
-  kept: smoke.Item;
+  id: Uuid @primary
+  name: String
+  kept: smoke.Item
 }
 
 mutation open_place(id: Uuid, name: String, item: Uuid) {
@@ -27,5 +27,5 @@ mutation open_place(id: Uuid, name: String, item: Uuid) {
 stream query place(id: Uuid) {
   from p in Place
   where p.id == id
-  select p { name, kept: { name, quantity } }
+  select p { name; kept: { name; quantity } }
 }

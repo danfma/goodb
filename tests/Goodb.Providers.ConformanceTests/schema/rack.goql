@@ -1,77 +1,77 @@
-module rack;
+module rack
 
 entity Product {
-  id: Int @primary;
-  name: String;
-  version: Int @concurrency;
-  titles: Map<String, String>(table: "product_titles", owner: "prod_ref", key: "locale", value: "text");
-  tags: Set<String>(table: "product_tags");
-  steps: List<String>(table: "product_steps", index: "seq");
-  prices: Map<Int, Decimal>(table: "product_prices");
-  seen: List<DateTime>(table: "product_seen");
+  id: Int @primary
+  name: String
+  version: Int @concurrency
+  titles: Map<String, String>(table: "product_titles", owner: "prod_ref", key: "locale", value: "text")
+  tags: Set<String>(table: "product_tags")
+  steps: List<String>(table: "product_steps", index: "seq")
+  prices: Map<Int, Decimal>(table: "product_prices")
+  seen: List<DateTime>(table: "product_seen")
 }
 
 entity Bay {
-  shop: Int;
-  code: String;
-  labels: Set<String>(table: "bay_labels");
-  log: List<Int>(table: "bay_log");
+  shop: Int
+  code: String
+  labels: Set<String>(table: "bay_labels")
+  log: List<Int>(table: "bay_log")
 
   rules {
-    primary(shop, code);
+    primary(shop, code)
   }
 }
 
 entity Diary {
-  id: Int @primary;
-  instants: Map<DateTime, String>(table: "diary_instants");
-  clocks: Map<LocalDateTime, String>(table: "diary_clocks");
-  times: Map<Time, String>(table: "diary_times");
+  id: Int @primary
+  instants: Map<DateTime, String>(table: "diary_instants")
+  clocks: Map<LocalDateTime, String>(table: "diary_clocks")
+  times: Map<Time, String>(table: "diary_times")
 }
 
 record Address {
-  street: String @max_length(40);
-  number: Int;
-  zip: String? @column("zip_code");
+  street: String @max_length(40)
+  number: Int
+  zip: String? @column("zip_code")
 }
 
 entity Customer {
-  id: Long @primary;
-  version: Int @concurrency;
-  addresses: List<Address>(table: "customer_addresses", index: "seq");
-  places: Map<String, Address>(table: "customer_places", key: "label");
+  id: Long @primary
+  version: Int @concurrency
+  addresses: List<Address>(table: "customer_addresses", index: "seq")
+  places: Map<String, Address>(table: "customer_places", key: "label")
 }
 
 record Reading {
-  at: LocalDateTime?;
-  seen: DateTime?;
-  letter: Char?;
-  tiny: Byte?;
-  body: Json?;
-  price: Decimal?;
+  at: LocalDateTime?
+  seen: DateTime?
+  letter: Char?
+  tiny: Byte?
+  body: Json?
+  price: Decimal?
 }
 
 record Note {
-  raw: JsonText?;
-  exact: JsonText;
+  raw: JsonText?
+  exact: JsonText
 }
 
 record Wide {
-  m00: Int;
-  m01: Int;
-  m02: Int;
-  m03: Int;
-  m04: Int;
-  m05: Int;
-  m06: Int;
-  m07: Int;
-  m08: Int;
-  m09: Int;
+  m00: Int
+  m01: Int
+  m02: Int
+  m03: Int
+  m04: Int
+  m05: Int
+  m06: Int
+  m07: Int
+  m08: Int
+  m09: Int
 }
 
 entity Meter {
-  id: Int @primary;
-  readings: List<Reading>(table: "meter_readings");
-  notes: List<Note>(table: "meter_notes");
-  wides: List<Wide>(table: "meter_wides");
+  id: Int @primary
+  readings: List<Reading>(table: "meter_readings")
+  notes: List<Note>(table: "meter_notes")
+  wides: List<Wide>(table: "meter_wides")
 }

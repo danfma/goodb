@@ -10,7 +10,7 @@ namespace Goodb.Language.Tests;
 // A generator says nothing of the rules of a unit in a file that does not parse; who reads the library is told.
 public sealed class UnknownTypeParameterTests
 {
-    private const string Schema = "module app; entity User { id: Int @primary; name: String; } ";
+    private const string Schema = "module app; entity User { id: Int @primary; name: String } ";
 
     private static readonly ProjectSettings Settings = new(
         "",

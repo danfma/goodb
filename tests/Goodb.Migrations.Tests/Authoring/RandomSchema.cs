@@ -116,7 +116,7 @@ internal sealed record RandomSchema(
 
         var annotation = databaseSchema is null ? "" : $" @schema(\"{databaseSchema}\")";
 
-        text.AppendLine($"module {module}{annotation};");
+        text.AppendLine($"module {module}{annotation}");
 
         var entities = Entities.Where(x => x.Module == module).ToList();
 

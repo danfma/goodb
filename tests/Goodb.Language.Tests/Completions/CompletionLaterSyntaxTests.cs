@@ -8,48 +8,48 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionLaterSyntaxTests
 {
     private const string School = """
-        module shop;
+        module shop
 
         entity Student {
-            id: Uuid @primary;
-            tenant_id: Uuid;
-            name: String;
+            id: Uuid @primary
+            tenant_id: Uuid
+            name: String
 
             rules {
-              unique(tenant_id, id);
+              unique(tenant_id, id)
             }
         }
 
         entity Desk {
-            row: Int;
-            seat: Int;
+            row: Int
+            seat: Int
 
             rules {
-              primary(row, seat);
+              primary(row, seat)
             }
         }
 
         """;
 
     private const string Library = """
-        module shop;
+        module shop
 
         entity Writer {
-            id: Int @primary;
-            name: String;
+            id: Int @primary
+            name: String
         }
 
         entity Book {
-            id: Int @primary;
-            title: String;
-            writer: Writer;
-            chapters: Set<Chapter>;
+            id: Int @primary
+            title: String
+            writer: Writer
+            chapters: Set<Chapter>
         }
 
         entity Chapter {
-            id: Int @primary;
-            book: Book;
-            heading: String;
+            id: Int @primary
+            book: Book
+            heading: String
         }
 
         """;
@@ -57,9 +57,9 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task An_extension_is_offered_where_a_declaration_stands()
     {
-        var start = Asked.Labels("module shop;\n|");
-        var afterDatabase = Asked.Labels("module shop;\npostgres::|");
-        var inWord = Asked.Labels("module shop;\npostgres::ext| unaccent;");
+        var start = Asked.Labels("module shop\n|");
+        var afterDatabase = Asked.Labels("module shop\npostgres::|");
+        var inWord = Asked.Labels("module shop\npostgres::ext| unaccent;");
 
         await Assert.That(start).Contains("postgres::extension");
         await Assert.That(afterDatabase).IsEquivalentTo(["extension"]);
@@ -69,7 +69,7 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task An_extension_takes_the_schema_annotation_alone()
     {
-        var labels = Asked.Labels("module shop;\npostgres::extension unaccent @|;");
+        var labels = Asked.Labels("module shop\npostgres::extension unaccent @;|;");
 
         await Assert.That(labels).IsEquivalentTo(["schema"]);
     }
@@ -77,9 +77,9 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task Into_is_offered_after_a_nested_object()
     {
-        var ofReference = InQuery("from b in Book select b { writer: { name } | }");
-        var ofCollection = InQuery("from b in Book select b { chapters: { heading } |, title }");
-        var deeper = InQuery("from c in Chapter select c { book: { writer: { name } | } }");
+        var ofReference = InQuery("from b in Book select b { writer: { name }; | }");
+        var ofCollection = InQuery("from b in Book select b { chapters: { heading }; | title }");
+        var deeper = InQuery("from c in Chapter select c { book: { writer: { name }; | } }");
 
         await Assert.That(ofReference).Contains("into").And.Contains("title");
         await Assert.That(ofCollection).Contains("into");
@@ -90,7 +90,7 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task Nothing_is_offered_for_the_type_after_a_nested_into()
     {
-        var labels = InQuery("from b in Book select b { writer: { name } into | }");
+        var labels = InQuery("from b in Book select b { writer: { name }; into; | }");
 
         await Assert.That(labels).IsEmpty();
     }
@@ -102,7 +102,7 @@ public sealed class CompletionLaterSyntaxTests
             "from b in Book select { all = (from c in b.chapters select c { heading } |) }"
         );
         var counted = InQuery(
-            "from b in Book let n = (from c in b.chapters select c { heading } |) select b"
+            "from b in Book let n = (from c in b.chapters select c { heading } |); select b"
         );
 
         await Assert.That(held).Contains("into");
@@ -113,7 +113,7 @@ public sealed class CompletionLaterSyntaxTests
     public async Task Into_is_not_offered_after_a_nested_object_of_rows_that_no_member_holds()
     {
         var labels = InQuery(
-            "from b in Book let n = (from c in b.chapters select c { book: { title } | }) select b"
+            "from b in Book let n = (from c in b.chapters select c { book: { title }; | }); select b"
         );
 
         await Assert.That(labels).DoesNotContain("into");
@@ -123,8 +123,8 @@ public sealed class CompletionLaterSyntaxTests
     public async Task Into_is_not_offered_where_nothing_is_built()
     {
         var ofRow = InQuery("from b in Book select b |");
-        var ofList = InQuery("from b in Book select { b.id, b.title } |");
-        var ofMember = InQuery("from b in Book select b { headings: chapters.heading | }");
+        var ofList = InQuery("from b in Book select { b.id; b.title } |");
+        var ofMember = InQuery("from b in Book select b { headings: chapters.heading; | }");
         var ofShape = InQuery("from b in Book select b { title } |");
 
         await Assert.That(ofRow).DoesNotContain("into");
@@ -155,18 +155,18 @@ public sealed class CompletionLaterSyntaxTests
     public async Task A_shared_part_is_offered_where_the_unique_gives_its_column_by_a_reference()
     {
         const string Venues = """
-            module shop;
+            module shop
 
-            entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id); } }
+            entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id) } }
 
-            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); name: String; rules { unique(venue, id); } }
+            entity Shift { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); name: String; rules { unique(venue, id) } }
 
             """;
 
         var labels = Asked.Labels(
             Venues
                 + "entity Booking { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); "
-                + "shift: Shift by (venue shared, |); }"
+                + "shift: Shift by (venue shared, |) }"
         );
 
         await Assert.That(labels).IsEquivalentTo(["id"]);
@@ -186,17 +186,17 @@ public sealed class CompletionLaterSyntaxTests
     public async Task Optional_reference_offers_shared_when_only_an_optional_owner_member_matches()
     {
         const string schema = """
-            module shop;
+            module shop
 
             entity Room {
-                id: Int @primary;
-                code: String @unique;
+                id: Int @primary
+                code: String @unique
             }
 
             entity Stay {
-                id: Int @primary;
-                room_code: String?;
-                room: Room? by (code |);
+                id: Int @primary
+                room_code: String?
+                room: Room? by (code |)
             }
             """;
 
@@ -211,21 +211,21 @@ public sealed class CompletionLaterSyntaxTests
         const string Booking = """
 
             entity Booking {
-                seat: Seat;
-                day: Int;
+                seat: Seat
+                day: Int
 
                 rules {
-                  primary(seat, day);
+                  primary(seat, day)
                 }
             }
             """;
 
         var inKey = Asked.Labels(
-            "module shop;\nentity Seat {\n    row: Int;\n    column: |;\n\n    rules {\n      primary(row, column);\n    }\n}"
+            "module shop\nentity Seat {\n    row: Int\n    column: |;\n\n    rules {\n      primary(row, column)\n    }\n}"
                 + Booking
         );
         var beside = Asked.Labels(
-            "module shop;\nentity Seat {\n    row: Int;\n    column: Int;\n    last: |;\n\n    rules {\n      primary(row, column);\n    }\n}"
+            "module shop\nentity Seat {\n    row: Int\n    column: Int\n    last: |;\n\n    rules {\n      primary(row, column)\n    }\n}"
                 + Booking
         );
 
@@ -259,8 +259,8 @@ public sealed class CompletionLaterSyntaxTests
     public async Task An_alias_of_an_entity_that_leads_back_is_not_offered_either()
     {
         var labels = Asked.Labels(
-            "module shop;\nalias Held = Booking;\nentity Seat {\n    row: Int;\n    column: |;\n\n    rules {\n      primary(row, column);\n    }\n}\n"
-                + "entity Booking {\n    seat: Seat;\n    day: Int;\n\n    rules {\n      primary(seat, day);\n    }\n}"
+            "module shop\nalias Held = Booking\nentity Seat {\n    row: Int\n    column: |;\n\n    rules {\n      primary(row, column)\n    }\n}\n"
+                + "entity Booking {\n    seat: Seat\n    day: Int\n\n    rules {\n      primary(seat, day)\n    }\n}"
         );
 
         await Assert.That(labels).DoesNotContain("Held");
@@ -280,12 +280,12 @@ public sealed class CompletionLaterSyntaxTests
     private static string Enrollment(string reference) =>
         $$"""
             entity Enrollment {
-                id: Uuid @primary;
-                tenant_id: Uuid;
-                tenant_row: Int;
-                note: Uuid?;
-                label: String;
-                held: {{reference}};
+                id: Uuid @primary
+                tenant_id: Uuid
+                tenant_row: Int
+                note: Uuid?
+                label: String
+                held: {{reference}}
             }
             """;
 }

@@ -5,41 +5,41 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class CalledDefaultUseCases
 {
     private const string Swapped = """
-        module shop;
+        module shop
 
-        function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+        function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
 
         entity Plan {
-          id: Int @primary;
-          code: String @default(swapped("a-b", "-", "+"));
+          id: Int @primary
+          code: String @default(swapped("a-b", "-", "+"))
         }
         """;
 
     private const string OfPostgreSqlAlone = """
-        module shop;
+        module shop
 
-        function token(): String = postgres::"pg_catalog.version";
+        function token(): String = postgres::"pg_catalog.version"
 
         entity Plan {
-          id: Int @primary;
-          code: String @default(token());
+          id: Int @primary
+          code: String @default(token())
         }
         """;
 
     private const string OfTheApplication = """
-        module shop;
+        module shop
 
-        function token(): String = postgres::"public.app_token", sqlite::"app_token";
+        function token(): String = postgres::"public.app_token", sqlite::"app_token"
 
         entity Plan {
-          id: Int @primary;
-          code: String @default(token());
+          id: Int @primary
+          code: String @default(token())
         }
         """;
 
     private const string Rows = """
-        module shop;
-        insert Plan p { p.id = 1 p.code = "own" }
+        module shop
+        insert Plan p { p.id = 1; p.code = "own" }
         insert Plan p { p.id = 2 }
         """;
 

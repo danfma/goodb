@@ -1,32 +1,32 @@
 # Feature 045: a key of a type of the user that the database fills, and a scalar without a C# type as a parameter.
-module accounts;
+module accounts
 
-scalar UserId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
-scalar Handle extending String @max_length(8);
+scalar UserId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter")
+scalar Handle extending String @max_length(8)
 
-entity User { id: UserId @primary @generated; name: String; handle: Handle? @unique; }
-entity Badge { id: Long @primary @generated; owner: User; }
+entity User { id: UserId @primary @generated; name: String; handle: Handle? @unique }
+entity Badge { id: Long @primary @generated; owner: User }
 
 mutation add_user(name: String) { insert User u { u.name = name } returning u }
 
 mutation add_user_returning(name: String) { insert User u { u.name = name } returning u.id }
 
-mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } returning u }
+mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id; u.name = name } returning u }
 
 mutation save_user(id: UserId, name: String) {
-  insert User u matched by u.id { overwrite u.id = id, u.name = name }
+  insert User u matched by u.id { overwrite u.id = id; u.name = name }
   else update { u.name = name }
   returning u.id
 }
 
 mutation name_user(handle: Handle, name: String) {
-  insert User u matched by u.handle { u.name = name, u.handle = handle }
+  insert User u matched by u.handle { u.name = name; u.handle = handle }
   else update { u.name = name }
   returning u.id
 }
 
 mutation claim_handle(handle: Handle, name: String) {
-  insert User u matched by u.handle { u.name = name, u.handle = handle }
+  insert User u matched by u.handle { u.name = name; u.handle = handle }
   else discard
   returning u.id
 }
@@ -69,16 +69,16 @@ stream query users_by_handles(handles: List<Handle>, handle: optional Handle) {
 }
 
 # 063: a partial unique index over a member of a C# type of the user, and an index that compares it.
-entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; rules { unique(holder, where: retired == 0); index(holder, where: holder != 0, name: "pass_held"); } }
+entity Pass { number: Long @primary @generated; holder: UserId; note: String; retired: Int; rules { unique(holder, where: retired == 0); index(holder, where: holder != 0, name: "pass_held") } }
 
 mutation take_pass(holder: UserId, note: String) {
-  insert Pass p matched by p.holder { p.holder = holder, p.note = note, p.retired = 0 }
+  insert Pass p matched by p.holder { p.holder = holder; p.note = note; p.retired = 0 }
   else discard
   returning p.number
 }
 
 mutation put_pass(holder: UserId, note: String) {
-  insert Pass p matched by p.holder { p.holder = holder, p.note = note, p.retired = 0 }
+  insert Pass p matched by p.holder { p.holder = holder; p.note = note; p.retired = 0 }
   else update { p.note = note }
   returning p.holder
 }

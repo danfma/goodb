@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 public class LongMemberWritingTests
 {
     private const string Before =
-        "create module m; create entity Item { id: Int @primary; code: Int?; }";
+        "create module m; create entity Item { id: Int @primary; code: Int? }";
 
     private const string Project = "module m; entity Item { id: Int @primary; ";
 

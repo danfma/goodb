@@ -12,17 +12,17 @@ namespace Goodb.Parity.Tests;
 public sealed partial class HalfWrittenTests
 {
     private const string Accounts = """
-        module app;
+        module app
 
         entity User {
-          id: Int @primary;
-          name: String;
-          boss: User?;
+          id: Int @primary
+          name: String
+          boss: User?
         }
 
         entity Item {
-          id: Int @primary @generated;
-          name: String;
+          id: Int @primary @generated
+          name: String
         }
 
 
@@ -90,29 +90,29 @@ public sealed partial class HalfWrittenTests
     }
 
     [Test]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id u.name = } }")]
+    [Arguments("mutation m(id: Int) { insert User u { u.id = id; u.name = } }")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = } }")]
     [Arguments("mutation m(id: Int) { insert User u {")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id")]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id x.name = id } }")]
+    [Arguments("mutation m(id: Int) { insert User u { u.id = id; x.name = id } }")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id u.name } }")]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.name = } }")]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set {")]
     [Arguments(
-        "mutation m(id: Int) { insert User u matched by u.id { u.id = id u.name = \"a\" } else update { u.name = } }"
+        "mutation m(id: Int) { insert User u matched by u.id { u.id = id; u.name = \"a\" } else update { u.name = } }"
     )]
     [Arguments(
         "mutation m(id: Int) { insert Item i matched by i.id { overwrite i.id = i.name = \"a\" } else discard }"
     )]
     [Arguments(
-        "mutation m(id: Int) { with u = (insert User x { x.id = id x.name = }) insert User y { y.id = id y.name = \"b\" y.boss = u } }"
+        "mutation m(id: Int) { with u = (insert User x { x.id = id; x.name = }); insert User y { y.id = id; y.name = \"b\"; y.boss = u } }"
     )]
-    [Arguments("mutation m(id: Int, name:) { insert User u { u.id = id u.name = name } }")]
+    [Arguments("mutation m(id: Int, name:) { insert User u { u.id = id; u.name = name } }")]
     [Arguments("mutation m(id: Int, name:) { delete User u where u.name == name }")]
     [Arguments("query q(id: Int, name:) { from u in User where u.name == name select u }")]
     [Arguments("query q(id: Int, name:) { from u in User where u.id == id when name select u }")]
     [Arguments("query q(n:) { from u in User order by u.id take n select u }")]
-    [Arguments("query q(id: Int, name:) { from u in User select u { id, label = name } }")]
+    [Arguments("query q(id: Int, name:) { from u in User select u { id; label = name } }")]
     [Arguments("query q() { from u in User where u.name")]
     [Arguments("query q() { from u in User where u.id == 1 && u.name")]
     [Arguments("query q() { from u in User join i in Item on i.name")]
@@ -129,7 +129,7 @@ public sealed partial class HalfWrittenTests
     [Arguments("query q(x: In) { from u in User where u.name.StartsWith(x) select u }")]
     [Arguments("query q(x: List<In>) { from u in User where u.id in x select u }")]
     [Arguments("query q(x: In) { from u in User order by u.id take x select u }")]
-    [Arguments("mutation m(x: In) { insert User u { u.id = x u.name = x } }")]
+    [Arguments("mutation m(x: In) { insert User u { u.id = x; u.name = x } }")]
     [Arguments("mutation m(x: In) { update User u where u.id == x set { u.boss = x } }")]
     public async Task What_is_not_finished_is_told_only_by_its_syntax_error(string unit)
     {
@@ -140,8 +140,8 @@ public sealed partial class HalfWrittenTests
     }
 
     [Test]
-    [Arguments("mutation m(id: Int) { insert User u { u.nmae = id u.name = } }", "ORM011")]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id u.id = id u.name = } }", "ORM028")]
+    [Arguments("mutation m(id: Int) { insert User u { u.nmae = id; u.name = } }", "ORM011")]
+    [Arguments("mutation m(id: Int) { insert User u { u.id = id; u.id = id; u.name = } }", "ORM028")]
     [Arguments("mutation m(id: Int, name:) { delete User u where u.nmae == id }", "ORM011")]
     [Arguments("query q() { from u in User where u.name && u.id", "ORM065")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id } }", "ORM026")]

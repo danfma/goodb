@@ -10,15 +10,15 @@ public class PolicyIdentityTests
     private const string Tenant = "tenant_id == session::tenant_id";
 
     private const string Head = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
 
         """;
 
     private static string Created(string policies) =>
         $"{Head}create entity Note {{ id: Int @primary; tenant_id: Uuid; rules {{ {policies} }} }}";
 
-    private static string Change(string change) => $"module app;\nalter entity Note {{ {change} }}";
+    private static string Change(string change) => $"module app\nalter entity Note {{ {change} }}";
 
     private static string[] Left(string created, string change) =>
         [
@@ -88,30 +88,30 @@ public class PolicyIdentityTests
 
     [Test]
     [Arguments(
-        $"create entity Other {{ id: Int @primary; tenant_id: Uuid; rules {{ sqlite::policy({Tenant}); }} }}"
+        $"create entity Other {{ id: Int @primary; tenant_id: Uuid; rules {{ sqlite::policy({Tenant}) }} }}"
     )]
-    [Arguments($"alter entity Note {{ add sqlite::policy({Tenant}); }}")]
-    [Arguments($"alter entity Note {{ remove sqlite::policy({Tenant}); }}")]
+    [Arguments($"alter entity Note {{ add sqlite::policy({Tenant}) }}")]
+    [Arguments($"alter entity Note {{ remove sqlite::policy({Tenant}) }}")]
     public async Task A_policy_of_SQLite_is_refused(string change)
     {
-        var said = Replayed.Said(Created($"policy({Tenant});"), "module app;\n" + change);
+        var said = Replayed.Said(Created($"policy({Tenant});"), "module app\n" + change);
 
         await Assert.That(said).Contains("ORM358");
     }
 
     [Test]
     [Arguments(
-        "create entity Other { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == owner_of(id) || tenant_id == session::tenant_id); } }"
+        "create entity Other { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == owner_of(id) || tenant_id == session::tenant_id) } }"
     )]
     [Arguments(
-        "alter entity Note { add policy(tenant_id == app::owner_of(id) && tenant_id == session::tenant_id); }"
+        "alter entity Note { add policy(tenant_id == app::owner_of(id) && tenant_id == session::tenant_id) }"
     )]
     [Arguments(
-        "declare { alter entity Note { add policy(owner_of(id) == session::tenant_id); } } run { postgres::sql { SELECT 1 } }"
+        "declare { alter entity Note { add policy(owner_of(id) == session::tenant_id) } } run { postgres::sql { SELECT 1 } }"
     )]
     public async Task A_call_of_a_function_in_a_policy_is_refused(string change)
     {
-        var said = Replayed.Said(Created($"@policy({Tenant})"), "module app;\n" + change);
+        var said = Replayed.Said(Created($"@policy({Tenant})"), "module app\n" + change);
 
         await Assert.That(said).Contains("ORM374");
     }

@@ -90,7 +90,7 @@ public sealed class HostileMigrationTests
     [Test]
     public async Task Is_refused_in_time_as_units()
     {
-        var text = string.Concat(Enumerable.Repeat("scalar S extending Int @a(1 2);\n", 50_000));
+        var text = string.Concat(Enumerable.Repeat("scalar S extending Int @a(1 2)\n", 50_000));
         var watch = Stopwatch.StartNew();
 
         UnitParser.Parse("units.goql", text, ModuleNames.None);
@@ -101,7 +101,7 @@ public sealed class HostileMigrationTests
     [Test]
     public async Task Limits_the_depth_of_a_check_as_a_schema_does()
     {
-        var file = Parse($"alter entity A {{ add check({new string('(', 100_000)}a); }}");
+        var file = Parse($"alter entity A {{ add check({new string('(', 100_000)}a) }}");
 
         await Assert.That(Messages(file)).Contains("an expression nests at most 128 deep");
     }

@@ -11,46 +11,46 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PartialWriteWarningTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        function next_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"next_id";
+        function next_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"next_id"
 
         entity GeneratedParent {
-          id: Int @primary @generated;
-          name: String;
+          id: Int @primary @generated
+          name: String
         }
 
         entity FunctionParent {
-          id: Uuid @primary @default(next_id());
-          name: String;
+          id: Uuid @primary @default(next_id())
+          name: String
         }
 
         entity CallerParent {
-          id: Uuid @primary;
-          name: String @unique;
+          id: Uuid @primary
+          name: String @unique
         }
 
         entity Child {
-          id: Uuid @primary;
-          parent: CallerParent;
-          label: String;
+          id: Uuid @primary
+          parent: CallerParent
+          label: String
         }
 
         entity Entry {
-          id: Uuid @primary;
-          parent_id: Int;
-          note: String;
+          id: Uuid @primary
+          parent_id: Int
+          note: String
         }
 
         entity Tagged {
-          id: Uuid @primary;
-          tags: Set<String>(table: "tagged_tags");
+          id: Uuid @primary
+          tags: Set<String>(table: "tagged_tags")
         }
 
         record NewEntry {
-          id: Uuid;
-          parent_id: Int;
-          note: String;
+          id: Uuid
+          parent_id: Int
+          note: String
         }
         """;
 
@@ -60,7 +60,7 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation create_pair(name: String, entry_id: Uuid, note: String) {
               with p = (insert GeneratedParent x { x.name = name })
-              insert Entry e { e.id = entry_id, e.parent_id = p, e.note = note }
+              insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
             }
             """;
 
@@ -89,7 +89,7 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation purge_and_log(id: Uuid, entry_id: Uuid, note: String) {
               with removed = (delete CallerParent p where p.id == id)
-              insert Entry e { e.id = entry_id, e.parent_id = removed, e.note = note }
+              insert Entry e { e.id = entry_id; e.parent_id = removed; e.note = note }
             }
             """;
 
@@ -107,8 +107,8 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation tag_and_record(id: Uuid, tags: Set<String>, entry_id: Uuid, note: String) {
-              insert Tagged t { t.id = id, t.tags = tags }
-              insert Entry e { e.id = entry_id, e.parent_id = 1, e.note = note }
+              insert Tagged t { t.id = id; t.tags = tags }
+              insert Entry e { e.id = entry_id; e.parent_id = 1; e.note = note }
             }
             """;
 
@@ -126,7 +126,7 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation parent_and_entries(id: Uuid, name: String, rows: List<NewEntry>) {
-              insert CallerParent p { p.id = id, p.name = name }
+              insert CallerParent p { p.id = id; p.name = name }
               insert Entry e from row in rows {
                 e.id = row.id
                 e.parent_id = row.parent_id
@@ -151,7 +151,7 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation create_with_default(name: String, child_id: Uuid, label: String) {
               with p = (insert FunctionParent x { x.name = name })
-              insert CallerParent c { c.id = p, c.name = label }
+              insert CallerParent c { c.id = p; c.name = label }
             }
             """;
 
@@ -170,7 +170,7 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation rename_and_log(id: Uuid, name: String, entry_id: Uuid) {
               with updated = (update CallerParent p where p.id == id set { p.name = name } returning p.name)
-              insert Entry e { e.id = entry_id, e.parent_id = 1, e.note = updated }
+              insert Entry e { e.id = entry_id; e.parent_id = 1; e.note = updated }
             }
             """;
 
@@ -188,9 +188,9 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation place_with_audit(id: Uuid, other: Uuid, name: String) {
-              insert CallerParent a { a.id = id, a.name = name }
+              insert CallerParent a { a.id = id; a.name = name }
               atomic {
-                insert CallerParent b { b.id = other, b.name = name }
+                insert CallerParent b { b.id = other; b.name = name }
               }
             }
             """;
@@ -210,10 +210,10 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation two_blocks(id: Uuid, other: Uuid, name: String) {
               atomic {
-                insert CallerParent a { a.id = id, a.name = name }
+                insert CallerParent a { a.id = id; a.name = name }
               }
               atomic {
-                insert CallerParent b { b.id = other, b.name = name }
+                insert CallerParent b { b.id = other; b.name = name }
               }
             }
             """;
@@ -232,8 +232,8 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation ensure_and_add_child(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
-              with p = (insert CallerParent x matched by x.name { x.id = parent_id, x.name = name } else keep)
-              insert Child c { c.id = child_id, c.parent = p, c.label = label }
+              with p = (insert CallerParent x matched by x.name { x.id = parent_id; x.name = name } else keep)
+              insert Child c { c.id = child_id; c.parent = p; c.label = label }
             }
             """;
 
@@ -252,7 +252,7 @@ public sealed class PartialWriteWarningTests
         const string Unit = """
             mutation create_pair_unused(name: String, entry_id: Uuid, note: String) {
               with p = (insert GeneratedParent x { x.name = name })
-              insert Entry e { e.id = entry_id, e.parent_id = 1, e.note = note }
+              insert Entry e { e.id = entry_id; e.parent_id = 1; e.note = note }
             }
             """;
 
@@ -269,8 +269,8 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation create_pair(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
-              with p = (insert CallerParent x { x.id = parent_id, x.name = name })
-              insert Child c { c.id = child_id, c.parent = p, c.label = label }
+              with p = (insert CallerParent x { x.id = parent_id; x.name = name })
+              insert Child c { c.id = child_id; c.parent = p; c.label = label }
             }
             """;
 
@@ -287,8 +287,8 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation create_pair(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
-              with p = (insert CallerParent x { x.id = parent_id, x.name = name })
-              insert Child c { c.id = child_id, c.parent = p, c.label = label }
+              with p = (insert CallerParent x { x.id = parent_id; x.name = name })
+              insert Child c { c.id = child_id; c.parent = p; c.label = label }
             }
             """;
 
@@ -311,7 +311,7 @@ public sealed class PartialWriteWarningTests
             mutation create_pair(name: String, entry_id: Uuid, note: String) {
               {{opening}} {
                 with p = (insert GeneratedParent x { x.name = name })
-                insert Entry e { e.id = entry_id, e.parent_id = p, e.note = note }
+                insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
               }
             }
             """;
@@ -325,25 +325,25 @@ public sealed class PartialWriteWarningTests
     {
         const string Units = """
             mutation audit_and_checkpoint(id: Uuid, other: Uuid, name: String) {
-              insert CallerParent a { a.id = id, a.name = name }
+              insert CallerParent a { a.id = id; a.name = name }
               atomic(mode: "checkpoint") {
-                insert CallerParent b { b.id = other, b.name = name }
+                insert CallerParent b { b.id = other; b.name = name }
               }
             }
 
             mutation two_checkpoints(id: Uuid, other: Uuid, name: String) {
               atomic(mode: "checkpoint") {
-                insert CallerParent a { a.id = id, a.name = name }
+                insert CallerParent a { a.id = id; a.name = name }
               }
               atomic(mode: "checkpoint") {
-                insert CallerParent b { b.id = other, b.name = name }
+                insert CallerParent b { b.id = other; b.name = name }
               }
             }
 
             mutation checkpoint_then_generated(name: String, entry_id: Uuid, note: String) {
               atomic(mode: "checkpoint") {
                 with p = (insert GeneratedParent x { x.name = name })
-                insert Entry e { e.id = entry_id, e.parent_id = p, e.note = note }
+                insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
               }
               insert GeneratedParent y { y.name = name }
             }
@@ -358,11 +358,11 @@ public sealed class PartialWriteWarningTests
     {
         const string Units = """
             mutation one_insert(id: Uuid, name: String) {
-              insert CallerParent p { p.id = id, p.name = name }
+              insert CallerParent p { p.id = id; p.name = name }
             }
 
             mutation one_table_collection(id: Uuid, tags: Set<String>) {
-              insert Tagged t { t.id = id, t.tags = tags }
+              insert Tagged t { t.id = id; t.tags = tags }
             }
 
             mutation one_ordered_list(rows: List<NewEntry>) {
@@ -385,8 +385,8 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation create_pair(parent_id: Uuid, name: String, child_id: Uuid, label: String) {
-              with p = (insert CallerParent x { x.id = parent_id, x.name = name })
-              insert Child c { c.id = child_id, c.parent = p, c.label = label }
+              with p = (insert CallerParent x { x.id = parent_id; x.name = name })
+              insert Child c { c.id = child_id; c.parent = p; c.label = label }
             }
             """;
 

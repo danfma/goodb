@@ -17,19 +17,19 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public sealed class SuggestionConformanceTests
 {
-    private const string Keep = "entity Keep { id: Int @primary; }";
-    private const string Visit = "entity Visit { id: Int @primary; }";
-    private const string InA = "module a @schema(\"public\"); ";
-    private const string InB = "module b @schema(\"public\"); ";
+    private const string Keep = "entity Keep { id: Int @primary }";
+    private const string Visit = "entity Visit { id: Int @primary }";
+    private const string InA = "module a @schema(\"public\") ";
+    private const string InB = "module b @schema(\"public\") ";
 
     private const string Both =
         "create module a @schema(\"public\"); create " + Keep + " create " + Visit;
 
     private const string KeptModule =
-        "module a; keep entity Visit; keep entity Keep; keep module a;";
+        "module a; keep entity Visit; keep entity Keep; keep module a";
 
     private const string Referring =
-        "create module a @schema(\"public\"); create entity Keep { id: Int @primary; visit: Visit?; } create "
+        "create module a @schema(\"public\"); create entity Keep { id: Int @primary; visit: Visit? }; create "
         + Visit;
 
     public static IEnumerable<Func<(string[] Migrations, string[] Project)>> Moves() =>
@@ -41,29 +41,29 @@ public sealed class SuggestionConformanceTests
         yield return ([Both], [InA + Keep, InB + Visit]);
 
         yield return (
-            [Both, "create module b @schema(\"public\"); rename entity a.Visit to b.Visit;"],
+            [Both, "create module b @schema(\"public\"); rename entity a.Visit to b.Visit"],
             [InA + Keep + Visit]
         );
 
         yield return (
             [Both],
-            [InA + Keep, InB + "@table(\"visit\") entity Meeting { id: Int @primary; }"]
+            [InA + Keep, InB + "@table(\"visit\") entity Meeting { id: Int @primary }"]
         );
 
         // Kept, with its module or without it.
-        yield return ([Both, "module a; keep entity Visit;"], [InA + Keep, InB + Visit]);
+        yield return ([Both, "module a; keep entity Visit"], [InA + Keep, InB + Visit]);
         yield return ([Both, KeptModule], [InB + Keep + Visit]);
 
         // A module under another name, with a reference inside of it.
         yield return (
             [Referring],
-            [InB + "entity Keep { id: Int @primary; visit: Visit?; } " + Visit]
+            [InB + "entity Keep { id: Int @primary; visit: Visit? } " + Visit]
         );
 
         // Under what another module refers to.
         yield return (
             [Referring.Replace("Keep {", "Keep { note: Int?;")],
-            [InA + "entity Keep { note: Int?; id: Int @primary; visit: b.Visit?; }", InB + Visit]
+            [InA + "entity Keep { note: Int?; id: Int @primary; visit: b.Visit? }", InB + Visit]
         );
     }
 

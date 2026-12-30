@@ -8,25 +8,25 @@ namespace Goodb.SourceGeneration.Tests;
 internal static class UnitRun
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Author { id: Uuid @primary; name: String; nick: String?; }
+        entity Author { id: Uuid @primary; name: String; nick: String? }
 
         entity Article {
-          id: Uuid @primary;
-          title: String;
-          words: Int;
-          rating: Double?;
-          price: Decimal;
-          done: Bool;
-          created: DateTime;
-          order: Int;
-          writer: Author;
-          editor: Author?;
-          tags: Set<Tag>;
+          id: Uuid @primary
+          title: String
+          words: Int
+          rating: Double?
+          price: Decimal
+          done: Bool
+          created: DateTime
+          order: Int
+          writer: Author
+          editor: Author?
+          tags: Set<Tag>
         }
 
-        entity Tag { id: Uuid @primary; label: String; article: Article; }
+        entity Tag { id: Uuid @primary; label: String; article: Article }
         """;
 
     public static GeneratorDriverRunResult Of(string units) =>

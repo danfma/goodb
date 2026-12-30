@@ -53,11 +53,11 @@ public sealed class HoverTests
         session.Send(
             "schema.goql",
             """
-            module shop;
+            module shop
 
-            entity Seat { row: Int; column: Int; rules { primary(row, column); } }
+            entity Seat { row: Int; column: Int; rules { primary(row, column) } }
 
-            entity Ticket { id: Int @primary; seat: Seat; }
+            entity Ticket { id: Int @primary; seat: Seat }
 
             """
         );
@@ -99,7 +99,7 @@ public sealed class HoverTests
 
         await Assert
             .That(value)
-            .IsEqualTo("let next = b.owner.name\n\nvalue of a let\n\nType: String");
+            .IsEqualTo("let next = b.owner.name\n\nvalue of a; let\n\nType: String");
     }
 
     [Test]
@@ -121,7 +121,7 @@ public sealed class HoverTests
 
         session.Send(
             "units.goql",
-            "module shop;\nfunction folded(value: String): String = \"lower\";\n"
+            "module shop\nfunction folded(value: String): String = \"lower\"\n"
                 + "query fold(text: String) { select shop.folded(text) }\n"
         );
 
@@ -131,10 +131,10 @@ public sealed class HoverTests
         await Assert
             .That(function)
             .IsEqualTo(
-                "function folded(value: String): String = \"lower\";\n\nfunction of the database"
+                "function folded(value: String): String = \"lower\"\n\nfunction of the database"
             );
 
-        await Assert.That(module).IsEqualTo("module shop;\n\nmodule");
+        await Assert.That(module).IsEqualTo("module shop\n\nmodule");
     }
 
     [Test]
@@ -145,7 +145,7 @@ public sealed class HoverTests
 
         session.Send(
             "units.goql",
-            $"module shop;\nfunction whole(period: String {range}): String {range} = \"hull\";\n"
+            $"module shop\nfunction whole(period: String {range}): String {range} = \"hull\";\n"
                 + "query fold(text: String) { select shop::whole(text) }\n"
         );
 
@@ -180,15 +180,15 @@ public sealed class HoverTests
         session.Send(
             "matched.goql",
             """
-            module matched;
+            module matched
 
             entity Entry {
-              id: Int @primary;
-              matched: String @unique;
-              same: String;
-              except: String;
-              keep: Int;
-              discard: Int;
+              id: Int @primary
+              matched: String @unique
+              same: String
+              except: String
+              keep: Int
+              discard: Int
             }
 
             mutation save_entry(
@@ -266,15 +266,15 @@ public sealed class HoverTests
         session.Send(
             "when_deleted.goql",
             """
-            module deals;
+            module deals
 
-            entity Account { id: Int @primary; }
-            entity Lead { id: Int @primary; }
+            entity Account { id: Int @primary }
+            entity Lead { id: Int @primary }
 
             entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
-                lead: Lead? @when_deleted(null);
+                id: Int @primary
+                account: Account @when_deleted(delete)
+                lead: Lead? @when_deleted(null)
             }
 
             """
@@ -312,17 +312,17 @@ public sealed class HoverTests
         session.Send(
             "units.goql",
             """
-            module shop;
+            module shop
 
             query summary() {
               from u in User
               where any(from b in Book where b.owner.id == u.id)
               select {
-                total = count(from b in Book where b.owner.id == u.id),
-                ok = all(from b in Book where b.owner.id == u.id select b.title != ""),
-                letters = sum(from b in Book where b.owner.id == u.id select b.title.Length),
-                mean = average(from b in Book where b.owner.id == u.id select b.title.Length),
-                first = min(from b in Book where b.owner.id == u.id select b.title),
+                total = count(from b in Book where b.owner.id == u.id)
+                ok = all(from b in Book where b.owner.id == u.id select b.title != "")
+                letters = sum(from b in Book where b.owner.id == u.id select b.title.Length)
+                mean = average(from b in Book where b.owner.id == u.id select b.title.Length)
+                first = min(from b in Book where b.owner.id == u.id select b.title)
                 last = max(from b in Book where b.owner.id == u.id select b.title)
               }
             }
@@ -354,19 +354,19 @@ public sealed class HoverTests
         session.Send(
             "json_values.goql",
             """
-            module events;
+            module events
 
             entity Event {
-                id: Uuid @primary;
-                payload: Json;
+                id: Uuid @primary
+                payload: Json
             }
 
             query read_total() {
                 from e in Event
                 let city = e.payload["customer"]["city"] as String
                 select e {
-                    id,
-                    city,
+                    id
+                    city
                     total = e.payload["total"] as Decimal
                 }
             }

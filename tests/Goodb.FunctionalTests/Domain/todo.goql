@@ -1,29 +1,29 @@
-module todo;
+module todo
 
 // 043: EnsureCreatedAsync activates it before the tables.
-postgres::extension unaccent;
+postgres::extension unaccent
 
-function unaccent(value: String): String = "public.unaccent";
+function unaccent(value: String): String = "public.unaccent"
 
 query without_accents(value: String) {
   select unaccent(value)
 }
 
 # Feature 012 custom scalar: constraints declared here are inherited by every member typed `TodoTitle`.
-scalar TodoTitle extending String @min_length(1) @max_length(200);
+scalar TodoTitle extending String @min_length(1) @max_length(200)
 
 entity TodoList {
-  id: Uuid @primary;
-  name: String @unique(name: "todo_list_name_key");
-  items: Set<Todo>;
+  id: Uuid @primary
+  name: String @unique(name: "todo_list_name_key")
+  items: Set<Todo>
 }
 
 entity Todo {
-  id: Uuid @primary;
-  title: TodoTitle;
-  position: Int @check(position >= 0);
-  done: Bool;
-  list: TodoList;
+  id: Uuid @primary
+  title: TodoTitle
+  position: Int @check(position >= 0)
+  done: Bool
+  list: TodoList
 }
 
 
@@ -81,7 +81,7 @@ stream query list_with_items(id: Uuid) {
   from l in TodoList
   where l.id == id
   select l {
-    name,
-    items: { id, title, done }
+    name
+    items: { id; title; done }
   }
 }

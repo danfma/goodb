@@ -34,7 +34,7 @@ public sealed class RowLockDiagnosticsTests
     [Arguments("from a in Article for update select distinct { a.title }", "distinct")]
     [Arguments("from a in Article for update select { n = count(a.tags) }", "count")]
     [Arguments("from a in Article where any(a.tags) for update select a", "any")]
-    [Arguments("from a in Article let n = count(a.tags) for share select { n = n }", "count")]
+    [Arguments("from a in Article let n = count(a.tags); for share select { n = n }", "count")]
     [Arguments(
         "from a in Article order by a.title take 2 where a.done for update select a",
         "page"
@@ -55,12 +55,12 @@ public sealed class RowLockDiagnosticsTests
 
     [Test]
     [Arguments(
-        "query q() { from a in Article select { a.id, t = (from t in a.tags for update select t.label) } }"
+        "query q() { from a in Article select { a.id; t = (from t in a.tags for update select t.label) } }"
     )]
-    [Arguments("mutation m() { delete Article a where a.done for update }")]
-    [Arguments("mutation m() { update Article a where a.done for update set { a.words = 1 } }")]
+    [Arguments("mutation m() { delete Article a where a.done for; update }")]
+    [Arguments("mutation m() { update Article a where a.done for; update set { a.words = 1 } }")]
     [Arguments(
-        "mutation m() { with x = (delete Article a where a.done for update) delete Tag t where t.label == \"x\" }"
+        "mutation m() { with x = (delete Article a where a.done for; update); delete Tag t where t.label == \"x\" }"
     )]
     public async Task A_lock_inside_parentheses_or_in_a_command_is_refused(string unit)
     {
@@ -72,12 +72,12 @@ public sealed class RowLockDiagnosticsTests
     // How many values a column holds is read from the row, as any other of its values is.
     [Test]
     [Arguments("where count(s.words) > 0 for update select s")]
-    [Arguments("let n = count(s.words) order by n for update select { s.id, n = n }")]
+    [Arguments("let n = count(s.words); order by n for update select { s.id; n = n }")]
     [Arguments("where count(s.notes) > 0 for update select s")]
     public async Task The_number_of_values_of_a_column_is_no_aggregate(string body)
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Shelf { id: Int @primary; words: List<String>; notes: Map<String, Int>; }\n"
+            "entity Shelf { id: Int @primary; words: List<String>; notes: Map<String, Int> }\n"
                 + $"query q() {{ from s in Shelf {body} }}"
         );
 
@@ -93,7 +93,7 @@ public sealed class RowLockDiagnosticsTests
     public async Task A_name_that_cannot_be_locked_is_refused(string clause, string why)
     {
         var diagnostics = Diagnose(
-            $"from a in Article left join e in Author on e.name == a.title let n = a.words {clause} select {{ a.id, n = n }}"
+            $"from a in Article left join e in Author on e.name == a.title let n = a.words {clause}; select {{ a.id; n = n }}"
         );
 
         await Assert.That(diagnostics[0]).StartsWith("ORM493 ");
@@ -133,7 +133,7 @@ public sealed class RowLockDiagnosticsTests
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText(
                 "schema/app.goql",
-                "module app;\nentity Article { id: Uuid @primary; }\n"
+                "module app\nentity Article { id: Uuid @primary }\n"
                     + "query q() { from a in Article for update select a }"
             )
         );
@@ -184,7 +184,7 @@ public sealed class RowLockDiagnosticsTests
                 .CreateDriver(
                     new TestAdditionalText(
                         "schema/app.goql",
-                        "module app;\nentity Article { id: Uuid @primary; }\n" + unit
+                        "module app\nentity Article { id: Uuid @primary }\n" + unit
                     )
                 )
                 .RunGenerators(CSharpCompilation.Create("Tests", references: references))

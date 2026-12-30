@@ -22,7 +22,7 @@ public sealed class KeyPartMigrationConformanceTests
 {
     private const string Enrollment =
         ""
-        + "entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } } ";
+        + "entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } } ";
 
     private const string Members =
         "id: Int @primary; tenant_id: Int; student_id: Int; sheet_date: Date; "
@@ -53,7 +53,7 @@ public sealed class KeyPartMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             "alter entity Sheet { add " + Key + "; add unique(enrollment.id, student_id); }",
-            "alter entity Sheet { remove unique(enrollment.id, student_id); }"
+            "alter entity Sheet { remove unique(enrollment.id, student_id) }"
         );
 
         await Assert.That(await database.RowsAsync(Uniques)).IsEquivalentTo([Exact]);
@@ -70,10 +70,10 @@ public sealed class KeyPartMigrationConformanceTests
                 + "rules { "
                 + Key
                 + "; } }",
-            "alter entity Sheet { rename enrollment to course; }",
-            "alter entity Enrollment { rename id to number; }",
+            "alter entity Sheet { rename enrollment to course }",
+            "alter entity Enrollment { rename id to number }",
             "alter entity Sheet { remove unique(tenant_id, course.number, sheet_date); "
-                + "add unique(tenant_id, course.number, sheet_date); }"
+                + "add unique(tenant_id, course.number, sheet_date) }"
         );
 
         await Assert
@@ -117,12 +117,12 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         const string Referred =
-            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } ";
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } ";
 
         string Keyed(string named) =>
             Referred
             + "entity Sheet { id: Int @primary; enrollment: Enrollment; sheet_date: Date; "
-            + $"rules {{ unique({named}, sheet_date); }} }}";
+            + $"rules {{ unique({named}, sheet_date) }} }}";
 
         var first = Authored(SchemaState.Empty, Keyed(before));
         var changed = Authored(Replayed(first), Keyed(after));
@@ -149,15 +149,15 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         string Keyed(string named) =>
-            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
-            + $"entity Grade {{ enrollment: Enrollment; seat: Int; rules {{ primary({named}); }} }} "
-            + "entity Remark { id: Int @primary; grade: Grade; }";
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
+            + $"entity Grade {{ enrollment: Enrollment; seat: Int; rules {{ primary({named}) }} }} "
+            + "entity Remark { id: Int @primary; grade: Grade }";
 
         var first = Authored(SchemaState.Empty, Keyed(before));
         var changed = Authored(Replayed(first), Keyed(after));
 
         var declared = changed[..changed.IndexOf("} run {", System.StringComparison.Ordinal)];
-        await Assert.That(declared).StartsWith("module school;");
+        await Assert.That(declared).StartsWith("module school");
         await Assert.That(declared).Contains($"add primary({after});");
     }
 
@@ -173,11 +173,11 @@ public sealed class KeyPartMigrationConformanceTests
                     ),
                     MigrationParser.Parse(
                         "migrations/0002_m.goml",
-                        "module school; keep entity Sheet; keep entity Enrollment;"
+                        "module school; keep entity Sheet; keep entity Enrollment"
                     ),
                     MigrationParser.Parse(
                         "migrations/0003_m.goml",
-                        "module school; drop entity Enrollment;"
+                        "module school; drop entity Enrollment"
                     ),
                 ],
                 NamingConvention.SnakeCase
@@ -185,7 +185,7 @@ public sealed class KeyPartMigrationConformanceTests
             .Final;
 
         await Assert
-            .That(() => Planned(state, "entity Other { id: Int @primary; }"))
+            .That(() => Planned(state, "entity Other { id: Int @primary }"))
             .ThrowsNothing();
     }
 
@@ -207,7 +207,7 @@ public sealed class KeyPartMigrationConformanceTests
     )
     {
         const string Referred =
-            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } ";
+            "entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } ";
 
         const string Own = "entity Sheet { id: Int @primary; tenant_id: Int; ";
 
@@ -312,7 +312,7 @@ public sealed class KeyPartMigrationConformanceTests
     private static MigrationPlan Planned(SchemaState state, string project)
     {
         var declared = DeclaredSchema.Read(
-            [new SchemaSource("schema/school.goql", "module school; " + project, "snake_case")],
+            [new SchemaSource("schema/school.goql", "module school " + project, "snake_case")],
             NamingConvention.SnakeCase
         );
 

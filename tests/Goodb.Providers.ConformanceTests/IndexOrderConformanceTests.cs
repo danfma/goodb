@@ -10,13 +10,13 @@ public sealed class IndexOrderConformanceTests
 {
     private const string Created =
         "create module moved; create "
-        + "entity Item { id: Int @primary; v: Int; w: Int; rules { unique(v, where: w > 1, name: \"ix\"); } }";
+        + "entity Item { id: Int @primary; v: Int; w: Int; rules { unique(v, where: w > 1, name: \"ix\") } }";
 
     private const string First =
-        "module moved; alter entity Item { remove index(name: \"ix\"); add unique(w, where: v > 0, name: \"ix\"); }";
+        "module moved; alter entity Item { remove index(name: \"ix\"); add unique(w, where: v > 0, name: \"ix\") }";
 
     private const string Second =
-        "module moved; alter entity Item { remove index(name: \"ix\"); add unique(v, where: w > 5, name: \"ix\"); }";
+        "module moved; alter entity Item { remove index(name: \"ix\"); add unique(v, where: w > 5, name: \"ix\") }";
 
     // The index that the database would be left with is not the one that the files end with.
     [Test]
@@ -50,13 +50,13 @@ public sealed class IndexOrderConformanceTests
     public async Task Another_order_of_an_index_of_PostgreSQL_is_nothing_to_SQLite()
     {
         const string Plain =
-            "create module moved; create entity Item { id: Int @primary; v: Int; w: Int; }";
+            "create module moved; create entity Item { id: Int @primary; v: Int; w: Int }";
 
         const string Added =
-            "module moved; alter entity Item { add postgres::index(v, name: \"ix\"); }";
+            "module moved; alter entity Item { add postgres::index(v, name: \"ix\") }";
 
         const string Replaced =
-            "module moved; alter entity Item { add postgres::index(w, name: \"iy\"); }";
+            "module moved; alter entity Item { add postgres::index(w, name: \"iy\") }";
 
         var applied = new[] { ("base", Plain), ("added", Added) };
         var rebased = new[] { ("base", Plain), ("replaced", Replaced), ("added", Added) };
@@ -70,12 +70,12 @@ public sealed class IndexOrderConformanceTests
     public async Task An_index_takes_the_name_of_one_that_a_later_statement_removes()
     {
         const string Two =
-            "create module moved; create entity One { id: Int @primary; v: Int @index(name: \"ix\"); } "
-            + "create entity Two { id: Int @primary; v: Int; }";
+            "create module moved; create entity One { id: Int @primary; v: Int @index(name: \"ix\") }; "
+            + "create entity Two { id: Int @primary; v: Int }";
 
         const string Swapped =
-            "module moved; alter entity Two { add index(v, name: \"ix\"); } "
-            + "alter entity One { remove index(name: \"ix\"); }";
+            "module moved; alter entity Two { add index(v, name: \"ix\") }; "
+            + "alter entity One { remove index(name: \"ix\") }";
 
         await using var databases = await BothAsync.CreateAsync();
 
@@ -85,28 +85,28 @@ public sealed class IndexOrderConformanceTests
     // A table taking the former name of a @unique constraint that is renamed in the same migration must not hit 42P07.
     [Test]
     [Arguments(
-        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\"); } create entity Two { id: Int @primary; }",
-        "module moved; rename entity Two to Taken; alter entity One { remove unique(v); add unique(v, name: \"kept\"); }"
+        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\") }; create entity Two { id: Int @primary }",
+        "module moved; rename entity Two to Taken; alter entity One { remove unique(v); add unique(v, name: \"kept\") }"
     )]
     [Arguments(
-        "create module moved; create entity One { id: Int @primary; v: Int @unique; } create entity Two { id: Int @primary; }",
-        "module moved; rename entity Two to OneVKey; alter entity One { rename v to w; }"
+        "create module moved; create entity One { id: Int @primary; v: Int @unique }; create entity Two { id: Int @primary }",
+        "module moved; rename entity Two to OneVKey; alter entity One { rename v to w }"
     )]
     [Arguments(
-        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\"); }",
-        "module moved; rename entity One to Taken; alter entity Taken { remove unique(v); add unique(v, name: \"kept\"); }"
+        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\") }",
+        "module moved; rename entity One to Taken; alter entity Taken { remove unique(v); add unique(v, name: \"kept\") }"
     )]
     [Arguments(
-        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\"); }",
-        "module moved; create entity Taken { id: Int @primary; } alter entity One { remove unique(v); add unique(v, name: \"kept\"); }"
+        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\") }",
+        "module moved; create entity Taken { id: Int @primary }; alter entity One { remove unique(v); add unique(v, name: \"kept\") }"
     )]
     [Arguments(
-        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\"); } create entity Two { id: Int @primary; }",
-        "module moved; rename entity Two to Taken; alter entity One { remove constraint \"taken\"; add unique(v, name: \"kept\"); }"
+        "create module moved; create entity One { id: Int @primary; v: Int @unique(name: \"taken\") }; create entity Two { id: Int @primary }",
+        "module moved; rename entity Two to Taken; alter entity One { remove constraint \"taken\"; add unique(v, name: \"kept\") }"
     )]
     [Arguments(
-        "create module a @schema(\"a\"); create entity One { id: Int @primary; v: Int @unique(name: \"taken\"); } create module b @schema(\"b\"); create entity One { id: Int @primary; }",
-        "alter module a @schema(\"b\"); rename entity b.One to Taken; alter entity a.One { remove unique(v); add unique(v, name: \"kept\"); }"
+        "create module a @schema(\"a\"); create entity One { id: Int @primary; v: Int @unique(name: \"taken\") }; create module b @schema(\"b\"); create entity One { id: Int @primary }",
+        "alter module a @schema(\"b\"); rename entity b.One to Taken; alter entity a.One { remove unique(v); add unique(v, name: \"kept\") }"
     )]
     public async Task A_table_takes_the_former_name_of_a_renamed_unique_constraint(
         string initial,
@@ -131,12 +131,12 @@ public sealed class IndexOrderConformanceTests
         const string Both =
             "create module moved; create "
             + ""
-            + "entity Item { id: Int @primary; code: Int; other: Int; rules { postgres::check(\"code > 0\", language: \"sql\", name: \"x\"); sqlite::check(\"code > 0\", language: \"sql\", name: \"x\"); } }";
+            + "entity Item { id: Int @primary; code: Int; other: Int; rules { postgres::check(\"code > 0\", language: \"sql\", name: \"x\"); sqlite::check(\"code > 0\", language: \"sql\", name: \"x\") } }";
 
         var renamed =
             $"module moved; alter entity Item {{ rename code to sku; add code: Int?; {also}"
-            + "remove postgres::check(name: \"x\"); "
-            + "add postgres::check(\"sku > 0\", language: \"sql\", name: \"x\"); }";
+            + "remove postgres::check(name: \"x\") "
+            + "add postgres::check(\"sku > 0\", language: \"sql\", name: \"x\") }";
 
         await using var databases = await BothAsync.CreateAsync();
 

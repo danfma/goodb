@@ -12,7 +12,7 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class IndexReplayTests
 {
     private const string Created =
-        "create module app; " + "create entity E { id: Int @primary; a: Int; b: Int; } ";
+        "create module app; " + "create entity E { id: Int @primary; a: Int; b: Int } ";
 
     [Test]
     [Arguments("add @index(missing);")]
@@ -23,8 +23,8 @@ public sealed class IndexReplayTests
     {
         var text =
             Created
-            + "alter entity E { add index(b, name: \"x\"); } "
-            + $"alter entity E {{ {clauses} remove index(name: \"x\"); }}";
+            + "alter entity E { add index(b, name: \"x\") }; "
+            + $"alter entity E {{ {clauses} remove index(name: \"x\") }}";
 
         var file = MigrationParser.Parse("migrations/0001_m.goml", text);
 
@@ -35,9 +35,9 @@ public sealed class IndexReplayTests
 
     // The rules of a schema hold in a migration: the table of an external entity is not made by it (049).
     [Test]
-    [Arguments("external entity E { id: Int @primary; a: Int @index; }", "ORM551")]
+    [Arguments("external entity E { id: Int @primary; a: Int @index }", "ORM551")]
     [Arguments(
-        "external entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0); } }",
+        "external entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0) } }",
         ""
     )]
     public async Task An_external_entity_of_a_migration_takes_a_partial_unique_index_alone(
@@ -47,7 +47,7 @@ public sealed class IndexReplayTests
     {
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
-            "create module app; " + statement
+            "create module app " + statement
         );
 
         var replay = MigrationReplay.Run([file], NamingConvention.SnakeCase);
@@ -66,8 +66,8 @@ public sealed class IndexReplayTests
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
             Created
-                + "alter entity E { add unique(a); } "
-                + $"alter entity E {{ remove unique(a, {condition}); }}"
+                + "alter entity E { add unique(a) }; "
+                + $"alter entity E {{ remove unique(a, {condition}) }}"
         );
 
         var said = file.Diagnostics.Single();
@@ -81,7 +81,7 @@ public sealed class IndexReplayTests
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
             "create module app; create entity E { id: Int @primary; "
-                + "lines: List<record { a: Int @index; b: Int; }>(table: \"lines\"); }"
+                + "lines: List<record { a: Int @index; b: Int }>(table: \"lines\") }"
         );
 
         var ids = file.Diagnostics.Select(x => x.Descriptor.Id);

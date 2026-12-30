@@ -1,57 +1,57 @@
-module money;
+module money
 
 entity Product {
-  id: Int @primary;
-  price: Decimal;
-  stock: Int;
-  items: Set<Item>;
+  id: Int @primary
+  price: Decimal
+  stock: Int
+  items: Set<Item>
 }
 
 entity Item {
-  id: Int @primary;
-  product: Product;
-  cost: Decimal;
+  id: Int @primary
+  product: Product
+  cost: Decimal
 }
 
 entity Tariff {
-  id: Decimal @primary;
-  label: String;
+  id: Decimal @primary
+  label: String
 }
 
 entity Rate {
-  id: Int @primary;
-  tariff: Tariff;
+  id: Int @primary
+  tariff: Tariff
 }
 
 entity Ledger {
-  id: Int @primary;
-  amount: Decimal @unique;
+  id: Int @primary
+  amount: Decimal @unique
 }
 
 # Bounds that a double cannot tell apart, and a comparison of two members.
 entity Limit {
-  id: Int @primary;
-  share: Decimal @range(0, 100);
-  large: Decimal @max(12345678901234567890.5);
-  used: Decimal;
-  ceiling: Decimal;
+  id: Int @primary
+  share: Decimal @range(0, 100)
+  large: Decimal @max(12345678901234567890.5)
+  used: Decimal
+  ceiling: Decimal
 
   rules {
-    check(used <= ceiling && used != 7.0 && large > 0.1234567890123456789);
+    check(used <= ceiling && used != 7.0 && large > 0.1234567890123456789)
   }
 }
 
 # A negative bound that a double cannot hold.
 entity Debt {
-  id: Int @primary;
-  balance: Decimal @check(balance >= -12345678901234567.89 && balance < -5);
+  id: Int @primary
+  balance: Decimal @check(balance >= -12345678901234567.89 && balance < -5)
 }
 
 # A bound longer than a double holds, on a column of its own.
 entity Budget {
-  id: Int @primary;
-  total: Decimal @check(total < 12345678901234567890);
-  spent: Decimal;
+  id: Int @primary
+  total: Decimal @check(total < 12345678901234567890)
+  spent: Decimal
 }
 
 mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
@@ -158,20 +158,20 @@ stream query items_of_products_above(x: Decimal) {
   from i in Item
   where i.product.price > x
   order by i.cost ascending
-  select i { id, product: { price } }
+  select i { id; product: { price } }
 }
 
 stream query item_prices_above(x: Decimal) {
   from i in Item
   where i.cost > x
   order by i.cost ascending
-  select { id = i.id, price = i.product.price }
+  select { id = i.id; price = i.product.price }
 }
 
 stream query product_items(id: Int) {
   from p in Product
   where p.id == id
-  select p { items: { id, cost } }
+  select p { items: { id; cost } }
 }
 
 mutation add_tariff(id: Decimal, label: String) {
@@ -310,7 +310,7 @@ stream query price_page_with_items(offset: Int, size: Int) {
   order by p.price descending
   skip offset
   take size
-  select p { id, items: { id, cost } }
+  select p { id; items: { id; cost } }
 }
 
 stream query priced_under_stock() {

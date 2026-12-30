@@ -1,13 +1,13 @@
 # 'on conflict' over a partial unique index of an entity of another module.
-module index_remote;
+module index_remote
 
 mutation issue_voucher(id: Int, code: String, at: Int) {
-  insert index_apart.Voucher v matched by v.code { v.id = id v.code = code v.issued_at = at }
+  insert index_apart.Voucher v matched by v.code { v.id = id; v.code = code; v.issued_at = at }
   else discard returning v
 }
 
 mutation reissue_voucher(id: Int, code: String, at: Int) {
-  insert index_apart.Voucher v matched by v.code where v.retired_at is null { v.id = id v.code = code v.issued_at = at }
+  insert index_apart.Voucher v matched by v.code where v.retired_at is null { v.id = id; v.code = code; v.issued_at = at }
   else update { v.issued_at = at } returning v
 }
 
@@ -16,5 +16,5 @@ mutation retire_voucher(id: Int) {
 }
 
 entity Teller {
-  id: Int @primary;
+  id: Int @primary
 }

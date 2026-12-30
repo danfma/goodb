@@ -9,55 +9,55 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class NarrowingTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
 
         create entity Tag {
-          id: String @primary;
+          id: String @primary
         }
 
         create entity Item {
-          id: Int @primary;
-          x: String;
-          n: Long?;
-          tag: Tag?;
+          id: Int @primary
+          x: String
+          n: Long?
+          tag: Tag?
         }
         """;
 
     private const string Hall = """
-        create module hall;
+        create module hall
 
-        create entity Seat { row: Long; column: Long; rules { primary(row, column); } }
-        create entity Stool { row: Int; column: Int; rules { primary(row, column); } }
-        create entity Room { id: Int @primary; }
+        create entity Seat { row: Long; column: Long; rules { primary(row, column) } }
+        create entity Stool { row: Int; column: Int; rules { primary(row, column) } }
+        create entity Room { id: Int @primary }
 
         create entity Ticket {
-          id: Int @primary;
-          seat: Seat;
-          room: Room;
-          n: Int;
+          id: Int @primary
+          seat: Seat
+          room: Room
+          n: Int
         }
         """;
 
     [Test]
     [Arguments(
-        "alter entity Item { alter x: Int; }",
+        "alter entity Item { alter x: Int }",
         "(1,33): Item.x does not widen from String to Int; write it with 'declare'."
     )]
     [Arguments(
-        "alter entity Item { alter n: Int?; }",
+        "alter entity Item { alter n: Int? }",
         "(1,33): Item.n does not widen from Long to Int; write it with 'declare'."
     )]
     [Arguments(
-        "alter entity Item { alter tag: Int?; }",
+        "alter entity Item { alter tag: Int? }",
         "(1,33): Item.tag does not widen from String to Int; write it with 'declare'."
     )]
     [Arguments(
-        "create entity Other { id: Int @primary; }\nalter entity Item { alter n: Other?; }",
+        "create entity Other { id: Int @primary }\nalter entity Item { alter n: Other? }",
         "(2,21): Item.n does not widen from Long to Int; write it with 'declare'."
     )]
     public async Task A_type_that_does_not_widen_is_refused(string migration, string said)
     {
-        await Assert.That(Replayed.Said(Shop, "module shop;" + migration)).Contains(said);
+        await Assert.That(Replayed.Said(Shop, "module shop" + migration)).Contains(said);
     }
 
     [Test]
@@ -65,8 +65,8 @@ public sealed class NarrowingTests
     {
         var said = Replayed.Said(
             Shop,
-            "module shop;\nalter entity Item { keep x; }",
-            "module shop;\nalter entity Item { restore x: Int = 0; }"
+            "module shop\nalter entity Item { keep x }",
+            "module shop\nalter entity Item { restore x: Int = 0 }"
         );
 
         await Assert
@@ -75,12 +75,12 @@ public sealed class NarrowingTests
     }
 
     [Test]
-    [Arguments("alter entity Item { alter n: Decimal?; }")]
-    [Arguments("alter entity Item { alter tag: String?; }")]
-    [Arguments("declare { alter entity Item { alter x: Int; } } run { sql { SELECT 1 } }")]
+    [Arguments("alter entity Item { alter n: Decimal? }")]
+    [Arguments("alter entity Item { alter tag: String? }")]
+    [Arguments("declare { alter entity Item { alter x: Int } } run { sql { SELECT 1 } }")]
     public async Task A_widening_and_a_change_in_declare_are_taken(string migration)
     {
-        await Assert.That(Replayed.Said(Shop, "module shop;" + migration)).IsEqualTo("");
+        await Assert.That(Replayed.Said(Shop, "module shop" + migration)).IsEqualTo("");
     }
 
     // The columns of a key stay with the entity whose key it is, whatever the parts of another one are called (040).
@@ -139,29 +139,29 @@ public sealed class NarrowingTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { alter seat: Seat?; }")]
-    [Arguments("alter entity Ticket { alter room: Room?; }")]
+    [Arguments("alter entity Ticket { alter seat: Seat? }")]
+    [Arguments("alter entity Ticket { alter room: Room? }")]
     [Arguments(
-        "alter entity Ticket { alter room: Late; } create entity Late { id: Int @primary; }"
+        "alter entity Ticket { alter room: Late }; create entity Late { id: Int @primary }"
     )]
     [Arguments(
-        "alter entity Ticket { keep n; restore n: Late?; alter n: Late?; } create entity Late { id: Int @primary; }"
+        "alter entity Ticket { keep n; restore n: Late?; alter n: Late? }; create entity Late { id: Int @primary }"
     )]
     [Arguments(
-        "alter entity Ticket { alter n: Late; alter n: Int; } create entity Late { a: Int; b: Int; rules { primary(a, b); } }"
+        "alter entity Ticket { alter n: Late; alter n: Int }; create entity Late { a: Int; b: Int; rules { primary(a, b) } }"
     )]
     [Arguments(
-        "alter entity Ticket { alter n: Late; drop n; } create entity Late { a: Int; b: Int; rules { primary(a, b); } }"
+        "alter entity Ticket { alter n: Late; drop n }; create entity Late { a: Int; b: Int; rules { primary(a, b) } }"
     )]
     [Arguments(
-        "declare { alter entity Ticket { alter n: Late; } create entity Late { a: Int; b: Int; rules { primary(a, b); } } } run { sql { SELECT 1 } }"
+        "declare { alter entity Ticket { alter n: Late }; create entity Late { a: Int; b: Int; rules { primary(a, b) } } } run { sql { SELECT 1 } }"
     )]
-    [Arguments("declare { alter entity Ticket { alter seat: Stool; } } run { sql { SELECT 1 } }")]
+    [Arguments("declare { alter entity Ticket { alter seat: Stool } } run { sql { SELECT 1 } }")]
     public async Task A_member_that_keeps_its_key_and_a_change_in_declare_are_taken(
         string migration
     )
     {
-        await Assert.That(Replayed.Said(Hall, "module hall;" + migration)).IsEqualTo("");
+        await Assert.That(Replayed.Said(Hall, "module hall" + migration)).IsEqualTo("");
     }
 
     // 049: the entity that comes later has the name of the one referred to, and is another.
@@ -169,12 +169,12 @@ public sealed class NarrowingTests
     public async Task A_member_is_not_held_by_the_key_of_a_later_entity_with_the_name_of_its_target()
     {
         const string before =
-            "create module other; create entity Late { id: Int @primary; } "
-            + "create module hall; create entity Ticket { id: Int @primary; seat: other.Late; }";
+            "create module other; create entity Late { id: Int @primary }; "
+            + "create module hall; create entity Ticket { id: Int @primary; seat: other.Late }";
 
         const string change =
-            "module hall; alter entity Ticket { alter seat: Late; } "
-            + "create entity Late { a: Int; b: Int; rules { primary(a, b); } }";
+            "module hall; alter entity Ticket { alter seat: Late }; "
+            + "create entity Late { a: Int; b: Int; rules { primary(a, b) } }";
 
         await Assert
             .That(Replayed.Said(before, change))

@@ -9,7 +9,7 @@ namespace Goodb.Language.Tests.Migrations;
 // The identity of a migration: the same on every checkout of it.
 public sealed class MigrationHashTests
 {
-    private const string Migration = "module app;\nkeep entity Coupon;\n";
+    private const string Migration = "module app\nkeep entity Coupon\n";
 
     // Fixed values, so that another way of hashing, which would change the identity of every file, does not pass.
     [Test]
@@ -21,7 +21,7 @@ public sealed class MigrationHashTests
     }
 
     [Test]
-    [Arguments("module app;\r\nkeep entity Coupon;\r\n")]
+    [Arguments("module app\r\nkeep entity Coupon\r\n")]
     [Arguments("\uFEFFmodule app;\nkeep entity Coupon;\n")]
     [Arguments("\uFEFFmodule app;\r\nkeep entity Coupon;\r\n")]
     public async Task Leaves_out_the_byte_order_mark_and_the_line_ends_of_a_system(string text)
@@ -36,10 +36,10 @@ public sealed class MigrationHashTests
     }
 
     [Test]
-    [Arguments("module app;\nkeep entity Coupon;")]
-    [Arguments("module app;\n# why\nkeep entity Coupon;\n")]
-    [Arguments("module app;\rkeep entity Coupon;\r")]
-    [Arguments("module app;\n\uFEFFkeep entity Coupon;\n")]
+    [Arguments("module app\nkeep entity Coupon")]
+    [Arguments("module app\n# why\nkeep entity Coupon\n")]
+    [Arguments("module app\rkeep entity Coupon\r")]
+    [Arguments("module app\n\uFEFFkeep entity Coupon;\n")]
     public async Task Counts_everything_else(string text)
     {
         await Assert.That(MigrationHash.Of(text)).IsNotEqualTo(MigrationHash.Of(Migration));

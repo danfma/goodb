@@ -1,58 +1,58 @@
 # Feature 045: every member has a type of the user; the columns are those of the bases.
-module helpdesk;
+module helpdesk
 
-scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
-scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
-scalar Number extending Int @csharp("Goodb.UserTypes.Domain.TicketNumber", converter: "Goodb.UserTypes.Persistence.TicketNumberConverter");
-scalar Priority extending Int @csharp("Goodb.UserTypes.Domain.Priority", converter: "Goodb.UserTypes.Persistence.PriorityConverter");
-scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
-scalar State extending String @one_of("open", "closed") @csharp("Goodb.UserTypes.Domain.TicketState", converter: "Goodb.UserTypes.Persistence.TicketStateConverter");
+scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter")
+scalar Number extending Int @csharp("Goodb.UserTypes.Domain.TicketNumber", converter: "Goodb.UserTypes.Persistence.TicketNumberConverter")
+scalar Priority extending Int @csharp("Goodb.UserTypes.Domain.Priority", converter: "Goodb.UserTypes.Persistence.PriorityConverter")
+scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter")
+scalar State extending String @one_of("open", "closed") @csharp("Goodb.UserTypes.Domain.TicketState", converter: "Goodb.UserTypes.Persistence.TicketStateConverter")
 # The converter gives the value of the base, which the SQL casts to the type of the column (044).
-scalar BadgeId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
-scalar Code extending String @max_length(3) @csharp("Goodb.UserTypes.Persistence.TicketCode");
+scalar BadgeId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter")
+scalar Code extending String @max_length(3) @csharp("Goodb.UserTypes.Persistence.TicketCode")
 
-session viewer: BadgeId;
+session viewer: BadgeId
 
 entity Member {
-  id: MemberId @primary;
-  email: Email @unique;
-  priority: Priority?;
-  seen: Visit?;
-  boss: Member?;
-  aliases: List<String>;
-  tickets: Set<Ticket>;
-  badges: Map<State, Badge>(key: state);
-  mails: Set<String>(from: Badge, value: mail);
+  id: MemberId @primary
+  email: Email @unique
+  priority: Priority?
+  seen: Visit?
+  boss: Member?
+  aliases: List<String>
+  tickets: Set<Ticket>
+  badges: Map<State, Badge>(key: state)
+  mails: Set<String>(from: Badge, value: mail)
 }
 
 entity Ticket {
-  code: Code;
-  number: Number;
-  owner: Member;
-  state: State;
-  title: String;
+  code: Code
+  number: Number
+  owner: Member
+  state: State
+  title: String
 
   rules {
-    primary(code, number);
+    primary(code, number)
   }
 }
 
 entity Badge {
-  id: BadgeId @primary;
-  member: Member;
-  state: State;
-  mail: Email;
-  author: BadgeId @default(session::viewer);
-  replaces: Badge?;
+  id: BadgeId @primary
+  member: Member
+  state: State
+  mail: Email
+  author: BadgeId @default(session::viewer)
+  replaces: Badge?
 
   rules {
-    unique(member, state);
+    unique(member, state)
   }
 }
 
 entity Note {
-  id: Int @primary;
-  ticket: Ticket;
+  id: Int @primary
+  ticket: Ticket
 }
 
 mutation add_member(id: MemberId, email: Email, priority: Priority, seen: Visit, boss: MemberId) {
@@ -66,7 +66,7 @@ mutation add_member(id: MemberId, email: Email, priority: Priority, seen: Visit,
 }
 
 mutation add_plain_member(id: MemberId, email: Email) {
-  insert Member m { m.id = id m.email = email } returning m
+  insert Member m { m.id = id; m.email = email } returning m
 }
 
 mutation rename_member(id: MemberId, email: Email) {
@@ -88,13 +88,13 @@ mutation add_ticket(code: Code, number: Number, owner: MemberId, state: State) {
 
 mutation open_account(id: MemberId, email: Email, code: Code, number: Number) {
   atomic {
-    with member = (insert Member m { m.id = id m.email = email } returning m.id)
-    insert Ticket t { t.code = code t.number = number t.owner = member t.state = "open" t.title = "first" } returning t
+    with member = (insert Member m { m.id = id; m.email = email } returning m.id)
+    insert Ticket t { t.code = code; t.number = number; t.owner = member; t.state = "open"; t.title = "first" } returning t
   }
 }
 
 mutation add_note(id: Int, key: Ticket) {
-  insert Note n { n.id = id n.ticket = key } returning n
+  insert Note n { n.id = id; n.ticket = key } returning n
 }
 
 stream query member_by_id(id: MemberId) { from m in Member where m.id == id select m }
@@ -144,15 +144,15 @@ stream query wide_priorities() {
 stream query shaped() {
   from m in Member
   order by m.email
-  select m { email, priority, boss: { email }, tickets: { code, number, state, title } }
+  select m { email; priority; boss: { email }; tickets: { code; number; state; title } }
 }
 
 stream query cards() {
   from m in Member
   order by m.email
   select m {
-    email,
-    priority,
+    email
+    priority
     boss: { email } into Goodb.UserTypes.Domain.BossCard
   } into Goodb.UserTypes.Domain.MemberCard
 }
@@ -161,8 +161,8 @@ stream query ranges(id: MemberId) {
   from m in Member
   where m.id == id
   select {
-    highest = max(from other in Member select other.priority),
-    lowest = min(from other in Member select other.priority),
+    highest = max(from other in Member select other.priority)
+    lowest = min(from other in Member select other.priority)
     first = min(from t in Ticket select t.number)
   }
 }
@@ -221,16 +221,16 @@ mutation report_to(boss: MemberId, email: Email, id: MemberId) {
 mutation promote_all(boss: MemberId, email: Email, among: List<Email>, priority: Priority) {
   atomic {
     with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
-    update Member m where m.email in among set { m.boss = renamed m.priority = priority }
+    update Member m where m.email in among set { m.boss = renamed; m.priority = priority }
   }
 }
 
 mutation add_badge(id: BadgeId, member: MemberId, state: State, mail: Email, replaces: BadgeId) {
-  insert Badge b { b.id = id b.member = member b.state = state b.mail = mail b.replaces = replaces } returning b
+  insert Badge b { b.id = id; b.member = member; b.state = state; b.mail = mail; b.replaces = replaces } returning b
 }
 
 mutation add_first_badge(id: BadgeId, member: MemberId, state: State, mail: Email) {
-  insert Badge b { b.id = id b.member = member b.state = state b.mail = mail } returning b
+  insert Badge b { b.id = id; b.member = member; b.state = state; b.mail = mail } returning b
 }
 
 stream query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids order by b.mail select b }
@@ -239,7 +239,7 @@ stream query badges_of_the_viewer() {
   from b in Badge
   where b.author == session::viewer
   order by b.mail
-  select { id = b.id, viewer = session::viewer }
+  select { id = b.id; viewer = session::viewer }
 }
 
 stream query badge_items(state: State) {
@@ -249,7 +249,7 @@ stream query badge_items(state: State) {
   select {
     badge = m.badges[state]
     mail = held?.mail
-    shown = m.badges[state] { id, mail, replaces: { id } }
+    shown = m.badges[state] { id; mail; replaces: { id } }
   }
 }
 
@@ -267,7 +267,7 @@ stream query badge_items_of_staff(state: State) {
 stream query mails_of(mail: Email) {
   from m in Member
   where m.mails.Contains(mail)
-  select m { mails, badges: { mail } }
+  select m { mails; badges: { mail } }
 }
 
 # Feature 059: a locked row of an application with types of its own.
@@ -284,15 +284,15 @@ stream query tickets_locked(code: Code, count: Int) {
   order by t.number
   take count
   for update skip locked
-  select t { number, state, owner: { id, email } }
+  select t { number; state; owner: { id; email } }
 }
 
 # Rows of a list (055): each value goes through the converter of its type.
 record NewMember {
-  id: MemberId;
-  email: Email;
-  priority: Priority?;
-  seen: Visit?;
+  id: MemberId
+  email: Email
+  priority: Priority?
+  seen: Visit?
 }
 
 mutation add_members(members: List<NewMember>) {

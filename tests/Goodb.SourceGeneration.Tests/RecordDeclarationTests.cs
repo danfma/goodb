@@ -8,14 +8,14 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class RecordDeclarationTests
 {
     private const string Venue =
-        "entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } } "
-        + "entity Person { id: Uuid @primary; } ";
+        "entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id) } } "
+        + "entity Person { id: Uuid @primary } ";
 
     [Test]
     public async Task A_record_takes_the_members_of_a_trait()
     {
         var generated = Filled.Generated(
-            "module app; trait Named { name: String; } record NewShift extending Named { id: Uuid; }",
+            "module app; trait Named { name: String } record NewShift extending Named { id: Uuid }",
             ""
         );
 
@@ -25,9 +25,9 @@ public sealed class RecordDeclarationTests
     }
 
     [Test]
-    [Arguments("entity E { id: Long @primary; }", "E")]
-    [Arguments("abstract entity E { id: Long @primary; }", "E")]
-    [Arguments("record E { id: Long; }", "E")]
+    [Arguments("entity E { id: Long @primary }", "E")]
+    [Arguments("abstract entity E { id: Long @primary }", "E")]
+    [Arguments("record E { id: Long }", "E")]
     public async Task A_record_extends_traits_alone(string declared, string extended)
     {
         var diagnostics = Filled.Diagnostics(
@@ -41,7 +41,7 @@ public sealed class RecordDeclarationTests
     public async Task A_member_holds_a_composite_key_as_its_key_type()
     {
         const string Declared =
-            "module app; " + Venue + "record NewShift { venue: Venue; other: Venue?; }";
+            "module app " + Venue + "record NewShift { venue: Venue; other: Venue? }";
 
         await Assert.That(Filled.Diagnostics(Declared)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Declared, "")).IsEmpty();
@@ -79,10 +79,10 @@ public sealed class RecordDeclarationTests
     public async Task A_collection_uses_a_record_of_another_file()
     {
         var diagnostics = Filled.DiagnosticsOfSchemas(
-            ("schema/a.goql", "module app; record Line { label: String; }"),
+            ("schema/a.goql", "module app; record Line { label: String }"),
             (
                 "schema/b.goql",
-                "module app; entity Order { id: Long @primary; lines: List<Line>(table: \"t\"); }"
+                "module app; entity Order { id: Long @primary; lines: List<Line>(table: \"t\") }"
             )
         );
 
@@ -97,13 +97,13 @@ public sealed class RecordDeclarationTests
         [
             (
                 "schema/a.goql",
-                "module a; entity Venue { t: Int; id: Int; rules { primary(t, id); } } record Booking { venue: Venue; }"
+                "module a; entity Venue { t: Int; id: Int; rules { primary(t, id) } } record Booking { venue: Venue }"
             ),
             (
                 "schema/b.goql",
-                "module b; entity Venue { x: Int; y: Int; rules { primary(x, y); } } "
-                    + "entity Slot { id: Int @primary; venue: a.Venue; } "
-                    + "mutation m(one: Booking) { insert Slot s { s.id = 1 s.venue = one.venue } }"
+                "module b; entity Venue { x: Int; y: Int; rules { primary(x, y) } } "
+                    + "entity Slot { id: Int @primary; venue: a.Venue } "
+                    + "mutation m(one: Booking) { insert Slot s { s.id = 1; s.venue = one.venue } }"
             ),
         ];
 
@@ -115,13 +115,13 @@ public sealed class RecordDeclarationTests
 
     // What another declaration extends changes nothing: the trait of a record is in its file.
     [Test]
-    [Arguments("module app;")]
-    [Arguments("module app; entity E extending Named { id: Int @primary; }")]
+    [Arguments("module app")]
+    [Arguments("module app; entity E extending Named { id: Int @primary }")]
     public async Task A_record_takes_no_trait_of_another_file(string beside)
     {
         var diagnostics = Filled.DiagnosticsOfSchemas(
-            ("schema/a.goql", "module app; trait Named { name: String; }"),
-            ("schema/b.goql", "module app; record R extending Named { id: Int; }"),
+            ("schema/a.goql", "module app; trait Named { name: String }"),
+            ("schema/b.goql", "module app; record R extending Named { id: Int }"),
             ("schema/c.goql", beside)
         );
 
@@ -131,20 +131,20 @@ public sealed class RecordDeclarationTests
     // The word starts a declaration before a name alone, so a schema that has it as a name builds as it did.
     [Test]
     [Arguments(
-        "module record; entity Record { id: Int @primary; note: String; } entity E { id: Int @primary; record: Record; }"
+        "module record; entity Record { id: Int @primary; note: String } entity E { id: Int @primary; record: Record }"
     )]
     [Arguments(
-        "module app; scalar record extending String; entity E { id: Int @primary; r: record; }"
+        "module app; scalar record extending String; entity E { id: Int @primary; r: record }"
     )]
-    [Arguments("module app; alias record = String; entity E { id: Int @primary; record: record; }")]
+    [Arguments("module app; alias record = String; entity E { id: Int @primary; record: record }")]
     [Arguments(
-        "module app; trait record { note: String; } entity E extending record { id: Int @primary; }"
-    )]
-    [Arguments(
-        "module app; session record: Int; entity E { id: Int @primary; n: Int @default(session::record); }"
+        "module app; trait record { note: String } entity E extending record { id: Int @primary }"
     )]
     [Arguments(
-        "module app; function record(): String = \"record\"; entity E { id: Int @primary; n: String @default(record()); }"
+        "module app; session record: Int; entity E { id: Int @primary; n: Int @default(session::record) }"
+    )]
+    [Arguments(
+        "module app; function record(): String = \"record\"; entity E { id: Int @primary; n: String @default(record()) }"
     )]
     public async Task A_schema_that_has_the_word_as_a_name_builds(string schema)
     {
@@ -155,16 +155,16 @@ public sealed class RecordDeclarationTests
     [Test]
     [Arguments("query record(record: Int) { from r in Record where r.id == record select r }")]
     [Arguments("query all() { from record in Record order by record.note select record }")]
-    [Arguments("query all() { from r in Record let record = r.note select { record } }")]
+    [Arguments("query all() { from r in Record let record = r.note; select { record } }")]
     [Arguments(
-        "mutation m(id: Int) { with record = (insert Record r { r.id = id r.note = \"a\" }) insert E e { e.id = id e.record = record } }"
+        "mutation m(id: Int) { with record = (insert Record r { r.id = id; r.note = \"a\" }); insert E e { e.id = id; e.record = record } }"
     )]
     [Arguments("mutation record(id: Int) { delete Record record where record.id == id }")]
     [Arguments("group record { query all() { from r in Record select r } }")]
     public async Task A_unit_that_has_the_word_as_a_name_builds(string unit)
     {
         const string schema =
-            "module app; entity Record { id: Int @primary; note: String; } entity E { id: Int @primary; record: Record; }";
+            "module app; entity Record { id: Int @primary; note: String } entity E { id: Int @primary; record: Record }";
 
         await Assert.That(Filled.Diagnostics(schema, unit)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, unit)).IsEmpty();
@@ -180,14 +180,14 @@ public sealed class RecordDeclarationTests
     {
         var a = (
             "schema/a.goql",
-            "module app; record NewShift { venue: Venue; other: Venue?; } "
-                + "entity Slot { id: Int @primary; venue: Venue; } "
-                + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.venue = row.venue } }"
+            "module app; record NewShift { venue: Venue; other: Venue? } "
+                + "entity Slot { id: Int @primary; venue: Venue } "
+                + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1; s.venue = row.venue } }"
         );
 
         var b = (
             "schema/b.goql",
-            "module app; entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } }"
+            "module app; entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id) } }"
         );
 
         (string, string)[] files = reversed ? [b, a] : [a, b];
@@ -206,10 +206,10 @@ public sealed class RecordDeclarationTests
     {
         (string, string)[] files =
         [
-            ("schema/records/a.goql", "module app; record NewShift { venue: Venue; }"),
+            ("schema/records/a.goql", "module app; record NewShift { venue: Venue }"),
             (
                 "schema/venues/b.goql",
-                "module app; entity Venue { t: Int; id: Int; rules { primary(t, id); } }"
+                "module app; entity Venue { t: Int; id: Int; rules { primary(t, id) } }"
             ),
         ];
 
@@ -231,13 +231,13 @@ public sealed class RecordDeclarationTests
         [
             (
                 "schema/other.goql",
-                "module other; entity Venue { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }"
+                "module other; entity Venue { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }"
             ),
             (
                 "schema/app.goql",
-                $"module app; record NewShift {{ venue: {written}; }} "
-                    + "entity Slot { id: Int @primary; venue: other.Venue; } "
-                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.venue = row.venue } }"
+                $"module app; record NewShift {{ venue: {written} }} "
+                    + "entity Slot { id: Int @primary; venue: other.Venue } "
+                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1; s.venue = row.venue } }"
             ),
         ];
 
@@ -262,17 +262,17 @@ public sealed class RecordDeclarationTests
                 "module shared; "
                     + "scalar TenantId extending Uuid @csharp(\"Domain.TenantId\", converter: \"App.TenantIdConverter\"); "
                     + "scalar Label extending String @max_length(40); "
-                    + "trait Scoped { tenant_id: TenantId; }"
+                    + "trait Scoped { tenant_id: TenantId }"
             ),
             (
                 "schema/venues.goql",
-                "module app; entity Venue extending shared.Scoped { id: Int; rules { primary(tenant_id, id); } }"
+                "module app; entity Venue extending shared.Scoped { id: Int; rules { primary(tenant_id, id) } }"
             ),
             (
                 "schema/records.goql",
-                "module app; record NewShift { label: shared.Label; venue: Venue; } "
-                    + "entity Slot { id: Int @primary; label: shared.Label; venue: Venue; } "
-                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1 s.label = row.label s.venue = row.venue } }"
+                "module app; record NewShift { label: shared.Label; venue: Venue } "
+                    + "entity Slot { id: Int @primary; label: shared.Label; venue: Venue } "
+                    + "mutation add_slots(items: List<NewShift>) { insert Slot s from row in items { s.id = 1; s.label = row.label; s.venue = row.venue } }"
             ),
         ];
 
@@ -289,14 +289,14 @@ public sealed class RecordDeclarationTests
     // 049: an ambiguous entity or scalar of two other modules is ORM043, never ORM002.
     [Test]
     [Arguments(
-        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
-        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
+        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id) } }",
+        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id) } }",
         "venue: Venue;",
         "venue: two.Venue;"
     )]
     [Arguments(
-        "module one; scalar Code extending String;",
-        "module two; scalar Code extending String @max_length(3);",
+        "module one; scalar Code extending String",
+        "module two; scalar Code extending String @max_length(3)",
         "code: Code;",
         "code: two.Code;"
     )]
@@ -327,21 +327,21 @@ public sealed class RecordDeclarationTests
 
     // An entity with one key member in another file (same or other module) is ORM413, not ORM002.
     [Test]
-    [Arguments("module app; entity Person { id: Uuid @primary; }", "owner: Person;", "ORM413")]
+    [Arguments("module app; entity Person { id: Uuid @primary }", "owner: Person;", "ORM413")]
     [Arguments(
-        "module other; entity Person { id: Uuid @primary; }",
+        "module other; entity Person { id: Uuid @primary }",
         "owner: other.Person;",
         "ORM413"
     )]
-    [Arguments("module other; entity Person { id: Uuid @primary; }", "owner: Person;", "ORM413")]
-    [Arguments("module app; record Inner { x: Int; }", "inner: Inner;", "ORM413")]
-    [Arguments("module other; record Inner { x: Int; }", "inner: other.Inner;", "ORM413")]
-    [Arguments("module other; record Inner { x: Int; }", "inner: Inner;", "ORM413")]
-    [Arguments("module app; trait Named { name: String; }", "named: Named;", "ORM324")]
-    [Arguments("module other; trait Named { name: String; }", "named: other.Named;", "ORM324")]
-    [Arguments("module app; abstract entity Base { id: Int @primary; }", "item: Base;", "ORM096")]
+    [Arguments("module other; entity Person { id: Uuid @primary }", "owner: Person;", "ORM413")]
+    [Arguments("module app; record Inner { x: Int }", "inner: Inner;", "ORM413")]
+    [Arguments("module other; record Inner { x: Int }", "inner: other.Inner;", "ORM413")]
+    [Arguments("module other; record Inner { x: Int }", "inner: Inner;", "ORM413")]
+    [Arguments("module app; trait Named { name: String }", "named: Named;", "ORM324")]
+    [Arguments("module other; trait Named { name: String }", "named: other.Named;", "ORM324")]
+    [Arguments("module app; abstract entity Base { id: Int @primary }", "item: Base;", "ORM096")]
     [Arguments(
-        "module other; abstract entity Base { id: Int @primary; }",
+        "module other; abstract entity Base { id: Int @primary }",
         "item: other.Base;",
         "ORM096"
     )]
@@ -367,10 +367,10 @@ public sealed class RecordDeclarationTests
         var problems = Filled.DiagnosticsOfSchemas(
             (
                 "schema/other.goql",
-                "module other; entity Note { t: Int; id: Int; rules { primary(t, id); } }"
+                "module other; entity Note { t: Int; id: Int; rules { primary(t, id) } }"
             ),
-            ("schema/a.goql", "module app; record Note { text: String; }"),
-            ("schema/b.goql", "module app; record Holder { note: Note; }")
+            ("schema/a.goql", "module app; record Note { text: String }"),
+            ("schema/b.goql", "module app; record Holder { note: Note }")
         );
 
         await Assert.That(problems.Count).IsEqualTo(1);
@@ -386,9 +386,9 @@ public sealed class RecordDeclarationTests
         var problems = Filled.DiagnosticsOfSchemas(
             (
                 "schema/other.goql",
-                "module other; entity Venue { t: Int; id: Int; rules { primary(t, id); } }"
+                "module other; entity Venue { t: Int; id: Int; rules { primary(t, id) } }"
             ),
-            ("schema/app.goql", $"module app; record R {{ item: {missing}; }}")
+            ("schema/app.goql", $"module app; record R {{ item: {missing} }}")
         );
 
         await Assert.That(problems.Count).IsEqualTo(1);
@@ -404,15 +404,15 @@ public sealed class RecordDeclarationTests
         var alpha = (
             "schema/alpha.goql",
             "module alpha; "
-                + "entity A { t: Int; id: Int; b: beta.B?; rules { primary(t, id); } } "
-                + "record ForB { b: beta.B; }"
+                + "entity A { t: Int; id: Int; b: beta.B?; rules { primary(t, id) } } "
+                + "record ForB { b: beta.B }"
         );
 
         var beta = (
             "schema/beta.goql",
             "module beta; "
-                + "entity B { t: Int; id: Int; a: alpha.A?; rules { primary(t, id); } } "
-                + "record ForA { a: alpha.A; }"
+                + "entity B { t: Int; id: Int; a: alpha.A?; rules { primary(t, id) } } "
+                + "record ForA { a: alpha.A }"
         );
 
         (string, string)[] files = reversed ? [beta, alpha] : [alpha, beta];

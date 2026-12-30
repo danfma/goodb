@@ -18,11 +18,11 @@ public sealed class SchemaNameEmitTests
     {
         var generated = Generate(
             $$"""
-            module sales @schema("public");
+            module sales @schema("public")
             @table("tb_customers", schema: "legacy")
-            entity Customer { {{Id}} orders: Set<Order>; }
+            entity Customer { {{Id}} orders: Set<Order> }
             @table("tb_orders")
-            entity Order { {{Id}} customer: Customer; }
+            entity Order { {{Id}} customer: Customer }
             entity Note { {{Id}} }
 
             query orders() { from o in Order select { id = o.customer.id } }
@@ -44,11 +44,11 @@ public sealed class SchemaNameEmitTests
     {
         var generated = Generate(
             $$"""
-            module sales @schema("Crm");
+            module sales @schema("Crm")
             entity Customer { {{Id}} }
             """,
             """
-            module sales @schema("Crm");
+            module sales @schema("Crm")
             query customers() { from c in Customer select c }
             """
         );
@@ -61,11 +61,11 @@ public sealed class SchemaNameEmitTests
     {
         var diagnostics = Diagnostics(
             $$"""
-            module sales @schema("crm");
+            module sales @schema("crm")
             entity Customer { {{Id}} }
             """,
             """
-            module sales;
+            module sales
             query customers() { from c in Customer select c }
             """
         );
@@ -74,13 +74,13 @@ public sealed class SchemaNameEmitTests
     }
 
     [Test]
-    [Arguments("module sales;")]
-    [Arguments("module sales @schema(\"other\");")]
+    [Arguments("module sales")]
+    [Arguments("module sales @schema(\"other\")")]
     public async Task Files_of_a_module_that_disagree_on_its_schema_are_reported(string header)
     {
         var diagnostics = Diagnostics(
             $$"""
-            module sales @schema("crm");
+            module sales @schema("crm")
             entity Customer { {{Id}} }
             """,
             $$"""
@@ -97,11 +97,11 @@ public sealed class SchemaNameEmitTests
     {
         var diagnostics = Diagnostics(
             $$"""
-            module sales;
+            module sales
             entity Customer { {{Id}} }
             """,
             """
-            module sales @schema("crm");
+            module sales @schema("crm")
             query customers() { from c in Customer select c }
             """
         );
@@ -132,7 +132,7 @@ public sealed class SchemaNameEmitTests
     )
     {
         var diagnostics = Diagnostics(
-            "module sales; " + entities.Replace("ID", Id, StringComparison.Ordinal)
+            "module sales " + entities.Replace("ID", Id, StringComparison.Ordinal)
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);

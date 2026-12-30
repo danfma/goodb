@@ -16,14 +16,14 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationTakeoverConformanceTests
 {
     private const string Base =
-        "create module app; create entity A { id: Int @primary; } "
-        + "create entity B { id: Int @primary; a: A; code: Int @unique; }";
+        "create module app; create entity A { id: Int @primary }; "
+        + "create entity B { id: Int @primary; a: A; code: Int @unique }";
 
     private const string Constraints =
         "SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint "
         + "WHERE connamespace = 'app'::regnamespace ORDER BY 1";
 
-    private const string One = "create module app; create entity A { id: Int @primary; }";
+    private const string One = "create module app; create entity A { id: Int @primary }";
 
     private const string Alone =
         "CREATE SCHEMA app; CREATE TABLE app.a (id integer CONSTRAINT a_pkey PRIMARY KEY)";
@@ -76,7 +76,7 @@ public sealed class MigrationTakeoverConformanceTests
         var name = new string('k', 70);
 
         var text =
-            $"create module app; create entity A {{ id: Int @primary; x: Int @unique(name: \"{name}\"); }}";
+            $"create module app; create entity A {{ id: Int @primary; x: Int @unique(name: \"{name}\") }}";
 
         await using var database = await AppliedDatabase.CreateAsync();
 

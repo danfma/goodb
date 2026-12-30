@@ -8,13 +8,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class LineEndDiagnosticTests
 {
     private const string Entity = """
-        module app;
+        module app
 
         entity Item {
-          id: Int @primary;
+          id: Int @primary
           note: String @default("one
         two") @check("length(note) > 0
-        and 1 = 1", language: "sql", name: "item_note");
+        and 1 = 1", language: "sql", name: "item_note")
         }
         """;
 
@@ -48,7 +48,7 @@ public sealed class LineEndDiagnosticTests
     public async Task Line_ends_outside_a_text_and_an_escape_are_no_warning()
     {
         var text =
-            WithCrlf("module app;\n\nentity Item {\n  id: Int @primary;\n  note: String;\n}\n")
+            WithCrlf("module app\n\nentity Item {\n  id: Int @primary\n  note: String\n}\n")
             + "query q() { from i in Item where i.note == \"a\\r\\nb\" select i }\r\n";
 
         await Assert.That(Run("schema/app.goql", text).Diagnostics).IsEmpty();
@@ -59,7 +59,7 @@ public sealed class LineEndDiagnosticTests
     public async Task A_carriage_return_alone_is_no_warning()
     {
         const string text =
-            "module app;\nentity Item { id: Int @primary; note: String @default(\"a\rb\"); }\n";
+            "module app\nentity Item { id: Int @primary; note: String @default(\"a\rb\") }\n";
 
         await Assert.That(Run("schema/app.goql", text).Diagnostics).IsEmpty();
     }
@@ -69,11 +69,11 @@ public sealed class LineEndDiagnosticTests
     {
         var migration = WithCrlf(
             """
-            module app;
+            module app
 
-            create module app;
+            create module app
             create entity Item { id: Int @primary; note: String @default("one
-            two"); }
+            two") }
             postgres::sql {
               SELECT 1;
             }
@@ -84,7 +84,7 @@ public sealed class LineEndDiagnosticTests
             .CreateDriver(
                 new TestAdditionalText(
                     "/work/App/schema/app.goql",
-                    "module app;\nentity Item { id: Int @primary; note: String @default(\"x\"); }\n"
+                    "module app\nentity Item { id: Int @primary; note: String @default(\"x\") }\n"
                 ),
                 new TestAdditionalText("/work/App/migrations/0001_create.goml", migration),
                 new TestAdditionalText(

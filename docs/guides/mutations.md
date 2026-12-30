@@ -91,7 +91,7 @@ entity Lease {
 ```goql
 mutation touch_lease(id: Uuid, note: String?) {
   update Lease l where l.id == id
-  set { l.touched_at ??= std::now(), l.note ??= note ?? "none" }
+  set { l.touched_at ??= std::now(); l.note ??= note ?? "none" }
 }
 ```
 
@@ -167,11 +167,11 @@ may be missing it is not compared or searched for (`==`, `<`, `in`, `like`, `Con
 <!-- example:name order_entity -->
 ```goql
 entity Order {
-  id: Long @primary @generated;
-  created_at: DateTime @default(std::now());
-  status: String @default("open");
-  version: Int @concurrency;
-  total: Decimal;
+  id: Long @primary @generated
+  created_at: DateTime @default(std::now())
+  status: String @default("open")
+  version: Int @concurrency
+  total: Decimal
 }
 ```
 
@@ -443,10 +443,10 @@ record NewShift {
 <!-- example:uses venue_shift -->
 ```goql
 record NewShift {
-  id: Uuid;
-  name: String;
-  starts_at: Time;
-  ends_at: Time?;
+  id: Uuid
+  name: String
+  starts_at: Time
+  ends_at: Time?
 }
 
 mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
@@ -597,7 +597,7 @@ mutation place_order(id: Uuid, item: Uuid, note: String) {
 
   atomic {                           # the same as atomic(mode: "transaction")
     with o = (insert Order x { x.id = id })
-    insert Item i { i.id = item i.order = o }
+    insert Item i { i.id = item; i.order = o }
   }
 }
 

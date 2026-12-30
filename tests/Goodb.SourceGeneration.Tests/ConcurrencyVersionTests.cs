@@ -8,9 +8,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ConcurrencyVersionTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
-        entity Page { id: Int @primary; slug: String @unique; body: String; version: Int @concurrency; }
+        entity Page { id: Int @primary; slug: String @unique; body: String; version: Int @concurrency }
         """;
 
     [Test]
@@ -23,7 +23,7 @@ public sealed class ConcurrencyVersionTests
     [Arguments("Decimal")]
     public async Task A_number_takes_it(string type)
     {
-        var schema = $"module d; entity E {{ id: Int @primary; n: Int; v: {type} @concurrency; }}";
+        var schema = $"module d; entity E {{ id: Int @primary; n: Int; v: {type} @concurrency }}";
         var units = "mutation m() { update E e where e.id == 1 set { e.n = 2 } returning e.v }";
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
@@ -50,7 +50,7 @@ public sealed class ConcurrencyVersionTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation add() { insert Page p { p.id = 1 p.slug = \"a\" p.body = \"b\" } }"
+            "mutation add() { insert Page p { p.id = 1; p.slug = \"a\"; p.body = \"b\" } }"
         );
 
         await Assert
@@ -78,7 +78,7 @@ public sealed class ConcurrencyVersionTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation put(body: String) { insert Page p matched by p.slug { p.id = 1 p.slug = \"a\" p.body = body } else update { p.body = body } }"
+            "mutation put(body: String) { insert Page p matched by p.slug { p.id = 1; p.slug = \"a\"; p.body = body } else update { p.body = body } }"
         );
 
         await Assert
@@ -91,7 +91,7 @@ public sealed class ConcurrencyVersionTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation import(version: Int) { insert Page p { p.id = 1 p.slug = \"a\" p.body = \"b\" overwrite p.version = version } }"
+            "mutation import(version: Int) { insert Page p { p.id = 1; p.slug = \"a\"; p.body = \"b\"; overwrite p.version = version } }"
         );
 
         await Assert.That(generated).Contains("\"version\") VALUES ($1, $2, $3, $4)");
@@ -99,16 +99,16 @@ public sealed class ConcurrencyVersionTests
     }
 
     [Test]
-    [Arguments("insert Page p { p.id = 1 p.slug = \"a\" p.body = \"b\" p.version = 1 }", "ORM158")]
+    [Arguments("insert Page p { p.id = 1; p.slug = \"a\"; p.body = \"b\"; p.version = 1 }", "ORM158")]
     [Arguments("update Page p where p.id == 1 set { p.version = 1 }", "ORM158")]
     [Arguments("update Page p where p.id == 1 set { p.version += 1 }", "ORM158")]
     [Arguments(
-        "insert Page p matched by p.id { p.id = 1 p.slug = \"a\" p.body = \"b\" } else update { p.version += 1 }",
+        "insert Page p matched by p.id { p.id = 1; p.slug = \"a\"; p.body = \"b\" } else update { p.version += 1 }",
         "ORM158"
     )]
     [Arguments("update Page p where p.id == 1 set { overwrite p.version = 1 }", "ORM159")]
     [Arguments(
-        "insert Page p matched by p.id { p.id = 1 p.slug = \"a\" p.body = \"b\" } else update { overwrite p.version = 1 }",
+        "insert Page p matched by p.id { p.id = 1; p.slug = \"a\"; p.body = \"b\" } else update { overwrite p.version = 1 }",
         "ORM159"
     )]
     public async Task A_command_does_not_write_the_version(string body, string id)

@@ -13,17 +13,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class FilterParameterTypeTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Owner {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         entity A {
-          id: Int @primary;
-          n: Int; s: String; b: Bool; u: Uuid; day: Date; at: DateTime; data: Json;
-          price: Decimal; ratio: Double; initial: Char; owner: Owner;
+          id: Int @primary
+          n: Int; s: String; b: Bool; u: Uuid; day: Date; at: DateTime; data: Json
+          price: Decimal; ratio: Double; initial: Char; owner: Owner
         }
 
         """;
@@ -48,7 +48,7 @@ public sealed class FilterParameterTypeTests
     [Arguments("mutation m(x: String) { delete A a where a.n == x }")]
     [Arguments("mutation m(x: String) { update A a where a.n == x set { a.n = 1 } }")]
     [Arguments(
-        "mutation m(x: String) { with o = (delete A a where a.n == x) insert Owner w { w.id = o w.name = x } }"
+        "mutation m(x: String) { with o = (delete A a where a.n == x); insert Owner w { w.id = o; w.name = x } }"
     )]
     public async Task A_parameter_that_does_not_compare_is_refused(string unit)
     {

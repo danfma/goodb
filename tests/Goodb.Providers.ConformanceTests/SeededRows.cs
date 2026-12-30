@@ -4,57 +4,57 @@ namespace Goodb.Providers.ConformanceTests;
 internal static class SeededRows
 {
     public const string Schema = """
-        module seeded;
+        module seeded
 
-        create module seeded;
+        create module seeded
 
         create entity Sample {
-          id: Int @primary;
-          text: String;
-          letter: Char;
-          tiny: Byte;
-          small: Short;
-          number: Int;
-          big: Long;
-          single: Float;
-          wide: Double;
-          exact: Decimal;
-          flag: Bool;
-          key: Uuid;
-          at: DateTime;
-          wall: LocalDateTime;
-          day: Date;
-          hour: Time;
-          document: Json;
-          raw: JsonText;
-          badge: String @max_length(40);
-          missing: String?;
-          words: List<String>;
-          counts: Set<Int>;
-          prices: Bag<Decimal>;
-          instants: Set<DateTime>;
-          walls: List<LocalDateTime>;
-          days: List<Date>;
-          hours: List<Time>;
-          keys: Set<Uuid>;
-          marks: Map<String, DateTime>;
-          totals: Map<Int, Decimal>;
+          id: Int @primary
+          text: String
+          letter: Char
+          tiny: Byte
+          small: Short
+          number: Int
+          big: Long
+          single: Float
+          wide: Double
+          exact: Decimal
+          flag: Bool
+          key: Uuid
+          at: DateTime
+          wall: LocalDateTime
+          day: Date
+          hour: Time
+          document: Json
+          raw: JsonText
+          badge: String @max_length(40)
+          missing: String?
+          words: List<String>
+          counts: Set<Int>
+          prices: Bag<Decimal>
+          instants: Set<DateTime>
+          walls: List<LocalDateTime>
+          days: List<Date>
+          hours: List<Time>
+          keys: Set<Uuid>
+          marks: Map<String, DateTime>
+          totals: Map<Int, Decimal>
         }
 
         create entity Stamp {
-          id: Long @primary @generated;
-          sample: Sample;
-          state: String @default("new");
-          made: DateTime @default(std::now());
-          said: DateTime;
-          version: Int @concurrency;
-          label: String @unique;
+          id: Long @primary @generated
+          sample: Sample
+          state: String @default("new")
+          made: DateTime @default(std::now())
+          said: DateTime
+          version: Int @concurrency
+          label: String @unique
         }
         """;
 
     // The values of 'write_sample' and 'fill_sample_first', as the row 2.
     public const string Rows = """
-        module seeded;
+        module seeded
 
         insert Sample s {
           s.id = 2
@@ -93,15 +93,15 @@ internal static class SeededRows
           s.totals[-1] = 0.10
         }
 
-        insert Stamp s { s.sample = 2 s.said = std::now() s.label = "by migration" }
+        insert Stamp s { s.sample = 2; s.said = std::now(); s.label = "by migration" }
 
-        insert Stamp s { s.sample = 2 s.said = std::now() s.label = "removed" }
+        insert Stamp s { s.sample = 2; s.said = std::now(); s.label = "removed" }
 
-        insert Stamp s matched by s.label { s.sample = 2 s.said = std::now() s.label = "by migration" }
-          else discard;
+        insert Stamp s matched by s.label { s.sample = 2; s.said = std::now(); s.label = "by migration" }
+          else discard
 
         update Stamp s where s.label == "removed" set { s.state = "gone" }
 
-        delete Stamp s where s.state == "gone";
+        delete Stamp s where s.state == "gone"
         """;
 }

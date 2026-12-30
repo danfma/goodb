@@ -61,7 +61,7 @@ public sealed class ProjectLimitsTests
         project.Save("schema.goql", Samples.Schema);
         await using var session = await EditorSession.Open(project);
         await session.OpenDocument("units.goql", Samples.Unit);
-        await session.OpenDocument("more.goql", "module other;\n");
+        await session.OpenDocument("more.goql", "module other\n");
         await session.Told();
 
         var said = Logged(session)

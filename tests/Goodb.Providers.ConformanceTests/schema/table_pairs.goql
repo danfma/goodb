@@ -1,78 +1,78 @@
 # Feature 048 beside the features that landed with it: column types (044), types of the user (045), one item of a map
 # (047), optional shapes and bytes (054).
-module table_pairs;
+module table_pairs
 
-scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
-scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
-scalar BinderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
-scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter");
+scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+scalar MemberId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter")
+scalar BinderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter")
+scalar Visit extending DateTime @csharp("Goodb.UserTypes.Domain.Visit", converter: "Goodb.UserTypes.Persistence.VisitConverter")
 
 record Stop {
-  mail: Email;
-  backup: Email?;
-  at: Visit;
-  again: Visit?;
-  stamp: Bytes;
-  seal: Bytes?;
-  code: Uuid @postgres::column_type("char(36)");
-  note: String? @postgres::column_type("varchar(20)");
+  mail: Email
+  backup: Email?
+  at: Visit
+  again: Visit?
+  stamp: Bytes
+  seal: Bytes?
+  code: Uuid @postgres::column_type("char(36)")
+  note: String? @postgres::column_type("varchar(20)")
 }
 
 # The key is of another type in PostgreSQL, which the column that refers to it has to have.
 entity Badge {
-  id: Uuid @primary @postgres::column_type("varchar(36)");
-  tags: Set<String>(table: "badge_tags");
-  stops: List<Stop>(table: "badge_stops");
+  id: Uuid @primary @postgres::column_type("varchar(36)")
+  tags: Set<String>(table: "badge_tags")
+  stops: List<Stop>(table: "badge_stops")
 }
 
 # The key is of a type of the user.
 entity Caller {
-  id: MemberId @primary;
-  tags: Set<String>(table: "caller_tags");
-  stops: Map<String, Stop>(table: "caller_stops");
+  id: MemberId @primary
+  tags: Set<String>(table: "caller_tags")
+  stops: Map<String, Stop>(table: "caller_stops")
 }
 
 entity Visitor {
-  id: Int @primary;
-  badge: Badge?;
+  id: Int @primary
+  badge: Badge?
 }
 
 entity Cabinet {
-  id: Int @primary;
-  drawers: Map<String, Drawer>(key: label);
+  id: Int @primary
+  drawers: Map<String, Drawer>(key: label)
 }
 
 entity Drawer {
-  id: Int @primary;
-  cabinet: Cabinet;
-  label: String;
-  things: Set<String>(table: "drawer_things");
+  id: Int @primary
+  cabinet: Cabinet
+  label: String
+  things: Set<String>(table: "drawer_things")
 
   rules {
-    unique(cabinet, label);
+    unique(cabinet, label)
   }
 }
 
 mutation add_badge(id: Uuid, tags: Set<String>, stops: List<Stop>) {
-  insert Badge b { b.id = id, b.tags = tags, b.stops = stops } returning b
+  insert Badge b { b.id = id; b.tags = tags; b.stops = stops } returning b
 }
 
 stream query badge(id: Uuid) {
   from b in Badge
   where b.id == id
-  select b { id, tags, stops }
+  select b { id; tags; stops }
 }
 
 mutation tag_badge(id: Uuid, tag: String, stop: Stop) {
-  update Badge b where b.id == id set { b.tags += tag, b.stops += stop }
+  update Badge b where b.id == id set { b.tags += tag; b.stops += stop }
 }
 
 mutation replace_badge(id: Uuid, tags: Set<String>, stops: List<Stop>) {
-  update Badge b where b.id == id set { b.tags = tags, b.stops = stops }
+  update Badge b where b.id == id set { b.tags = tags; b.stops = stops }
 }
 
 mutation untag_badge(id: Uuid, tag: String, stop: Stop) {
-  update Badge b where b.id == id set { b.tags -= tag, b.stops -= stop }
+  update Badge b where b.id == id set { b.tags -= tag; b.stops -= stop }
 }
 
 stream query badges_with(stop: Stop) {
@@ -90,31 +90,31 @@ stream query badges_stamped(stamp: Bytes) {
 mutation drop_badge(id: Uuid) { delete Badge b where b.id == id }
 
 mutation add_caller(id: MemberId, tags: Set<String>, stops: Map<String, Stop>) {
-  insert Caller c { c.id = id, c.tags = tags, c.stops = stops } returning c
+  insert Caller c { c.id = id; c.tags = tags; c.stops = stops } returning c
 }
 
 stream query caller(id: MemberId) {
   from c in Caller
   where c.id == id
-  select c { id, tags, stops }
+  select c { id; tags; stops }
 }
 
 mutation set_stop(id: MemberId, label: String, stop: Stop) {
-  update Caller c where c.id == id set { c.stops[label] = stop, c.tags += label }
+  update Caller c where c.id == id set { c.stops[label] = stop; c.tags += label }
 }
 
 mutation remove_stop(id: MemberId, label: String) {
-  update Caller c where c.id == id set { c.stops -= label, c.tags -= label }
+  update Caller c where c.id == id set { c.stops -= label; c.tags -= label }
 }
 
 stream query callers_at(at: Visit, mail: Email) {
   from c in Caller
   where any(from x in c.stops where x.at == at && x.mail == mail)
-  select { id = c.id, mails = count(c.stops) }
+  select { id = c.id; mails = count(c.stops) }
 }
 
 mutation add_visitor(id: Int, badge: Uuid) {
-  insert Visitor v { v.id = id, v.badge = badge } returning v
+  insert Visitor v { v.id = id; v.badge = badge } returning v
 }
 
 mutation add_visitor_alone(id: Int) { insert Visitor v { v.id = id } returning v }
@@ -122,42 +122,42 @@ mutation add_visitor_alone(id: Int) { insert Visitor v { v.id = id } returning v
 stream query visitors() {
   from v in Visitor
   order by v.id
-  select v { id, badge: { id, tags, stops: { mail, at } } }
+  select v { id; badge: { id; tags; stops: { mail; at } } }
 }
 
 mutation add_cabinet(id: Int) { insert Cabinet c { c.id = id } returning c }
 
 mutation add_drawer(id: Int, cabinet: Int, label: String, things: Set<String>) {
-  insert Drawer d { d.id = id, d.cabinet = cabinet, d.label = label, d.things = things } returning d
+  insert Drawer d { d.id = id; d.cabinet = cabinet; d.label = label; d.things = things } returning d
 }
 
 stream query drawer_of(label: String) {
   from c in Cabinet
   order by c.id
-  select { id = c.id, drawer = c.drawers[label] { id, label } }
+  select { id = c.id; drawer = c.drawers[label] { id; label } }
 }
 
 # The key is of a type of the user, and the database generates it.
 entity Binder {
-  id: BinderId @primary @generated;
-  name: String;
-  tags: Set<String>(table: "binder_tags");
-  steps: List<String>(table: "binder_steps");
+  id: BinderId @primary @generated
+  name: String
+  tags: Set<String>(table: "binder_tags")
+  steps: List<String>(table: "binder_steps")
 }
 
 mutation add_binder(name: String, tags: Set<String>, steps: List<String>) {
-  insert Binder b { b.name = name, b.tags = tags, b.steps = steps } returning b
+  insert Binder b { b.name = name; b.tags = tags; b.steps = steps } returning b
 }
 
 mutation add_tagged_binder(name: String, tag: String) {
   with made = (insert Binder b { b.name = name })
   update Binder b
   where b.id == made
-  set { b.tags += tag, b.steps += tag }
+  set { b.tags += tag; b.steps += tag }
 }
 
 mutation tag_binder(id: BinderId, tag: String) {
-  update Binder b where b.id == id set { b.tags += tag, b.steps += tag }
+  update Binder b where b.id == id set { b.tags += tag; b.steps += tag }
 }
 
 mutation drop_binder(id: BinderId) { delete Binder b where b.id == id }
@@ -165,13 +165,13 @@ mutation drop_binder(id: BinderId) { delete Binder b where b.id == id }
 stream query binders() {
   from b in Binder
   order by b.id
-  select b { id, tags, steps }
+  select b { id; tags; steps }
 }
 
 # Nothing of the row is written but the key that the database gives it.
 entity Basket {
-  id: Long @primary @generated;
-  tags: Set<String>(table: "basket_tags");
+  id: Long @primary @generated
+  tags: Set<String>(table: "basket_tags")
 }
 
 mutation new_basket(tags: Set<String>) { insert Basket b { b.tags = tags } returning b }
@@ -181,5 +181,5 @@ stream query baskets_with(tag: String) {
   let t = b.tags
   where tag in t
   order by b.id
-  select b { id, tags }
+  select b { id; tags }
 }

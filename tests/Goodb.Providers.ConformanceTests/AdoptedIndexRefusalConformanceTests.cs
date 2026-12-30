@@ -15,38 +15,38 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class AdoptedIndexRefusalConformanceTests
 {
     private const string Created =
-        "create module shop; create entity Sale { id: Int @primary; email: String; code: String; at: Int; } "
-        + "create module stock; create entity Item { id: Int @primary; code: String @index(name: \"a\"); }";
+        "create module shop; create entity Sale { id: Int @primary; email: String; code: String; at: Int }; "
+        + "create module stock; create entity Item { id: Int @primary; code: String @index(name: \"a\") }";
 
     private const string Indexed =
-        "module shop; alter entity Sale { add index(code, name: \"a_shop\"); }";
+        "module shop; alter entity Sale { add index(code, name: \"a_shop\") }";
 
     [Test]
     [Arguments(
         "module shop; alter entity Sale { rename email to legacy_email; add email: String?; "
-            + "adopt index(email, name: \"i\"); }",
+            + "adopt index(email, name: \"i\") }",
         "renames, drops or makes again the column \"email\""
     )]
     [Arguments(
-        "module shop; alter entity Sale { adopt index(email, name: \"i\"); } "
-            + "alter entity Sale { rename email to mail; }",
+        "module shop; alter entity Sale { adopt index(email, name: \"i\") }; "
+            + "alter entity Sale { rename email to mail }",
         "renames, drops or makes again the column \"email\""
     )]
     [Arguments(
-        "module shop; alter entity Sale { adopt index(email, name: \"i\"); drop email; }",
+        "module shop; alter entity Sale { adopt index(email, name: \"i\"); drop email }",
         "renames, drops or makes again the column \"email\""
     )]
     [Arguments(
-        "module shop; alter entity Sale { adopt index(email, name: \"i\"); } rename entity Sale to Sold;",
+        "module shop; alter entity Sale { adopt index(email, name: \"i\") }; rename entity Sale to Sold",
         "renames or moves its table"
     )]
     [Arguments(
-        "module shop; alter entity Sale { adopt index(email, name: \"i\"); } drop entity Sale;",
+        "module shop; alter entity Sale { adopt index(email, name: \"i\") }; drop entity Sale",
         "drops its table"
     )]
     [Arguments(
-        "module shop; create entity Note { id: Int @primary; email: String; } "
-            + "alter entity Note { adopt index(email, name: \"i\"); }",
+        "module shop; create entity Note { id: Int @primary; email: String }; "
+            + "alter entity Note { adopt index(email, name: \"i\") }",
         "makes its table"
     )]
     public async Task A_migration_that_changes_what_an_adopted_index_is_over_is_refused(
@@ -64,7 +64,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
     }
 
     private const string WithDeleted =
-        "create module shop; create entity Sale { id: Int @primary; code: String; deleted: Int; at: Int; }";
+        "create module shop; create entity Sale { id: Int @primary; code: String; deleted: Int; at: Int }";
 
     private const string Typed = "deleted == 0";
 
@@ -102,9 +102,9 @@ public sealed class AdoptedIndexRefusalConformanceTests
             "CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE deleted = 0",
             "renames, drops or makes again the column \"flag\"",
             WithDeleted,
-            "module shop; alter entity Sale { add flag: Int?; } "
-                + $"alter entity Sale {{ adopt unique(code, where: {where}, name: \"i\"); }} "
-                + "alter entity Sale { rename flag to flag2; }"
+            "module shop; alter entity Sale { add flag: Int? }; "
+                + $"alter entity Sale {{ adopt unique(code, where: {where}, name: \"i\") }}; "
+                + "alter entity Sale { rename flag to flag2 }"
         );
     }
 
@@ -112,12 +112,12 @@ public sealed class AdoptedIndexRefusalConformanceTests
     public async Task A_reference_whose_columns_exchange_what_they_hold_is_not_kept()
     {
         const string created =
-            "create module shop; create entity Seat { a: Int; b: Int; rules { primary(a, b); } } "
-            + "create entity Sale { id: Int @primary; seat: Seat; }";
+            "create module shop; create entity Seat { a: Int; b: Int; rules { primary(a, b) } }; "
+            + "create entity Sale { id: Int @primary; seat: Seat }";
 
         const string exchanged =
-            "module shop; alter entity Sale { adopt index(seat, name: \"i\"); } "
-            + "alter entity Seat { rename a to held; rename b to a; rename held to b; }";
+            "module shop; alter entity Sale { adopt index(seat, name: \"i\") }; "
+            + "alter entity Seat { rename a to held; rename b to a; rename held to b }";
 
         await RefusedAsync(
             "CREATE INDEX i ON shop.sale (seat_a, seat_b)",
@@ -140,14 +140,14 @@ public sealed class AdoptedIndexRefusalConformanceTests
     )
     {
         const string created =
-            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int?; }";
+            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int? }";
 
         await RefusedAsync(
             "CREATE UNIQUE INDEX i ON shop.sale (code) WHERE (COALESCE(level, fallback, 0) > 0)",
             "CREATE UNIQUE INDEX i ON \"shop.sale\" (code) WHERE COALESCE(level, fallback, 0) > 0",
             $"renames, drops or makes again the column \"{column}\"",
             created,
-            "module shop; alter entity Sale { adopt unique(code, where: (level ?? fallback ?? 0) > 0, name: \"i\"); } "
+            "module shop; alter entity Sale { adopt unique(code, where: (level ?? fallback ?? 0) > 0, name: \"i\") }; "
                 + $"alter entity Sale {{ {change} }}"
         );
     }
@@ -157,7 +157,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string adopted =
             "module shop; alter entity Sale { rename at to seen; "
-            + "adopt unique(code, where: deleted == 0, name: \"i\"); }";
+            + "adopt unique(code, where: deleted == 0, name: \"i\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -183,7 +183,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string adopted =
             "module shop; alter entity Sale { rename code to sku; alter sku: String @column(\"code\"); "
-            + "adopt index(sku, name: \"b\"); }";
+            + "adopt index(sku, name: \"b\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -205,9 +205,9 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string adopted =
             "module shop; alter entity Sale { adopt unique(code, "
-            + "where: \"at > 0 AND deleted = 0\", language: \"sql\", name: \"i\"); }";
+            + "where: \"at > 0 AND deleted = 0\", language: \"sql\", name: \"i\") }";
 
-        const string rebuilt = "module shop; alter entity Sale { alter code: String @unique; }";
+        const string rebuilt = "module shop; alter entity Sale { alter code: String @unique }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -254,11 +254,11 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string indexed =
             "module shop; alter entity Sale { add unique(code, "
-            + "where: \"at > deleted\", language: \"sql\", name: \"i\"); }";
+            + "where: \"at > deleted\", language: \"sql\", name: \"i\") }";
 
         const string exchanged =
             "module shop; alter entity Sale { rename at to held; rename deleted to at; "
-            + "rename held to deleted; alter code: String @unique; }";
+            + "rename held to deleted; alter code: String @unique }";
 
         await using var sqlite = SqliteAppliedDatabase.Create();
 
@@ -280,8 +280,8 @@ public sealed class AdoptedIndexRefusalConformanceTests
             "removes an index of that name from its table",
             Created,
             Indexed,
-            "module shop; alter entity Sale { remove index(name: \"a_shop\"); } "
-                + "alter entity Sale { adopt index(code, name: \"a_shop\"); }"
+            "module shop; alter entity Sale { remove index(name: \"a_shop\") }; "
+                + "alter entity Sale { adopt index(code, name: \"a_shop\") }"
         );
     }
 
@@ -289,8 +289,8 @@ public sealed class AdoptedIndexRefusalConformanceTests
     public async Task An_index_of_the_same_name_that_another_table_loses_is_no_matter()
     {
         const string adopted =
-            "module stock; alter entity Item { remove index(name: \"a\"); } "
-            + "module shop; alter entity Sale { adopt index(code, name: \"a\"); }";
+            "module stock; alter entity Item { remove index(name: \"a\") }; "
+            + "module shop; alter entity Sale { adopt index(code, name: \"a\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -314,11 +314,11 @@ public sealed class AdoptedIndexRefusalConformanceTests
     public async Task An_index_is_adopted_with_the_entity_whose_table_has_it()
     {
         const string external =
-            "create module shop; external entity Coupon { id: Int @primary; code: String; }";
+            "create module shop; external entity Coupon { id: Int @primary; code: String }";
 
         const string adopted =
-            "module shop; adopt entity Coupon { id: Int @primary; code: String; } "
-            + "alter entity Coupon { adopt index(code, name: \"i\"); }";
+            "module shop; adopt entity Coupon { id: Int @primary; code: String }; "
+            + "alter entity Coupon { adopt index(code, name: \"i\") }";
 
         const string table =
             "CREATE TABLE {0} (id integer PRIMARY KEY, code text NOT NULL); CREATE INDEX i ON {0} (code)";
@@ -344,13 +344,13 @@ public sealed class AdoptedIndexRefusalConformanceTests
     public async Task A_reference_that_shares_a_column_names_its_adopted_index()
     {
         const string school = """
-            create module school;
-            create entity Tenant { id: Int @primary; }
-            create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id); } }
-            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id); }
+            create module school
+            create entity Tenant { id: Int @primary }
+            create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id) } }
+            create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id) }
             """;
 
-        const string adopted = "module school; alter entity Enrollment { adopt index(student); }";
+        const string adopted = "module school; alter entity Enrollment { adopt index(student) }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -373,7 +373,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string swapped =
             "module shop; alter entity Sale { remove index(name: \"a_shop\"); "
-            + "adopt index(code, name: \"b_shop\"); }";
+            + "adopt index(code, name: \"b_shop\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -410,13 +410,13 @@ public sealed class AdoptedIndexRefusalConformanceTests
     {
         const string adopted =
             "module shop; alter entity Sale { "
-            + "adopt unique(code, where: \"at = 0\", language: \"sql\", name: \"live\"); }";
+            + "adopt unique(code, where: \"at = 0\", language: \"sql\", name: \"live\") }";
 
         const string rebuilt =
-            "module shop; alter entity Sale { rename email to mail; alter code: String @unique; }";
+            "module shop; alter entity Sale { rename email to mail; alter code: String @unique }";
 
         const string moved =
-            "module shop; alter entity Sale { rename at to seen; alter mail: String @unique; }";
+            "module shop; alter entity Sale { rename at to seen; alter mail: String @unique }";
 
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(Created);
@@ -437,7 +437,7 @@ public sealed class AdoptedIndexRefusalConformanceTests
     [Test]
     public async Task An_index_is_found_beside_a_trigger_of_its_name()
     {
-        const string adopted = "module shop; alter entity Sale { adopt index(code, name: \"i\"); }";
+        const string adopted = "module shop; alter entity Sale { adopt index(code, name: \"i\") }";
 
         await using var sqlite = SqliteAppliedDatabase.Create();
         await sqlite.AppliesAsync(Created);

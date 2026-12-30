@@ -33,9 +33,9 @@ query article_with_tags(id: Uuid) {
   from a in Article
   where a.id == id
   select a {
-    title,
-    writer: { name },
-    tags: { id, label, owner: { name } }
+    title
+    writer: { name }
+    tags: { id; label; owner: { name } }
   }
 }
 ```
@@ -64,7 +64,7 @@ A collection can give one member of its elements, without a record around it. Wh
 query article_labels(id: Uuid) {
   from a in Article
   where a.id == id
-  select a { id, tags: label }
+  select a { id; tags: label }
 }
 ```
 
@@ -87,7 +87,7 @@ public sealed record ArticleFeedDto(string AuthorName, string Headline);
 query article_feed(id: Uuid) {
   from a in Article
   where a.id == id
-  select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
+  select { headline = a.title; authorName = a.writer.name } into MyApp.ArticleFeedDto
 }
 ```
 
@@ -138,9 +138,9 @@ query order(id: Uuid) {
   from o in Order
   where o.id == id
   select o {
-    id,
-    customer: { id, name } into Domain.Customer,
-    items: { id, quantity } into Domain.OrderItem
+    id
+    customer: { id; name } into Domain.Customer
+    items: { id; quantity } into Domain.OrderItem
   } into Domain.Order
 }
 ```
@@ -193,7 +193,7 @@ query recent_orders() {
 -->
 ```goql
 select {
-  recent = (from o in c.orders order by o.day descending take 3 select o { id, total } into Domain.OrderSummary)
+  recent = (from o in c.orders order by o.day descending take 3 select o { id; total } into Domain.OrderSummary)
 }
 ```
 
@@ -226,7 +226,7 @@ query badges_of(owner: Long) {
   from b in Badge
   where b.owner.id == owner
   order by b.owner.id
-  select b { id, owner: { id } }
+  select b { id; owner: { id } }
 }
 ```
 
@@ -274,7 +274,7 @@ query by_slot(slot: Slot) {
   from r in Reservation
   where r.slot == slot
   order by r.slot
-  select { id = r.id, row = r.slot.row, label = r.slot.label }
+  select { id = r.id; row = r.slot.row; label = r.slot.label }
 }
 ```
 
@@ -406,7 +406,7 @@ query priced_orders() {
   from o in Order
   left join p in Product on o.code == p.code
   order by o.id
-  select { id = o.id, price = p?.price }
+  select { id = o.id; price = p?.price }
 }
 ```
 
@@ -449,7 +449,7 @@ query spent_within_limit() {
   let spent = sum(from o in c.orders select o.total)
   where spent <= c.limit
   order by spent descending, c.id
-  select { name = c.name, left = c.limit - spent }
+  select { name = c.name; left = c.limit - spent }
 }
 ```
 
@@ -464,8 +464,8 @@ query recent_orders() {
   from c in Customer
   order by c.id
   select {
-    name = c.name,
-    recent = (from o in c.orders order by o.day descending take 3 select { o.id, o.day }),
+    name = c.name
+    recent = (from o in c.orders order by o.day descending take 3 select { o.id; o.day })
     codes = (from o in c.orders order by o.code select distinct o.code)
   }
 }
@@ -533,9 +533,9 @@ query orders_page(customer: Uuid, offset: Int, status: optional String) {
       order by o.day descending
       skip offset
       take 20
-      select o { id, total }
-    ),
-    total = count(matching),
+      select o { id; total }
+    )
+    total = count(matching)
     has_open = any(from o in matching where o.open)
   }
 }

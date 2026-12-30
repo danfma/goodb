@@ -50,7 +50,7 @@ internal sealed class MigrationPath
         var texts = new List<string>();
         var tables = new List<IReadOnlyList<PathTable>>();
         var directory = default(PreparedDirectory);
-        var first = "create module m; create module n;";
+        var first = "create module m; create module n";
 
         for (var attempt = 0; attempt < Attempts && texts.Count < Longest; attempt++)
         {

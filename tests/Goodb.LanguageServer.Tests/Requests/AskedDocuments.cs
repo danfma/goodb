@@ -7,30 +7,30 @@ namespace Goodb.LanguageServer.Tests.Requests;
 internal static class AskedDocuments
 {
     public const string Schema = """
-        module shop;
+        module shop
 
         // Who buys *books*.
         entity User {
-          id: Uuid @primary;
-          name: String @column("full`name");
+          id: Uuid @primary
+          name: String @column("full`name")
         }
 
         entity Book {
-          id: Uuid @primary;
-          title: String;
-          owner: User;
+          id: Uuid @primary
+          title: String
+          owner: User
         }
 
         """;
 
     public const string Units = """
-        module shop;
+        module shop
 
         query titles(wanted: String) {
           from b in Book
           let next = b.owner.name
           where b.title == wanted
-          select { next, b.title }
+          select { next; b.title }
         }
 
         """;

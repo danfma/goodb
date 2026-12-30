@@ -10,10 +10,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SelectedMemberFormTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Team { id: Int @primary; name: String; }
-        entity User { id: Int @primary; email: String; team: Team; }
+        entity Team { id: Int @primary; name: String }
+        entity User { id: Int @primary; email: String; team: Team }
         """;
 
     [Test]

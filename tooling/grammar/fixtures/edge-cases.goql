@@ -1,45 +1,45 @@
-module edge @schema("public");
+module edge @schema("public")
 
 # Edge-case schema fixture for grammar validation (Feature 012 / spec Edge Cases).
 # Exercises: comments, optional members, collections, constraint + annotation blocks,
 # scalar types, abstract + extending, PascalCase value types, multi-field + check constraints.
 
-scalar Username extending String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$");
+scalar Username extending String @min_length(3) @max_length(30) @regex("^[a-z0-9_]+$")
 
 abstract entity Timestamped {
-  created_at: DateTime;
-  updated_at: DateTime;
+  created_at: DateTime
+  updated_at: DateTime
 
   rules {
-    check(created_at <= updated_at);
+    check(created_at <= updated_at)
   }
 }
 
 entity Note extending Timestamped {
-  id: Uuid @primary;
-  title: String? @column("note_title");
-  body: String @max_length(4000);
-  author: Username;
-  tags: Set<Tag>(key: name);
-  version: Int @concurrency;
+  id: Uuid @primary
+  title: String? @column("note_title")
+  body: String @max_length(4000)
+  author: Username
+  tags: Set<Tag>(key: name)
+  version: Int @concurrency
 
   rules {
-    unique(author, body, name: "note_author_body");
+    unique(author, body, name: "note_author_body")
   }
 }
 
 entity Tag {
-  id: Uuid @primary;
-  name: String @unique;
+  id: Uuid @primary
+  name: String @unique
 }
 
 
 # A comment begins with `#` or `//` and ends with its line. Neither does inside a text.
 entity Link { // after a brace
-  id: Uuid @primary; // after a member
-  url: String @default("https://example.com/#top");
+  id: Uuid @primary // after a member
+  url: String @default("https://example.com/#top")
   notes: List<Note>(order: [created_at desc, // between the members
-    id]);
+    id])
 }
 // entity, query and mutation are words of a comment here
 
@@ -57,7 +57,7 @@ stream query notes_by_title(needle: String) {
 stream query dense(min: Int, max: Int) {
   from n in Note
   where n.version>=min&&n.version<=max
-  select { n.id n.title }
+  select { n.id; n.title }
 }
 
 # Every clause and predicate form of 016.
@@ -84,7 +84,7 @@ stream query text_and_numbers(x: String, n: Int) {
   where !b.title.Contains(x) && b.title like "a\\%_%" && b.pages -1 > -n * (b.pages + 2) % 3
   where (n > 0 ? b.title.Trim().ToLower() : b.subtitle ?? "none").StartsWith("a")
   order by b.editor.name ?? "", b.pages / 2 descending, b.title.Length ascending
-  select { total = b.pages * b.price - 1.5, label = b.title + " (" + b.author.name + ")" }
+  select { total = b.pages * b.price - 1.5; label = b.title + " (" + b.author.name + ")" }
 }
 
 mutation change_in_place(id: Int, n: Int) {
@@ -148,7 +148,7 @@ mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
     with c = (insert Customer x { x.id = customer })
     update Order o
     where o.id == id
-    set { o.customer = c  o.position = order  o.total += by }
+    set { o.customer = c;  o.position = order;  o.total += by }
     returning o.total
   }
 }
@@ -156,25 +156,25 @@ mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
 # Database names (027): a table, a schema with a table, and the column of a reference.
 @table("tb_buyers", schema: "legacy")
 entity Buyer {
-  id: Int @primary;
+  id: Int @primary
 }
 
 @table("tb_purchases")
 entity Purchase extending Timestamped {
-  id: Int @primary;
-  buyer: Buyer @column("buyer_ref");
-  db: String;
+  id: Int @primary
+  buyer: Buyer @column("buyer_ref")
+  db: String
 }
 
 # 029: values that the schema fills, and `overwrite` over them. `overwrite` is also a name.
 entity Order {
-  id: Long @primary @generated;
-  created_at: DateTime @default(std::now());
-  status: String @default("open");
-  priority: Int @default(-1);
-  visible: Bool @default(true);
-  version: Int @concurrency;
-  overwrite: Bool;
+  id: Long @primary @generated
+  created_at: DateTime @default(std::now())
+  status: String @default("open")
+  priority: Int @default(-1)
+  visible: Bool @default(true)
+  version: Int @concurrency
+  overwrite: Bool
 }
 
 mutation import_order(id: Long, overwrite: Bool) {
@@ -187,36 +187,36 @@ mutation import_order(id: Long, overwrite: Bool) {
 }
 
 // 035: another name for a type, and members that entities reuse.
-alias Cents = Long;
-alias Notes = Map<String, Note>;
+alias Cents = Long
+alias Notes = Map<String, Note>
 
-trait Stamped { stamped_at: DateTime?; }
-trait Priced extending Stamped { cents: Cents; }
+trait Stamped { stamped_at: DateTime? }
+trait Priced extending Stamped { cents: Cents }
 
-entity Invoice extending Priced { id: Uuid @primary; }
+entity Invoice extending Priced { id: Uuid @primary }
 
 # 034: the options of a collection, whose names are still names, and one member of its elements.
 entity Ledger {
-  id: Long @primary;
-  order: List<LedgerLine>(order: [group desc, position], owner: ledger);
-  key: Map<String, LedgerLine>(key: code, owner: ledger);
-  index: List<LedgerLine>(index: position, start: -1, owner: ledger);
+  id: Long @primary
+  order: List<LedgerLine>(order: [group desc, position], owner: ledger)
+  key: Map<String, LedgerLine>(key: code, owner: ledger)
+  index: List<LedgerLine>(index: position, start: -1, owner: ledger)
 }
 
 entity LedgerLine {
-  id: Long @primary;
-  ledger: Ledger;
-  group: Int;
-  position: Int;
-  code: String;
+  id: Long @primary
+  ledger: Ledger
+  group: Int
+  position: Int
+  code: String
 
   rules {
-    unique(ledger, code);
+    unique(ledger, code)
   }
 }
 
 stream query ledger_codes(owner: Long) {
   from l in Ledger
   where l.id == owner
-  select l { l.id, order: code, key: ledger.id }
+  select l { l.id; order: code; key: ledger.id }
 }

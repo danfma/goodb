@@ -9,12 +9,12 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SubquerySchemaTests
 {
     private const string Schema = """
-        module app;
-        entity Order { id: Long @primary; total: Int; }
-        entity Tag { id: Long @primary; order: Order; }
+        module app
+        entity Order { id: Long @primary; total: Int }
+        entity Tag { id: Long @primary; order: Order }
         """;
 
-    private const string Aliases = "alias Sale = Order; alias Label = Tag;";
+    private const string Aliases = "alias Sale = Order; alias Label = Tag";
 
     [Test]
     [Arguments(
@@ -23,9 +23,9 @@ public sealed class SubquerySchemaTests
     [Arguments(
         "from o in Order select { n = count(from t in Tag where t.id == o.id select t.id) }"
     )]
-    [Arguments("from o in Order join t in Tag on t.id == o.id select { o.id, tag = t.id }")]
-    [Arguments("from o in Order left join t in Tag on t.id == o.id select { o.id, tag = t?.id }")]
-    [Arguments("from o in Order let n = (from t in Tag select t.id) select { o.id, n = count(n) }")]
+    [Arguments("from o in Order join t in Tag on t.id == o.id select { o.id; tag = t.id }")]
+    [Arguments("from o in Order left join t in Tag on t.id == o.id select { o.id; tag = t?.id }")]
+    [Arguments("from o in Order let n = (from t in Tag select t.id); select { o.id; n = count(n) }")]
     public async Task An_alias_is_the_entity_wherever_a_query_reads_one(string query)
     {
         var aliased = query.Replace("in Order", "in Sale").Replace("in Tag", "in Label");
@@ -45,7 +45,7 @@ public sealed class SubquerySchemaTests
 
     [Test]
     [Arguments("from o in Order select { n = (from t in Broken select t.id) }")]
-    [Arguments("from o in Order join t in Broken on t.id == o.id select { o.id, tag = t.id }")]
+    [Arguments("from o in Order join t in Broken on t.id == o.id select { o.id; tag = t.id }")]
     public async Task A_broken_alias_is_reported_where_it_is_declared_alone(string query)
     {
         var diagnostics = Filled.Diagnostics($"{Schema}\nalias Broken = Nothing;", Read(query));
@@ -55,9 +55,9 @@ public sealed class SubquerySchemaTests
 
     // What the unit itself gives the name to comes before the module, wherever a source stands.
     [Test]
-    [Arguments("let Label = (from t in Tag select t.id) select { n = count(Label) }", "")]
-    [Arguments("let Label = o.total select { n = (from t in Label select t.id) }", "ORM140")]
-    [Arguments("let Label = o.total join t in Label on t.id == o.id select { o.id }", "ORM140")]
+    [Arguments("let Label = (from t in Tag select t.id); select { n = count(Label) }", "")]
+    [Arguments("let Label = o.total; select { n = (from t in Label select t.id) }", "ORM140")]
+    [Arguments("let Label = o.total; join t in Label on t.id == o.id select { o.id }", "ORM140")]
     [Arguments("select { n = (from t in Many select t.id) }", "ORM140")]
     [Arguments("join t in Many on t.id == o.id select { o.id }", "ORM140")]
     [Arguments("where o.id == Sale select { n = (from s in Sale select s.id) }", "")]
@@ -88,9 +88,9 @@ public sealed class SubquerySchemaTests
 
     // Each 'let' names those above it; the names of the records are found without following a circle.
     [Test]
-    [Arguments("let x = y let y = x select { n = x }")]
-    [Arguments("let x = y let y = z let z = x select { n = z }")]
-    [Arguments("let x = x select { n = x }")]
+    [Arguments("let x = y; let y = x; select { n = x }")]
+    [Arguments("let x = y; let y = z; let z = x; select { n = z }")]
+    [Arguments("let x = x; select { n = x }")]
     [Arguments("select { n = (from t in Tag let x = y let y = x select { v = x }) }")]
     public async Task Lets_that_name_each_other_are_refused(string clauses)
     {
@@ -104,9 +104,9 @@ public sealed class SubquerySchemaTests
     public async Task Rows_that_are_counted_have_no_record_to_name()
     {
         const string Tags = """
-            module app;
-            entity Order { id: Long @primary; tags: Bag<Tag>; }
-            entity Tag { id: Long @primary; order: Order; label: String; }
+            module app
+            entity Order { id: Long @primary; tags: Bag<Tag> }
+            entity Tag { id: Long @primary; order: Order; label: String }
             """;
 
         var units = Read(
@@ -121,8 +121,8 @@ public sealed class SubquerySchemaTests
     public async Task A_path_to_a_collection_is_as_long_as_any_other()
     {
         const string Nodes = """
-            module app;
-            entity Node { id: Long @primary; up: Node; kids: Bag<Node>; }
+            module app
+            entity Node { id: Long @primary; up: Node; kids: Bag<Node> }
             """;
 
         var path = string.Concat(Enumerable.Repeat(".up", 40));
@@ -160,13 +160,13 @@ public sealed class SubquerySchemaTests
     )
     {
         const string Posts = """
-            module app;
+            module app
             entity User {
-              id: Long @primary;
-              written: Set<Post>(owner: writer);
-              edited: Bag<Post>(owner: editor);
+              id: Long @primary
+              written: Set<Post>(owner: writer)
+              edited: Bag<Post>(owner: editor)
             }
-            entity Post { id: Long @primary; writer: User; editor: User?; size: Int; }
+            entity Post { id: Long @primary; writer: User; editor: User?; size: Int }
             """;
 
         var units = Read($"from u in User select {{ v = {value} }}");
@@ -183,9 +183,9 @@ public sealed class SubquerySchemaTests
     public async Task Two_references_back_ask_for_the_owner()
     {
         const string Posts = """
-            module app;
-            entity User { id: Long @primary; written: Set<Post>; }
-            entity Post { id: Long @primary; writer: User; editor: User; }
+            module app
+            entity User { id: Long @primary; written: Set<Post> }
+            entity Post { id: Long @primary; writer: User; editor: User }
             """;
 
         var diagnostics = Filled.Diagnostics(
@@ -205,9 +205,9 @@ public sealed class SubquerySchemaTests
     public async Task An_owner_that_is_refused_is_refused_once(string options, string expected)
     {
         var schema = $$"""
-            module app;
-            entity User { id: Long @primary; written: Set<Post>{{options}}; }
-            entity Post { id: Long @primary; writer: User; editor: User; }
+            module app
+            entity User { id: Long @primary; written: Set<Post>;{{options}} }
+            entity Post { id: Long @primary; writer: User; editor: User }
             """;
 
         var diagnostics = Filled.Diagnostics(
@@ -225,14 +225,14 @@ public sealed class SubquerySchemaTests
     public async Task A_computed_member_is_not_the_key_of_a_set(string member)
     {
         const string Posts = """
-            module app;
-            entity User { id: Long @primary; written: Set<Post>; }
-            entity Post { id: Long @primary; writer: User; title: String; }
+            module app
+            entity User { id: Long @primary; written: Set<Post> }
+            entity Post { id: Long @primary; writer: User; title: String }
             """;
 
         var diagnostics = Filled.Diagnostics(
             Posts,
-            Read($"from u in User select u {{ written: {{ {member}, title }} }}")
+            Read($"from u in User select u {{ written: {{ {member}; title }} }}")
         );
 
         await Assert.That(diagnostics.Any(x => x[..6] == "ORM303")).IsTrue();

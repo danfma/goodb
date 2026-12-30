@@ -1,13 +1,13 @@
 # Writes whose result depends on what the row held before, or on what is left out.
-module ledger;
+module ledger
 
 entity Account {
-  id: Int @primary;
-  debit: Int;
-  credit: Int;
-  code: String? @unique;
-  rate: Decimal? @unique;
-  memo: String?;
+  id: Int @primary
+  debit: Int
+  credit: Int
+  code: String? @unique
+  rate: Decimal? @unique
+  memo: String?
 }
 
 mutation open_account(id: Int, debit: Int, credit: Int) {
@@ -37,7 +37,7 @@ mutation add_to_sides(id: Int, amount: Int) {
     a.debit = a.credit
     a.credit += a.debit + amount
   }
-  returning { a.debit, a.credit }
+  returning { a.debit; a.credit }
 }
 
 # A missing 'code' never conflicts.

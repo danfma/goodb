@@ -10,78 +10,78 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionMatchedByTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Page {
-            id: Int @primary;
-            path: String @unique;
-            first_visit: Int;
-            last_visit: Int;
-            visits: Int;
+            id: Int @primary
+            path: String @unique
+            first_visit: Int
+            last_visit: Int
+            visits: Int
         }
 
         entity KeywordRow {
-            id: Int @primary;
-            matched: String @unique;
-            same: String;
-            except: String;
-            keep: Int;
-            discard: Int;
+            id: Int @primary
+            matched: String @unique
+            same: String
+            except: String
+            keep: Int
+            discard: Int
         }
 
         record PageInput {
-            id: Int;
-            path: String;
-            at: Int;
+            id: Int
+            path: String
+            at: Int
         }
 
         """;
 
     [Test]
     [Arguments("insert Page p |", "matched,{ … }")]
-    [Arguments("insert Page p matched |", "by")]
-    [Arguments("insert Page p matched by |", "p.id,p.path")]
-    [Arguments("insert Page p matched by p.path |", "where,{ … }")]
+    [Arguments("insert Page p; matched |", "by")]
+    [Arguments("insert Page p matched by; |", "p.id,p.path")]
+    [Arguments("insert Page p matched by p.path; |", "where,{ … }")]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 }; |",
         "else"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else; |",
         "update,discard,keep"
     )]
     [Arguments(
-        "insert Page p { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else |",
+        "insert Page p { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else; |",
         "discard"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else update |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update; |",
         "same,if"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else update same |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same; |",
         "except,if"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else update same if p.last_visit <= at |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same if p.last_visit <= at |",
         "else,returning"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id p.path = path p.first_visit = at p.last_visit = at p.visits = 1 } else update same if p.last_visit <= at else |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same if p.last_visit <= at; else |",
         "keep,discard"
     )]
     [Arguments("update Page p |", "matched,where")]
-    [Arguments("update Page p matched |", "by")]
+    [Arguments("update Page p; matched |", "by")]
     [Arguments("update Page p matched by |", "p.id,p.path")]
     [Arguments("update Page p matched by p.path == path |", "where")]
-    [Arguments("update Page p matched by p.path == path { p.last_visit = at } |", "else")]
-    [Arguments("update Page p matched by p.path == path { p.last_visit = at } else |", "insert")]
+    [Arguments("update Page p matched by p.path == path { p.last_visit = at }; |", "else")]
+    [Arguments("update Page p matched by p.path == path { p.last_visit = at }; else |", "insert")]
     [Arguments(
-        "update Page p matched by p.path == path { p.last_visit = at } else insert |",
+        "update Page p matched by p.path == path { p.last_visit = at } else insert; |",
         "same"
     )]
     [Arguments(
-        "update Page p matched by p.path == path { p.last_visit = at } else insert same |",
+        "update Page p matched by p.path == path { p.last_visit = at } else insert same; |",
         "except"
     )]
     public async Task Matched_by_and_else_words_are_offered_at_each_position(
@@ -104,7 +104,7 @@ public sealed class CompletionMatchedByTests
             Schema
             + """
                 mutation load(rows: List<PageInput>) {
-                    insert Page p from row in rows |
+                    insert Page p from row in rows; |
                 }
                 """;
 
@@ -121,14 +121,14 @@ public sealed class CompletionMatchedByTests
             Schema
             + """
                 mutation save(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
-                    insert KeywordRow k matched by k.| {
+                    insert KeywordRow k matched by k;.| {
                         k.id = id
                         k.matched = matched
                         k.same = same
                         k.except = except
                         k.keep = keep
                         k.discard = discard
-                    } else update same except k.except if k.keep <= keep else keep
+                    } else update same except; k.except if k.keep <= keep else keep
                     returning k
                 }
                 """;

@@ -21,18 +21,18 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class CoalescingConformanceTests
 {
     private const string Noted = """
-        module app;
+        module app
 
-        create module app;
-        create entity Task { id: Int @primary; note: String?; state: String?; }
+        create module app
+        create entity Task { id: Int @primary; note: String?; state: String? }
         """;
 
     private const string Filled = """
-        module app;
+        module app
 
         insert Task t { t.id = 1 }
-        insert Task t { t.id = 2 t.note = "mine" t.state = "open" }
-        update Task t where t.id > 0 set { t.note ??= "none" t.state ??= t.note ?? "new" }
+        insert Task t { t.id = 2; t.note = "mine"; t.state = "open" }
+        update Task t where t.id > 0 set { t.note ??= "none"; t.state ??= t.note ?? "new" }
         """;
 
     private static readonly int[] LeaseIds = [1, 2];

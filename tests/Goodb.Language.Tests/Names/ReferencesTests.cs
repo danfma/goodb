@@ -6,56 +6,56 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class ReferencesTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
-        scalar Code extending String;
+        scalar Code extending String
 
-        alias Label = String;
+        alias Label = String
 
         entity Operator {
-          id: Int @primary;
-          name: Label;
+          id: Int @primary
+          name: Label
         }
 
-        function slug(value: String): String = "lower";
+        function slug(value: String): String = "lower"
         """;
 
     private const string App = """
-        module app;
+        module app
 
-        session tenant: Int;
+        session tenant: Int
 
         trait Owned {
-          owner_name: String @max_length(10);
+          owner_name: String @max_length(10)
         }
 
         entity Menu extending Owned {
-          id: Int @primary;
-          number: Int @default(session::tenant);
-          code: platform.Code;
-          operator: platform.Operator;
-          dishes: List<Dish>(order: price, owner: menu);
+          id: Int @primary
+          number: Int @default(session::tenant)
+          code: platform.Code
+          operator: platform.Operator
+          dishes: List<Dish>(order: price, owner: menu)
 
           rules {
-            unique(owner_name, number);
+            unique(owner_name, number)
           }
         }
 
         entity Dish extending Owned {
-          id: Int @primary;
-          price: Int;
-          menu: Menu;
+          id: Int @primary
+          price: Int
+          menu: Menu
         }
         """;
 
     private const string Units = """
-        module app;
+        module app
 
         query menus(wanted: String) {
           from m in Menu
           let who = m.operator.name
           where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session::tenant
-          select m { owner_name, dishes: { owner_name, price } }
+          select m { owner_name; dishes: { owner_name; price } }
         }
 
         mutation rename(id: Int, name: String) {

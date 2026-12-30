@@ -28,10 +28,10 @@ public sealed class MissingValueTests
         "mutation m(id: Uuid) { update Article a where a.id == id set { a.editor = null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { insert Author a { a.id = id a.name = \"x\" a.nick = null } }"
+        "mutation m(id: Uuid) { insert Author a { a.id = id; a.name = \"x\"; a.nick = null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { insert Author a matched by a.id { a.id = id a.name = \"x\" } "
+        "mutation m(id: Uuid) { insert Author a matched by a.id { a.id = id; a.name = \"x\" } "
             + "else update { a.nick = null } }"
     )]
     [Arguments(
@@ -55,7 +55,7 @@ public sealed class MissingValueTests
         "query q(p: String?) { from a in Author where a.name == (p is null ? a.nick : a.name) select a }"
     )]
     [Arguments(
-        "function f(value: String?): String = \"f\";\n"
+        "function f(value: String?): String = \"f\"\n"
             + "query q(p: String?) { from a in Author where a.name == (a.nick == \"x\" ? a.nick : f(p)) select a }"
     )]
     public async Task A_missing_value_is_taken(string unit)
@@ -103,7 +103,7 @@ public sealed class MissingValueTests
     [Arguments("query q(p: String?) { from a in Author where p in [\"a\"] select a }")]
     [Arguments("query q(p: Bool?) { from a in Article where p select a }")]
     [Arguments("query q(p: Bool?) { from a in Article where a.done && p select a }")]
-    [Arguments("query q(p: String?) { from a in Author let x = p where a.name == x select a }")]
+    [Arguments("query q(p: String?) { from a in Author let x = p; where a.name == x select a }")]
     [Arguments(
         "query q(p: String?, o: String?) { from a in Author where a.name == (p ?? o) select a }"
     )]
@@ -165,7 +165,7 @@ public sealed class MissingValueTests
     {
         var diagnostics = UnitRun.Diagnostics(
             $"mutation m(id: Uuid) {{ update Author {alias} where {alias}.id == id "
-                + $"set {{ {alias}.nick = null {alias}.name = \"x\" }} }}"
+                + $"set {{ {alias}.nick = null; {alias}.name = \"x\" }} }}"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -175,7 +175,7 @@ public sealed class MissingValueTests
     public async Task Only_what_says_that_a_key_is_missing_is_bound()
     {
         var generated = UnitRun.Generated(
-            "entity Seat { row: Int; column: Int; rules { primary(row, column); } }\n"
+            "entity Seat { row: Int; column: Int; rules { primary(row, column) } }\n"
                 + "mutation m(id: Uuid, seat: Seat?) "
                 + "{ update Author a where a.id == id && (seat is null || a.nick is null) set { a.name = \"x\" } }"
         );
@@ -234,10 +234,10 @@ public sealed class MissingValueTests
     public async Task A_function_takes_it_where_its_parameter_takes_a_missing_value()
     {
         const string functions =
-            "function f(value: String?): String = \"f\"; function g(value: String): String = \"g\";\n";
+            "function f(value: String?): String = \"f\"; function g(value: String): String = \"g\"\n";
 
         var taken = UnitRun.Diagnostics(
-            functions + "query q(p: String?) { select { one = f(p), two = g(p ?? \"x\") } }"
+            functions + "query q(p: String?) { select { one = f(p); two = g(p ?? \"x\") } }"
         );
         var refused = UnitRun.Diagnostics(
             functions + "query q(p: String?) { select { one = g(p) } }"
@@ -251,7 +251,7 @@ public sealed class MissingValueTests
     public async Task What_overwrite_writes_over_is_required()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Ticket { id: Int @primary @generated; }\n"
+            "entity Ticket { id: Int @primary @generated }\n"
                 + "mutation m() { insert Ticket t { overwrite t.id = null } }"
         );
 
@@ -261,7 +261,7 @@ public sealed class MissingValueTests
     [Test]
     public async Task What_a_function_that_always_answers_gives_is_compared()
     {
-        const string function = "function f(value: String?): String = \"f\";\n";
+        const string function = "function f(value: String?): String = \"f\"\n";
 
         var diagnostics = UnitRun.Diagnostics(
             function + "query q(p: String?) { from a in Author where a.name == f(p) select a }"
@@ -274,7 +274,7 @@ public sealed class MissingValueTests
     public async Task A_key_of_several_columns_is_asked_whether_it_is_missing()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "entity Seat { row: Int; column: Int; rules { primary(row, column); } }\n"
+            "entity Seat { row: Int; column: Int; rules { primary(row, column) } }\n"
                 + "query q(seat: Seat?) { from a in Author where a.name == \"a\" || seat is null select a }"
         );
 
@@ -284,28 +284,28 @@ public sealed class MissingValueTests
     // However the value reaches the comparison: computed once and read twice, or selected by a query inside.
     [Test]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 where a.words > x && a.words < x select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; where a.words > x && a.words < x select a }"
     )]
     [Arguments(
-        "query q(p: String?) { from a in Article let x = p.Trim() where a.title == x || a.title.Contains(x) select a }"
+        "query q(p: String?) { from a in Article let x = p.Trim(); where a.title == x || a.title.Contains(x) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 let y = x + 1 where a.words > y || a.words < y || x == 1 select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; let y = x + 1; where a.words > y || a.words < y || x == 1 select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 where a.words > 0 && any(from b in Article where b.words > x && b.id == a.id) && x == 1 select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; where a.words > 0 && any(from b in Article where b.words > x && b.id == a.id) && x == 1 select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 order by a.id take 3 where a.words > x select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; order by a.id take 3 where a.words > x select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 order by a.id take 3 where a.words > x && a.words < x select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; order by a.id take 3 where a.words > x && a.words < x select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words > max(from b in Article where b.id == a.id select p + b.words) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let m = max(from b in Article where b.id == a.id select p + b.words) where a.words > m && m > 0 select a }"
+        "query q(p: Int?) { from a in Article let m = max(from b in Article where b.id == a.id select p + b.words); where a.words > m && m > 0 select a }"
     )]
     [Arguments("query q(p: Int?) { from a in Article where a.words > (a.done ? p : 1) select a }")]
     [Arguments("query q(p: Int?) { from a in Article where a.words > (a.done ? 1 : p) select a }")]
@@ -334,7 +334,7 @@ public sealed class MissingValueTests
         "query q(p: Int?) { from a in Article where a.words > average(from b in Article where b.id == a.id select p) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = b.words + p select x + 1) select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = b.words + p; select x + 1) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words > min(from b in Article select b.words * p) select a }"
@@ -351,23 +351,23 @@ public sealed class MissingValueTests
 
     [Test]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p ?? 1 where a.words > x && a.words < x select a }"
+        "query q(p: Int?) { from a in Article let x = p ?? 1; where a.words > x && a.words < x select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article let x = p + 1 where a.words > (x ?? 0) && a.words < (x ?? 9) select a }"
+        "query q(p: Int?) { from a in Article let x = p + 1; where a.words > (x ?? 0) && a.words < (x ?? 9) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words < count(from b in Article select distinct b.words + p) select a }"
     )]
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words < count(from b in Article let x = p + 1 order by b.id take 3 select x + x) select a }"
+        "query q(p: Int?) { from a in Article where a.words < count(from b in Article let x = p + 1; order by b.id take 3 select x + x) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words < sum(from b in Article select b.words + p) select a }"
     )]
     // What a query inside filters, orders or joins by leaves no value of it missing.
     [Arguments(
-        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = p + 1 where b.words > (x ?? 0) && b.words < (x ?? 9) select b.words) select a }"
+        "query q(p: Int?) { from a in Article where a.words > max(from b in Article let x = p + 1; where b.words > (x ?? 0) && b.words < (x ?? 9) select b.words) select a }"
     )]
     [Arguments(
         "query q(p: Int?) { from a in Article where a.words > max(from b in Article order by b.words + p take 1 select b.words) select a }"
@@ -388,7 +388,7 @@ public sealed class MissingValueTests
     public async Task An_item_of_a_map_takes_no_null()
     {
         const string units =
-            "entity Box { id: Int @primary; labels: Map<String, String>; }\n"
+            "entity Box { id: Int @primary; labels: Map<String, String> }\n"
             + "mutation m(id: Int) { update Box b where b.id == id set { b.labels[\"a\"] = null } }";
 
         var diagnostics = UnitRun.Diagnostics(units);
@@ -402,7 +402,7 @@ public sealed class MissingValueTests
     public async Task A_key_of_a_map_that_may_be_missing_is_said_to_be_so()
     {
         const string units =
-            "entity Box { id: Int @primary; scores: Map<Int, String>; }\n"
+            "entity Box { id: Int @primary; scores: Map<Int, String> }\n"
             + "query q(p: Int?) { from b in Box where b.scores.ContainsKey(p) select b }";
 
         var diagnostics = UnitRun.Diagnostics(units);
@@ -414,7 +414,7 @@ public sealed class MissingValueTests
     public async Task A_key_of_another_type_that_may_be_missing_is_said_to_be_so()
     {
         const string units =
-            "entity Box { id: Int @primary; scores: Map<Date, String>; }\n"
+            "entity Box { id: Int @primary; scores: Map<Date, String> }\n"
             + "query q(p: Date?) { from b in Box where b.scores.ContainsKey(p) select b }";
 
         var diagnostics = UnitRun.Diagnostics(units);
@@ -427,23 +427,23 @@ public sealed class MissingValueTests
     public async Task The_parts_a_mutation_with_bindings_claims_are_named_apart()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Pupil { tenant: Int; id: Int; rules { primary(tenant, id); } }
-            entity Slot { at: Int; id: Int; rules { primary(at, id); } }
-            entity Owner { id: Int @primary; }
+            entity Pupil { tenant: Int; id: Int; rules { primary(tenant, id) } }
+            entity Slot { at: Int; id: Int; rules { primary(at, id) } }
+            entity Owner { id: Int @primary }
             entity Booking {
-              id: Int @primary;
-              tenant: Int;
-              at: Int;
-              pupil: Pupil? by (tenant shared, id);
-              slot: Slot? by (at shared, id);
+              id: Int @primary
+              tenant: Int
+              at: Int
+              pupil: Pupil? by (tenant shared, id)
+              slot: Slot? by (at shared, id)
             }
             """;
         const string units = """
             mutation book(id: Int, tenant: Int, at: Int, pupil: Pupil?, slot: Slot?) {
               with owner = (insert Owner o { o.id = tenant })
-              insert Booking b { b.id = id b.tenant = owner b.at = at b.pupil = pupil b.slot = slot }
+              insert Booking b { b.id = id; b.tenant = owner; b.at = at; b.pupil = pupil; b.slot = slot }
             }
             """;
 

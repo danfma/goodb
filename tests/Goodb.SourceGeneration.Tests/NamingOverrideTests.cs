@@ -11,13 +11,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class NamingOverrideTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         @table("posts")
         entity RecentPost {
-          id: Uuid @primary;
-          createdAt: DateTime @column("created");
-          title: String;
+          id: Uuid @primary
+          createdAt: DateTime @column("created")
+          title: String
         }
         """;
 

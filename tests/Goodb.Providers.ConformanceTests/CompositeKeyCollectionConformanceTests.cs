@@ -20,31 +20,31 @@ public sealed class CompositeKeyCollectionConformanceTests
     private static readonly BinKey Far = new(2, 1);
 
     private const string Created = """
-        create module bins;
-        module bins;
-        create entity Bin { aisle: Int; level: Int; rules { primary(aisle, level); } }
-        create entity Picker { id: Int @primary; aisle: Int; rules { unique(aisle, id); } }
+        create module bins
+        module bins
+        create entity Bin { aisle: Int; level: Int; rules { primary(aisle, level) } }
+        create entity Picker { id: Int @primary; aisle: Int; rules { unique(aisle, id) } }
         create entity Parcel {
-          id: Int @primary;
-          aisle: Int;
-          bin: Bin by (aisle shared, level);
-          picker: Picker? by (aisle shared, id);
+          id: Int @primary
+          aisle: Int
+          bin: Bin by (aisle shared, level)
+          picker: Picker? by (aisle shared, id)
         }
         """;
 
     private const string Filled = """
-        module bins;
+        module bins
         alter entity Bin {
-          add tags: Set<String>;
-          add steps: List<String>;
-          add marks: Bag<Int>;
-          add prices: Map<String, Decimal>;
+          add tags: Set<String>
+          add steps: List<String>
+          add marks: Bag<Int>
+          add prices: Map<String, Decimal>
         }
         alter entity Parcel {
-          add tags: Set<String>;
-          add steps: List<String>;
-          add marks: Bag<Int>;
-          add prices: Map<String, Decimal>;
+          add tags: Set<String>
+          add steps: List<String>
+          add marks: Bag<Int>
+          add prices: Map<String, Decimal>
         }
         """;
 

@@ -1,59 +1,59 @@
 # The second half of 045 beside the features that it did not meet when it was written: column types (044), policies (041),
 # items of maps and collections read from an entity (047), missing values (052) and Bytes (054).
-module registry;
+module registry
 
-scalar TenantId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
-scalar AccountId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter");
-scalar Address extending String @postgres::column_type("varchar(80)") @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
-scalar FolderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter");
-scalar Slot extending Uuid @postgres::column_type("varchar(36)");
-scalar Title extending String @max_length(20);
-scalar Print extending Bytes;
+scalar TenantId extending Uuid @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter")
+scalar AccountId extending Uuid @postgres::column_type("varchar(36)") @csharp("Goodb.UserTypes.Domain.MemberId", converter: "Goodb.UserTypes.Persistence.MemberIdConverter")
+scalar Address extending String @postgres::column_type("varchar(80)") @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+scalar FolderId extending Long @csharp("Goodb.UserTypes.Domain.UserId", converter: "Goodb.UserTypes.Persistence.UserIdConverter")
+scalar Slot extending Uuid @postgres::column_type("varchar(36)")
+scalar Title extending String @max_length(20)
+scalar Print extending Bytes
 
-session tenant: TenantId;
+session tenant: TenantId
 
-entity Account { id: AccountId @primary; label: String; }
-entity Mailbox { id: Address @primary; label: String; }
-entity Locker { id: Slot @primary; label: String; }
+entity Account { id: AccountId @primary; label: String }
+entity Mailbox { id: Address @primary; label: String }
+entity Locker { id: Slot @primary; label: String }
 
 entity Entry {
-  id: FolderId @primary @generated;
-  account: Account;
-  mailbox: Mailbox?;
-  locker: Locker?;
-  print: Print?;
+  id: FolderId @primary @generated
+  account: Account
+  mailbox: Mailbox?
+  locker: Locker?
+  print: Print?
 }
 
 entity Folder {
-  id: FolderId @primary @generated;
-  tenant: TenantId @default(session::tenant);
-  name: String;
-  account: Account?;
-  documents: Map<String, Document>(key: title);
-  titles: Set<String>(from: Document, value: title);
+  id: FolderId @primary @generated
+  tenant: TenantId @default(session::tenant)
+  name: String
+  account: Account?
+  documents: Map<String, Document>(key: title)
+  titles: Set<String>(from: Document, value: title)
 
   rules {
-    postgres::policy(tenant == session::tenant);
+    postgres::policy(tenant == session::tenant)
   }
 }
 
 # No policy here: a reference between two policed entities has to share the tenant in a composite key, which no
 # generated key can be a part of.
 entity Document {
-  id: FolderId @primary @generated;
-  title: String;
-  folder: Folder;
+  id: FolderId @primary @generated
+  title: String
+  folder: Folder
 
   rules {
-    unique(folder, title);
+    unique(folder, title)
   }
 }
 
-mutation add_account(id: AccountId, label: String) { insert Account a { a.id = id a.label = label } returning a }
+mutation add_account(id: AccountId, label: String) { insert Account a { a.id = id; a.label = label } returning a }
 
-mutation add_mailbox(id: Address, label: String) { insert Mailbox m { m.id = id m.label = label } returning m }
+mutation add_mailbox(id: Address, label: String) { insert Mailbox m { m.id = id; m.label = label } returning m }
 
-mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id l.label = label } returning l }
+mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id; l.label = label } returning l }
 
 mutation add_entry(account: AccountId, mailbox: Address, locker: Slot, print: Print) {
   insert Entry e {
@@ -116,12 +116,12 @@ stream query folders_of(account: AccountId) { from f in Folder where f.account =
 mutation open_folder(name: String, title: Title) {
   atomic {
     with folder = (insert Folder f { f.name = name } returning f.id)
-    insert Document d { d.folder = folder d.title = title } returning d
+    insert Document d { d.folder = folder; d.title = title } returning d
   }
 }
 
 mutation add_document(folder: FolderId, title: Title) {
-  insert Document d { d.folder = folder d.title = title } returning d
+  insert Document d { d.folder = folder; d.title = title } returning d
 }
 
 mutation empty_folder(folder: FolderId) { delete Document d where d.folder == folder }
@@ -131,13 +131,13 @@ stream query documents_of(folder: FolderId) { from d in Document where d.folder 
 stream query folder_contents(id: FolderId) {
   from f in Folder
   where f.id == id
-  select f { id, tenant, titles, documents: { id, title } }
+  select f { id; tenant; titles; documents: { id; title } }
 }
 
 stream query folder_document(id: FolderId, title: Title) {
   from f in Folder
   where f.id == id
-  select { id = f.id  document = f.documents[title] { id, title } }
+  select { id = f.id;  document = f.documents[title] { id; title } }
 }
 
 # The item is a row once a 'let' names it, and its reference is compared with the key.
@@ -150,26 +150,26 @@ stream query folders_holding(title: Title, folder: FolderId) {
 
 # Feature 062: the tenant of a key is of a type of the user and comes from the session, and a function takes a key of a
 # column type.
-function written_length(value: Uuid? @postgres::column_type("varchar(36)")): Int? = postgres::"pg_catalog.length", sqlite::"length";
+function written_length(value: Uuid? @postgres::column_type("varchar(36)")): Int? = postgres::"pg_catalog.length", sqlite::"length"
 
-entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
+entity Rack { tenant: TenantId @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
 
-entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
+entity Crate { tenant: TenantId @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
 
-mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number r.label = label } returning r }
+mutation add_rack(number: Int, label: String) { insert Rack r { r.number = number; r.label = label } returning r }
 
 mutation put_rack(number: Int, label: String) {
-  insert Rack r matched by r.tenant, r.number { r.number = number r.label = label }
+  insert Rack r matched by r.tenant, r.number { r.number = number; r.label = label }
   else update { r.label = label }
   returning r
 }
 
-mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number c.rack = rack } returning c }
+mutation add_crate(number: Int, rack: Rack?) { insert Crate c { c.number = number; c.rack = rack } returning c }
 
 mutation add_rack_with_crate(number: Int, label: String, crate: Int) {
   atomic {
-    with rack = (insert Rack r { r.number = number r.label = label })
-    insert Crate c { c.number = crate c.rack = rack } returning c
+    with rack = (insert Rack r { r.number = number; r.label = label })
+    insert Crate c { c.number = crate; c.rack = rack } returning c
   }
 }
 
@@ -178,5 +178,5 @@ stream query crates_on(rack: Rack) { from c in Crate where c.rack == rack order 
 stream query account_lengths(other: AccountId, missing: AccountId?) {
   from a in Account
   order by a.id
-  select { stored = written_length(a.id), given = written_length(other), missing = written_length(missing) }
+  select { stored = written_length(a.id); given = written_length(other); missing = written_length(missing) }
 }

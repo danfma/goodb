@@ -30,9 +30,9 @@ public sealed class ReadValuesCreateTests
 
     private static string Schema(string members) =>
         $$"""
-            module app;
+            module app
             entity Product { id: Long @primary; {{members}} }
-            entity Contact { id: Long @primary; product: Product; address: String; position: Int; }
-            entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; rules { unique(product, locale); } }
+            entity Contact { id: Long @primary; product: Product; address: String; position: Int }
+            entity ProductTitle { id: Long @primary; product: Product; locale: String; text: String; rules { unique(product, locale) } }
             """;
 }

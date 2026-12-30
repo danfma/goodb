@@ -10,7 +10,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes for forced policies (<c>force: true</c>, 082).</summary>
 public sealed class CreateForcePolicyTests
 {
-    private const string Session = "module app; session tenant_id: Uuid;";
+    private const string Session = "module app; session tenant_id: Uuid";
 
     private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
 
@@ -52,19 +52,19 @@ public sealed class CreateForcePolicyTests
     public async Task Inherited_force_from_abstract_parent_is_written_on_child_entity()
     {
         const string schema = """
-            module app;
-            session tenant_id: Uuid;
+            module app
+            session tenant_id: Uuid
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id);
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
 
             entity Venue extending Owned {
-                id: Int @primary;
+                id: Int @primary
             }
             """;
 

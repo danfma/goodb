@@ -1,39 +1,39 @@
 # Feature 070: the block 'atomic'.
-module atomics;
+module atomics
 
 # Its converter fails, and does what a test asked for, when it reads a row.
-scalar Label extending String @csharp("Goodb.Providers.ConformanceTests.Label", converter: "Goodb.Providers.ConformanceTests.LabelConverter");
+scalar Label extending String @csharp("Goodb.Providers.ConformanceTests.Label", converter: "Goodb.Providers.ConformanceTests.LabelConverter")
 
 entity Entry {
-  id: Int @primary @generated;
-  label: Label @unique;
+  id: Int @primary @generated
+  label: Label @unique
 }
 
 entity Tally {
-  id: Uuid @primary;
-  total: Int;
+  id: Uuid @primary
+  total: Int
 }
 
 # A volume is on a shelf of its own owner.
 entity Shelf {
-  owner: Label;
-  id: Int;
+  owner: Label
+  id: Int
 
   rules {
-    primary(owner, id);
+    primary(owner, id)
   }
 }
 
 entity Volume {
-  id: Int @primary;
-  owner: Label;
-  shelf: Shelf by (owner shared, id);
+  id: Int @primary
+  owner: Label
+  shelf: Shelf by (owner shared, id)
 }
 
 # The owner of the shelf that was made is compared with the other one in C#, after the shelf was written.
 mutation shelve(shelf: Int, holder: Label, volume: Int, owner: Label) {
-  with made = (insert Shelf s { s.owner = holder s.id = shelf })
-  insert Volume v { v.id = volume v.owner = owner v.shelf = made } returning v
+  with made = (insert Shelf s { s.owner = holder; s.id = shelf })
+  insert Volume v { v.id = volume; v.owner = owner; v.shelf = made } returning v
 }
 
 stream query shelves() { from s in Shelf order by s.id select { s.id } }
@@ -97,7 +97,7 @@ mutation tally_removed(id: Uuid, one: Label, other: Label) {
     delete Entry b where b.label == other
   }
 
-  insert Tally t { t.id = id t.total = total } returning t
+  insert Tally t { t.id = id; t.total = total } returning t
 }
 
 mutation rename(from: Label, to: Label) {

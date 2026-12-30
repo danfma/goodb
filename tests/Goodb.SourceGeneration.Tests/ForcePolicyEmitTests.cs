@@ -11,35 +11,35 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ForcePolicyEmitTests
 {
     private const string Header = """
-        module app;
+        module app
 
-        session tenant_id: Uuid;
-        session clearance: Int;
+        session tenant_id: Uuid
+        session clearance: Int
         """;
 
     [Test]
     public async Task Forced_policy_emits_FORCE_ROW_LEVEL_SECURITY_and_unforced_does_not()
     {
         const string schema = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             entity ForcedVenue {
-                id: Uuid @primary;
-                tenant_id: Uuid @default(session::tenant_id);
+                id: Uuid @primary
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
 
             entity PlainVenue {
-                id: Uuid @primary;
-                tenant_id: Uuid @default(session::tenant_id);
+                id: Uuid @primary
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id);
+                  postgres::policy(tenant_id == session::tenant_id)
                 }
             }
             """;
@@ -69,39 +69,39 @@ public sealed class ForcePolicyEmitTests
     public async Task Inheritance_from_abstract_entity_and_trait_forces_child_and_collection_table()
     {
         const string schema = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
-            session clearance: Int;
+            session tenant_id: Uuid
+            session clearance: Int
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id);
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
 
             entity Venue extending Owned {
-                id: Int @primary;
-                level: Int;
-                tags: Set<String>(table: "venue_tags");
+                id: Int @primary
+                level: Int
+                tags: Set<String>(table: "venue_tags")
 
                 rules {
-                  postgres::policy(level <= session::clearance);
+                  postgres::policy(level <= session::clearance)
                 }
             }
 
             trait ForcedTrait {
-                tenant_id: Uuid @default(session::tenant_id);
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
 
             entity Room extending ForcedTrait {
-                id: Int @primary;
+                id: Int @primary
             }
             """;
 
@@ -149,25 +149,25 @@ public sealed class ForcePolicyEmitTests
     public async Task Child_cannot_take_force_off_with_force_false()
     {
         const string schema = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
-            session clearance: Int;
+            session tenant_id: Uuid
+            session clearance: Int
 
             abstract entity Owned {
-                tenant_id: Uuid @default(session::tenant_id);
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
 
             entity Venue extending Owned {
-                id: Int @primary;
-                level: Int;
+                id: Int @primary
+                level: Int
 
                 rules {
-                  postgres::policy(level <= session::clearance, force: false);
+                  postgres::policy(level <= session::clearance, force: false)
                 }
             }
             """;
@@ -181,16 +181,16 @@ public sealed class ForcePolicyEmitTests
     public async Task External_entity_with_forced_policy_is_refused_as_ORM433()
     {
         const string schema = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             external entity Venue {
-                id: Int @primary;
-                tenant_id: Uuid;
+                id: Int @primary
+                tenant_id: Uuid
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
                 }
             }
             """;
@@ -204,17 +204,17 @@ public sealed class ForcePolicyEmitTests
     public async Task Forced_general_policy_allows_to_and_for_role_policies_beside_it()
     {
         const string schema = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             entity Venue {
-                id: Int @primary;
-                tenant_id: Uuid @default(session::tenant_id);
+                id: Int @primary
+                tenant_id: Uuid @default(session::tenant_id)
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id, force: true);
-                  postgres::policy(true, to: "janitor", for: "select", name: "janitor_read");
+                  postgres::policy(tenant_id == session::tenant_id, force: true)
+                  postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
                 }
             }
             """;

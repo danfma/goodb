@@ -13,33 +13,33 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CompositionEmitTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Author {
-          id: Uuid @primary;
-          name: String;
+          id: Uuid @primary
+          name: String
         }
 
         entity Article {
-          id: Uuid @primary;
-          title: String;
-          writer: Author;
+          id: Uuid @primary
+          title: String
+          writer: Author
         }
         """;
 
     private const string Queries = """
-        module app;
+        module app
 
         query feed_item(id: Uuid) {
           from a in Article
           where a.id == id
-          select { headline = a.title, authorName = a.writer.name }
+          select { headline = a.title; authorName = a.writer.name }
         }
 
         query feed_dto(id: Uuid) {
           from a in Article
           where a.id == id
-          select { headline = a.title, authorName = a.writer.name } into App.FeedDto
+          select { headline = a.title; authorName = a.writer.name } into App.FeedDto
         }
         """;
 

@@ -1,62 +1,62 @@
 # 047: one item of a map, and collections of values that are read from the rows of an entity.
-module items;
+module items
 
 entity Maker {
-  id: Int @primary;
-  emails: Set<String>(from: Contact, value: address);
-  titles: Map<String, MakerTitle>(key: locale);
+  id: Int @primary
+  emails: Set<String>(from: Contact, value: address)
+  titles: Map<String, MakerTitle>(key: locale)
 }
 
 entity MakerTitle {
-  id: Int @primary;
-  maker: Maker;
-  locale: String;
-  text: String;
+  id: Int @primary
+  maker: Maker
+  locale: String
+  text: String
 
   rules {
-    unique(maker, locale);
+    unique(maker, locale)
   }
 }
 
 entity Contact {
-  id: Int @primary;
-  maker: Maker;
-  address: String;
+  id: Int @primary
+  maker: Maker
+  address: String
 }
 
 entity Ware {
-  id: Int @primary;
-  language: String;
-  day: Date;
-  code: Uuid;
-  maker: Maker?;
-  titles: Map<String, WareTitle>(key: locale);
-  labels: Map<String, String>;
-  weights: Map<Int, Decimal>;
-  flags: Map<Uuid, Bool>;
-  seen: Map<Date, DateTime>;
-  names: Map<String, String>(from: WareTitle, key: locale, value: text);
-  texts: Set<String>(from: WareTitle, value: text);
-  every_text: Bag<String>(from: WareTitle, value: text);
-  ordered: List<String>(from: WareTitle, value: text, order: [locale desc]);
+  id: Int @primary
+  language: String
+  day: Date
+  code: Uuid
+  maker: Maker?
+  titles: Map<String, WareTitle>(key: locale)
+  labels: Map<String, String>
+  weights: Map<Int, Decimal>
+  flags: Map<Uuid, Bool>
+  seen: Map<Date, DateTime>
+  names: Map<String, String>(from: WareTitle, key: locale, value: text)
+  texts: Set<String>(from: WareTitle, value: text)
+  every_text: Bag<String>(from: WareTitle, value: text)
+  ordered: List<String>(from: WareTitle, value: text, order: [locale desc])
 }
 
 entity WareTitle {
-  id: Int @primary;
-  ware: Ware;
-  locale: String;
-  text: String;
-  note: String?;
+  id: Int @primary
+  ware: Ware
+  locale: String
+  text: String
+  note: String?
 
   rules {
-    unique(ware, locale);
+    unique(ware, locale)
   }
 }
 
 mutation add_maker(id: Int) { insert Maker m { m.id = id } returning m }
 
 mutation add_contact(id: Int, maker: Int, address: String) {
-  insert Contact c { c.id = id c.maker = maker c.address = address } returning c
+  insert Contact c { c.id = id; c.maker = maker; c.address = address } returning c
 }
 
 mutation add_ware(
@@ -86,11 +86,11 @@ mutation give_maker(id: Int, maker: Int) {
 }
 
 mutation add_ware_title(id: Int, ware: Int, locale: String, text: String) {
-  insert WareTitle t { t.id = id t.ware = ware t.locale = locale t.text = text } returning t
+  insert WareTitle t { t.id = id; t.ware = ware; t.locale = locale; t.text = text } returning t
 }
 
 mutation add_maker_title(id: Int, maker: Int, locale: String, text: String) {
-  insert MakerTitle t { t.id = id t.maker = maker t.locale = locale t.text = text } returning t
+  insert MakerTitle t { t.id = id; t.maker = maker; t.locale = locale; t.text = text } returning t
 }
 
 mutation relabel(id: Int, key: String, value: String) {
@@ -105,16 +105,16 @@ stream query item_values(id: Int, label: String, day: Date, code: Uuid, weight: 
   from w in Ware
   where w.id == id
   select {
-    label = w.labels[label],
-    spoken = w.labels[w.language],
-    weight = w.weights[weight],
-    constant = w.weights[1],
-    flag = w.flags[code],
-    ownFlag = w.flags[w.code],
-    seen = w.seen[day],
-    ownSeen = w.seen[w.day],
-    missing = w.labels["nothing"],
-    fallback = w.labels["nothing"] ?? "none",
+    label = w.labels[label]
+    spoken = w.labels[w.language]
+    weight = w.weights[weight]
+    constant = w.weights[1]
+    flag = w.flags[code]
+    ownFlag = w.flags[w.code]
+    seen = w.seen[day]
+    ownSeen = w.seen[w.day]
+    missing = w.labels["nothing"]
+    fallback = w.labels["nothing"] ?? "none"
     length = w.labels[label].Length
   }
 }
@@ -123,14 +123,14 @@ stream query item_entity(id: Int, locale: String) {
   from w in Ware
   where w.id == id
   select {
-    text = w.titles[locale]?.text,
-    upper = w.titles[locale]?.text.ToUpper(),
-    owner = w.titles[locale]?.ware.id,
-    note = w.titles[locale]?.note,
-    whole = w.titles[locale],
-    shaped = w.titles[locale] { locale, text },
-    typed = w.titles[locale] { id, text } into Goodb.Providers.ConformanceTests.TitleCard,
-    name = w.names[locale],
+    text = w.titles[locale]?.text
+    upper = w.titles[locale]?.text.ToUpper()
+    owner = w.titles[locale]?.ware.id
+    note = w.titles[locale]?.note
+    whole = w.titles[locale]
+    shaped = w.titles[locale] { locale; text }
+    typed = w.titles[locale] { id; text } into Goodb.Providers.ConformanceTests.TitleCard
+    name = w.names[locale]
     english = w.titles["en"]?.text
   }
 }
@@ -139,8 +139,8 @@ stream query item_shaped(id: Int, locale: String) {
   from w in Ware
   where w.id == id
   select w {
-    id,
-    heading = w.titles[locale] { text },
+    id
+    heading = w.titles[locale] { text }
     label = w.labels[locale]
   }
 }
@@ -152,10 +152,10 @@ stream query item_let(locale: String) {
   where title is not null
   order by title?.text, w.id
   select {
-    id = w.id,
-    text = title?.text,
-    label,
-    title = title { text, locale },
+    id = w.id
+    text = title?.text
+    label
+    title = title { text; locale }
     whole = title
   }
 }
@@ -186,7 +186,7 @@ stream query wares_by_title(locale: String) {
   order by w.titles[locale]?.text descending, w.id
   skip 0
   take 10
-  select w { id, heading = w.titles[locale] { text } }
+  select w { id; heading = w.titles[locale] { text } }
 }
 
 stream query wares_maybe(text: String, locale: optional String) {
@@ -199,7 +199,7 @@ stream query wares_maybe(text: String, locale: optional String) {
 stream query ware_collections(id: Int) {
   from w in Ware
   where w.id == id
-  select w { id, names, texts, every_text, ordered, maker: { id, emails } }
+  select w { id; names; texts; every_text; ordered; maker: { id; emails } }
 }
 
 stream query ware_composed(id: Int) {
@@ -207,8 +207,8 @@ stream query ware_composed(id: Int) {
   where w.id == id
   let written = w.texts
   select {
-    names = w.names,
-    texts = written,
+    names = w.names
+    texts = written
     emails = w.maker.emails
   }
 }
@@ -218,20 +218,20 @@ stream query ware_asked(id: Int, text: String, key: String, address: String) {
   where w.id == id
   let written = w.texts
   select {
-    any = any(w.texts),
-    anyOf = any(from x in w.texts where x == text),
-    all = all(from x in w.texts select x == text),
-    count = count(w.texts),
-    others = count(from x in w.texts where x != text),
-    every = count(w.every_text),
-    last = max(from x in w.ordered select x),
-    longest = max(from x in w.texts select x.Length),
-    letters = sum(from x in w.texts select x.Length),
-    everyLetter = sum(from x in w.every_text select x.Length),
-    has = w.texts.Contains(text),
-    hasIn = text in written,
-    hasKey = w.names.ContainsKey(key),
-    name = w.names[key],
+    any = any(w.texts)
+    anyOf = any(from x in w.texts where x == text)
+    all = all(from x in w.texts select x == text)
+    count = count(w.texts)
+    others = count(from x in w.texts where x != text)
+    every = count(w.every_text)
+    last = max(from x in w.ordered select x)
+    longest = max(from x in w.texts select x.Length)
+    letters = sum(from x in w.texts select x.Length)
+    everyLetter = sum(from x in w.every_text select x.Length)
+    has = w.texts.Contains(text)
+    hasIn = text in written
+    hasKey = w.names.ContainsKey(key)
+    name = w.names[key]
     mail = w.maker.emails.Contains(address)
   }
 }
@@ -254,7 +254,7 @@ stream query items_of_two_owners(locale: String, ware: String, maker: String) {
   from w in Ware
   where w.id == 1
   select {
-    ware = any(from x in Ware where x.titles[locale]?.text == ware),
+    ware = any(from x in Ware where x.titles[locale]?.text == ware)
     maker = any(from x in Maker where x.titles[locale]?.text == maker)
   }
 }
@@ -266,8 +266,8 @@ stream query items_in_a_collection(locale: String) {
     wares = (
       from w in Ware
       order by w.id
-      select { id = w.id, whole = w.titles[locale], shaped = w.titles[locale] { id, text } }
-    ),
+      select { id = w.id; whole = w.titles[locale]; shaped = w.titles[locale] { id; text } }
+    )
   }
 }
 
@@ -278,9 +278,9 @@ stream query ware_locked(id: Int, locale: String) {
   where w.id == id
   for update nowait
   select {
-    label = w.labels[locale],
-    title = title { text },
-    names = w.names,
+    label = w.labels[locale]
+    title = title { text }
+    names = w.names
     texts = w.texts
   }
 }
@@ -290,7 +290,7 @@ stream query ware_page_locked(locale: String, count: Int) {
   order by w.titles[locale]?.text descending, w.id
   take count
   for update skip locked
-  select w { id, heading = w.titles[locale] { text }, maker: { id, emails } }
+  select w { id; heading = w.titles[locale] { text }; maker: { id; emails } }
 }
 
 stream query ware_only_locked(id: Int) {
@@ -315,5 +315,5 @@ stream query wares_labelled_locked(least: Int) {
   order by labels descending, w.id
   take 1
   for update nowait
-  select { id = w.id, labels = labels }
+  select { id = w.id; labels = labels }
 }

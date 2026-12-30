@@ -7,34 +7,34 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class HoverTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         // Who buys.
         // Two lines.
         @table("customers")
         entity Customer {
-            id: Uuid @primary;
+            id: Uuid @primary
             /* The address. */
-            email: String @column("mail") @unique;
-            orders: Set<Order>;
-            tags: Set<String>;
+            email: String @column("mail") @unique
+            orders: Set<Order>
+            tags: Set<String>
         }
 
         trait Dated {
-            created: DateTime?;
+            created: DateTime?
         }
 
         entity Order extending Dated {
-            id: Uuid @primary;
-            buyer: Customer;
+            id: Uuid @primary
+            buyer: Customer
         }
 
-        scalar Code extending String @max_length(3);
-        alias Money = Decimal;
+        scalar Code extending String @max_length(3)
+        alias Money = Decimal
         """;
 
     private const string Units = """
-        module shop;
+        module shop
 
         // Finds one.
         query by_email(email: String, limit: optional Int) {
@@ -47,7 +47,7 @@ public sealed class HoverTests
         }
 
         mutation place(who: Uuid) {
-            with placed = (insert Order o { o.id = who, o.buyer = who })
+            with placed = (insert Order o { o.id = who; o.buyer = who })
             update Customer c where c.id == who set { c.email = "x" }
         }
         """;
@@ -59,7 +59,7 @@ public sealed class HoverTests
     [Arguments("String", null)]
     public async Task A_member_shows_the_type_that_its_column_is_given(string type, string? column)
     {
-        var schema = $"module shop; entity E {{ id: Int @primary; code: {type}; }}";
+        var schema = $"module shop; entity E {{ id: Int @primary; code: {type} }}";
 
         var hover = HoverOn(schema, "code:");
 
@@ -84,17 +84,17 @@ public sealed class HoverTests
     public async Task An_entity_shows_the_commands_of_its_policies()
     {
         const string policed = """
-            module shop;
+            module shop
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             entity Note {
-                id: Uuid @primary;
-                tenant_id: Uuid;
+                id: Uuid @primary
+                tenant_id: Uuid
 
                 rules {
-                  postgres::policy(tenant_id == session::tenant_id);
-                  postgres::policy(true, to: "janitor", for: "delete");
+                  postgres::policy(tenant_id == session::tenant_id)
+                  postgres::policy(true, to: "janitor", for: "delete")
                 }
             }
             """;
@@ -136,11 +136,11 @@ public sealed class HoverTests
     {
         await Assert
             .That(HoverOn(Schema, "Code extending").Declaration)
-            .IsEqualTo("scalar Code extending String @max_length(3);");
+            .IsEqualTo("scalar Code extending String @max_length(3)");
 
         await Assert
             .That(HoverOn(Schema, "Money =").Declaration)
-            .IsEqualTo("alias Money = Decimal;");
+            .IsEqualTo("alias Money = Decimal");
     }
 
     [Test]
@@ -150,17 +150,17 @@ public sealed class HoverTests
             module shop
 
             @table("others")
-            entity Other { id: Int @primary; }
+            entity Other { id: Int @primary }
 
             scalar Short extending String @max_length(3)
 
             @table("more")
-            entity More { id: Int @primary; }
+            entity More { id: Int @primary }
 
             alias Amount = Decimal
 
             @table("last")
-            entity Last { id: Int @primary; }
+            entity Last { id: Int @primary }
             """;
 
         await Assert.That(HoverOn(units, "shop").Declaration).IsEqualTo("module shop");
@@ -176,11 +176,11 @@ public sealed class HoverTests
     public async Task An_entity_declared_twice_shows_the_column_of_the_first_declaration_alone()
     {
         const string twice = """
-            module shop;
+            module shop
 
             entity Customer {
-              id: Uuid @primary;
-              nickname: String;
+              id: Uuid @primary
+              nickname: String
             }
             """;
 
@@ -209,9 +209,9 @@ public sealed class HoverTests
     public async Task A_stream_query_shows_its_signature()
     {
         const string units = """
-            module shop;
+            module shop
 
-            entity Customer { id: Uuid @primary; email: String; }
+            entity Customer { id: Uuid @primary; email: String }
 
             stream query all_customers() { from c in Customer select c }
             """;
@@ -231,12 +231,12 @@ public sealed class HoverTests
     public async Task A_plain_insert_without_returning_shows_ValueTask_int_signature()
     {
         const string units = """
-            module shop;
+            module shop
 
-            entity Customer { id: Uuid @primary; email: String; }
+            entity Customer { id: Uuid @primary; email: String }
 
             mutation add_customer(id: Uuid, email: String) {
-              insert Customer c { c.id = id, c.email = email }
+              insert Customer c { c.id = id; c.email = email }
             }
             """;
 
@@ -253,10 +253,10 @@ public sealed class HoverTests
     public async Task A_query_without_from_shows_its_signature()
     {
         const string units = """
-            module shop;
-            function folded(value: String): String? = "lower";
+            module shop
+            function folded(value: String): String? = "lower"
             query fold(text: String) { select folded(text) }
-            query both(text: String) { select { a = folded(text), b = folded(text) } }
+            query both(text: String) { select { a = folded(text); b = folded(text) } }
             """;
 
         await Assert
@@ -276,11 +276,11 @@ public sealed class HoverTests
     public async Task A_list_insert_with_returning_shows_its_ValueTask_list_signature()
     {
         const string units = """
-            module shop;
-            entity Tag { id: Int @primary; name: String; }
-            record NewTag { id: Int; name: String; }
+            module shop
+            entity Tag { id: Int @primary; name: String }
+            record NewTag { id: Int; name: String }
             mutation add_tags(tags: List<NewTag>) {
-                insert Tag t from row in tags { t.id = row.id t.name = row.name }
+                insert Tag t from row in tags { t.id = row.id; t.name = row.name }
                 returning t
             }
             """;
@@ -296,7 +296,7 @@ public sealed class HoverTests
     public async Task A_several_results_query_without_from_shows_its_ValueTask_signature_and_let_types()
     {
         const string units = """
-            module shop;
+            module shop
 
             query order_count(buyer: Uuid) {
                 select count(from o in Order where o.buyer.id == buyer)
@@ -305,7 +305,7 @@ public sealed class HoverTests
             query orders_page(buyer: Uuid, offset: optional Int) {
                 let matching = (from o in Order where o.buyer.id == buyer select o)
                 select {
-                    items = (from o in Order where o.buyer.id == buyer order by o.id skip offset when offset take 10 select o { id }),
+                    items = (from o in Order where o.buyer.id == buyer order by o.id skip offset when offset take 10 select o { id })
                     total = count(matching)
                 }
             }
@@ -331,10 +331,10 @@ public sealed class HoverTests
     public async Task A_function_of_the_database_shows_its_declaration_where_it_is_called()
     {
         const string units = """
-            module shop;
+            module shop
 
             // Without its case.
-            function folded(value: String?): String = postgres::"lower", sqlite::"lower";
+            function folded(value: String?): String = postgres::"lower", sqlite::"lower"
             query q(text: String) { select shop.folded(text) }
             """;
 
@@ -344,11 +344,11 @@ public sealed class HoverTests
         await Assert
             .That(called.Declaration)
             .IsEqualTo(
-                "function folded(value: String?): String = postgres::\"lower\", sqlite::\"lower\";"
+                "function folded(value: String?): String = postgres::\"lower\", sqlite::\"lower\""
             );
 
         await Assert.That(called.Comment).IsEqualTo("Without its case.");
-        await Assert.That(module.Declaration).IsEqualTo("module shop;");
+        await Assert.That(module.Declaration).IsEqualTo("module shop");
         await Assert.That(HoverOn(units, "value:").Type).IsEqualTo("String?");
         await Assert.That(HoverOn(units, "value:").Declaration).IsEqualTo("value: String?");
     }
@@ -357,15 +357,15 @@ public sealed class HoverTests
     public async Task A_function_that_a_default_calls_shows_its_declaration()
     {
         var units = """
-            module shop;
+            module shop
 
-            function new_code(prefix: String): String = "public.new_code";
-            entity Ticket { id: Int @primary; code: String @default(new_code("A")); }
+            function new_code(prefix: String): String = "public.new_code"
+            entity Ticket { id: Int @primary; code: String @default(new_code("A")) }
             """;
 
         await Assert
             .That(HoverOn(units, "new_code(\"A\")").Declaration)
-            .IsEqualTo("function new_code(prefix: String): String = \"public.new_code\";");
+            .IsEqualTo("function new_code(prefix: String): String = \"public.new_code\"");
     }
 
     [Test]
@@ -399,7 +399,7 @@ public sealed class HoverTests
     public async Task A_row_that_a_lock_names_shows_its_entity()
     {
         const string units = """
-            module shop;
+            module shop
             query q() {
                 from o in Order
                 join c in Customer on c.id == o.buyer.id
@@ -434,11 +434,11 @@ public sealed class HoverTests
     public async Task A_block_says_what_its_mode_sends(string block, string sent)
     {
         const string Blocks = """
-            module shop;
+            module shop
 
             mutation place(who: Uuid) {
                 atomic {
-                    insert Order o { o.id = who, o.buyer = who }
+                    insert Order o { o.id = who; o.buyer = who }
                 }
                 atomic(mode: "checkpoint") {
                     delete Order o where o.id == who
@@ -481,7 +481,7 @@ public sealed class HoverTests
     [Arguments("id: Uuid @primary;\n    // gone\n\n    # near\n", "near")]
     public async Task The_comment_above_takes_no_code(string above, string? comment)
     {
-        var schema = $"module shop;\nentity Item {{\n    {above}    label: String;\n}}\n";
+        var schema = $"module shop\nentity Item {{\n    {above}    label: String\n}}\n";
 
         await Assert.That(HoverOn(schema, "label:").Comment).IsEqualTo(comment);
     }
@@ -490,7 +490,7 @@ public sealed class HoverTests
     public async Task A_let_that_was_refused_has_no_type()
     {
         var units = """
-            module shop;
+            module shop
             query broken() {
                 from c in Customer
                 let wrong = c.nothing
@@ -507,11 +507,11 @@ public sealed class HoverTests
     {
         var files = new List<ProjectFile>
         {
-            new("/sample/a.goql", "module a;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
-            new("/sample/b.goql", "module b;\nentity Part { id: Uuid @primary; owner: Box; }\n"),
+            new("/sample/a.goql", "module a\nentity Part { id: Uuid @primary; owner: Box }\n"),
+            new("/sample/b.goql", "module b\nentity Part { id: Uuid @primary; owner: Box }\n"),
             new(
                 "/sample/c.goql",
-                "module c;\nentity Box { id: Uuid @primary; parts: Set<Part>; }\n"
+                "module c\nentity Box { id: Uuid @primary; parts: Set<Part> }\n"
             ),
         };
 
@@ -545,7 +545,7 @@ public sealed class HoverTests
     public async Task A_member_of_Bytes_names_its_type_and_column()
     {
         var hover = HoverOn(
-            "module shop;\n\nentity File {\n    id: Uuid @primary;\n    content: Bytes?;\n}\n",
+            "module shop\n\nentity File {\n    id: Uuid @primary\n    content: Bytes?\n}\n",
             "content:"
         );
 
@@ -557,19 +557,19 @@ public sealed class HoverTests
     public async Task A_json_value_cast_and_its_derived_let_show_optional_type()
     {
         const string source = """
-            module shop;
+            module shop
 
             entity Event {
-                id: Uuid @primary;
-                payload: Json;
+                id: Uuid @primary
+                payload: Json
             }
 
             query read_event() {
                 from e in Event
                 let city = e.payload["customer"]["city"] as String
                 select e {
-                    id,
-                    city,
+                    id
+                    city
                     total = e.payload["total"] as Decimal
                 }
             }
@@ -593,19 +593,19 @@ public sealed class HoverTests
     public async Task When_deleted_restrict_and_all_shared_reference_show_their_rule_and_columns()
     {
         const string schema = """
-            module shop;
+            module shop
 
             entity Room {
-              id: Int @primary;
-              code: String @unique;
+              id: Int @primary
+              code: String @unique
             }
 
             entity Stay {
-              id: Int @primary;
-              room_code: String;
-              room: Room by (code shared with room_code) @when_deleted(restrict);
-              backup_code: String?;
-              backup: Room? by (code shared with backup_code) @when_deleted(null);
+              id: Int @primary
+              room_code: String
+              room: Room by (code shared with room_code) @when_deleted(restrict)
+              backup_code: String?
+              backup: Room? by (code shared with backup_code) @when_deleted(null)
             }
             """;
 

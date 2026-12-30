@@ -11,28 +11,28 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PolicyEmitTests
 {
     private const string Schema = """
-        module school;
+        module school
 
-        session tenant_id: Uuid;
-        session actor: String @setting("app.actor");
+        session tenant_id: Uuid
+        session actor: String @setting("app.actor")
 
         trait TenantOwned {
-            tenant_id: Uuid @default(session::tenant_id);
+            tenant_id: Uuid @default(session::tenant_id)
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id);
+              postgres::policy(tenant_id == session::tenant_id)
             }
         }
 
         entity Student extending TenantOwned {
-            id: Uuid @primary;
-            name: String;
-            author: String @default(session::actor);
+            id: Uuid @primary
+            name: String
+            author: String @default(session::actor)
         }
 
         entity Note {
-            id: Uuid @primary;
-            text: String;
+            id: Uuid @primary
+            text: String
         }
 
         query students() {
@@ -59,18 +59,18 @@ public sealed class PolicyEmitTests
 
         mutation enroll(id: Uuid, name: String) {
             insert Student s {
-                s.id = id,
+                s.id = id
                 s.name = name
             }
         }
 
         mutation note_then_enroll(id: Uuid, name: String) {
             with note = (insert Note n {
-                n.id = id,
+                n.id = id
                 n.text = name
             })
             insert Student s {
-                s.id = id,
+                s.id = id
                 s.name = name
             }
         }

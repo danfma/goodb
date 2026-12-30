@@ -11,18 +11,18 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class UserNameCollisionTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity A {
-          id: Int @primary;
-          name: String;
-          at: DateTime;
-          key: Uuid;
+          id: Int @primary
+          name: String
+          at: DateTime
+          key: Uuid
         }
 
         entity B {
-          id: Int @primary;
-          owner: A;
+          id: Int @primary
+          owner: A
         }
 
         """;
@@ -49,7 +49,7 @@ public sealed class UserNameCollisionTests
             }
 
             mutation add({{name}}: String, at: DateTime, key: Uuid) {
-              insert A a { a.id = 1 a.name = {{name}} a.at = at a.key = key }
+              insert A a { a.id = 1; a.name = {{name}}; a.at = at; a.key = key }
             }
 
             mutation rename({{name}}: DateTime) {
@@ -62,8 +62,8 @@ public sealed class UserNameCollisionTests
             }
 
             mutation both({{name}}: String, at: DateTime, key: Uuid) {
-              with first = (insert A a { a.id = 1 a.name = {{name}} a.at = at a.key = key })
-              insert B b { b.id = 1 b.owner = first }
+              with first = (insert A a { a.id = 1; a.name = {{name}}; a.at = at; a.key = key })
+              insert B b { b.id = 1; b.owner = first }
             }
             """;
 
@@ -76,8 +76,8 @@ public sealed class UserNameCollisionTests
     {
         var units = $$"""
             mutation both(at: DateTime, key: Uuid) {
-              with {{name}} = (insert A a { a.id = 1 a.name = "x" a.at = at a.key = key })
-              insert B b { b.id = 1 b.owner = {{name}} }
+              with {{name}} = (insert A a { a.id = 1; a.name = "x"; a.at = at; a.key = key })
+              insert B b { b.id = 1; b.owner = {{name}} }
             }
             """;
 
@@ -111,7 +111,7 @@ public sealed class UserNameCollisionTests
     [Arguments("query q(__session: String) { from a in A where a.name == __session select a }")]
     [Arguments("query q(__x: String) { from a in A where a.name == __x select a }")]
     [Arguments(
-        "mutation m() { with __x = (delete A a where a.id == 1) delete A a where a.id == 2 }"
+        "mutation m() { with __x = (delete A a where a.id == 1); delete A a where a.id == 2 }"
     )]
     public async Task A_name_that_starts_with_two_underscores_is_kept_for_the_generator(string unit)
     {

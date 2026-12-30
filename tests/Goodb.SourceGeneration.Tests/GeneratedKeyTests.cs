@@ -8,15 +8,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GeneratedKeyTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Order {
-          id: Long @primary @generated;
-          total: Int;
-          code: String? @unique;
+          id: Long @primary @generated
+          total: Int
+          code: String? @unique
         }
 
-        entity Line { id: Int @primary @generated; order: Order; qty: Int; }
+        entity Line { id: Int @primary @generated; order: Order; qty: Int }
         """;
 
     [Test]
@@ -25,7 +25,7 @@ public sealed class GeneratedKeyTests
     [Arguments("Long")]
     public async Task A_key_of_an_integer_type_takes_it(string type)
     {
-        var schema = $"module d; entity E {{ id: {type} @primary @generated; n: Int; }}";
+        var schema = $"module d; entity E {{ id: {type} @primary @generated; n: Int }}";
 
         await Assert.That(Filled.Diagnostics(schema)).IsEmpty();
     }
@@ -41,7 +41,7 @@ public sealed class GeneratedKeyTests
     [Arguments("id: Int @primary @generated @concurrency;")]
     public async Task A_member_the_database_does_not_fill_is_refused(string members)
     {
-        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {members} x: Int?; }}");
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {members} x: Int? }}");
 
         await Assert
             .That(diagnostics.Where(x => x.StartsWith("ORM155 ", StringComparison.Ordinal)))
@@ -53,7 +53,7 @@ public sealed class GeneratedKeyTests
     public async Task A_part_of_a_key_is_refused()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; entity E { a: Int @generated; b: Int; rules { primary(a, b); } }"
+            "module d; entity E { a: Int @generated; b: Int; rules { primary(a, b) } }"
         );
 
         await Assert
@@ -70,7 +70,7 @@ public sealed class GeneratedKeyTests
     public async Task The_annotation_takes_no_argument(string member, string id)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ @primary {member} }} entity F {{ id: Int @primary; }}"
+            $"module d; entity E {{ @primary {member} }} entity F {{ id: Int @primary }}"
         );
 
         await Assert
@@ -79,10 +79,10 @@ public sealed class GeneratedKeyTests
     }
 
     [Test]
-    [Arguments("module d @generated; entity E { id: Int @primary; }")]
-    [Arguments("module d; scalar K extending Int @generated; entity E { id: K @primary; }")]
-    [Arguments("module d; @generated entity E { id: Int @primary; }")]
-    [Arguments("module d; entity E { id: Int @primary; other: E? @generated; }")]
+    [Arguments("module d @generated; entity E { id: Int @primary }")]
+    [Arguments("module d; scalar K extending Int @generated; entity E { id: K @primary }")]
+    [Arguments("module d; @generated entity E { id: Int @primary }")]
+    [Arguments("module d; entity E { id: Int @primary; other: E? @generated }")]
     public async Task It_stands_before_a_member_only(string schema)
     {
         var diagnostics = Filled.Diagnostics(schema);
@@ -110,7 +110,7 @@ public sealed class GeneratedKeyTests
     public async Task A_binding_without_returning_holds_it()
     {
         var unit =
-            "mutation place(total: Int) { with o = (insert Order x { x.total = total }) insert Line l { l.order = o l.qty = 1 } returning l }";
+            "mutation place(total: Int) { with o = (insert Order x { x.total = total }); insert Line l { l.order = o; l.qty = 1 } returning l }";
 
         await Assert.That(Filled.Diagnostics(Schema, unit)).IsEmpty();
         await Assert.That(Filled.Generated(Schema, unit)).Contains("RETURNING \"id\"");
@@ -122,7 +122,7 @@ public sealed class GeneratedKeyTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation import(id: Long, total: Int) { insert Order o { overwrite o.id = id o.total = total } returning o }"
+            "mutation import(id: Long, total: Int) { insert Order o { overwrite o.id = id; o.total = total } returning o }"
         );
 
         await Assert
@@ -138,12 +138,12 @@ public sealed class GeneratedKeyTests
     [Test]
     public async Task Overwrite_is_a_word_only_before_an_assignment()
     {
-        const string schema = "module d; entity E { id: Int @primary @generated; overwrite: Int; }";
+        const string schema = "module d; entity E { id: Int @primary @generated; overwrite: Int }";
 
         var units = """
             mutation a(overwrite: Int) { insert E e { e.overwrite = overwrite } }
-            mutation b(overwrite: Int) { insert E e { overwrite e.id = overwrite  e.overwrite = overwrite } }
-            mutation c() { insert E overwrite { overwrite overwrite.id = 1 overwrite.overwrite = 2 } }
+            mutation b(overwrite: Int) { insert E e { overwrite e.id = overwrite;  e.overwrite = overwrite } }
+            mutation c() { insert E overwrite { overwrite overwrite.id = 1; overwrite.overwrite = 2 } }
             """;
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
@@ -151,7 +151,7 @@ public sealed class GeneratedKeyTests
     }
 
     [Test]
-    [Arguments("insert Order o { o.id = 1 o.total = 1 }", "ORM158", "overwrite o.id")]
+    [Arguments("insert Order o { o.id = 1; o.total = 1 }", "ORM158", "overwrite o.id")]
     [Arguments("update Order o where o.id == 1 set { o.id = 2 }", "ORM158", "database")]
     [Arguments("insert Order o { overwrite o.total = 1 }", "ORM159", "plain assignment")]
     [Arguments(
@@ -159,7 +159,7 @@ public sealed class GeneratedKeyTests
         "ORM159",
         "only in an 'insert'"
     )]
-    [Arguments("insert Line l { overwrite l.order = 1 l.qty = 1 }", "ORM159", "plain assignment")]
+    [Arguments("insert Line l { overwrite l.order = 1; l.qty = 1 }", "ORM159", "plain assignment")]
     [Arguments(
         "insert Order o matched by o.code { o.total = 1 } else update { o.id = 2 }",
         "ORM158",
@@ -193,8 +193,8 @@ public sealed class GeneratedKeyTests
     public async Task A_conflict_over_an_overwritten_key_or_another_key_is_allowed()
     {
         var units = """
-            mutation a() { insert Order o matched by o.id { overwrite o.id = 1 o.total = 1 } else update { o.total = 2 } }
-            mutation b() { insert Order o matched by o.code { o.total = 1 o.code = "x" } else update { o.total = 2 } returning o.id }
+            mutation a() { insert Order o matched by o.id { overwrite o.id = 1; o.total = 1 } else update { o.total = 2 } }
+            mutation b() { insert Order o matched by o.code { o.total = 1; o.code = "x" } else update { o.total = 2 } returning o.id }
             """;
 
         await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();
@@ -217,7 +217,7 @@ public sealed class GeneratedKeyTests
     public async Task A_named_key_keeps_its_name_on_both_databases()
     {
         var generated = Filled.Generated(
-            "module d; entity E { id: Int @primary(name: \"e_key\") @generated; n: Int; }",
+            "module d; entity E { id: Int @primary(name: \"e_key\") @generated; n: Int }",
             string.Empty
         );
 

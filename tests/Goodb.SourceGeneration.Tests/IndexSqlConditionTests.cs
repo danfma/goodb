@@ -142,7 +142,7 @@ public sealed class IndexSqlConditionTests
         var diagnostics = Diagnostics(
             "",
             "",
-            declarations: "scalar Past extending DateTime @check(value < std::now());",
+            declarations: "scalar Past extending DateTime @check(value < std::now())",
             type: "Past"
         );
 
@@ -158,7 +158,7 @@ public sealed class IndexSqlConditionTests
 
     private static string Unit(string target) =>
         "mutation put(id: Int, b: Int, s: String) "
-        + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
+        + $"{{ insert E e matched by {target} {{ e.id = id; e.b = b; e.s = s }} else discard }}";
 
     private static string Generated(string annotations, string units) =>
         string.Join(
@@ -186,7 +186,7 @@ public sealed class IndexSqlConditionTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     $$"""
-                    module app;
+                    module app
                     {{declarations}}
                     abstract entity Base {
                       b: Int;

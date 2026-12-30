@@ -11,17 +11,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ModuleReferenceFeatureTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
-        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
-        scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter");
-        scalar TenantId extending Uuid @csharp("Domain.TenantId", converter: "App.TenantIdConverter");
-        scalar Code36 extending String @postgres::column_type("varchar(36)");
-        scalar Code extending String;
-        alias Day = Date;
+        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
+        scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter")
+        scalar TenantId extending Uuid @csharp("Domain.TenantId", converter: "App.TenantIdConverter")
+        scalar Code36 extending String @postgres::column_type("varchar(36)")
+        scalar Code extending String
+        alias Day = Date
 
-        entity User { id: UserId @primary @generated; name: String; email: Email @unique; }
-        entity Label { code: Code36 @primary; locale: String; content: Bytes; }
+        entity User { id: UserId @primary @generated; name: String; email: Email @unique }
+        entity Label { code: Code36 @primary; locale: String; content: Bytes }
         """;
 
     // 045: a parameter and a session value typed by a scalar of another module, however it is written.
@@ -41,7 +41,7 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             Platform,
-            "module app;\nalias Mail = platform.Email;\nentity Seat { id: Int @primary; }\n"
+            "module app\nalias Mail = platform.Email\nentity Seat { id: Int @primary }\n"
                 + $"query q(x: {type}) {{ from s in Seat select s }}",
         };
 
@@ -55,9 +55,9 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             Platform,
-            "module app;\nsession tenant: platform.TenantId;\n"
+            "module app\nsession tenant: platform.TenantId\n"
                 + ""
-                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; rules { postgres::policy(tenant_id == session::tenant); } }",
+                + "entity Seat { id: Int @primary; tenant_id: platform.TenantId; rules { postgres::policy(tenant_id == session::tenant) } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -67,13 +67,13 @@ public sealed class ModuleReferenceFeatureTests
     [Test]
     [Arguments("query q(x: Email) { from s in Seat select s }")]
     [Arguments("query q(x: List<Email>) { from s in Seat select s }")]
-    [Arguments("session tenant: Email;")]
+    [Arguments("session tenant: Email")]
     public async Task A_scalar_of_two_other_modules_is_told_where_it_types_a_value(string written)
     {
         var problems = Problems(
             Platform,
-            "module other; scalar Email extending String;",
-            "module app;\nentity Seat { id: Int @primary; }\n" + written
+            "module other; scalar Email extending String",
+            "module app\nentity Seat { id: Int @primary }\n" + written
         );
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM043"]);
@@ -87,8 +87,8 @@ public sealed class ModuleReferenceFeatureTests
     public async Task A_scalar_with_the_name_of_a_type_of_the_language_takes_no_member_of_another_file()
     {
         var problems = Problems(
-            "module app;\nscalar Int extending String;",
-            "module app;\nentity Seat { id: Int @primary; }\n"
+            "module app\nscalar Int extending String",
+            "module app\nentity Seat { id: Int @primary }\n"
                 + "query q(id: Int) { from s in Seat where s.id == id select s }"
         );
 
@@ -102,8 +102,8 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             Platform,
-            "module app;\nfunction next(on: platform.Day): platform.Day = \"public.next\";\n"
-                + "entity Seat { id: Int @primary; on: platform.Day; }\n"
+            "module app\nfunction next(on: platform.Day): platform.Day = \"public.next\"\n"
+                + "entity Seat { id: Int @primary; on: platform.Day }\n"
                 + "query q(d: platform.Day) { from s in Seat where next(s.on) == d select s }",
         };
 
@@ -117,7 +117,7 @@ public sealed class ModuleReferenceFeatureTests
         var files = new[]
         {
             Platform,
-            "module app;\nentity Seat { id: Int @primary; tag: platform.Label?; own: platform.Code36; }\n"
+            "module app\nentity Seat { id: Int @primary; tag: platform.Label?; own: platform.Code36 }\n"
                 + "query q(c: platform.Code36) { from s in Seat where s.tag == c && s.own == c select s }",
         };
 
@@ -138,10 +138,10 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nentity Label { code: Int @primary; locale: String; content: Bytes; page: app.Page; }",
-            $"module app;\nentity Page {{ id: Int @primary; locales: Set<String>(from: {from}, value: locale); "
-                + "labels: Map<Int, platform.Label>(key: code); }\n"
-                + "query q(k: Int) { from p in Page select { p.id, p.locales, one = p.labels[k] { code, content } } }",
+            "module platform\nentity Label { code: Int @primary; locale: String; content: Bytes; page: app.Page }",
+            $"module app\nentity Page {{ id: Int @primary; locales: Set<String>(from: {from}, value: locale); "
+                + "labels: Map<Int, platform.Label>(key: code) }\n"
+                + "query q(k: Int) { from p in Page select { p.id; p.locales; one = p.labels[k] { code; content } } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -153,38 +153,38 @@ public sealed class ModuleReferenceFeatureTests
     public async Task An_inherited_policy_reads_the_session_of_the_module_that_extends()
     {
         const string template = """
-            module platform;
-            session tenant_id: Uuid;
+            module platform
+            session tenant_id: Uuid
 
-            abstract entity Isolated { tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id); } }
+            abstract entity Isolated { tenant_id: Uuid @default(session::tenant_id); rules { postgres::policy(tenant_id == session::tenant_id) } }
             """;
 
         const string extends =
-            "entity Note extending platform.Isolated { id: Int @primary; }\n"
+            "entity Note extending platform.Isolated { id: Int @primary }\n"
             + "query q() { from n in Note select n }";
 
-        var files = new[] { template, "module app;\nsession tenant_id: Uuid;\n" + extends };
+        var files = new[] { template, "module app\nsession tenant_id: Uuid\n" + extends };
 
         await Assert.That(Problems(files)).IsEmpty();
         await Assert.That(Generated(files)).Contains("record AppSessionValues");
 
         await Assert
-            .That(Problems(template, "module app;\n" + extends).Select(x => x.Id).Distinct())
+            .That(Problems(template, "module app\n" + extends).Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM356"]);
     }
 
     [Test]
     [Arguments(
-        "external entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }"
+        "external entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }"
     )]
-    [Arguments("external entity Op extending platform.Isolated { id: Int @primary; }")]
+    [Arguments("external entity Op extending platform.Isolated { id: Int @primary }")]
     public async Task An_external_entity_takes_no_policy(string declaration)
     {
         var problems = Problems(
-            "module platform;\nsession tenant_id: Uuid;\n"
+            "module platform\nsession tenant_id: Uuid\n"
                 + ""
-                + "abstract entity Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }",
-            "module app;\nsession tenant_id: Uuid;\n" + declaration
+                + "abstract entity Isolated { tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }",
+            "module app\nsession tenant_id: Uuid\n" + declaration
         );
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM433"]);
@@ -196,12 +196,12 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nsession tenant_id: Uuid;\n"
-                + "entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; rules { unique(tenant_id, id); } }\n"
-                + "external entity Room { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; }",
-            "module app;\nsession tenant_id: Uuid;\n"
+            "module platform\nsession tenant_id: Uuid\n"
+                + "entity Pupil { tenant_id: Uuid @default(session::tenant_id); id: Int @primary; rules { unique(tenant_id, id) } }\n"
+                + "external entity Room { tenant_id: Uuid @default(session::tenant_id); id: Int @primary }",
+            "module app\nsession tenant_id: Uuid\n"
                 + ""
-                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil by (tenant_id shared, id); rules { primary(tenant_id, id); } }\n"
+                + "entity Mark { tenant_id: Uuid @default(session::tenant_id); id: Int; pupil: platform.Pupil by (tenant_id shared, id); rules { primary(tenant_id, id) } }\n"
                 + "mutation add(id: Int) { insert platform.Room r { r.id = id } }",
         };
 
@@ -215,9 +215,9 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\n"
-                + "external entity Op { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"op_name\"); } }",
-            "module app;\nentity Task { id: Int @primary; op: platform.Op?; }\n"
+            "module platform\n"
+                + "external entity Op { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"op_name\") } }",
+            "module app\nentity Task { id: Int @primary; op: platform.Op? }\n"
                 + "query held() { from o in platform.Op for update of o skip locked select o }\n"
                 + "query joined() { from t in Task join o in platform.Op on o.id == t.op.id for share of t, o select t }\n"
                 + "mutation let_go(id: Int) { update Task t where t.id == id set { t.op = null } }",
@@ -228,7 +228,7 @@ public sealed class ModuleReferenceFeatureTests
 
     // A name that the unit introduced is that, whatever module has the same one.
     [Test]
-    [Arguments("from p in Page let lines = p.parts select { n = count(lines) }")]
+    [Arguments("from p in Page let lines = p.parts; select { n = count(lines) }")]
     [Arguments("from p in Page select { n = sum(from lines in p.parts select lines.total) }")]
     [Arguments(
         "from p in Page where any(from lines in p.parts where lines.name.Contains(\"a\")) select p"
@@ -236,15 +236,15 @@ public sealed class ModuleReferenceFeatureTests
     public async Task A_let_or_a_lambda_parameter_may_have_the_name_of_a_module(string body)
     {
         const string app =
-            "module app;\nentity Page { id: Int @primary; parts: Set<Part>; }\n"
-            + "entity Part { id: Int @primary; page: Page; name: String; total: Int; }\n";
+            "module app\nentity Page { id: Int @primary; parts: Set<Part> }\n"
+            + "entity Part { id: Int @primary; page: Page; name: String; total: Int }\n";
 
         await Assert
             .That(
                 Problems(
-                    "module lines;\nentity Ignored { id: Int @primary; }",
+                    "module lines\nentity Ignored { id: Int @primary }",
                     app,
-                    "module app;\nquery q() { " + body + " }"
+                    "module app\nquery q() { " + body + " }"
                 )
             )
             .IsEmpty();
@@ -255,8 +255,8 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            Platform + "alias Key = String;",
-            "module app;\nentity Seat { id: Int @primary; tags: Map<String, Int>; }\n"
+            Platform + "alias Key = String",
+            "module app\nentity Seat { id: Int @primary; tags: Map<String, Int> }\n"
                 + "mutation m(x: Map<platform.Key, Int>) { update Seat s where s.id == 1 set { s.tags = x } }",
         };
 
@@ -270,19 +270,19 @@ public sealed class ModuleReferenceFeatureTests
     [Arguments("query q(x: Set<Day>) { from s in Seat select s }")]
     [Arguments("query q(x: Map<Day, Int>) { from s in Seat select s }")]
     [Arguments("query q(x: Map<String, Day>) { from s in Seat select s }")]
-    [Arguments("session day: Day;")]
-    [Arguments("function next(on: Day): Int = \"public.next\";")]
-    [Arguments("function next(): Day = \"public.next\";")]
-    [Arguments("function next(on: List<Day>): Int = \"public.next\";")]
-    [Arguments("function next(on: Set<Day>): Int = \"public.next\";")]
-    [Arguments("function next(on: Map<Day, Int>): Int = \"public.next\";")]
-    [Arguments("function next(on: Map<String, Day>): Int = \"public.next\";")]
+    [Arguments("session day: Day")]
+    [Arguments("function next(on: Day): Int = \"public.next\"")]
+    [Arguments("function next(): Day = \"public.next\"")]
+    [Arguments("function next(on: List<Day>): Int = \"public.next\"")]
+    [Arguments("function next(on: Set<Day>): Int = \"public.next\"")]
+    [Arguments("function next(on: Map<Day, Int>): Int = \"public.next\"")]
+    [Arguments("function next(on: Map<String, Day>): Int = \"public.next\"")]
     public async Task An_alias_of_two_other_modules_is_told_where_it_types_a_value(string written)
     {
         var problems = Problems(
-            "module platform; alias Day = Date;",
-            "module other; scalar Day extending String;",
-            "module app;\nentity Seat { id: Int @primary; }\n" + written
+            "module platform; alias Day = Date",
+            "module other; scalar Day extending String",
+            "module app\nentity Seat { id: Int @primary }\n" + written
         );
 
         await Assert.That(problems.Select(x => x.Id).Distinct()).IsEquivalentTo(["ORM043"]);
@@ -295,9 +295,9 @@ public sealed class ModuleReferenceFeatureTests
     public async Task An_ambiguous_type_of_a_parameter_is_told_at_the_type()
     {
         var problem = Problems(
-                "module platform; alias Day = Date;",
-                "module other; alias Day = Date;",
-                "module app;\nentity Seat { id: Int @primary; }\nquery q(x: Day) { from s in Seat select s }"
+                "module platform; alias Day = Date",
+                "module other; alias Day = Date",
+                "module app\nentity Seat { id: Int @primary }\nquery q(x: Day) { from s in Seat select s }"
             )
             .Single();
 
@@ -308,27 +308,27 @@ public sealed class ModuleReferenceFeatureTests
 
     // 072: the function of a default is the one of the module where the default is written.
     [Test]
-    [Arguments("trait Dated { at: Date @default(today()); }")]
-    [Arguments("abstract entity Dated { at: Date @default(today()); }")]
-    [Arguments("trait Stamped { at: Date @default(today()); }\ntrait Dated extending Stamped { }")]
+    [Arguments("trait Dated { at: Date @default(today()) }")]
+    [Arguments("abstract entity Dated { at: Date @default(today()) }")]
+    [Arguments("trait Stamped { at: Date @default(today()) }\ntrait Dated extending Stamped { }")]
     public async Task An_inherited_default_calls_the_function_of_the_module_that_writes_it(
         string declaration
     )
     {
         const string entity =
-            "entity Seat extending platform.Dated { id: Int @primary; }\n"
+            "entity Seat extending platform.Dated { id: Int @primary }\n"
             + "mutation m() { insert Seat s { s.id = 1 } }";
 
         var platform =
-            "module platform;\nfunction today(): Date = \"public.today\";\n" + declaration;
+            "module platform\nfunction today(): Date = \"public.today\"\n" + declaration;
 
-        await Assert.That(Problems(platform, "module app;\n" + entity)).IsEmpty();
+        await Assert.That(Problems(platform, "module app\n" + entity)).IsEmpty();
         await Assert
-            .That(Generated(platform, "module app;\n" + entity))
+            .That(Generated(platform, "module app\n" + entity))
             .Contains("\"public\".\"today\"()");
 
         // One of the same name in the module that extends changes nothing.
-        var other = "module app;\nfunction today(): Date = \"public.other\";\n" + entity;
+        var other = "module app\nfunction today(): Date = \"public.other\"\n" + entity;
         var generated = Generated(platform, other);
 
         await Assert.That(generated).Contains("\"public\".\"today\"()");
@@ -340,10 +340,10 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nfunction today(): Date = \"public.today\";\n"
-                + "trait Dated { at: Date @default(today()); }",
-            "module shared;\nabstract entity Kept extending platform.Dated { }",
-            "module app;\nentity Seat extending shared.Kept { id: Int @primary; }\n"
+            "module platform\nfunction today(): Date = \"public.today\"\n"
+                + "trait Dated { at: Date @default(today()) }",
+            "module shared\nabstract entity Kept extending platform.Dated { }",
+            "module app\nentity Seat extending shared.Kept { id: Int @primary }\n"
                 + "mutation m() { insert Seat s { s.id = 1 } }",
         };
 
@@ -356,8 +356,8 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nfunction today(): Date = \"public.today\";",
-            "module app;\nentity Seat { id: Int @primary; at: Date @default(platform.today()); }\n"
+            "module platform\nfunction today(): Date = \"public.today\"",
+            "module app\nentity Seat { id: Int @primary; at: Date @default(platform.today()) }\n"
                 + "mutation m() { insert Seat s { s.id = 1 } }",
         };
 
@@ -376,8 +376,8 @@ public sealed class ModuleReferenceFeatureTests
     )
     {
         var messages = Problems(
-                $"module platform;\ntrait Dated {{ at: DateTime @default({call}); }}",
-                "module app;\nentity Seat extending platform.Dated { id: Int @primary; }"
+                $"module platform\ntrait Dated {{ at: DateTime @default({call}) }}",
+                "module app\nentity Seat extending platform.Dated { id: Int @primary }"
             )
             .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
             .ToList();
@@ -411,9 +411,9 @@ public sealed class ModuleReferenceFeatureTests
     )
     {
         var refused = Problems(
-                "module platform;\nfunction today(): Date = \"public.today\";\n"
-                    + "function number(): Int = \"public.number\";",
-                $"module app;\nentity Seat {{ id: Int @primary; at: Date @default({call}); }}"
+                "module platform\nfunction today(): Date = \"public.today\"\n"
+                    + "function number(): Int = \"public.number\"",
+                $"module app\nentity Seat {{ id: Int @primary; at: Date @default({call}) }}"
             )
             .Single();
 
@@ -426,9 +426,9 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nfunction today(): Date = \"public.today\";\n"
-                + "external entity Operator { id: Int @primary; at: Date @default(today()); }",
-            "module app;\nmutation m() { insert platform.Operator o { o.id = 1 } }",
+            "module platform\nfunction today(): Date = \"public.today\"\n"
+                + "external entity Operator { id: Int @primary; at: Date @default(today()) }",
+            "module app\nmutation m() { insert platform.Operator o { o.id = 1 } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -440,8 +440,8 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nscalar Name extending String @length(2, 80);",
-            "module app;\nentity Seat { id: Int @primary; name: platform.Name; }",
+            "module platform\nscalar Name extending String @length(2, 80)",
+            "module app\nentity Seat { id: Int @primary; name: platform.Name }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -456,20 +456,20 @@ public sealed class ModuleReferenceFeatureTests
     {
         const string external =
             ""
-            + "external entity Operator { id: Int @primary; rules { postgres::policy(true, to: \"auditor\"); } }";
+            + "external entity Operator { id: Int @primary; rules { postgres::policy(true, to: \"auditor\") } }";
 
-        var refused = Problems("module platform;\n" + external);
+        var refused = Problems("module platform\n" + external);
 
         await Assert.That(refused.Select(x => x.Id)).IsEquivalentTo(["ORM433"]);
 
         var files = new[]
         {
             Platform,
-            "module app;\nsession tenant: Uuid;\n"
+            "module app\nsession tenant: Uuid\n"
                 + ""
                 + ""
-                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; rules { postgres::policy(tenant_id == session::tenant); postgres::policy(true, to: \"auditor\"); } }\n"
-                + "query q() { from s in Seat select { s.id, name = s.user.name } }",
+                + "entity Seat { id: Int @primary; tenant_id: Uuid; user: platform.User; rules { postgres::policy(tenant_id == session::tenant); postgres::policy(true, to: \"auditor\") } }\n"
+                + "query q() { from s in Seat select { s.id; name = s.user.name } }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -487,8 +487,8 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            "module platform;\nentity Label { id: Int @primary; texts: Map<String, app.Text>(key: locale); }",
-            $"module app;\nentity Text {{ id: Int @primary; owner: platform.Label; locale: String;{rules} }}",
+            "module platform\nentity Label { id: Int @primary; texts: Map<String, app.Text>(key: locale) }",
+            $"module app\nentity Text {{ id: Int @primary; owner: platform.Label; locale: String;{rules} }}",
         };
 
         await Assert.That(Problems(files)).Count().IsEqualTo(problems);

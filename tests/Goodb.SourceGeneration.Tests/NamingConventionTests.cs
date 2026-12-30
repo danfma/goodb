@@ -13,12 +13,12 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class NamingConventionTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity RecentPost {
-          id: Uuid @primary;
-          createdAt: DateTime;
-          title: String;
+          id: Uuid @primary
+          createdAt: DateTime
+          title: String
         }
         """;
 

@@ -17,9 +17,9 @@ public sealed class BytesTypeTests
             "\n",
             Run(
                 """
-                entity Sized { id: Uuid @primary; data: Bytes @min_length(1) @max_length(9); seal: Bytes? @length(32, 32); }
+                entity Sized { id: Uuid @primary; data: Bytes @min_length(1) @max_length(9); seal: Bytes? @length(32, 32) }
                 query sizes(all: List<Bytes>) {
-                  from f in File where f.data in all select { size = f.data.Length, written = f.data.Length() }
+                  from f in File where f.data in all select { size = f.data.Length; written = f.data.Length() }
                 }
                 """
             )
@@ -59,8 +59,8 @@ public sealed class BytesTypeTests
     [Arguments("query q() { from f in File select { v = -f.data } }")]
     [Arguments("query q() { from f in File select { v = f.name.Length() } }")]
     [Arguments("query q() { from g in File select { m = max(from f in File select f.data) } }")]
-    [Arguments("mutation m() { insert File f { f.id = 1 f.data = \"00\" f.name = \"a\" } }")]
-    [Arguments("mutation m() { insert File f { f.id = 1 f.data = 0 f.name = \"a\" } }")]
+    [Arguments("mutation m() { insert File f { f.id = 1; f.data = \"00\"; f.name = \"a\" } }")]
+    [Arguments("mutation m() { insert File f { f.id = 1; f.data = 0; f.name = \"a\" } }")]
     public async Task What_bytes_do_not_do_is_refused_with_an_error(string unit)
     {
         var diagnostics = Run(unit).Diagnostics;
@@ -97,18 +97,18 @@ public sealed class BytesTypeTests
     }
 
     [Test]
-    [Arguments("entity Bad { id: Uuid @primary; v: Set<Bytes>; }")]
-    [Arguments("entity Bad { id: Uuid @primary; v: List<Bytes>; }")]
-    [Arguments("entity Bad { id: Uuid @primary; v: Map<Bytes, Int>; }")]
-    [Arguments("entity Bad { id: Uuid @primary; v: Map<String, Bytes>; }")]
+    [Arguments("entity Bad { id: Uuid @primary; v: Set<Bytes> }")]
+    [Arguments("entity Bad { id: Uuid @primary; v: List<Bytes> }")]
+    [Arguments("entity Bad { id: Uuid @primary; v: Map<Bytes, Int> }")]
+    [Arguments("entity Bad { id: Uuid @primary; v: Map<String, Bytes> }")]
     [Arguments(
-        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag; } entity Bag { id: Uuid @primary; items: Set<Item>(key: code); }"
+        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag } entity Bag { id: Uuid @primary; items: Set<Item>(key: code) }"
     )]
     [Arguments(
-        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag; } entity Bag { id: Uuid @primary; items: Map<Bytes, Item>(key: code); }"
+        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag } entity Bag { id: Uuid @primary; items: Map<Bytes, Item>(key: code) }"
     )]
     [Arguments(
-        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag; } entity Bag { id: Uuid @primary; items: List<Item>(order: code); }"
+        "entity Item { id: Uuid @primary; code: Bytes; bag: Bag } entity Bag { id: Uuid @primary; items: List<Item>(order: code) }"
     )]
     public async Task A_place_that_compares_in_memory_or_in_json_is_refused(string declarations)
     {
@@ -128,7 +128,7 @@ public sealed class BytesTypeTests
     {
         var ids = DiagnosticIds(
             ""
-                + "entity Page { id: Uuid @primary; book: Book; number: Int; data: Bytes; rules { unique(book, number); unique(book, data); } } "
+                + "entity Page { id: Uuid @primary; book: Book; number: Int; data: Bytes; rules { unique(book, number); unique(book, data) } } "
                 + $"entity Book {{ id: Uuid @primary; {member} }}"
         );
 
@@ -145,9 +145,9 @@ public sealed class BytesTypeTests
     {
         var diagnostics = Run(
             $$"""
-            entity Bucket { id: Uuid @primary; digest: {{type}}; rules { unique(id, digest); } }
+            entity Bucket { id: Uuid @primary; digest: {{type}}; rules { unique(id, digest) } }
 
-            entity Entry { digest: {{type}}; bucket: Bucket by (id, digest shared); code: String; rules { primary(bucket, code); } }
+            entity Entry { digest: {{type}}; bucket: Bucket by (id, digest shared); code: String; rules { primary(bucket, code) } }
             """
         ).Diagnostics;
 
@@ -163,9 +163,9 @@ public sealed class BytesTypeTests
     {
         var ids = DiagnosticIds(
             """
-            scalar Digest extending Bytes @max_length(32);
-            alias Content = Bytes;
-            entity Good { id: Uuid @primary; digest: Digest @unique; other: Content?; rules { unique(id, other); } }
+            scalar Digest extending Bytes @max_length(32)
+            alias Content = Bytes
+            entity Good { id: Uuid @primary; digest: Digest @unique; other: Content?; rules { unique(id, other) } }
             """
         );
 
@@ -178,9 +178,9 @@ public sealed class BytesTypeTests
     private static GeneratorDriverRunResult Run(string units)
     {
         var source = $$"""
-            module app;
+            module app
 
-            entity File { id: Int @primary; name: String; data: Bytes; }
+            entity File { id: Int @primary; name: String; data: Bytes }
 
             {{units}}
             """;

@@ -37,7 +37,7 @@ public sealed class SqlWrittenAgainConformanceTests
     private const string Apart = "} alter entity Item { ";
 
     // SQLite builds the table again for the type.
-    private const string Retyped = "alter entity Item { alter other: Long; } ";
+    private const string Retyped = "alter entity Item { alter other: Long } ";
 
     [Test]
     [Arguments("", "")]

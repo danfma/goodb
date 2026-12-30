@@ -116,11 +116,11 @@ public sealed class ExplicitStreamsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     entity Channel {
-                      id: Uuid @primary;
-                      stream: String;
+                      id: Uuid @primary
+                      stream: String
                     }
 
                     query stream(stream: String) {
@@ -138,7 +138,7 @@ public sealed class ExplicitStreamsTests
                     }
 
                     mutation write_stream(id: Uuid, stream: String) {
-                      insert Channel c { c.id = id, c.stream = stream } returning c.id
+                      insert Channel c { c.id = id; c.stream = stream } returning c.id
                     }
                     """
                 )
@@ -153,9 +153,9 @@ public sealed class ExplicitStreamsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
-                    entity Channel { id: Uuid @primary; }
+                    entity Channel { id: Uuid @primary }
 
                     group stream {
                       query list_channels() { from c in Channel select c }
@@ -192,7 +192,7 @@ public sealed class ExplicitStreamsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     stream entity Channel {
                       id: Uuid @primary;
@@ -273,7 +273,7 @@ public sealed class ExplicitStreamsTests
         var listResult = UnitRun.Of(
             """
             query items(limit: Int) {
-              from a in Article order by a.price take limit select a { id, price }
+              from a in Article order by a.price take limit select a { id; price }
             }
             """
         );
@@ -281,7 +281,7 @@ public sealed class ExplicitStreamsTests
         var streamResult = UnitRun.Of(
             """
             stream query items(limit: Int) {
-              from a in Article order by a.price take limit select a { id, price }
+              from a in Article order by a.price take limit select a { id; price }
             }
             """
         );

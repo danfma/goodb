@@ -1,11 +1,11 @@
-module shop;
+module shop
 
 group products {
   mutation restock(id: Int, stock: Int) {
     update Product p
     where p.id == id
     set { p.stock = stock }
-    returning { p.name, p.stock }
+    returning { p.name; p.stock }
   }
 
   mutation remove(id: Int) {
@@ -16,13 +16,13 @@ group products {
   stream query label(id: Int) {
     from p in Product
     where p.id == id
-    select { title = p.name, units = p.stock }
+    select { title = p.name; units = p.stock }
   }
 
   stream query summary(id: Int) {
     from p in Product
     where p.id == id
-    select { title = p.name, units = p.stock } into Goodb.Providers.ConformanceTests.ProductSummaryDto
+    select { title = p.name; units = p.stock } into Goodb.Providers.ConformanceTests.ProductSummaryDto
   }
 
   mutation create_reviewed(id: Int, name: String, stock: Int, review: Int, stars: Int) {

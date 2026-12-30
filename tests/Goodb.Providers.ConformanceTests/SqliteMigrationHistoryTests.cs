@@ -11,9 +11,9 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>031, "History": <c>goodb_migration_history</c> on SQLite, and the lock of a run.</summary>
 public sealed class SqliteMigrationHistoryTests
 {
-    private const string First = "create module app; create entity Item { id: Int @primary; }";
+    private const string First = "create module app; create entity Item { id: Int @primary }";
 
-    private const string Second = "alter entity Item { add name: String?; }";
+    private const string Second = "alter entity Item { add name: String? }";
 
     private const string Records =
         "SELECT name, position, tool_version, how FROM goodb_migration_history ORDER BY position";
@@ -85,7 +85,7 @@ public sealed class SqliteMigrationHistoryTests
         await database.AppliesAsync(First);
 
         var other = SqliteDirectory(
-            "create module other; create entity Thing { id: Int @primary; }"
+            "create module other; create entity Thing { id: Int @primary }"
         );
 
         var report = await new MigrationApplier(
@@ -109,7 +109,7 @@ public sealed class SqliteMigrationHistoryTests
         await using var database = SqliteAppliedDatabase.Create();
 
         var report = await database.ApplyAsync(
-            "create module app; create @table(\"goodb_migration_history\") entity Item { id: Int @primary; }"
+            "create module app; create @table(\"goodb_migration_history\") entity Item { id: Int @primary }"
         );
 
         await Assert.That(report.Refusal).IsNotNull();
@@ -192,7 +192,7 @@ public sealed class SqliteMigrationHistoryTests
 
         var report = await database.ApplyAsync(
             First,
-            "without transaction; sql { INSERT INTO \"app.item\" (id) VALUES (1) } "
+            "without transaction; sql { INSERT INTO \"app.item\" (id) VALUES (1) }; "
                 + "sql { INSERT INTO nowhere VALUES (1) }"
         );
 

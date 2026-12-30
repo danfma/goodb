@@ -9,10 +9,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CollectionTableNameTests
 {
     private const string Schema = """
-        module app;
+        module app
         entity Product {
-          id: Long @primary;
-          tags: Set<String>(table: "product_tags");
+          id: Long @primary
+          tags: Set<String>(table: "product_tags")
         }
         """;
 
@@ -23,7 +23,7 @@ public sealed class CollectionTableNameTests
     public async Task A_name_of_a_collection_is_asked_as_the_collection(string filter)
     {
         var units =
-            $"query q(tag: String) {{ from p in Product let t = p.tags {filter} select p {{ id }} }}";
+            $"query q(tag: String) {{ from p in Product let t = p.tags {filter}; select p {{ id }} }}";
 
         await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, units)).IsEmpty();
@@ -33,12 +33,12 @@ public sealed class CollectionTableNameTests
     public async Task An_entity_may_be_named_as_the_table_of_a_collection_would_be()
     {
         const string schema = """
-            module app;
+            module app
             entity Product {
-              id: Long @primary;
-              tags: Set<String>(table: "labels");
+              id: Long @primary
+              tags: Set<String>(table: "labels")
             }
-            entity Product_tags { id: Long @primary; }
+            entity Product_tags { id: Long @primary }
             """;
         const string units = "query q() { from p in Product select p { id } }";
 

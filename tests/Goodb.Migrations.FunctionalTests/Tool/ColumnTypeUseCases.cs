@@ -8,31 +8,31 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class ColumnTypeUseCases
 {
     private const string Keys = """
-        module crm;
+        module crm
 
         entity Account {
-          id: Uuid @primary @postgres::column_type("varchar(36)");
+          id: Uuid @primary @postgres::column_type("varchar(36)")
         }
 
         entity Note {
-          id: Int @primary;
-          account: Account;
+          id: Int @primary
+          account: Account
         }
         """;
 
     private const string Mails = """
-        module crm;
+        module crm
 
-        postgres::extension citext @schema("ext");
+        postgres::extension citext @schema("ext")
 
         entity Account {
-          id: Uuid @primary @postgres::column_type("varchar(36)");
-          email: String? @unique @postgres::column_type("ext.citext");
+          id: Uuid @primary @postgres::column_type("varchar(36)")
+          email: String? @unique @postgres::column_type("ext.citext")
         }
 
         entity Note {
-          id: Int @primary;
-          account: Account;
+          id: Int @primary
+          account: Account
         }
         """;
 

@@ -15,36 +15,36 @@ public sealed class AccessibilityTests
     private const string Property = "build_property.GoodbAccessibility";
 
     private const string Schema = """
-        module shop;
+        module shop
 
-        session tenant: Int;
+        session tenant: Int
 
         entity Writer {
-          id: Int @primary;
-          name: String;
-          places: List<Place>(table: "writer_places");
+          id: Int @primary
+          name: String
+          places: List<Place>(table: "writer_places")
         }
 
         record Place {
-          town: String;
+          town: String
         }
 
         entity Book {
-          shelf: Int;
-          number: Int;
-          tenant_id: Int;
-          title: String;
-          writer: Writer;
+          shelf: Int
+          number: Int
+          tenant_id: Int
+          title: String
+          writer: Writer
 
           rules {
-            postgres::policy(tenant_id == session::tenant);
-            primary(shelf, number);
+            postgres::policy(tenant_id == session::tenant)
+            primary(shelf, number)
           }
         }
 
         query books() {
           from x in Book
-          select x { title, writer: { name } }
+          select x { title; writer: { name } }
         }
 
         query cards() {
@@ -54,7 +54,7 @@ public sealed class AccessibilityTests
 
         query titles() {
           from x in Book
-          select { x.title, x.shelf }
+          select { x.title; x.shelf }
         }
 
         mutation add_writer(id: Int, name: String) {
@@ -62,12 +62,12 @@ public sealed class AccessibilityTests
             w.id = id
             w.name = name
           }
-          returning { w.id, w.name }
+          returning { w.id; w.name }
         }
 
         record NewWriter {
-          id: Int;
-          name: String;
+          id: Int
+          name: String
         }
 
         mutation add_writers(writers: List<NewWriter>) {
@@ -75,7 +75,7 @@ public sealed class AccessibilityTests
             w.id = row.id
             w.name = row.name
           }
-          returning { w.id, w.name }
+          returning { w.id; w.name }
         }
 
         group by_writer {
@@ -179,15 +179,15 @@ public sealed class AccessibilityTests
     )
     {
         const string schema = """
-            module shop;
+            module shop
 
-            scalar Label extending String @csharp("Domain.Label", converter: "Domain.LabelConverter");
+            scalar Label extending String @csharp("Domain.Label", converter: "Domain.LabelConverter")
 
-            session active_label: Label;
+            session active_label: Label
 
             entity Shelf {
-              id: Int @primary;
-              label: Label;
+              id: Int @primary
+              label: Label
             }
 
             query cards() {
@@ -202,7 +202,7 @@ public sealed class AccessibilityTests
             }
 
             mutation add_shelf(id: Int, label: Label) {
-              insert Shelf s { s.id = id s.label = label }
+              insert Shelf s { s.id = id; s.label = label }
               returning s.label
             }
             """;

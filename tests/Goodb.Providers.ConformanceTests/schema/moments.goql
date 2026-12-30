@@ -1,28 +1,28 @@
-module moments;
+module moments
 
 # Literals of dates, times and Uuid in a unit, against the values a parameter is stored as (033).
-scalar Ticket extending Uuid;
+scalar Ticket extending Uuid
 
 entity Moment {
-  id: Int @primary;
-  key: Uuid;
-  at: DateTime;
-  wall: LocalDateTime;
-  day: Date;
-  hour: Time;
-  ticket: Ticket;
-  seen: Date?;
+  id: Int @primary
+  key: Uuid
+  at: DateTime
+  wall: LocalDateTime
+  day: Date
+  hour: Time
+  ticket: Ticket
+  seen: Date?
 }
 
-entity Note { id: Int @primary; moment: Moment; }
+entity Note { id: Int @primary; moment: Moment }
 
-entity Owner { id: Uuid @primary; }
+entity Owner { id: Uuid @primary }
 
-entity Pet { id: Int @primary; owner: Owner; born: Date?; }
+entity Pet { id: Int @primary; owner: Owner; born: Date? }
 
 mutation add_moment(id: Int, key: Uuid, at: DateTime, wall: LocalDateTime, day: Date, hour: Time) {
   insert Moment m {
-    m.id = id m.key = key m.at = at m.wall = wall m.day = day m.hour = hour m.ticket = key
+    m.id = id; m.key = key; m.at = at; m.wall = wall; m.day = day; m.hour = hour; m.ticket = key
   } returning m
 }
 
@@ -30,28 +30,28 @@ mutation add_seen(id: Int, seen: Date) { update Moment m where m.id == id set { 
 
 mutation write_moment_1() {
   insert Moment m {
-    m.id = 1 m.key = "00000000-0000-0000-0000-000000000001" m.at = "2024-02-29T20:59:59.999999-03:00" m.wall = "2024-02-29T23:59:59.999999" m.day = "2023-12-31" m.hour = "00:00"
+    m.id = 1; m.key = "00000000-0000-0000-0000-000000000001"; m.at = "2024-02-29T20:59:59.999999-03:00"; m.wall = "2024-02-29T23:59:59.999999"; m.day = "2023-12-31"; m.hour = "00:00"
     m.ticket = "00000000-0000-0000-0000-000000000001"
   } returning m
 }
 
 mutation write_moment_2() {
   insert Moment m {
-    m.id = 2 m.key = "0ABCDEF0-0000-0000-0000-000000000002" m.at = "2024-03-01T00:00:00Z" m.wall = "2024-03-01 00:00" m.day = "2024-02-29" m.hour = "10:00"
+    m.id = 2; m.key = "0ABCDEF0-0000-0000-0000-000000000002"; m.at = "2024-03-01T00:00:00Z"; m.wall = "2024-03-01 00:00"; m.day = "2024-02-29"; m.hour = "10:00"
     m.ticket = "0ABCDEF0-0000-0000-0000-000000000002"
   } returning m
 }
 
 mutation write_moment_3() {
   insert Moment m {
-    m.id = 3 m.key = "abcdef01-2345-6789-abcd-ef0123456789" m.at = "2024-03-01T05:30:00.5+05:30" m.wall = "2024-03-01T00:00:00.5" m.day = "2024-03-01" m.hour = "10:00:00.5"
+    m.id = 3; m.key = "abcdef01-2345-6789-abcd-ef0123456789"; m.at = "2024-03-01T05:30:00.5+05:30"; m.wall = "2024-03-01T00:00:00.5"; m.day = "2024-03-01"; m.hour = "10:00:00.5"
     m.ticket = "abcdef01-2345-6789-abcd-ef0123456789"
   } returning m
 }
 
 mutation write_moment_4() {
   insert Moment m {
-    m.id = 4 m.key = "FEDCBA98-7654-3210-FEDC-BA9876543210" m.at = "2024-03-01 00:00:00.500001+00:00" m.wall = "2024-03-01T00:00:00.500001" m.day = "2024-12-31" m.hour = "10:00:00.500001"
+    m.id = 4; m.key = "FEDCBA98-7654-3210-FEDC-BA9876543210"; m.at = "2024-03-01 00:00:00.500001+00:00"; m.wall = "2024-03-01T00:00:00.500001"; m.day = "2024-12-31"; m.hour = "10:00:00.500001"
     m.ticket = "FEDCBA98-7654-3210-FEDC-BA9876543210"
   } returning m
 }
@@ -124,11 +124,11 @@ stream query seen_is() { from m in Moment where m.seen == "2024-05-05" order by 
 stream query seen_or_day() { from m in Moment where (m.seen ?? "2023-12-31") == "2023-12-31" order by m.id select m }
 stream query seen_between() { from m in Moment where m.seen >= "2024-01-01" && m.seen <= "2024-12-31" order by m.id select m }
 stream query notes_of_day() { from n in Note where n.moment.day == "2024-02-29" order by n.id select n }
-mutation add_note(id: Int, moment: Int) { insert Note n { n.id = id n.moment = moment } returning n }
+mutation add_note(id: Int, moment: Int) { insert Note n { n.id = id; n.moment = moment } returning n }
 
 mutation add_owner(id: Uuid) { insert Owner o { o.id = id } returning o }
-mutation add_pet(id: Int, owner: Uuid) { insert Pet p { p.id = id p.owner = owner } returning p }
-mutation write_pet() { insert Pet p { p.id = 2 p.owner = "ABCDEF01-0000-0000-0000-00000000000A" } returning p }
+mutation add_pet(id: Int, owner: Uuid) { insert Pet p { p.id = id; p.owner = owner } returning p }
+mutation write_pet() { insert Pet p { p.id = 2; p.owner = "ABCDEF01-0000-0000-0000-00000000000A" } returning p }
 stream query pets_of(owner: Uuid) { from p in Pet where p.owner.id == owner order by p.id select p }
 stream query pets_of_literal() { from p in Pet where p.owner.id == "ABCDEF01-0000-0000-0000-00000000000A" order by p.id select p }
 
@@ -144,15 +144,15 @@ mutation rewrite_moment() {
 mutation delete_before_march() { delete Moment m where m.at < "2024-03-01T00:00:00Z" }
 
 # The first and last values, which PostgreSQL holds as -infinity and infinity.
-entity Era { id: Int @primary; at: DateTime; wall: LocalDateTime; day: Date; }
+entity Era { id: Int @primary; at: DateTime; wall: LocalDateTime; day: Date }
 
 mutation add_era(id: Int, at: DateTime, wall: LocalDateTime, day: Date) {
-  insert Era e { e.id = id e.at = at e.wall = wall e.day = day } returning e
+  insert Era e { e.id = id; e.at = at; e.wall = wall; e.day = day } returning e
 }
 
 mutation write_last_era() {
   insert Era e {
-    e.id = 3 e.at = "9999-12-31T23:59:59.999999Z" e.wall = "9999-12-31T23:59:59.9999999" e.day = "9999-12-31"
+    e.id = 3; e.at = "9999-12-31T23:59:59.999999Z"; e.wall = "9999-12-31T23:59:59.9999999"; e.day = "9999-12-31"
   } returning e
 }
 

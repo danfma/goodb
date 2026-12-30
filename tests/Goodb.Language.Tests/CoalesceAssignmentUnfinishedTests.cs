@@ -12,8 +12,8 @@ namespace Goodb.Language.Tests;
 public sealed class CoalesceAssignmentUnfinishedTests
 {
     private const string Unit =
-        "module app; entity Owner { id: Int @primary; name: String; } "
-        + "entity Lease { id: Int @primary; note: String?; owner: Owner?; tags: Set<String>; count: Int; } "
+        "module app; entity Owner { id: Int @primary; name: String } "
+        + "entity Lease { id: Int @primary; note: String?; owner: Owner?; tags: Set<String>; count: Int } "
         + "mutation m(id: Int) { update Lease l where l.id == id set { ";
 
     private static readonly ProjectSettings Settings = new(

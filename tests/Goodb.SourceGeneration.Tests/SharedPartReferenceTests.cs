@@ -13,10 +13,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SharedPartReferenceTests
 {
     private const string Targets =
-        "entity Pair { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id); } }\n"
-        + "entity Single { id: Int @primary; tenant_id: Int; other: Int; rules { unique(tenant_id, id); } }\n"
-        + "entity Tenant { id: Int @primary; }\n"
-        + "entity Owned { id: Int @primary; owner: Tenant; rules { unique(owner, id); } }\n";
+        "entity Pair { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id) } }\n"
+        + "entity Single { id: Int @primary; tenant_id: Int; other: Int; rules { unique(tenant_id, id) } }\n"
+        + "entity Tenant { id: Int @primary }\n"
+        + "entity Owned { id: Int @primary; owner: Tenant; rules { unique(owner, id) } }\n";
 
     [Test]
     [Arguments("tenant_id: Int; p: Pair by (tenant_id shared, id);")]
@@ -43,9 +43,9 @@ public sealed class SharedPartReferenceTests
     {
         var result = Run(
             Targets
-                + "trait Tenanted { tenant_id: Int; }\n"
-                + "abstract entity Row { p: Pair by (tenant_id shared, id); }\n"
-                + "entity U extending Row, Tenanted { id: Int @primary; }"
+                + "trait Tenanted { tenant_id: Int }\n"
+                + "abstract entity Row { p: Pair by (tenant_id shared, id) }\n"
+                + "entity U extending Row, Tenanted { id: Int @primary }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -101,10 +101,10 @@ public sealed class SharedPartReferenceTests
     public async Task Two_references_that_hold_each_other_are_refused()
     {
         var result = Run(
-            "entity A { t: Int; id: Int; rules { primary(t, id); } }\n"
-                + "entity B { t: Int; id: Int; rules { primary(t, id); } }\n"
-                + "entity C { id: Int @primary; a: A; rules { unique(a, id); } }\n"
-                + "entity U { id: Int @primary; x: C by (a shared with y, id); y: C by (a shared with x, id); }"
+            "entity A { t: Int; id: Int; rules { primary(t, id) } }\n"
+                + "entity B { t: Int; id: Int; rules { primary(t, id) } }\n"
+                + "entity C { id: Int @primary; a: A; rules { unique(a, id) } }\n"
+                + "entity U { id: Int @primary; x: C by (a shared with y, id); y: C by (a shared with x, id) }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -120,9 +120,9 @@ public sealed class SharedPartReferenceTests
     [Arguments("query q() { from u in U where u.s == u.t select u }")]
     [Arguments("query q() { from u in U order by u.p, u.s select u }")]
     [Arguments(
-        "mutation m(p: Pair, s: Int) { insert U u { u.id = 1, u.tenant_id = 2, u.p = p, u.s = s } returning u }"
+        "mutation m(p: Pair, s: Int) { insert U u { u.id = 1; u.tenant_id = 2; u.p = p; u.s = s } returning u }"
     )]
-    [Arguments("mutation m() { update U u where u.id == 1 set { u.q = u.p, u.t = u.s } }")]
+    [Arguments("mutation m() { update U u where u.id == 1 set { u.q = u.p; u.t = u.s } }")]
     public async Task A_unit_over_a_shared_reference_is_accepted(string unit)
     {
         var result = Run(Referring + unit);
@@ -147,7 +147,7 @@ public sealed class SharedPartReferenceTests
     public async Task An_insert_that_leaves_the_shared_member_out_is_refused_as_for_any_required_member()
     {
         var result = Run(
-            Referring + "mutation m(p: Pair, s: Int) { insert U u { u.id = 1, u.p = p, u.s = s } }"
+            Referring + "mutation m(p: Pair, s: Int) { insert U u { u.id = 1; u.p = p; u.s = s } }"
         );
 
         var messages = result.Diagnostics.Select(x =>
@@ -179,14 +179,14 @@ public sealed class SharedPartReferenceTests
         Targets
         + "entity U { id: Int @primary; tenant_id: Int; p: Pair by (tenant_id shared, id); "
         + "q: Pair? by (tenant_id shared, id); s: Single by (tenant_id shared, id); "
-        + "t: Single? by (tenant_id shared, id); }\n";
+        + "t: Single? by (tenant_id shared, id) }\n";
 
     // The key of 'Visit' holds a reference that shares a part, which each way of reaching it names the same.
     private const string Keyed =
-        "entity Student { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
-        + "entity Visit { tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; rules { primary(student, code); } }\n"
+        "entity Student { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }\n"
+        + "entity Visit { tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; rules { primary(student, code) } }\n"
         + "entity Stamp { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); "
-        + "visit: Visit by (student shared, code); loose: Visit; }\n";
+        + "visit: Visit by (student shared, code); loose: Visit }\n";
 
     [Test]
     [Arguments("mutation m() { update Stamp p where p.id == 1 set { p.loose = p.visit } }")]
@@ -207,11 +207,11 @@ public sealed class SharedPartReferenceTests
     public async Task Two_parts_that_would_put_two_members_in_one_column_are_refused()
     {
         var result = Run(
-            "entity School { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }\n"
+            "entity School { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }\n"
                 + "entity Student { id: Int @primary; tenant_id: Int; "
-                + "school: School by (tenant_id shared, id); rules { unique(tenant_id, school, id); } }\n"
+                + "school: School by (tenant_id shared, id); rules { unique(tenant_id, school, id) } }\n"
                 + "entity U { id: Int @primary; tenant_id: Int; a: Int; "
-                + "school: School by (tenant_id shared, id); s: Student by (tenant_id shared with a, school shared, id); }"
+                + "school: School by (tenant_id shared, id); s: Student by (tenant_id shared with a, school shared, id) }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -222,10 +222,10 @@ public sealed class SharedPartReferenceTests
     public async Task What_is_wrong_with_another_reference_is_not_said_of_the_one_that_holds_through_it()
     {
         var result = Run(
-            "entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }\n"
+            "entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }\n"
                 + "entity Seat { id: Int @primary; tenant_id: Int; "
-                + "room: Room by (tenant_id shared, id); rules { unique(room, id); } }\n"
-                + "entity U { id: Int @primary; room: Room by (nothing shared with id, id); seat: Seat by (room shared, id); }"
+                + "room: Room by (tenant_id shared, id); rules { unique(room, id) } }\n"
+                + "entity U { id: Int @primary; room: Room by (nothing shared with id, id); seat: Seat by (room shared, id) }"
         );
 
         var said = result
@@ -244,14 +244,14 @@ public sealed class SharedPartReferenceTests
     [Test]
     public async Task A_member_takes_one_question_mark()
     {
-        var result = Run("entity U { id: Int @primary; x: Int? ?; }");
+        var result = Run("entity U { id: Int @primary; x: Int?; ? }");
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
     }
 
     private static GeneratorDriverRunResult Run(string declarations) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + declarations))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n" + declarations))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 }

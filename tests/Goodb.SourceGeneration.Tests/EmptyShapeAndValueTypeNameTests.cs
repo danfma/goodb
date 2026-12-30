@@ -15,7 +15,7 @@ public sealed class EmptyShapeAndValueTypeNameTests
     [Arguments("query q() { from a in Article select distinct { } }")]
     [Arguments("query q() { from a in Article select { } into App.Row }")]
     [Arguments(
-        "query q() { from a in Article let n = count(from b in Article select { }) select a { title } }"
+        "query q() { from a in Article let n = count(from b in Article select { }); select a { title } }"
     )]
     [Arguments("query q() { from a in Article select a { } }")]
     public async Task An_empty_shape_is_refused(string unit)
@@ -35,10 +35,10 @@ public sealed class EmptyShapeAndValueTypeNameTests
     }
 
     [Test]
-    [Arguments("entity Decimal { id: Int @primary; }", "entity", "Decimal")]
-    [Arguments("abstract entity String { id: Int; }", "entity", "String")]
-    [Arguments("external entity Uuid { id: Int @primary; }", "entity", "Uuid")]
-    [Arguments("trait Int { x: Int; }", "trait", "Int")]
+    [Arguments("entity Decimal { id: Int @primary }", "entity", "Decimal")]
+    [Arguments("abstract entity String { id: Int }", "entity", "String")]
+    [Arguments("external entity Uuid { id: Int @primary }", "entity", "Uuid")]
+    [Arguments("trait Int { x: Int }", "trait", "Int")]
     public async Task A_declaration_named_as_a_value_type_is_refused(
         string declaration,
         string what,
@@ -63,7 +63,7 @@ public sealed class EmptyShapeAndValueTypeNameTests
     {
         var diagnostics = UnitRun.Diagnostics(
             $$"""
-            entity Item { id: Int @primary; n: Int?; done: Bool; }
+            entity Item { id: Int @primary; n: Int?; done: Bool }
             mutation m() { update Item i where i.id == 1 set { {{assignment}} } }
             """
         );
@@ -76,7 +76,7 @@ public sealed class EmptyShapeAndValueTypeNameTests
     {
         var diagnostics = UnitRun.Diagnostics(
             """
-            entity Item { id: Int @primary; n: Int?; done: Bool; }
+            entity Item { id: Int @primary; n: Int?; done: Bool }
             mutation m() { update Item i where i.id == 1 set { i.done = i.n in [1] } }
             """
         );

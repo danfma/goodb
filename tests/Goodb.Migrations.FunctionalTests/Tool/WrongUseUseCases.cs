@@ -72,8 +72,8 @@ public sealed class WrongUseUseCases
     public async Task A_database_that_cannot_be_reached_and_a_file_that_cannot_be_read()
     {
         using var solution = new UserSolution();
-        solution.Write("migrations/0001_init.goml", "create module m;\n");
-        solution.Write("migrations/migrations.lock", Locked("init", "create module m;\n"));
+        solution.Write("migrations/0001_init.goml", "create module m\n");
+        solution.Write("migrations/migrations.lock", Locked("init", "create module m\n"));
 
         var unreachable = await solution.GoodbAsync(".", "migration", "apply", "-c", Unreachable);
         await Assert.That(unreachable.ExitCode).IsEqualTo(1).Because(unreachable.Transcript);
@@ -116,7 +116,7 @@ public sealed class WrongUseUseCases
     public async Task Create_tells_of_the_JSON_migrations_beside_what_it_writes()
     {
         using var solution = new UserSolution();
-        solution.AddProject("App", "module shop;\n\nentity Customer {\n  id: Int @primary;\n}\n");
+        solution.AddProject("App", "module shop\n\nentity Customer {\n  id: Int @primary\n}\n");
         solution.Write("App/migrations/0001_init.json", "{}");
 
         var run = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
@@ -160,7 +160,7 @@ public sealed class WrongUseUseCases
     public async Task A_text_that_names_no_branch_is_refused(string onto)
     {
         using var solution = new UserSolution();
-        solution.Write("migrations/0001_init.goml", "create module m;\n");
+        solution.Write("migrations/0001_init.goml", "create module m\n");
 
         var run = await solution.GoodbAsync(".", "migration", "rebase", "--onto", onto);
 

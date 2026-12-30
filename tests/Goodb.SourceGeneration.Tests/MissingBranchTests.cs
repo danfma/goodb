@@ -26,10 +26,10 @@ public sealed class MissingBranchTests
             + "set { a.nick = keep ? null : other ? null : alias } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a { a.id = id a.name = \"x\" a.nick = keep ? alias : null } }"
+        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a { a.id = id; a.name = \"x\"; a.nick = keep ? alias : null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a matched by a.id { a.id = id a.name = \"x\" } "
+        "mutation m(id: Uuid, keep: Bool, alias: String) { insert Author a matched by a.id { a.id = id; a.name = \"x\" } "
             + "else update { a.nick = keep ? alias : null } }"
     )]
     [Arguments(
@@ -70,7 +70,7 @@ public sealed class MissingBranchTests
     public async Task A_value_beside_a_null_branch_has_to_be_listed(string value)
     {
         var diagnostics = UnitRun.DiagnosticIds(
-            "entity Parcel { id: Int @primary; state: String? @one_of(\"sent\", \"held\"); }\n"
+            "entity Parcel { id: Int @primary; state: String? @one_of(\"sent\", \"held\") }\n"
                 + $"mutation m(id: Int, keep: Bool) {{ update Parcel p where p.id == id set {{ p.state = {value} }} }}"
         );
 
@@ -100,7 +100,7 @@ public sealed class MissingBranchTests
     [Arguments(
         "query q(keep: Bool) { from a in Author where keep ? null : a.id == a.id select a }"
     )]
-    [Arguments("query q(keep: Bool) { from a in Author let n = keep ? a.name : null select a }")]
+    [Arguments("query q(keep: Bool) { from a in Author let n = keep ? a.name : null; select a }")]
     [Arguments(
         "mutation m(id: Uuid, keep: Bool) { update Author a where a.id == id set { a.nick = (keep ? a.name : null) ?? \"x\" } }"
     )]

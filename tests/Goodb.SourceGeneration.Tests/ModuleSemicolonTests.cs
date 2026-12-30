@@ -28,7 +28,7 @@ public sealed class ModuleSemicolonTests
             .CreateDriver(
                 new TestAdditionalText(
                     "schema/app.goql",
-                    "module app entity E { id: Int @primary }"
+                    "module app; entity E { id: Int @primary }"
                 )
             )
             .RunGenerators(CSharpCompilation.Create("Tests"))

@@ -1,72 +1,72 @@
 # The key of a reference is a column of the row that refers: reading it joins nothing.
-module pantry;
+module pantry
 
-session buffet_id: Int;
+session buffet_id: Int
 
 entity Buffet {
-  id: Int @primary;
-  name: String;
-  lines: Set<Line>(owner: buffet);
+  id: Int @primary
+  name: String
+  lines: Set<Line>(owner: buffet)
 }
 
 entity Line {
-  id: Int @primary;
-  buffet: Buffet;
-  spare: Buffet?;
-  servings: Int;
+  id: Int @primary
+  buffet: Buffet
+  spare: Buffet?
+  servings: Int
 }
 
 entity Shelf {
-  buffet: Buffet;
-  number: Int;
-  label: String;
+  buffet: Buffet
+  number: Int
+  label: String
 
   rules {
-    primary(buffet, number);
+    primary(buffet, number)
   }
 }
 
 entity Jar {
-  id: Int @primary;
-  shelf: Shelf;
-  spare: Shelf?;
+  id: Int @primary
+  shelf: Shelf
+  spare: Shelf?
 }
 
 # Its optional reference shares the buffet, which the row holds whether or not it is on a shelf.
 entity Tin {
-  id: Int @primary;
-  buffet: Buffet;
-  shelf: Shelf? by (buffet shared, number);
+  id: Int @primary
+  buffet: Buffet
+  shelf: Shelf? by (buffet shared, number)
 }
 
 # A part of its key is a reference that shares the buffet with it.
 entity Slot {
-  buffet: Buffet;
-  shelf: Shelf by (buffet shared, number);
-  note: String;
+  buffet: Buffet
+  shelf: Shelf by (buffet shared, number)
+  note: String
 
   rules {
-    primary(buffet, shelf);
+    primary(buffet, shelf)
   }
 }
 
 entity Pin {
-  id: Int @primary;
-  slot: Slot;
+  id: Int @primary
+  slot: Slot
 }
 
 mutation pantry_add_slot(buffet: Int, shelf: Shelf, note: String) {
-  insert Slot s { s.buffet = buffet, s.shelf = shelf, s.note = note } returning s
+  insert Slot s { s.buffet = buffet; s.shelf = shelf; s.note = note } returning s
 }
 
 mutation pantry_add_pin(id: Int, slot: Slot) {
-  insert Pin p { p.id = id, p.slot = slot } returning p
+  insert Pin p { p.id = id; p.slot = slot } returning p
 }
 
 stream query pantry_pins() {
   from p in Pin
   order by p.id
-  select { id = p.id, number = p.slot.shelf.number }
+  select { id = p.id; number = p.slot.shelf.number }
 }
 
 mutation pantry_remove_pins(number: Int) {
@@ -76,34 +76,34 @@ mutation pantry_remove_pins(number: Int) {
 stream query pantry_buffets_of_lines() {
   from l in Line
   order by l.buffet.id descending
-  select distinct l { buffet: { id, name } }
+  select distinct l { buffet: { id; name } }
 }
 
 stream query pantry_shelves_of_jars() {
   from j in Jar
   order by j.shelf.number descending, j.shelf.buffet.id
-  select distinct j { shelf: { number, label, buffet: { id } } }
+  select distinct j { shelf: { number; label; buffet: { id } } }
 }
 
 stream query pantry_shelves_of_tins() {
   from t in Tin
-  select distinct t { shelf: { number, buffet: { id } } }
+  select distinct t { shelf: { number; buffet: { id } } }
 }
 
 mutation pantry_add_tin(id: Int, buffet: Int, shelf: Shelf?) {
-  insert Tin t { t.id = id, t.buffet = buffet, t.shelf = shelf } returning t
+  insert Tin t { t.id = id; t.buffet = buffet; t.shelf = shelf } returning t
 }
 
 stream query pantry_tins() {
   from t in Tin
   order by t.id
-  select t { id, shelf: { number, buffet: { id } } }
+  select t { id; shelf: { number; buffet: { id } } }
 }
 
 stream query pantry_tin_keys() {
   from t in Tin
   order by t.id
-  select { id = t.id, buffet = t.shelf.buffet.id, number = t.shelf.number }
+  select { id = t.id; buffet = t.shelf.buffet.id; number = t.shelf.number }
 }
 
 stream query pantry_tins_in(buffet: Int) {
@@ -114,19 +114,19 @@ stream query pantry_tins_in(buffet: Int) {
 }
 
 mutation pantry_add_buffet(id: Int, name: String) {
-  insert Buffet b { b.id = id, b.name = name } returning b
+  insert Buffet b { b.id = id; b.name = name } returning b
 }
 
 mutation pantry_add_line(id: Int, buffet: Int, spare: Int?, servings: Int) {
-  insert Line l { l.id = id, l.buffet = buffet, l.spare = spare, l.servings = servings } returning l
+  insert Line l { l.id = id; l.buffet = buffet; l.spare = spare; l.servings = servings } returning l
 }
 
 mutation pantry_add_shelf(buffet: Int, number: Int, label: String) {
-  insert Shelf s { s.buffet = buffet, s.number = number, s.label = label } returning s
+  insert Shelf s { s.buffet = buffet; s.number = number; s.label = label } returning s
 }
 
 mutation pantry_add_jar(id: Int, shelf: Shelf, spare: Shelf?) {
-  insert Jar j { j.id = id, j.shelf = shelf, j.spare = spare } returning j
+  insert Jar j { j.id = id; j.shelf = shelf; j.spare = spare } returning j
 }
 
 stream query pantry_lines_of(buffet: Int) {
@@ -146,7 +146,7 @@ stream query pantry_lines_of_session() {
 stream query pantry_lines_by_spare() {
   from l in Line
   order by l.spare.id, l.id
-  select { id = l.id, buffet = l.buffet.id, spare = l.spare.id }
+  select { id = l.id; buffet = l.buffet.id; spare = l.spare.id }
 }
 
 stream query pantry_lines_without_spare() {
@@ -161,19 +161,19 @@ stream query pantry_lines_let() {
   let buffet = l.buffet.id
   where buffet > 0
   order by buffet, l.id
-  select { id = l.id, buffet = buffet }
+  select { id = l.id; buffet = buffet }
 }
 
 stream query pantry_line_shapes() {
   from l in Line
   order by l.id
-  select l { id, buffet: { id }, spare: { id } }
+  select l { id; buffet: { id }; spare: { id } }
 }
 
 stream query pantry_line_names() {
   from l in Line
   order by l.id
-  select l { id, buffet: { name } }
+  select l { id; buffet: { name } }
 }
 
 stream query pantry_line_figures() {
@@ -181,8 +181,8 @@ stream query pantry_line_figures() {
   order by l.id
   take 1
   select {
-    least = min(from x in Line select x.buffet.id),
-    most = max(from x in Line select x.spare.id),
+    least = min(from x in Line select x.buffet.id)
+    most = max(from x in Line select x.spare.id)
     in_first = count(from x in Line where x.buffet.id == 1)
   }
 }
@@ -191,7 +191,7 @@ stream query pantry_jars(buffet: Int) {
   from j in Jar
   where j.shelf.buffet.id == buffet
   order by j.id
-  select j { id, shelf: { number, buffet: { id } }, spare: { number } }
+  select j { id; shelf: { number; buffet: { id } }; spare: { number } }
 }
 
 mutation pantry_serve(buffet: Int) {

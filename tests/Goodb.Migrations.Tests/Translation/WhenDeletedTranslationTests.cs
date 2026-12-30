@@ -19,21 +19,21 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class WhenDeletedTranslationTests
 {
     private const string Initial = """
-        create module app;
-        create entity Account { id: Int @primary; }
-        create entity Lead { id: Int @primary; }
+        create module app
+        create entity Account { id: Int @primary }
+        create entity Lead { id: Int @primary }
         create entity Contract {
-            id: Int @primary;
-            account: Account;
-            lead: Lead?;
+            id: Int @primary
+            account: Account
+            lead: Lead?
         }
         """;
 
     private const string ChangeRules = """
-        module app;
+        module app
         alter entity Contract {
-            alter account: Account @when_deleted(delete);
-            alter lead: Lead? @when_deleted(null);
+            alter account: Account @when_deleted(delete)
+            alter lead: Lead? @when_deleted(null)
         }
         """;
 
@@ -54,10 +54,10 @@ public sealed class WhenDeletedTranslationTests
     public async Task Sqlite_adds_new_reference_with_when_deleted_in_place_and_scripts_it()
     {
         const string addRef = """
-            module app;
+            module app
             alter entity Contract {
-                add sponsor: Account? @when_deleted(delete);
-                add backup: Lead? @when_deleted(null);
+                add sponsor: Account? @when_deleted(delete)
+                add backup: Lead? @when_deleted(null)
             }
             """;
 
@@ -93,12 +93,12 @@ public sealed class WhenDeletedTranslationTests
     public async Task Shared_part_null_migration_detects_PostgreSql_alone_and_refuses_Sqlite()
     {
         const string pgOnly = """
-            create module app;
-            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             create entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             """;
 
@@ -127,18 +127,18 @@ public sealed class WhenDeletedTranslationTests
     public async Task Altering_table_with_existing_shared_part_null_refuses_Sqlite_without_throwing()
     {
         const string first = """
-            create module app;
-            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             create entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             """;
 
         const string second = """
             alter entity app.Contract {
-                add note: String?;
+                add note: String?
             }
             """;
 
@@ -158,22 +158,22 @@ public sealed class WhenDeletedTranslationTests
     public async Task Migration_over_another_table_is_not_refused_on_Sqlite_after_shared_part_null_table()
     {
         const string first = """
-            create module app;
-            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             create entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             create entity Other {
-                id: Int @primary;
-                title: String;
+                id: Int @primary
+                title: String
             }
             """;
 
         const string second = """
             alter entity app.Other {
-                add note: String?;
+                add note: String?
             }
             """;
 

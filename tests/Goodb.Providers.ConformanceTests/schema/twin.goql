@@ -1,14 +1,14 @@
 # Feature 027: two tables of one file in two database schemas, whose constraints have the same names.
-module twin;
+module twin
 
 @table("tb_former", schema: "twin_former")
 entity Former {
-  id: Int @primary(name: "twin_key");
-  code: String @unique(name: "twin_code");
+  id: Int @primary(name: "twin_key")
+  code: String @unique(name: "twin_code")
 }
 
 @table("tb_latter", schema: "twin_latter")
 entity Latter {
-  id: Int @primary(name: "twin_key");
-  code: String @unique(name: "twin_code");
+  id: Int @primary(name: "twin_key")
+  code: String @unique(name: "twin_code")
 }

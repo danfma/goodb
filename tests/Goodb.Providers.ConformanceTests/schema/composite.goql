@@ -1,54 +1,54 @@
 # Entities with a key of several members, which no single reference can point to.
-module composite;
+module composite
 
 entity Shelf {
-  id: Int @primary;
-  slots: Set<Slot>;
+  id: Int @primary
+  slots: Set<Slot>
 }
 
 # Elements with a composite key are read through their reference to an entity with a key of one column.
 entity Slot {
-  row: Int;
-  column: Int;
-  shelf: Shelf;
-  label: String;
+  row: Int
+  column: Int
+  shelf: Shelf
+  label: String
 
   rules {
-    primary(row, column);
-    unique(shelf, label);
+    primary(row, column)
+    unique(shelf, label)
   }
 }
 
 # Holds the key of a slot as values, since no reference can.
 entity Reservation {
-  id: Int @primary;
-  slot_row: Int;
-  slot_column: Int;
+  id: Int @primary
+  slot_row: Int
+  slot_column: Int
 
   rules {
-    unique(slot_row, slot_column);
+    unique(slot_row, slot_column)
   }
 }
 
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }
 
 mutation add_slot(row: Int, column: Int, shelf: Int, label: String) {
-  insert Slot s { s.row = row, s.column = column, s.shelf = shelf, s.label = label } returning s
+  insert Slot s { s.row = row; s.column = column; s.shelf = shelf; s.label = label } returning s
 }
 
 mutation reserve(id: Int, row: Int, column: Int) {
-  insert Reservation r { r.id = id, r.slot_row = row, r.slot_column = column } returning r
+  insert Reservation r { r.id = id; r.slot_row = row; r.slot_column = column } returning r
 }
 
 stream query shelves() {
   from s in Shelf
   order by s.id
-  select s { id, slots: { row, column, label } }
+  select s { id; slots: { row; column; label } }
 }
 
 stream query slots_of_shelf(shelf: Int) {
   from s in Slot
   where s.shelf.id == shelf
   order by s.row
-  select s { row, column, shelf: { id } }
+  select s { row; column; shelf: { id } }
 }

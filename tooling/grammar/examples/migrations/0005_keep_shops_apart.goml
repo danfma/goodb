@@ -1,49 +1,49 @@
 // Session values and policies: the notes of each shop, held apart by PostgreSQL.
-module bookshop;
+module bookshop
 
-create session shop_id: Uuid;
-create session reader_level: Int;
-create session trial: String;
+create session shop_id: Uuid
+create session reader_level: Int
+create session trial: String
 
 create
 entity ShopNote {
-  shop_id: Uuid @default(session::shop_id);
-  id: Uuid @primary;
-  level: Int;
-  text: String;
+  shop_id: Uuid @default(session::shop_id)
+  id: Uuid @primary
+  level: Int
+  text: String
 
   rules {
-    postgres::policy(shop_id == session::shop_id, name: "shop_note_policy");
+    postgres::policy(shop_id == session::shop_id, name: "shop_note_policy")
   }
 }
 
 # A session value is restated whole.
-alter session reader_level: Int @setting("legacy.reader_level");
+alter session reader_level: Int @setting("legacy.reader_level")
 
 # A policy is added to those there are, and removed by what it says.
 alter entity ShopNote {
-  add postgres::policy(level <= session::reader_level);
-  add postgres::policy(level >= 0 && shop_id == session::shop_id);
+  add postgres::policy(level <= session::reader_level)
+  add postgres::policy(level >= 0 && shop_id == session::shop_id)
 }
 
 alter entity ShopNote {
-  remove postgres::policy(level >= 0 && shop_id == session::shop_id);
+  remove postgres::policy(level >= 0 && shop_id == session::shop_id)
 }
 
-drop session trial;
+drop session trial
 
 # A function of the database is declared before the default that calls it, restated whole, and dropped once nothing
 # calls it.
-create function new_note_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"new_note_id";
+create function new_note_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"new_note_id"
 
 alter entity ShopNote {
-  alter id: Uuid @primary @default(new_note_id());
+  alter id: Uuid @primary @default(new_note_id())
 }
 
-alter function new_note_id(): Uuid = postgres::"public.new_note_id", sqlite::"new_note_id";
+alter function new_note_id(): Uuid = postgres::"public.new_note_id", sqlite::"new_note_id"
 
 alter entity ShopNote {
-  alter id: Uuid @primary;
+  alter id: Uuid @primary
 }
 
-drop function new_note_id;
+drop function new_note_id

@@ -15,9 +15,9 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteMigrationGuardTests
 {
     private const string Shop = """
-        create module shop;
-        create entity Customer { id: Int @primary; level: Int @default(1); }
-        create entity Order { id: Int @primary; customer: Customer; total: Int; }
+        create module shop
+        create entity Customer { id: Int @primary; level: Int @default(1) }
+        create entity Order { id: Int @primary; customer: Customer; total: Int }
         """;
 
     private const string Rows = """
@@ -50,8 +50,8 @@ public sealed class SqliteMigrationGuardTests
 
     // With the setting on, a rename leaves a view under the old name, and the guard would not see it.
     [Test]
-    [Arguments("drop entity Order;")]
-    [Arguments("alter entity Order { alter total: Int @default(0); }")]
+    [Arguments("drop entity Order")]
+    [Arguments("alter entity Order { alter total: Int @default(0) }")]
     public async Task A_sql_block_that_sets_the_legacy_rename_does_not_blind_the_guards(
         string change
     )
@@ -76,8 +76,8 @@ public sealed class SqliteMigrationGuardTests
             database,
             "ORM244",
             Shop,
-            "sql { PRAGMA ignore_check_constraints = 1 } "
-                + "alter entity Order { alter total: Int @default(0); add check(total < 6, name: \"cap\"); }"
+            "sql { PRAGMA ignore_check_constraints = 1 }; "
+                + "alter entity Order { alter total: Int @default(0); add check(total < 6, name: \"cap\") }"
         );
     }
 
@@ -91,7 +91,7 @@ public sealed class SqliteMigrationGuardTests
             .Write(
                 SqliteDirectory(
                     Shop,
-                    "alter entity Order { add check(total < 100, name: \"cap\"); }",
+                    "alter entity Order { add check(total < 100, name: \"cap\") }",
                     "sql { PRAGMA ignore_check_constraints = 1 }",
                     "sql { UPDATE \"shop.order\" SET total = 500 }"
                 ).Sequence,
@@ -125,12 +125,12 @@ public sealed class SqliteMigrationGuardTests
     // The table says the old name of the column that it refers to until that column is renamed.
     [Test]
     [Arguments(
-        "create module app; create entity Node { id: Int @primary; parent: Node?; n: Int?; }",
-        "alter entity Node { rename id to key; alter n: Int? @unique; }"
+        "create module app; create entity Node { id: Int @primary; parent: Node?; n: Int? }",
+        "alter entity Node { rename id to key; alter n: Int? @unique }"
     )]
     [Arguments(
-        "create module app; create entity Node { id: Int @primary; } create entity Leaf { id: Int @primary; node: Node; n: Int?; }",
-        "alter entity Leaf { alter n: Int? @unique; } alter entity Node { rename id to key; }"
+        "create module app; create entity Node { id: Int @primary }; create entity Leaf { id: Int @primary; node: Node; n: Int? }",
+        "alter entity Leaf { alter n: Int? @unique }; alter entity Node { rename id to key }"
     )]
     public async Task A_table_that_refers_to_a_renamed_key_is_rebuilt(string first, string change)
     {
@@ -146,8 +146,8 @@ public sealed class SqliteMigrationGuardTests
     [Test]
     public async Task A_check_with_the_name_of_a_not_null_is_removed_without_it()
     {
-        const string Add = "alter entity Order { add check(total < 100, name: \"cap\"); }";
-        const string Remove = "alter entity Order { remove constraint \"cap\"; }";
+        const string Add = "alter entity Order { add check(total < 100, name: \"cap\") }";
+        const string Remove = "alter entity Order { remove constraint \"cap\" }";
 
         await using var database = await WithRowsAsync();
         await database.AppliesAsync(Shop, Add);
@@ -183,8 +183,8 @@ public sealed class SqliteMigrationGuardTests
             database,
             "ORM249",
             Shop,
-            "sqlite::sql { CREATE TEMP TRIGGER noted AFTER INSERT ON \"shop.order\" BEGIN SELECT 1; END } "
-                + "alter entity Order { alter total: Int @default(0); }"
+            "sqlite::sql { CREATE TEMP TRIGGER noted AFTER INSERT ON \"shop.order\" BEGIN SELECT 1; END }; "
+                + "alter entity Order { alter total: Int @default(0) }"
         );
     }
 
@@ -241,7 +241,7 @@ public sealed class SqliteMigrationGuardTests
             "ORM249",
             Shop,
             change.Length == 0
-                ? "alter entity Order { keep customer; }"
+                ? "alter entity Order { keep customer }"
                 : "alter entity Order {" + change + " }"
         );
     }
@@ -258,7 +258,7 @@ public sealed class SqliteMigrationGuardTests
         await database.RewriteAsync("shop.order", x => x + " STRICT");
         var orders = await database.DataAsync("shop.order");
 
-        await database.AppliesAsync(shop, "alter entity Order { alter total: Int; }");
+        await database.AppliesAsync(shop, "alter entity Order { alter total: Int }");
 
         await Assert.That(await database.TableSqlAsync("shop.order")).DoesNotContain("CHECK");
         await Assert.That(await database.DataAsync("shop.order")).IsEquivalentTo(orders);
@@ -279,8 +279,8 @@ public sealed class SqliteMigrationGuardTests
     )
     {
         const string Family =
-            "create module app; create entity Parent { id: Int @primary; } "
-            + "create entity Child { id: Int @primary; a: Parent?; b: Parent?; }";
+            "create module app; create entity Parent { id: Int @primary }; "
+            + "create entity Child { id: Int @primary; a: Parent?; b: Parent? }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Family);
@@ -375,7 +375,7 @@ public sealed class SqliteMigrationGuardTests
 
     // The next migration of the run, and whoever takes the session after it, find the keys enforced.
     [Test]
-    [Arguments("alter entity Order { alter total: Int @default(0); }")]
+    [Arguments("alter entity Order { alter total: Int @default(0) }")]
     [Arguments("sql { INSERT INTO nowhere VALUES (1) }")]
     public async Task A_run_leaves_its_session_with_foreign_keys_on(string change)
     {

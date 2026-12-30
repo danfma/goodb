@@ -25,13 +25,13 @@ public class CreateValueCollectionTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add tags: Set<String>;
-                  add images: List<String> @column("image_urls");
-                  add marks: Bag<Long>;
-                  add titles: Map<String, String>;
+                  add tags: Set<String>
+                  add images: List<String> @column("image_urls")
+                  add marks: Bag<Long>
+                  add titles: Map<String, String>
                 }
 
                 """
@@ -62,7 +62,7 @@ public class CreateValueCollectionTests
     [Test]
     public async Task A_member_that_leaves_is_kept_and_one_that_comes_back_is_restored()
     {
-        const string Kept = "module m; alter entity Item { keep tags; }";
+        const string Kept = "module m; alter entity Item { keep tags }";
 
         await Assert.That(Created(From("tags: Set<String>;"), Head + "}")).Contains("keep tags;");
 

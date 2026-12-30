@@ -1,22 +1,22 @@
 # Feature 027: tables that another tool created, under the names Goodb derives.
-module lib;
+module lib
 
 entity Author {
-  id: Int @primary;
-  name: String;
-  books: Set<Book>;
+  id: Int @primary
+  name: String
+  books: Set<Book>
 }
 
 entity Book {
-  id: Int @primary;
-  title: String;
-  author: Author;
+  id: Int @primary
+  title: String
+  author: Author
 }
 
-mutation add_lib_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } returning a }
+mutation add_lib_author(id: Int, name: String) { insert Author a { a.id = id; a.name = name } returning a }
 
 mutation add_lib_book(id: Int, title: String, author: Int) {
-  insert Book b { b.id = id b.title = title b.author = author } returning b
+  insert Book b { b.id = id; b.title = title; b.author = author } returning b
 }
 
 mutation retitle_lib_book(id: Int, title: String) {
@@ -27,11 +27,11 @@ mutation retitle_lib_book(id: Int, title: String) {
 
 mutation remove_lib_book(id: Int) { delete Book b where b.id == id }
 
-stream query lib_authors() { from a in Author order by a.id ascending select a { name, books: { id, title } } }
+stream query lib_authors() { from a in Author order by a.id ascending select a { name; books: { id; title } } }
 
 stream query lib_books_of(name: String) {
   from b in Book
   where b.author.name == name
   order by b.id ascending
-  select { title = b.title, author = b.author.name }
+  select { title = b.title; author = b.author.name }
 }

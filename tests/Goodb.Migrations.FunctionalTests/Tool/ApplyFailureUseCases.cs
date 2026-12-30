@@ -14,10 +14,10 @@ public sealed class ApplyFailureUseCases
         solution.AddProject(
             "App",
             """
-            module shop;
+            module shop
 
             entity Customer {
-              id: Int @primary;
+              id: Int @primary
             }
             """
         );

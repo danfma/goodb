@@ -13,21 +13,21 @@ public sealed class DiagnosticPositionTests
     private const int UnitLine = 18;
 
     private const string Schema = """
-        module shop;
+        module shop
 
         abstract entity Named {
-          name: String;
+          name: String
         }
 
         trait Audited {
-          note: String?;
+          note: String?
         }
 
         entity Product {
-          id: Int @primary;
-          name: String;
-          price: Int;
-          created: DateTime?;
+          id: Int @primary
+          name: String
+          price: Int
+          created: DateTime?
         }
         """;
 
@@ -37,22 +37,22 @@ public sealed class DiagnosticPositionTests
     [Arguments("ORM010", "mutation m() { delete Missing p where p.id == 1 }", "Missing")]
     [Arguments(
         "ORM010",
-        "mutation m() { with x = (delete Missing p where p.id == 1) delete Product q where q.id == x }",
+        "mutation m() { with x = (delete Missing p where p.id == 1); delete Product q where q.id == x }",
         "Missing"
     )]
     [Arguments(
         "ORM011",
-        "mutation m() { insert Product p { p.name = \"a\", p.price = 1, p.id = 1, p.colour = 2 } }",
+        "mutation m() { insert Product p { p.name = \"a\"; p.price = 1; p.id = 1; p.colour = 2 } }",
         "colour"
     )]
     [Arguments(
         "ORM026",
-        "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }",
+        "mutation m() { insert Product p { p.id = 1; p.name = \"a\" } }",
         "Product"
     )]
     [Arguments(
         "ORM028",
-        "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.name = \"b\", p.price = 1 } }",
+        "mutation m() { insert Product p { p.id = 1; p.name = \"a\"; p.name = \"b\"; p.price = 1 } }",
         "name"
     )]
     [Arguments("ORM059", "mutation m(x: Int) { update Product p where p.id == x set { } }", "m")]
@@ -63,7 +63,7 @@ public sealed class DiagnosticPositionTests
     )]
     [Arguments(
         "ORM054",
-        "entity ProductGroup { id: Int @primary; }\ngroup product { query q() { from p in Product select p } }",
+        "entity ProductGroup { id: Int @primary }\ngroup product { query q() { from p in Product select p } }",
         "product"
     )]
     [Arguments("ORM055", "group dialect { query q() { from p in Product select p } }", "dialect")]
@@ -90,7 +90,7 @@ public sealed class DiagnosticPositionTests
     [Test]
     [Arguments(
         "ORM058",
-        "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.price = \"x\" } }",
+        "mutation m() { insert Product p { p.id = 1; p.name = \"a\"; p.price = \"x\" } }",
         69,
         3
     )]
@@ -106,28 +106,28 @@ public sealed class DiagnosticPositionTests
         84,
         2
     )]
-    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }", 23, 7)]
+    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1; p.name = \"a\" } }", 23, 7)]
     [Arguments(
         "ORM026",
-        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\" } returning p.id) delete Product q where q.id == x }",
+        "mutation m() { with x = (insert Product p { p.id = 1; p.name = \"a\" } returning p.id); delete Product q where q.id == x }",
         33,
         7
     )]
     [Arguments(
         "ORM028",
-        "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.name = \"b\", p.price = 1 } }",
+        "mutation m() { insert Product p { p.id = 1; p.name = \"a\"; p.name = \"b\"; p.price = 1 } }",
         61,
         4
     )]
     [Arguments(
         "ORM045",
-        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\", p.price = 1 } returning p) delete Product q where q.id == 1 }",
+        "mutation m() { with x = (insert Product p { p.id = 1; p.name = \"a\"; p.price = 1 } returning p); delete Product q where q.id == 1 }",
         21,
         1
     )]
     [Arguments(
         "ORM044",
-        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\", p.price = 1 } returning p.name) update Product q where q.id == 1 set { q.price = x } }",
+        "mutation m() { with x = (insert Product p { p.id = 1; p.name = \"a\"; p.price = 1 } returning p.name); update Product q where q.id == 1 set { q.price = x } }",
         150,
         1
     )]
@@ -172,11 +172,11 @@ public sealed class DiagnosticPositionTests
         var found = Run(
                 new TestAdditionalText(
                     "schema/a.goql",
-                    "module shop;\n\nentity A {\n  id: Int @primary;\n}\n"
+                    "module shop\n\nentity A {\n  id: Int @primary\n}\n"
                 ),
                 new TestAdditionalText(
                     "schema/b.goql",
-                    "module shop @schema(\"other\");\n\nentity B {\n  id: Int @primary;\n}\n"
+                    "module shop @schema(\"other\")\n\nentity B {\n  id: Int @primary\n}\n"
                 )
             )
             .Single(x => x.Id == "ORM100");
@@ -185,16 +185,16 @@ public sealed class DiagnosticPositionTests
     }
 
     [Test]
-    [Arguments("ORM013", "module shop;\n\nentity A {\n  id: Int @primary;\n}\n", "A")]
+    [Arguments("ORM013", "module shop\n\nentity A {\n  id: Int @primary\n}\n", "A")]
     [Arguments(
         "ORM100",
-        "module shop @schema(\"other\");\n\nentity B {\n  id: Int @primary;\n}\n",
+        "module shop @schema(\"other\")\n\nentity B {\n  id: Int @primary\n}\n",
         "shop"
     )]
-    [Arguments("ORM131", "module shop;\n\nentity ABinding {\n  id: Int @primary;\n}\n", "A")]
+    [Arguments("ORM131", "module shop\n\nentity ABinding {\n  id: Int @primary\n}\n", "A")]
     public async Task A_clash_of_two_files_is_at_a_name(string id, string second, string written)
     {
-        var first = "module shop;\n\nentity A {\n  id: Int @primary;\n}\n";
+        var first = "module shop\n\nentity A {\n  id: Int @primary\n}\n";
 
         var found = Run(
                 new TestAdditionalText("schema/a.goql", first),
@@ -220,7 +220,7 @@ public sealed class DiagnosticPositionTests
     public async Task An_ambiguous_entity_is_where_it_is_named(string unit)
     {
         var declaring = "module {0};\n\nentity Twice {{\n  id: Int @primary;\n}}\n";
-        var text = "module c;\n\n" + unit + "\n";
+        var text = "module c\n\n" + unit + "\n";
 
         var found = Run(
                 new TestAdditionalText(

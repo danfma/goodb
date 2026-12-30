@@ -39,7 +39,7 @@ public sealed partial class DiagnosticExamplesTests
     {
         var file = new TestAdditionalText(
             "schema/app.goql",
-            "module app;\nentity User { id: Uuid @primary; name: string; }\n"
+            "module app\nentity User { id: Uuid @primary; name: string }\n"
         );
 
         var diagnostics = GeneratorTestHarness

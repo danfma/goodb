@@ -10,18 +10,18 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexMigrationConformanceTests
 {
     private const string Created = """
-        create module shop;
+        create module shop
         create         entity Sale {
-          id: Int @primary;
-          status: String @index;
-          at: Int;
-          code: String;
-          deleted: Int;
-          tags: List<String> @postgres::index(using: "gin");
+          id: Int @primary
+          status: String @index
+          at: Int
+          code: String
+          deleted: Int
+          tags: List<String> @postgres::index(using: "gin")
 
           rules {
-            index(status, at desc);
-            unique(code, where: deleted == 0);
+            index(status, at desc)
+            unique(code, where: deleted == 0)
           }
         }
         """;
@@ -55,7 +55,7 @@ public sealed class IndexMigrationConformanceTests
             .That(
                 await PostgreSqlAsync(
                     Created,
-                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\"); }"
+                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\") }"
                 )
             )
             .IsEqualTo(
@@ -63,21 +63,21 @@ public sealed class IndexMigrationConformanceTests
             );
 
         await Assert
-            .That(await PostgreSqlAsync(Created, "alter entity Sale { rename status to state; }"))
+            .That(await PostgreSqlAsync(Created, "alter entity Sale { rename status to state }"))
             .IsEqualTo(
                 "shop.sale sale_code_key, shop.sale sale_state_at_idx, shop.sale sale_state_idx, "
                     + "shop.sale sale_tags_idx"
             );
 
         await Assert
-            .That(await PostgreSqlAsync(Created, "rename entity Sale to Order;"))
+            .That(await PostgreSqlAsync(Created, "rename entity Sale to Order"))
             .IsEqualTo(
                 "shop.order order_code_key, shop.order order_status_at_idx, shop.order order_status_idx, "
                     + "shop.order order_tags_idx"
             );
 
         await Assert
-            .That(await PostgreSqlAsync(Created, "alter module shop @schema(\"shop_two\");"))
+            .That(await PostgreSqlAsync(Created, "alter module shop @schema(\"shop_two\")"))
             .IsEqualTo(
                 "shop_two.sale sale_code_key, shop_two.sale sale_status_at_idx, "
                     + "shop_two.sale sale_status_idx, shop_two.sale sale_tags_idx"
@@ -87,7 +87,7 @@ public sealed class IndexMigrationConformanceTests
             .That(
                 await PostgreSqlAsync(
                     Created,
-                    "alter @table(\"sale\", schema: \"shop_two\") entity Sale;"
+                    "alter @table(\"sale\", schema: \"shop_two\") entity Sale"
                 )
             )
             .IsEqualTo(
@@ -96,11 +96,11 @@ public sealed class IndexMigrationConformanceTests
             );
 
         await Assert
-            .That(await PostgreSqlAsync(Created, "alter entity Sale { drop status; }"))
+            .That(await PostgreSqlAsync(Created, "alter entity Sale { drop status }"))
             .IsEqualTo("shop.sale sale_code_key, shop.sale sale_tags_idx");
 
         await Assert
-            .That(await PostgreSqlAsync(Created, "alter entity Sale { keep at; }"))
+            .That(await PostgreSqlAsync(Created, "alter entity Sale { keep at }"))
             .IsEqualTo(
                 "shop.sale sale_code_key, shop.sale sale_status_idx, shop.sale sale_tags_idx"
             );
@@ -119,7 +119,7 @@ public sealed class IndexMigrationConformanceTests
             .That(
                 await SqliteAsync(
                     Created,
-                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\"); }"
+                    "alter entity Sale { add index(at, name: \"by_at\"); remove index(name: \"sale_status_idx\") }"
                 )
             )
             .IsEqualTo(
@@ -127,13 +127,13 @@ public sealed class IndexMigrationConformanceTests
             );
 
         await Assert
-            .That(await SqliteAsync(Created, "alter entity Sale { rename status to state; }"))
+            .That(await SqliteAsync(Created, "alter entity Sale { rename status to state }"))
             .IsEqualTo(
                 "shop.sale shop.sale_code_key, shop.sale shop.sale_state_at_idx, shop.sale shop.sale_state_idx"
             );
 
         await Assert
-            .That(await SqliteAsync(Created, "rename entity Sale to Order;"))
+            .That(await SqliteAsync(Created, "rename entity Sale to Order"))
             .IsEqualTo(
                 "shop.order shop.order_code_key, shop.order shop.order_status_at_idx, "
                     + "shop.order shop.order_status_idx"
@@ -141,11 +141,11 @@ public sealed class IndexMigrationConformanceTests
 
         // A member that goes, and one that changes its type, have the table made again.
         await Assert
-            .That(await SqliteAsync(Created, "alter entity Sale { drop status; }"))
+            .That(await SqliteAsync(Created, "alter entity Sale { drop status }"))
             .IsEqualTo("shop.sale shop.sale_code_key");
 
         await Assert
-            .That(await SqliteAsync(Created, "alter entity Sale { alter at: Long; }"))
+            .That(await SqliteAsync(Created, "alter entity Sale { alter at: Long }"))
             .IsEqualTo(
                 "shop.sale shop.sale_code_key, shop.sale shop.sale_status_at_idx, shop.sale shop.sale_status_idx"
             );
@@ -156,12 +156,12 @@ public sealed class IndexMigrationConformanceTests
     {
         const string plain =
             "create module shop; create entity Sale { id: Int @primary; status: String; at: Int; code: String; "
-            + "deleted: Int; tags: List<String>; }";
+            + "deleted: Int; tags: List<String> }";
 
-        const string added = "alter entity Sale { add unique(code, where: deleted == 0); }";
+        const string added = "alter entity Sale { add unique(code, where: deleted == 0) }";
 
         const string whole =
-            "alter entity Sale { add index(code); add unique(code, where: at > 0, name: \"all\"); }";
+            "alter entity Sale { add index(code); add unique(code, where: at > 0, name: \"all\") }";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -183,7 +183,7 @@ public sealed class IndexMigrationConformanceTests
     public async Task The_script_makes_the_indexes_that_apply_makes()
     {
         const string changed =
-            "alter entity Sale { rename status to state; add index(at, where: at > 0, name: \"ix_at\"); }";
+            "alter entity Sale { rename status to state; add index(at, where: at > 0, name: \"ix_at\") }";
 
         var sequence = Directory(Created, changed).Sequence;
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -214,11 +214,11 @@ public sealed class IndexMigrationConformanceTests
     public async Task A_table_goes_to_a_schema_where_an_index_has_its_old_name()
     {
         const string created =
-            "create module shop; create entity A { id: Int @primary; } "
+            "create module shop; create entity A { id: Int @primary }; "
             + "create @table(\"b\", schema: \"shop_other\") "
-            + "entity B { id: Int @primary; v: Int @index(name: \"a\"); }";
+            + "entity B { id: Int @primary; v: Int @index(name: \"a\") }";
 
-        const string moved = "alter @table(\"y\", schema: \"shop_other\") entity A;";
+        const string moved = "alter @table(\"y\", schema: \"shop_other\") entity A";
 
         await PostgreSqlAsync(created, moved);
         await SqliteAsync(created, moved);
@@ -226,13 +226,13 @@ public sealed class IndexMigrationConformanceTests
 
     // The index follows its table to another name, and a second table takes the one that the index had.
     [Test]
-    [Arguments("alter @table(\"c\") entity A; alter @table(\"a_v_idx\") entity B;")]
-    [Arguments("alter @table(\"a_v_idx\") entity B; alter @table(\"c\") entity A;")]
+    [Arguments("alter @table(\"c\") entity A; alter @table(\"a_v_idx\") entity B")]
+    [Arguments("alter @table(\"a_v_idx\") entity B; alter @table(\"c\") entity A")]
     public async Task A_table_takes_the_name_that_a_renamed_index_had(string moved)
     {
         const string created =
-            "create module shop; create entity A { id: Int @primary; v: Int @index; } "
-            + "create entity B { id: Int @primary; }";
+            "create module shop; create entity A { id: Int @primary; v: Int @index }; "
+            + "create entity B { id: Int @primary }";
 
         await PostgreSqlAsync(created, moved);
         await SqliteAsync(created, moved);

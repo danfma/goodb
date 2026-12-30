@@ -9,17 +9,17 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionCollectionTableTests
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         record Address {
-            street: String;
+            street: String
         }
 
         entity Customer {
-            id: Int @primary;
-            tags: Set<String>(table: "customer_tags");
-            addresses: List<Address>(table: "customer_addresses");
-            places: Map<String, Address>(table: "customer_places");
+            id: Int @primary
+            tags: Set<String>(table: "customer_tags")
+            addresses: List<Address>(table: "customer_addresses")
+            places: Map<String, Address>(table: "customer_places")
         }
 
         """;
@@ -109,18 +109,18 @@ public sealed class CompletionCollectionTableTests
     {
         var labels = Asked.Labels(
             """
-            module shop;
+            module shop
 
-            record Address { street: String; }
+            record Address { street: String }
 
             entity Customer {
-                id: Int @primary;
-                tags: Set<String>(table: "customer_tags");
-                places: Map<String, Address>(table: "customer_places");
-                orders: Map<String, Order>(key: code);
+                id: Int @primary
+                tags: Set<String>(table: "customer_tags")
+                places: Map<String, Address>(table: "customer_places")
+                orders: Map<String, Order>(key: code)
             }
 
-            entity Order { id: Int @primary; code: String; customer: Customer; }
+            entity Order { id: Int @primary; code: String; customer: Customer }
 
             """
                 + $"query q(word: String, number: Int) {{ from c in Customer where {written} select c {{ id }} }}"
@@ -143,16 +143,16 @@ public sealed class CompletionCollectionTableTests
     {
         var labels = Asked.Labels(
             """
-            module shop;
+            module shop
 
-            record Address { street: String; }
-            record Other { street: String; }
+            record Address { street: String }
+            record Other { street: String }
 
             entity Customer {
-                id: Int @primary;
-                name: String;
-                homes: List<Address>(table: "customer_homes");
-                places: Map<String, Address>(table: "customer_places");
+                id: Int @primary
+                name: String
+                homes: List<Address>(table: "customer_homes")
+                places: Map<String, Address>(table: "customer_places")
             }
 
             function title(): String;
@@ -185,7 +185,7 @@ public sealed class CompletionCollectionTableTests
 
     // The name means the entity of this module, whose key is of one member and so types no parameter (040).
     [Test]
-    [Arguments("entity Mark { id: Int @primary; }", false)]
+    [Arguments("entity Mark { id: Int @primary }", false)]
     [Arguments("", true)]
     public async Task A_record_of_another_module_is_offered_where_its_name_means_it(
         string declared,
@@ -194,7 +194,7 @@ public sealed class CompletionCollectionTableTests
     {
         var labels = Asked.Labels(
             $"module shop; {declared} query q(a: |) {{ from c in Customer select c }}",
-            "module freight; record Mark { at: Int; }"
+            "module freight; record Mark { at: Int }"
         );
 
         await Assert.That(labels.Contains("Mark")).IsEqualTo(isOffered);

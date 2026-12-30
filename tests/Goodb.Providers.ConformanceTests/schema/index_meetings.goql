@@ -1,30 +1,30 @@
 # Feature 063 beside 040, 044 and 052, and conditions of a partial index written in SQL, on both databases.
-module index_meetings;
+module index_meetings
 
 # A member that may be missing, under a partial unique index.
 entity Person {
-  id: Int @primary;
-  email: String?;
-  name: String;
-  left_at: Int?;
+  id: Int @primary
+  email: String?
+  name: String
+  left_at: Int?
 
   rules {
-    unique(email, where: left_at is null);
+    unique(email, where: left_at is null)
   }
 }
 
 mutation sign_up(id: Int, email: String?) {
-  insert Person p matched by p.email { p.id = id p.email = email p.name = "first" }
+  insert Person p matched by p.email { p.id = id; p.email = email; p.name = "first" }
   else discard returning p
 }
 
 mutation sign_up_anyway(id: Int, email: String?) {
-  insert Person p { p.id = id p.email = email p.name = "first" }
+  insert Person p { p.id = id; p.email = email; p.name = "first" }
   else discard returning p
 }
 
 mutation sign_up_again(id: Int, email: String?, name: String) {
-  insert Person p matched by p.email { p.id = id p.email = email p.name = name }
+  insert Person p matched by p.email { p.id = id; p.email = email; p.name = name }
   else update { p.name = name } returning p
 }
 
@@ -32,92 +32,92 @@ mutation leave_person(id: Int) { update Person p where p.id == id set { p.left_a
 
 # A column of a type that PostgreSQL has and SQLite keeps as a text.
 entity Host {
-  id: Int @primary;
-  address: String @postgres::column_type("inet");
-  label: String;
+  id: Int @primary
+  address: String @postgres::column_type("inet")
+  label: String
 
   rules {
-    unique(address, where: address != "127.0.0.1");
-    index(address, where: address == "10.0.0.1", name: "host_gateway");
-    unique(label, where: "address <> '0.0.0.0'", language: "sql", name: "host_label_key");
+    unique(address, where: address != "127.0.0.1")
+    index(address, where: address == "10.0.0.1", name: "host_gateway")
+    unique(label, where: "address <> '0.0.0.0'", language: "sql", name: "host_label_key")
   }
 }
 
 mutation claim_address(id: Int, address: String, label: String) {
-  insert Host h matched by h.address { h.id = id h.address = address h.label = label }
+  insert Host h matched by h.address { h.id = id; h.address = address; h.label = label }
   else discard returning h
 }
 
 mutation claim_label(id: Int, address: String, label: String) {
-  insert Host h matched by h.label { h.id = id h.address = address h.label = label }
+  insert Host h matched by h.label { h.id = id; h.address = address; h.label = label }
   else discard returning h
 }
 
 mutation move_label(id: Int, address: String, label: String) {
-  insert Host h matched by h.label { h.id = id h.address = address h.label = label }
+  insert Host h matched by h.label { h.id = id; h.address = address; h.label = label }
   else update { h.address = address } returning h
 }
 
 # Conditions in SQL that 'on conflict' has to repeat: each unique over a member of its own.
 entity Slot {
-  id: Int @primary;
-  a: Int;
-  b: Int;
-  c: Int;
-  d: Int;
-  e: Int;
-  state: String;
-  note: String?;
-  hits: Int;
-  code: String?;
+  id: Int @primary
+  a: Int
+  b: Int
+  c: Int
+  d: Int
+  e: Int
+  state: String
+  note: String?
+  hits: Int
+  code: String?
 
   rules {
-    unique(a, where: "state = 'open' OR state = 'held'", language: "sql", name: "slot_a_key");
-    unique(b, where: "lower(state) IN ('open', 'held') AND note IS NULL", language: "sql", name: "slot_b_key");
-    unique(c, where: "state NOT LIKE '%?@:x%' AND state <> '$1'", language: "sql", name: "slot_c_key");
-    unique(d, where: "CASE WHEN \"state\" = 'open' THEN 1 ELSE 0 END = 1", language: "sql", name: "slot_d_key");
-    unique(e, where: "hits BETWEEN -5 AND 5", language: "sql", name: "slot_e_key");
-    index(state, where: "note IS NOT NULL", language: "sql", name: "slot_noted");
-    postgres::index(note, where: "note ~ '^[a-z]+$'", language: "sql", name: "slot_words");
-    unique(code, where: "code <> ''", language: "sql", name: "slot_code_key");
+    unique(a, where: "state = 'open' OR state = 'held'", language: "sql", name: "slot_a_key")
+    unique(b, where: "lower(state) IN ('open', 'held') AND note IS NULL", language: "sql", name: "slot_b_key")
+    unique(c, where: "state NOT LIKE '%?@:x%' AND state <> '$1'", language: "sql", name: "slot_c_key")
+    unique(d, where: "CASE WHEN \"state\" = 'open' THEN 1 ELSE 0 END = 1", language: "sql", name: "slot_d_key")
+    unique(e, where: "hits BETWEEN -5 AND 5", language: "sql", name: "slot_e_key")
+    index(state, where: "note IS NOT NULL", language: "sql", name: "slot_noted")
+    postgres::index(note, where: "note ~ '^[a-z]+$'", language: "sql", name: "slot_words")
+    unique(code, where: "code <> ''", language: "sql", name: "slot_code_key")
   }
 }
 
 mutation add_slot(id: Int, key: Int, state: String, hits: Int) {
-  insert Slot s { s.id = id s.a = key s.b = key s.c = key s.d = key s.e = key s.state = state s.hits = hits } returning s
+  insert Slot s { s.id = id; s.a = key; s.b = key; s.c = key; s.d = key; s.e = key; s.state = state; s.hits = hits } returning s
 }
 
 mutation put_slot_a(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.a { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.a { s.id = id; s.a = key; s.b = -id; s.c = -id; s.d = -id; s.e = -id; s.state = state; s.hits = 0 }
   else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_b(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.b { s.id = id s.b = key s.a = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.b { s.id = id; s.b = key; s.a = -id; s.c = -id; s.d = -id; s.e = -id; s.state = state; s.hits = 0 }
   else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_c(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.c { s.id = id s.c = key s.a = -id s.b = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.c { s.id = id; s.c = key; s.a = -id; s.b = -id; s.d = -id; s.e = -id; s.state = state; s.hits = 0 }
   else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_d(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.d { s.id = id s.d = key s.a = -id s.b = -id s.c = -id s.e = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.d { s.id = id; s.d = key; s.a = -id; s.b = -id; s.c = -id; s.e = -id; s.state = state; s.hits = 0 }
   else update { s.hits += 1 } returning s
 }
 
 mutation put_slot_e(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.e { s.id = id s.e = key s.a = -id s.b = -id s.c = -id s.d = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.e { s.id = id; s.e = key; s.a = -id; s.b = -id; s.c = -id; s.d = -id; s.state = state; s.hits = 0 }
   else update { s.hits += 1 } returning s
 }
 
 mutation claim_slot_a(id: Int, key: Int, state: String) {
-  insert Slot s matched by s.a { s.id = id s.a = key s.b = -id s.c = -id s.d = -id s.e = -id s.state = state s.hits = 0 }
+  insert Slot s matched by s.a { s.id = id; s.a = key; s.b = -id; s.c = -id; s.d = -id; s.e = -id; s.state = state; s.hits = 0 }
   else discard returning s
 }
 
 mutation claim_slot_code(id: Int, code: String?) {
-  insert Slot s matched by s.code { s.id = id s.a = -id s.b = -id s.c = -id s.d = -id s.e = -id s.state = "closed" s.hits = 9 s.code = code }
+  insert Slot s matched by s.code { s.id = id; s.a = -id; s.b = -id; s.c = -id; s.d = -id; s.e = -id; s.state = "closed"; s.hits = 9; s.code = code }
   else discard returning s
 }

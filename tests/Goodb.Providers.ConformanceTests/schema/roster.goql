@@ -1,104 +1,104 @@
-module roster;
+module roster
 
 // Records as parameters, and inserts from lists of them (055).
 entity Venue {
-  tenant_id: Int;
-  id: Int;
-  name: String;
-  shifts: List<Shift>(owner: venue, index: position);
+  tenant_id: Int
+  id: Int
+  name: String
+  shifts: List<Shift>(owner: venue, index: position)
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 entity Shift {
-  id: Int @primary;
-  tenant_id: Int;
-  venue: Venue? by (tenant_id shared, id);
-  name: String;
-  starts_at: Time;
-  ends_at: Time?;
-  position: Int;
-  version: Int @concurrency;
-  open: Bool @default(true);
+  id: Int @primary
+  tenant_id: Int
+  venue: Venue? by (tenant_id shared, id)
+  name: String
+  starts_at: Time
+  ends_at: Time?
+  position: Int
+  version: Int @concurrency
+  open: Bool @default(true)
 }
 
 record NewShift {
-  id: Int;
-  name: String;
-  starts_at: Time;
-  ends_at: Time?;
+  id: Int
+  name: String
+  starts_at: Time
+  ends_at: Time?
 }
 
 record PlacedShift {
-  id: Int;
-  name: String;
-  starts_at: Time;
-  venue: Venue?;
+  id: Int
+  name: String
+  starts_at: Time
+  venue: Venue?
 }
 
 // Both owners of a row in one record: the tenant of the row, and that of the key of its venue.
 record TenantShift {
-  tenant: Int;
-  id: Int;
-  name: String;
-  starts_at: Time;
-  venue: Venue?;
+  tenant: Int
+  id: Int
+  name: String
+  starts_at: Time
+  venue: Venue?
 }
 
 entity Step {
-  id: Long @primary @generated;
-  label: String @unique;
-  at: DateTime @default(std::now());
+  id: Long @primary @generated
+  label: String @unique
+  at: DateTime @default(std::now())
 }
 
-record NewStep { label: String; }
+record NewStep { label: String }
 
 entity Sample {
-  id: Int @primary;
-  flag: Bool;
-  letter: Char?;
-  tiny: Byte?;
-  small: Short?;
-  big: Long?;
-  single: Float?;
-  double: Double?;
-  price: Decimal?;
-  code: Uuid?;
-  seen: DateTime?;
-  wall: LocalDateTime?;
-  day: Date?;
-  time: Time?;
-  bytes: Bytes?;
-  body: Json?;
-  raw: JsonText?;
-  text: String?;
+  id: Int @primary
+  flag: Bool
+  letter: Char?
+  tiny: Byte?
+  small: Short?
+  big: Long?
+  single: Float?
+  double: Double?
+  price: Decimal?
+  code: Uuid?
+  seen: DateTime?
+  wall: LocalDateTime?
+  day: Date?
+  time: Time?
+  bytes: Bytes?
+  body: Json?
+  raw: JsonText?
+  text: String?
 }
 
 record NewSample {
-  id: Int;
-  flag: Bool;
-  letter: Char?;
-  tiny: Byte?;
-  small: Short?;
-  big: Long?;
-  single: Float?;
-  double: Double?;
-  price: Decimal?;
-  code: Uuid?;
-  seen: DateTime?;
-  wall: LocalDateTime?;
-  day: Date?;
-  time: Time?;
-  bytes: Bytes?;
-  body: Json?;
-  raw: JsonText?;
-  text: String?;
+  id: Int
+  flag: Bool
+  letter: Char?
+  tiny: Byte?
+  small: Short?
+  big: Long?
+  single: Float?
+  double: Double?
+  price: Decimal?
+  code: Uuid?
+  seen: DateTime?
+  wall: LocalDateTime?
+  day: Date?
+  time: Time?
+  bytes: Bytes?
+  body: Json?
+  raw: JsonText?
+  text: String?
 }
 
 mutation add_venue(tenant_id: Int, id: Int, name: String) {
-  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name } returning v
+  insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name } returning v
 }
 
 mutation add_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -187,7 +187,7 @@ mutation gather_shifts(venue: Venue, shifts: List<TenantShift>) {
 }
 
 mutation open_and_place(tenant_id: Int, id: Int, name: String, shifts: List<PlacedShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
   insert Shift s from row in shifts {
     s.tenant_id = tenant_id
     s.id = row.id
@@ -209,7 +209,7 @@ mutation save_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
     s.name = row.name
     s.starts_at = row.starts_at
   }
-  else update { s.name = row.name, s.starts_at = row.starts_at }
+  else update { s.name = row.name; s.starts_at = row.starts_at }
 }
 
 mutation keep_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -226,7 +226,7 @@ mutation keep_shifts(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
 
 mutation open_venue(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
     insert Shift s from row in shifts {
       s.tenant_id = tenant_id
       s.id = row.id
@@ -239,7 +239,7 @@ mutation open_venue(tenant_id: Int, id: Int, name: String, shifts: List<NewShift
 
 mutation open_venue_returning(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
     insert Shift s from row in shifts {
       s.tenant_id = tenant_id
       s.id = row.id
@@ -317,7 +317,7 @@ stream query samples() {
 # Feature 070: lists before the last command, in the batch of a block, and one more statement after it.
 mutation open_venue_in_turns(tenant_id: Int, id: Int, name: String, early: List<NewShift>, late: List<NewShift>, step: String) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
     insert Shift s from row in early {
       s.tenant_id = tenant_id
       s.id = row.id
@@ -367,7 +367,7 @@ mutation add_shifts_returning_atomic(tenant_id: Int, venue: Venue, shifts: List<
 
 # A list insert with returning after a batch of commands, outside and inside atomic.
 mutation open_and_log_returning(tenant_id: Int, id: Int, name: String, label: String, shifts: List<NewShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
   insert Step p { p.label = label }
   insert Shift s from row in shifts {
     s.tenant_id = tenant_id
@@ -381,7 +381,7 @@ mutation open_and_log_returning(tenant_id: Int, id: Int, name: String, label: St
 
 mutation open_and_log_returning_atomic(tenant_id: Int, id: Int, name: String, label: String, shifts: List<NewShift>) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
     insert Step p { p.label = label }
     insert Shift s from row in shifts {
       s.tenant_id = tenant_id
@@ -396,7 +396,7 @@ mutation open_and_log_returning_atomic(tenant_id: Int, id: Int, name: String, la
 
 # A record member and a list item compared against a with binding after the first statement ran (070).
 mutation open_and_attach_shift(tenant_id: Int, id: Int, name: String, shift: TenantShift) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
   insert Shift s {
     s.tenant_id = shift.tenant
     s.id = shift.id
@@ -407,7 +407,7 @@ mutation open_and_attach_shift(tenant_id: Int, id: Int, name: String, shift: Ten
 }
 
 mutation open_and_attach_shifts(tenant_id: Int, id: Int, name: String, shifts: List<TenantShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
   insert Shift s from row in shifts {
     s.tenant_id = row.tenant
     s.id = row.id

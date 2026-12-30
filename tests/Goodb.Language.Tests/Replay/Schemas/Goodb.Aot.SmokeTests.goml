@@ -1,73 +1,73 @@
-create module smoke;
+create module smoke
 
-create session probe: String;
+create session probe: String
 
-create function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id";
+create function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id"
 
 create entity Badge {
-  id: Uuid @primary @default(badge_id());
-  label: String @length(1, 20);
+  id: Uuid @primary @default(badge_id())
+  label: String @length(1, 20)
 }
 
 create entity Item {
-  id: Uuid @primary;
-  name: String;
-  quantity: Int;
-  tags: Json;
-  version: Int @concurrency;
+  id: Uuid @primary
+  name: String
+  quantity: Int
+  tags: Json
+  version: Int @concurrency
 }
-create entity Note { id: Uuid @primary; text: String; stars: Int?; item: Item; }
-create entity Order { id: Int @primary; }
-create entity Payment { id: Int @primary; amount: Decimal; at: DateTime; order: Order; }
-create entity Agenda { id: Int @primary; }
+create entity Note { id: Uuid @primary; text: String; stars: Int?; item: Item }
+create entity Order { id: Int @primary }
+create entity Payment { id: Int @primary; amount: Decimal; at: DateTime; order: Order }
+create entity Agenda { id: Int @primary }
 create entity Appointment {
-  id: Int @primary;
-  starts: LocalDateTime;
-  cancelled: LocalDateTime?;
-  agenda: Agenda;
+  id: Int @primary
+  starts: LocalDateTime
+  cancelled: LocalDateTime?
+  agenda: Agenda
 }
 create
-entity Tally { name: String @primary; hits: Int; total: Decimal; rules { index(hits desc, where: hits > 0); postgres::index(total, include: (hits)); } }
+entity Tally { name: String @primary; hits: Int; total: Decimal; rules { index(hits desc, where: hits > 0); postgres::index(total, include: (hits)) } }
 create entity Ticket {
-  id: Int @primary @generated;
-  title: String;
-  status: String @default("open");
-  weight: Decimal @default(1.5);
-  opened_at: DateTime @default(std::now());
-  version: Int @concurrency;
+  id: Int @primary @generated
+  title: String
+  status: String @default("open")
+  weight: Decimal @default(1.5)
+  opened_at: DateTime @default(std::now())
+  version: Int @concurrency
 }
-create entity Basket { id: Int @primary; }
+create entity Basket { id: Int @primary }
 create entity BasketLine {
-  id: Int @primary;
-  basket: Basket;
-  code: String;
-  position: Int;
-  due: Date;
-  price: Decimal;
+  id: Int @primary
+  basket: Basket
+  code: String
+  position: Int
+  due: Date
+  price: Decimal
 
   rules {
-    unique(basket, code);
-    unique(basket, position);
-    unique(basket, due);
+    unique(basket, code)
+    unique(basket, position)
+    unique(basket, due)
   }
 }
-create entity Drawer { id: Int @primary; }
+create entity Drawer { id: Int @primary }
 create entity Sticker {
-  id: Int @primary;
-  drawer: Drawer;
-  tags: Set<String>;
-  amounts: List<Decimal>;
-  seen: Map<String, DateTime>;
-  alarms: Set<Time>;
+  id: Int @primary
+  drawer: Drawer
+  tags: Set<String>
+  amounts: List<Decimal>
+  seen: Map<String, DateTime>
+  alarms: Set<Time>
 }
-create entity Seat { row: Int; column: Int; at: DateTime; rules { primary(row, column); } }
-create entity Booking { id: Int @primary; seat: Seat; }
-create entity Locker { number: Int; tenant: Int; label: String; rules { primary(tenant, number); } }
-create entity Loan { id: Int @primary; tenant: Int; locker: Locker? by (tenant shared, number); }
-create entity Parcel { id: Int @primary; tracking: String @unique; speed: String?; }
-create entity Receipt { id: Long @primary @generated; parcel: Parcel; }
-create entity Folder { id: Int @primary; }
-create entity File { id: Int @primary; content: Bytes; preview: Bytes?; folder: Folder; }
-create entity Crate { id: Int @primary; label: String; weight: Decimal?; packed: DateTime?; }
-create module places;
-create entity places.Place { id: Uuid @primary; name: String; kept: smoke.Item; }
+create entity Seat { row: Int; column: Int; at: DateTime; rules { primary(row, column) } }
+create entity Booking { id: Int @primary; seat: Seat }
+create entity Locker { number: Int; tenant: Int; label: String; rules { primary(tenant, number) } }
+create entity Loan { id: Int @primary; tenant: Int; locker: Locker? by (tenant shared, number) }
+create entity Parcel { id: Int @primary; tracking: String @unique; speed: String? }
+create entity Receipt { id: Long @primary @generated; parcel: Parcel }
+create entity Folder { id: Int @primary }
+create entity File { id: Int @primary; content: Bytes; preview: Bytes?; folder: Folder }
+create entity Crate { id: Int @primary; label: String; weight: Decimal?; packed: DateTime? }
+create module places
+create entity places.Place { id: Uuid @primary; name: String; kept: smoke.Item }

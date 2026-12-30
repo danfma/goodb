@@ -10,9 +10,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ForeignKeyEmitTests
 {
     [Test]
-    [Arguments("entity Target { id: Int @primary; }", "id")]
-    [Arguments("entity Target { code: Int @primary; }", "code")]
-    [Arguments("entity Target { id: Int @primary @column(\"target_key\"); }", "target_key")]
+    [Arguments("entity Target { id: Int @primary }", "id")]
+    [Arguments("entity Target { code: Int @primary }", "code")]
+    [Arguments("entity Target { id: Int @primary @column(\"target_key\") }", "target_key")]
     public async Task Reference_to_a_single_column_key_is_a_foreign_key(
         string target,
         string column
@@ -34,7 +34,7 @@ public sealed class ForeignKeyEmitTests
     }
 
     [Test]
-    [Arguments("abstract entity Target { id: Int @primary; }")]
+    [Arguments("abstract entity Target { id: Int @primary }")]
     public async Task Reference_to_an_abstract_entity_is_no_foreign_key(string target)
     {
         var generated = Generate(
@@ -55,8 +55,8 @@ public sealed class ForeignKeyEmitTests
 
         var generated = Generate(
             $$"""
-            entity Target { id: Int @primary; }
-            entity Owner { id: Int @primary; {{reference}}: Target; }
+            entity Target { id: Int @primary }
+            entity Owner { id: Int @primary; {{reference}}: Target }
             """
         );
 
@@ -68,7 +68,7 @@ public sealed class ForeignKeyEmitTests
     private static string Generate(string source)
     {
         var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("app.goql", "module app;\n" + source)
+            new TestAdditionalText("app.goql", "module app\n" + source)
         );
 
         var result = driver

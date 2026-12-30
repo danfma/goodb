@@ -17,9 +17,9 @@ public sealed class DatabaseLoweringTests
     public async Task Lowers_every_module_and_names_the_entity_of_each_table()
     {
         var database = LoweredSchemas.Lower(
-            "module shop; entity Order { id: Int @primary; } entity Line { id: Int @primary; }",
-            "module stock; entity Box { id: Int @primary; }",
-            "module shop; entity Buyer { id: Int @primary; }"
+            "module shop; entity Order { id: Int @primary } entity Line { id: Int @primary }",
+            "module stock; entity Box { id: Int @primary }",
+            "module shop; entity Buyer { id: Int @primary }"
         );
 
         await Assert
@@ -35,7 +35,7 @@ public sealed class DatabaseLoweringTests
     public async Task Gives_no_table_to_an_abstract_entity()
     {
         var database = LoweredSchemas.Lower(
-            "module app; abstract entity Audited { at: DateTime; } entity Note extending Audited { id: Int @primary; }"
+            "module app; abstract entity Audited { at: DateTime } entity Note extending Audited { id: Int @primary }"
         );
 
         await Assert
@@ -51,7 +51,7 @@ public sealed class DatabaseLoweringTests
     public async Task Takes_the_database_schema_that_is_written()
     {
         var database = LoweredSchemas.Lower(
-            """module sales @schema("public"); entity Order { id: Int @primary; } @table("t", schema: "shop") entity Line { id: Int @primary; }"""
+            """module sales @schema("public"); entity Order { id: Int @primary } @table("t", schema: "shop") entity Line { id: Int @primary }"""
         );
 
         await Assert
@@ -63,7 +63,7 @@ public sealed class DatabaseLoweringTests
     public async Task Reads_an_escaped_quote_in_every_database_name()
     {
         var database = LoweredSchemas.Lower(
-            """module sales @schema("s\"1"); @table("t\"2") entity Order { id: Int @primary; a: Int @column("c\"4") @unique(name: "u\"3"); } @table("l", schema: "s\"5") entity Line { id: Int @primary; }"""
+            """module sales @schema("s\"1"); @table("t\"2") entity Order { id: Int @primary; a: Int @column("c\"4") @unique(name: "u\"3") } @table("l", schema: "s\"5") entity Line { id: Int @primary }"""
         );
 
         var order = database.Tables[0];
@@ -80,7 +80,7 @@ public sealed class DatabaseLoweringTests
     public async Task Takes_the_schema_of_the_module_for_an_entity_that_names_none()
     {
         var read = LoweredSchemas.Read(
-            "module sales; entity Order { id: Int @primary; buyer: Buyer; } entity Buyer { id: Int @primary; }"
+            "module sales; entity Order { id: Int @primary; buyer: Buyer } entity Buyer { id: Int @primary }"
         );
 
         var database = DatabaseLowering.Lower(
@@ -107,7 +107,7 @@ public sealed class DatabaseLoweringTests
     )
     {
         var read = LoweredSchemas.Read(
-            "module sales; entity Order { id: Int @primary; buyer: Buyer; } entity Buyer { id: Int @primary; }"
+            "module sales; entity Order { id: Int @primary; buyer: Buyer } entity Buyer { id: Int @primary }"
         );
 
         var order = read.Entities[0];
@@ -125,7 +125,7 @@ public sealed class DatabaseLoweringTests
     public async Task Refuses_a_constraint_over_a_member_that_is_not_there()
     {
         var read = LoweredSchemas.Read(
-            "module sales; entity Order { id: Int @primary; a: Int; b: Int; rules { unique(a, b); } }"
+            "module sales; entity Order { id: Int @primary; a: Int; b: Int; rules { unique(a, b) } }"
         );
 
         var order = read.Entities[0];

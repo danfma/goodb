@@ -475,8 +475,8 @@ query order_page(customer: Uuid, offset: Int, size: Int) {
       order by o.day descending
       skip offset
       take size
-      select o { id, total }
-    ),
+      select o { id; total }
+    )
     total = count(from o in Order where o.customer.id == customer)
   }
 }

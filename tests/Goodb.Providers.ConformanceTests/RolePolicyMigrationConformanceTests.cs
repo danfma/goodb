@@ -24,16 +24,16 @@ public sealed class RolePolicyMigrationConformanceTests
         + "JOIN pg_class c ON c.oid = p.polrelid WHERE c.relrowsecurity ORDER BY 1";
 
     private const string Created = $$"""
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create entity Note {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          level: Int;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          level: Int
 
           rules {
-            {{General}};
-            {{Dispatcher}};
+            {{General}}
+            {{Dispatcher}}
           }
         }
         """;
@@ -70,7 +70,7 @@ public sealed class RolePolicyMigrationConformanceTests
             allowDestructive: false,
             Created.Replace($"{Dispatcher};", ""),
             Rows,
-            $"module app; alter entity Note {{ add {Dispatcher}; }}"
+            $"module app; alter entity Note {{ add {Dispatcher} }}"
         );
 
         await Assert.That((await database.RowsAsync(Catalog)).Count).IsEqualTo(2);
@@ -80,7 +80,7 @@ public sealed class RolePolicyMigrationConformanceTests
             Created,
             Rows,
             $"module app; alter entity Note {{ remove {Dispatcher}; "
-                + "add postgres::policy(level > 2, to: (\"outbox_relay\", \"outbox_dispatcher\"), name: \"relay\"); }"
+                + "add postgres::policy(level > 2, to: (\"outbox_relay\", \"outbox_dispatcher\"), name: \"relay\") }"
         );
 
         var policies = await changed.RowsAsync(Catalog);
@@ -91,7 +91,7 @@ public sealed class RolePolicyMigrationConformanceTests
         await using var removed = await AppliedAsync(
             allowDestructive: true,
             Created,
-            $"module app; alter entity Note {{ remove {Dispatcher}; }}"
+            $"module app; alter entity Note {{ remove {Dispatcher} }}"
         );
 
         await Assert.That((await removed.RowsAsync(Catalog)).Count).IsEqualTo(1);
@@ -104,8 +104,8 @@ public sealed class RolePolicyMigrationConformanceTests
             allowDestructive: false,
             Created.Replace(Dispatcher, "postgres::policy(level > 2, to: \"outbox_dispatcher\")"),
             Rows,
-            "module app; alter entity Note { rename level to rank; }",
-            "module app; alter @table(\"memo\") entity Note;"
+            "module app; alter entity Note { rename level to rank }",
+            "module app; alter @table(\"memo\") entity Note"
         );
 
         var policies = await database.RowsAsync(Catalog);
@@ -120,7 +120,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     [Arguments("module app; alter entity Note { remove " + General + "; }")]
     [Arguments(
-        "module app; alter entity Note { add postgres::policy(true, to: \"outbox_dispatcher\"); }"
+        "module app; alter entity Note { add postgres::policy(true, to: \"outbox_dispatcher\") }"
     )]
     public async Task A_statement_that_would_leave_the_policies_wrong_is_refused(string change)
     {
@@ -136,7 +136,7 @@ public sealed class RolePolicyMigrationConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 Created.Replace($"{Dispatcher};", ""),
-                "module app; alter entity Note { add postgres::policy(true, to: \"nobody_at_all\"); }"
+                "module app; alter entity Note { add postgres::policy(true, to: \"nobody_at_all\") }"
             ),
             allowDestructive: false
         );
@@ -202,7 +202,7 @@ public sealed class RolePolicyMigrationConformanceTests
             allowDestructive: false,
             Created.Replace(Dispatcher, Reads),
             Rows,
-            $"module app; alter entity Note {{ add {Removes}; }}"
+            $"module app; alter entity Note {{ add {Removes} }}"
         );
 
         await Assert
@@ -212,7 +212,7 @@ public sealed class RolePolicyMigrationConformanceTests
         await using var removed = await AppliedAsync(
             allowDestructive: true,
             Created.Replace(Dispatcher, $"{Reads}; {Removes}"),
-            $"module app; alter entity Note {{ remove {Reads}; }}"
+            $"module app; alter entity Note {{ remove {Reads} }}"
         );
 
         await Assert
@@ -232,7 +232,7 @@ public sealed class RolePolicyMigrationConformanceTests
             .That(() =>
                 Directory(
                     Created.Replace(Dispatcher, Reads),
-                    $"module app; alter entity Note {{ remove {policy}; }}"
+                    $"module app; alter entity Note {{ remove {policy} }}"
                 )
             )
             .Throws<InvalidOperationException>()
@@ -248,7 +248,7 @@ public sealed class RolePolicyMigrationConformanceTests
             allowDestructive: false,
             Created.Replace(Dispatcher, policy),
             Rows,
-            "module app; alter @table(\"memo\") entity Note;"
+            "module app; alter @table(\"memo\") entity Note"
         );
 
         await Assert
@@ -307,7 +307,7 @@ public sealed class RolePolicyMigrationConformanceTests
     public async Task A_table_in_use_is_never_without_protection_while_its_policies_change()
     {
         var created = Created.Replace(Dispatcher + ";", "");
-        var change = $"module app; alter entity Note {{ add {Reads}; add {Removes}; }}";
+        var change = $"module app; alter entity Note {{ add {Reads}; add {Removes} }}";
         const string pause = "sql { SELECT pg_sleep(1.5); }";
         const string undo = "alter entity Note { remove ";
 

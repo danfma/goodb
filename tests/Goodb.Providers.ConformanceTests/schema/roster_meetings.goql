@@ -1,20 +1,20 @@
-module roster;
+module roster
 
 # Feature 055 where it meets others, over the records and the entities of 'roster.goql'.
 
 # Two amounts that differ in their scale alone are one key.
 entity Fare {
-  amount: Decimal @primary;
-  label: String;
+  amount: Decimal @primary
+  label: String
 }
 
 record NewFare {
-  amount: Decimal;
-  label: String;
+  amount: Decimal
+  label: String
 }
 
 mutation save_fares(fares: List<NewFare>) {
-  insert Fare f from row in fares matched by f.amount { f.amount = row.amount f.label = row.label }
+  insert Fare f from row in fares matched by f.amount { f.amount = row.amount; f.label = row.label }
   else update { f.label = row.label }
 }
 
@@ -25,14 +25,14 @@ stream query fares() {
 }
 
 record NewVenue {
-  tenant: Int;
-  id: Int;
-  name: String;
+  tenant: Int
+  id: Int
+  name: String
 }
 
 # The key of the parent is of the caller, by a member of a record, so nothing waits for the database (053).
 mutation open_venue_of(venue: NewVenue, shifts: List<NewShift>) {
-  with opened = (insert Venue v { v.tenant_id = venue.tenant v.id = venue.id v.name = venue.name })
+  with opened = (insert Venue v { v.tenant_id = venue.tenant; v.id = venue.id; v.name = venue.name })
   insert Shift s from row in shifts {
     s.tenant_id = venue.tenant
     s.id = row.id
@@ -45,7 +45,7 @@ mutation open_venue_of(venue: NewVenue, shifts: List<NewShift>) {
 # The same in a block, whose list takes its parent with it when it is refused (070).
 mutation open_venue_of_together(venue: NewVenue, shifts: List<NewShift>) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = venue.tenant v.id = venue.id v.name = venue.name })
+    with opened = (insert Venue v { v.tenant_id = venue.tenant; v.id = venue.id; v.name = venue.name })
     insert Shift s from row in shifts {
       s.tenant_id = venue.tenant
       s.id = row.id
@@ -70,23 +70,23 @@ mutation close_shifts(tenant_id: Int, venue: Venue, closes: Bool, shifts: List<N
 
 # Partial unique indexes (063), whose rows alone conflict: items outside one may repeat its key.
 entity Card {
-  id: Int @primary;
-  code: String;
-  badge: String;
-  note: String;
-  retired_at: Int?;
-  active: Bool @default(true);
+  id: Int @primary
+  code: String
+  badge: String
+  note: String
+  retired_at: Int?
+  active: Bool @default(true)
 
   rules {
-    unique(code, where: active == true && retired_at is null);
-    unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key");
+    unique(code, where: active == true && retired_at is null)
+    unique(badge, where: "active AND retired_at IS NULL", language: "sql", name: "card_badge_key")
   }
 }
 
 record NewCard {
-  id: Int;
-  code: String;
-  retired_at: Int?;
+  id: Int
+  code: String
+  retired_at: Int?
 }
 
 mutation save_cards(note: String, cards: List<NewCard>) {
@@ -113,7 +113,7 @@ mutation save_cards_by_badge(note: String, cards: List<NewCard>) {
 
 # What the condition reads and the insert leaves out is as the table has it.
 mutation save_live_cards(note: String, cards: List<NewCard>) {
-  insert Card c from row in cards matched by c.code { c.id = row.id c.code = row.code c.badge = row.code c.note = note }
+  insert Card c from row in cards matched by c.code { c.id = row.id; c.code = row.code; c.badge = row.code; c.note = note }
   else update { c.note = note }
 }
 
@@ -125,31 +125,31 @@ stream query cards() {
 
 # Conditions that depend on how the column compares, and on the precedence of what they are written with.
 entity Offer {
-  id: Int @primary;
-  code: String;
-  tag: String;
-  slot: String;
-  shelf: String;
-  rack: String;
-  note: String;
-  price: Decimal?;
-  is_open: Bool?;
+  id: Int @primary
+  code: String
+  tag: String
+  slot: String
+  shelf: String
+  rack: String
+  note: String
+  price: Decimal?
+  is_open: Bool?
 
   rules {
-    unique(code, where: price < 10, name: "offer_cheap_key");
-    unique(tag, where: price > 10, name: "offer_dear_key");
-    unique(slot, where: is_open == true || price is null, name: "offer_open_key");
-    unique(shelf, where: !(is_open == true), name: "offer_shut_key");
-    unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key");
+    unique(code, where: price < 10, name: "offer_cheap_key")
+    unique(tag, where: price > 10, name: "offer_dear_key")
+    unique(slot, where: is_open == true || price is null, name: "offer_open_key")
+    unique(shelf, where: !(is_open == true), name: "offer_shut_key")
+    unique(rack, where: "price < 10", language: "sql", name: "offer_rack_key")
   }
 }
 
 record NewOffer {
-  id: Int;
-  key: String;
-  own: String;
-  price: Decimal?;
-  is_open: Bool?;
+  id: Int
+  key: String
+  own: String
+  price: Decimal?
+  is_open: Bool?
 }
 
 mutation save_offers_by_code(note: String, offers: List<NewOffer>) {
@@ -249,18 +249,18 @@ mutation reprice_offers(offers: List<NewOffer>) {
 
 # One member in two columns, of which the last is of another type and rounds it.
 entity Tally {
-  id: Int @primary;
-  wide: Long;
-  ratio: Double;
+  id: Int @primary
+  wide: Long
+  ratio: Double
 }
 
 record NewTally {
-  id: Int;
-  count: Long;
+  id: Int
+  count: Long
 }
 
 mutation save_tallies(tallies: List<NewTally>) {
-  insert Tally t from row in tallies matched by t.id { t.id = row.id t.wide = row.count t.ratio = row.count }
+  insert Tally t from row in tallies matched by t.id { t.id = row.id; t.wide = row.count; t.ratio = row.count }
   else update { t.wide = row.count }
 }
 
@@ -272,10 +272,10 @@ stream query tallies() {
 
 # A record in another file of the same module referring to an entity with a composite key (049, 055).
 record RemotePlacedShift {
-  id: Int;
-  name: String;
-  starts_at: Time;
-  venue: Venue?;
+  id: Int
+  name: String
+  starts_at: Time
+  venue: Venue?
 }
 
 mutation place_remote_shifts_returning(tenant_id: Int, shifts: List<RemotePlacedShift>) {

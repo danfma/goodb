@@ -8,25 +8,25 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class FilledDocumentationTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Order {
-          id: Long @primary @generated;
-          created_at: DateTime @default(std::now());
-          status: String @default("open");
+          id: Long @primary @generated
+          created_at: DateTime @default(std::now())
+          status: String @default("open")
           note: String @default("a <b> & \"c\"
-        d");
-          qty: Int @default(5);
-          version: Int @concurrency;
-          total: Int;
+        d")
+          qty: Int @default(5)
+          version: Int @concurrency
+          total: Int
         }
 
-        entity Line { id: Int @primary; order: Order; qty: Int @default(1); }
+        entity Line { id: Int @primary; order: Order; qty: Int @default(1) }
 
-        entity Plain { id: Int @primary; name: String; }
+        entity Plain { id: Int @primary; name: String }
 
-        record NewPlain { id: Int; name: String; }
-        record NewOrder { total: Int; }
+        record NewPlain { id: Int; name: String }
+        record NewOrder { total: Int }
         """;
 
     private const string Note = "<c>note</c> = \"a &lt;b&gt; &amp; \"c\"\\nd\"";
@@ -50,7 +50,7 @@ public sealed class FilledDocumentationTests
     public async Task What_the_command_writes_is_not_listed()
     {
         var documentation = Documentation(
-            "mutation import(id: Long) { insert Order o { overwrite o.id = id overwrite o.version = 1 o.total = 1 o.status = \"x\" o.note = \"y\" o.qty = 1 o.created_at = std::now() } }"
+            "mutation import(id: Long) { insert Order o { overwrite o.id = id; overwrite o.version = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = std::now() } }"
         );
 
         await Assert.That(documentation).IsEmpty();
@@ -72,7 +72,7 @@ public sealed class FilledDocumentationTests
     public async Task An_upsert_says_both_halves()
     {
         var documentation = Documentation(
-            "mutation put() { insert Order o matched by o.id { overwrite o.id = 1 o.total = 1 o.status = \"x\" o.note = \"y\" o.qty = 1 o.created_at = std::now() } else update { o.total = 2 } }"
+            "mutation put() { insert Order o matched by o.id { overwrite o.id = 1; o.total = 1; o.status = \"x\"; o.note = \"y\"; o.qty = 1; o.created_at = std::now() } else update { o.total = 2 } }"
         );
 
         await Assert
@@ -86,7 +86,7 @@ public sealed class FilledDocumentationTests
     public async Task Several_commands_are_told_apart_by_their_entity()
     {
         var documentation = Documentation(
-            "mutation place() { with o = (insert Order x { x.total = 1 x.status = \"x\" x.note = \"y\" x.created_at = std::now() }) insert Line l { l.id = 1 l.order = o } }"
+            "mutation place() { with o = (insert Order x { x.total = 1; x.status = \"x\"; x.note = \"y\"; x.created_at = std::now() }); insert Line l { l.id = 1; l.order = o } }"
         );
 
         await Assert
@@ -100,7 +100,7 @@ public sealed class FilledDocumentationTests
     public async Task A_member_filled_by_two_commands_is_named_once()
     {
         var documentation = Documentation(
-            "mutation put() { with a = (update Order o where o.id == 1 set { o.total = 2 } returning o.id) update Order p where p.id == a set { p.total = 3 } }"
+            "mutation put() { with a = (update Order o where o.id == 1 set { o.total = 2 } returning o.id); update Order p where p.id == a set { p.total = 3 } }"
         );
 
         await Assert
@@ -109,7 +109,7 @@ public sealed class FilledDocumentationTests
     }
 
     [Test]
-    [Arguments("mutation m() { insert Plain p { p.id = 1 p.name = \"a\" } }")]
+    [Arguments("mutation m() { insert Plain p { p.id = 1; p.name = \"a\" } }")]
     [Arguments("mutation m() { delete Order o where o.id == 1 }")]
     [Arguments("mutation m() { update Plain p where p.id == 1 set { p.name = \"a\" } }")]
     public async Task Nothing_is_said_when_nothing_is_implicit(string unit)
@@ -130,7 +130,7 @@ public sealed class FilledDocumentationTests
     public async Task A_list_insert_with_returning_says_that_the_order_is_not_guaranteed()
     {
         var plain = Documentation(
-            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id p.name = row.name } returning p }"
+            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id; p.name = row.name } returning p }"
         );
 
         var filled = Documentation(
@@ -156,7 +156,7 @@ public sealed class FilledDocumentationTests
     public async Task A_list_insert_without_returning_does_not_mention_row_order()
     {
         var plain = Documentation(
-            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id p.name = row.name } }"
+            "mutation add(items: List<NewPlain>) { insert Plain p from row in items { p.id = row.id; p.name = row.name } }"
         );
 
         var filled = Documentation(

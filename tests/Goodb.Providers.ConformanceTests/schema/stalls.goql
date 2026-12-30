@@ -1,15 +1,15 @@
 # Feature 041, attacked: a session value of text.
-module stalls;
+module stalls
 
-session branch: String;
+session branch: String
 
 entity Stall {
-  id: Int @primary;
-  branch: String @default(session::branch);
-  name: String;
+  id: Int @primary
+  branch: String @default(session::branch)
+  name: String
 
   rules {
-    postgres::policy(branch == session::branch);
+    postgres::policy(branch == session::branch)
   }
 }
 
@@ -28,15 +28,15 @@ mutation add_stall(id: Int, name: String) {
 
 # Rows of a list (055): a policy holds each of them.
 record NewStall {
-  id: Int;
-  name: String;
-  branch: String;
+  id: Int
+  name: String
+  branch: String
 }
 
 mutation add_stalls(stalls: List<NewStall>) {
-  insert Stall s from row in stalls { s.id = row.id s.name = row.name }
+  insert Stall s from row in stalls { s.id = row.id; s.name = row.name }
 }
 
 mutation add_stalls_of(stalls: List<NewStall>) {
-  insert Stall s from row in stalls { s.id = row.id s.branch = row.branch s.name = row.name }
+  insert Stall s from row in stalls { s.id = row.id; s.branch = row.branch; s.name = row.name }
 }

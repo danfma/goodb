@@ -68,8 +68,8 @@ Open a `.goql` file and write a member of a type that does not exist:
 
 ```
 entity User {
-  id: Int @primary;
-  boss: Nobody;
+  id: Int @primary
+  boss: Nobody
 }
 ```
 
@@ -143,6 +143,6 @@ highlighting alone takes it for the alias of a row:
 ```
 query longest_name() {
   from u in User
-  select { longest = max(from b in Book let owner = b.owner.name select owner) }
+  select { longest = max(from b in Book let owner = b.owner.name; select owner) }
 }
 ```

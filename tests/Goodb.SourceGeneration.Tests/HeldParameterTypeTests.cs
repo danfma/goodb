@@ -12,22 +12,22 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class HeldParameterTypeTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Owner {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         entity A {
-          id: Int @primary;
-          n: Int; s: String; price: Decimal; ratio: Double; data: Json; owner: Owner;
+          id: Int @primary
+          n: Int; s: String; price: Decimal; ratio: Double; data: Json; owner: Owner
         }
 
         """;
 
     private const string Insert =
-        "insert A a matched by a.id { a.id = 1 a.n = 1 a.s = \"a\" a.price = 1.5 a.ratio = 1.5 a.data = \"1\" a.owner = 1 }";
+        "insert A a matched by a.id { a.id = 1; a.n = 1; a.s = \"a\"; a.price = 1.5; a.ratio = 1.5; a.data = \"1\"; a.owner = 1 }";
 
     [Test]
     // order by

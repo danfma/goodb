@@ -11,8 +11,8 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>043: what <c>create</c> writes of the extensions, and how the language replays it.</summary>
 public sealed class CreateExtensionTests
 {
-    private const string Module = "module app;\n";
-    private const string Unaccent = "create postgres::extension unaccent @schema(\"public\");";
+    private const string Module = "module app\n";
+    private const string Unaccent = "create postgres::extension unaccent @schema(\"public\")";
 
     [Test]
     public async Task A_new_extension_is_written_before_the_modules_and_the_tables()
@@ -20,15 +20,15 @@ public sealed class CreateExtensionTests
         var text = Created(
             [],
             Module
-                + "postgres::extension unaccent;\n"
-                + "postgres::extension \"uuid-ossp\" @schema(\"Ext\");\n"
-                + "entity Item { id: Int @primary; }"
+                + "postgres::extension unaccent\n"
+                + "postgres::extension \"uuid-ossp\" @schema(\"Ext\")\n"
+                + "entity Item { id: Int @primary }"
         );
 
         await Assert
             .That(text)
             .StartsWith(
-                Unaccent + "\n\ncreate postgres::extension \"uuid-ossp\" @schema(\"Ext\");\n"
+                Unaccent + "\n\ncreate postgres::extension \"uuid-ossp\" @schema(\"Ext\")\n"
             );
         await Assert
             .That(text.IndexOf("create module", System.StringComparison.Ordinal))
@@ -45,8 +45,8 @@ public sealed class CreateExtensionTests
     public async Task What_the_migrations_give_is_not_written_again()
     {
         var text = Created(
-            [Unaccent + "\ncreate module app;"],
-            Module + "postgres::extension unaccent;"
+            [Unaccent + "\ncreate module app"],
+            Module + "postgres::extension unaccent"
         );
 
         await Assert.That(text).DoesNotContain("extension");
@@ -55,9 +55,9 @@ public sealed class CreateExtensionTests
     [Test]
     public async Task A_changed_schema_is_altered()
     {
-        var text = Created([Unaccent], Module + "postgres::extension unaccent @schema(\"ext\");");
+        var text = Created([Unaccent], Module + "postgres::extension unaccent @schema(\"ext\")");
 
-        await Assert.That(text).Contains("alter postgres::extension unaccent @schema(\"ext\");");
+        await Assert.That(text).Contains("alter postgres::extension unaccent @schema(\"ext\")");
     }
 
     [Test]
@@ -67,7 +67,7 @@ public sealed class CreateExtensionTests
 
         await Assert
             .That(text)
-            .Contains("keep postgres::extension unaccent; // drop postgres::extension unaccent;");
+            .Contains("keep postgres::extension unaccent // drop postgres::extension unaccent;");
 
         var replayed = Replayed(Unaccent, text);
 
@@ -79,28 +79,28 @@ public sealed class CreateExtensionTests
     public async Task One_that_comes_back_is_restored()
     {
         var text = Created(
-            [Unaccent, "keep postgres::extension unaccent;"],
-            Module + "postgres::extension unaccent;"
+            [Unaccent, "keep postgres::extension unaccent"],
+            Module + "postgres::extension unaccent"
         );
 
-        await Assert.That(text).Contains("restore postgres::extension unaccent;");
+        await Assert.That(text).Contains("restore postgres::extension unaccent");
         await Assert.That(text).DoesNotContain("create postgres::extension");
     }
 
     [Test]
     public async Task A_dropped_one_is_gone()
     {
-        var replayed = Replayed(Unaccent, "drop postgres::extension unaccent;");
+        var replayed = Replayed(Unaccent, "drop postgres::extension unaccent");
 
         await Assert.That(replayed.Extensions).IsEmpty();
     }
 
     [Test]
     [Arguments(Unaccent)]
-    [Arguments("alter postgres::extension pg_trgm @schema(\"ext\");")]
-    [Arguments("keep postgres::extension pg_trgm;")]
-    [Arguments("restore postgres::extension unaccent;")]
-    [Arguments("drop postgres::extension pg_trgm;")]
+    [Arguments("alter postgres::extension pg_trgm @schema(\"ext\")")]
+    [Arguments("keep postgres::extension pg_trgm")]
+    [Arguments("restore postgres::extension unaccent")]
+    [Arguments("drop postgres::extension pg_trgm")]
     public async Task What_does_not_fit_the_history_is_refused(string migration)
     {
         var diagnostics = Diagnostics(Unaccent, migration);
@@ -109,8 +109,8 @@ public sealed class CreateExtensionTests
     }
 
     [Test]
-    [Arguments("alter postgres::extension unaccent;")]
-    [Arguments("declare { create postgres::extension unaccent; }")]
+    [Arguments("alter postgres::extension unaccent")]
+    [Arguments("declare { create postgres::extension unaccent }")]
     public async Task What_is_not_written_so_is_refused(string migration)
     {
         var diagnostics = Diagnostics(migration);

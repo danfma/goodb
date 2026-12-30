@@ -1,5 +1,5 @@
 // PostgreSQL builds an index without holding up writes only outside of a transaction, one statement to a block.
-without transaction;
+without transaction
 
 postgres::sql { DROP INDEX CONCURRENTLY IF EXISTS bookshop.book_title_idx; }
 postgres::sql { CREATE INDEX CONCURRENTLY book_title_idx ON bookshop.book (book_title); }

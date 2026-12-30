@@ -1,25 +1,25 @@
-module bench;
+module bench
 
 entity Product {
-  id: Uuid @primary;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid @primary
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 entity Post {
-  id: Uuid @primary;
-  title: String;
-  category: String;
-  comments: Bag<Comment>;
+  id: Uuid @primary
+  title: String
+  category: String
+  comments: Bag<Comment>
 }
 
 entity Comment {
-  id: Uuid @primary;
-  body: String;
-  score: Int;
-  post: Post;
+  id: Uuid @primary
+  body: String
+  score: Int
+  post: Post
 }
 
 mutation create_product(id: Uuid, name: String, category: String, price: Decimal, quantity: Int) {
@@ -68,8 +68,8 @@ query posts_with_comments(category: String) {
   from p in Post
   where p.category == category
   select p {
-    title,
-    comments: { body, score }
+    title
+    comments: { body; score }
   }
 }
 
@@ -116,11 +116,11 @@ mutation create_post_with_comments(postId: Uuid, title: String, firstId: Uuid, s
 }
 
 record NewProduct {
-  id: Uuid;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 # One statement for every product of the list (055).

@@ -10,12 +10,12 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class EntityParameterTests
 {
     private const string A = """
-        module a;
-        entity Venue { row: Int; number: Int; rules { primary(row, number); } }
-        entity Visit { id: Long @primary; }
+        module a
+        entity Venue { row: Int; number: Int; rules { primary(row, number) } }
+        entity Visit { id: Long @primary }
         """;
 
-    private const string B = "module b; entity Venue { x: Int; y: Int; rules { primary(x, y); } }";
+    private const string B = "module b; entity Venue { x: Int; y: Int; rules { primary(x, y) } }";
 
     [Test]
     [Arguments("query by_param(venue: Venue) { from v in a.Venue where v.row == 1 select v }")]
@@ -23,7 +23,7 @@ public sealed class EntityParameterTests
     [Arguments("mutation m(venue: Venue) { delete a.Visit v where v.id == 1 }")]
     public async Task A_name_of_two_other_modules_says_to_write_the_module(string unit)
     {
-        var told = Told(A, B, "module c; " + unit);
+        var told = Told(A, B, "module c " + unit);
 
         await Assert
             .That(told)
@@ -38,18 +38,18 @@ public sealed class EntityParameterTests
     {
         const string unit = "query q(venue: a.Venue) { from v in a.Venue select v }";
 
-        await Assert.That(Told(A, B, "module c; " + unit)).IsEmpty();
+        await Assert.That(Told(A, B, "module c " + unit)).IsEmpty();
         await Assert
             .That(Told(A, B + " query q(venue: Venue) { from v in Venue select v }"))
             .IsEmpty();
     }
 
     [Test]
-    [Arguments("entity Visit { id: Int @primary; }", "'Int'")]
-    [Arguments("entity Visit { id: Uuid @primary; }", "'Uuid'")]
-    [Arguments("alias Number = Long; entity Visit { id: Number @primary; }", "'Number'")]
+    [Arguments("entity Visit { id: Int @primary }", "'Int'")]
+    [Arguments("entity Visit { id: Uuid @primary }", "'Uuid'")]
+    [Arguments("alias Number = Long; entity Visit { id: Number @primary }", "'Number'")]
     [Arguments(
-        "scalar Number extending Long @csharp(\"Domain.Number\", converter: \"Domain.Conversion\"); entity Visit { id: Number @primary; }",
+        "scalar Number extending Long @csharp(\"Domain.Number\", converter: \"Domain.Conversion\"); entity Visit { id: Number @primary }",
         "'Number'"
     )]
     public async Task An_entity_with_a_key_of_one_member_names_the_type_of_its_key(
@@ -81,7 +81,7 @@ public sealed class EntityParameterTests
     public async Task An_entity_without_a_key_says_so()
     {
         var told = Told(
-            "module a; entity Log { text: String; } query q(log: Log) { from l in Log select l }"
+            "module a; entity Log { text: String } query q(log: Log) { from l in Log select l }"
         );
 
         await Assert.That(told.Count).IsEqualTo(1);
@@ -136,7 +136,7 @@ public sealed class EntityParameterTests
         string entity
     )
     {
-        var told = Told(A, B, "module c; " + unit);
+        var told = Told(A, B, "module c " + unit);
 
         await Assert.That(told.Count).IsEqualTo(1);
 

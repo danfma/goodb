@@ -19,27 +19,27 @@ public sealed class PolicyMigrationConformanceTests
     private const string South = "22222222-2222-2222-2222-222222222222";
 
     private const string Created = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
-        entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); level: Int; rules { postgres::policy(tenant_id == session::tenant_id); } }
+        entity Note { id: Int @primary; tenant_id: Uuid @default(session::tenant_id); level: Int; rules { postgres::policy(tenant_id == session::tenant_id) } }
         """;
 
     private const string Keyed = """
-        create module app;
-        create session tenant_id: Uuid;
-        create function make_id(): Uuid = "public.make_id";
+        create module app
+        create session tenant_id: Uuid
+        create function make_id(): Uuid = "public.make_id"
         postgres::sql { CREATE FUNCTION public.make_id() RETURNS uuid LANGUAGE sql AS 'SELECT gen_random_uuid()' }
         create
         entity Note {
-          id: Uuid @primary @default(make_id());
-          tenant_id: Uuid;
-          rank: Byte;
-          title: String?;
-          body: String @default("none");
+          id: Uuid @primary @default(make_id())
+          tenant_id: Uuid
+          rank: Byte
+          title: String?
+          body: String @default("none")
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
@@ -68,18 +68,18 @@ public sealed class PolicyMigrationConformanceTests
     [Test]
     [Arguments(
         """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
-            entity Note { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == session::tenant_id); } }
+            entity Note { id: Int @primary; tenant_id: Uuid; rules { policy(tenant_id == session::tenant_id) } }
             """
     )]
     [Arguments(
         """
-            create module app;
-            create session tenant_id: Uuid;
-            create entity Note { id: Int @primary; tenant_id: Uuid; }
-            alter entity Note { add policy(tenant_id == session::tenant_id); }
+            create module app
+            create session tenant_id: Uuid
+            create entity Note { id: Int @primary; tenant_id: Uuid }
+            alter entity Note { add policy(tenant_id == session::tenant_id) }
             """
     )]
     public async Task A_policy_that_has_to_hold_everywhere_is_not_migrated_to_SQLite(string created)
@@ -108,10 +108,10 @@ public sealed class PolicyMigrationConformanceTests
     // The SQL of a person would be trusted to have written the policy, and the database would keep the wider one.
     [Test]
     [Arguments(
-        "alter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
+        "alter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id) }"
     )]
-    [Arguments("alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); }")]
-    [Arguments("alter session tenant_id: Uuid @setting(\"app.other\");")]
+    [Arguments("alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }")]
+    [Arguments("alter session tenant_id: Uuid @setting(\"app.other\")")]
     public async Task A_declare_that_changes_a_policy_is_refused(string change)
     {
         var directory = LanguageMigrations.Directory(
@@ -136,7 +136,7 @@ public sealed class PolicyMigrationConformanceTests
             allowDestructive: false,
             Created,
             Rows,
-            "module app; alter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
+            "module app; alter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id) }"
         );
 
         await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1");
@@ -150,9 +150,9 @@ public sealed class PolicyMigrationConformanceTests
             allowDestructive: false,
             Created,
             Rows,
-            "module app; alter entity Note { rename tenant_id to owner_id; }",
-            "module app; alter @table(\"memo\") entity Note;",
-            "rename module app to school;"
+            "module app; alter entity Note { rename tenant_id to owner_id }",
+            "module app; alter @table(\"memo\") entity Note",
+            "rename module app to school"
         );
 
         await Assert
@@ -167,19 +167,19 @@ public sealed class PolicyMigrationConformanceTests
     [Test]
     [Arguments(
         "create module shared; create function make_id(): Uuid = \"public.make_id\"; "
-            + "module app; alter entity Note { alter id: Uuid @primary @default(shared.make_id()); } "
-            + "drop function make_id;"
+            + "module app; alter entity Note { alter id: Uuid @primary @default(shared.make_id()) }; "
+            + "drop function make_id"
     )]
-    [Arguments("module app; alter entity Note { alter body: String @default(\"other\"); }")]
-    [Arguments("module app; alter entity Note { alter body: String; }")]
-    [Arguments("module app; alter entity Note { alter body: String? @default(\"none\"); }")]
-    [Arguments("module app; alter entity Note { alter title: String @default(\"\"); }")]
-    [Arguments("module app; alter entity Note { alter rank: Long; }")]
-    [Arguments("module app; alter entity Note { rename title to heading; }")]
-    [Arguments("module app; alter entity Note { add extra: Int?; }")]
-    [Arguments("module app; alter entity Note { drop title; }")]
-    [Arguments("module app; alter entity Note { rename tenant_id to owner_id; }")]
-    [Arguments("module app; alter entity Note { add postgres::policy(true, to: \"postgres\"); }")]
+    [Arguments("module app; alter entity Note { alter body: String @default(\"other\") }")]
+    [Arguments("module app; alter entity Note { alter body: String }")]
+    [Arguments("module app; alter entity Note { alter body: String? @default(\"none\") }")]
+    [Arguments("module app; alter entity Note { alter title: String @default(\"\") }")]
+    [Arguments("module app; alter entity Note { alter rank: Long }")]
+    [Arguments("module app; alter entity Note { rename title to heading }")]
+    [Arguments("module app; alter entity Note { add extra: Int? }")]
+    [Arguments("module app; alter entity Note { drop title }")]
+    [Arguments("module app; alter entity Note { rename tenant_id to owner_id }")]
+    [Arguments("module app; alter entity Note { add postgres::policy(true, to: \"postgres\") }")]
     public async Task A_policy_stays_through_a_change_that_PostgreSQL_takes_under_it(string change)
     {
         await using var database = await AppliedAsync(allowDestructive: true, Keyed);
@@ -196,7 +196,7 @@ public sealed class PolicyMigrationConformanceTests
         string[] created =
         [
             "create module app; create session level: Int; "
-                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level); } }",
+                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level) } }",
             "sql { INSERT INTO app.note VALUES (1, 1), (2, 5); }",
         ];
 
@@ -205,7 +205,7 @@ public sealed class PolicyMigrationConformanceTests
 
         await ApplyAsync(
             database,
-            [.. created, "module app; alter entity Note { alter rank: Long; }"]
+            [.. created, "module app; alter entity Note { alter rank: Long }"]
         );
 
         await Assert.That(await OidAsync(database, "note_policy")).IsNotEqualTo(before);
@@ -220,7 +220,7 @@ public sealed class PolicyMigrationConformanceTests
             allowDestructive: false,
             Created,
             Rows,
-            "module app; alter entity Note { rename tenant_id to owner_id; }"
+            "module app; alter entity Note { rename tenant_id to owner_id }"
         );
 
         var comments = await database.RowsAsync(
@@ -244,7 +244,7 @@ public sealed class PolicyMigrationConformanceTests
             database,
             Created,
             Rows,
-            "module app; alter entity Note { rename tenant_id to owner_id; }"
+            "module app; alter entity Note { rename tenant_id to owner_id }"
         );
 
         await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1,2");
@@ -256,9 +256,9 @@ public sealed class PolicyMigrationConformanceTests
         await using var database = await AppliedAsync(
             allowDestructive: false,
             "create module app; create session level: Int; "
-                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level); } }",
+                + "create entity Note { id: Int @primary; rank: Int; rules { postgres::policy(rank <= session::level) } }",
             "sql { INSERT INTO app.note VALUES (1, 1), (2, 5); }",
-            "module app; alter entity Note { alter rank: Long; }"
+            "module app; alter entity Note { alter rank: Long }"
         );
 
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
@@ -274,7 +274,7 @@ public sealed class PolicyMigrationConformanceTests
             allowDestructive: true,
             Created.Replace("Uuid @default", $"Uuid{from} @default"),
             Rows,
-            $"module app; alter entity Note {{ alter tenant_id: Uuid{to} @default(session::tenant_id); }}"
+            $"module app; alter entity Note {{ alter tenant_id: Uuid{to} @default(session::tenant_id) }}"
         );
 
         await database.ExecuteAsync(
@@ -296,13 +296,13 @@ public sealed class PolicyMigrationConformanceTests
 
         await using var database = await AppliedAsync(
             allowDestructive: true,
-            $"create module app; create session tenant_id: String; create entity Note {{ id: Int @primary; tenant_id: String @default(session::tenant_id); rules {{ {Policy}; }} }}",
+            $"create module app; create session tenant_id: String; create entity Note {{ id: Int @primary; tenant_id: String @default(session::tenant_id); rules {{ {Policy} }} }}",
             $"sql {{ INSERT INTO app.note (id, tenant_id) VALUES (1, '{North}'), (2, '{South}'); }}",
             $$"""
-            module app;
-            alter entity Note { remove {{Policy}}; }
+            module app
+            alter entity Note { remove {{Policy}} }
             declare {
-              alter entity Note { alter tenant_id: String @postgres::column_type("inet") @default(session::tenant_id); }
+              alter entity Note { alter tenant_id: String @postgres::column_type("inet") @default(session::tenant_id) }
             }
             run {
               postgres::sql {
@@ -312,7 +312,7 @@ public sealed class PolicyMigrationConformanceTests
                   SET DEFAULT (NULLIF(current_setting('app.tenant_id', true), '')::text)::inet;
               }
             }
-            alter entity Note { add {{Policy}}; }
+            alter entity Note { add {{Policy}} }
             """
         );
 
@@ -339,8 +339,8 @@ public sealed class PolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: false,
-            "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid? @postgres::column_type(\"text\") @default(session::tenant_id); }",
-            $"module app; alter entity Note {{ alter owner: Uuid? {standing}; }}"
+            "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid? @postgres::column_type(\"text\") @default(session::tenant_id) }",
+            $"module app; alter entity Note {{ alter owner: Uuid?; {standing} }}"
         );
 
         await database.ExecuteAsync("INSERT INTO app.note (id) VALUES (1);");
@@ -355,8 +355,8 @@ public sealed class PolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: false,
-            "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid?; }",
-            "module app; alter entity Note { alter owner: Uuid? @default(session::tenant_id); }"
+            "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid? }",
+            "module app; alter entity Note { alter owner: Uuid? @default(session::tenant_id) }"
         );
 
         await database.ExecuteAsync(
@@ -375,7 +375,7 @@ public sealed class PolicyMigrationConformanceTests
         [
             Created,
             Rows,
-            "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); }",
+            "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }",
         ];
 
         await using var refused = await AppliedDatabase.CreateAsync();
@@ -400,11 +400,11 @@ public sealed class PolicyMigrationConformanceTests
         string[] texts =
         [
             Created
-                + " create @table(\"first\") entity First { id: Int @primary; }"
-                + " create @table(\"second\") entity Second { id: Int @primary; }",
+                + " create @table(\"first\") entity First { id: Int @primary }"
+                + "; create @table(\"second\") entity Second { id: Int @primary }",
             "module app; alter @table(\"second\") entity First; "
-                + "alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); } "
-                + "alter @table(\"first\") entity Second;",
+                + "alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }; "
+                + "alter @table(\"first\") entity Second",
         ];
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -427,10 +427,10 @@ public sealed class PolicyMigrationConformanceTests
             allowDestructive: false,
             "create module app; create session tenant_id: Uuid; "
                 + "create "
-                + "entity Note { id: Int @primary; tenant_id: Uuid; author: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }",
+                + "entity Note { id: Int @primary; tenant_id: Uuid; author: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }",
             $"sql {{ INSERT INTO app.note VALUES (1, '{North}', '{South}'), (2, '{South}', '{North}'); }}",
             "module app; alter entity Note { "
-                + "rename tenant_id to aside; rename author to tenant_id; rename aside to author; }"
+                + "rename tenant_id to aside; rename author to tenant_id; rename aside to author }"
         );
 
         await Assert.That(await SeenAsync(database, "app.note", "app", North)).IsEqualTo("1");
@@ -438,13 +438,13 @@ public sealed class PolicyMigrationConformanceTests
     }
 
     [Test]
-    [Arguments("keep entity Note;")]
-    [Arguments("keep entity Note;", "restore entity Note;")]
+    [Arguments("keep entity Note")]
+    [Arguments("keep entity Note", "restore entity Note")]
     public async Task A_kept_and_a_restored_entity_keep_their_policy(params string[] changes)
     {
         await using var database = await AppliedAsync(
             allowDestructive: true,
-            [Created, Rows, .. changes.Select(x => "module app; " + x)]
+            [Created, Rows, .. changes.Select(x => "module app " + x)]
         );
 
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
@@ -453,12 +453,12 @@ public sealed class PolicyMigrationConformanceTests
     }
 
     [Test]
-    [Arguments("alter entity Note { keep tenant_id; }")]
-    [Arguments("alter entity Note { drop tenant_id; }")]
+    [Arguments("alter entity Note { keep tenant_id }")]
+    [Arguments("alter entity Note { drop tenant_id }")]
     public async Task The_member_that_a_policy_reads_cannot_be_taken_away(string change)
     {
         await Assert
-            .That(() => Directory(Created, "module app; " + change))
+            .That(() => Directory(Created, "module app " + change))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("tenant_id");
     }
@@ -471,7 +471,7 @@ public sealed class PolicyMigrationConformanceTests
         [
             Created,
             Rows,
-            "module app; alter entity Note { rename tenant_id to owner_id; }",
+            "module app; alter entity Note { rename tenant_id to owner_id }",
         ];
         await using var database = await AppliedAsync(allowDestructive: false, Created, Rows);
 
@@ -497,7 +497,7 @@ public sealed class PolicyMigrationConformanceTests
 
         var created =
             "create module app; create session least: Int; "
-            + $"create entity Note {{ id: Int @primary; level: Int; rules {{ postgres::policy(level >= session::least); postgres::policy(level > 0, to: \"{role}\"); }} }}";
+            + $"create entity Note {{ id: Int @primary; level: Int; rules {{ postgres::policy(level >= session::least); postgres::policy(level > 0, to: \"{role}\") }} }}";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await database.ExecuteAsync($"CREATE ROLE {role}");
@@ -509,8 +509,8 @@ public sealed class PolicyMigrationConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 created,
-                "module app; alter entity Note { add extra: String?; }",
-                "module app; alter entity Note { rename level to rank; }"
+                "module app; alter entity Note { add extra: String? }",
+                "module app; alter entity Note { rename level to rank }"
             ),
             allowDestructive: false
         );
@@ -533,9 +533,9 @@ public sealed class PolicyMigrationConformanceTests
         const string created =
             "create module app; create session tenant_id: Uuid; "
             + "create "
-            + "entity Note { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id, name: \"own\"); } }";
+            + "entity Note { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id, name: \"own\") } }";
 
-        string[] texts = [created, "module app; alter @table(\"memo\") entity Note;"];
+        string[] texts = [created, "module app; alter @table(\"memo\") entity Note"];
         await using var database = await AppliedAsync(allowDestructive: false, texts);
 
         await database.ExecuteAsync("DROP POLICY own ON app.memo");
@@ -586,9 +586,9 @@ public sealed class PolicyMigrationConformanceTests
             "create module app; create session tenant_id: Uuid; "
             + "create entity Note { id: Int @primary; tenant_id: Uuid; rules { "
             + "postgres::policy(tenant_id == session::tenant_id); "
-            + $"postgres::policy(true, to: \"{role}\", name: \"dispatch\"); }} }}";
+            + $"postgres::policy(true, to: \"{role}\", name: \"dispatch\") }} }}";
 
-        string[] texts = [created, "rename module app to core;"];
+        string[] texts = [created, "rename module app to core"];
 
         await using var database = await AppliedDatabase.CreateAsync();
         await database.ExecuteAsync($"CREATE ROLE {role}");

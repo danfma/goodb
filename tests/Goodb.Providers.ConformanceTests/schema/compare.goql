@@ -1,24 +1,24 @@
 # The parameters a filter takes that are not of the member's own type: what runs on both databases.
-module compare;
+module compare
 
 entity Sample {
-  id: Int @primary;
-  byte_v: Byte;
-  short_v: Short;
-  int_v: Int;
-  long_v: Long;
-  float_v: Float;
-  double_v: Double;
-  decimal_v: Decimal;
-  bool_v: Bool;
-  string_v: String;
-  char_v: Char;
-  uuid_v: Uuid;
-  instant_v: DateTime;
-  wall_v: LocalDateTime;
-  date_v: Date;
-  time_v: Time;
-  json_v: Json;
+  id: Int @primary
+  byte_v: Byte
+  short_v: Short
+  int_v: Int
+  long_v: Long
+  float_v: Float
+  double_v: Double
+  decimal_v: Decimal
+  bool_v: Bool
+  string_v: String
+  char_v: Char
+  uuid_v: Uuid
+  instant_v: DateTime
+  wall_v: LocalDateTime
+  date_v: Date
+  time_v: Time
+  json_v: Json
 }
 
 mutation add_sample(id: Int, byte_v: Byte, short_v: Short, int_v: Int, long_v: Long, float_v: Float, double_v: Double, decimal_v: Decimal, bool_v: Bool, string_v: String, char_v: Char, uuid_v: Uuid, instant_v: DateTime, wall_v: LocalDateTime, date_v: Date, time_v: Time, json_v: Json) {
@@ -328,7 +328,7 @@ stream query float_aggregates(id: Int) {
   from s in Sample
   where s.id == id
   select {
-    total = sum(from o in Sample where o.id > 0 select o.float_v),
+    total = sum(from o in Sample where o.id > 0 select o.float_v)
     mean = average(from o in Sample where o.id > 0 select o.float_v)
   }
 }

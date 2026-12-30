@@ -5,11 +5,11 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class MigrationFilesUseCases
 {
     private const string OnlyAbstract = """
-        module planner;
+        module planner
 
         abstract entity Task {
-          id: Int @primary;
-          title: String;
+          id: Int @primary
+          title: String
         }
         """;
 
@@ -31,7 +31,7 @@ public sealed class MigrationFilesUseCases
             .That(
                 await File.ReadAllTextAsync(solution.PathOf("App", "migrations", "0002_gone.goml"))
             )
-            .Contains("keep entity Task;");
+            .Contains("keep entity Task");
     }
 
     // The errors of the build would stop the commands that resolve them.
@@ -57,7 +57,7 @@ public sealed class MigrationFilesUseCases
         var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 
-        solution.Write("App/migrations/0002_later.goml", "module planner;\ntodo;\n");
+        solution.Write("App/migrations/0002_later.goml", "module planner\ntodo;\n");
 
         var build = await ProcessRun.StartAsync(
             "dotnet",

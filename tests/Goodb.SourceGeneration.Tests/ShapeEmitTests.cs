@@ -12,59 +12,59 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ShapeEmitTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Author {
-          id: Uuid @primary;
-          name: String;
+          id: Uuid @primary
+          name: String
         }
 
         entity Article {
-          id: Uuid @primary;
-          title: String;
-          writer: Author;
+          id: Uuid @primary
+          title: String
+          writer: Author
         }
         """;
 
     private const string Queries = """
-        module app;
+        module app
 
         query article_card(id: Uuid) {
           from a in Article
           where a.id == id
           select a {
-            title,
+            title
             writer: { name }
           }
         }
         """;
 
     private const string ToManySchema = """
-        module app;
+        module app
 
         entity Article {
-          id: Uuid @primary;
-          title: String;
-          tags: Set<Tag>;
+          id: Uuid @primary
+          title: String
+          tags: Set<Tag>
         }
 
         entity Tag {
-          id: Uuid @primary;
-          label: String;
-          votes: Int;
-          article: Article;
+          id: Uuid @primary
+          label: String
+          votes: Int
+          article: Article
         }
         """;
 
     private const string ToManyQueries = """
-        module app;
+        module app
 
         query article_tags(id: Uuid) {
           from a in Article
           where a.id == id
           select a {
-            title,
-            tags: { id, label, votes }
+            title
+            tags: { id; label; votes }
           }
         }
         """;
@@ -180,12 +180,12 @@ public sealed class ShapeEmitTests
         var generated = Run(
             ToManySchema,
             """
-            module app;
+            module app
 
             query article_tags(id: Uuid) {
               from a in Article
               where a.id == id
-              select a { tags: { id, label, votes }, title }
+              select a { tags: { id; label; votes }; title }
             }
             """
         );
@@ -202,11 +202,11 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             """
-            module app;
+            module app
 
-            entity Blog { id: Uuid @primary; articles: Set<Article>; }
-            entity Article { id: Uuid @primary; blog: Blog; tags: Set<Tag>; }
-            entity Tag { id: Uuid @primary; label: String; article: Article; }
+            entity Blog { id: Uuid @primary; articles: Set<Article> }
+            entity Article { id: Uuid @primary; blog: Blog; tags: Set<Tag> }
+            entity Tag { id: Uuid @primary; label: String; article: Article }
 
             query blogs() { from b in Blog select b { articles: { tags: { label } } } }
             """
@@ -220,10 +220,10 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             """
-            module app;
+            module app
 
-            entity Article { id: Uuid @primary; tags: Set<Tag>; }
-            entity Tag { id: Uuid @primary; label: String; }
+            entity Article { id: Uuid @primary; tags: Set<Tag> }
+            entity Tag { id: Uuid @primary; label: String }
 
             query articles() { from a in Article select a { tags: { label } } }
             """
@@ -237,10 +237,10 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             """
-            module app;
+            module app
 
-            entity User { id: Uuid @primary; messages: Set<Message>; }
-            entity Message { id: Uuid @primary; text: String; sender: User; recipient: User; }
+            entity User { id: Uuid @primary; messages: Set<Message> }
+            entity Message { id: Uuid @primary; text: String; sender: User; recipient: User }
 
             query users() { from u in User select u { messages: { text } } }
             """
@@ -260,10 +260,10 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             $$"""
-            module app;
+            module app
 
-            entity Author { id: Uuid @primary; name: String; }
-            entity Article { id: Uuid @primary; title: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String }
+            entity Article { id: Uuid @primary; title: String; writer: Author }
 
             query articles(value: optional String) { from a in Article where {{member}} == value {{select}} }
             """
@@ -280,11 +280,11 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             $$"""
-            module app;
+            module app
 
-            entity Author { id: Uuid @primary; name: String; }
-            entity Article { id: Uuid @primary; writer: Author; tags: Set<Tag>; }
-            entity Tag { id: Uuid @primary; label: String; article: Article; }
+            entity Author { id: Uuid @primary; name: String }
+            entity Article { id: Uuid @primary; writer: Author; tags: Set<Tag> }
+            entity Tag { id: Uuid @primary; label: String; article: Article }
 
             query articles() { from a in Article {{select}} }
             """
@@ -298,18 +298,18 @@ public sealed class ShapeEmitTests
     {
         var generated = Run(
             """
-            module app;
+            module app
 
-            entity Company { id: Uuid @primary; name: String; }
-            entity Person { id: Uuid @primary; company: Company; }
-            entity Article { id: Uuid @primary; writer: Person; editor: Person?; }
+            entity Company { id: Uuid @primary; name: String }
+            entity Person { id: Uuid @primary; company: Company }
+            entity Article { id: Uuid @primary; writer: Person; editor: Person? }
             """,
             """
-            module app;
+            module app
 
             query companies() {
               from a in Article
-              select { writer = a.writer.company.name, editor = a.editor.company.name }
+              select { writer = a.writer.company.name; editor = a.editor.company.name }
             }
             """
         );
@@ -336,10 +336,10 @@ public sealed class ShapeEmitTests
     {
         var ids = DiagnosticIds(
             $$"""
-            module app;
+            module app
 
-            entity Author { id: Uuid @primary; name: String; }
-            entity Article { id: Uuid @primary; title: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String }
+            entity Article { id: Uuid @primary; title: String; writer: Author }
 
             query articles() { from a in Article {{select}} }
             """

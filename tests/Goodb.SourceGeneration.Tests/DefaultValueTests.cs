@@ -8,15 +8,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class DefaultValueTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Order {
-          id: Int @primary;
-          status: String @default("open");
-          created_at: DateTime @default(std::now());
-          price: Decimal @default(1.50);
-          note: String? @default("maybe");
-          total: Int;
+          id: Int @primary
+          status: String @default("open")
+          created_at: DateTime @default(std::now())
+          price: Decimal @default(1.50)
+          note: String? @default("maybe")
+          total: Int
         }
         """;
 
@@ -42,7 +42,7 @@ public sealed class DefaultValueTests
     [Arguments("JsonText", "\"[1]\"")]
     public async Task A_literal_of_the_type_of_the_member_is_taken(string type, string value)
     {
-        var schema = $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}";
+        var schema = $"module d; entity E {{ id: Int @primary; v: {type} @default({value}) }}";
         var units = "mutation m() { insert E e { e.id = 1 } }";
 
         await Assert.That(Filled.Diagnostics(schema, units)).IsEmpty();
@@ -76,7 +76,7 @@ public sealed class DefaultValueTests
     public async Task A_value_of_another_type_is_refused(string type, string value, string id)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}"
+            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}) }}"
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -97,7 +97,7 @@ public sealed class DefaultValueTests
     )
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}); }}",
+            $"module d; entity E {{ id: Int @primary; v: {type} @default({value}) }}",
             "mutation add() { insert E e { e.id = 1 } }"
         );
 
@@ -126,7 +126,7 @@ public sealed class DefaultValueTests
     public async Task A_part_of_a_key_takes_none()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; entity E { a: Int @default(1); b: Int; rules { primary(a, b); } }"
+            "module d; entity E { a: Int @default(1); b: Int; rules { primary(a, b) } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM156 ");
@@ -135,13 +135,13 @@ public sealed class DefaultValueTests
     // Feature 062: the tenant is a part of the key, and every row of a session has it.
     [Test]
     [Arguments(
-        "entity E { tenant: Uuid @default(session::tenant); id: Int; rules { primary(tenant, id); } }"
+        "entity E { tenant: Uuid @default(session::tenant); id: Int; rules { primary(tenant, id) } }"
     )]
     [Arguments(
-        "trait T { tenant: Uuid @default(session::tenant); } entity E extending T { id: Int; rules { primary(tenant, id); } }"
+        "trait T { tenant: Uuid @default(session::tenant) } entity E extending T { id: Int; rules { primary(tenant, id) } }"
     )]
     [Arguments(
-        "abstract entity A { tenant: Uuid @default(session::tenant); } entity E extending A { id: Int; rules { primary(tenant, id); } }"
+        "abstract entity A { tenant: Uuid @default(session::tenant) } entity E extending A { id: Int; rules { primary(tenant, id) } }"
     )]
     public async Task A_part_of_a_key_of_several_takes_a_session_value(string declarations)
     {
@@ -154,10 +154,10 @@ public sealed class DefaultValueTests
     }
 
     [Test]
-    [Arguments("entity E { id: Uuid @primary @default(session::tenant); }")]
-    [Arguments("entity E { id: Uuid @default(session::tenant) @primary; }")]
+    [Arguments("entity E { id: Uuid @primary @default(session::tenant) }")]
+    [Arguments("entity E { id: Uuid @default(session::tenant) @primary }")]
     [Arguments(
-        "trait T { id: Uuid @default(session::tenant); } entity E extending T { rules { primary(id); } }"
+        "trait T { id: Uuid @default(session::tenant) } entity E extending T { rules { primary(id) } }"
     )]
     public async Task A_key_of_one_member_takes_no_session_value(string declarations)
     {
@@ -176,7 +176,7 @@ public sealed class DefaultValueTests
     public async Task A_key_of_several_parts_takes_no_value_of_the_schema(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module d; entity E {{ {member} b: Int; rules {{ primary(a, b); }} }}"
+            $"module d; entity E {{ {member} b: Int; rules {{ primary(a, b) }} }}"
         );
 
         await Assert
@@ -191,8 +191,8 @@ public sealed class DefaultValueTests
     public async Task A_reference_takes_no_session_value()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; session shop: Uuid; entity Shop { id: Uuid @primary; } "
-                + "entity E { shop: Shop @default(session::shop); id: Int; rules { primary(shop, id); } }"
+            "module d; session shop: Uuid; entity Shop { id: Uuid @primary } "
+                + "entity E { shop: Shop @default(session::shop); id: Int; rules { primary(shop, id) } }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");
@@ -202,7 +202,7 @@ public sealed class DefaultValueTests
     public async Task A_scalar_takes_none()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; scalar N extending Int @default(1); entity E { id: N @primary; }"
+            "module d; scalar N extending Int @default(1); entity E { id: N @primary }"
         );
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM036 ");
@@ -213,7 +213,7 @@ public sealed class DefaultValueTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation add() { insert Order o { o.id = 1 o.total = 2 o.status = \"new\" } }"
+            "mutation add() { insert Order o { o.id = 1; o.total = 2; o.status = \"new\" } }"
         );
 
         await Assert
@@ -233,7 +233,7 @@ public sealed class DefaultValueTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation add(note: String) { insert Order o { o.id = 1 o.total = 2 o.note = note } }"
+            "mutation add(note: String) { insert Order o { o.id = 1; o.total = 2; o.note = note } }"
         );
 
         await Assert.That(generated).DoesNotContain("'maybe')");
@@ -245,7 +245,7 @@ public sealed class DefaultValueTests
     {
         var generated = Filled.Generated(
             Schema,
-            "mutation put() { insert Order o matched by o.id { o.id = 1 o.total = 2 } else update { o.total = 3 } }"
+            "mutation put() { insert Order o matched by o.id { o.id = 1; o.total = 2 } else update { o.total = 3 } }"
         );
 
         await Assert.That(generated).Contains("DO UPDATE SET \"total\" = $3");
@@ -272,7 +272,7 @@ public sealed class DefaultValueTests
     public async Task A_backslash_of_a_text_is_kept_and_a_line_break_is_written_as_itself()
     {
         const string schema =
-            "module d; entity E { id: Int @primary; v: String @default(\"a\\nb\"); w: String @default(\"c\nd\"); }";
+            "module d; entity E { id: Int @primary; v: String @default(\"a\\nb\"); w: String @default(\"c\nd\") }";
 
         var generated = Filled.Generated(schema, string.Empty);
 

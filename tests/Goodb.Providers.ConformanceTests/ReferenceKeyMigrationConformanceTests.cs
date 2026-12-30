@@ -29,27 +29,27 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class ReferenceKeyMigrationConformanceTests
 {
     private const string InitialSchema = """
-        create module app;
+        create module app
         create entity Room {
-          id: Int @primary;
-          tenant_id: Int;
-          code: String;
-          rules { unique(tenant_id, code); }
+          id: Int @primary
+          tenant_id: Int
+          code: String
+          rules { unique(tenant_id, code) }
         }
         create entity Booking {
-          id: Int @primary;
-          tenant_id: Int;
-          room: Room by (tenant_id shared, code) @when_deleted(restrict);
+          id: Int @primary
+          tenant_id: Int
+          room: Room by (tenant_id shared, code) @when_deleted(restrict)
         }
         create entity Parent {
-          tenant_id: Int;
-          id: Int;
-          rules { primary(tenant_id, id); }
+          tenant_id: Int
+          id: Int
+          rules { primary(tenant_id, id) }
         }
         create entity Child {
-          parent_id: Int @primary;
-          tenant_id: Int;
-          parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);
+          parent_id: Int @primary
+          tenant_id: Int
+          parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete)
         }
         """;
 
@@ -151,18 +151,18 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task All_shared_reference_can_be_added_altered_and_dropped_by_create_on_both_databases()
     {
         const string step1 = """
-            entity Room { id: Int @primary; code: String @unique; }
-            entity Stay { id: Int @primary; room_code: String; }
+            entity Room { id: Int @primary; code: String @unique }
+            entity Stay { id: Int @primary; room_code: String }
             """;
 
         const string step2 = """
-            entity Room { id: Int @primary; code: String @unique; }
-            entity Stay { id: Int @primary; room_code: String; room: Room by (code shared with room_code); }
+            entity Room { id: Int @primary; code: String @unique }
+            entity Stay { id: Int @primary; room_code: String; room: Room by (code shared with room_code) }
             """;
 
         const string step3 = """
-            entity Room { id: Int @primary; code: String @unique; }
-            entity Stay { id: Int @primary; room_code: String; room: Room by (code shared with room_code) @when_deleted(restrict); }
+            entity Room { id: Int @primary; code: String @unique }
+            entity Stay { id: Int @primary; room_code: String; room: Room by (code shared with room_code) @when_deleted(restrict) }
             """;
 
         var migrations = Authored(step1, step2, step3, step1);
@@ -248,18 +248,18 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Mixed_required_and_optional_all_shared_set_null_clears_only_optional_column_on_PostgreSql()
     {
         const string pgSchema = """
-            create module app;
+            create module app
             create entity Room {
-              id: Int @primary;
-              tenant_id: Int;
-              code: String;
-              rules { unique(tenant_id, code); }
+              id: Int @primary
+              tenant_id: Int
+              code: String
+              rules { unique(tenant_id, code) }
             }
             create entity Stay {
-              id: Int @primary;
-              tenant_id: Int;
-              room_code: String?;
-              room: Room? by (tenant_id shared, code shared with room_code) @when_deleted(null);
+              id: Int @primary
+              tenant_id: Int
+              room_code: String?
+              room: Room? by (tenant_id shared, code shared with room_code) @when_deleted(null)
             }
             """;
 
@@ -305,9 +305,9 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Status_reports_ORM598_when_database_lacks_restrict_rule_on_PostgreSql_and_Sqlite()
     {
         const string migration = """
-            create module app;
-            create entity Room { id: Int @primary; code: String @unique; }
-            create entity Booking { id: Int @primary; room: Room by (code) @when_deleted(restrict); }
+            create module app
+            create entity Room { id: Int @primary; code: String @unique }
+            create entity Booking { id: Int @primary; room: Room by (code) @when_deleted(restrict) }
             """;
 
         // PostgreSQL: replace RESTRICT with NO ACTION in live DB -> status reports ORM598 Diverged.
@@ -361,16 +361,16 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Keyless_target_referenced_by_unique_applies_and_reports_UpToDate_on_both_databases()
     {
         const string migration = """
-            create module app;
+            create module app
             create entity Room {
-              tenant_id: Int;
-              code: String;
-              rules { unique(tenant_id, code); }
+              tenant_id: Int
+              code: String
+              rules { unique(tenant_id, code) }
             }
             create entity Booking {
-              id: Int @primary;
-              tenant_id: Int;
-              room: Room by (tenant_id shared, code);
+              id: Int @primary
+              tenant_id: Int
+              room: Room by (tenant_id shared, code)
             }
             """;
 
@@ -437,15 +437,15 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Status_reports_ORM598_when_referenced_key_differs_without_when_deleted_on_PostgreSql_and_Sqlite()
     {
         const string migration = """
-            create module app;
+            create module app
             create entity Room {
-              id: Int @primary;
-              code: String @unique;
-              alt_code: String @unique;
+              id: Int @primary
+              code: String @unique
+              alt_code: String @unique
             }
             create entity Booking {
-              id: Int @primary;
-              room: Room by (code);
+              id: Int @primary
+              room: Room by (code)
             }
             """;
 
@@ -529,16 +529,16 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Status_reports_ORM598_when_database_fk_has_more_local_columns_than_declared_on_PostgreSql_and_Sqlite()
     {
         const string schema = """
-            create module app;
+            create module app
             create entity Student {
-              id: Int @primary;
-              tenant_id: Int;
-              rules { unique(tenant_id, id); }
+              id: Int @primary
+              tenant_id: Int
+              rules { unique(tenant_id, id) }
             }
             create entity Enrollment {
-              id: Int @primary;
-              tenant_id: Int;
-              student: Student;
+              id: Int @primary
+              tenant_id: Int
+              student: Student
             }
             """;
 
@@ -617,19 +617,19 @@ public sealed class ReferenceKeyMigrationConformanceTests
     public async Task Dropping_all_shared_reference_over_adopted_Sqlite_cascade_fk_does_not_silently_leave_fk_active()
     {
         const string initial = """
-            create module app;
-            create entity Room { id: Int @primary; code: String @unique; }
+            create module app
+            create entity Room { id: Int @primary; code: String @unique }
             create entity Booking {
-              id: Int @primary;
-              room_code: String;
-              room: Room by (code shared with room_code);
+              id: Int @primary
+              room_code: String
+              room: Room by (code shared with room_code)
             }
             """;
 
         const string dropRef = """
-            module app;
+            module app
             alter entity Booking {
-              drop room;
+              drop room
             }
             """;
 
@@ -696,7 +696,7 @@ public sealed class ReferenceKeyMigrationConformanceTests
                         .Final;
 
             var declared = DeclaredSchema.Read(
-                [new SchemaSource("schema/app.goql", "module app;\n" + schema, "snake_case")],
+                [new SchemaSource("schema/app.goql", "module app\n" + schema, "snake_case")],
                 NamingConvention.SnakeCase
             );
 

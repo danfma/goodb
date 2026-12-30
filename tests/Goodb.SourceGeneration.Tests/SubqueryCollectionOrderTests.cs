@@ -10,16 +10,16 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SubqueryCollectionOrderTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Order {
-          id: Long @primary;
-          lines: List<Line>(order: position);
+          id: Long @primary
+          lines: List<Line>(order: position)
         }
 
-        entity Line { id: Long @primary; order: Order; position: Int; price: Int; }
+        entity Line { id: Long @primary; order: Order; position: Int; price: Int }
 
-        entity Tag { id: Long @primary; line: Long; name: String; }
+        entity Tag { id: Long @primary; line: Long; name: String }
         """;
 
     [Test]
@@ -42,7 +42,7 @@ public sealed class SubqueryCollectionOrderTests
     public async Task A_query_that_gives_rows_orders_each_column_by_the_list()
     {
         var code = Generated(
-            "query q() { from o in Order select { v = (from l in o.lines select { l.id, l.price }) } }"
+            "query q() { from o in Order select { v = (from l in o.lines select { l.id; l.price }) } }"
         );
 
         await Assert
@@ -60,7 +60,7 @@ public sealed class SubqueryCollectionOrderTests
     public async Task A_query_that_joins_numbers_the_rows_of_the_list()
     {
         var code = Generated(
-            "query q() { from o in Order select { v = (from l in o.lines join t in Tag on t.line == l.id select { l.id, t.name }) } }"
+            "query q() { from o in Order select { v = (from l in o.lines join t in Tag on t.line == l.id select { l.id; t.name }) } }"
         );
 
         await Assert

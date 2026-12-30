@@ -12,25 +12,25 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class TypedKeyFeatureTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter");
-        scalar AccountId extending Uuid @postgres::column_type("varchar(36)") @csharp("Domain.AccountId", converter: "App.AccountIdConverter");
-        scalar Title extending String;
+        scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter")
+        scalar AccountId extending Uuid @postgres::column_type("varchar(36)") @csharp("Domain.AccountId", converter: "App.AccountIdConverter")
+        scalar Title extending String
 
-        session viewer: UserId;
+        session viewer: UserId
 
-        entity User { id: UserId @primary @generated; name: String; }
-        entity Account { id: AccountId @primary; }
+        entity User { id: UserId @primary @generated; name: String }
+        entity Account { id: AccountId @primary }
 
         entity Folder {
-          id: Long @primary;
-          owner: User;
-          account: Account;
-          documents: Map<String, Document>(key: title);
+          id: Long @primary
+          owner: User
+          account: Account
+          documents: Map<String, Document>(key: title)
         }
 
-        entity Document { id: Long @primary; folder: Folder; owner: User; title: String; rules { unique(folder, title); } }
+        entity Document { id: Long @primary; folder: Folder; owner: User; title: String; rules { unique(folder, title) } }
         """;
 
     [Test]
@@ -51,7 +51,7 @@ public sealed class TypedKeyFeatureTests
     public async Task The_reference_of_an_item_that_is_named_is_compared(string condition)
     {
         var source = Source(
-            "query q(t: Title, owner: UserId) { from f in Folder let d = f.documents[t] "
+            "query q(t: Title, owner: UserId) { from f in Folder let d = f.documents[t]; "
                 + $"where {condition} select f }}"
         );
 
@@ -68,7 +68,7 @@ public sealed class TypedKeyFeatureTests
         "query q(owner: UserId) { from f in Folder join d in Document on d.folder.id == f.id && d.owner == owner select f }"
     )]
     [Arguments(
-        "query q(owner: UserId) { from f in Folder left join d in Document on d.owner == owner select { id = f.id, title = d?.title } }"
+        "query q(owner: UserId) { from f in Folder left join d in Document on d.owner == owner select { id = f.id; title = d?.title } }"
     )]
     public async Task The_reference_of_a_joined_row_is_compared(string unit)
     {

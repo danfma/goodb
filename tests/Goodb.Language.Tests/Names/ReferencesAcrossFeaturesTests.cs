@@ -6,58 +6,58 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class ReferencesAcrossFeaturesTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
         trait Audited {
-          note: String?;
+          note: String?
         }
         """;
 
     private const string App = """
-        module app;
+        module app
 
         record NewLine {
-          code: String;
-          amount: Int?;
+          code: String
+          amount: Int?
         }
 
         entity Line extending platform.Audited {
-          id: Int @primary @generated;
-          code: String @unique;
-          amount: Int?;
+          id: Int @primary @generated
+          code: String @unique
+          amount: Int?
 
           rules {
-            index(note, where: amount == 1);
+            index(note, where: amount == 1)
           }
         }
 
         entity Other extending platform.Audited {
-          id: Int @primary;
+          id: Int @primary
         }
 
         entity Ware {
-          id: Int @primary;
-          titles: Map<String, WareTitle>(key: locale);
-          codes: Set<String>(from: WareTitle, value: text);
+          id: Int @primary
+          titles: Map<String, WareTitle>(key: locale)
+          codes: Set<String>(from: WareTitle, value: text)
         }
 
         entity WareTitle {
-          id: Int @primary;
-          ware: Ware;
-          locale: String;
-          text: String;
+          id: Int @primary
+          ware: Ware
+          locale: String
+          text: String
 
           rules {
-            unique(ware, locale);
+            unique(ware, locale)
           }
         }
         """;
 
     private const string Units = """
-        module app;
+        module app
 
         mutation add(rows: List<NewLine>) {
-          insert Line l from row in rows matched by l.code { l.code = row.code l.amount = row.amount }
+          insert Line l from row in rows matched by l.code { l.code = row.code; l.amount = row.amount }
           else update { l.amount ??= row.amount }
         }
 
@@ -72,15 +72,15 @@ public sealed class ReferencesAcrossFeaturesTests
           let title = w.titles[locale]
           where w.titles[locale]?.text == "a"
           order by title?.text
-          select { short = title { text }, whole = title, codes = w.codes }
+          select { short = title { text }; whole = title; codes = w.codes }
         }
 
         query lines_page(label: String?, wanted: optional String, offset: optional Int) {
           let fallback = label ?? "none"
           let matching = (from l in Line where l.code == wanted when wanted select l)
           select {
-            items = (from l in Line where l.code == wanted when wanted order by l.id skip offset when offset take 10 select l { id, code }),
-            total = count(matching),
+            items = (from l in Line where l.code == wanted when wanted order by l.id skip offset when offset take 10 select l { id; code })
+            total = count(matching)
             fallback
           }
         }
@@ -242,7 +242,7 @@ public sealed class ReferencesAcrossFeaturesTests
     public async Task A_fallback_assignment_whose_alias_matches_the_member_still_names_the_member()
     {
         const string sameAlias = """
-            module app;
+            module app
 
             mutation fill_same_alias(id: Int) {
               update Line note where note.id == id set { note.note ??= "x" }
@@ -283,12 +283,12 @@ public sealed class ReferencesAcrossFeaturesTests
     public async Task An_atomic_block_has_no_references_and_its_bindings_stay_in_their_scope()
     {
         const string atomicUnits = """
-            module app;
+            module app
 
             mutation add_lines(code: String) {
               with outer = (insert Line l { l.code = code })
               with total = atomic(mode: "checkpoint") {
-                with inner = (insert Line l { l.code = code l.amount = outer } returning l.id)
+                with inner = (insert Line l { l.code = code; l.amount = outer } returning l.id)
                 update Line l where l.id == inner set { l.amount = outer } returning l.amount
               }
               update Line l where l.id == outer set { l.amount = total }
@@ -351,7 +351,7 @@ public sealed class ReferencesAcrossFeaturesTests
 
         // An out-of-scope mention of an inner binding after its atomic block does not point back into the block.
         const string leaked = """
-            module app;
+            module app
 
             mutation leaked(code: String) {
               atomic {
@@ -398,31 +398,31 @@ public sealed class ReferencesAcrossFeaturesTests
     public async Task A_part_of_a_reference_in_a_key_and_in_on_conflict_names_the_member_of_the_target()
     {
         const string schema = """
-            module school;
+            module school
 
             entity Enrollment {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Sheet {
-              tenant_id: Int;
-              enrollment: Enrollment by (tenant_id shared, id);
-              day: Int;
-              note: String?;
+              tenant_id: Int
+              enrollment: Enrollment by (tenant_id shared, id)
+              day: Int
+              note: String?
 
               rules {
-                primary(tenant_id, enrollment.id);
-                unique(tenant_id, enrollment.id, day);
+                primary(tenant_id, enrollment.id)
+                unique(tenant_id, enrollment.id, day)
               }
             }
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, note: String?) {
-              insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.note = note }
+              insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id; s.enrollment = enrollment; s.day = day; s.note = note }
               else update { s.note ??= note }
             }
             """;
@@ -489,34 +489,34 @@ public sealed class ReferencesAcrossFeaturesTests
     public async Task Statements_of_a_PostgreSQL_alone_project_have_their_references()
     {
         const string pgSchema = """
-            module billing;
+            module billing
 
             @table("items")
             entity Item {
-              id: Int @primary;
-              prefix: String;
-              code: String;
-              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled");
-              active: Bool;
+              id: Int @primary
+              prefix: String
+              code: String
+              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled")
+              active: Bool
 
               rules {
-                check(prefix + "-" + code != "", name: "composed");
-                unique(id, where: active && (price ?? 0) >= 0, name: "active_item");
+                check(prefix + "-" + code != "", name: "composed")
+                unique(id, where: active && (price ?? 0) >= 0, name: "active_item")
               }
             }
 
             mutation upsert_item(id: Int, prefix: String, code: String, price: Decimal?) {
-              insert Item i matched by i.id where i.active && (i.price ?? 0) >= 0 { i.id = id i.prefix = prefix i.code = code i.price = price i.active = true }
+              insert Item i matched by i.id where i.active && (i.price ?? 0) >= 0 { i.id = id; i.prefix = prefix; i.code = code; i.price = price; i.active = true }
               else update { i.price ??= price }
             }
             """;
 
         const string otherModule = """
-            module sales;
+            module sales
 
             @table("items")
             entity Item {
-              id: Int @primary;
+              id: Int @primary
             }
             """;
 

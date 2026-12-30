@@ -95,11 +95,11 @@ public sealed class ConstraintBoundTests
     private static GeneratorDriverRunResult Run(string type, string constraint)
     {
         var goql = $$"""
-            module app;
+            module app
 
             entity T {
-              id: Int @primary;
-              x: {{type}} @{{constraint}};
+              id: Int @primary
+              x: {{type}} @{{constraint}}
             }
             """;
 

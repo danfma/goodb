@@ -1,115 +1,115 @@
 # Feature 083: `matched by … else` proved on PostgreSQL and SQLite.
-module matched_by;
+module matched_by
 
-session tenant: Int;
-session clearance: Int;
+session tenant: Int
+session clearance: Int
 
 entity Page {
-  id: Int @primary;
-  path: String @unique;
-  first_visit: Int;
-  last_visit: Int;
-  visits: Int;
-  note: String?;
-  version: Int @concurrency;
+  id: Int @primary
+  path: String @unique
+  first_visit: Int
+  last_visit: Int
+  visits: Int
+  note: String?
+  version: Int @concurrency
 }
 
 entity Site {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity SitePage {
-  id: Int @primary;
-  site: Site;
-  path: String;
-  hits: Int;
+  id: Int @primary
+  site: Site
+  path: String
+  hits: Int
 
   rules {
-    unique(site, path);
+    unique(site, path)
   }
 }
 
 entity Coupon {
-  id: Int @primary;
-  code: String;
-  active: Bool;
-  label: String;
+  id: Int @primary
+  code: String
+  active: Bool
+  label: String
 
   rules {
-    unique(code, where: active);
+    unique(code, where: active)
   }
 }
 
 entity Reading {
-  id: Int @primary;
-  seen_at: Int?;
-  val: String;
-  version: Int @concurrency;
+  id: Int @primary
+  seen_at: Int?
+  val: String
+  version: Int @concurrency
 }
 
 entity ReadingLog {
-  id: Int @primary;
-  reading: Reading;
-  detail: String;
+  id: Int @primary
+  reading: Reading
+  detail: String
 }
 
 entity PageNote {
-  id: Int @primary;
-  page: Page;
-  text: String;
+  id: Int @primary
+  page: Page
+  text: String
 }
 
 entity AutoTag {
-  id: Long @primary @generated;
-  name: String @unique;
-  label: String;
+  id: Long @primary @generated
+  name: String @unique
+  label: String
 }
 
 entity VaultEntry {
-  id: Int @primary;
-  tenant_id: Int @default(session::tenant);
-  name: String;
-  level: Int;
-  body: String;
+  id: Int @primary
+  tenant_id: Int @default(session::tenant)
+  name: String
+  level: Int
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant);
-    postgres::policy(level <= session::clearance);
-    unique(tenant_id, name);
+    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(level <= session::clearance)
+    unique(tenant_id, name)
   }
 }
 
 entity GatedVault {
-  id: Int @primary;
-  tenant_id: Int @default(session::tenant);
-  name: String;
-  level: Int;
-  body: String;
+  id: Int @primary
+  tenant_id: Int @default(session::tenant)
+  name: String
+  level: Int
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant);
-    postgres::policy(true, to: "purge_select", for: "select");
-    postgres::policy(true, to: "purge_insert", for: "insert");
-    postgres::policy(true, to: "purge_update", for: "update");
-    unique(tenant_id, name);
+    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(true, to: "purge_select", for: "select")
+    postgres::policy(true, to: "purge_insert", for: "insert")
+    postgres::policy(true, to: "purge_update", for: "update")
+    unique(tenant_id, name)
   }
 }
 
 # Contextual keywords usable as entity members and mutation parameters.
 entity KeywordRow {
-  id: Int @primary;
-  matched: String @unique;
-  same: String;
-  except: String;
-  keep: Int;
-  discard: Int;
+  id: Int @primary
+  matched: String @unique
+  same: String
+  except: String
+  keep: Int
+  discard: Int
 }
 
 record ReadingInput {
-  id: Int;
-  seen_at: Int;
-  val: String;
+  id: Int
+  seen_at: Int
+  val: String
 }
 
 # --- Page: insert side & update side, same/except/override, concurrency ---
@@ -177,7 +177,7 @@ mutation insert_page_keep(id: Int, path: String, at: Int) {
 # --- Reference in matched by ---
 
 mutation create_site(id: Int, name: String) {
-  insert Site s { s.id = id s.name = name }
+  insert Site s { s.id = id; s.name = name }
   returning s
 }
 

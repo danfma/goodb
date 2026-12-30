@@ -35,8 +35,8 @@ public sealed class ChainedSharedKeyTests
     {
         var schema = Chain(Levels)
             .Replace(
-                "entity L0 { t: Int; i: Int; rules { primary(t, i); } }",
-                $"entity L0 {{ t: Int; p: L{Levels}; i: Int; rules {{ primary(t, p); unique(t, i); }} }}",
+                "entity L0 { t: Int; i: Int; rules { primary(t, i) } }",
+                $"entity L0 {{ t: Int; p: L{Levels}; i: Int; rules {{ primary(t, p); unique(t, i) }} }}",
                 StringComparison.Ordinal
             );
 
@@ -52,9 +52,9 @@ public sealed class ChainedSharedKeyTests
     {
         var schema = Chain(Levels)
             .Replace(
-                "entity L0 { t: Int; i: Int; rules { primary(t, i); } }",
-                "entity E { i: Int @primary; p: E; rules { unique(p, i); } }\n"
-                    + "entity L0 { t: Int; i: Int; x: E by (p shared with y, i); y: E by (p shared with x, i); rules { primary(x, i); unique(t, x, i); } }",
+                "entity L0 { t: Int; i: Int; rules { primary(t, i) } }",
+                "entity E { i: Int @primary; p: E; rules { unique(p, i) } }\n"
+                    + "entity L0 { t: Int; i: Int; x: E by (p shared with y, i); y: E by (p shared with x, i); rules { primary(x, i); unique(t, x, i) } }",
                 StringComparison.Ordinal
             );
 
@@ -70,9 +70,9 @@ public sealed class ChainedSharedKeyTests
     {
         var result = await Run(
                 """
-                module app;
-                entity A { x: Int; m: A; r: B by (p shared with m, id); rules { primary(r, x); } }
-                entity B { id: Int @primary; p: A; rules { unique(p, id); } }
+                module app
+                entity A { x: Int; m: A; r: B by (p shared with m, id); rules { primary(r, x) } }
+                entity B { id: Int @primary; p: A; rules { unique(p, id) } }
                 """
             )
             .WaitAsync(Limit);
@@ -93,7 +93,7 @@ public sealed class ChainedSharedKeyTests
                 .Select(x => $"r{x}: E(r{(x + 1) % Levels}: r{(x + 2) % Levels});")
         );
 
-        var result = await Run($"module app;\nentity E {{ id: Int @primary; {members} }}\n")
+        var result = await Run($"module app\nentity E {{ id: Int @primary; {members} }}\n")
             .WaitAsync(Limit);
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -112,7 +112,7 @@ public sealed class ChainedSharedKeyTests
     private static string Chain(int levels)
     {
         var schema = new StringBuilder(
-            "module app;\nentity L0 { t: Int; i: Int; rules { primary(t, i); } }\n"
+            "module app\nentity L0 { t: Int; i: Int; rules { primary(t, i) } }\n"
         );
 
         for (var level = 1; level <= levels; level++)
@@ -122,7 +122,7 @@ public sealed class ChainedSharedKeyTests
             schema.Append(
                 CultureInfo.InvariantCulture,
                 $"entity L{level} "
-                    + $"{{ t: Int; p: L{level - 1} by ({prevKey}); i: Int; rules {{ primary(p, i); unique(t, p, i); }} }}\n"
+                    + $"{{ t: Int; p: L{level - 1} by ({prevKey}); i: Int; rules {{ primary(p, i); unique(t, p, i) }} }}\n"
             );
         }
 

@@ -9,27 +9,27 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class ModuleNameIndexTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
-        scalar Code extending String;
+        scalar Code extending String
 
         entity Operator {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
-        function slug(value: String): String = "lower";
+        function slug(value: String): String = "lower"
         """;
 
     private const string App = """
-        module app;
+        module app
 
         entity Menu {
-          id: Int @primary;
-          operator: platform.Operator;
-          spare: Operator;
-          code: platform.Code;
-          others: Set<platform.Operator>;
+          id: Int @primary
+          operator: platform.Operator
+          spare: Operator
+          code: platform.Code
+          others: Set<platform.Operator>
         }
 
         query menus(who: platform.Operator) {
@@ -39,7 +39,7 @@ public sealed class ModuleNameIndexTests
         }
 
         mutation add(id: Int) {
-          insert platform.Operator p { p.id = id p.name = "a" }
+          insert platform.Operator p { p.id = id; p.name = "a" }
         }
         """;
 
@@ -85,11 +85,11 @@ public sealed class ModuleNameIndexTests
     public async Task The_function_of_a_default_leads_to_its_declaration()
     {
         const string app =
-            "module app;\nentity Seat { id: Int @primary; at: Date @default(platform.today()); }";
+            "module app\nentity Seat { id: Int @primary; at: Date @default(platform.today()) }";
 
         const string platform =
-            "module platform;\nfunction today(): Date = \"public.today\";\n"
-            + "trait Dated { on: Date @default(today()); }";
+            "module platform\nfunction today(): Date = \"public.today\"\n"
+            + "trait Dated { on: Date @default(today()) }";
 
         var names = new NameIndex();
 

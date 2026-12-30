@@ -36,7 +36,7 @@ public sealed class AdoptedPolicyConformanceTests
 
     private const string Policy = "postgres::policy(tenant_id == session::tenant_id);";
 
-    private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\");";
+    private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\")";
 
     private const string Adopted =
         "module app; create "
@@ -48,7 +48,7 @@ public sealed class AdoptedPolicyConformanceTests
         + " } }";
 
     private const string Managed =
-        "module app; "
+        "module app "
         + Session
         + " @table(\"brand\") entity Brand { "
         + Members
@@ -160,8 +160,8 @@ public sealed class AdoptedPolicyConformanceTests
             External,
             Adopted.Replace("session::tenant_id)", "session::tenant_id, name: \"own\")"),
             "module app; create "
-                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; rules { postgres::policy(tenant_id == session::tenant_id); } }",
-            "module app; declare { alter @table(\"label\") entity Brand; } "
+                + "entity Shelf { tenant_id: Uuid; id: Uuid @primary; rules { postgres::policy(tenant_id == session::tenant_id) } }",
+            "module app; declare { alter @table(\"label\") entity Brand } "
                 + "run { postgres::sql { ALTER TABLE app.brand RENAME TO label; } }",
         ];
 

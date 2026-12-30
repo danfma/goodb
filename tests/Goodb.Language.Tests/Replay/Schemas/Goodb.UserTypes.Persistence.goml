@@ -1,133 +1,133 @@
-create module helpdesk;
+create module helpdesk
 
-create session viewer: Uuid;
+create session viewer: Uuid
 
 create entity Member {
-  id: Uuid @primary;
-  email: String @unique;
-  priority: Int?;
-  seen: DateTime?;
-  boss: Member?;
-  aliases: List<String>;
+  id: Uuid @primary
+  email: String @unique
+  priority: Int?
+  seen: DateTime?
+  boss: Member?
+  aliases: List<String>
 }
 
 create
 entity Ticket {
-  code: String @max_length(3);
-  number: Int;
-  owner: Member;
-  state: String @one_of("open", "closed");
-  title: String;
+  code: String @max_length(3)
+  number: Int
+  owner: Member
+  state: String @one_of("open", "closed")
+  title: String
 
   rules {
-    primary(code, number);
+    primary(code, number)
   }
 }
 
 create
 entity Badge {
-  id: Uuid @primary @postgres::column_type("varchar(36)");
-  member: Member;
-  state: String @one_of("open", "closed");
-  mail: String;
-  author: Uuid @postgres::column_type("varchar(36)") @default(session::viewer);
-  replaces: Badge?;
+  id: Uuid @primary @postgres::column_type("varchar(36)")
+  member: Member
+  state: String @one_of("open", "closed")
+  mail: String
+  author: Uuid @postgres::column_type("varchar(36)") @default(session::viewer)
+  replaces: Badge?
 
   rules {
-    unique(member, state);
+    unique(member, state)
   }
 }
 
-create entity Note { id: Int @primary; ticket: Ticket; }
+create entity Note { id: Int @primary; ticket: Ticket }
 
-create module accounts;
+create module accounts
 
-create entity User { id: Long @primary @generated; name: String; handle: String? @max_length(8) @unique; }
-create entity Badge { id: Long @primary @generated; owner: User; }
+create entity User { id: Long @primary @generated; name: String; handle: String? @max_length(8) @unique }
+create entity Badge { id: Long @primary @generated; owner: User }
 create
-entity Pass { number: Long @primary @generated; holder: Long; note: String; retired: Int; rules { unique(holder, where: retired == 0); index(holder, where: holder != 0, name: "pass_held"); } }
+entity Pass { number: Long @primary @generated; holder: Long; note: String; retired: Int; rules { unique(holder, where: retired == 0); index(holder, where: holder != 0, name: "pass_held") } }
 
-create module vault;
+create module vault
 
-create entity Shelf { id: Int @primary; }
+create entity Shelf { id: Int @primary }
 
 create entity Upload {
-  id: Int @primary;
-  digest: Bytes @unique;
-  previous: Bytes?;
-  shelf: Shelf;
-  replaced: Upload?;
+  id: Int @primary
+  digest: Bytes @unique
+  previous: Bytes?
+  shelf: Shelf
+  replaced: Upload?
 }
 
-create module registry;
+create module registry
 
-create session tenant: Uuid;
+create session tenant: Uuid
 
-create entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String; }
-create entity Mailbox { id: String @primary @postgres::column_type("varchar(80)"); label: String; }
-create entity Locker { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String; }
+create entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String }
+create entity Mailbox { id: String @primary @postgres::column_type("varchar(80)"); label: String }
+create entity Locker { id: Uuid @primary @postgres::column_type("varchar(36)"); label: String }
 
 create entity Entry {
-  id: Long @primary @generated;
-  account: Account;
-  mailbox: Mailbox?;
-  locker: Locker?;
-  print: Bytes?;
+  id: Long @primary @generated
+  account: Account
+  mailbox: Mailbox?
+  locker: Locker?
+  print: Bytes?
 }
 
 create
 entity Folder {
-  id: Long @primary @generated;
-  tenant: Uuid @default(session::tenant);
-  name: String;
-  account: Account?;
+  id: Long @primary @generated
+  tenant: Uuid @default(session::tenant)
+  name: String
+  account: Account?
 
   rules {
-    postgres::policy(tenant == session::tenant);
+    postgres::policy(tenant == session::tenant)
   }
 }
 
 create
-entity Document { id: Long @primary @generated; title: String; folder: Folder; rules { unique(folder, title); } }
+entity Document { id: Long @primary @generated; title: String; folder: Folder; rules { unique(folder, title) } }
 
 create
-entity Rack { tenant: Uuid @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
+entity Rack { tenant: Uuid @default(session::tenant); number: Int; label: String; rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
 
 create
-entity Crate { tenant: Uuid @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number); } }
+entity Crate { tenant: Uuid @default(session::tenant); number: Int; rack: Rack? by (tenant shared, number); rules { postgres::policy(tenant == session::tenant); primary(tenant, number) } }
 
-create module absence;
+create module absence
 
 create entity Sheet {
-  id: Int @primary;
-  email: String?;
-  handle: String?;
-  member: Uuid?;
-  token: Uuid?;
-  visit: DateTime?;
-  deadline: DateTime?;
-  raw: Bytes?;
-  digest: Bytes?;
+  id: Int @primary
+  email: String?
+  handle: String?
+  member: Uuid?
+  token: Uuid?
+  visit: DateTime?
+  deadline: DateTime?
+  raw: Bytes?
+  digest: Bytes?
 }
 
-create entity Person { id: Uuid @primary; }
+create entity Person { id: Uuid @primary }
 
-create entity Visitor { id: Int @primary; person: Person?; }
-
-create
-entity Slot { owner: Uuid; at: DateTime; number: Int; rules { primary(owner, at, number); } }
+create entity Visitor { id: Int @primary; person: Person? }
 
 create
-entity Seat { holder: Uuid; due: DateTime; code: String; rules { primary(holder, due, code); } }
+entity Slot { owner: Uuid; at: DateTime; number: Int; rules { primary(owner, at, number) } }
+
+create
+entity Seat { holder: Uuid; due: DateTime; code: String; rules { primary(holder, due, code) } }
 
 create entity Booking {
-  id: Int @primary;
-  owner: Uuid;
-  at: DateTime;
-  holder: Uuid;
-  due: DateTime;
-  slot: Slot? by (owner shared, at shared, number);
-  seat: Seat? by (holder shared, due shared, code);
-  spare: Slot?;
-  spare_seat: Seat?;
+  id: Int @primary
+  owner: Uuid
+  at: DateTime
+  holder: Uuid
+  due: DateTime
+  slot: Slot? by (owner shared, at shared, number)
+  seat: Seat? by (holder shared, due shared, code)
+  spare: Slot?
+  spare_seat: Seat?
 }

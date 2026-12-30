@@ -15,13 +15,13 @@ public sealed class AdoptedIndexConformanceTests
 {
     private const string Created =
         "create module shop; create entity Sale { id: Int @primary; at: Int; code: String; deleted: Int; "
-        + "tags: List<String>; }";
+        + "tags: List<String> }";
 
     private const string Adopted = """
         alter entity Sale {
-          adopt index(at desc, code);
-          adopt unique(code, where: deleted == 0, name: "live_code");
-          adopt postgres::index(tags, using: "gin");
+          adopt index(at desc, code)
+          adopt unique(code, where: deleted == 0, name: "live_code")
+          adopt postgres::index(tags, using: "gin")
         }
         """;
 
@@ -34,23 +34,23 @@ public sealed class AdoptedIndexConformanceTests
         "CREATE INDEX \"shop.sale_at_code_idx\" ON \"shop.sale\" (at DESC, code); "
         + "CREATE UNIQUE INDEX live_code ON \"shop.sale\" (code) WHERE deleted = 0";
 
-    private const string Added = "alter entity Sale { add index(code, name: \"by_code\"); }";
+    private const string Added = "alter entity Sale { add index(code, name: \"by_code\") }";
 
     private const string WithAdoption =
-        "alter entity Sale { add note: String?; adopt index(at, name: \"by_at\"); }";
+        "alter entity Sale { add note: String?; adopt index(at, name: \"by_at\") }";
 
     private const string Notices =
-        "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String; }";
+        "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String }";
 
     private const string AdoptedOpen =
         "module app; alter entity Notice { add note: String?; "
-        + "adopt unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); }";
+        + "adopt unique(tenant_id, where: state == \"Open\", name: \"ux_open\") }";
 
     private const string NoticesWithIndex =
         "create module app; create entity Notice { id: Int @primary; tenant_id: Int; state: String; "
-        + "rules { unique(tenant_id, where: state == \"Open\", name: \"ux_open\"); } }";
+        + "rules { unique(tenant_id, where: state == \"Open\", name: \"ux_open\") } }";
 
-    private const string Seen = "module app; alter entity Notice { add seen: Int?; }";
+    private const string Seen = "module app; alter entity Notice { add seen: Int? }";
 
     private const string EndTheRun =
         "SELECT pg_terminate_backend(pid, 10000) FROM pg_locks WHERE locktype = 'advisory' AND granted "
@@ -200,7 +200,7 @@ public sealed class AdoptedIndexConformanceTests
     {
         var directory = Directory(
             Created,
-            "declare { alter entity Sale { adopt index(at); } } run { sql { SELECT 1; } }"
+            "declare { alter entity Sale { adopt index(at) } } run { sql { SELECT 1; } }"
         );
 
         await Assert
@@ -213,10 +213,10 @@ public sealed class AdoptedIndexConformanceTests
     public async Task An_index_whose_condition_uses_coalesce_is_adopted_on_both_databases()
     {
         const string created =
-            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int?; }";
+            "create module shop; create entity Sale { id: Int @primary; code: String; level: Int?; fallback: Int? }";
 
         const string adopted =
-            "module shop; alter entity Sale { adopt unique(code, where: (level ?? fallback ?? 0) > 0, name: \"live_level\"); }";
+            "module shop; alter entity Sale { adopt unique(code, where: (level ?? fallback ?? 0) > 0, name: \"live_level\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await using var sqlite = SqliteAppliedDatabase.Create();
@@ -315,10 +315,10 @@ public sealed class AdoptedIndexConformanceTests
     )
     {
         var created =
-            $"create module app; create entity Notice {{ id: Int @primary; tenant_id: Int; state: {type}; }}";
+            $"create module app; create entity Notice {{ id: Int @primary; tenant_id: Int; state: {type} }}";
 
         var adopted =
-            $"module app; alter entity Notice {{ adopt unique(tenant_id, where: {declared}, name: \"ux_open\"); }}";
+            $"module app; alter entity Notice {{ adopt unique(tenant_id, where: {declared}, name: \"ux_open\") }}";
 
         await using var database = await AppliedDatabase.CreateAsync();
         await ApplyAsync(database, created);
@@ -450,7 +450,7 @@ public sealed class AdoptedIndexConformanceTests
             database,
             Notices,
             "module app; alter entity Notice { adopt postgres::index(state, using: \"gin\", "
-                + "where: state == \"Open\", name: \"by_state\"); }"
+                + "where: state == \"Open\", name: \"by_state\") }"
         );
 
         await Assert
@@ -473,7 +473,7 @@ public sealed class AdoptedIndexConformanceTests
             database,
             Notices,
             "module app; alter entity Notice { adopt unique(tenant_id, where: state == \"Open\", "
-                + "name: \"ux_open\"); adopt index(state, name: \"by_state\"); }"
+                + "name: \"ux_open\"); adopt index(state, name: \"by_state\") }"
         );
 
         await Assert

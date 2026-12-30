@@ -82,7 +82,7 @@ public sealed class ProjectDatabaseTests
             DocumentUri.OfFile(project.PathOf("units.goql")),
             DocumentVersion.From(1),
             new DocumentText(
-                "module shop;\nentity Dish {\n  id: Int @primary;\n  price: Decimal @check(price * 2 > 0);\n}\n"
+                "module shop\nentity Dish {\n  id: Int @primary\n  price: Decimal @check(price * 2 > 0)\n}\n"
             )
         );
 

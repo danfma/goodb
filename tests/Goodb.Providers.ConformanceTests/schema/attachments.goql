@@ -1,44 +1,44 @@
 # Feature 054: bytes, on both databases.
-module attachments;
+module attachments
 
-scalar Digest extending Bytes @max_length(64);
-alias Content = Bytes;
+scalar Digest extending Bytes @max_length(64)
+alias Content = Bytes
 
 entity Folder {
-  id: Int @primary;
-  seal: Bytes?;
-  attachments: Set<Attachment>;
-  pages: List<Page>(order: number);
+  id: Int @primary
+  seal: Bytes?
+  attachments: Set<Attachment>
+  pages: List<Page>(order: number)
 }
 
 entity Attachment {
-  id: Int @primary;
-  folder: Folder;
-  content: Content @max_length(6000000);
-  digest: Digest @unique;
-  preview: Bytes?;
-  code: Bytes? @length(2, 2);
-  tag: Bytes? @min_length(1) @max_length(3);
-  note: Bytes?;
+  id: Int @primary
+  folder: Folder
+  content: Content @max_length(6000000)
+  digest: Digest @unique
+  preview: Bytes?
+  code: Bytes? @length(2, 2)
+  tag: Bytes? @min_length(1) @max_length(3)
+  note: Bytes?
 }
 
 entity Page {
-  id: Int @primary;
-  folder: Folder;
-  number: Int;
-  image: Bytes;
-  thumbnail: Bytes?;
-  scans: Map<String, Scan>(key: code);
+  id: Int @primary
+  folder: Folder
+  number: Int
+  image: Bytes
+  thumbnail: Bytes?
+  scans: Map<String, Scan>(key: code)
 }
 
 # Its first required member is no value to ask whether an item is there with.
 entity Scan {
-  page: Page;
-  image: Bytes;
-  code: String;
+  page: Page
+  image: Bytes
+  code: String
 
   rules {
-    primary(page, code);
+    primary(page, code)
   }
 }
 
@@ -91,7 +91,7 @@ mutation returned_preview(id: Int, preview: Bytes) {
 }
 
 mutation put_attachment(id: Int, folder: Int, content: Bytes, digest: Bytes) {
-  insert Attachment a matched by a.digest { a.id = id a.folder = folder a.content = content a.digest = digest }
+  insert Attachment a matched by a.digest { a.id = id; a.folder = folder; a.content = content; a.digest = digest }
   else update { a.content = content } returning a
 }
 
@@ -120,11 +120,11 @@ stream query attachments_not_in(digests: List<Bytes>) {
 stream query attachment_sizes() {
   from a in Attachment
   order by a.id ascending
-  select { id = a.id, content = a.content.Length, preview = a.preview.Length() }
+  select { id = a.id; content = a.content.Length; preview = a.preview.Length() }
 }
 
 stream query attachment_bytes() {
-  from a in Attachment order by a.id ascending select { content = a.content, preview = a.preview }
+  from a in Attachment order by a.id ascending select { content = a.content; preview = a.preview }
 }
 
 stream query attachment_contents() { from a in Attachment order by a.id ascending select { content = a.content } }
@@ -147,30 +147,30 @@ stream query attachment_twins(id: Int) {
 stream query attachment_records() {
   from a in Attachment
   order by a.id ascending
-  select { content = a.content, preview = a.preview } into Goodb.Providers.ConformanceTests.AttachmentDto
+  select { content = a.content; preview = a.preview } into Goodb.Providers.ConformanceTests.AttachmentDto
 }
 
 stream query folder_contents(id: Int) {
   from f in Folder
   where f.id == id
   select f {
-    seal,
-    attachments: { id, content, preview },
-    pages: { number, image, thumbnail },
-    previews = (from a in Attachment where a.folder.id == f.id order by a.id ascending select a.preview),
+    seal
+    attachments: { id; content; preview }
+    pages: { number; image; thumbnail }
+    previews = (from a in Attachment where a.folder.id == f.id order by a.id ascending select a.preview)
     contents = (from a in Attachment where a.folder.id == f.id order by a.id ascending select a.content)
   }
 }
 
 stream query pages_with_folder() {
-  from p in Page order by p.id ascending select p { id, image, folder: { id, seal } }
+  from p in Page order by p.id ascending select p { id; image; folder: { id; seal } }
 }
 
 stream query folder_scans(id: Int, code: String) {
   from f in Folder
   where f.id == id
   select f {
-    id,
-    pages = (from p in Page where p.folder.id == f.id order by p.id select { id = p.id, scan = p.scans[code] { code, image } })
+    id
+    pages = (from p in Page where p.folder.id == f.id order by p.id select { id = p.id; scan = p.scans[code] { code; image } })
   }
 }

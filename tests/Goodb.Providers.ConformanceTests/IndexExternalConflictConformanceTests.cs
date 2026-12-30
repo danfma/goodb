@@ -17,31 +17,31 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexExternalConflictConformanceTests
 {
     private const string Schema = """
-        module index_external;
+        module index_external
 
         external entity Coupon {
-          id: Int @primary;
-          code: String;
-          label: String;
-          deleted_at: Int?;
+          id: Int @primary
+          code: String
+          label: String
+          deleted_at: Int?
 
           rules {
-            unique(code, where: deleted_at is null);
+            unique(code, where: deleted_at is null)
           }
         }
 
         mutation take(id: Int, code: String, label: String) {
-          insert Coupon c matched by c.code { c.id = id c.code = code c.label = label }
+          insert Coupon c matched by c.code { c.id = id; c.code = code; c.label = label }
           else discard
         }
 
         mutation take_any(id: Int, code: String, label: String) {
-          insert Coupon c { c.id = id c.code = code c.label = label }
+          insert Coupon c { c.id = id; c.code = code; c.label = label }
           else discard
         }
 
         mutation renew(id: Int, code: String, label: String) {
-          insert Coupon c matched by c.code { c.id = id c.code = code c.label = label }
+          insert Coupon c matched by c.code { c.id = id; c.code = code; c.label = label }
           else update { c.label = label }
         }
         """;

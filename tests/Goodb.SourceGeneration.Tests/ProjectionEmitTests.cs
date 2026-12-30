@@ -12,17 +12,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ProjectionEmitTests
 {
     private const string Schema = """
-        module catalog;
+        module catalog
 
         entity Widget {
-          id: Uuid @primary;
-          name: String;
-          quantity: Int;
+          id: Uuid @primary
+          name: String
+          quantity: Int
         }
         """;
 
     private const string Queries = """
-        module catalog;
+        module catalog
 
         query widget_names(min: Int) {
           from w in Widget

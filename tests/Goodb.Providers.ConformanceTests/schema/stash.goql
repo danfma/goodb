@@ -1,77 +1,77 @@
 # Feature 037: a collection of values is a column of its owner.
-module stash;
+module stash
 
 entity Shelf {
-  id: Long @primary;
-  crates: Set<Crate>;
+  id: Long @primary
+  crates: Set<Crate>
 }
 
 entity Crate {
-  id: Long @primary;
-  shelf: Shelf;
-  tags: Set<String>;
-  images: List<String> @column("image_urls");
-  marks: Bag<Int>;
-  titles: Map<String, String>;
-  flags: List<Bool>;
-  letters: Set<Char>;
-  bytes: List<Byte>;
-  shorts: List<Short>;
-  longs: Set<Long>;
-  amounts: List<Decimal>;
-  ids: Set<Uuid>;
-  instants: List<DateTime>;
-  clocks: Set<LocalDateTime>;
-  days: List<Date>;
-  times: List<Time>;
-  prices: Map<Int, Decimal>;
-  log: Map<DateTime, LocalDateTime>;
-  answers: Map<Bool, String>;
-  alarms: Set<Time>;
+  id: Long @primary
+  shelf: Shelf
+  tags: Set<String>
+  images: List<String> @column("image_urls")
+  marks: Bag<Int>
+  titles: Map<String, String>
+  flags: List<Bool>
+  letters: Set<Char>
+  bytes: List<Byte>
+  shorts: List<Short>
+  longs: Set<Long>
+  amounts: List<Decimal>
+  ids: Set<Uuid>
+  instants: List<DateTime>
+  clocks: Set<LocalDateTime>
+  days: List<Date>
+  times: List<Time>
+  prices: Map<Int, Decimal>
+  log: Map<DateTime, LocalDateTime>
+  answers: Map<Bool, String>
+  alarms: Set<Time>
 }
 
 # The version counts every change of the row, those of its collections among them.
 entity Counter {
-  id: Long @primary;
-  version: Int @concurrency;
-  tags: Set<String>;
+  id: Long @primary
+  version: Int @concurrency
+  tags: Set<String>
 }
 
 entity Note {
-  id: Long @primary;
-  crate: Crate?;
+  id: Long @primary
+  crate: Crate?
 }
 
 stream query crate(id: Long) { from c in Crate where c.id == id select c }
 
-stream query crate_labels(id: Long) { from c in Crate where c.id == id select c { id, tags, titles } }
+stream query crate_labels(id: Long) { from c in Crate where c.id == id select c { id; tags; titles } }
 
-stream query crate_tags(id: Long) { from c in Crate where c.id == id select { t = c.tags, p = c.prices } }
+stream query crate_tags(id: Long) { from c in Crate where c.id == id select { t = c.tags; p = c.prices } }
 
 stream query crate_let(id: Long) {
   from c in Crate
   let t = c.tags
   let clocks = c.clocks
   where c.id == id
-  select { t = t, clocks = clocks }
+  select { t = t; clocks = clocks }
 }
 
 stream query crate_into(id: Long) {
   from c in Crate
   where c.id == id
-  select { tags = c.tags, titles = c.titles } into Goodb.Providers.ConformanceTests.CrateLabelsDto
+  select { tags = c.tags; titles = c.titles } into Goodb.Providers.ConformanceTests.CrateLabelsDto
 }
 
 stream query note_crates() {
   from n in Note
   order by n.id
-  select n { id, crate: { id, tags, instants, titles } }
+  select n { id; crate: { id; tags; instants; titles } }
 }
 
 stream query shelf_notes(id: Long) {
   from s in Shelf
   where s.id == id
-  select { id = s.id, notes = (from n in Note order by n.id select { t = n.crate.tags, i = n.crate.images, m = n.crate.titles }) }
+  select { id = s.id; notes = (from n in Note order by n.id select { t = n.crate.tags; i = n.crate.images; m = n.crate.titles }) }
 }
 
 stream query crates_flag_keyed() { from c in Crate where c.answers.ContainsKey(true) order by c.id select c }
@@ -86,17 +86,17 @@ stream query shelf_crates(id: Long) {
   from s in Shelf
   where s.id == id
   select s {
-    id,
+    id
     crates: {
-      id, tags, images, marks, titles, flags, letters, bytes, shorts, longs, amounts, ids, instants, clocks, days,
-      times, prices, log
+      id; tags; images; marks; titles; flags; letters; bytes; shorts; longs; amounts; ids; instants; clocks; days
+      times; prices; log
     }
   }
 }
 
 mutation add_shelf(id: Long) { insert Shelf s { s.id = id } returning s }
 
-mutation add_crate(id: Long, shelf: Long) { insert Crate c { c.id = id c.shelf = shelf } returning c }
+mutation add_crate(id: Long, shelf: Long) { insert Crate c { c.id = id; c.shelf = shelf } returning c }
 
 mutation add_full_crate(
   id: Long, shelf: Long, tags: Set<String>, images: List<String>, marks: Bag<Int>, titles: Map<String, String>,
@@ -105,9 +105,9 @@ mutation add_full_crate(
   days: List<Date>, times: List<Time>, prices: Map<Int, Decimal>, log: Map<DateTime, LocalDateTime>
 ) {
   insert Crate c {
-    c.id = id c.shelf = shelf c.tags = tags c.images = images c.marks = marks c.titles = titles c.flags = flags
-    c.letters = letters c.bytes = bytes c.shorts = shorts c.longs = longs c.amounts = amounts c.ids = ids
-    c.instants = instants c.clocks = clocks c.days = days c.times = times c.prices = prices c.log = log
+    c.id = id; c.shelf = shelf; c.tags = tags; c.images = images; c.marks = marks; c.titles = titles; c.flags = flags
+    c.letters = letters; c.bytes = bytes; c.shorts = shorts; c.longs = longs; c.amounts = amounts; c.ids = ids
+    c.instants = instants; c.clocks = clocks; c.days = days; c.times = times; c.prices = prices; c.log = log
   } returning c
 }
 
@@ -209,12 +209,12 @@ mutation tag_and_log(id: Long, tag: String, at: DateTime, shown: LocalDateTime) 
 mutation tag_and_time(id: Long, tag: String, instant: DateTime, clock: LocalDateTime) {
   atomic {
     with tagged = (update Crate c where c.id == id set { c.tags += tag } returning c.id)
-    update Crate c where c.id == tagged set { c.instants += instant c.clocks += clock }
+    update Crate c where c.id == tagged set { c.instants += instant; c.clocks += clock }
   }
 }
 
 mutation stock_crate(id: Long, shelf: Long, tags: Set<String>, tag: String) {
-  insert Crate c matched by c.id { c.id = id c.shelf = shelf c.tags = tags }
+  insert Crate c matched by c.id { c.id = id; c.shelf = shelf; c.tags = tags }
   else update { c.tags += tag }
   returning c.tags
 }
@@ -248,7 +248,7 @@ stream query crates_marked(mark: Int) { from c in Crate where c.marks.Contains(m
 stream query crates_of_shelf_tagged(id: Long, tag: String) {
   from s in Shelf
   where s.id == id
-  select { id = s.id, crates = (from c in s.crates where c.tags.Contains(tag) order by c.id select c { id }) }
+  select { id = s.id; crates = (from c in s.crates where c.tags.Contains(tag) order by c.id select c { id }) }
 }
 
 stream query notes_tagged(tag: String) { from n in Note where tag in n.crate.tags order by n.id select n }
@@ -277,7 +277,7 @@ stream query crates_logged(at: DateTime) { from c in Crate where c.log.ContainsK
 stream query crate_sizes() {
   from c in Crate
   order by c.id
-  select { tags = count(c.tags), images = count(c.images), titles = count(c.titles), tagged = c.tags.Contains("b") }
+  select { tags = count(c.tags); images = count(c.images); titles = count(c.titles); tagged = c.tags.Contains("b") }
 }
 
 stream query crates_with_many(minimum: Int) {

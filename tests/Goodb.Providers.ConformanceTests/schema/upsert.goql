@@ -1,43 +1,43 @@
 # Feature 023: insert or update in one statement.
-module stockroom;
+module stockroom
 
 entity Product {
-  id: Int @primary;
-  name: String @unique;
-  unit_price: Decimal;
-  units_in_stock: Int;
-  note: String?;
-  touched: DateTime?;
+  id: Int @primary
+  name: String @unique
+  unit_price: Decimal
+  units_in_stock: Int
+  note: String?
+  touched: DateTime?
 }
 
 entity Warehouse {
-  id: Int @primary;
-  city: String;
+  id: Int @primary
+  city: String
 }
 
 # A key made of a reference and a member.
 entity Shelf {
-  id: Int @primary;
-  warehouse: Warehouse;
-  code: String;
-  quantity: Int;
+  id: Int @primary
+  warehouse: Warehouse
+  code: String
+  quantity: Int
 
   rules {
-    unique(warehouse, code);
+    unique(warehouse, code)
   }
 }
 
 entity Tally {
-  name: String @primary;
-  hits: Int;
-  total: Decimal;
-  label: String;
+  name: String @primary
+  hits: Int
+  total: Decimal
+  label: String
 }
 
 entity Document {
-  id: Int @primary;
-  body: String;
-  version: Int @concurrency;
+  id: Int @primary
+  body: String
+  version: Int @concurrency
 }
 
 mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
@@ -66,7 +66,7 @@ mutation ship_product(id: Int, name: String, quantity: Int) {
     p.note = p.name + " shipped"
     p.touched = std::now()
   }
-  returning { p.units_in_stock, p.note }
+  returning { p.units_in_stock; p.note }
 }
 
 mutation reprice_by_name(id: Int, name: String, unit_price: Decimal) {
@@ -111,7 +111,7 @@ mutation register_product_summary(id: Int, name: String) {
     p.units_in_stock = 1
   }
   else discard
-  returning { p.name, p.note }
+  returning { p.name; p.note }
 }
 
 stream query stockroom_product(id: Int) {

@@ -1,65 +1,65 @@
 # Keys that a composite reference completes: 'venue' gives the columns of 'buffet' and 'venue_id' (030, 023, 040).
-module completed_keys;
+module completed_keys
 
 entity Venue {
-  buffet: Uuid;
-  id: Int;
-  shifts: Map<String, Shift>(key: name);
-  roster: Set<Shift>(key: name);
+  buffet: Uuid
+  id: Int
+  shifts: Map<String, Shift>(key: name)
+  roster: Set<Shift>(key: name)
 
   rules {
-    primary(buffet, id);
+    primary(buffet, id)
   }
 }
 
 entity Shift {
-  id: Int @primary;
-  buffet: Uuid;
-  venue: Venue by (buffet shared, id);
-  name: String;
-  note: String;
+  id: Int @primary
+  buffet: Uuid
+  venue: Venue by (buffet shared, id)
+  name: String
+  note: String
 
   rules {
-    unique(buffet, venue, name);
-    unique(buffet, venue, id);
+    unique(buffet, venue, name)
+    unique(buffet, venue, id)
   }
 }
 
 # Shares 'venue' with the shift it refers to, so it is held to a 'unique' of the venue and the id of that shift.
 entity Booking {
-  id: Int @primary;
-  buffet: Uuid;
-  venue: Venue by (buffet shared, id);
-  shift: Shift by (venue shared, id);
+  id: Int @primary
+  buffet: Uuid
+  venue: Venue by (buffet shared, id)
+  shift: Shift by (venue shared, id)
 }
 
-mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet, v.id = id } returning v }
+mutation add_venue(buffet: Uuid, id: Int) { insert Venue v { v.buffet = buffet; v.id = id } returning v }
 
 mutation put_shift(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
-  insert Shift s matched by s.buffet, s.venue, s.name { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  insert Shift s matched by s.buffet, s.venue, s.name { s.id = id; s.buffet = buffet; s.venue = venue; s.name = name; s.note = note }
   else update { s.note = note }
   returning s.id
 }
 
 # The same key: 'venue' gives the column of 'buffet' too.
 mutation put_shift_of_venue(id: Int, venue: Venue, buffet: Uuid, name: String, note: String) {
-  insert Shift s matched by s.venue, s.name { s.id = id, s.buffet = buffet, s.venue = venue, s.name = name, s.note = note }
+  insert Shift s matched by s.venue, s.name { s.id = id; s.buffet = buffet; s.venue = venue; s.name = name; s.note = note }
   else update { s.note = note }
   returning s.id
 }
 
 mutation add_booking(id: Int, buffet: Uuid, venue: Venue, shift: Int) {
-  insert Booking b { b.id = id, b.buffet = buffet, b.venue = venue, b.shift = shift } returning b
+  insert Booking b { b.id = id; b.buffet = buffet; b.venue = venue; b.shift = shift } returning b
 }
 
 stream query venues() {
   from v in Venue
   order by v.id
-  select v { id, shifts: { id, note }, roster: { name, note }, night = v.shifts["Night"] { id, note } }
+  select v { id; shifts: { id; note }; roster: { name; note }; night = v.shifts["Night"] { id; note } }
 }
 
 stream query bookings() {
   from b in Booking
   order by b.id
-  select b { id, shift: { name, note } }
+  select b { id; shift: { name; note } }
 }

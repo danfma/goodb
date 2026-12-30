@@ -25,7 +25,7 @@ public sealed class OutsideTheFolderTests
         await session.Told();
 
         project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
-        await session.OpenDocument("app/more.goql", "module other;\n");
+        await session.OpenDocument("app/more.goql", "module other\n");
 
         await Assert.That((await session.Told())["app/units.goql"]).IsEqualTo("ORM011");
     }
@@ -38,7 +38,7 @@ public sealed class OutsideTheFolderTests
         project.Save("app/.keep", string.Empty);
         await using var session = await EditorSession.Open(project, root: "app");
         await session.OpenDocument("app/units.goql", Samples.Unit);
-        await session.OpenDocument("app/more.goql", "module other;\n");
+        await session.OpenDocument("app/more.goql", "module other\n");
         await session.Told();
 
         project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
@@ -59,7 +59,7 @@ public sealed class OutsideTheFolderTests
         var before = await session.Told();
 
         project.Save("Directory.Build.props", NotChecked);
-        await session.OpenDocument("shop/more.goql", "module other;\n");
+        await session.OpenDocument("shop/more.goql", "module other\n");
 
         await Assert.That(before["shop/migrations/0001_tidy.goml"]).IsNotEqualTo(string.Empty);
 

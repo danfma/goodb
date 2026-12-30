@@ -16,7 +16,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 // Story 3 of specs/031, "Two branches that meet", on real Git repositories.
 public class RebaseOverGitTests
 {
-    private const string Base = "module shop; entity Customer { id: Int @primary; name: String; }";
+    private const string Base = "module shop; entity Customer { id: Int @primary; name: String }";
 
     [Test]
     [Arguments("")]
@@ -119,7 +119,7 @@ public class RebaseOverGitTests
         using var repository = new GitRepository("");
         repository.Commit("empty");
         repository.Run("branch", "without");
-        repository.Write("0001_one.goml", "create module m;\n");
+        repository.Write("0001_one.goml", "create module m\n");
 
         await Assert.That(Problem(repository, "nowhere")).Contains("no branch or commit 'nowhere'");
         await Assert.That(Problem(repository, "without")).Contains("has no");
@@ -136,7 +136,7 @@ public class RebaseOverGitTests
         await Assert.That(absent.Problem).Contains("Git could not be run");
 
         using var plain = new TemporaryDirectory();
-        plain.Put("0001_one.goml", "create module m;\n");
+        plain.Put("0001_one.goml", "create module m\n");
         var outside = await new GitLockOfBranch(plain.Migrations).ReadAsync(Named("main"), default);
         await Assert.That(outside.Problem).Contains("not in a Git repository");
     }
@@ -170,7 +170,7 @@ public class RebaseOverGitTests
     {
         using var repository = new GitRepository("");
         repository.Commit("empty");
-        repository.Write("0001_one.goml", "create module m;\n");
+        repository.Write("0001_one.goml", "create module m\n");
 
         var result = repository.Rebase("nowhere");
 
@@ -228,7 +228,7 @@ public class RebaseOverGitTests
 
         var created = repository.Create(
             "module shop; entity Customer { id: Int @primary; name: String; "
-                + "mobile: String?; nickname: String?; }",
+                + "mobile: String?; nickname: String? }",
             "nothing"
         );
 

@@ -147,8 +147,8 @@ public class CreateKeyPartTests
                 ? $"enrollment: Enrollment by (tenant_id shared, {key});"
                 : "enrollment: Enrollment;";
 
-            return $"module school; entity Enrollment {{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, {key}); }} }} "
-                + $"entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} rules {{ unique(enrollment.{part}, seat); }} }}";
+            return $"module school; entity Enrollment {{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, {key}) }} }} "
+                + $"entity Sheet {{ code: Int @primary; tenant_id: Int; seat: Int; {reference} rules {{ unique(enrollment.{part}, seat) }} }}";
         }
 
         foreach (var part in new[] { "number", "tenant_id" })
@@ -178,7 +178,7 @@ public class CreateKeyPartTests
     )
     {
         const string enrollment =
-            "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, number); } }";
+            "entity Enrollment { tenant_id: Int; id: Int; number: Int; rules { primary(tenant_id, number) } }";
 
         var id = was.StartsWith("primary", System.StringComparison.Ordinal)
             ? ""
@@ -195,10 +195,10 @@ public class CreateKeyPartTests
             string[] migrations =
             [
                 "create module school; create entity Enrollment "
-                    + $"{{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, id); }} }} create entity Sheet {{ {oldMembers} rules {{ {was} }} }}",
-                "module school; keep entity Sheet;",
+                    + $"{{ tenant_id: Int; id: Int; number: Int; rules {{ primary(tenant_id, id) }} }}; create entity Sheet {{ {oldMembers} rules {{ {was} }} }}",
+                "module school; keep entity Sheet",
                 "module school; declare { alter entity Enrollment { remove primary(tenant_id, id); "
-                    + "add primary(tenant_id, number); } } run { sql { SELECT 1 } }",
+                    + "add primary(tenant_id, number) } } run { sql { SELECT 1 } }",
             ];
 
             await Assert
@@ -227,19 +227,19 @@ public class CreateKeyPartTests
 
     [Test]
     [Arguments(
-        "entity Room { id: Int @primary; code: String @unique; }",
-        "entity Booking { id: Int @primary; room: Room by (code); }"
+        "entity Room { id: Int @primary; code: String @unique }",
+        "entity Booking { id: Int @primary; room: Room by (code) }"
     )]
     [Arguments(
-        "entity Room { code: String @unique; }",
-        "entity Booking { id: Int @primary; room: Room by (code); }"
+        "entity Room { code: String @unique }",
+        "entity Booking { id: Int @primary; room: Room by (code) }"
     )]
     public async Task Restoring_by_unique_reference_whose_type_differs_from_target_pk_needs_no_declare(
         string room,
         string bookingWithRef
     )
     {
-        const string bookingWithoutRef = "entity Booking { id: Int @primary; }";
+        const string bookingWithoutRef = "entity Booking { id: Int @primary }";
         var withRef = $"module app; {room} {bookingWithRef}";
         var withoutRef = $"module app; {room} {bookingWithoutRef}";
 
@@ -271,7 +271,7 @@ public class CreateKeyPartTests
     )
     {
         const string student =
-            "module app; entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }";
+            "module app; entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }";
 
         var before = $"{student} entity Booking {{ id: Int @primary; tenant_id: Int; }}";
         var after = $"{student} entity Booking {{ id: Int @primary; tenant_id: Int; {declared} }}";
@@ -285,11 +285,11 @@ public class CreateKeyPartTests
     [Test]
     public async Task Restoring_kept_reference_as_all_shared_requires_declare()
     {
-        const string room = "entity Room { id: Int @primary; code: String @unique; }";
-        const string withPlainRef = "entity Booking { id: Int @primary; room: Room; }";
-        const string withoutRef = "entity Booking { id: Int @primary; }";
+        const string room = "entity Room { id: Int @primary; code: String @unique }";
+        const string withPlainRef = "entity Booking { id: Int @primary; room: Room }";
+        const string withoutRef = "entity Booking { id: Int @primary }";
         const string withAllShared =
-            "entity Booking { id: Int @primary; room_code: String; room: Room by (code shared with room_code); }";
+            "entity Booking { id: Int @primary; room_code: String; room: Room by (code shared with room_code) }";
 
         var m1 = Schemas.Created([], [$"module app; {room} {withPlainRef}"]);
         var m2 = Schemas.Created([m1], [$"module app; {room} {withoutRef}"]);
@@ -302,11 +302,11 @@ public class CreateKeyPartTests
     [Test]
     public async Task Restoring_nested_by_reference_tracks_target_size_and_requires_declare_on_narrowing()
     {
-        const string leaf20 = "entity Leaf { code: String(20) @primary; }";
-        const string leaf10 = "entity Leaf { code: String(10) @primary; }";
-        const string mid = "entity Mid { id: Int @primary; leaf: Leaf @unique; }";
-        const string bookingWithRef = "entity Booking { id: Int @primary; mid: Mid by (leaf); }";
-        const string bookingWithoutRef = "entity Booking { id: Int @primary; }";
+        const string leaf20 = "entity Leaf { code: String(20) @primary }";
+        const string leaf10 = "entity Leaf { code: String(10) @primary }";
+        const string mid = "entity Mid { id: Int @primary; leaf: Leaf @unique }";
+        const string bookingWithRef = "entity Booking { id: Int @primary; mid: Mid by (leaf) }";
+        const string bookingWithoutRef = "entity Booking { id: Int @primary }";
 
         var m1 = Schemas.Created([], [$"module app; {leaf20} {mid} {bookingWithRef}"]);
         var m2 = Schemas.Created([m1], [$"module app; {leaf20} {mid} {bookingWithoutRef}"]);
@@ -320,10 +320,10 @@ public class CreateKeyPartTests
     public async Task Adding_required_single_column_by_unique_on_composite_pk_target_writes_fill_and_restores_without_declare()
     {
         const string room =
-            "entity Room { tenant_id: Int; id: Int; code: String @unique; rules { primary(tenant_id, id); } }";
+            "entity Room { tenant_id: Int; id: Int; code: String @unique; rules { primary(tenant_id, id) } }";
 
-        const string withoutRef = "entity Booking { id: Int @primary; }";
-        const string withRef = "entity Booking { id: Int @primary; room: Room by (code); }";
+        const string withoutRef = "entity Booking { id: Int @primary }";
+        const string withRef = "entity Booking { id: Int @primary; room: Room by (code) }";
 
         var baseSchema = $"module app; {room} {withoutRef}";
         var refSchema = $"module app; {room} {withRef}";
@@ -351,11 +351,11 @@ public class CreateKeyPartTests
     public async Task Keeping_and_restoring_shared_by_unique_on_single_pk_target_needs_no_declare()
     {
         const string room =
-            "entity Room { id: Int @primary; tenant_id: Int; code: String; rules { unique(tenant_id, code); } }";
+            "entity Room { id: Int @primary; tenant_id: Int; code: String; rules { unique(tenant_id, code) } }";
 
-        const string withoutRef = "entity Booking { id: Int @primary; tenant_id: Int; }";
+        const string withoutRef = "entity Booking { id: Int @primary; tenant_id: Int }";
         const string withRef =
-            "entity Booking { id: Int @primary; tenant_id: Int; room: Room by (tenant_id shared, code); }";
+            "entity Booking { id: Int @primary; tenant_id: Int; room: Room by (tenant_id shared, code) }";
 
         var baseSchema = $"module app; {room} {withoutRef}";
         var refSchema = $"module app; {room} {withRef}";
@@ -383,15 +383,15 @@ public class CreateKeyPartTests
     public async Task Toggling_shared_part_on_single_pk_target_alters_and_restores_without_declare()
     {
         const string student =
-            "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }";
+            "entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }";
 
         const string plain =
-            "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }";
+            "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student }";
 
         const string shared =
-            "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id); }";
+            "entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id) }";
 
-        const string withoutRef = "entity Enrollment { id: Int @primary; tenant_id: Int; }";
+        const string withoutRef = "entity Enrollment { id: Int @primary; tenant_id: Int }";
 
         var plainSchema = $"module school; {student} {plain}";
         var sharedSchema = $"module school; {student} {shared}";
@@ -466,13 +466,13 @@ public class CreateKeyPartTests
                 ? members[..^1] + " @unique;"
                 : members + " @unique;";
 
-            return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
+            return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
                 + $"entity Sheet {{ {annotated} }}";
         }
 
         var rules = string.IsNullOrEmpty(key) ? string.Empty : $" rules {{ {key} }}";
 
-        return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } } "
+        return "module school; entity Enrollment { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
             + $"entity Sheet {{ {members}{rules} }}";
     }
 }

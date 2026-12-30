@@ -10,19 +10,19 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class NullOrderEmitTests
 {
     private const string Schema = """
-        module catalog;
+        module catalog
 
         entity Crate {
-          id: Uuid @primary;
-          name: String;
-          rank: Int?;
-          contents: Set<CrateItem>;
+          id: Uuid @primary
+          name: String
+          rank: Int?
+          contents: Set<CrateItem>
         }
 
         entity CrateItem {
-          id: Uuid @primary;
-          label: String;
-          crate: Crate;
+          id: Uuid @primary
+          label: String
+          crate: Crate
         }
 
         query flat() {
@@ -35,7 +35,7 @@ public sealed class NullOrderEmitTests
           from c in Crate
           order by c.rank descending, c.name
           take 2
-          select c { name, contents: { id, label } }
+          select c { name; contents: { id; label } }
         }
         """;
 

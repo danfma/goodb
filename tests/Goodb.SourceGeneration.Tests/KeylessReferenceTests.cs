@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>A reference holds the key of its target, so a reference to an entity without one is a build error.</summary>
 public sealed class KeylessReferenceTests
 {
-    private const string Target = "entity T { name: String; }";
+    private const string Target = "entity T { name: String }";
 
     [Test]
     [Arguments("t: T;")]
@@ -58,8 +58,8 @@ public sealed class KeylessReferenceTests
     {
         var result = Run(
             """
-            entity T { name: String; us: Set<U>; }
-            entity U { id: Int @primary; t: T; }
+            entity T { name: String; us: Set<U> }
+            entity U { id: Int @primary; t: T }
             """
         );
 
@@ -76,7 +76,7 @@ public sealed class KeylessReferenceTests
 
     private static GeneratorDriverRunResult Run(string declarations) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + declarations))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n" + declarations))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 }

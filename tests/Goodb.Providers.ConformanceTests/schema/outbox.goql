@@ -1,64 +1,64 @@
 # Feature 065: a policy for a role. The application is held to its tenant; a process that sends the messages of every
 # tenant connects with a role of its own. The roles are of the server, and the tests make them before the schema.
-module outbox;
+module outbox
 
-session tenant_id: Uuid;
-session audit_tenant: Uuid;
+session tenant_id: Uuid
+session audit_tenant: Uuid
 
 entity Message {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  body: String;
-  sent: Bool;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  body: String
+  sent: Bool
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all");
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
   }
 }
 
 # A condition narrower than 'true', which reads no value, and one of a role that reads its own.
 entity Event {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  kind: Int;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  kind: Int
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(kind == 1, to: "outbox_relay");
-    postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"));
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(kind == 1, to: "outbox_relay")
+    postgres::policy(tenant_id == session::audit_tenant, to: ("outbox_auditor", "outbox_relay_auditor"))
   }
 }
 
 entity Journal {
-  id: Int @primary;
-  note: String;
+  id: Int @primary
+  note: String
 }
 
 # The tenant as a reference, whose entity no 'to:' opens: the dispatcher reads its key alone, which is in the row.
 entity Tenant {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 
   rules {
-    postgres::policy(id == session::tenant_id);
+    postgres::policy(id == session::tenant_id)
   }
 }
 
 entity Job {
-  id: Int @primary;
-  tenant: Tenant;
+  id: Int @primary
+  tenant: Tenant
 
   rules {
-    postgres::policy(tenant == session::tenant_id);
-    postgres::policy(true, to: "outbox_dispatcher");
+    postgres::policy(tenant == session::tenant_id)
+    postgres::policy(true, to: "outbox_dispatcher")
   }
 }
 
 stream query outbox_jobs() {
   from j in Job
   order by j.tenant.id, j.id
-  select { id = j.id, tenant_id = j.tenant.id }
+  select { id = j.id; tenant_id = j.tenant.id }
 }
 
 stream query outbox_jobs_of(tenant: Uuid) {
@@ -69,7 +69,7 @@ stream query outbox_jobs_of(tenant: Uuid) {
 
 stream query outbox_job_tenants() {
   from j in Job
-  select { id = j.id, name = j.tenant.name }
+  select { id = j.id; name = j.tenant.name }
 }
 
 stream query outbox_messages() {
@@ -120,7 +120,7 @@ mutation outbox_mark_sent(id: Int) {
 # The first statement is over a table without a policy.
 mutation outbox_note_and_send(id: Int, note: String) {
   atomic {
-    with noted = (insert Journal j { j.id = id, j.note = note })
+    with noted = (insert Journal j { j.id = id; j.note = note })
     update Message m
     where m.id == id
     set { m.sent = true }
@@ -151,46 +151,46 @@ mutation outbox_add_note(id: Int, note: String) {
 # Feature 053: statements over tables with a policy that go in one batch. The tenant is the caller's.
 mutation outbox_add_pair(message: Int, event: Int, tenant: Uuid) {
   atomic {
-    with sent = (insert Message m { m.id = message, m.tenant_id = tenant, m.body = "pair", m.sent = false })
-    insert Event e { e.id = event, e.tenant_id = tenant, e.kind = 1 } returning e
+    with sent = (insert Message m { m.id = message; m.tenant_id = tenant; m.body = "pair"; m.sent = false })
+    insert Event e { e.id = event; e.tenant_id = tenant; e.kind = 1 } returning e
   }
 }
 
 # The tenant is that of the session.
 mutation outbox_add_own_pair(message: Int, event: Int) {
   atomic {
-    with sent = (insert Message m { m.id = message, m.body = "pair", m.sent = false })
-    insert Event e { e.id = event, e.kind = 1 } returning e
+    with sent = (insert Message m { m.id = message; m.body = "pair"; m.sent = false })
+    insert Event e { e.id = event; e.kind = 1 } returning e
   }
 }
 
 mutation outbox_add_two_messages(first: Int, second: Int, tenant: Uuid) {
   atomic {
-    with one = (insert Message m { m.id = first, m.tenant_id = tenant, m.body = "one", m.sent = false })
-    insert Message m { m.id = second, m.tenant_id = tenant, m.body = "two", m.sent = false } returning m
+    with one = (insert Message m { m.id = first; m.tenant_id = tenant; m.body = "one"; m.sent = false })
+    insert Message m { m.id = second; m.tenant_id = tenant; m.body = "two"; m.sent = false } returning m
   }
 }
 
 # Feature 055 meets 065: a tenant that has no default is written by the item.
 entity Delivery {
-  id: Int @primary;
-  tenant_id: Uuid;
-  body: String;
+  id: Int @primary
+  tenant_id: Uuid
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all");
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "outbox_dispatcher", name: "dispatcher_all")
   }
 }
 
 record NewDelivery {
-  id: Int;
-  tenant: Uuid;
-  body: String;
+  id: Int
+  tenant: Uuid
+  body: String
 }
 
 mutation outbox_add_deliveries(deliveries: List<NewDelivery>) {
-  insert Delivery d from row in deliveries { d.id = row.id d.tenant_id = row.tenant d.body = row.body }
+  insert Delivery d from row in deliveries { d.id = row.id; d.tenant_id = row.tenant; d.body = row.body }
 }
 
 # A tenant with a default of the session, which the item writes.
@@ -221,7 +221,7 @@ stream query outbox_deliveries() {
 # Feature 056: several results of tables with a policy, in one statement.
 query outbox_summary() {
   select {
-    ids = (from m in Message order by m.id select m.id),
+    ids = (from m in Message order by m.id select m.id)
     jobs = count(from j in Job)
   }
 }
@@ -229,14 +229,14 @@ query outbox_summary() {
 # The dispatcher may read the messages, and no table of the tenants.
 query outbox_summary_with_tenants() {
   select {
-    messages = count(from m in Message),
+    messages = count(from m in Message)
     tenants = count(from t in Tenant)
   }
 }
 
 query outbox_summary_of_session() {
   select {
-    messages = count(from m in Message),
+    messages = count(from m in Message)
     tenant = session::tenant_id
   }
 }

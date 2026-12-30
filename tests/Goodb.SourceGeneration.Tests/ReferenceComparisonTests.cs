@@ -10,15 +10,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceComparisonTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity User { id: Long @primary; }
-        entity Badge { id: Long @primary; owner: User; holder: User?; }
-        entity Stamp { id: Long @primary; badge: Badge; }
+        entity User { id: Long @primary }
+        entity Badge { id: Long @primary; owner: User; holder: User? }
+        entity Stamp { id: Long @primary; badge: Badge }
 
-        entity Seat { user: User; number: Int; rules { primary(user, number); } }
-        entity Ticket { id: Long @primary; seat: Seat; }
-        entity Visit { id: Long @primary; visitor: User; seat: Seat by (user shared with visitor, number); }
+        entity Seat { user: User; number: Int; rules { primary(user, number) } }
+        entity Ticket { id: Long @primary; seat: Seat }
+        entity Visit { id: Long @primary; visitor: User; seat: Seat by (user shared with visitor, number) }
         """;
 
     [Test]
@@ -30,10 +30,10 @@ public sealed class ReferenceComparisonTests
     [Arguments("query q(owner: Long) { from s in Stamp where s.badge.owner == owner select s }")]
     [Arguments("mutation m(owner: Long) { delete Badge b where b.owner == owner }")]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner == user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner == user } }"
     )]
     [Arguments(
-        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id) delete Badge b where b.owner != user } }"
+        "mutation m(id: Long) { atomic { with user = (delete Badge x where x.id == id returning x.id); delete Badge b where b.owner != user } }"
     )]
     public async Task A_value_of_the_key_is_compared_with_the_reference(string unit)
     {
@@ -48,7 +48,7 @@ public sealed class ReferenceComparisonTests
     [Arguments("query q(owner: String) { from b in Badge where b.owner == owner select b }")]
     [Arguments("query q(owners: List<Long>) { from b in Badge where b.owner in owners select b }")]
     [Arguments(
-        "mutation m(id: Long) { with count = (delete Badge x where x.id == id) delete Badge b where b.owner == count }"
+        "mutation m(id: Long) { with count = (delete Badge x where x.id == id); delete Badge b where b.owner == count }"
     )]
     public async Task Anything_else_still_asks_for_a_member(string unit)
     {

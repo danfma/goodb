@@ -66,12 +66,12 @@ public sealed class IndexDiagnosticsTests
 
     // Nothing creates the table of an external entity (049), so an index of it would be made by no one.
     [Test]
-    [Arguments("external entity X { id: Int @primary; code: Int @index; }")]
-    [Arguments("external entity X { id: Int @primary; code: Int @index; }")]
-    [Arguments("external entity X { id: Int @primary; code: Int @postgres::index; }")]
-    [Arguments("trait T { code: Int @index; } external entity X extending T { id: Int @primary; }")]
+    [Arguments("external entity X { id: Int @primary; code: Int @index }")]
+    [Arguments("external entity X { id: Int @primary; code: Int @index }")]
+    [Arguments("external entity X { id: Int @primary; code: Int @postgres::index }")]
+    [Arguments("trait T { code: Int @index } external entity X extending T { id: Int @primary }")]
     [Arguments(
-        "abstract entity A { id: Int @primary; code: Int @index; } external entity X extending A { }"
+        "abstract entity A { id: Int @primary; code: Int @index } external entity X extending A { }"
     )]
     public async Task An_external_entity_takes_no_index(string declarations)
     {
@@ -90,8 +90,8 @@ public sealed class IndexDiagnosticsTests
     {
         var diagnostics = Diagnostics(
             "",
-            "external entity X { id: Int @primary; code: Int; rules { unique(code, where: code > 0); } } "
-                + "mutation put_external(id: Int) { insert X x matched by x.code { x.id = id x.code = 1 } else discard }"
+            "external entity X { id: Int @primary; code: Int; rules { unique(code, where: code > 0) } } "
+                + "mutation put_external(id: Int) { insert X x matched by x.code { x.id = id; x.code = 1 } else discard }"
         );
 
         await Assert.That(diagnostics.Select(x => x.ToString())).IsEmpty();
@@ -102,7 +102,7 @@ public sealed class IndexDiagnosticsTests
     {
         var diagnostics = Diagnostics(
             "",
-            "scalar Code extending String @unique(where: value != \"\");"
+            "scalar Code extending String @unique(where: value != \"\")"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
@@ -118,7 +118,7 @@ public sealed class IndexDiagnosticsTests
                 .CreateDriver(
                     new TestAdditionalText(
                         "schema/app.goql",
-                        "module app; entity E { id: Int @primary; b: Int @index @index(name: \"e_b_idx\"); }"
+                        "module app; entity E { id: Int @primary; b: Int @index @index(name: \"e_b_idx\") }"
                     )
                 )
                 .RunGenerators(CSharpCompilation.Create("Tests"))
@@ -158,7 +158,7 @@ public sealed class IndexDiagnosticsTests
     {
         var unit =
             "mutation put(id: Int, b: Int, s: String) "
-            + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
+            + $"{{ insert E e matched by {target} {{ e.id = id; e.b = b; e.s = s }} else discard }}";
 
         var diagnostics = Diagnostics(annotations, unit);
 
@@ -181,7 +181,7 @@ public sealed class IndexDiagnosticsTests
     {
         var unit =
             "mutation put(id: Int, b: Int, s: String) "
-            + $"{{ insert E e matched by {target} {{ e.id = id e.b = b e.s = s }} else discard }}";
+            + $"{{ insert E e matched by {target} {{ e.id = id; e.b = b; e.s = s }} else discard }}";
 
         var diagnostics = Diagnostics(annotations, unit);
 
@@ -191,17 +191,17 @@ public sealed class IndexDiagnosticsTests
     // A collection with a table of its own (048) has no column in the table of its owner, and an item has no index.
     [Test]
     [Arguments(
-        "entity X { id: Int @primary; names: Set<String>(table: \"x_names\"); rules { index(names); } }",
+        "entity X { id: Int @primary; names: Set<String>(table: \"x_names\"); rules { index(names) } }",
         "ORM508"
     )]
     [Arguments(
-        "record Place { street: String @index; } "
-            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
+        "record Place { street: String @index } "
+            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\") }",
         "ORM413"
     )]
     [Arguments(
-        "record Place { street: String @unique(where: street != \"\"); } "
-            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\"); }",
+        "record Place { street: String @unique(where: street != \"\") } "
+            + "entity X { id: Int @primary; places: List<Place>(table: \"x_places\") }",
         "ORM413"
     )]
     public async Task The_table_of_a_collection_takes_no_index(string declarations, string id)
@@ -324,7 +324,7 @@ public sealed class IndexDiagnosticsTests
     {
         var unit =
             "mutation put(id: Int, buffet: Int, venue: Venue, name: String) "
-            + $"{{ insert Shift s matched by {target} {{ s.id = id s.buffet = buffet s.venue = venue s.name = name s.starts_at = 1 s.live = true }} "
+            + $"{{ insert Shift s matched by {target} {{ s.id = id; s.buffet = buffet; s.venue = venue; s.name = name; s.starts_at = 1; s.live = true }} "
             + "else discard }";
 
         var result = RunShared("unique(buffet, venue, name, where: live);", unit);
@@ -367,8 +367,8 @@ public sealed class IndexDiagnosticsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
-                    entity T { id: Int @primary; code: String; rules { index(code, where: "code <> '$goodb$'", language: "sql", name: "ix_special'name"); } }
+                    module app
+                    entity T { id: Int @primary; code: String; rules { index(code, where: "code <> '$goodb$'", language: "sql", name: "ix_special'name") } }
                     """
                 )
             )
@@ -392,19 +392,19 @@ public sealed class IndexDiagnosticsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     $$"""
-                    module app;
-                    entity Venue { buffet: Int; id: Int; rules { primary(buffet, id); } }
-                    entity Child { buffet: Int; id: Int; rules { primary(buffet, id); } }
-                    entity Room { buffet: Int; id: Int; rules { primary(buffet, id); } }
+                    module app
+                    entity Venue { buffet: Int; id: Int; rules { primary(buffet, id) } }
+                    entity Child { buffet: Int; id: Int; rules { primary(buffet, id) } }
+                    entity Room { buffet: Int; id: Int; rules { primary(buffet, id) } }
                     entity Shift {
-                      id: Int @primary;
-                      buffet: Int;
-                      venue: Venue? by (buffet shared, id);
-                      child: Child? by (buffet shared, id);
-                      room: Room? by (buffet shared, id);
-                      name: String;
-                      starts_at: Int;
-                      live: Bool;
+                      id: Int @primary
+                      buffet: Int
+                      venue: Venue? by (buffet shared, id)
+                      child: Child? by (buffet shared, id)
+                      room: Room? by (buffet shared, id)
+                      name: String
+                      starts_at: Int
+                      live: Bool
                       {{(string.IsNullOrWhiteSpace(rules) ? "" : $"rules {{ {rules} }}")}}
                     }
                     {{units}}
@@ -420,18 +420,18 @@ public sealed class IndexDiagnosticsTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     $$"""
-                    module app;
-                    entity P { id: Int @primary; }
+                    module app
+                    entity P { id: Int @primary }
                     abstract entity Base {
-                      b: Int;
-                      s: String;
-                      j: JsonText?;
-                      other: P?;
-                      others: Set<P>;
-                      tags: List<String>;
+                      b: Int
+                      s: String
+                      j: JsonText?
+                      other: P?
+                      others: Set<P>
+                      tags: List<String>
                     }
                     entity E extending Base {
-                      id: Int @primary;
+                      id: Int @primary
                       {{(string.IsNullOrWhiteSpace(rules) ? "" : $"rules {{ {rules} }}")}}
                     }
                     {{units}}

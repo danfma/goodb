@@ -11,20 +11,20 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class CompletedKeyConformanceTests
 {
     private const string Migration = """
-        create module completed;
-        create entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id); } }
+        create module completed
+        create entity Venue { buffet: Uuid; id: Int; rules { primary(buffet, id) } }
         create entity Shift {
-          id: Int @primary;
-          buffet: Uuid;
-          venue: Venue by (buffet shared, id);
-          name: String;
+          id: Int @primary
+          buffet: Uuid
+          venue: Venue by (buffet shared, id)
+          name: String
 
           rules {
-            unique(buffet, venue, name);
-            unique(buffet, venue, id);
+            unique(buffet, venue, name)
+            unique(buffet, venue, id)
           }
         }
-        create entity Booking { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); shift: Shift by (venue shared, id); }
+        create entity Booking { id: Int @primary; buffet: Uuid; venue: Venue by (buffet shared, id); shift: Shift by (venue shared, id) }
         """;
 
     private static readonly Guid Buffet = Guid.Parse("0a000000-0000-4000-8000-00000000000a");

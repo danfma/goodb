@@ -1,36 +1,36 @@
-module catalog;
+module catalog
 
 entity Widget {
-  id: Uuid @primary;
-  name: String;
-  quantity: Int;
+  id: Uuid @primary
+  name: String
+  quantity: Int
 }
 
 entity Account {
-  id: Uuid @primary;
-  balance: Int;
-  version: Int @concurrency;
+  id: Uuid @primary
+  balance: Int
+  version: Int @concurrency
 }
 
 entity StockItem {
-  id: Uuid @primary;
-  itemName: String;
+  id: Uuid @primary
+  itemName: String
 }
 
 entity Document {
-  id: Uuid @primary;
-  data: Json;
+  id: Uuid @primary
+  data: Json
 }
 
 entity Author {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 
 entity Article {
-  id: Uuid @primary;
-  title: String;
-  writer: Author;
+  id: Uuid @primary
+  title: String
+  writer: Author
 }
 
 

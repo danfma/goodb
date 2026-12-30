@@ -1,37 +1,37 @@
 # Feature 069: a policy of a role for one command. A login is granted some of the roles below, so that each statement is
 # run with every set of commands. The roles are of the server, and the tests make them before the schema.
-module purge;
+module purge
 
-session tenant_id: Uuid;
-session audit_tenant: Uuid;
+session tenant_id: Uuid
+session audit_tenant: Uuid
 
 entity Note {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  folder: Folder by (tenant_id shared, id);
-  body: String;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  folder: Folder by (tenant_id shared, id)
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "purge_select", for: "select");
-    postgres::policy(true, to: "purge_insert", for: "insert");
-    postgres::policy(true, to: "purge_update", for: "update");
-    postgres::policy(true, to: "purge_delete", for: "delete");
-    postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read");
-    postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete");
-    postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select");
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "purge_select", for: "select")
+    postgres::policy(true, to: "purge_insert", for: "insert")
+    postgres::policy(true, to: "purge_update", for: "update")
+    postgres::policy(true, to: "purge_delete", for: "delete")
+    postgres::policy(true, to: "purge_janitor", for: "select", name: "janitor_read")
+    postgres::policy(true, to: "purge_janitor", for: "delete", name: "janitor_delete")
+    postgres::policy(tenant_id == session::audit_tenant, to: "purge_auditor", for: "select")
   }
 }
 
 entity Folder {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  title: String;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  title: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "purge_select", for: "select");
-    unique(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "purge_select", for: "select")
+    unique(tenant_id, id)
   }
 }
 
@@ -59,7 +59,7 @@ stream query purge_filed_notes() {
   from n in Note
   join f in Folder on f.id == n.folder.id
   order by n.id
-  select { id = n.id, title = f.title }
+  select { id = n.id; title = f.title }
 }
 
 # The rows of the folders are read, and not locked.
@@ -68,7 +68,7 @@ stream query purge_locked_filed_notes() {
   join f in Folder on f.id == n.folder.id
   order by n.id
   for update of n
-  select { id = n.id, title = f.title }
+  select { id = n.id; title = f.title }
 }
 
 mutation purge_add(id: Int, tenant: Uuid, body: String) {
@@ -81,9 +81,9 @@ mutation purge_add(id: Int, tenant: Uuid, body: String) {
 }
 
 record NewNote {
-  id: Int;
-  tenant: Uuid;
-  body: String;
+  id: Int
+  tenant: Uuid
+  body: String
 }
 
 # The rows of a list are counted, and not read.
@@ -198,13 +198,13 @@ mutation purge_remove_and_change(removed: Int, changed: Int) {
 }
 
 entity Log {
-  id: Int @primary;
+  id: Int @primary
 }
 
 # Feature 056: several results in one statement.
 query purge_summary() {
   select {
-    notes = count(from n in Note),
+    notes = count(from n in Note)
     folders = count(from f in Folder)
   }
 }

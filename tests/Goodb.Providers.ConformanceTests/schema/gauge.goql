@@ -1,16 +1,16 @@
 # Computed values written to the types that are narrower in C# than in the database.
-module gauge;
+module gauge
 
-scalar Level extending Byte @one_of(1, 2, 3);
+scalar Level extending Byte @one_of(1, 2, 3)
 
-scalar Grade extending Char @one_of("a", "b");
+scalar Grade extending Char @one_of("a", "b")
 
 entity Gauge {
-  id: Int @primary;
-  n: Byte;
-  spare: Byte?;
-  level: Level;
-  grade: Grade;
+  id: Int @primary
+  n: Byte
+  spare: Byte?
+  level: Level
+  grade: Grade
 }
 
 mutation add_gauge(id: Int, n: Byte) {

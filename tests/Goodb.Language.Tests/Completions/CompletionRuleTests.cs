@@ -9,15 +9,15 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionRuleTests
 {
     private const string Stock = """
-        module shop;
+        module shop
 
         entity Item {
-            id: Int @primary @generated;
-            code: String @unique;
-            label: String;
-            note: String?;
-            version: Int @concurrency;
-            stamp: DateTime @default(std::now());
+            id: Int @primary @generated
+            code: String @unique
+            label: String
+            note: String?
+            version: Int @concurrency
+            stamp: DateTime @default(std::now())
         }
 
         """;
@@ -37,7 +37,7 @@ public sealed class CompletionRuleTests
     public async Task The_update_of_a_conflict_is_not_offered_its_key()
     {
         var labels = Labels(
-            "mutation m() { insert Item i matched by i.code { i.code = \"a\" i.label = \"b\" } else update { | } }"
+            "mutation m() { insert Item i matched by i.code { i.code = \"a\"; i.label = \"b\" } else update { | } }"
         );
 
         await Assert.That(labels).Contains("i.label");
@@ -48,11 +48,11 @@ public sealed class CompletionRuleTests
     public async Task A_key_that_the_database_chooses_is_no_conflict_unless_it_is_overwritten()
     {
         var chosen = Labels(
-            "mutation m() { insert Item i matched by | { i.code = \"a\" } else discard }"
+            "mutation m() { insert Item i matched by; | { i.code = \"a\" } else discard }"
         );
 
         var written = Labels(
-            "mutation m() { insert Item i matched by | { overwrite i.id = 1 i.code = \"a\" } else discard }"
+            "mutation m() { insert Item i matched by; | { overwrite i.id = 1 i.code = \"a\" } else discard }"
         );
 
         await Assert.That(chosen).Contains("i.code");
@@ -61,14 +61,14 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.| }")]
-    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i.| } }")]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no| }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i;.| }")]
+    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i;.| } }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no;| }")]
     [Arguments(
-        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
+        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i;.| }"
     )]
     [Arguments(
-        "mutation m() { insert Item i matched by i.code { i.code = \"a\" i.label = \"b\" } else discard returning i.| }"
+        "mutation m() { insert Item i matched by i.code { i.code = \"a\"; i.label = \"b\" } else discard returning i;.| }"
     )]
     public async Task An_optional_member_alone_is_not_offered_where_there_may_be_no_row(
         string mutation
@@ -81,19 +81,19 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i.| } }")]
-    [Arguments("mutation m() { insert Item i { i.code = \"a\" i.label = \"b\" } returning i.| }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i;.| } }")]
+    [Arguments("mutation m() { insert Item i { i.code = \"a\"; i.label = \"b\" } returning i;.| }")]
     [Arguments(
-        "mutation m() { with gone = (delete Item i where i.id == 1 returning i.|) insert Item j { j.code = \"a\" j.label = \"b\" } }"
+        "mutation m() { with gone = (delete Item i where i.id == 1 returning i;.|); insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i.| } insert Item j { j.code = \"a\" j.label = \"b\" } }"
+        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i;.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { delete Item i where i.id == 1 returning i.| insert Item j { j.code = \"a\" j.label = \"b\" } }"
+        "mutation m() { delete Item i where i.id == 1 returning i;.| insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { atomic { delete Item i where i.id == 1 returning i.| } insert Item j { j.code = \"a\" j.label = \"b\" } }"
+        "mutation m() { atomic { delete Item i where i.id == 1 returning i;.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     public async Task An_optional_member_is_offered_where_it_can_be_told_from_no_row(
         string mutation
@@ -131,7 +131,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_collection_of_values_is_offered_only_the_scalars_that_it_holds()
     {
-        var elements = Declared("entity A { id: Int @primary; m: Set<|>; }");
+        var elements = Declared("entity A { id: Int @primary; m: Set<;|> }");
         var members = Declared("entity A { id: Int @primary; m: |; }");
 
         await Assert.That(elements).Contains("Plain").And.Contains("PlainAlias");
@@ -143,8 +143,8 @@ public sealed class CompletionRuleTests
     // It is a member of the entities that keys them, which may be of any type.
     // An alias is offered every scalar of its module: only where it is used says what it may be.
     [Test]
-    [Arguments("entity A { id: Int @primary; m: Map<|, Item>; }")]
-    [Arguments("alias M = Map<|, Item>;")]
+    [Arguments("entity A { id: Int @primary; m: Map<;| Item> }")]
+    [Arguments("alias M = Map<;|, Item>;")]
     public async Task The_key_of_a_map_of_entities_is_of_any_scalar(string declaration)
     {
         var keys = Declared(declaration);
@@ -156,18 +156,18 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_map_of_entities_is_not_keyed_by_a_scalar_of_json()
     {
-        var keys = Declared("entity A { id: Int @primary; m: Map<|, Item>; }");
+        var keys = Declared("entity A { id: Int @primary; m: Map<;| Item> }");
 
         await Assert.That(keys).DoesNotContain("Raw");
     }
 
     [Test]
-    [Arguments("function f(v: |): Int = postgres::f($v);")]
+    [Arguments("function f(v: |): Int = postgres::;f($v);")]
     [Arguments("query q(v: |) { from i in Item select i }")]
     public async Task A_parameter_takes_the_alias_of_a_collection_of_values_only(string declaration)
     {
         var types = Asked.Labels(
-            "module shop;\nalias Tags = Set<String>;\nalias Items = Set<Item>;\n" + declaration,
+            "module shop\nalias Tags = Set<String>\nalias Items = Set<Item>\n" + declaration,
             Stock
         );
 
@@ -177,7 +177,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task The_key_of_a_map_that_a_function_takes_is_a_type_of_keys()
     {
-        var keys = Declared("function f(v: Map<|, Int>): Int = postgres::f($v);");
+        var keys = Declared("function f(v: Map<|, Int>): Int = postgres::;f($v);");
 
         await Assert.That(keys).Contains("String").And.DoesNotContain("Decimal");
     }
@@ -185,7 +185,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_collection_in_an_alias_holds_no_collection()
     {
-        var elements = Declared("alias X = Set<|>;");
+        var elements = Declared("alias X = Set<;|>;");
 
         await Assert.That(elements).Contains("String");
         await Assert.That(elements).DoesNotContain("Set").And.DoesNotContain("Map");
@@ -195,23 +195,23 @@ public sealed class CompletionRuleTests
     public async Task A_conflict_key_goes_on_only_with_the_members_of_one_of_the_keys()
     {
         const string twoKeys = """
-            module shop;
+            module shop
 
             entity Pair {
-                id: Int @primary;
-                a: String;
-                b: String;
-                c: String @unique;
+                id: Int @primary
+                a: String
+                b: String
+                c: String @unique
 
                 rules {
-                  unique(a, b);
+                  unique(a, b)
                 }
             }
 
             """;
 
         var labels = Asked.Labels(
-            "module shop;\nmutation m() { insert Pair p matched by p.a, | { p.a = \"a\" } else discard }",
+            "module shop\nmutation m() { insert Pair p matched by p.a,; | { p.a = \"a\" } else discard }",
             twoKeys
         );
 
@@ -223,7 +223,7 @@ public sealed class CompletionRuleTests
     public async Task A_check_of_a_member_is_offered_with_its_arguments()
     {
         var check = Asked
-            .At("module shop;\nentity A { id: Int @primary; m: Int @|; }")
+            .At("module shop\nentity A { id: Int @primary; m: Int @;| }")
             .Items.Single(x => x.Label == "check");
 
         await Assert.That(check.Snippet).IsEqualTo("check($0)");
@@ -232,14 +232,14 @@ public sealed class CompletionRuleTests
     // A query takes a list of any value type, which 'in' reads; a function takes a collection of values only.
     [Test]
     [Arguments("query q(v: |) { from i in Item select i }", true)]
-    [Arguments("function f(v: |): Int = postgres::f($v);", false)]
+    [Arguments("function f(v: |): Int = postgres::;f($v);", false)]
     public async Task A_parameter_takes_the_alias_of_a_list_as_its_place_does(
         string declaration,
         bool isOfQuery
     )
     {
         var types = Asked.Labels(
-            "module shop;\nalias Doubles = List<Double>;\nalias Items = List<Item>;\n"
+            "module shop\nalias Doubles = List<Double>\nalias Items = List<Item>\n"
                 + declaration,
             Stock
         );
@@ -263,8 +263,8 @@ public sealed class CompletionRuleTests
     {
         var labels = Asked
             .Labels(
-                "module shop;\nsession who: String;\nfunction stamp(): DateTime = postgres::\"now\";\n"
-                    + "entity Box { id: Int @primary; hours: Set<Time>; totals: List<Long>; scores: Map<String, Int>; }\n"
+                "module shop\nsession who: String\nfunction stamp(): DateTime = postgres::\"now\"\n"
+                    + "entity Box { id: Int @primary; hours: Set<Time>; totals: List<Long>; scores: Map<String, Int> }\n"
                     + "query q(moment: DateTime, hour: Time, small: Int, text: String) "
                     + $"{{ from b in Box where {condition} select b }}"
             )
@@ -283,17 +283,17 @@ public sealed class CompletionRuleTests
     private static IReadOnlyList<string> Declared(string declaration) =>
         Asked.Labels(
             """
-            module shop;
-            scalar Plain extending String;
-            scalar Code extending String @max_length(3);
-            scalar Raw extending Json;
-            alias PlainAlias = Plain;
-            alias CodeAlias = Code;
+            module shop
+            scalar Plain extending String
+            scalar Code extending String @max_length(3)
+            scalar Raw extending Json
+            alias PlainAlias = Plain
+            alias CodeAlias = Code
 
             """ + declaration,
             Stock
         );
 
     private static IReadOnlyList<string> Labels(string unit) =>
-        Asked.Labels("module shop;\n" + unit, Stock);
+        Asked.Labels("module shop\n" + unit, Stock);
 }

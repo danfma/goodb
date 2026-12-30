@@ -11,20 +11,20 @@ namespace Goodb.LanguageServer.Tests.Sessions;
 public sealed class MigrationDefaultTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
-        function token(): String = "lower";
+        function token(): String = "lower"
 
         entity Plan {
-          id: Int @primary;
-          code: String @default(token());
+          id: Int @primary
+          code: String @default(token())
         }
         """;
 
     private const string Migration = """
-        create module shop;
-        create function token(): String = "lower";
-        create entity Plan { id: Int @primary; code: String @default(token()); }
+        create module shop
+        create function token(): String = "lower"
+        create entity Plan { id: Int @primary; code: String @default(token()) }
         insert Plan p { p.id = 1 }
         """;
 

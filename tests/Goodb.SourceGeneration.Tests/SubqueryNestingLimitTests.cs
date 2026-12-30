@@ -22,7 +22,7 @@ public sealed class SubqueryNestingLimitTests
     private const int SmallStack = 1024 * 1024;
 
     private const string Schema =
-        "module app;\nentity A { id: Int @primary; all: Set<B>; }\nentity B { id: Int @primary; a: A; }\n";
+        "module app\nentity A { id: Int @primary; all: Set<B> }\nentity B { id: Int @primary; a: A }\n";
 
     // '#' stands for the level, so that no name is taken twice.
     public static IEnumerable<(string Open, string Core, string Close)> Nestings() =>
@@ -155,7 +155,7 @@ public sealed class SubqueryNestingLimitTests
         var inner = $"sum(from d in x.all let v = d.id select v + {sum})";
 
         await AssertReported(
-            $"query q() {{ from x in A select {{ n = sum(from b in x.all let w = {inner} select w + {sum}) }} }}"
+            $"query q() {{ from x in A select {{ n = sum(from b in x.all let w = {inner}; select w + {sum}) }} }}"
         );
     }
 
@@ -193,7 +193,7 @@ public sealed class SubqueryNestingLimitTests
 
             lets.Append(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"let s{i} = (from b{i} in x.all let u{i} = {value} + b{i}.id select u{i}) "
+                $"let s{i} = (from b{i} in x.all let u{i} = {value} + b{i}.id; select u{i}) "
             );
 
             value = $"sum(from q{i} in s{i} select {uses})";
@@ -228,7 +228,7 @@ public sealed class SubqueryNestingLimitTests
                 + Chain(
                     14,
                     i =>
-                        $"let s{i} = {terms.Replace("p0", $"p{i - 1}", System.StringComparison.Ordinal)} let p{i} = s{i} "
+                        $"let s{i} = {terms.Replace("p0", $"p{i - 1}", System.StringComparison.Ordinal)}; let p{i} = s{i} "
                 )
                 + "where p14 > 0 && p14 > x.id select x }"
         );
@@ -245,8 +245,8 @@ public sealed class SubqueryNestingLimitTests
         var text = string.Join(" + ", Enumerable.Repeat("x.name", 200));
         var reads = string.Join(" && ", Enumerable.Range(0, 200).Select(i => $"m > {i}"));
         var result = Run(
-            "module app;\nentity A { id: Int @primary; name: String; }\n"
-                + $"query q() {{ from x in A let s = {text} let m = s.Length where {reads} select {{ x.id }} }}"
+            "module app\nentity A { id: Int @primary; name: String }\n"
+                + $"query q() {{ from x in A let s = {text}; let m = s.Length; where {reads} select {{ x.id }} }}"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();

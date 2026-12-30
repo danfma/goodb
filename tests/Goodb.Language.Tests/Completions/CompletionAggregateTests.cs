@@ -4,29 +4,29 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionAggregateTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Customer {
-            id: Int @primary;
-            name: String;
-            orders: Set<Order>;
-            tags: Set<String>;
-            notes: Set<String>(from: Note, value: text);
-            labels: Set<String>(table: "customer_labels");
+            id: Int @primary
+            name: String
+            orders: Set<Order>
+            tags: Set<String>
+            notes: Set<String>(from: Note, value: text)
+            labels: Set<String>(table: "customer_labels")
         }
 
         entity Order {
-            id: Int @primary;
-            customer: Customer;
-            code: String;
-            total: Decimal;
-            paid: Bool;
+            id: Int @primary
+            customer: Customer
+            code: String
+            total: Decimal
+            paid: Bool
         }
 
         entity Note {
-            id: Int @primary;
-            customer: Customer;
-            text: String;
+            id: Int @primary
+            customer: Customer
+            text: String
         }
 
         """;
@@ -63,12 +63,12 @@ public sealed class CompletionAggregateTests
     [Arguments("mutation m() { update Order o where o.id == 1 set { o.total = | } }")]
     [Arguments("mutation m() { update Order o where | set { o.total = 1 } }")]
     [Arguments("mutation m() { delete Order o where | }")]
-    [Arguments("entity E { id: Int @primary; n: Int @check(|); }")]
-    [Arguments("entity E { id: Int @primary; n: Int; rules { check(|); } }")]
-    [Arguments("entity E { id: Int @primary; made: DateTime @default(|); }")]
-    [Arguments("entity E { id: Int @primary; n: Int; rules { postgres::policy(|); } }")]
-    [Arguments("entity E { id: Int @primary; n: Int; rules { index(n, where: |); } }")]
-    [Arguments("entity E { id: Int @primary; n: Int; rules { unique(n, where: |); } }")]
+    [Arguments("entity E { id: Int @primary; n: Int @check(|) }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { check(|) } }")]
+    [Arguments("entity E { id: Int @primary; made: DateTime @default(|) }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { postgres::policy(|) } }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { index(n, where: |) } }")]
+    [Arguments("entity E { id: Int @primary; n: Int; rules { unique(n, where: |) } }")]
     public async Task No_aggregate_function_is_offered_outside_a_query(string written)
     {
         var labels = Asked.Labels(Schema + written);
@@ -182,7 +182,7 @@ public sealed class CompletionAggregateTests
     {
         var labels = Asked.Labels(
             Schema
-                + "query q() { from c in Customer let paid = (from o in c.orders where o.paid select o) "
+                + "query q() { from c in Customer let paid = (from o in c.orders where o.paid select o); "
                 + "select { n = count(from x in |) } }"
         );
 
@@ -211,7 +211,7 @@ public sealed class CompletionAggregateTests
     {
         var throughLet = Asked.Labels(
             Schema
-                + "query q() { from c in Customer let m = max(from o in c.orders select o.code) where m.| select c }"
+                + "query q() { from c in Customer let m = max(from o in c.orders select o.code); where m.| select c }"
         );
 
         var direct = Asked.Labels(
@@ -228,12 +228,12 @@ public sealed class CompletionAggregateTests
     {
         var inSum = Asked.Labels(
             Schema
-                + "query q() { from c in Customer let a = (from o in c.orders select a) select { s = sum(|) } }"
+                + "query q() { from c in Customer let a = (from o in c.orders select a); select { s = sum(|) } }"
         );
 
         var onLet = Asked.Labels(
             Schema
-                + "query q() { from c in Customer let a = (from o in c.orders select a) where a.| select c }"
+                + "query q() { from c in Customer let a = (from o in c.orders select a); where a.| select c }"
         );
 
         await Assert.That(inSum).Contains("from");
@@ -246,7 +246,7 @@ public sealed class CompletionAggregateTests
         var labels = Asked.Labels(
             Schema
                 + "function broken(): ; "
-                + "query q() { from c in Customer let f = (from o in c.orders select broken()) select { s = sum(|) } }"
+                + "query q() { from c in Customer let f = (from o in c.orders select broken()); select { s = sum(|) } }"
         );
 
         await Assert.That(labels).Contains("from").And.DoesNotContain("f");
@@ -288,20 +288,20 @@ public sealed class CompletionAggregateTests
     public async Task Cross_module_inline_subquery_preserves_module_qualifier_for_aggregate_type_inference()
     {
         const string Billing = """
-            module billing;
+            module billing
 
             entity Invoice {
-                id: Int @primary;
-                number: String;
+                id: Int @primary
+                number: String
             }
             """;
 
         const string Local = """
-            module shop;
+            module shop
 
             entity Invoice {
-                id: Int @primary;
-                amount: Decimal;
+                id: Int @primary
+                amount: Decimal
             }
 
             query q() {

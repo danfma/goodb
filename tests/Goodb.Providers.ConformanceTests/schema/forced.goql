@@ -1,69 +1,69 @@
 # Feature 082: a policy that holds the owner of the table too (force: true).
-module forced;
+module forced
 
-session tenant_id: Uuid;
+session tenant_id: Uuid
 
 abstract entity OwnedVenue {
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid @default(session::tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true);
+    postgres::policy(tenant_id == session::tenant_id, force: true)
   }
 }
 
 entity Venue extending OwnedVenue {
-  id: Int @primary;
-  name: String;
-  tags: Set<String>(table: "venue_tags");
+  id: Int @primary
+  name: String
+  tags: Set<String>(table: "venue_tags")
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Booking {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  venue: Venue by (tenant_id shared, id);
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  venue: Venue by (tenant_id shared, id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true);
+    postgres::policy(tenant_id == session::tenant_id, force: true)
   }
 }
 
 entity UnforcedNote {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  body: String;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 
 entity ForcedDispatch {
-  id: Int @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  body: String;
+  id: Int @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true);
-    postgres::policy(true, to: "purge_select", for: "select", name: "forced_dispatch_read");
+    postgres::policy(tenant_id == session::tenant_id, force: true)
+    postgres::policy(true, to: "purge_select", for: "select", name: "forced_dispatch_read")
   }
 }
 
 stream query forced_venues() {
   from v in Venue
   order by v.id
-  select v { id, name, tags }
+  select v { id; name; tags }
 }
 
 mutation forced_add_venue(id: Int, name: String, tags: Set<String>) {
-  insert Venue v { v.id = id, v.name = name, v.tags = tags } returning v
+  insert Venue v { v.id = id; v.name = name; v.tags = tags } returning v
 }
 
 mutation forced_add_booking(id: Int, venue_id: Int) {
-  insert Booking b { b.id = id, b.venue = venue_id } returning b
+  insert Booking b { b.id = id; b.venue = venue_id } returning b
 }
 
 stream query forced_bookings() {
@@ -79,7 +79,7 @@ stream query unforced_notes() {
 }
 
 mutation unforced_add_note(id: Int, body: String) {
-  insert UnforcedNote n { n.id = id, n.body = body } returning n
+  insert UnforcedNote n { n.id = id; n.body = body } returning n
 }
 
 stream query forced_dispatches() {
@@ -89,7 +89,7 @@ stream query forced_dispatches() {
 }
 
 mutation forced_add_dispatch(id: Int, body: String) {
-  insert ForcedDispatch d { d.id = id, d.body = body } returning d
+  insert ForcedDispatch d { d.id = id; d.body = body } returning d
 }
 
 mutation forced_rename_dispatch(id: Int, body: String) {

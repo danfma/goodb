@@ -14,10 +14,10 @@ public sealed class ComparisonTests
     {
         var difference = Schemas.Difference(
             [
-                "create module app; create entity Item { id: Int @primary; } create entity B { id: Int @primary; }",
+                "create module app; create entity Item { id: Int @primary }; create entity B { id: Int @primary }",
             ],
-            "module app; entity Item { id: Int @primary; }",
-            "module app; entity B { id: Int @primary; }"
+            "module app; entity Item { id: Int @primary }",
+            "module app; entity B { id: Int @primary }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -27,8 +27,8 @@ public sealed class ComparisonTests
     public async Task Gives_the_errors_of_a_schema_with_errors()
     {
         var project = Schemas.Project(
-            "module app; entity Item { id: Int @primary; other: Missing; }",
-            "module app; entity Item { id: Int @primary; }"
+            "module app; entity Item { id: Int @primary; other: Missing }",
+            "module app; entity Item { id: Int @primary }"
         );
 
         var codes = project.Diagnostics.Select(x => x.Descriptor.Id).ToList();
@@ -43,8 +43,8 @@ public sealed class ComparisonTests
     public async Task Does_not_compare_the_order_of_the_columns()
     {
         var difference = Schemas.Difference(
-            ["create module app; create entity Item { b: Int; id: Int @primary; a: String?; }"],
-            "module app; entity Item { id: Int @primary; a: String?; b: Int; }"
+            ["create module app; create entity Item { b: Int; id: Int @primary; a: String? }"],
+            "module app; entity Item { id: Int @primary; a: String?; b: Int }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -85,8 +85,8 @@ public sealed class ComparisonTests
     public async Task Is_no_difference_when_a_unique_of_the_entity_says_it_again()
     {
         var difference = Schemas.Difference(
-            ["create module app; create entity Item { id: Int @primary; name: String @unique; }"],
-            "module app; entity Item { id: Int @primary; name: String @unique; }"
+            ["create module app; create entity Item { id: Int @primary; name: String @unique }"],
+            "module app; entity Item { id: Int @primary; name: String @unique }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -96,8 +96,8 @@ public sealed class ComparisonTests
     public async Task Is_a_difference_when_only_the_name_of_a_constraint_is_another()
     {
         var difference = Schemas.Difference(
-            ["create module app; create entity Item { id: Int @primary; name: String @unique; }"],
-            "module app; entity Item { id: Int @primary; name: String @unique(name: \"other\"); }"
+            ["create module app; create entity Item { id: Int @primary; name: String @unique }"],
+            "module app; entity Item { id: Int @primary; name: String @unique(name: \"other\") }"
         );
 
         await Assert
@@ -111,19 +111,19 @@ public sealed class ComparisonTests
         var difference = Schemas.Difference(
             [
                 """
-                create module app;
+                create module app
                 create entity Invoice {
-                  id: Long @primary;
-                  created_at: DateTime;
-                  total: Decimal @min(0);
+                  id: Long @primary
+                  created_at: DateTime
+                  total: Decimal @min(0)
                 }
                 """,
             ],
             """
-            module app;
-            scalar Money extending Decimal @min(0);
-            abstract entity Audited { created_at: DateTime; }
-            entity Invoice extending Audited { id: Long @primary; total: Money; }
+            module app
+            scalar Money extending Decimal @min(0)
+            abstract entity Audited { created_at: DateTime }
+            entity Invoice extending Audited { id: Long @primary; total: Money }
             """
         );
 
@@ -134,8 +134,8 @@ public sealed class ComparisonTests
     public async Task Is_no_difference_between_a_key_over_the_entity_and_one_on_the_member()
     {
         var difference = Schemas.Difference(
-            ["create module app; create entity Item { id: Int @primary @unique; n: Int @unique; }"],
-            "module app; entity Item { id: Int @primary; n: Int @unique; }"
+            ["create module app; create entity Item { id: Int @primary @unique; n: Int @unique }"],
+            "module app; entity Item { id: Int @primary; n: Int @unique }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -146,9 +146,9 @@ public sealed class ComparisonTests
     {
         var difference = Schemas.Difference(
             [
-                "create module app; create entity Item { id: Int @primary; a: Int; b: Int; } create entity Old { id: Int @primary; }",
+                "create module app; create entity Item { id: Int @primary; a: Int; b: Int }; create entity Old { id: Int @primary }",
             ],
-            "module app; entity Item { id: Int @primary; a: Long; c: Int; } entity New { id: Int @primary; }"
+            "module app; entity Item { id: Int @primary; a: Long; c: Int } entity New { id: Int @primary }"
         );
 
         var changed = difference.ChangedEntities.Single();
@@ -165,10 +165,10 @@ public sealed class ComparisonTests
     {
         var difference = Schemas.Difference(
             [
-                "create module app; create entity Item { id: Int @primary; a: Int; } create entity Old { id: Int @primary; }",
-                "alter entity Item { keep a; } keep entity Old;",
+                "create module app; create entity Item { id: Int @primary; a: Int }; create entity Old { id: Int @primary }",
+                "alter entity Item { keep a }; keep entity Old",
             ],
-            "module app; entity Item { id: Int @primary; }"
+            "module app; entity Item { id: Int @primary }"
         );
 
         await Assert.That(difference.IsEmpty).IsTrue();
@@ -179,7 +179,7 @@ public sealed class ComparisonTests
     public async Task Entities_whose_names_differ_in_case_alone_are_refused_as_the_build_refuses_them()
     {
         var project = Schemas.Project(
-            "module m; @table(\"a\") entity Item { id: Int @primary; } @table(\"b\") entity item { id: Int @primary; }"
+            "module m; @table(\"a\") entity Item { id: Int @primary } @table(\"b\") entity item { id: Int @primary }"
         );
 
         await Assert.That(project.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM131");

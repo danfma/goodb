@@ -10,20 +10,20 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class LengthBoundsConformanceTests
 {
     private const string Two = """
-        module moved;
+        module moved
 
         entity Item {
-          id: Int @primary;
-          code: String @min_length(2) @max_length(3);
+          id: Int @primary
+          code: String @min_length(2) @max_length(3)
         }
         """;
 
     private const string One = """
-        module moved;
+        module moved
 
         entity Item {
-          id: Int @primary;
-          code: String @length(2, 3, name: "item_code_size");
+          id: Int @primary
+          code: String @length(2, 3, name: "item_code_size")
         }
         """;
 
@@ -49,11 +49,11 @@ public sealed class LengthBoundsConformanceTests
 
         project.Create(
             """
-            module moved;
+            module moved
 
             entity Item {
-              id: Int @primary;
-              code: Bytes @length(2, 3, name: "item_code_size");
+              id: Int @primary
+              code: Bytes @length(2, 3, name: "item_code_size")
             }
             """
         );

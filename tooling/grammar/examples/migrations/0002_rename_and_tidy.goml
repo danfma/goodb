@@ -1,30 +1,30 @@
 // What changed since: renames that keep the data, what leaves the schema, and SQL by hand.
-module bookshop;
+module bookshop
 
-rename entity Purchase to Order;
+rename entity Purchase to Order
 
 alter entity Author {
-  drop nationality;
-  add country: String? @length(2);
+  drop nationality
+  add country: String? @length(2)
 }
 
 alter entity Customer {
-  keep fax;          # leaves the schema; the column and its data stay
+  keep fax          # leaves the schema; the column and its data stay
 }
 
 alter entity Book {
-  keep shelf;
+  keep shelf
 }
 
 # A change written by hand: the statements say what the schema becomes, and 'run' what makes it so.
 declare {
-  alter entity Chapter { rename title to heading; }
+  alter entity Chapter { rename title to heading }
 } run {
   postgres::sql { ALTER TABLE bookshop.chapter RENAME COLUMN title TO heading; }
   sqlite::sql { ALTER TABLE "bookshop.chapter" RENAME COLUMN "title" TO "heading"; }
 }
 
-keep entity Coupon;   # the table and its rows stay
+keep entity Coupon   # the table and its rows stay
 
 postgres::sql {
   -- A '}' in a text or in a comment does not close the block: '}'

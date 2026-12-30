@@ -11,21 +11,21 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SchemaEmitTests
 {
     private const string TwoEntities = """
-        module app;
+        module app
 
         entity User {
-          id: Uuid @primary;
-          email: String;
-          bio: String?;
-          manager: User?;
-          posts: Set<Post>;
-          version: Int @concurrency;
+          id: Uuid @primary
+          email: String
+          bio: String?
+          manager: User?
+          posts: Set<Post>
+          version: Int @concurrency
         }
 
         entity Post {
-          id: Uuid @primary;
-          title: String;
-          author: User;
+          id: Uuid @primary
+          title: String
+          author: User
         }
         """;
 

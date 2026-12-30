@@ -1,15 +1,15 @@
 // Reads: shapes, filters, joins, 'let', queries in parentheses, aggregates, pages and groups.
-module bookshop;
+module bookshop
 
 # A shape picks the members to read: nested ones, one member of each element, and names of its own.
 query book_page(id: Uuid) {
   from b in Book
   where b.id == id
   select b {
-    title,
-    status,
-    author: { name, country },
-    chapters: { number, heading },
+    title
+    status
+    author: { name; country }
+    chapters: { number; heading }
     editions: language
   }
 }
@@ -23,7 +23,7 @@ query search(statuses: List<String>, size: Int, text: optional String, offset: o
   order by b.price descending, b.title ascending
   skip offset when offset
   take size
-  select b { id, title, price }
+  select b { id; title; price }
 }
 
 # Joins: of a related row, and of one that may not be there.
@@ -34,7 +34,7 @@ query ordered_books(country: String) {
   let stars = r?.rating ?? 0
   where o.customer.name.StartsWith("A") && b.author.country == country
   order by o.placed_at, stars descending
-  select distinct { title = b.title, buyer = o.customer.name, stars = stars, placed = o.placed_at }
+  select distinct { title = b.title; buyer = o.customer.name; stars = stars; placed = o.placed_at }
 }
 
 # A 'let' of a collection, queries in parentheses and aggregates over them.
@@ -44,13 +44,13 @@ query author_report(minimum: Decimal) {
   where any(published) && all(from x in a.books select x.price >= minimum)
   order by a.name
   select {
-    name = a.name,
-    books = count(published),
-    pages = sum(from x in a.books select x.pages),
-    cheapest = min(from x in a.books select x.price),
-    dearest = max(from x in a.books select x.price),
-    average = average(from b in a.books select b.price),
-    latest = (from b in a.books order by b.created_at descending take 3 select b { id, title })
+    name = a.name
+    books = count(published)
+    pages = sum(from x in a.books select x.pages)
+    cheapest = min(from x in a.books select x.price)
+    dearest = max(from x in a.books select x.price)
+    average = average(from b in a.books select b.price)
+    latest = (from b in a.books order by b.created_at descending take 3 select b { id; title })
   }
 }
 
@@ -59,16 +59,16 @@ query book_sheet(id: Uuid) {
   from b in Book
   where b.id == id
   select b {
-    title,
-    author: { name } into Bookshop.SheetAuthor,
-    chapters: { number, heading } into Bookshop.SheetChapter
+    title
+    author: { name } into Bookshop.SheetAuthor
+    chapters: { number; heading } into Bookshop.SheetChapter
   } into Bookshop.BookSheet
 }
 
 # Free composition into a record of the application.
 stream query book_cards() {
   from b in Book
-  select { title = b.title, writer = b.author.name } into Bookshop.BookCard
+  select { title = b.title; writer = b.author.name } into Bookshop.BookCard
 }
 
 # A group of units is reached as 'session.Customers'.
@@ -84,7 +84,7 @@ group customers {
     let spent = sum(from x in c.orders select x.total)
     where spent >= minimum
     order by spent descending
-    select { email = c.email, spent = spent, orders = count(c.orders) }
+    select { email = c.email; spent = spent; orders = count(c.orders) }
   }
 }
 

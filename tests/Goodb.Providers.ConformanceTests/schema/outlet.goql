@@ -1,29 +1,29 @@
 # Feature 027: a module in a database schema of another name, and a table in a schema of its own.
-module outlet @schema("public");
+module outlet @schema("public")
 
 @table("tb_buyers", schema: "legacy")
 entity Buyer {
-  id: Int @primary;
-  name: String @unique;
-  purchases: Set<Purchase>;
+  id: Int @primary
+  name: String @unique
+  purchases: Set<Purchase>
 }
 
 @table("tb_purchases")
 entity Purchase {
-  id: Int @primary;
-  label: String;
-  buyer: Buyer;
+  id: Int @primary
+  label: String
+  buyer: Buyer
 }
 
 entity Jotting {
-  id: Int @primary;
-  body: String;
+  id: Int @primary
+  body: String
 }
 
-mutation add_buyer(id: Int, name: String) { insert Buyer b { b.id = id b.name = name } returning b }
+mutation add_buyer(id: Int, name: String) { insert Buyer b { b.id = id; b.name = name } returning b }
 
 mutation add_purchase(id: Int, label: String, owner: Int) {
-  insert Purchase p { p.id = id p.label = label p.buyer = owner } returning p
+  insert Purchase p { p.id = id; p.label = label; p.buyer = owner } returning p
 }
 
 mutation relabel_purchase(id: Int, label: String) {
@@ -34,15 +34,15 @@ mutation relabel_purchase(id: Int, label: String) {
 
 mutation remove_purchase(id: Int) { delete Purchase p where p.id == id }
 
-mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id j.body = body } returning j }
+mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id; j.body = body } returning j }
 
-stream query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { id, label } } }
+stream query buyers() { from b in Buyer order by b.id ascending select b { name; purchases: { id; label } } }
 
 stream query purchases_of(name: String) {
   from p in Purchase
   where p.buyer.name == name
   order by p.id ascending
-  select { label = p.label, buyer = p.buyer.name }
+  select { label = p.label; buyer = p.buyer.name }
 }
 
 stream query jottings() { from j in Jotting order by j.id ascending select j }

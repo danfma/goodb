@@ -29,7 +29,7 @@ public sealed class NestingLimitTests
 #endif
 
     private const string Schema =
-        "module app;\nentity A { id: Int @primary; next: A?; s: String; }\n";
+        "module app\nentity A { id: Int @primary; next: A?; s: String }\n";
 
     /// <summary>Each form of nesting, by what opens it, what is inside it and what closes it.</summary>
     public static IEnumerable<(string Open, string Core, string Close)> Nestings() =>
@@ -103,7 +103,7 @@ public sealed class NestingLimitTests
     {
         var expression = Repeated("(", Huge) + "id > 0" + Repeated(")", Huge);
 
-        var result = Run("module app;\n" + declaration.Replace("#", expression));
+        var result = Run("module app\n" + declaration.Replace("#", expression));
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
@@ -157,7 +157,7 @@ public sealed class NestingLimitTests
     {
         var expression = string.Join(" && ", Enumerable.Repeat("id > 0", 500));
 
-        var result = Run($"module app;\nentity B {{ id: Int @primary @check({expression}); }}");
+        var result = Run($"module app\nentity B {{ id: Int @primary @check({expression}) }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics).IsEmpty();

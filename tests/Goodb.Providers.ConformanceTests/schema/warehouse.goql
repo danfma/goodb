@@ -1,17 +1,17 @@
-module warehouse;
+module warehouse
 
 entity Bin {
-  id: Int @primary;
-  name: String;
-  stock: Int;
-  reserved: Int?;
-  small: Short;
-  tiny: Byte;
-  big: Long;
-  ratio: Double;
-  weight: Float;
-  price: Decimal;
-  discount: Decimal?;
+  id: Int @primary
+  name: String
+  stock: Int
+  reserved: Int?
+  small: Short
+  tiny: Byte
+  big: Long
+  ratio: Double
+  weight: Float
+  price: Decimal
+  discount: Decimal?
 }
 
 mutation add_bin(id: Int, name: String, stock: Int, reserved: Int, small: Short, tiny: Byte, big: Long, ratio: Double, weight: Float, price: Decimal) {

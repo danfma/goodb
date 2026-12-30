@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Tests;
 // Feature 065: what the build refuses of 'to:' (ORM520 to ORM522).
 public sealed class RolePolicyDiagnosticsTests
 {
-    private const string Tenant = "module school;\nsession tenant_id: Uuid;\n";
+    private const string Tenant = "module school\nsession tenant_id: Uuid\n";
 
     private const string General = "postgres::policy(tenant_id == session::tenant_id);";
 
@@ -43,7 +43,7 @@ public sealed class RolePolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + "trait Relayed { kind: Int; rules { postgres::policy(true, to: \"relay\"); } }\n"
+                + "trait Relayed { kind: Int; rules { postgres::policy(true, to: \"relay\") } }\n"
                 + $"entity Student extending Relayed {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {General} }} }}"
         );
 

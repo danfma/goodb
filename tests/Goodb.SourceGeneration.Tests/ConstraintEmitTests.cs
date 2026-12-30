@@ -11,69 +11,69 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ConstraintEmitTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Product {
-          id: Uuid @primary;
-          sku: String @unique(name: "products_sku_unique") @max_length(32);
-          price: Int @range(0, 1000000);
-          name: String @min_length(1);
+          id: Uuid @primary
+          sku: String @unique(name: "products_sku_unique") @max_length(32)
+          price: Int @range(0, 1000000)
+          name: String @min_length(1)
         }
         """;
 
     private const string Schema2 = """
-        module shop;
+        module shop
 
         entity Account {
-          id: Uuid @primary;
-          status: String @one_of("Open", "Closed", "Merged");
-          email: String @regex("^[^@]+@[^@]+$");
-          first: String;
-          last: String;
+          id: Uuid @primary
+          status: String @one_of("Open", "Closed", "Merged")
+          email: String @regex("^[^@]+@[^@]+$")
+          first: String
+          last: String
 
           rules {
-            unique(first, last, name: "accounts_name");
+            unique(first, last, name: "accounts_name")
           }
         }
 
         entity Booking {
-          id: Uuid @primary;
-          start_at: DateTime;
-          end_at: DateTime;
-          qty: Int @check(qty > 0);
+          id: Uuid @primary
+          start_at: DateTime
+          end_at: DateTime
+          qty: Int @check(qty > 0)
 
           rules {
-            check(start_at <= end_at);
+            check(start_at <= end_at)
           }
         }
         """;
 
     private const string ScalarSchema = """
-        module shop;
+        module shop
 
-        scalar Username extending String @min_length(3) @max_length(30);
+        scalar Username extending String @min_length(3) @max_length(30)
 
         entity Account2 {
-          id: Uuid @primary;
-          handle: Username;
+          id: Uuid @primary
+          handle: Username
         }
         """;
 
     private const string InheritanceSchema = """
-        module shop;
+        module shop
 
         abstract entity Timestamped {
-          created_at: DateTime;
-          updated_at: DateTime;
+          created_at: DateTime
+          updated_at: DateTime
 
           rules {
-            check(created_at <= updated_at);
+            check(created_at <= updated_at)
           }
         }
 
         entity Article2 extending Timestamped {
-          id: Uuid @primary;
-          title: String @max_length(200);
+          id: Uuid @primary
+          title: String @max_length(200)
         }
         """;
 
@@ -189,7 +189,7 @@ public sealed class ConstraintEmitTests
     {
         var generated = GenerateFrom(
             "schema/conc.goql",
-            "module shop;\nentity Doc { id: Uuid @primary; version: Int @concurrency; }"
+            "module shop\nentity Doc { id: Uuid @primary; version: Int @concurrency }"
         );
         await Assert.That(generated).Contains("\"version\" integer NOT NULL DEFAULT 0");
     }

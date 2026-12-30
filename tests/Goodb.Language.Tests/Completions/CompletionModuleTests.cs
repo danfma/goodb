@@ -8,23 +8,23 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionModuleTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
-        scalar Code extending String;
+        scalar Code extending String
 
         entity Operator {
-            id: Uuid @primary;
-            name: String;
+            id: Uuid @primary
+            name: String
         }
 
-        function slug(value: String): String = "lower";
+        function slug(value: String): String = "lower"
         """;
 
     [Test]
     public async Task A_member_may_be_typed_by_an_entity_of_another_file()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Line { id: Int @primary; who: | }",
+            "module shop\nentity Line { id: Int @primary; who: | }",
             Asked.Shop
         );
 
@@ -35,7 +35,7 @@ public sealed class CompletionModuleTests
     public async Task After_a_module_a_member_is_offered_what_that_module_declares()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Line { id: Int @primary; who: platform.| }",
+            "module shop\nentity Line { id: Int @primary; who: platform;.| }",
             Platform
         );
 
@@ -51,9 +51,9 @@ public sealed class CompletionModuleTests
     public async Task A_base_of_another_module_is_offered(string written, string offered)
     {
         var labels = Asked.Labels(
-            $"module shop;\ntrait Mine {{ m: Int; }}\nentity Line extending {written} {{ id: Int @primary; }}",
-            Platform + "\ntrait Coded { code: String; }\nabstract entity Based { level: Int; }",
-            "module other;\ntrait Based { rank: Int; }"
+            $"module shop\ntrait Mine {{ m: Int }}\nentity Line extending {written} {{ id: Int @primary }}",
+            Platform + "\ntrait Coded { code: String }\nabstract entity Based { level: Int }",
+            "module other\ntrait Based { rank: Int }"
         );
 
         await Assert.That(string.Join(", ", labels)).IsEqualTo(offered);
@@ -61,7 +61,7 @@ public sealed class CompletionModuleTests
 
     // The file that is asked about has no alias, so nothing of it says that one may stand there.
     [Test]
-    [Arguments("entity Line { id: Int @primary; at: platform.| }", "Day, Days, Mark, Boss", "")]
+    [Arguments("entity Line { id: Int @primary; at: platform;.| }", "Day, Days, Mark, Boss", "")]
     [Arguments("query q(at: platform.|) { from l in Line select l }", "Day, Days", "Boss")]
     [Arguments("query q() { from o in platform.| }", "Boss", "Day, Days, Mark")]
     public async Task After_a_module_an_alias_is_offered_where_what_it_names_may_stand(
@@ -71,9 +71,9 @@ public sealed class CompletionModuleTests
     )
     {
         var labels = Asked.Labels(
-            "module shop;\n" + declaration,
+            "module shop\n" + declaration,
             Platform
-                + "\nalias Day = Date;\nalias Days = Set<Date>;\nalias Mark = Code;\nalias Boss = Operator;"
+                + "\nalias Day = Date\nalias Days = Set<Date>\nalias Mark = Code\nalias Boss = Operator"
         );
 
         foreach (var name in Listed(offered))
@@ -93,7 +93,7 @@ public sealed class CompletionModuleTests
     [Test]
     public async Task After_a_module_a_source_is_offered_its_entities()
     {
-        var labels = Asked.Labels("module shop;\nquery q() { from o in platform.| }", Platform);
+        var labels = Asked.Labels("module shop\nquery q() { from o in platform.| }", Platform);
 
         await Assert.That(labels).IsEquivalentTo(["Operator"]);
     }
@@ -102,7 +102,7 @@ public sealed class CompletionModuleTests
     public async Task After_a_module_a_value_is_offered_its_functions()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Line { id: Int @primary; name: String; }\n"
+            "module shop\nentity Line { id: Int @primary; name: String }\n"
                 + "query q() { from l in Line select { slug = platform.| } }",
             Platform
         );
@@ -114,7 +114,7 @@ public sealed class CompletionModuleTests
     public async Task A_page_bound_is_offered_no_function_of_another_module()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Line { id: Int @primary; }\n"
+            "module shop\nentity Line { id: Int @primary }\n"
                 + "query q(size: Int) { from l in Line take | select l }",
             Platform
         );

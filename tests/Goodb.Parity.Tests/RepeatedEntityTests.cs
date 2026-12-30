@@ -18,17 +18,17 @@ public sealed class RepeatedEntityTests
 
     // The list is in the second file, beside an element that the first file declares too.
     private const string Shelved = """
-        module app;
+        module app
 
         entity Book {
-          id: Int @primary;
-          chapters: List<Chapter>(index: position);
+          id: Int @primary
+          chapters: List<Chapter>(index: position)
         }
 
         entity Chapter {
-          id: Int @primary;
-          book: Book;
-          position: Int;
+          id: Int @primary
+          book: Book
+          position: Int
         }
 
         mutation add(id: Int) { insert Chapter c { c.id = id } }
@@ -41,8 +41,8 @@ public sealed class RepeatedEntityTests
         {
             (
                 "schema/a.goql",
-                "module app;\n\nentity Book { id: Int @primary; }\n"
-                    + "entity Chapter { id: Int @primary; book: Book; position: Int; }"
+                "module app\n\nentity Book { id: Int @primary }\n"
+                    + "entity Chapter { id: Int @primary; book: Book; position: Int }"
             ),
             // The first Chapter has a book to give, and only the position is the list's to compute.
             (
@@ -63,7 +63,7 @@ public sealed class RepeatedEntityTests
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\nentity Chapter { id: Int @primary; }"),
+            ("schema/a.goql", "module app\n\nentity Chapter { id: Int @primary }"),
             ("schema/b.goql", Shelved),
         };
 
@@ -76,7 +76,7 @@ public sealed class RepeatedEntityTests
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\nentity Chapter { id: Int @primary; position: Int; }"),
+            ("schema/a.goql", "module app\n\nentity Chapter { id: Int @primary; position: Int }"),
             ("schema/b.goql", Shelved),
         };
 
@@ -88,21 +88,21 @@ public sealed class RepeatedEntityTests
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\nentity User { id: Int @primary; name: String; }"),
+            ("schema/a.goql", "module app\n\nentity User { id: Int @primary; name: String }"),
             (
                 "schema/b.goql",
                 """
-                module app;
+                module app
 
-                entity USER { id: Int @primary; name: String; }
+                entity USER { id: Int @primary; name: String }
 
-                entity Post { id: Int @primary; writer: USER; }
+                entity Post { id: Int @primary; writer: USER }
 
                 query by_writer() { from p in Post where p.writer.name == "a" select p }
 
-                query shaped() { from p in Post select p { id, writer: { name } } }
+                query shaped() { from p in Post select p { id; writer: { name } } }
 
-                mutation write(id: Int, writer: Int) { insert Post p { p.id = id p.writer = writer } }
+                mutation write(id: Int, writer: Int) { insert Post p { p.id = id; p.writer = writer } }
                 """
             ),
         };

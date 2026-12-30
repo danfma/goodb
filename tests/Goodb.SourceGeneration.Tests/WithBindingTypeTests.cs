@@ -11,15 +11,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class WithBindingTypeTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Author { id: Int @primary; name: String; nickname: String?; age: Long; }
-        entity Editor { id: Int @primary; name: String; }
-        entity Article { id: Int @primary; title: String; writer: Author; hits: Int; }
+        entity Author { id: Int @primary; name: String; nickname: String?; age: Long }
+        entity Editor { id: Int @primary; name: String }
+        entity Article { id: Int @primary; title: String; writer: Author; hits: Int }
 
         """;
 
-    private const string InsertAuthor = "insert Author x { x.id = id x.name = name x.age = id }";
+    private const string InsertAuthor = "insert Author x { x.id = id; x.name = name; x.age = id }";
 
     // The value of the binding `a`, and the assignment that uses it.
     [Test]
@@ -53,8 +53,8 @@ public sealed class WithBindingTypeTests
         var result = Run(
             """
             mutation m(id: Int, name: String) {
-              with e = (insert Editor x { x.id = id x.name = name })
-              insert Article r { r.id = id r.title = name r.writer = e r.hits = id }
+              with e = (insert Editor x { x.id = id; x.name = name })
+              insert Article r { r.id = id; r.title = name; r.writer = e; r.hits = id }
             }
             """
         );
@@ -93,8 +93,8 @@ public sealed class WithBindingTypeTests
         var result = Run(
             """
             mutation m(id: Int, name: String) {
-              with a = (insert Author x { x.id = id x.name = name x.age = id } returning x.name)
-              with b = (insert Article y { y.id = id y.title = name y.writer = a y.hits = id })
+              with a = (insert Author x { x.id = id; x.name = name; x.age = id } returning x.name)
+              with b = (insert Article y { y.id = id; y.title = name; y.writer = a; y.hits = id })
               delete Editor e where e.id == id
             }
             """
@@ -112,7 +112,7 @@ public sealed class WithBindingTypeTests
             $$"""
             mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              insert Article r { r.id = id r.title = name r.writer = a r.hits = id }
+              insert Article r { r.id = id; r.title = name; r.writer = a; r.hits = id }
             }
             """
         );

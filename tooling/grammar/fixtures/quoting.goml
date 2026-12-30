@@ -34,4 +34,4 @@ sqlite::sql {
   SELECT '$$ }';
 }
 
-module app;
+module app

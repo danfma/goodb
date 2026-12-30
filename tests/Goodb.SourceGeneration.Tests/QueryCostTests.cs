@@ -15,12 +15,12 @@ public sealed class QueryCostTests
 {
     [Test]
     [Arguments(
-        "let q = (from t in a.tags where t.label == \"constant\" select t) "
-            + "select { x = count(q), y = count(q), z = any(q) }"
+        "let q = (from t in a.tags where t.label == \"constant\" select t); "
+            + "select { x = count(q); y = count(q); z = any(q) }"
     )]
     [Arguments(
-        "let q = (from t in a.tags select \"constant\") "
-            + "select { x = count(from v in q where v != a.title), y = count(from v in q where v != a.title), z = max(q) }"
+        "let q = (from t in a.tags select \"constant\"); "
+            + "select { x = count(from v in q where v != a.title); y = count(from v in q where v != a.title); z = max(q) }"
     )]
     public async Task A_constant_of_a_named_collection_is_bound_once(string clauses)
     {

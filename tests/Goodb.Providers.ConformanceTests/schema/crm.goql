@@ -1,16 +1,16 @@
-module crm;
+module crm
 
 # Entities with the same names as the ones of module `sales`, with other columns and key types.
 entity Customer {
-  id: Uuid @primary;
-  name: String;
-  tier: Int;
-  orders: Set<Order>;
+  id: Uuid @primary
+  name: String
+  tier: Int
+  orders: Set<Order>
 }
 
 entity Order {
-  id: Uuid @primary;
-  customer: Customer;
+  id: Uuid @primary
+  customer: Customer
 }
 
 mutation add_crm_customer(id: Uuid, name: String, tier: Int) {
@@ -45,14 +45,14 @@ stream query crm_customers() {
 stream query crm_orders_of(name: String) {
   from o in Order
   where o.customer.name == name
-  select { orderId = o.id, customer = o.customer.name, tier = o.customer.tier }
+  select { orderId = o.id; customer = o.customer.name; tier = o.customer.tier }
 }
 
 stream query crm_customer_orders(id: Uuid) {
   from c in Customer
   where c.id == id
   select c {
-    name,
+    name
     orders: { id }
   }
 }

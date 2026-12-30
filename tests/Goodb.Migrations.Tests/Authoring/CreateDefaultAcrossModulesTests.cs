@@ -22,14 +22,14 @@ namespace Goodb.Migrations.Tests.Authoring;
 public sealed class CreateDefaultAcrossModulesTests(string of)
 {
     private string Platform =>
-        $"module {of};\nfunction today(): Date = \"public.today\";\n"
-        + "trait Dated { at: Date @default(today()); }";
+        $"module {of}\nfunction today(): Date = \"public.today\"\n"
+        + "trait Dated { at: Date @default(today()) }";
 
-    private string App => $"module m;\nentity Seat extending {of}.Dated {{ id: Int @primary; }}";
+    private string App => $"module m\nentity Seat extending {of}.Dated {{ id: Int @primary }}";
 
     private static string Before =>
-        "module m;\nfunction today(): Date = \"public.today\";\n"
-        + "entity Seat { at: Date @default(today()); id: Int @primary; }";
+        "module m\nfunction today(): Date = \"public.today\"\n"
+        + "entity Seat { at: Date @default(today()); id: Int @primary }";
 
     private string Own =>
         $"{Platform}\nentity Log {{ id: Int @primary; at: Date @default(today()); }}";
@@ -39,7 +39,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     {
         var text = Created([], Platform, App);
 
-        await Assert.That(text).Contains($"create module {of};");
+        await Assert.That(text).Contains($"create module {of}");
         await Assert.That(text).Contains($"@default({of}.today())");
 
         await Assert
@@ -69,7 +69,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         var text = Created([first], Platform, App);
 
-        await Assert.That(text).Contains("\nmodule m;\n\ndrop function today;\n");
+        await Assert.That(text).Contains("\nmodule m\n\ndrop function today\n");
         await Assert.That(text).DoesNotContain("todo;");
         await Assert.That(Created([first, text], Platform, App)).IsEqualTo(string.Empty);
     }
@@ -81,12 +81,12 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created([], Before);
 
         var moved =
-            $"create module {of};\nmodule {of};\ncreate function today(): Date = \"public.today\";\n"
-            + $"module m;\nalter entity Seat {{ alter at: Date @default({of}.today()); }}";
+            $"create module {of}\nmodule {of}\ncreate function today(): Date = \"public.today\"\n"
+            + $"module m\nalter entity Seat {{ alter at: Date @default({of}.today()) }}";
 
         var text = Created([first, moved], Platform, App);
 
-        await Assert.That(text).IsEqualTo("module m;\n\ndrop function today;\n");
+        await Assert.That(text).IsEqualTo("module m\n\ndrop function today\n");
         await Assert.That(Created([first, moved, text], Platform, App)).IsEqualTo(string.Empty);
     }
 
@@ -95,7 +95,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_former_declaration_that_a_kept_column_calls_is_asked_for_once()
     {
         var first = Created([], Before);
-        var seat = "module m;\nentity Seat { id: Int @primary; }";
+        var seat = "module m\nentity Seat { id: Int @primary }";
 
         var text = Created([first], Platform, seat);
 
@@ -111,17 +111,17 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     [Test]
     public async Task A_former_declaration_that_a_blocked_entity_calls_is_not_asked_about()
     {
-        var first = Created([], Before + "\n@table(\"held\") entity Old { id: Int @primary; }");
-        var kept = "module m;\nkeep entity Old;";
+        var first = Created([], Before + "\n@table(\"held\") entity Old { id: Int @primary }");
+        var kept = "module m\nkeep entity Old";
 
         var text = Created(
             [first, kept],
             Platform,
-            $"module m;\n@table(\"held\") entity Seat extending {of}.Dated {{ id: Int @primary; }}"
+            $"module m\n@table(\"held\") entity Seat extending {of}.Dated {{ id: Int @primary }}"
         );
 
         await Assert.That(text).Contains("todo;");
-        await Assert.That(text).DoesNotContain("drop function today;");
+        await Assert.That(text).DoesNotContain("drop function today");
     }
 
     // The member calls it again once the entity is back, and leaves it to a column that stays.
@@ -129,11 +129,11 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_former_declaration_that_a_restored_entity_leaves_to_a_column_is_asked_for()
     {
         var first = Created([], Before);
-        var kept = "module m;\nkeep entity Seat;";
+        var kept = "module m\nkeep entity Seat";
 
-        var text = Created([first, kept], Platform, "module m;\nentity Seat { id: Int @primary; }");
+        var text = Created([first, kept], Platform, "module m\nentity Seat { id: Int @primary }");
 
-        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(text).Contains("restore entity Seat");
         await Assert.That(text).Contains("// drop function today;\ntodo;");
     }
 
@@ -157,7 +157,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Proposed([], Before).File!;
         var second = Proposed([first], Platform, App).File!;
 
-        await Assert.That(second.Text).EndsWith("module m;\n\ndrop function today;\n");
+        await Assert.That(second.Text).EndsWith("module m\n\ndrop function today\n");
         await Assert.That(Proposed([first, second], Platform, App).File).IsNull();
     }
 
@@ -165,7 +165,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_proposal_that_asks_about_a_former_declaration_is_undecided()
     {
         var first = Proposed([], Before).File!;
-        var seat = "module m;\nentity Seat { id: Int @primary; }";
+        var seat = "module m\nentity Seat { id: Int @primary }";
 
         var asked = Proposed([first], Platform, seat);
 
@@ -177,13 +177,13 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task Renaming_the_module_of_the_function_changes_no_default()
     {
         var first = Created([], Own, App);
-        var renamed = $"rename module {of} to core;";
+        var renamed = $"rename module {of} to core";
 
         await Assert
             .That(
                 Created(
                     [first, renamed],
-                    Own.Replace($"module {of};", "module core;", StringComparison.Ordinal),
+                    Own.Replace($"module {of}", "module core", StringComparison.Ordinal),
                     App.Replace($"{of}.", "core.", StringComparison.Ordinal)
                 )
             )
@@ -196,10 +196,10 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         await Assert
             .That(() =>
                 Replayed(
-                    $"create module {of};\ncreate module m;\nmodule m;\n"
-                        + $"create entity Seat {{ id: Int @primary; at: Date @default({of}.today()); }}\n"
-                        + $"rename module {of} to core;\nmodule core;\n"
-                        + "create function today(): Date = \"public.today\";"
+                    $"create module {of}\ncreate module m\nmodule m\n"
+                        + $"create entity Seat {{ id: Int @primary; at: Date @default({of}.today()) }}\n"
+                        + $"rename module {of} to core\nmodule core\n"
+                        + "create function today(): Date = \"public.today\""
                 )
             )
             .ThrowsNothing();
@@ -210,11 +210,11 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task Renaming_follows_the_calls_of_kept_columns()
     {
         var first = Created([], Platform, App);
-        var kept = "module m;\nalter entity Seat { keep at; }";
-        var renamed = $"rename module {of} to core;";
+        var kept = "module m\nalter entity Seat { keep at }";
+        var renamed = $"rename module {of} to core";
 
         await Assert
-            .That(() => Replayed(first, kept, renamed, "module core;\ndrop function today;"))
+            .That(() => Replayed(first, kept, renamed, "module core\ndrop function today"))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("'m.Seat' still calls 'today' in a default.");
     }
@@ -225,7 +225,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created([], Platform, App);
 
         await Assert
-            .That(() => Replayed(first, $"module {of};\ndrop function today;"))
+            .That(() => Replayed(first, $"module {of}\ndrop function today"))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("'m.Seat' still calls 'today' in a default.");
     }
@@ -236,7 +236,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created([], Platform, App);
 
         await Assert
-            .That(() => Replayed(first, $"drop module {of};"))
+            .That(() => Replayed(first, $"drop module {of}"))
             .Throws<InvalidOperationException>()
             .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
     }
@@ -247,7 +247,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created([], Platform, App);
 
         await Assert
-            .That(() => Replayed(first, $"keep module {of};"))
+            .That(() => Replayed(first, $"keep module {of}"))
             .Throws<InvalidOperationException>()
             .WithMessageContaining($"'m.Seat' still calls '{of}.today' in a default.");
     }
@@ -258,7 +258,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     {
         var first = Created([], Platform, App);
 
-        var text = Created([first], "module m;\nentity Seat { id: Int @primary; }");
+        var text = Created([first], "module m\nentity Seat { id: Int @primary }");
 
         await Assert.That(text).Contains("keep at;");
         await Assert.That(text).Contains($"// keep module {of};");
@@ -272,14 +272,14 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created(
             [],
             Platform,
-            App + "\n@table(\"shared\") entity Old { id: Int @primary; }"
+            App + "\n@table(\"shared\") entity Old { id: Int @primary }"
         );
 
-        var kept = "module m;\nkeep entity Old;";
+        var kept = "module m\nkeep entity Old";
 
         var text = Created(
             [first, kept],
-            "module m;\n@table(\"shared\") entity Seat { id: Int @primary; at: Date; }"
+            "module m\n@table(\"shared\") entity Seat { id: Int @primary; at: Date }"
         );
 
         await Assert.That(text).Contains("todo;");
@@ -291,11 +291,11 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_module_that_a_restored_entity_calls_is_not_kept_by_create()
     {
         var first = Created([], Platform, App);
-        var kept = "module m;\nkeep entity Seat;";
+        var kept = "module m\nkeep entity Seat";
 
-        var text = Created([first, kept], "module m;\nentity Seat { id: Int @primary; }");
+        var text = Created([first, kept], "module m\nentity Seat { id: Int @primary }");
 
-        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(text).Contains("restore entity Seat");
         await Assert.That(text).Contains($"// keep module {of};");
         await Assert.That(() => Replayed(first, kept, text)).ThrowsNothing();
     }
@@ -306,15 +306,15 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task Restoring_a_caller_restores_the_module_of_the_function(bool isDeclared)
     {
         var first = Created([], Platform, App);
-        var left = "module m;\nalter entity Seat { keep at; }";
-        var kept = $"module m;\nkeep entity Seat;\nkeep module {of};";
-        var declared = $"module {of};\nfunction today(): Date = \"public.today\";";
-        var seat = "module m;\nentity Seat { id: Int @primary; }";
+        var left = "module m\nalter entity Seat { keep at }";
+        var kept = $"module m\nkeep entity Seat\nkeep module {of}";
+        var declared = $"module {of}\nfunction today(): Date = \"public.today\"";
+        var seat = "module m\nentity Seat { id: Int @primary }";
 
         var text = Created([first, left, kept], isDeclared ? [declared, seat] : [seat]);
 
-        await Assert.That(text).Contains($"restore module {of};");
-        await Assert.That(text).Contains("restore entity Seat;");
+        await Assert.That(text).Contains($"restore module {of}");
+        await Assert.That(text).Contains("restore entity Seat");
         await Assert.That(() => Replayed(first, left, kept, text)).ThrowsNothing();
     }
 
@@ -323,13 +323,13 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_module_restored_for_a_default_that_leaves_is_kept_again()
     {
         var first = Created([], Platform, App);
-        var kept = $"module m;\nkeep entity Seat;\nkeep module {of};";
-        var seat = "module m;\nentity Seat { at: Date; id: Int @primary; }";
+        var kept = $"module m\nkeep entity Seat\nkeep module {of}";
+        var seat = "module m\nentity Seat { at: Date; id: Int @primary }";
 
         var text = Created([first, kept], seat);
 
-        await Assert.That(text).Contains($"restore module {of};");
-        await Assert.That(text).Contains($"\nkeep module {of};");
+        await Assert.That(text).Contains($"restore module {of}");
+        await Assert.That(text).Contains($"\nkeep module {of}");
         await Assert.That(Created([first, kept, text], seat)).IsEqualTo(string.Empty);
     }
 
@@ -338,13 +338,13 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_function_that_both_modules_declare_is_named_once()
     {
         var before =
-            $"create module {of};\ncreate module m;\nmodule m;\n"
-            + "create function today(): Date = \"public.today\";\n"
-            + "create entity Seat { at: Date @default(today()); id: Int @primary; }";
+            $"create module {of}\ncreate module m\nmodule m\n"
+            + "create function today(): Date = \"public.today\"\n"
+            + "create entity Seat { at: Date @default(today()); id: Int @primary }";
 
         var app = App.Replace(
-            "module m;",
-            "module m;\nfunction today(): Date = \"public.today\";",
+            "module m",
+            "module m\nfunction today(): Date = \"public.today\"",
             StringComparison.Ordinal
         );
 
@@ -360,12 +360,12 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var first = Created([], Platform, App);
 
         await Assert
-            .That(() => Replayed(first, "module m;\ninsert Seat s { s.id = 1 }"))
+            .That(() => Replayed(first, "module m\ninsert Seat s { s.id = 1 }"))
             .ThrowsNothing();
 
         await Assert
             .That(() =>
-                Replayed(first, "module m;\ninsert Seat s { s.id = 1 s.at = \"2026-01-01\" }")
+                Replayed(first, "module m\ninsert Seat s { s.id = 1; s.at = \"2026-01-01\" }")
             )
             .ThrowsNothing();
     }
@@ -375,13 +375,13 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_kept_module_that_nothing_calls_has_no_statement()
     {
         var kept =
-            $"create module {of};\nmodule {of};\n"
-            + $"create function today(): Date = \"public.today\";\nkeep module {of};";
+            $"create module {of}\nmodule {of}\n"
+            + $"create function today(): Date = \"public.today\"\nkeep module {of}";
 
         var text = Created(
             [kept],
-            $"module {of};\nfunction today(): Date = \"public.later\";",
-            "module m;\nentity Seat { id: Int @primary; }"
+            $"module {of}\nfunction today(): Date = \"public.later\"",
+            "module m\nentity Seat { id: Int @primary }"
         );
 
         await Assert.That(text).DoesNotContain("today");
@@ -391,14 +391,14 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_live_entity_does_not_call_a_function_of_a_kept_module()
     {
         var kept =
-            $"create module {of};\nmodule {of};\n"
-            + $"create function today(): Date = \"public.today\";\nkeep module {of};";
+            $"create module {of}\nmodule {of}\n"
+            + $"create function today(): Date = \"public.today\"\nkeep module {of}";
 
         await Assert
             .That(() =>
                 Replayed(
                     kept,
-                    $"create module m;\ncreate entity Seat {{ id: Int @primary; at: Date @default({of}.today()); }}"
+                    $"create module m\ncreate entity Seat {{ id: Int @primary; at: Date @default({of}.today()) }}"
                 )
             )
             .Throws<InvalidOperationException>()
@@ -410,24 +410,24 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
     public async Task A_moved_function_in_a_PostgreSQL_alone_schema_is_dropped_by_create()
     {
         const string initial = """
-            module m;
+            module m
 
-            function today(): Date = "public.today";
+            function today(): Date = "public.today"
 
             entity Seat {
-              id: Int @primary;
-              price: Decimal @check(price * 2 > 0);
-              at: Date @default(today());
+              id: Int @primary
+              price: Decimal @check(price * 2 > 0)
+              at: Date @default(today())
             }
             """;
 
         var moved = $$"""
-            module m;
+            module m
 
             entity Seat {
-              id: Int @primary;
-              price: Decimal @check(price * 2 > 0);
-              at: Date @default({{of}}.today());
+              id: Int @primary
+              price: Decimal @check(price * 2 > 0)
+              at: Date @default({{of}}.today())
             }
             """;
 
@@ -451,7 +451,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         await Assert.That(second.Diagnostics.Where(x => x.IsError)).IsEmpty();
         await Assert.That(second.File).IsNotNull();
-        await Assert.That(second.File!.Text).Contains("drop function today;");
+        await Assert.That(second.File!.Text).Contains("drop function today");
     }
 
     [Test]
@@ -461,7 +461,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         await Assert
             .That(() =>
-                Replayed(first, $"module {of};\nalter function today(): Int = \"public.today\";")
+                Replayed(first, $"module {of}\nalter function today(): Int = \"public.today\"")
             )
             .Throws<InvalidOperationException>()
             .WithMessageContaining("'m.Seat' calls 'today' in a default");

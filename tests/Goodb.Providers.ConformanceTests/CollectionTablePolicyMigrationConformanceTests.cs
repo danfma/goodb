@@ -14,9 +14,9 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
     private const string South = "22222222-2222-2222-2222-222222222222";
 
     private const string Open = """
-        create module app;
-        create session tenant_id: Uuid;
-        create entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); }
+        create module app
+        create session tenant_id: Uuid
+        create entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags") }
         """;
 
     private const string Rows =
@@ -27,7 +27,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
         + "'); INSERT INTO app.note_tags (note_id, value) VALUES (1, 'north'), (2, 'south'); }";
 
     private const string Isolate =
-        "module app; alter entity Note { add postgres::policy(tenant_id == session::tenant_id); }";
+        "module app; alter entity Note { add postgres::policy(tenant_id == session::tenant_id) }";
 
     private const string Policies = "note.note_policy,note_tags.note_tags_policy";
 
@@ -48,7 +48,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             Open,
             Rows,
             Isolate,
-            "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); }"
+            "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
         );
 
         await Assert.That(await PoliciesAsync(database)).IsEmpty();
@@ -62,7 +62,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             Open,
             Rows,
             Isolate,
-            "module app; alter entity Note { add marks: List<Int>(table: \"note_marks\"); }",
+            "module app; alter entity Note { add marks: List<Int>(table: \"note_marks\") }",
             "sql { INSERT INTO app.note_marks (note_id, position, value) VALUES (1, 0, 10), (2, 0, 20); }"
         );
 
@@ -71,8 +71,8 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
 
     // The policy of the table of a collection reads the table of the owner, which has to be free of it to go.
     [Test]
-    [Arguments("module app; alter entity Note { drop tags; }")]
-    [Arguments("drop entity app.Note;")]
+    [Arguments("module app; alter entity Note { drop tags }")]
+    [Arguments("drop entity app.Note")]
     public async Task What_is_dropped_takes_its_policies_with_it(string change)
     {
         await using var database = await AppliedAsync(Open, Rows, Isolate, change);
@@ -90,9 +90,9 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             Open,
             Rows,
             Isolate,
-            "module app; alter entity Note { rename tenant_id to owner_id; }",
-            "rename entity app.Note to app.Memo;",
-            "rename module app to school;"
+            "module app; alter entity Note { rename tenant_id to owner_id }",
+            "rename entity app.Note to app.Memo",
+            "rename module app to school"
         );
 
         await Assert
@@ -108,7 +108,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
             Open,
             Rows,
             Isolate,
-            "module app; alter entity Note { alter id: Long @primary; }"
+            "module app; alter entity Note { alter id: Long @primary }"
         );
 
         await Assert.That(await SeenAsync(database, "app.note_tags", South)).IsEqualTo("south");
@@ -122,10 +122,10 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             $$"""
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
-            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(schema: "items", table: "{{table}}", owner: "id"); rules { postgres::policy(tenant_id == session::tenant_id); } }
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(schema: "items", table: "{{table}}", owner: "id"); rules { postgres::policy(tenant_id == session::tenant_id) } }
             """,
             "sql { INSERT INTO app.note (id, tenant_id) VALUES (1, '"
                 + North
@@ -145,10 +145,10 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
-            entity Bay { shop: Int; code: Int; tenant_id: Uuid; labels: Set<String>(table: "bay_labels"); rules { postgres::policy(tenant_id == session::tenant_id); primary(shop, code); } }
+            entity Bay { shop: Int; code: Int; tenant_id: Uuid; labels: Set<String>(table: "bay_labels"); rules { postgres::policy(tenant_id == session::tenant_id); primary(shop, code) } }
             """,
             "sql { INSERT INTO app.bay (shop, code, tenant_id) VALUES (1, 1, '"
                 + North
@@ -162,10 +162,10 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
     }
 
     private const string PolicedNote = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
-        entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id); } }
+        entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id) } }
         """;
 
     // A database that exists, with the tables of the owner and of its items and no policy: the baseline runs nothing
@@ -222,7 +222,7 @@ public sealed class CollectionTablePolicyMigrationConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 PolicedNote,
-                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); }"
+                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
             ),
             allowDestructive: true
         );

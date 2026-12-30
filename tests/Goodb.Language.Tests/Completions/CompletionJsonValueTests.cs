@@ -10,17 +10,17 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionJsonValueTests
 {
     private const string Header = """
-        module app;
+        module app
 
         entity Event {
-          id: Int @primary;
-          payload: Json;
-          labels: Map<String, String>;
+          id: Int @primary
+          payload: Json
+          labels: Map<String, String>
         }
 
         entity Note {
-          id: Int @primary;
-          event: Event;
+          id: Int @primary
+          event: Event
         }
 
         """;
@@ -29,8 +29,8 @@ public sealed class CompletionJsonValueTests
     [Arguments("query q() { from e in Event where e.payload[\"city\"] | }")]
     [Arguments("query q() { from e in Event where e.payload[\"customer\"][\"city\"] | }")]
     [Arguments("query q() { from n in Note where n.event.payload[\"city\"] | }")]
-    [Arguments("query q() { from e in Event let p = e.payload where p[\"city\"] | }")]
-    [Arguments("query q() { from e in Event select e { id, city = e.payload[\"city\"] | } }")]
+    [Arguments("query q() { from e in Event let p = e.payload; where p[\"city\"] | }")]
+    [Arguments("query q() { from e in Event select e { id; city = e.payload[\"city\"] | } }")]
     public async Task Offers_as_after_keyed_json(string unit)
     {
         var list = Asked.At(Header + unit);
@@ -49,7 +49,7 @@ public sealed class CompletionJsonValueTests
     [Test]
     [Arguments("query q() { from e in Event where e.payload[\"city\"] as | }")]
     [Arguments("query q() { from e in Event where e.payload[\"customer\"][\"city\"] as | }")]
-    [Arguments("query q() { from e in Event select e { id, total = e.payload[\"total\"] as | } }")]
+    [Arguments("query q() { from e in Event select e { id; total = e.payload[\"total\"] as | } }")]
     [Arguments(
         "mutation m() { update Event e where e.payload[\"city\"] as | set { e.payload = \"{}\" } }"
     )]
@@ -77,7 +77,7 @@ public sealed class CompletionJsonValueTests
     {
         var list = Asked.At(
             Header
-                + "query q() { from e in Event let city = e.payload[\"city\"] as String where city.| select e }"
+                + "query q() { from e in Event let city = e.payload[\"city\"] as String; where city.| select e }"
         );
 
         await Assert.That(list.Items.Select(x => x.Label)).Contains("ToLower");

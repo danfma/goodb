@@ -6,10 +6,10 @@ public sealed class BranchStoryUseCases
 {
     private static string Customer(params string[] members) =>
         $$"""
-            module shop;
+            module shop
 
             entity Customer {
-              id: Int @primary;
+              id: Int @primary
             {{string.Concat(members.Select(x => $"  {x}: String?;\n"))}}}
             """;
 

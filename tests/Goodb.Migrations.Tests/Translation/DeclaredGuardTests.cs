@@ -15,10 +15,10 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class DeclaredGuardTests
 {
     private const string Created = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
-        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session::tenant_id); author: Uuid?; rules { postgres::policy(tenant_id == session::tenant_id); } }
+        entity Note { id: Int @primary; tenant_id: Uuid; owner: Uuid? @default(session::tenant_id); author: Uuid?; rules { postgres::policy(tenant_id == session::tenant_id) } }
         """;
 
     private const string Condition = "tenant_id == session::tenant_id";
@@ -58,7 +58,7 @@ public sealed class DeclaredGuardTests
         foreach (var database in Databases())
         {
             await Assert
-                .That(ProblemOf("alter entity Note { add level: Int?; }", database))
+                .That(ProblemOf("alter entity Note { add level: Int? }", database))
                 .IsNull();
         }
     }
@@ -77,10 +77,10 @@ public sealed class DeclaredGuardTests
     )
     {
         const string Tagged = """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
-            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id); } }
+            entity Note { id: Int @primary; tenant_id: Uuid; tags: Set<String>(table: "note_tags"); rules { postgres::policy(tenant_id == session::tenant_id) } }
             """;
 
         await Assert
@@ -107,7 +107,7 @@ public sealed class DeclaredGuardTests
         var migrations = new[]
         {
             Parsed(1, created),
-            Parsed(2, $"module app;\ndeclare {{ {declared} }} run {{ sql {{ SELECT 1 }} }}\n"),
+            Parsed(2, $"module app\ndeclare {{ {declared} }} run {{ sql {{ SELECT 1 }} }}\n"),
         };
 
         var replay = MigrationReplay.Run(migrations, NamingConvention.SnakeCase);

@@ -1,12 +1,12 @@
 # Values that the two databases do not take or give back alike.
-module edge;
+module edge
 
 entity Reading {
-  id: Int @primary;
-  text: String;
-  single: Float;
-  wide: Double;
-  price: Decimal;
+  id: Int @primary
+  text: String
+  single: Float
+  wide: Double
+  price: Decimal
 }
 
 mutation add_reading(id: Int, text: String, single: Float, wide: Double, price: Decimal) {

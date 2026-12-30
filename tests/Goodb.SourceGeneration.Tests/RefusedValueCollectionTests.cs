@@ -44,9 +44,9 @@ public sealed class RefusedValueCollectionTests
     public async Task A_unit_that_uses_the_entity_through_what_extends_it_says_nothing()
     {
         const string Schema = """
-            module app;
-            abstract entity Tagged { values: Set<Double>; }
-            entity Product extending Tagged { id: Long @primary; }
+            module app
+            abstract entity Tagged { values: Set<Double> }
+            entity Product extending Tagged { id: Long @primary }
             """;
 
         var diagnostics = Filled.DiagnosticsOfTwoFiles(Schema, Uses);
@@ -79,9 +79,9 @@ public sealed class RefusedValueCollectionTests
     public async Task The_place_of_a_parameter_is_the_type_that_is_wrong(string type, string place)
     {
         var text = $$"""
-            module app;
-            alias Rates = Map<Double, String>;
-            entity Product { id: Long @primary; }
+            module app
+            alias Rates = Map<Double, String>
+            entity Product { id: Long @primary }
             query all(values: {{type}}) { from p in Product select p }
             """;
 
@@ -113,12 +113,12 @@ public sealed class RefusedValueCollectionTests
 
     private static string Schema(string type) =>
         $$"""
-            module app;
-            scalar Code extending String @max_length(3);
-            alias Rates = Map<Double, String>;
+            module app
+            scalar Code extending String @max_length(3)
+            alias Rates = Map<Double, String>
             entity Product {
-              id: Long @primary;
-              values: {{type}};
+              id: Long @primary
+              values: {{type}}
             }
             """;
 

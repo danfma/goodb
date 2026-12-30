@@ -120,13 +120,13 @@ public sealed class ReferencesTests
     public async Task A_query_without_from_and_its_results_appear_in_references_highlights_and_symbols()
     {
         const string rowless = """
-            module shop;
+            module shop
 
             query book_page(label: String?) {
               let fallback = label ?? "none"
               select {
-                items = (from b in Book order by b.id select b { id, title }),
-                total = count(from b in Book),
+                items = (from b in Book order by b.id select b { id; title })
+                total = count(from b in Book)
                 fallback
               }
             }
@@ -168,41 +168,41 @@ public sealed class ReferencesTests
     public async Task Atomic_bindings_key_parts_and_PostgreSQL_alone_statements_appear_in_references_highlights_and_symbols()
     {
         const string schema = """
-            module billing;
+            module billing
 
             entity Enrollment {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Sheet {
-              tenant_id: Int;
-              enrollment: Enrollment by (tenant_id shared, id);
-              day: Int;
-              prefix: String;
-              code: String;
-              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled");
+              tenant_id: Int
+              enrollment: Enrollment by (tenant_id shared, id)
+              day: Int
+              prefix: String
+              code: String
+              price: Decimal? @check((price ?? 0) * 2 <= 100, name: "doubled")
 
               rules {
-                primary(tenant_id, enrollment.id);
-                unique(tenant_id, enrollment.id, day);
-                check(prefix + "-" + code != "", name: "composed");
-                unique(day, where: (price ?? 0) >= 0, name: "active_day");
+                primary(tenant_id, enrollment.id)
+                unique(tenant_id, enrollment.id, day)
+                check(prefix + "-" + code != "", name: "composed")
+                unique(day, where: (price ?? 0) >= 0, name: "active_day")
               }
             }
             """;
 
         const string units = """
-            module billing;
+            module billing
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
               with saved = atomic(mode: "checkpoint") {
                 with first = (
-                  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
+                  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id; s.enrollment = enrollment; s.day = day; s.prefix = "a"; s.code = "b"; s.price = price }
                   else update { s.price ??= price }
                   returning s.day
                 )

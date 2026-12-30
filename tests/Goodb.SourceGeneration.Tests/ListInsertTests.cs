@@ -8,40 +8,40 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ListInsertTests
 {
     private const string Schema = """
-        module app;
-        entity Venue { tenant_id: Uuid; id: Uuid; name: String; rules { primary(tenant_id, id); } }
+        module app
+        entity Venue { tenant_id: Uuid; id: Uuid; name: String; rules { primary(tenant_id, id) } }
         entity Shift {
-          tenant_id: Uuid;
-          id: Uuid;
-          venue: Venue? by (tenant_id shared, id);
-          name: String;
-          starts_at: Time;
-          ends_at: Time?;
-          note: String?;
-          seen: DateTime?;
-          wall: LocalDateTime?;
+          tenant_id: Uuid
+          id: Uuid
+          venue: Venue? by (tenant_id shared, id)
+          name: String
+          starts_at: Time
+          ends_at: Time?
+          note: String?
+          seen: DateTime?
+          wall: LocalDateTime?
 
           rules {
-            primary(tenant_id, id);
+            primary(tenant_id, id)
           }
         }
         entity Step {
-          id: Long @primary @generated;
-          label: String @unique;
-          at: DateTime @default(std::now());
-          version: Int @concurrency;
+          id: Long @primary @generated
+          label: String @unique
+          at: DateTime @default(std::now())
+          version: Int @concurrency
         }
         record NewShift {
-          id: Uuid;
-          name: String;
-          starts_at: Time;
-          ends_at: Time?;
-          venue: Venue?;
-          note: String?;
-          seen: DateTime?;
-          wall: LocalDateTime?;
+          id: Uuid
+          name: String
+          starts_at: Time
+          ends_at: Time?
+          venue: Venue?
+          note: String?
+          seen: DateTime?
+          wall: LocalDateTime?
         }
-        record NewStep { label: String; at: DateTime; }
+        record NewStep { label: String; at: DateTime }
         """;
 
     private const string Units = """
@@ -65,7 +65,7 @@ public sealed class ListInsertTests
             s.name = row.name
             s.starts_at = row.starts_at
           }
-          else update { s.name = row.name, s.starts_at = row.starts_at }
+          else update { s.name = row.name; s.starts_at = row.starts_at }
           returning s
         }
         mutation add_shift(tenant_id: Uuid, venue: Venue, shift: NewShift) {
@@ -86,7 +86,7 @@ public sealed class ListInsertTests
         }
         mutation add_steps_at(steps: List<NewStep>) {
           with first = (insert Step p { p.label = "first" })
-          insert Step s from row in steps matched by s.label { s.label = row.label s.at = row.at }
+          insert Step s from row in steps matched by s.label { s.label = row.label; s.at = row.at }
           else discard
         }
         mutation add_and_return(name: String, steps: List<NewStep>) {
@@ -221,10 +221,10 @@ public sealed class ListInsertTests
     {
         var schema =
             "module app; scalar Money extending Decimal; "
-            + $"entity Line {{ id: Int @primary; held: {type}; }} record NewLine {{ id: Int; held: {type}; }}";
+            + $"entity Line {{ id: Int @primary; held: {type} }} record NewLine {{ id: Int; held: {type} }}";
 
         const string Unit =
-            "mutation m(lines: List<NewLine>) { insert Line l from row in lines matched by l.id { l.id = row.id l.held = row.held } "
+            "mutation m(lines: List<NewLine>) { insert Line l from row in lines matched by l.id { l.id = row.id; l.held = row.held } "
             + "else update { l.held = row.held } }";
 
         await Assert.That(Filled.Diagnostics(schema, Unit)).IsEmpty();
@@ -242,8 +242,8 @@ public sealed class ListInsertTests
     )
     {
         const string Declared =
-            "module app; entity Line { id: Int @primary; wide: Long?; ratio: Double?; kept: Long?; } "
-            + "record NewLine { id: Int; n: Long; }";
+            "module app; entity Line { id: Int @primary; wide: Long?; ratio: Double?; kept: Long? } "
+            + "record NewLine { id: Int; n: Long }";
 
         var unit =
             $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines matched by l.id {{ l.id = row.id {assigned} }} "
@@ -294,10 +294,10 @@ public sealed class ListInsertTests
     public async Task An_insert_from_a_list_writes_no_collection_with_a_table()
     {
         var diagnostics = Filled.Diagnostics(
-            "module app; record R { name: String; } "
-                + "entity E { id: Int @primary; name: String; tags: Set<String>(table: \"tags\"); }",
+            "module app; record R { name: String } "
+                + "entity E { id: Int @primary; name: String; tags: Set<String>(table: \"tags\") }",
             "mutation m(list: List<R>, tags: Set<String>) { "
-                + "insert E e from row in list { e.id = 1 e.name = row.name e.tags = tags } }"
+                + "insert E e from row in list { e.id = 1; e.name = row.name; e.tags = tags } }"
         );
 
         await Assert.That(string.Join('\n', diagnostics)).Contains("ORM443");
@@ -312,7 +312,7 @@ public sealed class ListInsertTests
     public async Task A_member_that_may_be_null_is_not_written_to_a_required_column(string mutation)
     {
         var diagnostics = Filled.Diagnostics(
-            "module app; record R { id: Int; name: String?; } entity E { id: Int @primary; name: String; }",
+            "module app; record R { id: Int; name: String? } entity E { id: Int @primary; name: String }",
             "mutation " + mutation
         );
 
@@ -336,14 +336,14 @@ public sealed class ListInsertTests
     public async Task A_record_with_several_instants_compiles()
     {
         const string Instants =
-            "module app; record R { id: Int; a: DateTime; b: DateTime?; c: DateTime?; d: LocalDateTime?; f: LocalDateTime?; } "
-            + "entity E { id: Int @primary; a: DateTime; b: DateTime?; c: DateTime?; d: LocalDateTime?; f: LocalDateTime?; }";
+            "module app; record R { id: Int; a: DateTime; b: DateTime?; c: DateTime?; d: LocalDateTime?; f: LocalDateTime? } "
+            + "entity E { id: Int @primary; a: DateTime; b: DateTime?; c: DateTime?; d: LocalDateTime?; f: LocalDateTime? }";
         const string Writes =
             "mutation many(list: List<R>) { insert E x from row in list "
-            + "{ x.id = row.id x.a = row.a x.b = row.b x.c = row.c x.d = row.d x.f = row.f } } "
-            + "mutation one(r: R) { insert E x { x.id = r.id x.a = r.a x.b = r.b x.c = r.c x.d = r.d x.f = r.f } } "
-            + "mutation both(r: R, list: List<R>) { with f = (insert E y { y.id = r.id y.a = r.a y.b = r.b }) "
-            + "insert E x from row in list { x.id = row.id x.a = row.a x.b = row.b x.c = r.c } }";
+            + "{ x.id = row.id; x.a = row.a; x.b = row.b; x.c = row.c; x.d = row.d; x.f = row.f } } "
+            + "mutation one(r: R) { insert E x { x.id = r.id; x.a = r.a; x.b = r.b; x.c = r.c; x.d = r.d; x.f = r.f } } "
+            + "mutation both(r: R, list: List<R>) { with f = (insert E y { y.id = r.id; y.a = r.a; y.b = r.b }); "
+            + "insert E x from row in list { x.id = row.id; x.a = row.a; x.b = row.b; x.c = r.c } }";
 
         await Assert.That(Filled.Diagnostics(Instants, Writes)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Instants, Writes)).IsEmpty();

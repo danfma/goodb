@@ -1,34 +1,34 @@
 # Feature 081: explicit streams and an insert that counts.
-module streams;
+module streams
 
-scalar StreamLabel extending String @csharp("Goodb.Providers.ConformanceTests.Label", converter: "Goodb.Providers.ConformanceTests.LabelConverter");
+scalar StreamLabel extending String @csharp("Goodb.Providers.ConformanceTests.Label", converter: "Goodb.Providers.ConformanceTests.LabelConverter")
 
 entity StreamBook {
-  id: Int @primary;
-  code: String @unique;
-  title: StreamLabel;
-  price: Int;
+  id: Int @primary
+  code: String @unique
+  title: StreamLabel
+  price: Int
 }
 
 entity StreamTicket {
-  id: Int @primary @generated;
-  note: String;
+  id: Int @primary @generated
+  note: String
 }
 
 entity StreamAuthor {
-  id: Int @primary @generated;
-  name: String;
+  id: Int @primary @generated
+  name: String
 }
 
 entity StreamPost {
-  id: Int @primary;
-  author: StreamAuthor;
-  title: String;
+  id: Int @primary
+  author: StreamAuthor
+  title: String
 }
 
 entity BlindDrop {
-  id: Int @primary;
-  payload: String;
+  id: Int @primary
+  payload: String
 }
 
 query list_books() {
@@ -40,22 +40,22 @@ stream query stream_books() {
 }
 
 mutation add_book_count(id: Int, code: String, title: StreamLabel, price: Int) {
-  insert StreamBook b { b.id = id, b.code = code, b.title = title, b.price = price }
+  insert StreamBook b { b.id = id; b.code = code; b.title = title; b.price = price }
 }
 
 mutation upsert_book_count(id: Int, code: String, title: StreamLabel, price: Int) {
-  insert StreamBook b matched by b.code { b.id = id, b.code = code, b.title = title, b.price = price }
-  else update { b.title = title, b.price = price }
+  insert StreamBook b matched by b.code { b.id = id; b.code = code; b.title = title; b.price = price }
+  else update { b.title = title; b.price = price }
 }
 
 mutation discard_book_count(id: Int, code: String, title: StreamLabel, price: Int) {
-  insert StreamBook b matched by b.code { b.id = id, b.code = code, b.title = title, b.price = price }
+  insert StreamBook b matched by b.code { b.id = id; b.code = code; b.title = title; b.price = price }
   else discard
 }
 
 mutation update_if_book_count(id: Int, code: String, title: StreamLabel, price: Int) {
-  insert StreamBook b matched by b.code { b.id = id, b.code = code, b.title = title, b.price = price }
-  else update if b.price < price { b.title = title, b.price = price }
+  insert StreamBook b matched by b.code { b.id = id; b.code = code; b.title = title; b.price = price }
+  else update if b.price < price { b.title = title; b.price = price }
 }
 
 mutation bump_book_price(id: Int, delta: Int) {
@@ -73,7 +73,7 @@ mutation add_ticket_id(note: String) {
 mutation add_author_and_post(author_name: String, post_id: Int, post_title: String) {
   atomic {
     with author = (insert StreamAuthor a { a.name = author_name })
-    insert StreamPost p { p.id = post_id, p.author = author, p.title = post_title }
+    insert StreamPost p { p.id = post_id; p.author = author; p.title = post_title }
   }
 }
 
@@ -82,9 +82,9 @@ query list_posts() {
 }
 
 mutation drop_blind(id: Int, payload: String) {
-  insert BlindDrop d { d.id = id, d.payload = payload }
+  insert BlindDrop d { d.id = id; d.payload = payload }
 }
 
 mutation drop_blind_returning(id: Int, payload: String) {
-  insert BlindDrop d { d.id = id, d.payload = payload } returning d
+  insert BlindDrop d { d.id = id; d.payload = payload } returning d
 }

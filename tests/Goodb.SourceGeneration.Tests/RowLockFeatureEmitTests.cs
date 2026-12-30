@@ -13,11 +13,11 @@ public sealed class RowLockFeatureEmitTests
     public async Task A_policed_table_that_is_locked_asks_for_the_values_and_for_a_transaction()
     {
         const string source = """
-            module app;
+            module app
 
-            session tenant: Uuid;
+            session tenant: Uuid
 
-            entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session::tenant); } }
+            entity Job { id: Int @primary; tenant: Uuid; rules { postgres::policy(tenant == session::tenant) } }
 
             query take_jobs() {
               from j in Job where j.tenant == session::tenant order by j.id for update skip locked select j
@@ -39,11 +39,11 @@ public sealed class RowLockFeatureEmitTests
     public async Task A_column_of_another_type_is_compared_in_a_locked_query()
     {
         const string source = """
-            module app;
+            module app
 
-            scalar Email extending String @postgres::column_type("citext");
+            scalar Email extending String @postgres::column_type("citext")
 
-            entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); email: Email; }
+            entity Account { id: Uuid @primary @postgres::column_type("varchar(36)"); email: Email }
 
             query locked(mail: String, id: Uuid) {
               from a in Account where a.email == mail && a.id == id for update select a
@@ -63,25 +63,25 @@ public sealed class RowLockFeatureEmitTests
     public async Task The_item_of_a_map_and_the_values_of_an_entity_are_not_locked()
     {
         const string source = """
-            module app;
+            module app
 
-            entity Maker { id: Int @primary; emails: Set<String>(from: Contact, value: address); }
-            entity Contact { id: Int @primary; maker: Maker; address: String; }
+            entity Maker { id: Int @primary; emails: Set<String>(from: Contact, value: address) }
+            entity Contact { id: Int @primary; maker: Maker; address: String }
             entity Ware {
-              id: Int @primary;
-              maker: Maker?;
-              labels: Map<String, String>;
-              titles: Map<String, Title>(key: locale);
-              texts: Set<String>(from: Title, value: text);
+              id: Int @primary
+              maker: Maker?
+              labels: Map<String, String>
+              titles: Map<String, Title>(key: locale)
+              texts: Set<String>(from: Title, value: text)
             }
-            entity Title { id: Int @primary; ware: Ware; locale: String; text: String; rules { unique(ware, locale); } }
+            entity Title { id: Int @primary; ware: Ware; locale: String; text: String; rules { unique(ware, locale) } }
 
             query page(locale: String, count: Int) {
               from w in Ware
               order by w.titles[locale]?.text, w.id
               take count
               for update skip locked
-              select w { id, label = w.labels[locale], heading = w.titles[locale] { text }, texts, maker: { id, emails } }
+              select w { id; label = w.labels[locale]; heading = w.titles[locale] { text }; texts; maker: { id; emails } }
             }
             """;
 
@@ -97,11 +97,11 @@ public sealed class RowLockFeatureEmitTests
     public async Task A_locked_query_converts_the_types_of_the_user()
     {
         const string source = """
-            module app;
+            module app
 
-            scalar Key extending Int @csharp("App.Key", converter: "App.KeyConverter");
+            scalar Key extending Int @csharp("App.Key", converter: "App.KeyConverter")
 
-            entity Job { id: Key @primary; }
+            entity Job { id: Key @primary }
 
             query locked(id: Key) {
               from j in Job where j.id == id for no key update nowait select j

@@ -11,19 +11,19 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed partial class BoundMomentGuardTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Visit {
-          id: Int @primary;
-          code: Int @unique;
-          seen: DateTime;
-          left: DateTime;
-          note: String;
+          id: Int @primary
+          code: Int @unique
+          seen: DateTime
+          left: DateTime
+          note: String
         }
         """;
 
     private const string Units = """
-        module app;
+        module app
 
         mutation record(
           assigned: DateTime,
@@ -36,7 +36,7 @@ public sealed partial class BoundMomentGuardTests
         ) {
           with cleared = (delete Visit a where a.seen == filtered && a.left in listed)
           with moved = (update Visit b where b.id == 1 set { b.seen = b.id > 0 ? computed : b.seen })
-          insert Visit v matched by v.code { v.id = 2 v.code = 3 v.seen = assigned v.left = assigned v.note = text }
+          insert Visit v matched by v.code { v.id = 2; v.code = 3; v.seen = assigned; v.left = assigned; v.note = text }
             else update { v.left = conflicting }
         }
         """;

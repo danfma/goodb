@@ -12,9 +12,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ExtensionDeclarationTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity E { id: Int @primary; extension: String; }
+        entity E { id: Int @primary; extension: String }
         """;
 
     [Test]
@@ -22,10 +22,10 @@ public sealed class ExtensionDeclarationTests
     {
         var result = Run(
             """
-            postgres::extension unaccent @schema("public");
-            postgres::extension "uuid-ossp";
-            postgres::extension unaccent;
-            postgres::extension pg_trgm @schema("ext");
+            postgres::extension unaccent @schema("public")
+            postgres::extension "uuid-ossp"
+            postgres::extension unaccent
+            postgres::extension pg_trgm @schema("ext")
 
             query q() { from extension in E select { extension.extension } }
             """
@@ -43,7 +43,7 @@ public sealed class ExtensionDeclarationTests
 
     [Test]
     [Arguments("extension unaccent;")]
-    [Arguments("sqlite::extension unaccent;")]
+    [Arguments("sqlite::extension unaccent")]
     public async Task Without_postgres_it_says_what_to_write(string declaration)
     {
         var result = Run(declaration);
@@ -55,20 +55,20 @@ public sealed class ExtensionDeclarationTests
     [Test]
     public async Task A_word_that_is_no_database_is_reported()
     {
-        var result = Run("mysql::extension unaccent;");
+        var result = Run("mysql::extension unaccent");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
     }
 
     [Test]
-    [Arguments("postgres::extension \"\";")]
-    [Arguments("postgres::extension \"a\tb\";")]
+    [Arguments("postgres::extension \"\"")]
+    [Arguments("postgres::extension \"a\tb\"")]
     [Arguments(
-        "postgres::extension \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\";"
+        "postgres::extension \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
     )]
-    [Arguments("postgres::extension a @schema(\"a	b\");")]
-    [Arguments("postgres::extension \" \";")]
-    [Arguments("postgres::extension a @schema(\"  \");")]
+    [Arguments("postgres::extension a @schema(\"a	b\")")]
+    [Arguments("postgres::extension \" \"")]
+    [Arguments("postgres::extension a @schema(\"  \")")]
     public async Task A_name_that_cannot_be_used_is_reported(string declaration)
     {
         var result = Run(declaration);
@@ -81,8 +81,8 @@ public sealed class ExtensionDeclarationTests
     {
         var result = Run(
             """
-            postgres::extension unaccent;
-            postgres::extension unaccent @schema("ext");
+            postgres::extension unaccent
+            postgres::extension unaccent @schema("ext")
             """
         );
 
@@ -94,7 +94,7 @@ public sealed class ExtensionDeclarationTests
     [Test]
     public async Task Another_annotation_is_refused()
     {
-        var result = Run("postgres::extension unaccent @unique;");
+        var result = Run("postgres::extension unaccent @unique");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM036"]);
     }

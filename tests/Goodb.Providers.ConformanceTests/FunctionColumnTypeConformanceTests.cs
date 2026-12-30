@@ -17,7 +17,7 @@ public sealed class FunctionColumnTypeConformanceTests
 
     private const string Open = "[2024-03-01,)";
 
-    private const string Migration = "create module app; create entity T { id: Int @primary; }";
+    private const string Migration = "create module app; create entity T { id: Int @primary }";
 
     private static readonly PeriodsSessionValues Values = new() { Window = Open };
 
@@ -158,9 +158,9 @@ public sealed class FunctionColumnTypeConformanceTests
         {
             new(
                 "schema/app.goql",
-                "module app;\n"
-                    + "function open_ended(period: String @postgres::column_type(\"daterange\")): Bool = \"pg_catalog.upper_inf\";\n"
-                    + "function wrong(period: String @postgres::column_type(\"int4range\"), other: String): Bool = \"pg_catalog.upper_inf\";",
+                "module app\n"
+                    + "function open_ended(period: String @postgres::column_type(\"daterange\")): Bool = \"pg_catalog.upper_inf\"\n"
+                    + "function wrong(period: String @postgres::column_type(\"int4range\"), other: String): Bool = \"pg_catalog.upper_inf\"",
                 "snake_case"
             ),
         };

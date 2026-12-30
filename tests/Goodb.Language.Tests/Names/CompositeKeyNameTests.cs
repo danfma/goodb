@@ -8,52 +8,52 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class CompositeKeyNameTests
 {
     private const string Schema = """
-        module school;
+        module school
 
         entity Student {
-            tenant_id: Int;
-            id: Int;
-            enrollments: Set<Enrollment>(owner: student);
+            tenant_id: Int
+            id: Int
+            enrollments: Set<Enrollment>(owner: student)
 
             rules {
-              primary(tenant_id, id);
+              primary(tenant_id, id)
             }
         }
 
         entity Enrollment {
-            id: Int @primary;
-            tenant_id: Int;
-            student: Student by (tenant_id shared, id);
+            id: Int @primary
+            tenant_id: Int
+            student: Student by (tenant_id shared, id)
 
             rules {
-              unique(student.id, id);
+              unique(student.id, id)
             }
         }
 
         entity Transfer {
-            id: Int @primary;
-            org_id: Int;
-            other: Student by (tenant_id shared with org_id, id);
+            id: Int @primary
+            org_id: Int
+            other: Student by (tenant_id shared with org_id, id)
         }
 
         entity Badge {
-            id: Int @primary;
-            holder: Student?;
+            id: Int @primary
+            holder: Student?
         }
         """;
 
     private const string Units = """
-        module school;
+        module school
 
         query enrollments_of(student: Student) {
             from e in Enrollment
             where e.student == student
-            select { id = e.id, tenant = e.student.tenant_id }
+            select { id = e.id; tenant = e.student.tenant_id }
         }
 
         mutation enroll(id: Int, tenant: Int, number: Int) {
-            with created = (insert Student s { s.tenant_id = tenant, s.id = number })
-            insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created }
+            with created = (insert Student s { s.tenant_id = tenant; s.id = number })
+            insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = created }
         }
         """;
 

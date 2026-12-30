@@ -12,16 +12,16 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class DialectBoundaryTests
 {
     private const string Schema = """
-        module catalog;
+        module catalog
 
         entity Doc {
-          id: Uuid @primary;
-          data: Json;
+          id: Uuid @primary
+          data: Json
         }
         """;
 
     private const string Commands = """
-        module catalog;
+        module catalog
 
         mutation create_doc(id: Uuid, data: Json) {
           insert Doc d {

@@ -17,8 +17,8 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class TranslationPortTests
 {
     private const string TwiceUnique =
-        "create module m;\ncreate entity E "
-        + "{ id: Int @primary; code: Int @unique(name: \"one\") @unique(name: \"two\"); }\n";
+        "create module m\ncreate entity E "
+        + "{ id: Int @primary; code: Int @unique(name: \"one\") @unique(name: \"two\") }\n";
 
     [Test]
     public async Task A_table_has_every_constraint_it_is_declared_with()
@@ -43,8 +43,8 @@ public sealed class TranslationPortTests
     {
         var migrations = new[]
         {
-            Parsed(1, "create module m;\ncreate entity E { id: Int @primary; }\n"),
-            Parsed(2, "alter entity m.E { add a: Int?; }\nsql { SELECT 1 }\n"),
+            Parsed(1, "create module m\ncreate entity E { id: Int @primary }\n"),
+            Parsed(2, "alter entity m.E { add a: Int? }\nsql { SELECT 1 }\n"),
         };
 
         var translated = MigrationTranslation.Of(
@@ -64,9 +64,9 @@ public sealed class TranslationPortTests
     }
 
     [Test]
-    [Arguments("alter entity E { drop b; }", "sql { SELECT 1 }")]
-    [Arguments("alter entity E { add c: Int?; }", "sql { SELECT 1 }")]
-    [Arguments("alter entity E { add c: Int?; }", "")]
+    [Arguments("alter entity E { drop b }", "sql { SELECT 1 }")]
+    [Arguments("alter entity E { add c: Int? }", "sql { SELECT 1 }")]
+    [Arguments("alter entity E { add c: Int? }", "")]
     public async Task Across_a_declare_each_unit_starts_where_the_one_before_it_ended(
         string declared,
         string run
@@ -74,11 +74,11 @@ public sealed class TranslationPortTests
     {
         var migrations = new[]
         {
-            Parsed(1, "create module m;\ncreate entity E { id: Int @primary; b: Int?; }\n"),
+            Parsed(1, "create module m\ncreate entity E { id: Int @primary; b: Int? }\n"),
             Parsed(
                 2,
-                $"module m;\nalter entity E {{ add a: Int?; }}\ndeclare {{ {declared} }} run {{ {run} }}\n"
-                    + "alter entity E { add d: Int?; }\n"
+                $"module m\nalter entity E {{ add a: Int? }}\ndeclare {{ {declared} }} run {{ {run} }}\n"
+                    + "alter entity E { add d: Int? }\n"
             ),
         };
 

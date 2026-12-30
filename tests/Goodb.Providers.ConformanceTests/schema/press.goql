@@ -1,51 +1,51 @@
 # Feature 027: references whose columns are not <reference>_id.
-module press;
+module press
 
 @table("press_authors")
 entity Author {
-  id: Int @primary @column("author_key");
-  name: String;
-  posts: Set<Post>;
+  id: Int @primary @column("author_key")
+  name: String
+  posts: Set<Post>
 }
 
 @table("press_desks")
 entity Desk {
-  id: Int @primary;
-  label: String;
+  id: Int @primary
+  label: String
 }
 
 @table("press_posts")
 entity Post {
-  id: Int @primary;
-  title: String;
-  writer: Author @column("author_ref");
-  desk: Desk? @column("DeskKey");
+  id: Int @primary
+  title: String
+  writer: Author @column("author_ref")
+  desk: Desk? @column("DeskKey")
 
   rules {
-    unique(writer, title);
-    check(writer != desk);
+    unique(writer, title)
+    check(writer != desk)
   }
 }
 
-mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } returning a }
+mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id; a.name = name } returning a }
 
-mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id d.label = label } returning d }
+mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id; d.label = label } returning d }
 
 mutation add_post(id: Int, title: String, by: Int) {
-  insert Post p { p.id = id p.title = title p.writer = by } returning p
+  insert Post p { p.id = id; p.title = title; p.writer = by } returning p
 }
 
 mutation assign_post(id: Int, by: Int, desk: Int) {
   update Post p
   where p.id == id
-  set { p.writer = by p.desk = desk }
+  set { p.writer = by; p.desk = desk }
   returning p
 }
 
 mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {
   atomic {
-    with a = (insert Author x { x.id = id x.name = name })
-    insert Post p { p.id = post p.title = title p.writer = a } returning p
+    with a = (insert Author x { x.id = id; x.name = name })
+    insert Post p { p.id = post; p.title = title; p.writer = a } returning p
   }
 }
 
@@ -57,13 +57,13 @@ stream query posts_by(name: String) {
   from p in Post
   where p.writer.name == name
   order by p.title ascending
-  select { title = p.title, writer = p.writer.name }
+  select { title = p.title; writer = p.writer.name }
 }
 
 stream query post_shapes() {
   from p in Post
   order by p.id ascending
-  select p { title, writer: { name }, desk: { label } }
+  select p { title; writer: { name }; desk: { label } }
 }
 
-stream query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { id, title } } }
+stream query author_shapes() { from a in Author order by a.id ascending select a { name; posts: { id; title } } }

@@ -13,30 +13,30 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceKeyReadTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        session buffet_id: Int;
+        session buffet_id: Int
 
-        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); rules { postgres::policy(id == session::buffet_id); } }
-        entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; n: Int; }
+        entity Buffet { id: Int @primary; name: String; lines: Set<Line>(owner: buffet); rules { postgres::policy(id == session::buffet_id) } }
+        entity Line { id: Int @primary; buffet: Buffet; spare: Buffet?; n: Int }
 
-        entity Shelf { buffet: Buffet; number: Int; label: String; rules { primary(buffet, number); } }
-        entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf?; }
-        entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf? by (buffet shared, number); }
+        entity Shelf { buffet: Buffet; number: Int; label: String; rules { primary(buffet, number) } }
+        entity Jar { id: Int @primary; shelf: Shelf; spare: Shelf? }
+        entity Tin { id: Int @primary; buffet: Buffet; shelf: Shelf? by (buffet shared, number) }
 
-        entity Slot { buffet: Buffet; shelf: Shelf by (buffet shared, number); note: String; rules { primary(buffet, shelf); } }
-        entity Pin { id: Int @primary; slot: Slot; }
+        entity Slot { buffet: Buffet; shelf: Shelf by (buffet shared, number); note: String; rules { primary(buffet, shelf) } }
+        entity Pin { id: Int @primary; slot: Slot }
         """;
 
     [Test]
     [Arguments("query q(id: Int) { from l in Line where l.buffet.id == id select l }")]
     [Arguments("query q() { from l in Line where l.buffet.id == session::buffet_id select l }")]
     [Arguments("query q() { from l in Line order by l.buffet.id, l.spare.id select l }")]
-    [Arguments("query q() { from l in Line select { a = l.buffet.id, b = l.spare.id } }")]
-    [Arguments("query q() { from l in Line let a = l.buffet.id where a > 1 select { a = a } }")]
-    [Arguments("query q() { from l in Line select l { id, buffet: { id }, spare: { id } } }")]
-    [Arguments("query q() { from j in Jar select j { shelf: { number, buffet: { id } } } }")]
-    [Arguments("query q() { from t in Tin select t { id, shelf: { number, buffet: { id } } } }")]
+    [Arguments("query q() { from l in Line select { a = l.buffet.id; b = l.spare.id } }")]
+    [Arguments("query q() { from l in Line let a = l.buffet.id; where a > 1 select { a = a } }")]
+    [Arguments("query q() { from l in Line select l { id; buffet: { id }; spare: { id } } }")]
+    [Arguments("query q() { from j in Jar select j { shelf: { number; buffet: { id } } } }")]
+    [Arguments("query q() { from t in Tin select t { id; shelf: { number; buffet: { id } } } }")]
     [Arguments(
         "query q(b: Int) { from t in Tin where t.shelf.buffet.id == b select { s = t.shelf.number } }"
     )]
@@ -63,8 +63,8 @@ public sealed class ReferenceKeyReadTests
     [Test]
     [Arguments("query q() { from l in Line where l.buffet.name == \"a\" select l }")]
     [Arguments("query q() { from l in Line order by l.spare.name select l }")]
-    [Arguments("query q() { from l in Line select l { buffet: { id, name } } }")]
-    [Arguments("query q() { from l in Line select l { buffet: { id, lines: { id } } } }")]
+    [Arguments("query q() { from l in Line select l { buffet: { id; name } } }")]
+    [Arguments("query q() { from l in Line select l { buffet: { id; lines: { id } } } }")]
     [Arguments("mutation m() { delete Line l where l.buffet.name == \"a\" }")]
     public async Task Another_member_of_the_target_joins_it(string unit)
     {
@@ -74,19 +74,19 @@ public sealed class ReferenceKeyReadTests
     // The key is one value, whether the row that refers or the one that is joined gives it.
     [Test]
     [Arguments(
-        "query q() { from l in Line order by l.buffet.id select distinct l { buffet: { id, name } } }"
+        "query q() { from l in Line order by l.buffet.id select distinct l { buffet: { id; name } } }"
     )]
     [Arguments(
-        "query q() { from l in Line order by l.spare.id select distinct l { spare: { id, name } } }"
+        "query q() { from l in Line order by l.spare.id select distinct l { spare: { id; name } } }"
     )]
     [Arguments(
-        "query q() { from l in Line let b = l.buffet.id order by b select distinct l { buffet: { id, name } } }"
+        "query q() { from l in Line let b = l.buffet.id; order by b select distinct l { buffet: { id; name } } }"
     )]
     [Arguments(
-        "query q() { from j in Jar order by j.shelf.number, j.shelf.buffet.id select distinct j { shelf: { number, label, buffet: { id } } } }"
+        "query q() { from j in Jar order by j.shelf.number, j.shelf.buffet.id select distinct j { shelf: { number; label; buffet: { id } } } }"
     )]
     [Arguments(
-        "query q() { from b in Buffet select { r = (from l in Line order by l.buffet.id select distinct l { buffet: { id, name } }) } }"
+        "query q() { from b in Buffet select { r = (from l in Line order by l.buffet.id select distinct l { buffet: { id; name } }) } }"
     )]
     public async Task A_distinct_result_is_ordered_by_the_key_that_it_selects(string unit)
     {
@@ -96,10 +96,10 @@ public sealed class ReferenceKeyReadTests
     // The row holds a buffet where its shelf, which shares it, is not there: the two are not one value.
     [Test]
     [Arguments(
-        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { label, buffet: { id } } } }"
+        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { label; buffet: { id } } } }"
     )]
     [Arguments(
-        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { number, buffet: { id } } } }"
+        "query q() { from t in Tin order by t.buffet.id select distinct t { shelf: { number; buffet: { id } } } }"
     )]
     [Arguments(
         "query q() { from t in Tin order by t.shelf.buffet.id select distinct t { buffet: { id } } }"

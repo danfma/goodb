@@ -53,7 +53,7 @@ public sealed class CompletionLineEndTests
         );
 
         var nextLineAnnotation = Asked.Labels(
-            "module shop\nentity Product {\n  id: Int @primary\n  code: String\n  @|\n}"
+            "module shop\nentity Product {\n  id: Int @primary\n  code: String\n  @;|\n}"
         );
 
         var afterRule = Asked.Labels(
@@ -77,7 +77,7 @@ public sealed class CompletionLineEndTests
         );
 
         var inProjection = Asked.Labels(
-            "module shop\nquery q() {\n  from o in Order\n  select {\n    o.total\n    o.|\n  }\n}",
+            "module shop\nquery q() {\n  from o in Order\n  select {\n    o.total\n    o;.|\n  }\n}",
             Store
         );
 

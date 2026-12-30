@@ -119,8 +119,8 @@ public sealed class ConcurrentSchemaConformanceTests
             await using var database = await AppliedDatabase.CreateAsync();
 
             var directory = LanguageMigrations.Directory(
-                "create module app; create entity Member { id: Int @primary; }",
-                "alter entity Member { add code: Int?; }"
+                "create module app; create entity Member { id: Int @primary }",
+                "alter entity Member { add code: Int? }"
             );
 
             var applied = new System.Collections.Concurrent.ConcurrentBag<string>();

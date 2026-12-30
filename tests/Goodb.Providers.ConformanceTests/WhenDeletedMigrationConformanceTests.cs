@@ -25,41 +25,41 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class WhenDeletedMigrationConformanceTests
 {
     private const string BaseSchema = """
-        create module app;
-        create entity Account { id: Int @primary; name: String; }
-        create entity Lead { id: Int @primary; name: String; }
+        create module app
+        create entity Account { id: Int @primary; name: String }
+        create entity Lead { id: Int @primary; name: String }
         create entity Contract {
-            id: Int @primary;
-            account: Account;
-            lead: Lead?;
+            id: Int @primary
+            account: Account
+            lead: Lead?
         }
         """;
 
     private const string ToCascadeAndNull = """
-        module app;
+        module app
         alter entity Contract {
-            alter account: Account @when_deleted(delete);
-            alter lead: Lead? @when_deleted(null);
+            alter account: Account @when_deleted(delete)
+            alter lead: Lead? @when_deleted(null)
         }
         """;
 
     private const string BackToDefault = """
-        module app;
+        module app
         alter entity Contract {
-            alter account: Account;
-            alter lead: Lead?;
+            alter account: Account
+            alter lead: Lead?
         }
         """;
 
     private const string RemedySchema = """
-        create module app;
+        create module app
         create entity Account {
-            id: Int @primary;
-            tags: Set<String>(table: "account_tags");
+            id: Int @primary
+            tags: Set<String>(table: "account_tags")
         }
         create entity Contract {
-            id: Int @primary;
-            account: Account @when_deleted(delete);
+            id: Int @primary
+            account: Account @when_deleted(delete)
         }
         """;
 
@@ -170,18 +170,18 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Sqlite_rebuild_of_parent_with_cascading_child_loses_no_child_row()
     {
         const string initial = """
-            create module app;
-            create entity Account { id: Int @primary; code: String; }
+            create module app
+            create entity Account { id: Int @primary; code: String }
             create entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
+                id: Int @primary
+                account: Account @when_deleted(delete)
             }
             """;
 
         // Adding @unique on parent forces a 12-step table rebuild of Account on SQLite.
         const string rebuildParent = """
-            module app;
-            alter entity Account { add unique(code); }
+            module app
+            alter entity Account { add unique(code) }
             """;
 
         await using var sq = SqliteAppliedDatabase.Create();
@@ -209,18 +209,18 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Adopted_database_with_CASCADE_before_and_after_schema_declares_it_on_PostgreSql_and_Sqlite()
     {
         const string withoutRule = """
-            create module app;
-            create entity Account { id: Int @primary; }
+            create module app
+            create entity Account { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                account: Account;
+                id: Int @primary
+                account: Account
             }
             """;
 
         const string declareRule = """
-            module app;
+            module app
             alter entity Contract {
-                alter account: Account @when_deleted(delete);
+                alter account: Account @when_deleted(delete)
             }
             """;
 
@@ -341,11 +341,11 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Status_reports_ORM598_when_declared_rule_differs_in_database_on_PostgreSql_and_Sqlite()
     {
         const string withCascade = """
-            create module app;
-            create entity Account { id: Int @primary; }
+            create module app
+            create entity Account { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
+                id: Int @primary
+                account: Account @when_deleted(delete)
             }
             """;
 
@@ -417,12 +417,12 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Status_reports_ORM598_when_PostgreSql_shared_set_null_columns_differ()
     {
         const string pgShared = """
-            create module app;
-            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             create entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             """;
 
@@ -650,15 +650,15 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Status_ORM598_Sqlite_remedy_order_preserves_cascading_children_with_foreign_keys_on()
     {
         const string schema = """
-            create module app;
-            create entity Account { id: Int @primary; }
+            create module app
+            create entity Account { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
+                id: Int @primary
+                account: Account @when_deleted(delete)
             }
             create entity Invoice {
-                id: Int @primary;
-                contract: Contract @when_deleted(delete);
+                id: Int @primary
+                contract: Contract @when_deleted(delete)
             }
             """;
 
@@ -735,12 +735,12 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Sqlite_lookup_reports_unsupported_message_for_column_scoped_SET_NULL_without_throwing()
     {
         const string pgShared = """
-            create module app;
-            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            create module app
+            create entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             create entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             """;
 
@@ -777,20 +777,20 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Delete_data_statement_in_migration_cascades_on_PostgreSql_and_refuses_orphans_on_Sqlite()
     {
         const string initial = """
-            create module app;
-            create entity Account { id: Int @primary; }
-            create entity Lead { id: Int @primary; }
+            create module app
+            create entity Account { id: Int @primary }
+            create entity Lead { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
-                lead: Lead? @when_deleted(null);
+                id: Int @primary
+                account: Account @when_deleted(delete)
+                lead: Lead? @when_deleted(null)
             }
             """;
 
         const string deleteParents = """
-            module app;
-            delete Account a where a.id == 1;
-            delete Lead l where l.id == 20;
+            module app
+            delete Account a where a.id == 1
+            delete Lead l where l.id == 20
             """;
 
         // PostgreSQL: foreign keys stay active during migration data statements, so ON DELETE CASCADE / SET NULL act.
@@ -838,8 +838,8 @@ public sealed class WhenDeletedMigrationConformanceTests
 
         // Deleting Lead alone also refuses with ORM244 because ON DELETE SET NULL does not act while foreign_keys = OFF.
         const string deleteLeadOnly = """
-            module app;
-            delete Lead l where l.id == 20;
+            module app
+            delete Lead l where l.id == 20
             """;
 
         var sqDeleteLead = await sq.ApplyAsync(initial, deleteLeadOnly);
@@ -852,11 +852,11 @@ public sealed class WhenDeletedMigrationConformanceTests
 
         // Handling children explicitly before deleting parents in the migration succeeds on SQLite.
         const string deleteExplicit = """
-            module app;
-            delete Contract c where c.account.id == 1;
+            module app
+            delete Contract c where c.account.id == 1
             update Contract c where c.lead.id == 20 set { c.lead = null }
-            delete Account a where a.id == 1;
-            delete Lead l where l.id == 20;
+            delete Account a where a.id == 1
+            delete Lead l where l.id == 20
             """;
 
         await sq.AppliesAsync(initial, deleteExplicit);
@@ -867,24 +867,24 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Sqlite_adopted_SET_NULL_can_be_replaced_when_migration_declares_delete_and_refuses_unrelated_rebuild()
     {
         const string withoutRule = """
-            create module app;
-            create entity Lead { id: Int @primary; }
+            create module app
+            create entity Lead { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                code: String;
-                lead: Lead?;
+                id: Int @primary
+                code: String
+                lead: Lead?
             }
             """;
 
         const string unrelatedRebuild = """
-            module app;
-            alter entity Contract { add unique(code); }
+            module app
+            alter entity Contract { add unique(code) }
             """;
 
         const string declareDelete = """
-            module app;
+            module app
             alter entity Contract {
-                alter lead: Lead? @when_deleted(delete);
+                alter lead: Lead? @when_deleted(delete)
             }
             """;
 
@@ -952,20 +952,20 @@ public sealed class WhenDeletedMigrationConformanceTests
     public async Task Sqlite_declaring_rule_for_one_key_still_refuses_rebuild_when_another_key_has_adopted_rule()
     {
         const string withoutRules = """
-            create module app;
-            create entity Account { id: Int @primary; }
-            create entity Lead { id: Int @primary; }
+            create module app
+            create entity Account { id: Int @primary }
+            create entity Lead { id: Int @primary }
             create entity Contract {
-                id: Int @primary;
-                account: Account;
-                lead: Lead?;
+                id: Int @primary
+                account: Account
+                lead: Lead?
             }
             """;
 
         const string declareLeadOnly = """
-            module app;
+            module app
             alter entity Contract {
-                alter lead: Lead? @when_deleted(delete);
+                alter lead: Lead? @when_deleted(delete)
             }
             """;
 

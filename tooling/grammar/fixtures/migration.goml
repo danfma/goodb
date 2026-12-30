@@ -1,87 +1,87 @@
 # Every statement of a migration (031), for the validation of the grammar. The compiler's parser takes this file
 # without a diagnostic. A statement that needs a migration without a transaction is in without-transaction.goml.
-module app;
+module app
 
-create module app;
-create module sales @schema("public");
+create module app
+create module sales @schema("public")
 
 create @table("tb_customer", schema: "shop") entity Customer {
-  id: Long @primary @generated;
-  email: String @column("e_mail") @unique;
-  status: String @default("open");
-  name: String @max_length(80) @min_length(1, name: "short");
-  limit: Decimal @min(0) @min(10, name: "floor") @check(limit > 0, name: "positive") = -1.5;
-  code: Int = 0;
-  phone: String?;
-  since: DateTime = std::now();
-  active: Bool = true;
-  note: String = "a \"quoted\" { } value";
-  nickname: String = todo;
-  referrer: Customer?;
-  author: User @column("author_ref");
-  version: Int @concurrency;
+  id: Long @primary @generated
+  email: String @column("e_mail") @unique
+  status: String @default("open")
+  name: String @max_length(80) @min_length(1, name: "short")
+  limit: Decimal @min(0) @min(10, name: "floor") @check(limit > 0, name: "positive") = -1.5
+  code: Int = 0
+  phone: String?
+  since: DateTime = std::now()
+  active: Bool = true
+  note: String = "a \"quoted\" { } value"
+  nickname: String = todo
+  referrer: Customer?
+  author: User @column("author_ref")
+  version: Int @concurrency
 
   rules {
-    unique(name, code);
+    unique(name, code)
   }
-};
-
-create entity app.User { id: Int @primary; }
-
-alter module sales;
-alter module sales @schema("shop");
-alter module sales { remove @schema; };
-alter entity Customer;
-alter @table("tb_client") entity app.Customer;
-
-alter entity Customer {
-  add fax: String?;
-  alter phone: String? @max_length(80);
-  restore notes: String = "";
-  rename mail to email;
-  keep notes;
-  drop fax;
-  add primary(id);
-  add unique(customer, number);
-  add check(issued_at <= due_at, name: "invoice_dates");
-  adopt index(customer, number);
-  adopt unique(number, where: number > 0, name: "live_number");
-  remove unique(customer, number, name: "u");
-  remove primary(id);
-  remove check(name: "invoice_dates");
-  remove @table;
-  remove constraint "invoice_old_key";
 }
 
-rename module sales to commerce;
-rename entity app.Note to commerce.Note;
-keep module legacy;
-keep entity Coupon;
-restore module legacy;
-restore entity Coupon;
-drop module legacy;
-drop entity app.Coupon;
+create entity app.User { id: Int @primary }
+
+alter module sales
+alter module sales @schema("shop")
+alter module sales { remove @schema }
+alter entity Customer
+alter @table("tb_client") entity app.Customer
+
+alter entity Customer {
+  add fax: String?
+  alter phone: String? @max_length(80)
+  restore notes: String = ""
+  rename mail to email
+  keep notes
+  drop fax
+  add primary(id)
+  add unique(customer, number)
+  add check(issued_at <= due_at, name: "invoice_dates")
+  adopt index(customer, number)
+  adopt unique(number, where: number > 0, name: "live_number")
+  remove unique(customer, number, name: "u")
+  remove primary(id)
+  remove check(name: "invoice_dates")
+  remove @table
+  remove constraint "invoice_old_key"
+}
+
+rename module sales to commerce
+rename entity app.Note to commerce.Note
+keep module legacy
+keep entity Coupon
+restore module legacy
+restore entity Coupon
+drop module legacy
+drop entity app.Coupon
 
 declare {
-  create module archive;
-  create entity Old { id: Int @primary; }
-  alter entity Customer { alter id: Uuid @primary; }
-  alter module archive;
-  rename entity Old to Older;
-  rename module archive to attic;
-  keep entity Older;
-  restore entity Older;
-  drop entity Older;
+  create module archive
+  create entity Old { id: Int @primary }
+  alter entity Customer { alter id: Uuid @primary }
+  alter module archive
+  rename entity Old to Older
+  rename module archive to attic
+  keep entity Older
+  restore entity Older
+  drop entity Older
 } run {
   postgres::sql { SELECT 1; }
   sqlite::sql { SELECT 1; }
-  todo;
+  todo
 }
 
-declare { } run { };
+declare { } run { }
 
 sql { SELECT 1; }
-postgres::sql { SELECT 1 };
+postgres::sql { SELECT 1 }
 sqlite::sql { SELECT 1; SELECT 2; }
 sql { SELECT 1; }
 sql {}
@@ -89,34 +89,34 @@ sql
 {
   SELECT 1;
 }
-todo;
+todo
 
 # The words of the language are names too.
 create entity sql {
-  sql: String;
-  keep: Int;
-  to: Int;
-  drop: Int;
-  todo: Int;
-  module: Int;
-  entity: Int;
-  constraint: Int;
-  without: Int;
-  run: Int;
+  sql: String
+  keep: Int
+  to: Int
+  drop: Int
+  todo: Int
+  module: Int
+  entity: Int
+  constraint: Int
+  without: Int
+  run: Int
 }
 
 alter entity sql {
-  rename to to rename;
-  keep keep;
-  drop remove;
-  add add: Int;
-  alter alter: Int;
-  add sql: Int;
+  rename to to rename
+  keep keep
+  drop remove
+  add add: Int
+  alter alter: Int
+  add sql: Int
 }
 
-rename entity to to entity;
-drop entity sql;
-keep entity entity;
-module sql;
+rename entity to to entity
+drop entity sql
+keep entity entity
+module sql
 
-create entity Enrolment { id: Long @primary; tenant_id: Long; student: Student? by (tenant_id shared, id); }
+create entity Enrolment { id: Long @primary; tenant_id: Long; student: Student? by (tenant_id shared, id) }

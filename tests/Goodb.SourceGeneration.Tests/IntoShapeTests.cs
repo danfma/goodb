@@ -8,31 +8,31 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class IntoShapeTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Customer { id: Int @primary; name: String; nickname: String?; }
+        entity Customer { id: Int @primary; name: String; nickname: String? }
 
         entity Order {
-          id: Int @primary;
-          code: String;
-          customer: Customer;
-          referrer: Customer?;
-          items: Set<Item>;
-          spares: Set<Spare>;
-          steps: List<Step>(order: [position]);
-          notes: Bag<Note>;
-          labels: Map<String, Label>(key: name);
+          id: Int @primary
+          code: String
+          customer: Customer
+          referrer: Customer?
+          items: Set<Item>
+          spares: Set<Spare>
+          steps: List<Step>(order: [position])
+          notes: Bag<Note>
+          labels: Map<String, Label>(key: name)
         }
 
-        entity Item { id: Int @primary; quantity: Int; order: Order; }
+        entity Item { id: Int @primary; quantity: Int; order: Order }
 
-        entity Spare { id: Int @primary; quantity: Int; order: Order; }
+        entity Spare { id: Int @primary; quantity: Int; order: Order }
 
-        entity Step { id: Int @primary; position: Int; order: Order; }
+        entity Step { id: Int @primary; position: Int; order: Order }
 
-        entity Note { id: Int @primary; text: String; order: Order; }
+        entity Note { id: Int @primary; text: String; order: Order }
 
-        entity Label { id: Int @primary; name: String; order: Order; rules { unique(order, name); } }
+        entity Label { id: Int @primary; name: String; order: Order; rules { unique(order, name) } }
         """;
 
     private const string UserTypes = """
@@ -170,7 +170,7 @@ public sealed class IntoShapeTests
         var units = """
             query items() {
               from i in Item
-              select i { id, order: { code, customer: { id, name } into Domain.Customer } }
+              select i { id; order: { code; customer: { id; name } into Domain.Customer } }
             }
             """;
 
@@ -267,7 +267,7 @@ public sealed class IntoShapeTests
     {
         var units = Query(
             """
-            let found = (from i in o.items select i { id, quantity } into Domain.Item)
+            let found = (from i in o.items select i { id; quantity } into Domain.Item)
               select { found = found }
             """
         );
@@ -284,7 +284,7 @@ public sealed class IntoShapeTests
               query one(id: Int) {
                 from o in Order
                 where o.id == id
-                select o { customer: { id, name } into Domain.Customer }
+                select o { customer: { id; name } into Domain.Customer }
               }
             }
             """;
@@ -364,7 +364,7 @@ public sealed class IntoShapeTests
         var units = Query(
             """
             let codes = (from i in o.items select i.id into Domain.Item)
-              select { one = codes, other = codes }
+              select { one = codes; other = codes }
             """
         );
 
@@ -379,19 +379,19 @@ public sealed class IntoShapeTests
     )
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Owner { id: Int @primary; }
+            entity Owner { id: Int @primary }
 
-            entity Box { id: Int @primary; tags: Set<Tag>; }
+            entity Box { id: Int @primary; tags: Set<Tag> }
 
-            entity Tag { code: String; owner: Owner; box: Box; rules { primary(owner, code); } }
+            entity Tag { code: String; owner: Owner; box: Box; rules { primary(owner, code) } }
             """;
 
         const string units = """
             query boxes() {
               from b in Box
-              select b { tags: { code, owner: { id } into Domain.Owner } into Domain.Tag }
+              select b { tags: { code; owner: { id } into Domain.Owner } into Domain.Tag }
             }
             """;
 
@@ -408,11 +408,11 @@ public sealed class IntoShapeTests
     public async Task A_key_that_the_type_declares_as_nullable_gives_no_warning()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Box { id: Int @primary; tags: Set<Tag>(key: code); }
+            entity Box { id: Int @primary; tags: Set<Tag>(key: code) }
 
-            entity Tag { id: Int @primary; code: String; box: Box; rules { unique(box, code); } }
+            entity Tag { id: Int @primary; code: String; box: Box; rules { unique(box, code) } }
             """;
 
         var units = """
@@ -436,11 +436,11 @@ public sealed class IntoShapeTests
     public async Task No_record_of_the_result_is_held_where_the_root_names_a_type()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity A { id: Int @primary; }
+            entity A { id: Int @primary }
 
-            entity AllResult { id: Int @primary; }
+            entity AllResult { id: Int @primary }
             """;
 
         const string units = """
@@ -458,8 +458,8 @@ public sealed class IntoShapeTests
     {
         var units = Query(
             """
-            let found = (from o2 in Order select o2 { notes: text into Domain.Item })
-              select { one = found, other = found }
+            let found = (from o2 in Order select o2 { notes: text; into; Domain.Item })
+              select { one = found; other = found }
             """
         );
 
@@ -476,11 +476,11 @@ public sealed class IntoShapeTests
     public async Task A_member_called_into_that_no_name_follows_is_a_member_still(string select)
     {
         const string schema = """
-            module app;
+            module app
 
-            entity A { id: Int @primary; into: String; b: B; }
+            entity A { id: Int @primary; into: String; b: B }
 
-            entity B { id: Int @primary; }
+            entity B { id: Int @primary }
             """;
 
         var units = $$"""

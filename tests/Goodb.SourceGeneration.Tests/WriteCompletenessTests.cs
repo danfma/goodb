@@ -11,35 +11,35 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class WriteCompletenessTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        abstract entity Versioned { version: Int @concurrency; }
+        abstract entity Versioned { version: Int @concurrency }
 
-        entity Owner { id: Int @primary; }
+        entity Owner { id: Int @primary }
 
         entity T extending Versioned {
-          id: Int @primary;
-          name: String;
-          note: String?;
-          owner: Owner;
-          editor: Owner?;
+          id: Int @primary
+          name: String
+          note: String?
+          owner: Owner
+          editor: Owner?
         }
         """;
 
     [Test]
     [Arguments(
-        "update T t where t.id == id set { t.name = \"x\" t.name = \"y\" }",
+        "update T t where t.id == id set { t.name = \"x\"; t.name = \"y\" }",
         "ORM028",
         "'name'"
     )]
     [Arguments("update T t where t.id == id set { }", "ORM059", "'set'")]
     [Arguments("insert T t { }", "ORM059", "'insert'")]
-    [Arguments("insert T t { t.id = id t.owner = id }", "ORM026", "'name'")]
-    [Arguments("insert T t { t.id = id t.name = \"a\" }", "ORM026", "'owner'")]
-    [Arguments("insert T t { t.name = \"a\" t.owner = id }", "ORM026", "'id'")]
-    [Arguments("insert T t { t.id = id t.id = id t.name = \"a\" t.owner = id }", "ORM028", "'id'")]
+    [Arguments("insert T t { t.id = id; t.owner = id }", "ORM026", "'name'")]
+    [Arguments("insert T t { t.id = id; t.name = \"a\" }", "ORM026", "'owner'")]
+    [Arguments("insert T t { t.name = \"a\"; t.owner = id }", "ORM026", "'id'")]
+    [Arguments("insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner = id }", "ORM028", "'id'")]
     [Arguments(
-        "update T t where t.id == id set { t.owner = id t.owner = id }",
+        "update T t where t.id == id set { t.owner = id; t.owner = id }",
         "ORM028",
         "'owner'"
     )]
@@ -62,7 +62,7 @@ public sealed class WriteCompletenessTests
     public async Task Insert_may_leave_out_optional_members_and_the_concurrency_token()
     {
         var diagnostics = Diagnostics(
-            "mutation m(id: Int) { insert T t { t.id = id t.name = \"a\" t.owner = id } }"
+            "mutation m(id: Int) { insert T t { t.id = id; t.name = \"a\"; t.owner = id } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();

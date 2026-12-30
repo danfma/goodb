@@ -10,15 +10,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class TableNameEmitTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         @table("targets")
-        entity Target { id: Int @primary; name: String; owners: Set<Owner>; }
-        entity Owner { id: Int @primary; target: Target; }
+        entity Target { id: Int @primary; name: String; owners: Set<Owner> }
+        entity Owner { id: Int @primary; target: Target }
 
-        query shaped() { from t in Target select t { id, owners: { id } } }
+        query shaped() { from t in Target select t { id; owners: { id } } }
         query navigated() { from o in Owner select { name = o.target.name } }
-        mutation add(id: Int) { insert Target t { t.id = id, t.name = "a" } }
+        mutation add(id: Int) { insert Target t { t.id = id; t.name = "a" } }
         """;
 
     [Test]

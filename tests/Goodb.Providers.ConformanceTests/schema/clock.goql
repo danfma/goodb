@@ -1,18 +1,18 @@
-module clock;
+module clock
 
 # std::now() where a query or a command compares or assigns a value.
-scalar Stamp extending DateTime;
+scalar Stamp extending DateTime
 
 entity Lease {
-  id: Int @primary;
-  expires_at: DateTime;
-  stamp: Stamp;
-  seen_at: DateTime?;
-  touched_at: DateTime?;
+  id: Int @primary
+  expires_at: DateTime
+  stamp: Stamp
+  seen_at: DateTime?
+  touched_at: DateTime?
 }
 
 mutation add_lease(id: Int, at: DateTime) {
-  insert Lease l { l.id = id l.expires_at = at l.stamp = at } returning l
+  insert Lease l { l.id = id; l.expires_at = at; l.stamp = at } returning l
 }
 
 stream query expired() { from l in Lease where l.expires_at < std::now() order by l.id select l }
@@ -40,14 +40,14 @@ mutation mark_expired() {
 }
 
 mutation reseen(id: Int, at: DateTime) {
-  insert Lease l matched by l.id { l.id = id l.expires_at = at l.stamp = at }
+  insert Lease l matched by l.id { l.id = id; l.expires_at = at; l.stamp = at }
   else update {
     l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
   } returning l
 }
 
 mutation touch_all() {
-  update Lease l where l.id > 0 set { l.seen_at = std::now(), l.touched_at = l.touched_at ?? std::now() }
+  update Lease l where l.id > 0 set { l.seen_at = std::now(); l.touched_at = l.touched_at ?? std::now() }
 }
 
 mutation touch(id: Int) { update Lease l where l.id == id set { l.touched_at = std::now() } }

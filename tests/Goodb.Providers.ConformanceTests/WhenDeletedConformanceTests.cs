@@ -366,24 +366,24 @@ public sealed class WhenDeletedConformanceTests
     public async Task PostgreSql_shared_part_null_only_nulls_own_columns_and_preserves_shared_key()
     {
         const string migration = """
-            create module shared_null;
+            create module shared_null
 
             create entity Lead {
-                id: Int @primary;
-                tenant_id: Int;
+                id: Int @primary
+                tenant_id: Int
 
                 rules {
-                  unique(tenant_id, id);
+                  unique(tenant_id, id)
                 }
             }
 
             create entity Contract {
-                id: Int;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
 
                 rules {
-                  primary(tenant_id, id);
+                  primary(tenant_id, id)
                 }
             }
             """;
@@ -431,21 +431,21 @@ public sealed class WhenDeletedConformanceTests
 
         var directory = LanguageMigrations.Directory(
             """
-            create module sec;
-            create session secret: String;
+            create module sec
+            create session secret: String
 
-            create entity Account { id: Int @primary; }
-            create entity Lead { id: Int @primary; }
+            create entity Account { id: Int @primary }
+            create entity Lead { id: Int @primary }
 
             create
             entity Contract {
-                id: Int @primary;
-                secret: String;
-                account: Account @when_deleted(delete);
-                lead: Lead? @when_deleted(null);
+                id: Int @primary
+                secret: String
+                account: Account @when_deleted(delete)
+                lead: Lead? @when_deleted(null)
 
                 rules {
-                  postgres::policy(secret == session::secret, force: true);
+                  postgres::policy(secret == session::secret, force: true)
                 }
             }
             """

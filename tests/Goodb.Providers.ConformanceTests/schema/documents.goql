@@ -1,17 +1,17 @@
-module documents;
+module documents
 
 # A text that is a JSON document, compared as a parameter of the same text is.
 entity Paper {
-  id: Int @primary;
-  body: Json @check(body != "{\"banned\": true, \"why\": \"it's a test\"}");
-  spare: Json?;
-  stamp: Json @default("{\"kind\": \"it's new\"}");
+  id: Int @primary
+  body: Json @check(body != "{\"banned\": true, \"why\": \"it's a test\"}")
+  spare: Json?
+  stamp: Json @default("{\"kind\": \"it's new\"}")
 }
 
-mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id p.body = body } returning p }
+mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id; p.body = body } returning p }
 
 mutation add_spared_paper(id: Int, body: Json, spare: Json) {
-  insert Paper p { p.id = id p.body = body p.spare = spare } returning p
+  insert Paper p { p.id = id; p.body = body; p.spare = spare } returning p
 }
 
 stream query paper_by_id(id: Int) { from p in Paper where p.id == id select p }
@@ -76,7 +76,7 @@ mutation fill_spare(id: Int) {
   update Paper p where p.id == id set { p.spare = p.spare ?? "{\"b\": 2, \"a\": 1}" }
 }
 mutation add_computed_paper(id: Int) {
-  insert Paper p { p.id = id p.body = ("{ \"z\" : \"x\" }") } returning p
+  insert Paper p { p.id = id; p.body = ("{ \"z\" : \"x\" }") } returning p
 }
 
 # The largest and the smallest numbers that a jsonb holds.

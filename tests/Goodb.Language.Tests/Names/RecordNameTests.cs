@@ -6,11 +6,11 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class RecordNameTests
 {
     private const string Text = """
-        module app;
+        module app
 
-        entity Step { id: Long @primary @generated; label: String; }
+        entity Step { id: Long @primary @generated; label: String }
 
-        record NewStep { label: String; }
+        record NewStep { label: String }
 
         mutation add_steps(steps: List<NewStep>, one: NewStep) {
             with first = (insert Step a { a.label = one.label })
@@ -44,40 +44,40 @@ public sealed class RecordNameTests
     public async Task A_record_member_type_in_another_file_or_module_resolves_definition_and_references()
     {
         const string venues = """
-            module app;
+            module app
 
             entity Venue {
-              tenant: Int;
-              id: Int;
+              tenant: Int
+              id: Int
 
               rules {
-                primary(tenant, id);
+                primary(tenant, id)
               }
             }
             """;
 
         const string other = """
-            module other;
+            module other
 
-            scalar Code extending String;
+            scalar Code extending String
 
             entity Room {
-              tenant: Int;
-              id: Int;
+              tenant: Int
+              id: Int
 
               rules {
-                primary(tenant, id);
+                primary(tenant, id)
               }
             }
             """;
 
         const string records = """
-            module app;
+            module app
 
             record Booking {
-              venue: Venue;
-              room: other.Room;
-              code: other.Code;
+              venue: Venue
+              room: other.Room
+              code: other.Code
             }
             """;
 

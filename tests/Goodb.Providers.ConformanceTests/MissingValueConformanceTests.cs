@@ -12,19 +12,19 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MissingValueConformanceTests
 {
     private const string Noted = """
-        module app;
+        module app
 
-        create module app;
-        create entity Person { id: Int @primary; }
-        create entity Task { id: Int @primary; note: String?; boss: Person?; }
+        create module app
+        create entity Person { id: Int @primary }
+        create entity Task { id: Int @primary; note: String?; boss: Person? }
         """;
 
     private const string Cleared = """
-        module app;
+        module app
 
         insert Person p { p.id = 1 }
-        insert Task t { t.id = 1 t.note = "n" t.boss = 1 }
-        update Task t where t.id == 1 set { t.note = null t.boss = null }
+        insert Task t { t.id = 1; t.note = "n"; t.boss = 1 }
+        update Task t where t.id == 1 set { t.note = null; t.boss = null }
         """;
 
     private static readonly DateTime Instant = new(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc);

@@ -21,15 +21,15 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationCommandConformanceTests
 {
     private const string Base =
-        "create module app; create entity app.C { id: Int @primary; x: Int?; }";
+        "create module app; create entity app.C { id: Int @primary; x: Int? }";
 
-    private const string Tidy = "alter entity app.C { drop x; }";
-    private const string AddX = "alter entity app.C { add x: String?; }";
-    private const string AddA = "alter entity app.C { add a: Int?; }";
-    private const string AddB = "alter entity app.C { add b: Int?; }";
+    private const string Tidy = "alter entity app.C { drop x }";
+    private const string AddX = "alter entity app.C { add x: String? }";
+    private const string AddA = "alter entity app.C { add a: Int? }";
+    private const string AddB = "alter entity app.C { add b: Int? }";
     private const string Run = "postgres::sql { SELECT 1 }";
 
-    private const string Schema = "module app; entity C { id: Int @primary; x: Int?; }";
+    private const string Schema = "module app; entity C { id: Int @primary; x: Int? }";
 
     [Test]
     public async Task An_order_of_a_database_that_does_not_replay_runs_nothing()
@@ -39,14 +39,14 @@ public sealed class MigrationCommandConformanceTests
         var applier = new MigrationApplier(database.DataSource, "1");
 
         await applier.ApplyAsync(
-            Directory(("base", Base), ("add_x", "alter entity app.C { add y: Int?; }"))
+            Directory(("base", Base), ("add_x", "alter entity app.C { add y: Int? }"))
         );
 
         // After a rebase, 'free_y' comes before it, and makes the room that it needs.
         var rebased = Directory(
             ("base", Base),
-            ("free_y", "alter entity app.C { rename x to y; }\nalter entity app.C { drop y; }"),
-            ("add_x", "alter entity app.C { add y: Int?; }")
+            ("free_y", "alter entity app.C { rename x to y }\nalter entity app.C { drop y }"),
+            ("add_x", "alter entity app.C { add y: Int? }")
         );
 
         var report = await applier.ApplyAsync(rebased, allowDestructive: true);
@@ -97,7 +97,7 @@ public sealed class MigrationCommandConformanceTests
             ("base", Base),
             (
                 "only_sqlite",
-                "declare { alter entity app.C { add a: Int?; } } run { sqlite::sql { SELECT 1 } }"
+                "declare { alter entity app.C { add a: Int? } } run { sqlite::sql { SELECT 1 } }"
             )
         );
 
@@ -204,9 +204,9 @@ public sealed class MigrationCommandConformanceTests
 
         // The applied file was changed, one more is pending, and the project has neither change.
         var changed = Directory(
-            ("base", "create module app; create entity app.C { id: Int @primary; x: Long?; }"),
+            ("base", "create module app; create entity app.C { id: Int @primary; x: Long? }"),
             ("add_a", AddA),
-            ("keep_x", "alter entity app.C { keep x; }")
+            ("keep_x", "alter entity app.C { keep x }")
         );
 
         var status = await new MigrationStatusReader(
@@ -243,7 +243,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_tells_drift_where_create_would_write_and_no_table_changes()
     {
         var project = ProjectOf(
-            "module app; @table(\"c\") entity C { id: Int @primary; x: Int?; }"
+            "module app; @table(\"c\") entity C { id: Int @primary; x: Int? }"
         );
 
         var status = await new MigrationStatusReader(
@@ -371,11 +371,11 @@ public sealed class MigrationCommandConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
 
         var directory = Directory(
-            "create module app; create entity A { id: Int @primary; old: Int?; }",
-            "alter entity app.A { drop old; }",
-            "create entity app.B { id: Int @primary; }",
-            "alter entity app.B { add n: Int?; }",
-            "alter entity app.B { rename n to m; }"
+            "create module app; create entity A { id: Int @primary; old: Int? }",
+            "alter entity app.A { drop old }",
+            "create entity app.B { id: Int @primary }",
+            "alter entity app.B { add n: Int? }",
+            "alter entity app.B { rename n to m }"
         );
 
         var recorder = new MigrationRecorder(
@@ -407,7 +407,7 @@ public sealed class MigrationCommandConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
 
         var reading = ReadableDirectory.From(
-            Files([Base, "alter entity app.C { add a: Int = todo; }"])
+            Files([Base, "alter entity app.C { add a: Int = todo }"])
         );
 
         var directory = PreparedDirectory.Of(
@@ -457,7 +457,7 @@ public sealed class MigrationCommandConformanceTests
             ("base", Base),
             ("add_a", AddA),
             ("add_b", AddB),
-            ("undecided", "alter entity app.C { add d: Int = todo; }")
+            ("undecided", "alter entity app.C { add d: Int = todo }")
         );
 
         var status = await new MigrationStatusReader(

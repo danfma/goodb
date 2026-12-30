@@ -10,42 +10,42 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CollectionTableDiagnosticsTests
 {
     private const string Schema = """
-        module app;
+        module app
         entity Product {
-          id: Long @primary;
-          name: String;
-          tags: Set<String>(table: "product_tags");
-          steps: List<String>(table: "product_steps");
-          titles: Map<String, String>(table: "product_titles");
-          marks: Set<LocalDateTime>(table: "product_marks");
+          id: Long @primary
+          name: String
+          tags: Set<String>(table: "product_tags")
+          steps: List<String>(table: "product_steps")
+          titles: Map<String, String>(table: "product_titles")
+          marks: Set<LocalDateTime>(table: "product_marks")
         }
         entity Bay {
-          shop: Int;
-          code: String;
-          labels: Set<String>(table: "bay_labels");
+          shop: Int
+          code: String
+          labels: Set<String>(table: "bay_labels")
 
           rules {
-            primary(shop, code);
+            primary(shop, code)
           }
         }
         entity Box {
-          id: Long @primary;
-          bay: Bay;
+          id: Long @primary
+          bay: Bay
         }
         """;
 
     [Test]
-    [Arguments("insert Product p { p.id = id p.name = text p.tags += text }", "insert has no row")]
+    [Arguments("insert Product p { p.id = id; p.name = text; p.tags += text }", "insert has no row")]
     [Arguments("update Product p where p.id == id set { p.titles += text }", "set an item with")]
     [Arguments("update Product p where p.id == id set { p.tags[text] = text }", "only a Map")]
     [Arguments("update Product p where p.id == id set { p.tags = text }", "ORM058")]
     [Arguments("update Product p where p.id == id set { p.steps = set }", "Set<String>")]
     [Arguments(
-        "insert Product p matched by p.id { p.id = id p.name = text p.tags = set } else discard",
+        "insert Product p matched by p.id { p.id = id; p.name = text; p.tags = set } else discard",
         "matched by"
     )]
-    [Arguments("update Product p where p.id == id set { p.name = text } returning p.tags", "tags")]
-    [Arguments("delete Product p where p.id == id returning p.tags", "tags")]
+    [Arguments("update Product p where p.id == id set { p.name = text }; returning p.tags", "tags")]
+    [Arguments("delete Product p where p.id == id; returning p.tags", "tags")]
     public async Task A_write_that_cannot_be_is_refused(string statement, string said)
     {
         var diagnostics = Filled.Diagnostics(
@@ -102,7 +102,7 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("select { x = p.titles[\"en\"] }")]
     [Arguments("select { x = p.titles[\"en\"]?.value }")]
     [Arguments("where p.titles[\"en\"]?.value == \"a\" select p")]
-    [Arguments("let t = p.titles[\"en\"] select { x = t?.value }")]
+    [Arguments("let t = p.titles[\"en\"]; select { x = t?.value }")]
     [Arguments("where p.titles[\"en\"] is null select p")]
     [Arguments("select { x = p.titles[\"en\"] is not null }")]
     public async Task One_item_of_a_map_with_a_table_is_not_read_by_its_key(string body)
@@ -119,8 +119,8 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task The_values_of_a_table_are_not_read_from_the_entity()
     {
         var diagnostics = Filled.Diagnostics(
-            "module app; entity Owner { id: Long @primary; all: Set<String>(from: Item, value: tags); } "
-                + "entity Item { id: Long @primary; owner: Owner; tags: Set<String>(table: \"t\"); }",
+            "module app; entity Owner { id: Long @primary; all: Set<String>(from: Item, value: tags) } "
+                + "entity Item { id: Long @primary; owner: Owner; tags: Set<String>(table: \"t\") }",
             "query q() { from p in Owner select p { all } }"
         );
 
@@ -156,7 +156,7 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("x: List<Address>(table: \"t\", value: \"v\");", "ORM410")]
     public async Task A_record_is_for_a_list_or_a_map_with_a_table(string member, string id)
     {
-        var diagnostics = Record("record Address { street: String; }", member);
+        var diagnostics = Record("record Address { street: String }", member);
 
         await Assert.That(string.Join('\n', diagnostics)).Contains(id);
     }
@@ -181,7 +181,7 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task A_member_and_a_parameter_are_named_record()
     {
         var diagnostics = Filled.Diagnostics(
-            "module app; entity E { id: Long @primary; record: String; struct: String; }",
+            "module app; entity E { id: Long @primary; record: String; struct: String }",
             "query q(record: String) { from e in E where e.record == record select e }"
         );
 
@@ -191,8 +191,8 @@ public sealed class CollectionTableDiagnosticsTests
     [Test]
     public async Task A_record_takes_no_annotation_and_one_name()
     {
-        var annotated = Record("@table(\"a\") record Address { street: String; }", "");
-        var twice = Record("record A { s: String; } record A { s: String; }", "");
+        var annotated = Record("@table(\"a\") record Address { street: String }", "");
+        var twice = Record("record A { s: String } record A { s: String }", "");
 
         await Assert.That(string.Join('\n', annotated)).Contains("ORM413");
         await Assert.That(string.Join('\n', twice)).Contains("more than once");
@@ -206,7 +206,7 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task An_owner_named_as_a_member_of_the_table_is_refused(string owner, string type)
     {
         var schema =
-            $"module app; entity {owner} {{ id: Long @primary; x: {type}(table: \"t\"); }}";
+            $"module app; entity {owner} {{ id: Long @primary; x: {type}(table: \"t\") }}";
         var said = string.Join('\n', Filled.Diagnostics(schema, ""));
 
         await Assert.That(said).Contains("ORM416");
@@ -217,8 +217,8 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task A_record_of_two_files_has_a_name_of_its_own()
     {
         var diagnostics = Filled.DiagnosticsOfTwoFiles(
-            "module app; record A { s: String; }",
-            "record A { s: String; }"
+            "module app; record A { s: String }",
+            "record A { s: String }"
         );
 
         await Assert.That(string.Join('\n', diagnostics)).Contains("ORM131");
@@ -230,7 +230,7 @@ public sealed class CollectionTableDiagnosticsTests
     {
         var diagnostics = Filled.DiagnosticsOfTwoFiles(
             "module app; struct A { s: String; }",
-            "entity E { id: Long @primary; items: List<A>(table: \"items\"); }"
+            "entity E { id: Long @primary; items: List<A>(table: \"items\") }"
         );
 
         await Assert.That(diagnostics.Count).IsEqualTo(1);
@@ -242,19 +242,19 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task A_record_of_two_folders_of_a_module_has_a_name_of_its_own()
     {
         var diagnostics = Filled.DiagnosticsOfSchemas(
-            ("schema/app.goql", "module app; record A { s: String; }"),
-            ("other/app.goql", "module app; record A { n: Int; }")
+            ("schema/app.goql", "module app; record A { s: String }"),
+            ("other/app.goql", "module app; record A { n: Int }")
         );
 
         await Assert.That(string.Join('\n', diagnostics)).Contains("ORM131");
     }
 
     [Test]
-    [Arguments("alias A = String;")]
-    [Arguments("trait A { t: String; }")]
+    [Arguments("alias A = String")]
+    [Arguments("trait A { t: String }")]
     public async Task A_name_that_a_record_has_is_said_to_be_a_record(string declaration)
     {
-        var said = string.Join('\n', Record("record A { s: String; } " + declaration, ""));
+        var said = string.Join('\n', Record("record A { s: String } " + declaration, ""));
 
         await Assert.That(said).Contains("a record");
         await Assert.That(said).DoesNotContain("an entity");
@@ -262,9 +262,9 @@ public sealed class CollectionTableDiagnosticsTests
 
     // Its members are those of a record, whether or not a collection uses it.
     [Test]
-    [Arguments("record Address { address: String; }", "ORM115")]
-    [Arguments("record A { equals: String; }", "ORM115")]
-    [Arguments("record B { a: String; a: Int; }", "ORM028")]
+    [Arguments("record Address { address: String }", "ORM115")]
+    [Arguments("record A { equals: String }", "ORM115")]
+    [Arguments("record B { a: String; a: Int }", "ORM028")]
     public async Task A_member_of_a_record_has_a_name_that_a_record_takes(
         string declared,
         string id
@@ -298,29 +298,29 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task The_statements_over_a_record_compile()
     {
         const string Declared = """
-            module app;
+            module app
             record Line {
-              label: String @max_length(10);
-              amount: Decimal?;
-              at: LocalDateTime?;
-              seen: DateTime;
+              label: String @max_length(10)
+              amount: Decimal?
+              at: LocalDateTime?
+              seen: DateTime
             }
             entity Order {
-              id: Long @primary;
-              lines: List<Line>(table: "order_lines");
-              named: Map<Int, Line>(table: "order_named");
+              id: Long @primary
+              lines: List<Line>(table: "order_lines")
+              named: Map<Int, Line>(table: "order_named")
             }
             """;
 
         const string Units = """
             mutation add(id: Long, lines: List<Line>, named: Map<Int, Line>) {
-              insert Order o { o.id = id o.lines = lines o.named = named }
+              insert Order o { o.id = id; o.lines = lines; o.named = named }
             }
             mutation change(id: Long, line: Line, lines: List<Line>, key: Int) {
-              update Order o where o.id == id set { o.lines -= line o.named[key] = line }
+              update Order o where o.id == id set { o.lines -= line; o.named[key] = line }
             }
             mutation forget(id: Long, lines: List<Line>) {
-              update Order o where o.id == id set { o.lines -= lines o.named -= 1 }
+              update Order o where o.id == id set { o.lines -= lines; o.named -= 1 }
             }
             mutation append(id: Long, line: Line, lines: List<Line>) {
               update Order o where o.id == id set { o.lines += line }
@@ -328,12 +328,12 @@ public sealed class CollectionTableDiagnosticsTests
             query with_line(line: Line) {
               from o in Order
               where o.lines.Contains(line)
-              select o { id, lines, named }
+              select o { id; lines; named }
             }
             query labelled(label: String) {
               from o in Order
               where any(from x in o.lines where x.label == label)
-              select o { id, lines: { label } }
+              select o { id; lines: { label } }
             }
             """;
 
@@ -355,7 +355,7 @@ public sealed class CollectionTableDiagnosticsTests
     public async Task An_item_with_exact_json_is_not_compared(string unit)
     {
         var said = Filled.Diagnostics(
-            "module app; record N { raw: JsonText; } entity E { id: Long @primary; items: List<N>(table: \"t\"); }",
+            "module app; record N { raw: JsonText } entity E { id: Long @primary; items: List<N>(table: \"t\") }",
             unit
         );
 
@@ -367,22 +367,22 @@ public sealed class CollectionTableDiagnosticsTests
     {
         const string Units = """
             mutation add(id: Long, name: String, tags: Set<String>, steps: List<String>, at: LocalDateTime) {
-              with first = (insert Product p { p.id = id p.name = name p.tags = tags p.steps = steps })
-              update Product p where p.id == first set { p.marks += at p.titles[name] = "a" p.tags -= "b" }
+              with first = (insert Product p { p.id = id; p.name = name; p.tags = tags; p.steps = steps })
+              update Product p where p.id == first set { p.marks += at; p.titles[name] = "a"; p.tags -= "b" }
             }
             mutation replace(id: Long, titles: Map<String, String>, marks: Set<LocalDateTime>, steps: List<String>) {
-              update Product p where p.id == id set { p.titles = titles p.marks = marks p.steps = steps }
+              update Product p where p.id == id set { p.titles = titles; p.marks = marks; p.steps = steps }
               returning p
             }
             mutation push(id: Long, class: Set<String>) {
-              update Product p where p.id == id set { p.tags += class p.name = "n" }
+              update Product p where p.id == id set { p.tags += class; p.name = "n" }
               returning p.name
             }
             mutation copy(shop: Int, code: String, labels: Set<String>, id: Long, name: String) {
-              with bay = (insert Bay b { b.shop = shop b.code = code b.labels = labels })
-              with given = (insert Product p { p.id = id p.name = name p.tags = labels } returning p.name)
-              with box = (insert Box x { x.id = id x.bay = bay })
-              update Product p where p.id == id set { p.tags += given p.titles[given] = given }
+              with bay = (insert Bay b { b.shop = shop; b.code = code; b.labels = labels })
+              with given = (insert Product p { p.id = id; p.name = name; p.tags = labels } returning p.name)
+              with box = (insert Box x { x.id = id; x.bay = bay })
+              update Product p where p.id == id set { p.tags += given; p.titles[given] = given }
             }
             """;
 

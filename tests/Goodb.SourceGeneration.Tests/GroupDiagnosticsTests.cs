@@ -12,11 +12,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GroupDiagnosticsTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Product {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
         """;
 
@@ -25,7 +25,7 @@ public sealed class GroupDiagnosticsTests
     {
         var ids = Report(
             $$"""
-            module shop;
+            module shop
 
             group products {
               group archived {
@@ -41,7 +41,7 @@ public sealed class GroupDiagnosticsTests
     [Test]
     public async Task A_type_declared_in_a_group_is_refused()
     {
-        var ids = Report(Group("products", "entity Archive { id: Int @primary; }"));
+        var ids = Report(Group("products", "entity Archive { id: Int @primary }"));
 
         await Assert.That(ids).Contains("ORM001");
     }
@@ -60,7 +60,7 @@ public sealed class GroupDiagnosticsTests
     [Test]
     public async Task A_group_and_a_loose_unit_of_one_name_are_refused_across_files()
     {
-        var ids = Report(Group("products", Unit("by_id")), "module shop;\n" + Unit("products"));
+        var ids = Report(Group("products", Unit("by_id")), "module shop\n" + Unit("products"));
 
         await Assert.That(ids).IsEquivalentTo(["ORM053"]);
     }
@@ -73,10 +73,10 @@ public sealed class GroupDiagnosticsTests
         var ids = Report(
             Group(group, Unit("by_id")),
             $$"""
-            module shop;
+            module shop
 
             entity {{entity}} {
-              id: Int @primary;
+              id: Int @primary
             }
             """
         );
@@ -116,7 +116,7 @@ public sealed class GroupDiagnosticsTests
     {
         foreach (var member in SessionMembers())
         {
-            var ids = Report("module shop;\n\n" + Unit(SnakeCase(member)));
+            var ids = Report("module shop\n\n" + Unit(SnakeCase(member)));
 
             await Assert.That(ids).IsEquivalentTo(["ORM055"]).Because(member);
         }
@@ -172,7 +172,7 @@ public sealed class GroupDiagnosticsTests
         var ids = Report(
             Group("products", Unit("by_id")),
             Group("old_products", Unit("by_id")),
-            "module shop;\n" + Unit("by_id")
+            "module shop\n" + Unit("by_id")
         );
 
         await Assert.That(ids).IsEmpty();
@@ -228,7 +228,7 @@ public sealed class GroupDiagnosticsTests
             """;
 
     private static string Group(string name, string units) =>
-        $"module shop;\n\ngroup {name} {{\n{units}\n}}\n";
+        $"module shop\n\ngroup {name} {{\n{units}\n}}\n";
 
     private static IEnumerable<string> SessionMembers() =>
         typeof(ISession)

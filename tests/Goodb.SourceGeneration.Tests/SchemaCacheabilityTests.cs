@@ -13,7 +13,7 @@ public sealed class SchemaCacheabilityTests
     [Test]
     public async Task Schema_pipeline_steps_are_cached_on_unchanged_rerun()
     {
-        const string schema = "module app;\nentity User { id: Uuid @primary; email: String; }";
+        const string schema = "module app\nentity User { id: Uuid @primary; email: String }";
         var compilation = CSharpCompilation.Create("Tests");
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", schema)
@@ -42,10 +42,10 @@ public sealed class SchemaCacheabilityTests
     public async Task Two_files_that_refer_to_each_other_are_read_again_each_for_its_own_change()
     {
         const string academic =
-            "module academic;\nentity Menu { id: Int @primary; operator: platform.Operator; }";
+            "module academic\nentity Menu { id: Int @primary; operator: platform.Operator }";
 
         const string platform =
-            "module platform;\nentity Operator { id: Int @primary; menus: Set<academic.Menu>; }";
+            "module platform\nentity Operator { id: Int @primary; menus: Set<academic.Menu> }";
 
         var compilation = CSharpCompilation.Create("Tests");
         var first = new TestAdditionalText("schema/academic.goql", academic);
@@ -99,14 +99,14 @@ public sealed class SchemaCacheabilityTests
     )
     {
         const string academic =
-            "module academic;\nsession tenant: Int;\n"
-            + "entity Menu { id: Int @primary; operator: platform.Operator; }";
+            "module academic\nsession tenant: Int\n"
+            + "entity Menu { id: Int @primary; operator: platform.Operator }";
 
         var platform =
-            "module platform;\nsession tenant: Int;\n"
-            + "function next_code(prefix: String): String = \"public.next_code\";\n"
+            "module platform\nsession tenant: Int\n"
+            + "function next_code(prefix: String): String = \"public.next_code\"\n"
             + ""
-            + $"entity Operator {{ id: Int @primary; {members} rules {{ postgres::policy(tenant == session::tenant); }} }}";
+            + $"entity Operator {{ id: Int @primary; {members} rules {{ postgres::policy(tenant == session::tenant) }} }}";
 
         var compilation = CSharpCompilation.Create("Tests");
         var second = new TestAdditionalText("schema/platform.goql", platform);
@@ -139,11 +139,11 @@ public sealed class SchemaCacheabilityTests
     [Test]
     public async Task Editing_an_unrelated_file_does_not_regenerate_a_record_that_refers_to_another_file()
     {
-        const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
+        const string recordFile = "module app\nrecord NewShift { venue: Venue }";
         const string venueFile =
-            "module app;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }";
+            "module app\nentity Venue { t: Int; id: Int; rules { primary(t, id) } }";
         const string unrelatedFile =
-            "module other;\nentity Note { id: Int @primary; text: String; }";
+            "module other\nentity Note { id: Int @primary; text: String }";
 
         var compilation = CSharpCompilation.Create("Tests");
         var unrelated = new TestAdditionalText("schema/unrelated.goql", unrelatedFile);
@@ -161,7 +161,7 @@ public sealed class SchemaCacheabilityTests
             unrelated,
             new TestAdditionalText(
                 "schema/unrelated.goql",
-                unrelatedFile + "\nentity Extra { id: Int @primary; }"
+                unrelatedFile + "\nentity Extra { id: Int @primary }"
             )
         );
 
@@ -185,9 +185,9 @@ public sealed class SchemaCacheabilityTests
     [Test]
     public async Task Moving_a_line_above_the_target_entity_does_not_regenerate_a_record_file()
     {
-        const string recordFile = "module app;\nrecord NewShift { venue: Venue; }";
+        const string recordFile = "module app\nrecord NewShift { venue: Venue }";
         const string venueFile =
-            "module app;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }";
+            "module app\nentity Venue { t: Int; id: Int; rules { primary(t, id) } }";
 
         var compilation = CSharpCompilation.Create("Tests");
         var venues = new TestAdditionalText("schema/venues.goql", venueFile);

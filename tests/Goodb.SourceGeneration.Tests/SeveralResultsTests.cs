@@ -20,9 +20,9 @@ public sealed class SeveralResultsTests
                   order by a.created descending
                   skip offset
                   take 20
-                  select a { id, price }
-                ),
-                total = count(from a in Article where a.writer.id == writer),
+                  select a { id; price }
+                )
+                total = count(from a in Article where a.writer.id == writer)
                 has_done = any(from a in Article where a.writer.id == writer && a.done)
               }
             }
@@ -139,8 +139,8 @@ public sealed class SeveralResultsTests
                   from a in Article
                   where a.writer.id == writer
                   order by a.id
-                  select a { id, writer: { name } into App.WriterSummary } into App.ArticleRow
-                ),
+                  select a { id; writer: { name } into App.WriterSummary } into App.ArticleRow
+                )
                 total = count(from a in Article where a.writer.id == writer)
               } into App.ArticlesPage
             }
@@ -172,8 +172,8 @@ public sealed class SeveralResultsTests
               let matching = (from a in Article where a.writer.id == writer select a)
               let total = count(matching)
               select {
-                total = total,
-                doubled = total * 2,
+                total = total
+                doubled = total * 2
                 has_done = any(from a in matching where a.done)
               }
             }
@@ -208,8 +208,8 @@ public sealed class SeveralResultsTests
                   order by a.id
                   skip offset when offset
                   take size
-                  select a { id, title }
-                ),
+                  select a { id; title }
+                )
                 total = count(
                   from a in Article
                   where a.writer.id == writer
@@ -239,14 +239,14 @@ public sealed class SeveralResultsTests
     {
         var result = UnitRun.Of(
             """
-            session tenant: Uuid;
+            session tenant: Uuid
 
-            entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session::tenant); } }
+            entity Secret { id: Uuid @primary; owner: Uuid; rules { postgres::policy(owner == session::tenant) } }
 
             group reports {
               query summary(flag: optional Bool) {
                 select {
-                  total = count(from s in Secret where s.owner == session::tenant),
+                  total = count(from s in Secret where s.owner == session::tenant)
                   has_any = any(from a in Article where a.done == flag when flag)
                 }
               }
@@ -275,10 +275,10 @@ public sealed class SeveralResultsTests
     [Arguments("query q() { select { } }", "ORM375")]
     [Arguments("query q() { select distinct count(from a in Article) }", "ORM375")]
     [Arguments("query q() { select count(from a in Article) where true }", "ORM375")]
-    [Arguments("query q() { let x = 1 where true select x }", "ORM375")]
-    [Arguments("query q() { let x = 1 order by x select x }", "ORM375")]
-    [Arguments("query q() { let x = 1 take 1 select x }", "ORM375")]
-    [Arguments("query q() { let x = 1 for update select x }", "ORM375")]
+    [Arguments("query q() { let x = 1; where true select x }", "ORM375")]
+    [Arguments("query q() { let x = 1; order by x select x }", "ORM375")]
+    [Arguments("query q() { let x = 1; take 1 select x }", "ORM375")]
+    [Arguments("query q() { let x = 1; for update select x }", "ORM375")]
     [Arguments("query q() { select count(from a in Article) into App.Box }", "ORM059")]
     [Arguments(
         "query q() { select count(from a in Article select a { id } into App.Row) }",
@@ -290,11 +290,11 @@ public sealed class SeveralResultsTests
     )]
     [Arguments("query q(p: optional Int) { select p }", "ORM065")]
     [Arguments(
-        "query q(p: optional Int) { select count(from a in Article select a { id, n = a.words + p }) }",
+        "query q(p: optional Int) { select count(from a in Article select a { id; n = a.words + p }) }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { select { items = (from a in Article select a { id, n = a.words + p }) } }",
+        "query q(p: optional Int) { select { items = (from a in Article select a { id; n = a.words + p }) } }",
         "ORM065"
     )]
     [Arguments(
@@ -307,7 +307,7 @@ public sealed class SeveralResultsTests
     )]
     [Arguments("query q(p: optional String) { select max(from a in Article select p) }", "ORM065")]
     [Arguments(
-        "query q(p: optional Int) { let all = (from a in Article select a.words + p) select min(all) }",
+        "query q(p: optional Int) { let all = (from a in Article select a.words + p); select min(all) }",
         "ORM065"
     )]
     [Arguments(
@@ -315,11 +315,11 @@ public sealed class SeveralResultsTests
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id, n = sum(from a in Article select a.words + p) } }",
+        "query q(p: optional Int) { from b in Article select { id = b.id; n = sum(from a in Article select a.words + p) } }",
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article let n = max(from a in Article select a.words + p) select { id = b.id, n = n } }",
+        "query q(p: optional Int) { from b in Article let n = max(from a in Article select a.words + p); select { id = b.id; n = n } }",
         "ORM065"
     )]
     [Arguments(
@@ -335,7 +335,7 @@ public sealed class SeveralResultsTests
         "ORM065"
     )]
     [Arguments(
-        "query q(p: optional Int) { from b in Article select { id = b.id, n = count(from a in Article select distinct a.words + p) } }",
+        "query q(p: optional Int) { from b in Article select { id = b.id; n = count(from a in Article select distinct a.words + p) } }",
         "ORM065"
     )]
     [Arguments(
@@ -368,7 +368,7 @@ public sealed class SeveralResultsTests
     public async Task A_parameter_that_may_be_left_out_is_told_once_wherever_its_collection_is_read()
     {
         var told = UnitRun.DiagnosticIds(
-            "query q(p: optional Int) { let all = (from a in Article select a.words + p) select { n = count(all), least = min(all), items = all } }"
+            "query q(p: optional Int) { let all = (from a in Article select a.words + p); select { n = count(all); least = min(all); items = all } }"
         );
 
         await Assert.That(told).IsEquivalentTo(["ORM065"]);

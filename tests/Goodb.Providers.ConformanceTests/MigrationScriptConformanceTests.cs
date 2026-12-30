@@ -200,7 +200,7 @@ public sealed class MigrationScriptConformanceTests
                     "third",
                     new CreateTable(
                         LoweredSchema
-                            .Of("module app; entity Third { id: Int @primary; }")
+                            .Of("module app; entity Third { id: Int @primary }")
                             .Entity("Third")
                     )
                 ),

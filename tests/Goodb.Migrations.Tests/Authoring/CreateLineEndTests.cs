@@ -10,23 +10,23 @@ namespace Goodb.Migrations.Tests.Authoring;
 public class CreateLineEndTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        session tenant: String;
+        session tenant: String
 
         entity Item {
-          id: Int @primary;
-          owner: String;
+          id: Int @primary
+          owner: String
           note: String @default("first
         second") @check("length(note) > 0
-        and 1 = 1", language: "sql", name: "item_note");
+        and 1 = 1", language: "sql", name: "item_note")
           kind: String @one_of("a
-        b", "c");
-          label: String @max_length(10);
+        b", "c")
+          label: String @max_length(10)
 
           rules {
             postgres::policy(owner == session::tenant && owner != "no
-        body");
+        body")
           }
         }
         """;

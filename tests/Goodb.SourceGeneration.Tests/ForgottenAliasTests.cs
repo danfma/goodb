@@ -15,7 +15,7 @@ public sealed class ForgottenAliasTests
     [Arguments("mutation m(id: Uuid) { delete Article a where id == id }")]
     [Arguments("mutation m(id: Uuid) { update Article a where id == id set { a.words = 1 } }")]
     [Arguments(
-        "mutation m(id: Uuid, other: Uuid) { with d = (delete Article a where id == id) delete Tag t where t.id == other }"
+        "mutation m(id: Uuid, other: Uuid) { with d = (delete Article a where id == id); delete Tag t where t.id == other }"
     )]
     [Arguments("query q(id: optional Uuid) { from a in Article where id == id when id select a }")]
     [Arguments("mutation m(id: Uuid) { delete Article a where !(id != id) }")]
@@ -95,10 +95,10 @@ public sealed class ForgottenAliasTests
     )]
     [Arguments("query q(n: optional Int) { from a in Article where n > 0 when n select a }")]
     [Arguments(
-        "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id) delete Article a where d > 0 }"
+        "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id); delete Article a where d > 0 }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { with d = (delete Tag t where id != id) delete Article a where a.id == id }"
+        "mutation m(id: Uuid) { with d = (delete Tag t where id != id); delete Article a where a.id == id }"
     )]
     public async Task Each_condition_joined_by_and_reads_a_member(string unit)
     {
@@ -122,7 +122,7 @@ public sealed class ForgottenAliasTests
         "mutation m(n: Int) { delete Article a where !(n > a.words) && a.writer.name == \"x\" }"
     )]
     [Arguments(
-        "mutation m(id: Uuid) { atomic { with d = (delete Tag t where t.id == id) delete Article a where a.id == id && a.words > d } }"
+        "mutation m(id: Uuid) { atomic { with d = (delete Tag t where t.id == id); delete Article a where a.id == id && a.words > d } }"
     )]
     public async Task A_parameter_may_widen_a_condition_that_reads_a_member(string unit)
     {
@@ -133,7 +133,7 @@ public sealed class ForgottenAliasTests
     public async Task A_check_of_the_schema_is_not_affected()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Same { id: Int @primary; low: Int @check(low == low && 1 == 1); }"
+            "entity Same { id: Int @primary; low: Int @check(low == low && 1 == 1) }"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -175,7 +175,7 @@ public sealed class ForgottenAliasTests
     public async Task A_binding_named_as_the_member_is_refused_in_a_calculation()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(id: Uuid) { with words = (delete Tag t where t.id == id) update Article a where a.id == id set { a.words = words + 1 } }"
+            "mutation m(id: Uuid) { with words = (delete Tag t where t.id == id); update Article a where a.id == id set { a.words = words + 1 } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -186,7 +186,7 @@ public sealed class ForgottenAliasTests
     public async Task An_insert_only_asks_for_another_name()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key t.article = key t.label = label + \"!\" } }"
+            "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article = key; t.label = label + \"!\" } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);

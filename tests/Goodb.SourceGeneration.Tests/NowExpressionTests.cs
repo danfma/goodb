@@ -12,19 +12,19 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class NowExpressionTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Stamp extending DateTime;
+        scalar Stamp extending DateTime
 
         entity Moment {
-          id: Int @primary;
-          at: DateTime;
-          stamp: Stamp;
-          seen: DateTime?;
-          wall: LocalDateTime;
-          day: Date;
-          hour: Time;
-          title: String;
+          id: Int @primary
+          at: DateTime
+          stamp: Stamp
+          seen: DateTime?
+          wall: LocalDateTime
+          day: Date
+          hour: Time
+          title: String
         }
         """;
 
@@ -35,7 +35,7 @@ public sealed class NowExpressionTests
     [Arguments("mutation q() { delete Moment m where m.at < std::now() }")]
     [Arguments("mutation q() { update Moment m where m.id == 1 set { m.seen = (std::now()) } }")]
     [Arguments(
-        "mutation q(flag: Bool) { insert Moment m { m.id = 1 m.at = flag ? std::now() : std::now() m.stamp = std::now() m.wall = \"2024-01-01T00:00\" m.day = \"2024-01-01\" m.hour = \"00:00\" m.title = \"t\" } }"
+        "mutation q(flag: Bool) { insert Moment m { m.id = 1; m.at = flag ? std::now() : std::now(); m.stamp = std::now(); m.wall = \"2024-01-01T00:00\"; m.day = \"2024-01-01\"; m.hour = \"00:00\"; m.title = \"t\" } }"
     )]
     public async Task It_is_compared_and_computed_with_as_a_DateTime(string unit)
     {
@@ -181,7 +181,7 @@ public sealed class NowExpressionTests
     public async Task A_default_that_calls_a_function_named_as_the_clock_points_at_it()
     {
         var source =
-            "module app; entity E { id: Int @primary; at: DateTime @default(app::now()); }";
+            "module app; entity E { id: Int @primary; at: DateTime @default(app::now()) }";
 
         var diagnostic = Results(source).Single();
 
@@ -215,7 +215,7 @@ public sealed class NowExpressionTests
     public async Task A_call_alone_is_refused_beside_the_members_an_insert_leaves_out()
     {
         var diagnostics = Diagnostics(
-            Schema + "\n\nmutation q() { insert Moment m { m.id = 1 m.at = std::today() } }"
+            Schema + "\n\nmutation q() { insert Moment m { m.id = 1; m.at = std::today() } }"
         );
 
         await Assert
@@ -232,7 +232,7 @@ public sealed class NowExpressionTests
     public async Task A_check_does_not_read_the_clock()
     {
         var diagnostics = Diagnostics(
-            "module app; entity E { id: Int @primary; at: DateTime @check(at < std::now()); }"
+            "module app; entity E { id: Int @primary; at: DateTime @check(at < std::now()) }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

@@ -12,12 +12,12 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteSharedPartMigrationTests
 {
     private const string School = """
-        create module school;
-        create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id); } }
+        create module school
+        create entity Student { id: Int; tenant_id: Int; rules { primary(tenant_id, id) } }
         create entity Enrollment {
-          id: Int @primary;
-          tenant_id: Int;
-          student: Student? by (tenant_id shared, id);
+          id: Int @primary
+          tenant_id: Int
+          student: Student? by (tenant_id shared, id)
         }
         """;
 
@@ -28,13 +28,13 @@ public sealed class SqliteSharedPartMigrationTests
 
     // The seat 1-2 and the seat 2-1 are of one hall, so that crossed parts lead to the other one.
     private const string Hall = """
-        create module hall;
-        create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column); } }
-        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat by (SHARED); }
+        create module hall
+        create entity Seat { hall: Int; row: Int; column: Int; rules { primary(hall, row, column) } }
+        create entity Ticket { id: Int @primary; hall: Int; row: Int; seat: Seat by (SHARED) }
         """;
 
     private const string Exchange =
-        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column }";
 
     private static readonly string[] Enrolled = ["10|1|7", "11|2|7", "12|1|NULL"];
 
@@ -60,13 +60,13 @@ public sealed class SqliteSharedPartMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Enrollment { rename tenant_id to school; }", "school", "student_id")]
-    [Arguments("alter entity Enrollment { rename student to pupil; }", "tenant_id", "pupil_id")]
-    [Arguments("alter entity Student { rename tenant_id to school; }", "tenant_id", "student_id")]
-    [Arguments("alter entity Student { rename id to number; }", "tenant_id", "student_number")]
+    [Arguments("alter entity Enrollment { rename tenant_id to school }", "school", "student_id")]
+    [Arguments("alter entity Enrollment { rename student to pupil }", "tenant_id", "pupil_id")]
+    [Arguments("alter entity Student { rename tenant_id to school }", "tenant_id", "student_id")]
+    [Arguments("alter entity Student { rename id to number }", "tenant_id", "student_number")]
     [Arguments(
-        "alter entity Student { rename tenant_id to school; } "
-            + "alter entity Enrollment { add level: Int @default(1); rename tenant_id to school; }",
+        "alter entity Student { rename tenant_id to school }; "
+            + "alter entity Enrollment { add level: Int @default(1); rename tenant_id to school }",
         "school",
         "student_id"
     )]
@@ -106,8 +106,8 @@ public sealed class SqliteSharedPartMigrationTests
 
         await GivesAsync(
             database,
-            "alter entity Enrollment { keep student; }",
-            "alter entity Enrollment { restore student: Student? by (tenant_id shared, id); }"
+            "alter entity Enrollment { keep student }",
+            "alter entity Enrollment { restore student: Student? by (tenant_id shared, id) }"
         );
 
         await Assert
@@ -156,7 +156,7 @@ public sealed class SqliteSharedPartMigrationTests
     {
         await using var database = await WithRowsAsync();
 
-        await GivesAsync(database, "alter entity Enrollment { drop student; }");
+        await GivesAsync(database, "alter entity Enrollment { drop student }");
 
         await Assert
             .That(await database.DataAsync("school.enrollment"))
@@ -168,13 +168,13 @@ public sealed class SqliteSharedPartMigrationTests
     public async Task A_reference_that_starts_to_share_refuses_the_row_of_another_tenant()
     {
         const string Unshared = """
-            create module school;
-            create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
-            create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student; }
+            create module school
+            create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
+            create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student }
             """;
 
         const string Shared =
-            "alter entity Enrollment { alter student: Student by (tenant_id shared, id); }";
+            "alter entity Enrollment { alter student: Student by (tenant_id shared, id) }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Unshared);
@@ -205,22 +205,22 @@ public sealed class SqliteSharedPartMigrationTests
     public async Task A_kept_entity_keeps_the_column_of_a_part_of_the_key(string part)
     {
         var school = $$"""
-            create module school;
-            create entity Student { {{part}}: Int; tenant_id: Int; rules { primary(tenant_id, {{part}}); } }
+            create module school
+            create entity Student { {{part}}: Int; tenant_id: Int; rules { primary(tenant_id, {{part}}) } }
             create entity Enrollment {
-              id: Int @primary;
-              tenant_id: Int;
-              term: Int @default(1);
-              student: Student by (tenant_id shared, {{part}});
+              id: Int @primary
+              tenant_id: Int
+              term: Int @default(1)
+              student: Student by (tenant_id shared, {{part}})
 
               rules {
-                unique(student, term);
+                unique(student, term)
               }
             }
             """;
 
-        const string Keep = "keep entity Enrollment;";
-        const string Restore = "restore entity Enrollment;";
+        const string Keep = "keep entity Enrollment";
+        const string Restore = "restore entity Enrollment";
         var rows = $"SELECT id, tenant_id, student_{part} FROM \"school.enrollment\" ORDER BY id";
 
         await using var database = SqliteAppliedDatabase.Create();
@@ -247,16 +247,16 @@ public sealed class SqliteSharedPartMigrationTests
     [Test]
     [Arguments(
         "hall shared, row, column",
-        "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat by (hall shared, row, column); }"
+        "alter entity Ticket { keep seat }",
+        "alter entity Ticket { restore seat: Seat by (hall shared, row, column) }"
     )]
-    [Arguments("hall shared, row, column", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row, column", "keep entity Ticket", "restore entity Ticket")]
     [Arguments(
         "hall shared, row shared, column",
-        "alter entity Ticket { keep seat; }",
-        "alter entity Ticket { restore seat: Seat by (hall shared, row shared, column); }"
+        "alter entity Ticket { keep seat }",
+        "alter entity Ticket { restore seat: Seat by (hall shared, row shared, column) }"
     )]
-    [Arguments("hall shared, row shared, column", "keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("hall shared, row shared, column", "keep entity Ticket", "restore entity Ticket")]
     public async Task A_kept_reference_that_shares_parts_is_held_back_until_they_have_their_names(
         string shared,
         string keep,
@@ -302,9 +302,9 @@ public sealed class SqliteSharedPartMigrationTests
         string[] migrations =
         [
             hall,
-            "keep entity Ticket;",
-            "alter entity Seat { rename hall to venue; }",
-            "restore entity Ticket;",
+            "keep entity Ticket",
+            "alter entity Seat { rename hall to venue }",
+            "restore entity Ticket",
         ];
 
         await database.AppliesAsync(migrations);

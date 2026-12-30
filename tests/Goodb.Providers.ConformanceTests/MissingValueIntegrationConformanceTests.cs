@@ -18,25 +18,25 @@ public sealed class MissingValueIntegrationConformanceTests
     // The values that the statements take away are those of the defaults: a data statement writes no literal to a
     // column of another type yet.
     private const string Typed = """
-        module app;
+        module app
 
-        create module app;
-        create entity Target { id: Int @primary; }
+        create module app
+        create entity Target { id: Int @primary }
         create entity Task {
-          id: Int @primary;
-          email: String? @postgres::column_type("public.citext") @default("a@b");
-          legacy: Uuid? @postgres::column_type("text") @default("0f000000-0000-4000-8000-000000000002");
-          target: Target?;
+          id: Int @primary
+          email: String? @postgres::column_type("public.citext") @default("a@b")
+          legacy: Uuid? @postgres::column_type("text") @default("0f000000-0000-4000-8000-000000000002")
+          target: Target?
         }
         """;
 
     private const string Emptied = """
-        module app;
+        module app
 
         insert Target g { g.id = 1 }
-        insert Task t { t.id = 1 t.target = 1 }
-        insert Task t { t.id = 2 t.email = null t.legacy = null t.target = null }
-        update Task t where t.id == 1 set { t.email = null t.legacy = null t.target = null }
+        insert Task t { t.id = 1; t.target = 1 }
+        insert Task t { t.id = 2; t.email = null; t.legacy = null; t.target = null }
+        update Task t where t.id == 1 set { t.email = null; t.legacy = null; t.target = null }
         """;
 
     private static readonly Guid Account = new("0f8fad5b-d9cb-469f-a165-70867728950e");

@@ -34,7 +34,7 @@ public sealed class ProjectAccessibilityTests
         var units = LanguageServer.Documents.Document.Open(
             DocumentUri.OfFile(project.PathOf("units.goql")),
             DocumentVersion.From(1),
-            new DocumentText("module shop;\nentity Dish {\n  id: Int @primary;\n}\n")
+            new DocumentText("module shop\nentity Dish {\n  id: Int @primary\n}\n")
         );
 
         var diagnosis = new WorkspaceDiagnosis(

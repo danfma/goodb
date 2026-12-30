@@ -8,7 +8,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>049: what <c>create</c> writes of an external entity, and how the language replays it.</summary>
 public sealed class CreateExternalEntityTests
 {
-    private const string Platform = "module platform;\n";
+    private const string Platform = "module platform\n";
     private const string Id = "id: Int @primary;";
 
     private const string External =
@@ -57,7 +57,7 @@ public sealed class CreateExternalEntityTests
     public async Task A_kept_entity_that_comes_back_as_external_is_declared_and_not_restored()
     {
         var first = Created([], Managed);
-        const string kept = "module platform;\nkeep entity Operator;\n";
+        const string kept = "module platform\nkeep entity Operator\n";
 
         var third = Created([first, kept], External);
 
@@ -71,13 +71,13 @@ public sealed class CreateExternalEntityTests
     public async Task The_policy_of_an_adopted_entity_is_made_and_one_of_roles_is_asked_about()
     {
         const string external =
-            "module platform; @table(\"operator\") external entity Operator { id: Uuid @primary; name: String; }";
+            "module platform; @table(\"operator\") external entity Operator { id: Uuid @primary; name: String }";
 
         const string managed = """
-            module platform;
-            session operator_id: Uuid;
+            module platform
+            session operator_id: Uuid
             @table("operator")
-            entity Operator { id: Uuid @primary; name: String; rules { postgres::policy(id == session::operator_id); postgres::policy(true, to: "auditor", name: "auditors"); } }
+            entity Operator { id: Uuid @primary; name: String; rules { postgres::policy(id == session::operator_id); postgres::policy(true, to: "auditor", name: "auditors") } }
             """;
 
         var first = Created([], external);
@@ -87,13 +87,13 @@ public sealed class CreateExternalEntityTests
             .That(second)
             .IsEqualTo(
                 """
-                module platform;
+                module platform
 
-                create session operator_id: Uuid;
+                create session operator_id: Uuid
 
                 adopt @table("operator") entity Operator {
-                  id: Uuid @primary;
-                  name: String;
+                  id: Uuid @primary
+                  name: String
                 }
 
                 alter entity Operator {
@@ -101,7 +101,7 @@ public sealed class CreateExternalEntityTests
                   // makes it, take this block out and write the policy in the 'rules' block of the 'adopt' above.
                   // PostgreSQL joins permissive policies with OR: one that the table has widens this one. Drop it in this file
                   // too, in a statement of its own after this block: postgres::sql { DROP POLICY its_name ON its_table; }
-                  add postgres::policy(id == session::operator_id);
+                  add postgres::policy(id == session::operator_id)
                   // This policy gives its roles more rows than they see now; decide, then write:
                   // add postgres::policy(true, to: "auditor", name: "auditors");
                 }
@@ -127,12 +127,12 @@ public sealed class CreateExternalEntityTests
     [Test]
     public async Task An_external_entity_that_left_is_forgotten()
     {
-        var first = Created([], External + "\nentity Kept { id: Int @primary; }");
-        var left = Platform + "entity Kept { id: Int @primary; }";
+        var first = Created([], External + "\nentity Kept { id: Int @primary }");
+        var left = Platform + "entity Kept { id: Int @primary }";
 
         var second = Created([first], left);
 
-        await Assert.That(second).Contains("drop entity Operator;");
+        await Assert.That(second).Contains("drop entity Operator");
         await Assert.That(second).DoesNotContain("keep entity");
         await Assert.That(Created([first, second], left)).DoesNotContain("Operator");
     }
@@ -160,11 +160,11 @@ public sealed class CreateExternalEntityTests
         var first = Created([], Platform + table + "Operator { " + Id + " }");
 
         var second = Created([first], renamed);
-        var answered = Platform + "rename entity Operator to Worker;";
+        var answered = Platform + "rename entity Operator to Worker";
 
-        await Assert.That(second).Contains("rename entity Operator to Worker;");
+        await Assert.That(second).Contains("rename entity Operator to Worker");
         await Assert.That(second).Contains("todo;");
-        await Assert.That(second).DoesNotContain("drop entity Operator;");
+        await Assert.That(second).DoesNotContain("drop entity Operator");
         await Assert.That(second).DoesNotContain("entity Worker {");
         await Assert.That(Created([first, answered], renamed)).DoesNotContain("entity");
     }
@@ -180,11 +180,11 @@ public sealed class CreateExternalEntityTests
                 + " } entity Kept { id: Int @primary; operator: Operator?; }"
         );
 
-        var left = Platform + "entity Kept { id: Int @primary; }";
+        var left = Platform + "entity Kept { id: Int @primary }";
 
         var second = Created([first], left);
 
-        await Assert.That(second).Contains("drop entity Operator;");
+        await Assert.That(second).Contains("drop entity Operator");
         await Assert.That(Created([first, second], left)).DoesNotContain("Operator");
     }
 
@@ -194,7 +194,7 @@ public sealed class CreateExternalEntityTests
     {
         var schema =
             Platform
-            + "function today(): Date = \"public.today\";\n"
+            + "function today(): Date = \"public.today\"\n"
             + "external entity Operator { "
             + Id
             + " at: Date @default(today()); }";
@@ -212,8 +212,8 @@ public sealed class CreateExternalEntityTests
 
     // It runs nothing, so that what was dropped, or has no key, keeps nothing from being said of the table (049).
     [Test]
-    [Arguments("keep entity Item; drop entity Person;", "")]
-    [Arguments("keep entity Item;", "entity Person { name: String; }")]
+    [Arguments("keep entity Item; drop entity Person", "")]
+    [Arguments("keep entity Item", "entity Person { name: String }")]
     public async Task A_kept_entity_that_is_another_projects_now_loses_no_column(
         string kept,
         string person
@@ -222,8 +222,8 @@ public sealed class CreateExternalEntityTests
         var before = new[]
         {
             Platform
-                + "create module platform; create entity Person { id: Int @primary; name: String; } "
-                + "create entity Item { id: Int @primary; owner: Person?; }",
+                + "create module platform; create entity Person { id: Int @primary; name: String }; "
+                + "create entity Item { id: Int @primary; owner: Person? }",
             Platform + kept,
         };
 
@@ -259,7 +259,7 @@ public sealed class CreateExternalEntityTests
                     + "create module platform; create entity Item { "
                     + Id
                     + " name: String @unique(name: \"by_name\"); }",
-                Platform + "keep entity Item;",
+                Platform + "keep entity Item",
             ],
             Platform
                 + "external entity Operator { "

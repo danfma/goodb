@@ -74,7 +74,7 @@ public sealed class ColumnTypeAnnotationTests
     public async Task The_database_has_to_be_said()
     {
         var schema = Read(
-            "module d; entity E { id: Int @primary; a: String @column_type(\"citext\"); }"
+            "module d; entity E { id: Int @primary; a: String @column_type(\"citext\") }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM390");
@@ -87,7 +87,7 @@ public sealed class ColumnTypeAnnotationTests
     public async Task Sqlite_is_refused()
     {
         var schema = Read(
-            "module d; entity E { id: Int @primary; a: String @sqlite::column_type(\"text\"); }"
+            "module d; entity E { id: Int @primary; a: String @sqlite::column_type(\"text\") }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM391");
@@ -97,16 +97,16 @@ public sealed class ColumnTypeAnnotationTests
     public async Task A_member_takes_the_type_of_its_scalar_and_may_not_say_another()
     {
         const string Scalar =
-            "module d; scalar S extending String @postgres::column_type(\"inet\"); ";
+            "module d; scalar S extending String @postgres::column_type(\"inet\") ";
 
-        var taken = Read(Scalar + "entity E { id: Int @primary; a: S; }");
+        var taken = Read(Scalar + "entity E { id: Int @primary; a: S }");
 
         var repeated = Read(
-            Scalar + "entity E { id: Int @primary; a: S @postgres::column_type(\"inet\"); }"
+            Scalar + "entity E { id: Int @primary; a: S @postgres::column_type(\"inet\") }"
         );
 
         var other = Read(
-            Scalar + "entity E { id: Int @primary; a: S @postgres::column_type(\"cidr\"); }"
+            Scalar + "entity E { id: Int @primary; a: S @postgres::column_type(\"cidr\") }"
         );
 
         await Assert.That(Ids(taken)).IsEqualTo("");
@@ -120,7 +120,7 @@ public sealed class ColumnTypeAnnotationTests
     {
         var schema = Read(
             "module d; scalar S extending String @postgres::column_type(\"inet\"); "
-                + "entity E { id: Int @primary; a: Set<S>; }"
+                + "entity E { id: Int @primary; a: Set<S> }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM393");
@@ -133,16 +133,16 @@ public sealed class ColumnTypeAnnotationTests
     public async Task A_shared_column_has_one_type(string ofPart, string ofMember, string ids)
     {
         var schema = Read(
-            $"module d; entity Student {{ tenant: Uuid {ofPart}; id: Int; rules {{ primary(tenant, id); }} }} "
-                + $"entity Enrollment {{ id: Int @primary; tenant: Uuid {ofMember}; "
-                + "student: Student by (tenant shared, id); }"
+            $"module d; entity Student {{ tenant: Uuid; {ofPart} id: Int; rules {{ primary(tenant, id) }} }} "
+                + $"entity Enrollment {{ id: Int @primary; tenant: Uuid; {ofMember} "
+                + "student: Student by (tenant shared, id) }"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo(ids);
     }
 
     private static string Member(string dslType, string type) =>
-        $"module d; entity E {{ id: Int @primary; a: {dslType} @postgres::column_type(\"{type}\"); }}";
+        $"module d; entity E {{ id: Int @primary; a: {dslType} @postgres::column_type(\"{type}\") }}";
 
     private static string? ColumnTypeOf(SchemaModel schema) =>
         schema.Entities.Single().Properties.Single(x => x.Name == "a").ColumnType?.Sql;

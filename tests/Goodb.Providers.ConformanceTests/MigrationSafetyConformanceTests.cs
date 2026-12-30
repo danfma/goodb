@@ -236,7 +236,7 @@ public sealed class MigrationSafetyConformanceTests
 
         var report = await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
             LanguageMigrations.Directory(
-                "create module public; create entity Jotting { id: Int @primary; }"
+                "create module public; create entity Jotting { id: Int @primary }"
             )
         );
 

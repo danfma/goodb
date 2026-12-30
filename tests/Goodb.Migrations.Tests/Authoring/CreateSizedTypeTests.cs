@@ -34,7 +34,7 @@ public class CreateSizedTypeTests
     {
         var written = Created(
             [],
-            "module m; scalar Code extending String(8); entity Item { id: Int @primary; a: Code; }"
+            "module m; scalar Code extending String(8); entity Item { id: Int @primary; a: Code }"
         );
 
         await Assert.That(written).Contains("a: String(8);");
@@ -59,7 +59,7 @@ public class CreateSizedTypeTests
     {
         await Assert
             .That(Created(From(from), Head + to + " }"))
-            .IsEqualTo($"module m;\n\nalter entity Item {{\n  alter {to}\n}}\n");
+            .IsEqualTo($"module m\n\nalter entity Item {{\n  alter {to}\n}}\n");
     }
 
     [Test]
@@ -80,11 +80,11 @@ public class CreateSizedTypeTests
     // The column type hides the size from PostgreSQL, and SQLite gets its CHECK all the same.
     [Test]
     [Arguments(
-        "module m; alter entity Item { alter a: String(10) @postgres::column_type(\"text\"); }"
+        "module m; alter entity Item { alter a: String(10) @postgres::column_type(\"text\") }"
     )]
     [Arguments(
-        "module m; alter entity Item { keep a; }",
-        "module m; alter entity Item { restore a: String(10) @postgres::column_type(\"text\"); }"
+        "module m; alter entity Item { keep a }",
+        "module m; alter entity Item { restore a: String(10) @postgres::column_type(\"text\") }"
     )]
     public async Task A_smaller_size_under_a_column_type_is_refused_in_a_written_file(
         params string[] written
@@ -100,34 +100,34 @@ public class CreateSizedTypeTests
 
     // The size of the key is that of the column of its reference.
     [Test]
-    [Arguments("module m; alter entity Item { alter country: String(3)?; }")]
+    [Arguments("module m; alter entity Item { alter country: String(3)? }")]
     [Arguments(
-        "module m; alter entity Item { keep country; }",
-        "module m; alter entity Item { restore country: String(3)?; }"
+        "module m; alter entity Item { keep country }",
+        "module m; alter entity Item { restore country: String(3)? }"
     )]
     public async Task A_reference_becomes_a_value_of_the_size_of_its_key(params string[] written)
     {
         const string Created =
-            "create module m; create entity Country { code: String(3) @primary; } "
-            + "create entity Item { id: Int @primary; country: Country?; }";
+            "create module m; create entity Country { code: String(3) @primary }; "
+            + "create entity Item { id: Int @primary; country: Country? }";
 
         await Assert.That(() => Replayed([Created, .. written])).ThrowsNothing();
     }
 
     // The column type hides the size of both keys.
     [Test]
-    [Arguments("module m; alter entity Item { alter country: Region?; }")]
+    [Arguments("module m; alter entity Item { alter country: Region? }")]
     [Arguments(
-        "module m; alter entity Item { keep country; }",
-        "module m; alter entity Item { restore country: Region?; }"
+        "module m; alter entity Item { keep country }",
+        "module m; alter entity Item { restore country: Region? }"
     )]
     public async Task A_reference_to_a_key_of_a_smaller_size_is_refused(params string[] written)
     {
         const string Created =
             "create module m; "
-            + "create entity Country { code: String(3) @primary @postgres::column_type(\"text\"); } "
-            + "create entity Region { code: String(2) @primary @postgres::column_type(\"text\"); } "
-            + "create entity Item { id: Int @primary; country: Country?; }";
+            + "create entity Country { code: String(3) @primary @postgres::column_type(\"text\") }; "
+            + "create entity Region { code: String(2) @primary @postgres::column_type(\"text\") }; "
+            + "create entity Item { id: Int @primary; country: Country? }";
 
         await Assert
             .That(() => Replayed([Created, .. written]))
@@ -143,9 +143,9 @@ public class CreateSizedTypeTests
         var written = Created(
             [
                 "create module m; create entity Country { "
-                    + "code: String(3) @primary @postgres::column_type(\"text\"); } "
-                    + "create entity Item { id: Int @primary; country: Country?; }",
-                "module m; alter entity Item { keep country; }",
+                    + "code: String(3) @primary @postgres::column_type(\"text\") }; "
+                    + "create entity Item { id: Int @primary; country: Country? }",
+                "module m; alter entity Item { keep country }",
                 "module m; declare { alter entity Country { alter " + Key + "} } run {}",
             ],
             "module m; entity Country { "
@@ -180,12 +180,12 @@ public class CreateSizedTypeTests
     }
 
     private static string Lines(string member) =>
-        $"entity Item {{ id: Int @primary; lines: List<Line>(table: \"item_lines\"); }} record Line {{ {member} }}";
+        $"entity Item {{ id: Int @primary; lines: List<Line>(table: \"item_lines\") }} record Line {{ {member} }}";
 
     private static string[] FromLines(string member) =>
         [
             "create module m; create entity Item { id: Int @primary; "
-                + $"lines: List<record {{ {member} }}>(table: \"item_lines\"); }}",
+                + $"lines: List<record {{ {member} }}>(table: \"item_lines\") }}",
         ];
 
     // The members of a record are columns of a table, and change as those of an entity do (048).
@@ -196,7 +196,7 @@ public class CreateSizedTypeTests
     [Arguments("a: Int @postgres::column_type(\"smallint\", force: true);", "a: Int;")]
     public async Task A_larger_size_of_a_member_of_a_record_is_altered(string from, string to)
     {
-        var written = Created(FromLines(from), "module m; " + Lines(to));
+        var written = Created(FromLines(from), "module m " + Lines(to));
 
         await Assert.That(written).Contains($"alter lines: List<record {{ {to} }}>");
         await Assert.That(written).DoesNotContain("todo;");
@@ -217,7 +217,7 @@ public class CreateSizedTypeTests
         string to
     )
     {
-        var written = Created(FromLines(from), "module m; " + Lines(to));
+        var written = Created(FromLines(from), "module m " + Lines(to));
 
         await Assert.That(written).Contains("todo;");
         await Assert.That(written).Contains("does not hold every value of 'a'");
@@ -226,7 +226,7 @@ public class CreateSizedTypeTests
             .That(() =>
                 Replayed([
                     .. FromLines(from),
-                    $"module m; alter entity Item {{ alter lines: List<record {{ {to} }}>(table: \"item_lines\"); }}",
+                    $"module m; alter entity Item {{ alter lines: List<record {{ {to} }}>(table: \"item_lines\") }}",
                 ])
             )
             .Throws<InvalidOperationException>()

@@ -61,7 +61,7 @@ public sealed class TypedTextTests
         session.SendChanges(File, session.Edit(File, 0, 0, "// one\n"));
         await Assert.That(await follower.IsHeld()).IsTrue();
 
-        session.Send("other.goql", "module other;\n");
+        session.Send("other.goql", "module other\n");
         session.Client.Send(Asked(97, TextRequest.Name, About(session, "thread", "other.goql")));
         follower.LetGo();
 

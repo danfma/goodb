@@ -1,6 +1,6 @@
-create module couriers;
+create module couriers
 
 create entity Parcel {
-  id: Int @primary;
-  code: String;
+  id: Int @primary
+  code: String
 }

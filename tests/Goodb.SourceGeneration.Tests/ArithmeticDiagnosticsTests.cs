@@ -101,8 +101,8 @@ public sealed class ArithmeticDiagnosticsTests
         var diagnostics = UnitRun.Diagnostics(
             """
             mutation m(words: Int) {
-              with t = (insert Article x { x.words = words x.title = "t" } returning x.title)
-              insert Article a { a.words = t.Length a.title = "u" }
+              with t = (insert Article x { x.words = words; x.title = "t" } returning x.title)
+              insert Article a { a.words = t.Length; a.title = "u" }
             }
             """
         );
@@ -120,7 +120,7 @@ public sealed class ArithmeticDiagnosticsTests
         var diagnostics = UnitRun.Diagnostics(
             $$"""
             mutation m(id: Uuid, words: Int, at: DateTime) {
-              insert Article a { a.id = id a.title = "t" a.price = 1 a.done = true a.created = at a.order = 1 a.writer = id {{assignment}} }
+              insert Article a { a.id = id; a.title = "t"; a.price = 1; a.done = true; a.created = at; a.order = 1; a.writer = id {{assignment}} }
             }
             """
         );

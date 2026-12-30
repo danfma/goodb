@@ -39,22 +39,22 @@ public sealed class ClauseSpellingTests
     [Arguments("query q() { from a in Article select a { title } orderby a.words }")]
     [Arguments("query q() { from a in Article select { a.title } orderby a.words }")]
     [Arguments("mutation m() { orderby delete Article a where a.words == 1 }")]
-    [Arguments("mutation m() { delete Article a orderby a.words }")]
+    [Arguments("mutation m() { delete Article a; orderby a.words }")]
     [Arguments("mutation m() { delete Article a where a.words == 1 orderby a.words }")]
     [Arguments(
-        "mutation m() { delete Article a where a.words == 1 returning a.title orderby a.words }"
+        "mutation m() { delete Article a where a.words == 1 returning a.title; orderby a.words }"
     )]
     [Arguments(
         "mutation m() { update Article a where a.words == 1 orderby a.words set { a.words = 2 } }"
     )]
     [Arguments(
-        "mutation m() { update Article a where a.words == 1 set { a.words = 2 } orderby a.words }"
+        "mutation m() { update Article a where a.words == 1 set { a.words = 2 }; orderby a.words }"
     )]
     [Arguments(
-        "mutation m(title: String) { insert Article a { a.title = title, a.words = 1 } orderby a.words }"
+        "mutation m(title: String) { insert Article a { a.title = title; a.words = 1 }; orderby a.words }"
     )]
     [Arguments(
-        "mutation m() { with old_one = (delete Article a where a.words == 1 orderby a.words) delete Article a where a.words == 2 }"
+        "mutation m() { with old_one = (delete Article a where a.words == 1 orderby a.words); delete Article a where a.words == 2 }"
     )]
     public async Task A_joined_clause_word_is_refused_wherever_a_clause_may_start(string unit)
     {
@@ -93,7 +93,7 @@ public sealed class ClauseSpellingTests
     public async Task A_joined_conflict_clause_is_refused_with_the_words_apart(string clause)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"mutation m(title: String) {{ insert Article a {clause} {{ a.title = title, a.words = 1 }} else discard }}"
+            $"mutation m(title: String) {{ insert Article a; {clause} {{ a.title = title, a.words = 1 }} else discard }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -109,11 +109,11 @@ public sealed class ClauseSpellingTests
         "not in"
     )]
     [Arguments(
-        "query q() { from a in Article select { x = a.title isnull, y = a.words } }",
+        "query q() { from a in Article select { x = a.title; isnull; y = a.words } }",
         "is null"
     )]
     [Arguments(
-        "entity Note { id: Uuid @primary; body: String?; rules { check(body isnotnull); } }",
+        "entity Note { id: Uuid @primary; body: String?; rules { check(body isnotnull) } }",
         "is not null"
     )]
     public async Task A_joined_operator_is_refused_inside_any_expression(
@@ -146,7 +146,7 @@ public sealed class ClauseSpellingTests
     public async Task A_member_of_a_composition_may_be_named_like_a_joined_word()
     {
         var generated = UnitRun.Generated(
-            "query q() { from a in Article select { title = a.title isnull = a.words } }"
+            "query q() { from a in Article select { title = a.title; isnull = a.words } }"
         );
 
         await Assert.That(generated).Contains("Isnull");

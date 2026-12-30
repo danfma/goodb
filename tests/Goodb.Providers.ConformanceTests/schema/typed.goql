@@ -1,26 +1,26 @@
-module typed;
+module typed
 
-scalar Money extending Decimal;
-scalar TicketCode extending Uuid;
+scalar Money extending Decimal
+scalar TicketCode extending Uuid
 
 entity Sample {
-  id: Uuid @primary;
-  text: String;
-  letter: Char;
-  tiny: Byte;
-  small: Short;
-  whole: Int;
-  big: Long;
-  single: Float;
-  wide: Double;
-  price: Money;
-  code: TicketCode;
-  at: DateTime;
-  wall: LocalDateTime;
-  day: Date;
-  hour: Time;
-  doc: Json;
-  raw: JsonText;
+  id: Uuid @primary
+  text: String
+  letter: Char
+  tiny: Byte
+  small: Short
+  whole: Int
+  big: Long
+  single: Float
+  wide: Double
+  price: Money
+  code: TicketCode
+  at: DateTime
+  wall: LocalDateTime
+  day: Date
+  hour: Time
+  doc: Json
+  raw: JsonText
 }
 
 mutation insert_literal_sample() {
@@ -90,8 +90,8 @@ stream query sample_by_id(id: Uuid) {
 
 # The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
 entity Device {
-  id: Uuid @primary;
-  model: Uuid @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d") @check(model != "0000000c-0000-0000-0000-00000000000d");
+  id: Uuid @primary
+  model: Uuid @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d") @check(model != "0000000c-0000-0000-0000-00000000000d")
 }
 
 mutation insert_literal_device() {
@@ -101,7 +101,7 @@ mutation insert_literal_device() {
   } returning d
 }
 
-mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } returning d }
+mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id; d.model = model } returning d }
 
 stream query device_by_id(id: Uuid) {
   from d in Device
@@ -117,66 +117,66 @@ stream query devices_by_model(model: Uuid) {
 
 # Bounds that are cut to the last microsecond of year 9999, which stands for DateTime.MaxValue.
 entity Horizon {
-  id: Int @primary;
-  at_most: DateTime? @max("9999-12-31T23:59:59.9999999Z");
-  wall_at_most: LocalDateTime? @max("9999-12-31T23:59:59.9999999");
-  below: DateTime? @max_exclusive("9999-12-31T23:59:59.999999Z");
-  wall_below: LocalDateTime? @max_exclusive("9999-12-31T23:59:59.999999");
-  checked: DateTime? @check(checked >= "9999-12-31T23:59:59.999999Z");
-  wall_chosen: LocalDateTime? @one_of("9999-12-31T23:59:59.999999");
+  id: Int @primary
+  at_most: DateTime? @max("9999-12-31T23:59:59.9999999Z")
+  wall_at_most: LocalDateTime? @max("9999-12-31T23:59:59.9999999")
+  below: DateTime? @max_exclusive("9999-12-31T23:59:59.999999Z")
+  wall_below: LocalDateTime? @max_exclusive("9999-12-31T23:59:59.999999")
+  checked: DateTime? @check(checked >= "9999-12-31T23:59:59.999999Z")
+  wall_chosen: LocalDateTime? @one_of("9999-12-31T23:59:59.999999")
 }
 
 mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.at_most = at h.wall_at_most = wall } returning h
+  insert Horizon h { h.id = id; h.at_most = at; h.wall_at_most = wall } returning h
 }
 
 mutation insert_below(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.below = at h.wall_below = wall } returning h
+  insert Horizon h { h.id = id; h.below = at; h.wall_below = wall } returning h
 }
 
 mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
-  insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall } returning h
+  insert Horizon h { h.id = id; h.checked = at; h.wall_chosen = wall } returning h
 }
 
 # Bounds of a Date and a Time.
 entity Term {
-  id: Int @primary;
-  starts: Date? @min("2024-01-01") @max("2030-12-31");
-  inside: Date? @min_exclusive("2024-01-01") @max_exclusive("2030-12-31");
-  opens: Time? @range("08:00", "18:00:00.5");
-  day: Date? @one_of("2024-01-02", "2024-01-03");
-  hour: Time? @one_of("10:00", "11:30:00.25");
-  noon: Time? @check(noon == "12:00");
+  id: Int @primary
+  starts: Date? @min("2024-01-01") @max("2030-12-31")
+  inside: Date? @min_exclusive("2024-01-01") @max_exclusive("2030-12-31")
+  opens: Time? @range("08:00", "18:00:00.5")
+  day: Date? @one_of("2024-01-02", "2024-01-03")
+  hour: Time? @one_of("10:00", "11:30:00.25")
+  noon: Time? @check(noon == "12:00")
 }
 
-mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } returning t }
-mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id t.inside = value } returning t }
-mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.opens = value } returning t }
-mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } returning t }
-mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } returning t }
-mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } returning t }
+mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id; t.starts = value } returning t }
+mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id; t.inside = value } returning t }
+mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id; t.opens = value } returning t }
+mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id; t.day = value } returning t }
+mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id; t.hour = value } returning t }
+mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id; t.noon = value } returning t }
 
 # Bounds at the smallest value of each type, which PostgreSQL holds as -infinity, and the largest date, as infinity.
 entity Dawn {
-  id: Int @primary;
-  at_least: DateTime? @min("0001-01-01T00:00:00Z");
-  wall_at_least: LocalDateTime? @min("0001-01-01T00:00:00");
-  day_at_least: Date? @min("0001-01-01");
-  day_at_most: Date? @max("9999-12-31");
-  above: DateTime? @min_exclusive("0001-01-01T00:00:00Z");
-  wall_above: LocalDateTime? @min_exclusive("0001-01-01T00:00:00");
-  day_above: Date? @min_exclusive("0001-01-01");
-  day_below: Date? @max_exclusive("9999-12-31");
+  id: Int @primary
+  at_least: DateTime? @min("0001-01-01T00:00:00Z")
+  wall_at_least: LocalDateTime? @min("0001-01-01T00:00:00")
+  day_at_least: Date? @min("0001-01-01")
+  day_at_most: Date? @max("9999-12-31")
+  above: DateTime? @min_exclusive("0001-01-01T00:00:00Z")
+  wall_above: LocalDateTime? @min_exclusive("0001-01-01T00:00:00")
+  day_above: Date? @min_exclusive("0001-01-01")
+  day_below: Date? @max_exclusive("9999-12-31")
 }
 
 mutation add_dawn_at_least(id: Int, at: DateTime, wall: LocalDateTime, first: Date, last: Date) {
-  insert Dawn d { d.id = id d.at_least = at d.wall_at_least = wall d.day_at_least = first d.day_at_most = last } returning d
+  insert Dawn d { d.id = id; d.at_least = at; d.wall_at_least = wall; d.day_at_least = first; d.day_at_most = last } returning d
 }
 
-mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.above = at } returning d }
-mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } returning d }
-mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } returning d }
-mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } returning d }
+mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id; d.above = at } returning d }
+mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id; d.wall_above = wall } returning d }
+mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id; d.day_above = day } returning d }
+mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id; d.day_below = day } returning d }
 
 mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int, query: Long) {
   insert Sample s {
@@ -216,11 +216,11 @@ mutation update_named_like_keywords(default: Uuid, class: String) {
 }
 
 entity Gauge {
-  id: Int @primary;
-  level: Int @range(-5, -1);
-  ratio: Double @min_exclusive(-0.5);
-  balance: Decimal @max(-1.25);
-  pick: Int @one_of(-1, -2);
+  id: Int @primary
+  level: Int @range(-5, -1)
+  ratio: Double @min_exclusive(-0.5)
+  balance: Decimal @max(-1.25)
+  pick: Int @one_of(-1, -2)
 }
 
 mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick: Int) {
@@ -235,27 +235,27 @@ mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick
 
 # Bounds of a Time at the microsecond, against the seven decimals a TimeOnly has.
 entity Shift {
-  id: Int @primary;
-  at_most: Time? @max("23:59:59.9999999");
-  below: Time? @max_exclusive("23:59:59.9999999");
-  above: Time? @min_exclusive("10:00:00.5");
-  chosen: Time? @one_of("11:30:00.25", "12:00");
+  id: Int @primary
+  at_most: Time? @max("23:59:59.9999999")
+  below: Time? @max_exclusive("23:59:59.9999999")
+  above: Time? @min_exclusive("10:00:00.5")
+  chosen: Time? @one_of("11:30:00.25", "12:00")
 }
 
 mutation insert_shift_at_most(id: Int, time: Time) {
-  insert Shift s { s.id = id s.at_most = time } returning s
+  insert Shift s { s.id = id; s.at_most = time } returning s
 }
 
 mutation insert_shift_below(id: Int, time: Time) {
-  insert Shift s { s.id = id s.below = time } returning s
+  insert Shift s { s.id = id; s.below = time } returning s
 }
 
 mutation insert_shift_above(id: Int, time: Time) {
-  insert Shift s { s.id = id s.above = time } returning s
+  insert Shift s { s.id = id; s.above = time } returning s
 }
 
 mutation insert_shift_chosen(id: Int, time: Time) {
-  insert Shift s { s.id = id s.chosen = time } returning s
+  insert Shift s { s.id = id; s.chosen = time } returning s
 }
 
 stream query shifts_choosing(time: Time) {

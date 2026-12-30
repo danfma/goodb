@@ -11,12 +11,12 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteCollectionTableMigrationTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Product {
-          id: Int @primary;
-          titles: Map<String, String>(table: "product_titles");
-          marks: List<Int>(table: "product_marks");
-          places: Set<String>(table: "product_places");
+          id: Int @primary
+          titles: Map<String, String>(table: "product_titles")
+          marks: List<Int>(table: "product_marks")
+          places: Set<String>(table: "product_places")
         }
         """;
 
@@ -31,12 +31,12 @@ public sealed class SqliteCollectionTableMigrationTests
     [
         """
             alter entity Product {
-              alter titles: Map<String, String>(table: "titles", owner: "prod", key: "locale", value: "text");
-              alter marks: List<Long>(table: "product_marks", index: "seq");
-              rename places to sites;
+              alter titles: Map<String, String>(table: "titles", owner: "prod", key: "locale", value: "text")
+              alter marks: List<Long>(table: "product_marks", index: "seq")
+              rename places to sites
             }
             """,
-        "rename entity shop.Product to shop.Article;",
+        "rename entity shop.Product to shop.Article",
     ];
 
     [Test]
@@ -65,7 +65,7 @@ public sealed class SqliteCollectionTableMigrationTests
     public async Task The_cascade_is_there_after_the_owner_is_rebuilt()
     {
         const string Change =
-            "alter entity Product { add level: Int @default(1) @check(level > 0); }";
+            "alter entity Product { add level: Int @default(1) @check(level > 0) }";
         await using var database = await WithRowsAsync();
 
         await database.AppliesAsync(Shop, Change);
@@ -81,7 +81,7 @@ public sealed class SqliteCollectionTableMigrationTests
     [Test]
     public async Task A_dropped_collection_takes_its_table_and_only_as_asked()
     {
-        const string Change = "alter entity Product { drop titles; }";
+        const string Change = "alter entity Product { drop titles }";
         await using var database = await WithRowsAsync();
 
         var refused = await new MigrationApplier(
@@ -96,7 +96,7 @@ public sealed class SqliteCollectionTableMigrationTests
     public async Task The_tables_go_with_a_dropped_owner()
     {
         await using var database = await WithRowsAsync();
-        var directory = LanguageMigrations.SqliteDirectory(Shop, "drop entity shop.Product;");
+        var directory = LanguageMigrations.SqliteDirectory(Shop, "drop entity shop.Product");
 
         var report = await database.ApplyAsync(directory);
 
@@ -115,15 +115,15 @@ public sealed class SqliteCollectionTableMigrationTests
     public async Task The_table_of_a_collection_is_rebuilt_with_its_rows_and_its_cascade()
     {
         const string Before = """
-            create module shop;
+            create module shop
             create entity Customer {
-              id: Int @primary;
-              a: List<record { street: String; number: Int; }>(table: "addresses");
+              id: Int @primary
+              a: List<record { street: String; number: Int }>(table: "addresses")
             }
             """;
 
         const string Change =
-            "alter entity Customer { alter a: List<record { street: String; number: Decimal; }>(table: \"addresses\"); }";
+            "alter entity Customer { alter a: List<record { street: String; number: Decimal }>(table: \"addresses\") }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Before);
@@ -158,8 +158,8 @@ public sealed class SqliteCollectionTableMigrationTests
         var recorder = new MigrationRecorder(
             LanguageMigrations.SqliteDirectory(
                 """
-                create module shop;
-                create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+                create module shop
+                create entity Product { id: Int @primary; places: Set<String>(table: "product_places") }
                 """
             ),
             database.DataSource,
@@ -185,8 +185,8 @@ public sealed class SqliteCollectionTableMigrationTests
         var recorder = new MigrationRecorder(
             LanguageMigrations.SqliteDirectory(
                 """
-                create module shop;
-                create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+                create module shop
+                create entity Product { id: Int @primary; places: Set<String>(table: "product_places") }
                 """
             ),
             database.DataSource,
@@ -204,12 +204,12 @@ public sealed class SqliteCollectionTableMigrationTests
     public async Task An_owner_with_checks_in_SQL_is_rebuilt_and_its_items_stay()
     {
         const string Before = """
-            create module shop;
+            create module shop
             create
-            entity Crate { id: Int @primary; name: String; count: Int @default(1); tags: Set<String>(table: "crate_tags"); rules { check("length(name) > 0", language: "sql", name: "crate_named"); sqlite::check("name NOT GLOB '*[0-9]*'", language: "sql", name: "crate_without_digits"); } }
+            entity Crate { id: Int @primary; name: String; count: Int @default(1); tags: Set<String>(table: "crate_tags"); rules { check("length(name) > 0", language: "sql", name: "crate_named"); sqlite::check("name NOT GLOB '*[0-9]*'", language: "sql", name: "crate_without_digits") } }
             """;
 
-        const string Change = "alter entity Crate { alter count: Decimal @default(1); }";
+        const string Change = "alter entity Crate { alter count: Decimal @default(1) }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Before);

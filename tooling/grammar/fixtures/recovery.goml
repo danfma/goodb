@@ -1,15 +1,15 @@
 # Mistakes in the middle of a migration: what follows each is highlighted again.
-module app;
+module app
 
-create entity Before { id: Int @primary; }
+create entity Before { id: Int @primary }
 
-delete Role r where r.name == "guest";
+delete Role r where r.name == "guest"
 
-create entity AfterData { id: Int @primary; }
+create entity AfterData { id: Int @primary }
 
 alter entity Customer {
-  delte fax;
-  drop phone;
+  delte fax
+  drop phone
 }
 
 drop entity Missing
@@ -17,4 +17,4 @@ postgres::sql { SELECT $$ " } $$; }
 
 mysql::sql { SELECT 1; }
 
-rename entity AfterSql to Last;
+rename entity AfterSql to Last

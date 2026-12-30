@@ -16,26 +16,26 @@ namespace Goodb.Language.Tests;
 public sealed class InsertOmissionsTests
 {
     private const string Text = """
-        module shop;
+        module shop
 
         entity Album {
-          id: Int @primary;
+          id: Int @primary
         }
 
         entity Playlist {
-          id: Int @primary;
-          tracks: List<Track>(index: rank);
+          id: Int @primary
+          tracks: List<Track>(index: rank)
         }
 
         entity Track {
-          id: Int @primary @generated;
-          playlist: Playlist;
-          album: Album;
-          rank: Int;
-          plays: Int @default(0);
-          version: Int @concurrency;
-          title: String;
-          note: String?;
+          id: Int @primary @generated
+          playlist: Playlist
+          album: Album
+          rank: Int
+          plays: Int @default(0)
+          version: Int @concurrency
+          title: String
+          note: String?
         }
 
         mutation add(list: Int) { insert Track t { t.playlist = list } }

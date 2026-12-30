@@ -8,15 +8,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class InheritedConstraintErrorTests
 {
     [Test]
-    [Arguments("abstract entity A { v: Int @max_length(1); }", "ORM030")]
-    [Arguments("abstract entity A { v: Int @min(\"x\"); }", "ORM058")]
-    [Arguments("abstract entity A { v: Int @range(1); }", "ORM118")]
-    [Arguments("abstract entity A { v: Int; rules { unique(w); } }", "ORM031")]
-    [Arguments("abstract entity A { v: Int; rules { check(w > 0); } }", "ORM031")]
-    [Arguments("abstract entity A { v: Int @check(v > \"x\"); }", null)]
-    [Arguments("abstract entity A { v: Int? @primary; }", "ORM036")]
-    [Arguments("abstract entity A { v: Int? @primary; }", "ORM036")]
-    [Arguments("abstract entity A { v: Int; rules { unique(v, v); } }", "ORM036")]
+    [Arguments("abstract entity A { v: Int @max_length(1) }", "ORM030")]
+    [Arguments("abstract entity A { v: Int @min(\"x\") }", "ORM058")]
+    [Arguments("abstract entity A { v: Int @range(1) }", "ORM118")]
+    [Arguments("abstract entity A { v: Int; rules { unique(w) } }", "ORM031")]
+    [Arguments("abstract entity A { v: Int; rules { check(w > 0) } }", "ORM031")]
+    [Arguments("abstract entity A { v: Int @check(v > \"x\") }", null)]
+    [Arguments("abstract entity A { v: Int? @primary }", "ORM036")]
+    [Arguments("abstract entity A { v: Int? @primary }", "ORM036")]
+    [Arguments("abstract entity A { v: Int; rules { unique(v, v) } }", "ORM036")]
     public async Task It_is_told_once(string abstractEntity, string? id)
     {
         var diagnostics = Filled.Diagnostics(
@@ -37,8 +37,8 @@ public sealed class InheritedConstraintErrorTests
     public async Task It_is_told_of_the_entity_that_writes_it()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { v: Int; rules { unique(w); } } "
-                + "entity E extending A { own: Int; } entity F extending A { other: Int; }"
+            "module d; abstract entity A { v: Int; rules { unique(w) } } "
+                + "entity E extending A { own: Int } entity F extending A { other: Int }"
         );
 
         await Assert.That(diagnostics.Single()).Contains("entity 'A'");
@@ -55,8 +55,8 @@ public sealed class InheritedConstraintErrorTests
     )
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { v: Int; rules { check(x > 0); } } "
-                + $"entity E extending A {{ x: {first}; }} entity F extending A {{ x: {second}; }}"
+            "module d; abstract entity A { v: Int; rules { check(x > 0) } } "
+                + $"entity E extending A {{ x: {first} }} entity F extending A {{ x: {second} }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(told);
@@ -66,9 +66,9 @@ public sealed class InheritedConstraintErrorTests
     public async Task A_reason_of_an_heir_beside_that_of_the_abstract_entity_is_told()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { v: Int? @generated; } "
-                + "entity E extending A { id: Int @primary; } "
-                + "entity F extending A { id: Int @primary; }"
+            "module d; abstract entity A { v: Int? @generated } "
+                + "entity E extending A { id: Int @primary } "
+                + "entity F extending A { id: Int @primary }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
@@ -79,8 +79,8 @@ public sealed class InheritedConstraintErrorTests
     public async Task Two_heirs_with_second_keys_of_their_own_are_each_told()
     {
         var diagnostics = Filled.Diagnostics(
-            "module d; abstract entity A { v: Int @primary; } "
-                + "entity E extending A { x: Int @primary; } entity F extending A { y: Int @primary; }"
+            "module d; abstract entity A { v: Int @primary } "
+                + "entity E extending A { x: Int @primary } entity F extending A { y: Int @primary }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);

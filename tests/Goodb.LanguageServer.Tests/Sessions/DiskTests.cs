@@ -69,7 +69,7 @@ public sealed class DiskTests
         var project = new SampleProject();
         project.Save("old/wrong.goql", Samples.Broken);
         await using var session = await EditorSession.Open(project);
-        await session.OpenDocument("units.goql", "module other;\n");
+        await session.OpenDocument("units.goql", "module other\n");
         var before = await session.Told();
 
         project.DeleteFolder("old");
@@ -130,7 +130,7 @@ public sealed class DiskTests
         var project = new SampleProject();
         project.Save("node_modules/wrong.goql", Samples.Broken);
         await using var session = await EditorSession.Open(project);
-        await session.OpenDocument("units.goql", "module other;\n");
+        await session.OpenDocument("units.goql", "module other\n");
         var library = await session.Told();
 
         project.Save("Shop.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
@@ -166,7 +166,7 @@ public sealed class DiskTests
         await session.OpenDocument("units.goql", Samples.Unit);
         await session.Told();
         project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
-        await session.OpenDocument("more.goql", "module other;\n");
+        await session.OpenDocument("more.goql", "module other\n");
 
         await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
     }
@@ -181,7 +181,7 @@ public sealed class DiskTests
         await session.Told();
 
         project.Save("schema.goql", Samples.Schema.Replace("name", "title"));
-        await session.OpenDocument("more.goql", "module other;\n");
+        await session.OpenDocument("more.goql", "module other\n");
 
         await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
 

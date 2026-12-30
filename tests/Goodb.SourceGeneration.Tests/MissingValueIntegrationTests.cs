@@ -11,31 +11,31 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class MissingValueIntegrationTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        session member: Int;
+        session member: Int
 
-        scalar Email extending String @postgres::column_type("public.citext");
+        scalar Email extending String @postgres::column_type("public.citext")
 
-        entity Student { id: Int @primary; tenant: Uuid; rules { unique(tenant, id); } }
+        entity Student { id: Int @primary; tenant: Uuid; rules { unique(tenant, id) } }
 
-        entity Owned { id: Int @primary; owner: Int? @default(session::member); rules { postgres::policy(owner == session::member); } }
+        entity Owned { id: Int @primary; owner: Int? @default(session::member); rules { postgres::policy(owner == session::member) } }
 
-        entity Strict { id: Int @primary; owner: Int @default(session::member); }
+        entity Strict { id: Int @primary; owner: Int @default(session::member) }
 
-        entity Enrolment { id: Int @primary; tenant: Uuid; student: Student? by (tenant shared, id); }
+        entity Enrolment { id: Int @primary; tenant: Uuid; student: Student? by (tenant shared, id) }
 
-        entity Account { id: Int @primary; email: Email?; tags: Set<String>; }
+        entity Account { id: Int @primary; email: Email?; tags: Set<String> }
 
-        entity Label { id: Int @primary; box: Box; locale: String; text: String; rules { unique(box, locale); } }
+        entity Label { id: Int @primary; box: Box; locale: String; text: String; rules { unique(box, locale) } }
 
         entity Box {
-          id: Int @primary;
-          name: String;
-          note: String?;
-          words: Map<String, String>;
-          titles: Map<String, Label>(key: locale);
-          locales: Set<String>(from: Label, value: locale);
+          id: Int @primary
+          name: String
+          note: String?
+          words: Map<String, String>
+          titles: Map<String, Label>(key: locale)
+          locales: Set<String>(from: Label, value: locale)
         }
         """;
 
@@ -69,7 +69,7 @@ public sealed class MissingValueIntegrationTests
     )]
     [Arguments("query q() { from b in Box where b.titles[\"en\"]?.text is not null select b }")]
     [Arguments("mutation m(id: Int) { update Owned o where o.id == id set { o.owner = null } }")]
-    [Arguments("mutation m(id: Int, owner: Int?) { insert Owned o { o.id = id o.owner = owner } }")]
+    [Arguments("mutation m(id: Int, owner: Int?) { insert Owned o { o.id = id; o.owner = owner } }")]
     [Arguments(
         "mutation m(id: Int) { update Enrolment e where e.id == id set { e.student = null } }"
     )]
@@ -135,8 +135,8 @@ public sealed class MissingValueIntegrationTests
     public async Task A_policy_takes_no_null_in_its_condition()
     {
         var diagnostics = Filled.Diagnostics(
-            "module app;\nsession member: Int;\n"
-                + "entity Owned { id: Int @primary; owner: Int?; rules { postgres::policy(owner == null); } }"
+            "module app\nsession member: Int\n"
+                + "entity Owned { id: Int @primary; owner: Int?; rules { postgres::policy(owner == null) } }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();

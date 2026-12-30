@@ -20,8 +20,8 @@ public sealed class InstantLiteralTests
     {
         var result = Run(
             $$"""
-            entity Event { id: Int @primary; at: DateTime; }
-            mutation m(id: Int) { insert Event e { e.id = id e.at = {{literal}} } }
+            entity Event { id: Int @primary; at: DateTime }
+            mutation m(id: Int) { insert Event e { e.id = id; e.at = {{literal}} } }
             """
         );
 
@@ -46,7 +46,7 @@ public sealed class InstantLiteralTests
     {
         var result = Run(
             "entity Event { id: Int @primary; at: DateTime; name: String; "
-                + "rules { check(at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\"); } }"
+                + "rules { check(at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\") } }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -72,7 +72,7 @@ public sealed class InstantLiteralTests
 
     private static GeneratorDriverRunResult Run(string source) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + source))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n" + source))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 }

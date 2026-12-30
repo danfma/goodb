@@ -36,7 +36,7 @@ public sealed class RowLockEmitTests
     public async Task The_page_of_a_shape_with_a_collection_is_locked_in_its_own_block()
     {
         var generated = Generated(
-            "from a in Article order by a.title take 2 for update skip locked select a { id, tags: { id } }"
+            "from a in Article order by a.title take 2 for update skip locked select a { id; tags: { id } }"
         );
 
         await Assert.That(generated).Contains("LIMIT 2 FOR UPDATE OF \"a\" SKIP LOCKED) \"a\"");
@@ -64,9 +64,9 @@ public sealed class RowLockEmitTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             """
-            module app;
+            module app
 
-            entity Article { id: Uuid @primary; title: String; }
+            entity Article { id: Uuid @primary; title: String }
 
             query first(take: Int) {
               from a in Article order by a.title take take for update skip locked select a

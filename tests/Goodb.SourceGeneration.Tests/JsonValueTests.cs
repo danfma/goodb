@@ -20,7 +20,7 @@ public sealed class JsonValueTests
             query orders_of(city: String) {
               from e in Event
               where e.payload["customer"]["city"] as String == city
-              select e { id, total = e.payload["total"] as Decimal }
+              select e { id; total = e.payload["total"] as Decimal }
             }
             """
         );
@@ -52,7 +52,7 @@ public sealed class JsonValueTests
             $$"""
             query read_one() {
               from e in Event
-              select e { id, value = e.payload["v"] as {{dslType}} }
+              select e { id; value = e.payload["v"] as {{dslType}} }
             }
             """
         );
@@ -80,10 +80,10 @@ public sealed class JsonValueTests
                 && (doc["name"] as String).Trim() == "ada"
               order by doc["total"] as Decimal descending
               select distinct n {
-                id,
-                city = parsed_city,
-                total = doc["total"] as Decimal,
-                fallback_city = doc["customer"]["city"] as String ?? "none",
+                id
+                city = parsed_city
+                total = doc["total"] as Decimal
+                fallback_city = doc["customer"]["city"] as String ?? "none"
                 tag = n.parent.payload["tag"] as String
               }
             }
@@ -137,20 +137,20 @@ public sealed class JsonValueTests
     {
         var result = Run(
             """
-            scalar Body extending Json;
-            alias PayloadAlias = Json;
+            scalar Body extending Json
+            alias PayloadAlias = Json
 
             entity CustomDoc {
-              id: Uuid @primary;
-              body: Body;
-              aliased: PayloadAlias?;
+              id: Uuid @primary
+              body: Body
+              aliased: PayloadAlias?
             }
 
             query read_custom() {
               from d in CustomDoc
               select d {
-                id,
-                a = d.body["a"] as String,
+                id
+                a = d.body["a"] as String
                 b = d.aliased["b"] as Int
               }
             }
@@ -231,11 +231,11 @@ public sealed class JsonValueTests
     [Test]
     [Arguments("query q() { from e in Event where e.payload[\"city\"] == \"SP\" select e }")]
     [Arguments(
-        "query q() { from e in Event select e { id, c = e.payload[\"customer\"][\"city\"] } }"
+        "query q() { from e in Event select e { id; c = e.payload[\"customer\"][\"city\"] } }"
     )]
-    [Arguments("query q() { from e in Event let p = e.payload select e { id, c = p[\"city\"] } }")]
+    [Arguments("query q() { from e in Event let p = e.payload; select e { id; c = p[\"city\"] } }")]
     [Arguments(
-        "query q() { from e in Event select e { id, c = (e.payload ?? \"{}\")[\"city\"] } }"
+        "query q() { from e in Event select e { id; c = (e.payload ?? \"{}\")[\"city\"] } }"
     )]
     public async Task Missing_as_type_reports_ORM670(string unit)
     {
@@ -263,7 +263,7 @@ public sealed class JsonValueTests
             $$"""
             query q() {
               from e in Event
-              select e { id, v = e.payload["x"] as {{type}} }
+              select e { id; v = e.payload["x"] as {{type}} }
             }
             """
         ).Diagnostics;
@@ -275,25 +275,25 @@ public sealed class JsonValueTests
     }
 
     [Test]
-    [Arguments("query q() { from e in Event select e { id, v = e.payload[0] as Int } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.payload[0] as Int } }")]
     [Arguments(
-        "query q(k: String) { from e in Event select e { id, v = e.payload[k] as String } }"
+        "query q(k: String) { from e in Event select e { id; v = e.payload[k] as String } }"
     )]
     [Arguments(
-        "query q() { from e in Event select e { id, v = e.payload[e.required_city] as String } }"
+        "query q() { from e in Event select e { id; v = e.payload[e.required_city] as String } }"
     )]
     [Arguments(
-        "query q() { from e in Event select e { id, v = e.payload[\"items\"][0] as String } }"
+        "query q() { from e in Event select e { id; v = e.payload[\"items\"][0] as String } }"
     )]
-    [Arguments("query q() { from e in Event select e { id, v = e.payload[0] } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.payload[0] } }")]
     public async Task Non_literal_key_reports_ORM672(string unit)
     {
         await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM672"]);
     }
 
     [Test]
-    [Arguments("query q() { from e in Event select e { id, v = e.raw[\"city\"] as String } }")]
-    [Arguments("query q() { from e in Event select e { id, v = e.raw[\"city\"] } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.raw[\"city\"] as String } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.raw[\"city\"] } }")]
     [Arguments("query q() { from e in Event where e.raw[\"a\"][\"b\"] as Int == 1 select e }")]
     public async Task JsonText_reports_ORM673_and_advises_Json(string unit)
     {
@@ -305,37 +305,37 @@ public sealed class JsonValueTests
 
     [Test]
     [Arguments(
-        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { check(label != \"\" && payload[\"total\"] as Decimal > 0) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { postgres::check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { postgres::check(label != \"\" && payload[\"total\"] as Decimal > 0) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { sqlite::check(label != \"\" && payload[\"total\"] as Decimal > 0); } }"
+        "entity Bad { id: Uuid @primary; label: String; payload: Json; rules { sqlite::check(label != \"\" && payload[\"total\"] as Decimal > 0) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json @check(payload[\"total\"] as Decimal > 0); }"
+        "entity Bad { id: Uuid @primary; payload: Json @check(payload[\"total\"] as Decimal > 0) }"
     )]
     [Arguments(
-        "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant); } }"
+        "session tenant: String; entity Bad { id: Uuid @primary; payload: Json; rules { postgres::policy(payload[\"tenant\"] as String == session::tenant) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { index(id, where: payload[\"active\"] as Bool == true); } }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(id, where: payload[\"active\"] as Bool == true) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(id, where: payload[\"active\"] as Bool == true); } }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(id, where: payload[\"active\"] as Bool == true) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String); } }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String desc); } }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { index(payload[\"city\"] as String desc) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(payload[\"city\"] as String); } }"
+        "entity Bad { id: Uuid @primary; payload: Json; rules { unique(payload[\"city\"] as String) } }"
     )]
     [Arguments(
-        "entity Bad { id: Uuid @primary; payload: Json; city: String? @default(payload[\"city\"] as String); }"
+        "entity Bad { id: Uuid @primary; payload: Json; city: String? @default(payload[\"city\"] as String) }"
     )]
     public async Task Forbidden_schema_contexts_report_ORM674(string declaration)
     {
@@ -348,20 +348,20 @@ public sealed class JsonValueTests
     public async Task Indexing_non_json_in_index_rule_does_not_report_ORM674()
     {
         var diagnostics = Run(
-            "entity Bad { id: Uuid @primary; labels: Map<String, String>; rules { index(labels[\"k\"]); } }"
+            "entity Bad { id: Uuid @primary; labels: Map<String, String>; rules { index(labels[\"k\"]) } }"
         ).Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("ORM674");
     }
 
     [Test]
-    [Arguments("query q() { from e in Event select e { id, v = e.payload as String } }")]
-    [Arguments("query q() { from e in Event select e { id, v = e.raw as String } }")]
-    [Arguments("query q() { from e in Event select e { id, v = e.labels[\"k\"] as String } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.payload as String } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.raw as String } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.labels[\"k\"] as String } }")]
     [Arguments(
-        "query q() { from e in Event select e { id, v = e.required_city[\"k\"] as String } }"
+        "query q() { from e in Event select e { id; v = e.required_city[\"k\"] as String } }"
     )]
-    [Arguments("query q() { from e in Event select e { id, v = e.code as Decimal } }")]
+    [Arguments("query q() { from e in Event select e { id; v = e.code as Decimal } }")]
     public async Task Misplaced_as_reports_ORM675(string unit)
     {
         await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM675"]);
@@ -387,7 +387,7 @@ public sealed class JsonValueTests
         "mutation m(id: Uuid) { update Event e where e.id == id set { e.raw[\"city\"] = null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, code: Int) { insert Event e { e.id = id, e.code = code, e.payload[\"city\"] = \"SP\", e.raw = \"{}\", e.required_city = \"SP\" } }"
+        "mutation m(id: Uuid, code: Int) { insert Event e { e.id = id; e.code = code; e.payload[\"city\"] = \"SP\"; e.raw = \"{}\"; e.required_city = \"SP\" } }"
     )]
     public async Task Writing_inside_json_reports_ORM676(string unit)
     {
@@ -396,10 +396,10 @@ public sealed class JsonValueTests
 
     [Test]
     [Arguments(
-        "query q() { from e in Event select e { id, v = e.payload[\"name\"] as String.Length } }"
+        "query q() { from e in Event select e { id; v = e.payload[\"name\"] as String.Length } }"
     )]
     [Arguments(
-        "query q() { from e in Event select e { id, v = e.payload[\"name\"] as String.Trim() } }"
+        "query q() { from e in Event select e { id; v = e.payload[\"name\"] as String.Trim() } }"
     )]
     public async Task Member_after_as_without_parentheses_is_syntax_error_not_ORM671(string unit)
     {
@@ -415,8 +415,8 @@ public sealed class JsonValueTests
         var diagnostics = Run(
             """
             entity Catalog {
-              id: Uuid @primary;
-              items: Map<String, String>(table: "catalog_items");
+              id: Uuid @primary
+              items: Map<String, String>(table: "catalog_items")
             }
 
             mutation set_item(id: Uuid) {
@@ -438,13 +438,13 @@ public sealed class JsonValueTests
         var diagnostics = Run(
             """
             entity Tagged {
-              id: Uuid @primary;
-              tags: Set<String>;
+              id: Uuid @primary
+              tags: Set<String>
             }
 
             query q() {
               from t in Tagged
-              select t { id, v = t.tags["k"] as String }
+              select t { id; v = t.tags["k"] as String }
             }
             """
         ).Diagnostics;
@@ -462,8 +462,8 @@ public sealed class JsonValueTests
         var result = Run(
             """
             entity Tag {
-              id: Uuid @primary;
-              as: String;
+              id: Uuid @primary
+              as: String
             }
 
             query read_as(as: String) {
@@ -491,22 +491,22 @@ public sealed class JsonValueTests
 
     private static string SchemaWith(string units) =>
         $$"""
-            module app;
+            module app
 
             entity Event {
-              id: Uuid @primary;
-              code: Int @unique;
-              payload: Json;
-              raw: JsonText;
-              required_city: String;
-              optional_city: String?;
-              labels: Map<String, String>;
+              id: Uuid @primary
+              code: Int @unique
+              payload: Json
+              raw: JsonText
+              required_city: String
+              optional_city: String?
+              labels: Map<String, String>
             }
 
             entity Note {
-              id: Uuid @primary;
-              event: Event;
-              parent: Event?;
+              id: Uuid @primary
+              event: Event
+              parent: Event?
             }
 
             {{units}}

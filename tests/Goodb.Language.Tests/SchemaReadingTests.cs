@@ -17,18 +17,18 @@ namespace Goodb.Language.Tests;
 public sealed class SchemaReadingTests
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Uuid @primary;
-          email: String @unique @max_length(120);
-          nickname: String?;
+          id: Uuid @primary
+          email: String @unique @max_length(120)
+          nickname: String?
         }
 
         entity Order {
-          id: Uuid @primary;
-          total: Decimal @check(total >= 0, name: "order_check");
-          buyer: Customer;
+          id: Uuid @primary
+          total: Decimal @check(total >= 0, name: "order_check")
+          buyer: Customer
         }
         """;
 
@@ -81,7 +81,7 @@ public sealed class SchemaReadingTests
     [Test]
     public async Task Reports_a_diagnostic_with_its_number_text_and_place()
     {
-        var schema = Read("module shop;\n\nentity Customer {\n  id: str @primary;\n}\n");
+        var schema = Read("module shop\n\nentity Customer {\n  id: str @primary\n}\n");
         var diagnostic = schema.Diagnostics[0];
 
         await Assert.That(schema.IsValid).IsFalse();

@@ -12,7 +12,7 @@ public class CreateTests
 
     private const string Created1 = "create module m; create entity Item { id: Int @primary; ";
 
-    private const string PassOfSeat = "entity Pass { id: Int @primary; seat: Seat?; }";
+    private const string PassOfSeat = "entity Pass { id: Int @primary; seat: Seat? }";
 
     private static string[] From(string members) => [Created1 + members + " }"];
 
@@ -28,16 +28,16 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                create module m;
+                create module m
 
                 create entity Item {
-                  id: Int @primary;
-                  note: String?;
-                  owner: Person?;
+                  id: Int @primary
+                  note: String?
+                  owner: Person?
                 }
 
                 create entity Person {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 """
@@ -52,15 +52,15 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 create entity Person {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 alter entity Item {
-                  add note: String?;
-                  add owner: Person?;
+                  add note: String?
+                  add owner: Person?
                 }
 
                 """
@@ -79,13 +79,13 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  alter a: String?;
-                  alter b: Long;
-                  alter c: String @max_length(20);
-                  alter d: Int @min(1);
+                  alter a: String?
+                  alter b: Long
+                  alter c: String @max_length(20)
+                  alter d: Int @min(1)
                 }
 
                 """
@@ -99,19 +99,19 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b); check(a != b, name: \"apart\"); } }",
+                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b); check(a != b, name: \"apart\") } }",
                     ],
                     Head + "a: Int; b: Int; c: Int; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  remove unique(a, b);
-                  remove check(name: "apart");
-                  alter c: Int;
+                  remove unique(a, b)
+                  remove check(name: "apart")
+                  alter c: Int
                 }
 
                 """
@@ -125,37 +125,37 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create entity Item { id: Int @primary; note: String; owner: Person; } create entity Person { id: Int @primary; } create entity Line { id: Int @primary; tag: Tag; } create entity Tag { id: Int @primary; } create module other; create entity Gone { id: Int @primary; }",
+                        "create module m; create entity Item { id: Int @primary; note: String; owner: Person }; create entity Person { id: Int @primary }; create entity Line { id: Int @primary; tag: Tag }; create entity Tag { id: Int @primary }; create module other; create entity Gone { id: Int @primary }",
                     ],
                     Head + "} entity Unrelated { id: Int @primary; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 create entity Unrelated {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 alter entity Item {
-                  keep note;           // drop note;
+                  keep note           // drop note;
                   // The foreign key of "owner_id" goes; the column and its data stay.
-                  keep owner;          // drop owner;
+                  keep owner          // drop owner;
                 }
 
-                keep entity Person;  // drop entity Person;
+                keep entity Person  // drop entity Person;
 
                 // Its foreign keys go; the table and its data stay.
-                keep entity Line;    // drop entity Line;
+                keep entity Line    // drop entity Line;
 
-                keep entity Tag;     // drop entity Tag;
+                keep entity Tag     // drop entity Tag;
 
-                module other;
+                module other
 
-                keep entity Gone;    // drop entity Gone;
+                keep entity Gone    // drop entity Gone;
 
-                keep module other;   // drop module other;
+                keep module other   // drop module other;
 
                 """
             );
@@ -167,17 +167,17 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    [.. From("note: String?;"), "module m; alter entity Item { keep note; }"],
+                    [.. From("note: String?;"), "module m; alter entity Item { keep note }"],
                     Head + "note: String?; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
                   // The column comes back with the data it was kept with, which may be out of date.
-                  restore note: String?;
+                  restore note: String?
                 }
 
                 """
@@ -192,19 +192,19 @@ public class CreateTests
                 Created(
                     [
                         .. From("note: String @unique;"),
-                        "module m; alter entity Item { keep note; }",
+                        "module m; alter entity Item { keep note }",
                     ],
                     Head + "note: String; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  remove constraint "item_note_key";
+                  remove constraint "item_note_key"
                   // The column comes back with its data; rows written meanwhile hold no value.
-                  restore note: String = todo;
+                  restore note: String = todo
                 }
 
                 """
@@ -217,23 +217,23 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    [.. From("note: String?;"), "module m; keep entity Item; keep module m;"],
+                    [.. From("note: String?;"), "module m; keep entity Item; keep module m"],
                     Head + "other: Int?; }"
                 )
             )
             .IsEqualTo(
                 """
                 // The database schema that was kept comes back.
-                restore module m;
+                restore module m
 
-                module m;
+                module m
 
                 // The entity comes back with its rows, which may be out of date.
-                restore entity Item;
+                restore entity Item
 
                 alter entity Item {
-                  add other: Int?;
-                  keep note;           // drop note;
+                  add other: Int?
+                  keep note           // drop note;
                 }
 
                 """
@@ -247,21 +247,21 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module app; create entity Order { id: Int @primary; coupon: Coupon?; } create entity Coupon { id: Int @primary; }",
-                        "module app; alter entity Order { keep coupon; }",
+                        "create module app; create entity Order { id: Int @primary; coupon: Coupon? }; create entity Coupon { id: Int @primary }",
+                        "module app; alter entity Order { keep coupon }",
                     ],
-                    "module app; entity Order { id: Int @primary; coupon: Coupon?; } entity Coupon { id: Int @primary; }"
+                    "module app; entity Order { id: Int @primary; coupon: Coupon? } entity Coupon { id: Int @primary }"
                 )
             )
             .IsEqualTo(
                 """
-                module app;
+                module app
 
                 alter entity Order {
                   // The foreign key of "coupon_id" comes back: rows may refer to a Coupon that is gone. Find them with
                   // PostgreSQL: SELECT child.* FROM "app"."order" AS child LEFT JOIN "app"."coupon" AS parent ON parent."id" = child."coupon_id" WHERE child."coupon_id" IS NOT NULL AND parent."id" IS NULL;
                   // SQLite:     SELECT child.* FROM "app.order" AS child LEFT JOIN "app.coupon" AS parent ON parent."id" = child."coupon_id" WHERE child."coupon_id" IS NOT NULL AND parent."id" IS NULL;
-                  restore coupon: Coupon?;
+                  restore coupon: Coupon?
                 }
 
                 """
@@ -274,23 +274,23 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    [.. From("note: String?;"), "module m; alter entity Item { keep note; }"],
+                    [.. From("note: String?;"), "module m; alter entity Item { keep note }"],
                     Head + "note: Int?; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
                 declare {
                   alter entity Item {
                     // The column comes back with the data it was kept with, which may be out of date.
-                    restore note: Int?;
+                    restore note: Int?
                   }
                 } run {
-                  todo;
+                  todo
                 }
 
                 """
@@ -325,19 +325,19 @@ public class CreateTests
             .That(
                 Created(
                     From("note: String?;"),
-                    "module m @schema(\"s\"); @table(\"things\") entity Item { id: Int @primary; note: String? @column(\"text\"); }"
+                    "module m @schema(\"s\"); @table(\"things\") entity Item { id: Int @primary; note: String? @column(\"text\") }"
                 )
             )
             .IsEqualTo(
                 """
-                alter module m @schema("s");
+                alter module m @schema("s")
 
-                module m;
+                module m
 
-                alter @table("things") entity Item;
+                alter @table("things") entity Item
 
                 alter entity Item {
-                  alter note: String? @column("text");
+                  alter note: String? @column("text")
                 }
 
                 """
@@ -351,22 +351,22 @@ public class CreateTests
             .That(
                 Created(
                     From("a: Int; b: Int; c: String @max_length(20); d: Int;"),
-                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: String @max_length(10); d: Int @unique; rules { unique(a, b); check(a < b); } }"
+                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: String @max_length(10); d: Int @unique; rules { unique(a, b); check(a < b) } }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  alter c: String @max_length(10);
+                  alter c: String @max_length(10)
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  alter d: Int @unique;
+                  alter d: Int @unique
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add unique(a, b);
+                  add unique(a, b)
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add check(a < b);
+                  add check(a < b)
                 }
 
                 """
@@ -380,13 +380,13 @@ public class CreateTests
             .That(Created(From("mail: String?;"), Head + "email: String?; }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
                   // Is `email` the old `mail`? Then write this instead of the `add` and the `keep`:
                   // rename mail to email;
-                  add email: String?;
-                  keep mail;           // drop mail;
+                  add email: String?
+                  keep mail           // drop mail;
                 }
 
                 """
@@ -400,7 +400,7 @@ public class CreateTests
             .That(Created(From("mail: String?;"), Head + "email: String? @column(\"mail\"); }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 // `Item.email` takes the column "mail" of `mail`: decide between a rename and another column.
                 // alter entity Item { rename mail to email; }
@@ -417,13 +417,13 @@ public class CreateTests
             .That(Created(From("a: String?;"), Head + "a: String; b: Int; }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
                   // Rows that exist may hold no value; give them one.
-                  alter a: String = todo;
+                  alter a: String = todo
                   // Existing rows need a value, or make it optional: `b: Int?`.
-                  add b: Int = todo;
+                  add b: Int = todo
                 }
 
                 """
@@ -442,11 +442,11 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add a: String @default("open");
-                  add version: Int @concurrency;
+                  add a: String @default("open")
+                  add version: Int @concurrency
                 }
 
                 """
@@ -465,13 +465,13 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  alter a: Int @default(3);
-                  alter b: Int;
-                  alter c: Int @default(4);
-                  alter d: Int;
+                  alter a: Int @default(3)
+                  alter b: Int
+                  alter c: Int @default(4)
+                  alter d: Int
                 }
 
                 """
@@ -482,19 +482,19 @@ public class CreateTests
     public async Task Generated_added_or_removed_is_declared()
     {
         await Assert
-            .That(Created(From(""), "module m; entity Item { id: Int @primary @generated; }"))
+            .That(Created(From(""), "module m; entity Item { id: Int @primary @generated }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
                 declare {
                   alter entity Item {
-                    alter id: Int @primary @generated;
+                    alter id: Int @primary @generated
                   }
                 } run {
-                  todo;
+                  todo
                 }
 
                 """
@@ -508,19 +508,19 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b); } }",
+                        "create module m; create entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique; rules { unique(a, b) } }",
                     ],
-                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique(name: \"one\"); rules { unique(a, b, name: \"pair\"); } }"
+                    "module m; entity Item { id: Int @primary; a: Int; b: Int; c: Int @unique(name: \"one\"); rules { unique(a, b, name: \"pair\") } }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  remove unique(a, b);
-                  alter c: Int @unique(name: "one");
-                  add unique(a, b, name: "pair");
+                  remove unique(a, b)
+                  alter c: Int @unique(name: "one")
+                  add unique(a, b, name: "pair")
                 }
 
                 """
@@ -534,12 +534,12 @@ public class CreateTests
             .That(
                 Created(
                     From(""),
-                    "module m; @table(\"item\") entity Thing { id: Int @primary; } entity Line { id: Int @primary; thing: Thing; }"
+                    "module m; @table(\"item\") entity Thing { id: Int @primary } entity Line { id: Int @primary; thing: Thing }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 // `Thing` has the table of `Item`: if it is the same entity, write this instead.
                 // rename entity Item to Thing;
@@ -559,11 +559,11 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Item { id: Int @primary; code: Int? @unique(name: \"held\"); a: Int?; }",
-                "module m; alter entity Item { keep code; }",
+                "create module m; create entity Item { id: Int @primary; code: Int? @unique(name: \"held\"); a: Int? }",
+                "module m; alter entity Item { keep code }",
             ],
-            "module m; @table(schema: \"other\") entity Item { id: Int @primary; b: Int? @column(\"a\"); }"
-                + " entity Note { id: Int @primary; text: Int? @unique(name: \"held\"); }"
+            "module m; @table(schema: \"other\") entity Item { id: Int @primary; b: Int? @column(\"a\") }"
+                + " entity Note { id: Int @primary; text: Int? @unique(name: \"held\") }"
         );
 
         await Assert.That(text).DoesNotContain("create entity Note");
@@ -578,10 +578,10 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Item { id: Int @primary; code: Int? @unique(name: \"held\"); a: Int?; }",
+                "create module m; create entity Item { id: Int @primary; code: Int? @unique(name: \"held\"); a: Int? }",
             ],
-            "module m; @table(schema: \"other\") entity Item { id: Int @primary; b: Int? @column(\"a\"); }"
-                + " @table(schema: \"other\") entity Note { id: Int @primary; text: Int? @unique(name: \"held\"); }"
+            "module m; @table(schema: \"other\") entity Item { id: Int @primary; b: Int? @column(\"a\") }"
+                + " @table(schema: \"other\") entity Note { id: Int @primary; text: Int? @unique(name: \"held\") }"
         );
 
         await Assert.That(text).Contains("entity Note {");
@@ -594,7 +594,7 @@ public class CreateTests
             .That(Created(From("a: String?; b: Int?;"), Head + "b: Int? @column(\"a\"); }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 // `Item.b` takes the column "a" of `a`: decide between a rename and another column.
                 // alter entity Item { rename a to b; }
@@ -611,18 +611,18 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create entity Item { id: Int @primary; } create entity Person { id: Int @primary; }",
+                        "create module m; create entity Item { id: Int @primary }; create entity Person { id: Int @primary }",
                     ],
-                    "module m; entity Item { id: Int @primary; code: String @unique; owner: Person @unique; } entity Person { id: Int @primary; }"
+                    "module m; entity Item { id: Int @primary; code: String @unique; owner: Person @unique } entity Person { id: Int @primary }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add code: String? @unique;
-                  add owner: Person? @unique;
+                  add code: String? @unique
+                  add owner: Person? @unique
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -652,12 +652,12 @@ public class CreateTests
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add a: String? @unique;
-                  add version: Int? @unique;
-                  add note: String? @unique;
+                  add a: String? @unique
+                  add version: Int? @unique
+                  add note: String? @unique
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -680,38 +680,38 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    ["create module m; create entity K { id: Int @primary; }"],
-                    "module m; entity A { id: Int @primary; } entity C { id: Int @primary; b: B; } "
-                        + "entity B { id: Int @primary; k: K; c: C?; } entity K { id: String @primary; }"
+                    ["create module m; create entity K { id: Int @primary }"],
+                    "module m; entity A { id: Int @primary } entity C { id: Int @primary; b: B } "
+                        + "entity B { id: Int @primary; k: K; c: C? } entity K { id: String @primary }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 create entity A {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
                 declare {
                   alter entity K {
-                    alter id: String @primary;
+                    alter id: String @primary
                   }
                 } run {
-                  todo;
+                  todo
                 }
 
                 create entity C {
-                  id: Int @primary;
-                  b: B;
+                  id: Int @primary
+                  b: B
                 }
 
                 create entity B {
-                  id: Int @primary;
-                  k: K;
-                  c: C?;
+                  id: Int @primary
+                  k: K
+                  c: C?
                 }
 
                 """
@@ -725,27 +725,27 @@ public class CreateTests
             .That(
                 Created(
                     [
-                        "create module m; create entity Customer { id: Int @primary; a: String?; } create entity Order { id: Int @primary; customer: Customer; }",
+                        "create module m; create entity Customer { id: Int @primary; a: String? }; create entity Order { id: Int @primary; customer: Customer }",
                     ],
-                    "module m; entity Customer { id: Uuid @primary; a: Int?; } entity Order { id: Int @primary; customer: Customer; }"
+                    "module m; entity Customer { id: Uuid @primary; a: Int? } entity Order { id: Int @primary; customer: Customer }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
                 declare {
                   alter entity Customer {
-                    alter id: Uuid @primary;
-                    alter a: Int?;
+                    alter id: Uuid @primary
+                    alter a: Int?
                   }
                   alter entity Order {
-                    alter customer: Customer;
+                    alter customer: Customer
                   }
                 } run {
-                  todo;
+                  todo
                 }
 
                 """
@@ -769,29 +769,29 @@ public class CreateTests
     public async Task The_second_migration_of_the_first_story_is_the_one_of_the_specification()
     {
         const string First =
-            "create module shop; create entity Customer { id: Int @primary; mail: String @unique; notes: String?; fax: String?; }";
+            "create module shop; create entity Customer { id: Int @primary; mail: String @unique; notes: String?; fax: String? }";
 
         await Assert
             .That(
                 Created(
                     [First],
-                    "module shop; entity Customer { id: Int @primary; mail: String @unique; phone: String; } entity Order { id: Int @primary; customer: Customer; }"
+                    "module shop; entity Customer { id: Int @primary; mail: String @unique; phone: String } entity Order { id: Int @primary; customer: Customer }"
                 )
             )
             .IsEqualTo(
                 """
-                module shop;
+                module shop
 
                 create entity Order {
-                  id: Int @primary;
-                  customer: Customer;
+                  id: Int @primary
+                  customer: Customer
                 }
 
                 alter entity Customer {
                   // Existing rows need a value, or make it optional: `phone: String?`.
-                  add phone: String = todo;
-                  keep notes;          // drop notes;
-                  keep fax;            // drop fax;
+                  add phone: String = todo
+                  keep notes          // drop notes;
+                  keep fax            // drop fax;
                 }
 
                 """
@@ -805,7 +805,7 @@ public class CreateTests
             .That(
                 Created(
                     [],
-                    "module m; entity Team { id: Int @primary; lead: User?; } entity User { id: Int @primary; team: Team; }"
+                    "module m; entity Team { id: Int @primary; lead: User? } entity User { id: Int @primary; team: Team }"
                 )
             )
             .Contains("lead: User?;");
@@ -816,15 +816,15 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Item { id: Int @primary; owner: Person?; } create entity Person { id: Int @primary; }",
-                "module m; keep entity Item;",
+                "create module m; create entity Item { id: Int @primary; owner: Person? }; create entity Person { id: Int @primary }",
+                "module m; keep entity Item",
             ],
-            "module m; entity Item { id: Int @primary; owner: Person?; } entity Person { id: Int @primary; }"
+            "module m; entity Item { id: Int @primary; owner: Person? } entity Person { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("// PostgreSQL: SELECT child.* FROM \"m\".\"item\"");
         await Assert.That(text).Contains("// SQLite:     SELECT child.* FROM \"m.item\"");
-        await Assert.That(text).Contains("restore entity Item;");
+        await Assert.That(text).Contains("restore entity Item");
     }
 
     // SQLite has no case in the names of tables, so the two are one table there.
@@ -834,8 +834,8 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    ["create module m; create @table(\"things\") entity Old { id: Int @primary; }"],
-                    "module m; @table(\"Things\") entity New { id: Int @primary; }"
+                    ["create module m; create @table(\"things\") entity Old { id: Int @primary }"],
+                    "module m; @table(\"Things\") entity New { id: Int @primary }"
                 )
             )
             .Contains("// rename entity Old to New;");
@@ -846,11 +846,11 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module a; create entity X { id: Int @primary; } create module b @schema(\"s\"); create entity X { id: Int @primary; }",
-                "module b; keep entity X;",
+                "create module a; create entity X { id: Int @primary }; create module b @schema(\"s\"); create entity X { id: Int @primary }",
+                "module b; keep entity X",
             ],
-            "module a @schema(\"s\"); entity X { id: Int @primary; }",
-            "module c @schema(\"a\"); entity X { id: Int @primary; }"
+            "module a @schema(\"s\"); entity X { id: Int @primary }",
+            "module c @schema(\"a\"); entity X { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("// `X` has the table of `a.X`");
@@ -862,17 +862,17 @@ public class CreateTests
     {
         string[] migrations =
         [
-            "create module a; create entity X { id: Int @primary; } create module b @schema(\"s\"); create entity X { id: Int @primary; }",
+            "create module a; create entity X { id: Int @primary }; create module b @schema(\"s\"); create entity X { id: Int @primary }",
         ];
 
         var text = Created(
             migrations,
-            "module a @schema(\"s\"); entity X { id: Int @primary; }",
-            "module b @schema(\"t\"); entity X { id: Int @primary; }"
+            "module a @schema(\"s\"); entity X { id: Int @primary }",
+            "module b @schema(\"t\"); entity X { id: Int @primary }"
         );
 
-        var leaving = text.IndexOf("alter module b @schema(\"t\");", StringComparison.Ordinal);
-        var taking = text.IndexOf("alter module a @schema(\"s\");", StringComparison.Ordinal);
+        var leaving = text.IndexOf("alter module b @schema(\"t\")", StringComparison.Ordinal);
+        var taking = text.IndexOf("alter module a @schema(\"s\")", StringComparison.Ordinal);
 
         await Assert.That(leaving).IsGreaterThanOrEqualTo(0);
         await Assert.That(taking).IsGreaterThan(leaving);
@@ -883,13 +883,13 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create @table(\"a\") entity A { id: Int @primary; } create @table(\"b\") entity B { id: Int @primary; }",
+                "create module m; create @table(\"a\") entity A { id: Int @primary }; create @table(\"b\") entity B { id: Int @primary }",
             ],
-            "module m; @table(\"b\") entity A { id: Int @primary; } @table(\"c\") entity B { id: Int @primary; }"
+            "module m; @table(\"b\") entity A { id: Int @primary } @table(\"c\") entity B { id: Int @primary }"
         );
 
-        var leaving = text.IndexOf("alter @table(\"c\") entity B;", StringComparison.Ordinal);
-        var taking = text.IndexOf("alter @table(\"b\") entity A;", StringComparison.Ordinal);
+        var leaving = text.IndexOf("alter @table(\"c\") entity B", StringComparison.Ordinal);
+        var taking = text.IndexOf("alter @table(\"b\") entity A", StringComparison.Ordinal);
 
         await Assert.That(leaving).IsGreaterThanOrEqualTo(0);
         await Assert.That(taking).IsGreaterThan(leaving);
@@ -900,13 +900,13 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person; }",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person }",
             ],
-            "module m;"
+            "module m"
         );
 
-        var referrer = text.IndexOf("keep entity Item;", StringComparison.Ordinal);
-        var referred = text.IndexOf("keep entity Person;", StringComparison.Ordinal);
+        var referrer = text.IndexOf("keep entity Item", StringComparison.Ordinal);
+        var referred = text.IndexOf("keep entity Person", StringComparison.Ordinal);
 
         await Assert.That(referrer).IsGreaterThanOrEqualTo(0);
         await Assert.That(referred).IsGreaterThan(referrer);
@@ -917,14 +917,14 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person?; }",
-                "module m; keep entity Item; drop entity Person;",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person? }",
+                "module m; keep entity Item; drop entity Person",
             ],
-            "module m; entity Item { id: Int @primary; }"
+            "module m; entity Item { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("referred to a Person that was dropped");
-        await Assert.That(text).DoesNotContain("restore entity Item;");
+        await Assert.That(text).DoesNotContain("restore entity Item");
     }
 
     [Test]
@@ -932,26 +932,26 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person?; }",
-                "module m; keep entity Item;",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person? }",
+                "module m; keep entity Item",
             ],
-            "module m; entity Person { id: Int; } entity Item { id: Int @primary; }"
+            "module m; entity Person { id: Int } entity Item { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("which has no key that it could hold: its column");
-        await Assert.That(text).DoesNotContain("restore entity Item;");
+        await Assert.That(text).DoesNotContain("restore entity Item");
     }
 
     // The key of Spot goes through Seat: without it, nothing says the key that Pass holds but the columns it left.
     [Test]
-    [Arguments("drop entity Seat;", "")]
+    [Arguments("drop entity Seat", "")]
     [Arguments(
-        "drop entity Seat; create entity Seat { id: Uuid @primary; }",
-        "entity Seat { id: Uuid @primary; }"
+        "drop entity Seat; create entity Seat { id: Uuid @primary }",
+        "entity Seat { id: Uuid @primary }"
     )]
     [Arguments(
-        "declare { alter entity Seat { remove primary(row, column); } } run { }",
-        "entity Seat { row: Int; column: Int; }"
+        "declare { alter entity Seat { remove primary(row, column) } } run { }",
+        "entity Seat { row: Int; column: Int }"
     )]
     public async Task A_kept_reference_to_a_key_that_reaches_no_other_is_todo(
         string change,
@@ -960,9 +960,9 @@ public class CreateTests
     {
         string[] migrations =
         [
-            "create module m; create entity Seat { row: Int; column: Int; rules { primary(row, column); } } "
-                + "create entity Spot { seat: Seat; day: Int; rules { primary(seat, day); } } "
-                + "create entity Pass { id: Int @primary; spot: Spot?; }",
+            "create module m; create entity Seat { row: Int; column: Int; rules { primary(row, column) } }; "
+                + "create entity Spot { seat: Seat; day: Int; rules { primary(seat, day) } }; "
+                + "create entity Pass { id: Int @primary; spot: Spot? }",
             $"module m; keep entity Pass; keep entity Spot; {change}",
         ];
 
@@ -974,31 +974,31 @@ public class CreateTests
                 "`Pass.spot` refers to Spot, which has no key that it could hold: its columns have to go first"
             );
 
-        await Assert.That(restored).DoesNotContain("restore entity Pass;");
+        await Assert.That(restored).DoesNotContain("restore entity Pass");
 
         // What has nothing to do with them is written as ever.
         await Assert
             .That(Created(migrations, $"module m; {left} entity Other {{ id: Int @primary; }}"))
-            .IsEqualTo("module m;\n\ncreate entity Other {\n  id: Int @primary;\n}\n");
+            .IsEqualTo("module m\n\ncreate entity Other {\n  id: Int @primary\n}\n");
 
         await Assert
             .That(
                 Created(
-                    [.. migrations, "module m; alter entity Pass { drop spot; }"],
+                    [.. migrations, "module m; alter entity Pass { drop spot }"],
                     $"module m; {left} entity Pass {{ id: Int @primary; }}"
                 )
             )
-            .Contains("restore entity Pass;");
+            .Contains("restore entity Pass");
     }
 
     // The project exchanges the columns of the parts in the change that keeps the reference, or brings it back.
     [Test]
     [Arguments("", "", "", false)]
-    [Arguments("beside: Seat?;", "alter entity Seat { keep beside; }", "", true)]
-    [Arguments("", "alter entity Seat { drop beside; } keep entity Pass;", PassOfSeat, true)]
+    [Arguments("beside: Seat?;", "alter entity Seat { keep beside }", "", true)]
+    [Arguments("", "alter entity Seat { drop beside }; keep entity Pass", PassOfSeat, true)]
     [Arguments(
         "",
-        "alter entity Seat { drop beside; } alter entity Pass { keep seat; }",
+        "alter entity Seat { drop beside }; alter entity Pass { keep seat }",
         PassOfSeat,
         true
     )]
@@ -1011,12 +1011,12 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } } "
+                "create module m; create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column) } }; "
                     + $"create {PassOfSeat}",
                 $"module m; {change}",
             ],
             "module m; entity Seat { row: Int @column(\"column\"); column: Int @column(\"row\"); "
-                + $"{beside} rules {{ primary(row, column); }} }} {pass}"
+                + $"{beside} rules {{ primary(row, column) }} }} {pass}"
         );
 
         await Assert.That(text.Contains("declare {")).IsEqualTo(isDeclared);
@@ -1024,8 +1024,8 @@ public class CreateTests
 
     // The columns of the key stay, and what they are called in the reference is exchanged.
     [Test]
-    [Arguments("alter entity Pass { keep seat; }", "restore seat: Seat?;")]
-    [Arguments("keep entity Pass;", "restore entity Pass;")]
+    [Arguments("alter entity Pass { keep seat }", "restore seat: Seat?;")]
+    [Arguments("keep entity Pass", "restore entity Pass")]
     public async Task A_kept_reference_whose_parts_exchanged_their_names_comes_back_in_a_declare(
         string keep,
         string restore
@@ -1033,15 +1033,15 @@ public class CreateTests
     {
         const string First =
             "create module m; "
-            + "create entity Seat { row: Int @column(\"r\"); column: Int @column(\"c\"); rules { primary(row, column); } } "
-            + "create entity Pass { id: Int @primary; seat: Seat?; }";
+            + "create entity Seat { row: Int @column(\"r\"); column: Int @column(\"c\"); rules { primary(row, column) } }; "
+            + "create entity Pass { id: Int @primary; seat: Seat? }";
 
         const string Exchange =
-            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column }";
 
         const string Project =
-            "module m; entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); rules { primary(column, row); } } "
-            + "entity Pass { id: Int @primary; seat: Seat?; }";
+            "module m; entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); rules { primary(column, row) } } "
+            + "entity Pass { id: Int @primary; seat: Seat? }";
 
         var crossed = Created([First, $"module m; {keep} {Exchange}"], Project);
 
@@ -1069,28 +1069,28 @@ public class CreateTests
     // The key has other parts, more of them or one alone, when what was kept of it comes back.
     [Test]
     [Arguments(
-        "alter entity Pass { keep seat; }",
+        "alter entity Pass { keep seat }",
         "seat: Seat? by (hall shared, row shared, column)",
         "drop column; rename id to column;",
         "primary(hall, row, column)",
         "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
     )]
     [Arguments(
-        "keep entity Pass;",
+        "keep entity Pass",
         "seat: Seat? by (hall shared, row shared, column)",
         "drop column; rename id to column;",
         "primary(hall, row, column)",
         "hall: Int; row: Int; column: Int; rules { primary(hall, row, column); }"
     )]
     [Arguments(
-        "alter entity Pass { keep seat; }",
+        "alter entity Pass { keep seat }",
         "seat: Seat?",
         "",
         "primary(id)",
         "hall: Int; row: Int; column: Int; id: Int @primary;"
     )]
     [Arguments(
-        "keep entity Pass;",
+        "keep entity Pass",
         "seat: Seat?",
         "",
         "primary(id)",
@@ -1107,14 +1107,14 @@ public class CreateTests
         var text = Created(
             [
                 "create module m; create entity Seat { hall: Int; row: Int; column: Int; "
-                    + "id: Int; rules { primary(hall, row, column); } } create entity Pass { id: Int @primary; hall: Int; row: Int; "
-                    + "seat: Seat? by (hall shared, row shared, column); }",
+                    + "id: Int; rules { primary(hall, row, column) } }; create entity Pass { id: Int @primary; hall: Int; row: Int; "
+                    + "seat: Seat? by (hall shared, row shared, column) }",
                 $"module m; {keep}",
                 "module m; declare { alter entity Seat { remove primary(hall, row, column); "
-                    + $"{changes} add {key}; }} }} run {{ sql {{ SELECT 1 }} }}",
+                    + $"{changes} add {key} }} }} run {{ sql {{ SELECT 1 }} }}",
             ],
             $"module m; entity Seat {{ {members} }} "
-                + $"entity Pass {{ id: Int @primary; hall: Int; row: Int; {seat}; }}"
+                + $"entity Pass {{ id: Int @primary; hall: Int; row: Int; {seat} }}"
         );
 
         await Assert.That(text).Contains("declare {");
@@ -1125,16 +1125,16 @@ public class CreateTests
     public async Task Entities_whose_key_went_with_another_come_back_once_their_columns_are_gone()
     {
         const string Entities =
-            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } "
-            + "entity Spot { seat: Seat; day: Int; rules { primary(seat, day); } } "
-            + "entity Pass { id: Int @primary; spot: Spot?; }";
+            "entity Seat { row: Int; column: Int; rules { primary(row, column) } } "
+            + "entity Spot { seat: Seat; day: Int; rules { primary(seat, day) } } "
+            + "entity Pass { id: Int @primary; spot: Spot? }";
 
         var text = Created(
             [
-                "create module m; " + Entities.Replace("entity ", "create entity "),
-                "module m; keep entity Pass; keep entity Spot; drop entity Seat;",
+                "create module m " + Entities.Replace("entity ", "create entity "),
+                "module m; keep entity Pass; keep entity Spot; drop entity Seat",
             ],
-            "module m; " + Entities
+            "module m " + Entities
         );
 
         await Assert
@@ -1152,9 +1152,9 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person; old: String?; }",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person; old: String? }",
             ],
-            "module m; entity Person { id: Uuid @primary; } entity Item { id: Int @primary; owner: Person; other: String? @column(\"old\"); }"
+            "module m; entity Person { id: Uuid @primary } entity Item { id: Int @primary; owner: Person; other: String? @column(\"old\") }"
         );
 
         await Assert.That(text).Contains("The key of `Person` waits for `Item`");
@@ -1166,14 +1166,14 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person?; }",
-                "module m; alter entity Item { keep owner; }",
-                "module m; drop entity Person;",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person? }",
+                "module m; alter entity Item { keep owner }",
+                "module m; drop entity Person",
             ],
-            "module m; entity Person { id: Int @primary; } entity Item { id: Int @primary; owner: Person?; }"
+            "module m; entity Person { id: Int @primary } entity Item { id: Int @primary; owner: Person? }"
         );
 
-        await Assert.That(text).Contains("alter entity Item { drop owner; }");
+        await Assert.That(text).Contains("alter entity Item { drop owner }");
         await Assert.That(text).DoesNotContain("restore");
     }
 
@@ -1183,10 +1183,10 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m; create entity Person { id: Int @primary; } create entity Item { id: Int @primary; owner: Person?; }",
-                "module m; alter entity Item { keep owner; } rename entity Person to Client;",
+                "create module m; create entity Person { id: Int @primary }; create entity Item { id: Int @primary; owner: Person? }",
+                "module m; alter entity Item { keep owner }; rename entity Person to Client",
             ],
-            "module m; entity Client { id: Int @primary; } entity Person { id: Int @primary; } entity Item { id: Int @primary; owner: Person?; }"
+            "module m; entity Client { id: Int @primary } entity Person { id: Int @primary } entity Item { id: Int @primary; owner: Person? }"
         );
 
         await Assert.That(text).Contains("declare {");
@@ -1199,20 +1199,20 @@ public class CreateTests
     public async Task An_alias_of_another_file_is_written_as_the_type_it_names()
     {
         const string rows =
-            "entity Person { id: Int @primary; } entity Tag { id: Int @primary; item: Item?; }";
+            "entity Person { id: Int @primary } entity Tag { id: Int @primary; item: Item? }";
 
         var aliased = Created(
             [],
             "module m; scalar Brief extending String @max_length(3); "
-                + "entity Item { id: Int @primary; price: Money?; code: Code; owner: Who?; tags: Tags; } "
+                + "entity Item { id: Int @primary; price: Money?; code: Code; owner: Who?; tags: Tags } "
                 + rows,
-            "module m; alias Money = Decimal; alias Code = Brief; alias Who = Person; alias Tags = Set<Tag>;"
+            "module m; alias Money = Decimal; alias Code = Brief; alias Who = Person; alias Tags = Set<Tag>"
         );
 
         var written = Created(
             [],
             "module m; entity Item { id: Int @primary; price: Decimal?; code: String @max_length(3); "
-                + "owner: Person?; tags: Set<Tag>; } "
+                + "owner: Person?; tags: Set<Tag> } "
                 + rows
         );
 
@@ -1224,12 +1224,12 @@ public class CreateTests
     public async Task A_member_that_a_trait_gains_is_added_to_each_entity_that_extends_it()
     {
         const string entities =
-            " entity Item extending Audited { id: Int @primary; } "
-            + "entity Note extending Audited { id: Int @primary; }";
+            " entity Item extending Audited { id: Int @primary } "
+            + "entity Note extending Audited { id: Int @primary }";
 
         var first = Created(
             [],
-            "module m; trait Audited { code: String? @max_length(3); }" + entities
+            "module m; trait Audited { code: String? @max_length(3) }" + entities
         );
 
         await Assert
@@ -1237,14 +1237,14 @@ public class CreateTests
             .IsEqualTo(
                 Created(
                     [],
-                    "module m; entity Item { code: String? @max_length(3); id: Int @primary; } "
-                        + "entity Note { code: String? @max_length(3); id: Int @primary; }"
+                    "module m; entity Item { code: String? @max_length(3); id: Int @primary } "
+                        + "entity Note { code: String? @max_length(3); id: Int @primary }"
                 )
             );
 
         var second = Created(
             [first],
-            "module m; trait Audited { code: String? @max_length(3); seen: DateTime? @unique; }"
+            "module m; trait Audited { code: String? @max_length(3); seen: DateTime? @unique }"
                 + entities
         );
 
@@ -1258,16 +1258,16 @@ public class CreateTests
     public async Task The_options_of_a_collection_write_nothing()
     {
         const string line =
-            " entity Line { id: Int @primary; position: Int; code: String @unique; bill: Bill?; }";
+            " entity Line { id: Int @primary; position: Int; code: String @unique; bill: Bill? }";
 
         var first = Created(
             [],
-            "module m; entity Bill { id: Int @primary; lines: Set<Line>; }" + line
+            "module m; entity Bill { id: Int @primary; lines: Set<Line> }" + line
         );
 
         await Assert
             .That(first)
-            .IsEqualTo(Created([], "module m; entity Bill { id: Int @primary; }" + line));
+            .IsEqualTo(Created([], "module m; entity Bill { id: Int @primary }" + line));
 
         foreach (
             var collection in new[]
@@ -1282,7 +1282,7 @@ public class CreateTests
         {
             var next = Created(
                 [first],
-                $"module m; entity Bill {{ id: Int @primary; lines: {collection}; }}" + line
+                $"module m; entity Bill {{ id: Int @primary; lines: {collection} }}" + line
             );
 
             await Assert.That(next).IsEqualTo("");
@@ -1295,11 +1295,11 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } module n; create entity P { id: Int @primary; } create entity R { id: Int @primary; }",
-                "module m; keep entity P; module n; keep entity P;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; module n; create entity P { id: Int @primary }; create entity R { id: Int @primary }",
+                "module m; keep entity P; module n; keep entity P",
             ],
-            "module m @schema(\"s\");",
-            "module n @schema(\"s\"); entity R { id: Int @primary; }"
+            "module m @schema(\"s\")",
+            "module n @schema(\"s\"); entity R { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("cannot move to the schema \"s\"");
@@ -1312,11 +1312,11 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } module n; create entity P { id: Int @primary; } create entity R { id: Int @primary; }",
-                "module n; keep entity P;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; module n; create entity P { id: Int @primary }; create entity R { id: Int @primary }",
+                "module n; keep entity P",
             ],
-            "module m @schema(\"s\"); entity P { id: Int @primary; }",
-            "module n @schema(\"s\"); entity R { id: Int @primary; }"
+            "module m @schema(\"s\"); entity P { id: Int @primary }",
+            "module n @schema(\"s\"); entity R { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("cannot move to the schema \"s\"");
@@ -1328,14 +1328,14 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } module n; create entity P { id: Int @primary; }",
-                "module n; keep entity P; keep module n;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; module n; create entity P { id: Int @primary }",
+                "module n; keep entity P; keep module n",
             ],
-            "module m @schema(\"s\"); entity P { id: Int @primary; }",
-            "module n @schema(\"s\"); entity R { id: Int @primary; }"
+            "module m @schema(\"s\"); entity P { id: Int @primary }",
+            "module n @schema(\"s\"); entity R { id: Int @primary }"
         );
 
-        await Assert.That(text).Contains("restore module n;");
+        await Assert.That(text).Contains("restore module n");
         await Assert.That(text).Contains("cannot move to the schema \"s\"");
         await Assert.That(text).DoesNotContain("alter @schema");
     }
@@ -1346,15 +1346,15 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } create entity Q { id: Int @primary; } module n; create entity P { id: Int @primary; }",
-                "module m; keep entity P;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; create entity Q { id: Int @primary }; module n; create entity P { id: Int @primary }",
+                "module m; keep entity P",
             ],
-            "module m @schema(\"x\"); entity Q { id: Int @primary; }",
-            "module n @schema(\"x\"); entity P { id: Int @primary; }"
+            "module m @schema(\"x\"); entity Q { id: Int @primary }",
+            "module n @schema(\"x\"); entity P { id: Int @primary }"
         );
 
-        await Assert.That(text).Contains("alter module m @schema(\"x\");");
-        await Assert.That(text).DoesNotContain("alter module n @schema(\"x\");");
+        await Assert.That(text).Contains("alter module m @schema(\"x\")");
+        await Assert.That(text).DoesNotContain("alter module n @schema(\"x\")");
         await Assert.That(text).Contains("would take the table of the kept `m.P`");
     }
 
@@ -1363,14 +1363,14 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } create entity Q { id: Int @primary; } module n; create entity P { id: Int @primary; }",
-                "module m; keep entity P;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; create entity Q { id: Int @primary }; module n; create entity P { id: Int @primary }",
+                "module m; keep entity P",
             ],
-            "module m @schema(\"x\"); entity Q { id: Int @primary; }",
-            "module n @schema(\"s\"); entity P { id: Int @primary; }"
+            "module m @schema(\"x\"); entity Q { id: Int @primary }",
+            "module n @schema(\"s\"); entity P { id: Int @primary }"
         );
 
-        await Assert.That(text).Contains("alter module n @schema(\"s\");");
+        await Assert.That(text).Contains("alter module n @schema(\"s\")");
         await Assert.That(text).DoesNotContain("todo;");
     }
 
@@ -1380,21 +1380,21 @@ public class CreateTests
     {
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } module n; create entity P { id: Int @primary; } create entity R { id: Int @primary; }",
-                "module n; keep entity P;",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; module n; create entity P { id: Int @primary }; create entity R { id: Int @primary }",
+                "module n; keep entity P",
             ],
-            "module m @schema(\"s\"); @table(\"q\") entity P { id: Int @primary; }",
-            "module n @schema(\"s\"); entity R { id: Int @primary; }"
+            "module m @schema(\"s\"); @table(\"q\") entity P { id: Int @primary }",
+            "module n @schema(\"s\"); entity R { id: Int @primary }"
         );
 
         await Assert.That(text).Contains("cannot move to the schema \"s\"");
-        await Assert.That(text).DoesNotContain("alter module n @schema(\"s\");");
-        await Assert.That(text).Contains("alter @table(\"q\") entity P;");
+        await Assert.That(text).DoesNotContain("alter module n @schema(\"s\")");
+        await Assert.That(text).Contains("alter @table(\"q\") entity P");
     }
 
     [Test]
-    [Arguments("module m; keep entity P;")]
-    [Arguments("module m; keep entity P; module n; keep entity P;")]
+    [Arguments("module m; keep entity P")]
+    [Arguments("module m; keep entity P; module n; keep entity P")]
     public async Task Modules_that_exchange_their_schemas_with_kept_tables_of_one_name_replay(
         string kept
     )
@@ -1402,12 +1402,12 @@ public class CreateTests
         // Created refuses what does not replay.
         var text = Created(
             [
-                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary; } create entity Q { id: Int @primary; } module n; create entity P { id: Int @primary; } create entity R { id: Int @primary; }",
+                "create module m @schema(\"s\"); create module n @schema(\"u\"); module m; create entity P { id: Int @primary }; create entity Q { id: Int @primary }; module n; create entity P { id: Int @primary }; create entity R { id: Int @primary }",
                 kept,
             ],
-            "module m @schema(\"u\"); entity Q { id: Int @primary; }",
-            "module n @schema(\"s\"); entity R { id: Int @primary; }"
-                + (kept.Contains("module n;") ? "" : " entity P { id: Int @primary; }")
+            "module m @schema(\"u\"); entity Q { id: Int @primary }",
+            "module n @schema(\"s\"); entity R { id: Int @primary }"
+                + (kept.Contains("module n") ? "" : " entity P { id: Int @primary }")
         );
 
         await Assert.That(text.Length).IsGreaterThan(0);
@@ -1443,13 +1443,13 @@ public class CreateTests
 
     // Entity 'E0' has the table 't0', 'E1' has 't1', and so on, each moved on by the shift.
     private static string Tables(int count, int shift) =>
-        "module m; "
+        "module m "
         + string.Join(
             " ",
             Enumerable
                 .Range(0, count)
                 .Select(x =>
-                    $"@table(\"t{(x + shift) % count}\") entity E{x} {{ id: Int @primary; }}"
+                    $"@table(\"t{(x + shift) % count}\") entity E{x} {{ id: Int @primary }}"
                 )
         );
 
@@ -1459,17 +1459,17 @@ public class CreateTests
             .. Enumerable
                 .Range(0, count)
                 .Select(x =>
-                    $"module m{x} @schema(\"s{(x + shift) % count}\"); entity Item {{ id: Int @primary; }}"
+                    $"module m{x} @schema(\"s{(x + shift) % count}\"); entity Item {{ id: Int @primary }}"
                 ),
         ];
 
     private const string KeyedSchema =
-        "create module m; create entity K { id: Int @primary; } create entity A { id: Int @primary; } "
-        + "create entity B { id: Int @primary; x: A; }";
+        "create module m; create entity K { id: Int @primary }; create entity A { id: Int @primary }; "
+        + "create entity B { id: Int @primary; x: A }";
 
     private const string Rekeyed =
-        "module m; entity K { id: String @primary; } entity A { id: Int @primary; } "
-        + "entity B { id: Int @primary; x: N; } ";
+        "module m; entity K { id: String @primary } entity A { id: Int @primary } "
+        + "entity B { id: Int @primary; x: N } ";
 
     [Test]
     public async Task A_new_entity_that_a_declared_reference_points_to_is_created_in_the_declare()
@@ -1477,8 +1477,8 @@ public class CreateTests
         var text = Created(
             [KeyedSchema],
             Rekeyed
-                + "entity N { id: Int @primary; m: M; } entity M { id: Int @primary; k: K; } "
-                + "entity Apart { id: Int @primary; k: K; }"
+                + "entity N { id: Int @primary; m: M } entity M { id: Int @primary; k: K } "
+                + "entity Apart { id: Int @primary; k: K }"
         );
 
         var run = text.IndexOf("} run {", StringComparison.Ordinal);
@@ -1505,19 +1505,19 @@ public class CreateTests
                 Created(
                     [
                         .. From("note: String @unique;"),
-                        "module m; alter entity Item { keep note; }",
+                        "module m; alter entity Item { keep note }",
                     ],
                     Head + "note: String @unique; }"
                 )
             )
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
                   // The column comes back with its data; rows written meanwhile hold no value.
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  restore note: String? @unique;
+                  restore note: String? @unique
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -1544,10 +1544,10 @@ public class CreateTests
             .That(Created(From(before), Head + "a: String @unique; }"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  alter a: String? @unique;
+                  alter a: String? @unique
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -1570,7 +1570,7 @@ public class CreateTests
     public async Task The_rows_of_a_kept_member_with_a_default_hold_it(string before, string after)
     {
         var text = Created(
-            [.. From(before), "module m; alter entity Item { keep note; }"],
+            [.. From(before), "module m; alter entity Item { keep note }"],
             Head + after
         );
 

@@ -12,19 +12,19 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CollectionTableMissingValueTests
 {
     private const string Schema = """
-        module app;
+        module app
         record Address {
-          street: String;
-          zip: String?;
+          street: String
+          zip: String?
         }
         entity Product {
-          id: Long @primary;
-          name: String;
-          tags: Set<String>(table: "product_tags");
-          steps: List<String>(table: "product_steps");
-          titles: Map<String, String>(table: "product_titles");
-          addresses: List<Address>(table: "product_addresses");
-          places: Map<String, Address>(table: "product_places");
+          id: Long @primary
+          name: String
+          tags: Set<String>(table: "product_tags")
+          steps: List<String>(table: "product_steps")
+          titles: Map<String, String>(table: "product_titles")
+          addresses: List<Address>(table: "product_addresses")
+          places: Map<String, Address>(table: "product_places")
         }
         """;
 
@@ -94,8 +94,8 @@ public sealed class CollectionTableMissingValueTests
     }
 
     [Test]
-    [Arguments("insert Product p { p.id = maybe_id p.name = text p.tags += text }")]
-    [Arguments("insert Product p { p.id = maybe_id p.name = text }")]
+    [Arguments("insert Product p { p.id = maybe_id; p.name = text; p.tags += text }")]
+    [Arguments("insert Product p { p.id = maybe_id; p.name = text }")]
     [Arguments("update Product p where p.id == maybe_id set { p.tags += text }")]
     public async Task The_owner_is_not_missing(string statement)
     {

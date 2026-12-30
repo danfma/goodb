@@ -19,18 +19,18 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class BytesMigrationConformanceTests
 {
     private const string First =
-        "module app; entity Doc { id: Int @primary; data: Bytes @max_length(8); }";
+        "module app; entity Doc { id: Int @primary; data: Bytes @max_length(8) }";
 
     private const string Second = """
-        module app;
-        entity Doc { id: Int @primary; data: Bytes @max_length(8) @unique; preview: Bytes? @length(2, 2); }
+        module app
+        entity Doc { id: Int @primary; data: Bytes @max_length(8) @unique; preview: Bytes? @length(2, 2) }
         """;
 
     private const string Base =
-        "create module app; create entity app.Doc { id: Int @primary; data: Bytes @max_length(8); }";
+        "create module app; create entity app.Doc { id: Int @primary; data: Bytes @max_length(8) }";
 
     private const string AddPreview =
-        "alter entity app.Doc { add preview: Bytes? @length(2, 2); add unique(data); }";
+        "alter entity app.Doc { add preview: Bytes? @length(2, 2); add unique(data) }";
 
     [Test]
     public async Task What_create_writes_runs_over_rows_on_PostgreSQL()

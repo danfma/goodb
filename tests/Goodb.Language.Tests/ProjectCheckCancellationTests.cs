@@ -23,10 +23,10 @@ public sealed class ProjectCheckCancellationTests
     private static readonly ProjectFile App = new(
         "schema/app.goql",
         """
-        module app;
+        module app
 
         entity User {
-          id: Int @primary;
+          id: Int @primary
         }
 
         query one() { from u in User select u }

@@ -1,11 +1,11 @@
 # A constraint of each kind that only a whole migration renders, `regex` among them.
-module contacts;
+module contacts
 
 entity Contact {
-  id: Int @primary;
-  mail: String @regex("^a'+$") @unique;
-  phone: String? @regex("^[0-9]+$", name: "phone_digits");
-  age: Int @range(0, 120);
+  id: Int @primary
+  mail: String @regex("^a'+$") @unique
+  phone: String? @regex("^[0-9]+$", name: "phone_digits")
+  age: Int @range(0, 120)
 }
 
 mutation add_contact(id: Int, mail: String, age: Int) {

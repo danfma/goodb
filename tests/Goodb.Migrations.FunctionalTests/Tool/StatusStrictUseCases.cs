@@ -12,25 +12,25 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class StatusStrictUseCases
 {
     private const string Policed = """
-        module app;
+        module app
 
-        session tenant_id: Uuid;
+        session tenant_id: Uuid
 
         entity Note {
-          id: Int @primary;
-          tenant_id: Uuid;
+          id: Int @primary
+          tenant_id: Uuid
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
 
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Int @primary;
+          id: Int @primary
         }
         """;
 
@@ -101,16 +101,16 @@ public sealed class StatusStrictUseCases
     public async Task Strict_fails_with_ORM554_when_FORCE_is_removed_by_hand_and_passes_once_restored()
     {
         const string forced = """
-            module app;
+            module app
 
-            session tenant_id: Uuid;
+            session tenant_id: Uuid
 
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid;
+              id: Int @primary
+              tenant_id: Uuid
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """;
@@ -156,8 +156,8 @@ public sealed class StatusStrictUseCases
     public async Task Strict_fails_on_a_stale_migration_hash_warning()
     {
         using var solution = new UserSolution();
-        WriteMigration(solution, "0001_init.goml", "create module m;\n");
-        solution.Write("migrations/0001_init.goml", "# edited\ncreate module m;\n");
+        WriteMigration(solution, "0001_init.goml", "create module m\n");
+        solution.Write("migrations/0001_init.goml", "# edited\ncreate module m\n");
 
         var relaxed = await solution.GoodbAsync(".", "migration", "status");
         var strict = await solution.GoodbAsync(".", "migration", "status", "--strict");
@@ -181,7 +181,7 @@ public sealed class StatusStrictUseCases
     public async Task Strict_fails_on_a_todo_that_is_left()
     {
         using var solution = new UserSolution();
-        WriteMigration(solution, "0001_init.goml", "create module m;\ntodo;\n");
+        WriteMigration(solution, "0001_init.goml", "create module m\ntodo;\n");
 
         var relaxed = await solution.GoodbAsync(".", "migration", "status");
         var strict = await solution.GoodbAsync(".", "migration", "status", "--strict");
@@ -197,7 +197,7 @@ public sealed class StatusStrictUseCases
     public async Task Strict_fails_on_a_missing_sqlite_database_warning()
     {
         using var solution = new UserSolution();
-        WriteMigration(solution, "0001_init.goml", "create module m;\n");
+        WriteMigration(solution, "0001_init.goml", "create module m\n");
         var connection = $"Data Source={solution.PathOf("none.db")}";
 
         var relaxed = await solution.GoodbAsync(".", "migration", "status", "-c", connection);
@@ -229,8 +229,8 @@ public sealed class StatusStrictUseCases
         using var solution = new UserSolution();
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
 
-        var first = "create module m;\ncreate entity A { id: Int @primary; }\n";
-        var second = "module m;\npostgres::sql { SELECT 1; }\n";
+        var first = "create module m\ncreate entity A { id: Int @primary }\n";
+        var second = "module m\npostgres::sql { SELECT 1; }\n";
         WriteMigrations(solution, ("0001_first.goml", first), ("0002_second.goml", second));
 
         var relaxed = await solution.GoodbAsync(
@@ -264,12 +264,12 @@ public sealed class StatusStrictUseCases
         using var solution = new UserSolution();
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
 
-        var first = "create module m;\ncreate entity A { id: Int @primary; }\n";
-        var sql = "module m;\nsql { SELECT 1; }\n";
+        var first = "create module m\ncreate entity A { id: Int @primary }\n";
+        var sql = "module m\nsql { SELECT 1; }\n";
         WriteMigrations(solution, ("0001_first.goml", first), ("0002_sql.goml", sql));
         await solution.GoodbAsync(".", "migration", "apply", "-c", database.ConnectionString);
 
-        var inserted = "module m;\ncreate entity B { id: Int @primary; }\n";
+        var inserted = "module m\ncreate entity B { id: Int @primary }\n";
         File.Delete(solution.PathOf("migrations/0002_sql.goml"));
 
         WriteMigrations(
@@ -315,14 +315,14 @@ public sealed class StatusStrictUseCases
         );
 
         var external =
-            "create module app;\n"
+            "create module app\n"
             + "external @table(\"brand\") entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); } }\n";
 
         var adopted =
-            "module app;\n"
-            + "create session tenant_id: Uuid;\n"
+            "module app\n"
+            + "create session tenant_id: Uuid\n"
             + "adopt @table(\"brand\") "
-            + "entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); policy(tenant_id == session::tenant_id); } }\n";
+            + "entity Brand { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id); policy(tenant_id == session::tenant_id) } }\n";
 
         WriteMigrations(solution, ("0001_ext.goml", external), ("0002_adopt.goml", adopted));
 

@@ -40,19 +40,19 @@ public sealed class GeneratedTypeNameTests
         "MResult"
     )]
     [Arguments(
-        "entity A { K owner: A?; ownerB: A?; b: A?; } query q() { from a in A select a { owner: { b: { id } }, ownerB: { id } } }",
+        "entity A { K owner: A?; ownerB: A?; b: A? } query q() { from a in A select a { owner: { b: { id } }; ownerB: { id } } }",
         "QResultOwnerB"
     )]
     [Arguments(
-        "entity A { K r: A?; } entity QResultR { K } query q() { from a in A select a { r: { id } } }",
+        "entity A { K r: A? } entity QResultR { K } query q() { from a in A select a { r: { id } } }",
         "QResultR"
     )]
     [Arguments(
-        "entity A { K bs: Set<B>; } entity B { K owner: A; } entity QResultBs { K } query q() { from a in A select a { bs: { id } } }",
+        "entity A { K bs: Set<B> } entity B { K owner: A } entity QResultBs { K } query q() { from a in A select a { bs: { id } } }",
         "QResultBs"
     )]
     [Arguments(
-        "entity A { K r: A?; } query q() { from a in A select a { r: { id } } } query q_result_r() { from a in A select { a.id } } query q_result_r_x() { from a in A select a }",
+        "entity A { K r: A? } query q() { from a in A select a { r: { id } } } query q_result_r() { from a in A select { a.id } } query q_result_r_x() { from a in A select a }",
         null
     )]
     public async Task Two_types_of_one_name_are_refused(string declarations, string? name)
@@ -116,8 +116,8 @@ public sealed class GeneratedTypeNameTests
     [Arguments("entity yield { K }")]
     [Arguments("entity notnull { K }")]
     [Arguments("entity ToString { K }")]
-    [Arguments("entity Equals { n: Int; }")]
-    [Arguments("entity GetHashCode { n: Int; }")]
+    [Arguments("entity Equals { n: Int }")]
+    [Arguments("entity GetHashCode { n: Int }")]
     public async Task An_entity_name_a_type_can_have_compiles(string entity)
     {
         var name = entity.Split(' ')[1];
@@ -126,7 +126,7 @@ public sealed class GeneratedTypeNameTests
     }
 
     private static string Source(string declarations) =>
-        "module app;\n" + declarations.Replace(" K ", " " + Key + " ", StringComparison.Ordinal);
+        "module app\n" + declarations.Replace(" K ", " " + Key + " ", StringComparison.Ordinal);
 
     private static IReadOnlyList<Diagnostic> Errors(string declarations) =>
         GeneratedCodeCompilation.Errors(Source(declarations), string.Empty);

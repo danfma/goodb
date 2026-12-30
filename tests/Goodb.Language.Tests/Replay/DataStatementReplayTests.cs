@@ -10,44 +10,44 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class DataStatementReplayTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Customer {
-          id: Int @primary;
-          phone: String?;
-          mail: String;
-          version: Int @concurrency;
+          id: Int @primary
+          phone: String?
+          mail: String
+          version: Int @concurrency
         }
         """;
 
     // 077: a data statement is judged for the databases that the project runs on, as what it is over is.
     [Test]
     [Arguments(
-        "insert Item i matched by i.code where i.price * 2 > 10 { i.id = 1 i.code = \"a\" i.price = 9 } "
-            + "else discard;"
+        "insert Item i matched by i.code where i.price * 2 > 10 { i.id = 1; i.code = \"a\"; i.price = 9 } "
+            + "else discard"
     )]
     [Arguments(
-        "insert Item i matched by i.id, i.code where i.price > 10 { i.id = 1 i.code = \"a\" i.price = 9 } "
-            + "else discard;"
+        "insert Item i matched by i.id, i.code where i.price > 10 { i.id = 1; i.code = \"a\"; i.price = 9 } "
+            + "else discard"
     )]
     [Arguments("update Item i where i.code.ToLower() == \"a\" set { i.price = 1 }")]
     public async Task A_statement_is_judged_for_PostgreSQL_alone(string statement)
     {
         const string item = """
-            create module shop;
+            create module shop
             create entity Item {
-              id: Int @primary;
-              code: String;
-              price: Decimal;
+              id: Int @primary
+              code: String
+              price: Decimal
 
               rules {
-                unique(code, where: price * 2 > 10);
-                unique(id, code, where: price > 10);
+                unique(code, where: price * 2 > 10)
+                unique(id, code, where: price > 10)
               }
             }
             """;
 
         var said = Replayed.Said(
-            Replayed.Run(TargetDatabase.PostgreSql, item, "module shop;\n" + statement)
+            Replayed.Run(TargetDatabase.PostgreSql, item, "module shop\n" + statement)
         );
 
         await Assert.That(said).IsEqualTo(string.Empty);
@@ -58,14 +58,14 @@ public sealed class DataStatementReplayTests
     public async Task A_statement_names_an_entity_of_another_module_with_it()
     {
         var said = Replayed.Said(
-            "create module platform; create entity Operator { id: Int @primary; name: String; }",
-            "create module academic; create entity Operator { id: Int @primary; }",
+            "create module platform; create entity Operator { id: Int @primary; name: String }",
+            "create module academic; create entity Operator { id: Int @primary }",
             """
-            module academic;
-            create entity Other { id: Int @primary; }
-            insert platform.Operator o { o.id = 1 o.name = "a" }
+            module academic
+            create entity Other { id: Int @primary }
+            insert platform.Operator o { o.id = 1; o.name = "a" }
             update platform.Operator o where o.id == 1 set { o.name = "b" }
-            delete platform.Operator o where o.id == 1;
+            delete platform.Operator o where o.id == 1
             """
         );
 
@@ -78,10 +78,10 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            insert Customer c { c.id = 1 c.mail = "a@b" }
-            update Customer c where c.phone is null set { c.phone = "" c.mail += "!" }
-            delete Customer c where c.id == 2;
+            module shop
+            insert Customer c { c.id = 1; c.mail = "a@b" }
+            update Customer c where c.phone is null set { c.phone = ""; c.mail += "!" }
+            delete Customer c where c.id == 2
             """
         );
 
@@ -94,12 +94,12 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
+            module shop
             update Customer c where c.id == 1 set { c.mail = "x" }
-            alter entity Customer { rename mail to email; }
+            alter entity Customer { rename mail to email }
             update Customer c where c.id == 1 set { c.email = "y" }
             """,
-            "module shop; rename entity Customer to Client;"
+            "module shop; rename entity Customer to Client"
         );
 
         await Assert.That(said).IsEqualTo(string.Empty);
@@ -111,8 +111,8 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            alter entity Customer { drop phone; }
+            module shop
+            alter entity Customer { drop phone }
             update Customer c where c.id == 1 set { c.phone = "1" }
             """
         );
@@ -128,9 +128,9 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            delete Customer c where c.fax == "1";
-            alter entity Customer { add fax: String?; }
+            module shop
+            delete Customer c where c.fax == "1"
+            alter entity Customer { add fax: String? }
             """
         );
 
@@ -139,20 +139,20 @@ public sealed class DataStatementReplayTests
     }
 
     [Test]
-    [Arguments("delete Order o where o.id == 1;", "Order")]
-    [Arguments("delete Customer c where c.id == id;", "id")]
+    [Arguments("delete Order o where o.id == 1", "Order")]
+    [Arguments("delete Customer c where c.id == id", "id")]
     [Arguments("insert Customer c { c.id = 1 }", "mail")]
-    [Arguments("insert Customer c { c.id = \"a\" c.mail = \"b\" }", "a")]
-    [Arguments("insert Customer c { c.id = 1 c.mail = \"b\" c.version = 1 }", "version")]
-    [Arguments("delete Customer c where c.phone == std::nothing();", "nothing")]
+    [Arguments("insert Customer c { c.id = \"a\"; c.mail = \"b\" }", "a")]
+    [Arguments("insert Customer c { c.id = 1; c.mail = \"b\"; c.version = 1 }", "version")]
+    [Arguments("delete Customer c where c.phone == std::nothing()", "nothing")]
     [Arguments(
-        "delete Customer c where lower(c.mail) == \"a\" && reverse(c.mail) == \"a\";",
+        "delete Customer c where lower(c.mail) == \"a\" && reverse(c.mail) == \"a\"",
         "reverse"
     )]
-    [Arguments("insert Customer c { c.id = 1 c.mail = \"a\0b\" }", "U+0000")]
+    [Arguments("insert Customer c { c.id = 1; c.mail = \"a\0b\" }", "U+0000")]
     public async Task What_a_mutation_refuses_is_refused(string statement, string words)
     {
-        var said = Replayed.Said(Shop, "module shop;\n" + statement);
+        var said = Replayed.Said(Shop, "module shop\n" + statement);
 
         await Assert.That(said).StartsWith("ORM239 0002(2,");
         await Assert.That(said).Contains(words);
@@ -167,8 +167,8 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            create entity Note { id: Int @primary; tags: Set<String>(table: "note_tags"); }
+            module shop
+            create entity Note { id: Int @primary; tags: Set<String>(table: "note_tags") }
 
             """ + statement
         );
@@ -183,12 +183,12 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            create entity Note { id: Int @primary; owner: Account; }
-            delete Note n where n.id == 1;
-            delete Note n where n.id == 2;
-            delete Note n where n.id == 3;
-            create entity Account { id: Int @primary; }
+            module shop
+            create entity Note { id: Int @primary; owner: Account }
+            delete Note n where n.id == 1
+            delete Note n where n.id == 2
+            delete Note n where n.id == 3
+            create entity Account { id: Int @primary }
             """
         );
 
@@ -201,10 +201,10 @@ public sealed class DataStatementReplayTests
         var said = Replayed.Said(
             Shop,
             """
-            module shop;
-            create entity Note { id: Int @primary; owner: Account; }
-            delete Note n where n.id == 1;
-            create entity Account { id: Int @primary; }
+            module shop
+            create entity Note { id: Int @primary; owner: Account }
+            delete Note n where n.id == 1
+            create entity Account { id: Int @primary }
             """
         );
 
@@ -217,12 +217,12 @@ public sealed class DataStatementReplayTests
     {
         var said = Replayed.Said(
             """
-            create module a;
-            create entity X { id: Int @primary; }
-            create module b;
-            create entity X { id: Int @primary; }
-            create module c;
-            delete X x where x.id == 1;
+            create module a
+            create entity X { id: Int @primary }
+            create module b
+            create entity X { id: Int @primary }
+            create module c
+            delete X x where x.id == 1
             """
         );
 
@@ -231,13 +231,13 @@ public sealed class DataStatementReplayTests
 
     // A migration has no session, so no value of one is written by its statements.
     [Test]
-    [Arguments("insert Note n { n.id = 1 n.owner = session::user }", 36)]
-    [Arguments("insert Note n { n.id = 1 n.owner = \"u-\" + session::user }", 43)]
+    [Arguments("insert Note n { n.id = 1; n.owner = session::user }", 36)]
+    [Arguments("insert Note n { n.id = 1; n.owner = \"u-\" + session::user }", 43)]
     [Arguments("update Note n where n.owner == session::user set { n.id = 2 }", 32)]
     [Arguments("update Note n where n.id == 1 set { n.owner = session::user }", 47)]
-    [Arguments("delete Note n where n.id == 1 && (n.owner == session::user);", 46)]
+    [Arguments("delete Note n where n.id == 1 && (n.owner == session::user)", 46)]
     [Arguments(
-        "insert Note n matched by n.id { n.id = 1 n.owner = \"a\" } else update { n.owner = session::user }",
+        "insert Note n matched by n.id { n.id = 1; n.owner = \"a\" } else update { n.owner = session::user }",
         82
     )]
     public async Task A_session_value_that_is_written_is_ORM239_at_its_place(
@@ -247,11 +247,11 @@ public sealed class DataStatementReplayTests
     {
         var said = Replayed.Said(
             """
-            create module app;
-            create session user: String;
-            create entity Note { id: Int @primary; owner: String; }
+            create module app
+            create session user: String
+            create entity Note { id: Int @primary; owner: String }
             """,
-            "module app;\n" + statement
+            "module app\n" + statement
         );
 
         await Assert.That(said).StartsWith($"ORM239 0002(2,{column}): ");

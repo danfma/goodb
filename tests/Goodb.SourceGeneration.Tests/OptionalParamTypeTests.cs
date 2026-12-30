@@ -11,17 +11,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class OptionalParamTypeTests
 {
     private const string Schema = """
-        module catalog;
+        module catalog
 
         entity Widget {
-          id: Uuid @primary;
-          name: String;
-          quantity: Int;
+          id: Uuid @primary
+          name: String
+          quantity: Int
         }
         """;
 
     private const string Queries = """
-        module catalog;
+        module catalog
 
         query search_widgets(minQuantity: optional Int, name: optional String) {
           from w in Widget

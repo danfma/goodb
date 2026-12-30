@@ -16,7 +16,7 @@ public sealed class InsertCountTests
         var result = UnitRun.Of(
             """
             mutation add_author(id: Uuid, name: String) {
-              insert Author a { a.id = id, a.name = name }
+              insert Author a { a.id = id; a.name = name }
             }
             """
         );
@@ -42,7 +42,7 @@ public sealed class InsertCountTests
         var result = UnitRun.Of(
             """
             mutation add_author(id: Uuid, name: String) {
-              insert Author a { a.id = id, a.name = name } returning a
+              insert Author a { a.id = id; a.name = name } returning a
             }
             """
         );
@@ -67,11 +67,11 @@ public sealed class InsertCountTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     entity Ticket {
-                      id: Int @primary @generated;
-                      title: String;
+                      id: Int @primary @generated
+                      title: String
                     }
 
                     mutation create_ticket(title: String) {
@@ -107,31 +107,31 @@ public sealed class InsertCountTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     entity Item {
-                      id: Uuid @primary;
-                      code: String @unique;
-                      price: Int;
+                      id: Uuid @primary
+                      code: String @unique
+                      price: Int
                     }
 
                     mutation add_discard(id: Uuid, code: String, price: Int) {
-                      insert Item i matched by i.code { i.id = id, i.code = code, i.price = price }
+                      insert Item i matched by i.code { i.id = id; i.code = code; i.price = price }
                       else discard
                     }
 
                     mutation add_update(id: Uuid, code: String, price: Int) {
-                      insert Item i matched by i.code { i.id = id, i.code = code, i.price = price }
+                      insert Item i matched by i.code { i.id = id; i.code = code; i.price = price }
                       else update { i.price = price }
                     }
 
                     mutation add_update_if(id: Uuid, code: String, price: Int) {
-                      insert Item i matched by i.code { i.id = id, i.code = code, i.price = price }
+                      insert Item i matched by i.code { i.id = id; i.code = code; i.price = price }
                       else update if i.price < price { i.price = price }
                     }
 
                     mutation add_discard_returning(id: Uuid, code: String, price: Int) {
-                      insert Item i matched by i.code { i.id = id, i.code = code, i.price = price }
+                      insert Item i matched by i.code { i.id = id; i.code = code; i.price = price }
                       else discard
                       returning i
                     }
@@ -174,15 +174,15 @@ public sealed class InsertCountTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     entity Item {
-                      id: Uuid @primary;
-                      code: String @unique;
+                      id: Uuid @primary
+                      code: String @unique
                     }
 
                     mutation add_keep_bare(id: Uuid, code: String) {
-                      insert Item i matched by i.code { i.id = id, i.code = code }
+                      insert Item i matched by i.code { i.id = id; i.code = code }
                       else keep
                     }
                     """
@@ -201,15 +201,15 @@ public sealed class InsertCountTests
             """
             mutation create_pair(author_id: Uuid, article_id: Uuid, name: String, title: String) {
               atomic {
-                with a = (insert Author x { x.id = author_id, x.name = name })
+                with a = (insert Author x { x.id = author_id; x.name = name })
                 insert Article p {
-                  p.id = article_id,
-                  p.title = title,
-                  p.words = 1,
-                  p.price = 10,
-                  p.done = false,
-                  p.created = std::now(),
-                  p.order = 1,
+                  p.id = article_id
+                  p.title = title
+                  p.words = 1
+                  p.price = 10
+                  p.done = false
+                  p.created = std::now()
+                  p.order = 1
                   p.writer = a
                 }
               }
@@ -237,23 +237,23 @@ public sealed class InsertCountTests
                 new TestAdditionalText(
                     "schema/school.goql",
                     """
-                    module school;
+                    module school
 
-                    session tenant_id: Uuid;
+                    session tenant_id: Uuid
 
                     entity Log {
-                      id: Uuid @primary;
-                      tenant_id: Uuid @default(session::tenant_id);
-                      message: String;
+                      id: Uuid @primary
+                      tenant_id: Uuid @default(session::tenant_id)
+                      message: String
 
                       rules {
-                        postgres::policy(tenant_id == session::tenant_id);
-                        postgres::policy(true, to: "writer", for: "insert");
+                        postgres::policy(tenant_id == session::tenant_id)
+                        postgres::policy(true, to: "writer", for: "insert")
                       }
                     }
 
                     mutation record_log(id: Uuid, message: String) {
-                      insert Log l { l.id = id, l.message = message }
+                      insert Log l { l.id = id; l.message = message }
                     }
                     """
                 )
@@ -281,8 +281,8 @@ public sealed class InsertCountTests
             """
             mutation add_two(first: Uuid, second: Uuid, a: String, b: String) {
               atomic {
-                insert Author x { x.id = first, x.name = a }
-                insert Author y { y.id = second, y.name = b }
+                insert Author x { x.id = first; x.name = a }
+                insert Author y { y.id = second; y.name = b }
               }
             }
             """
@@ -305,14 +305,14 @@ public sealed class InsertCountTests
 
     // In a block of its own the next one makes the first a run of one statement, and without it they are one batch.
     [Test]
-    [Arguments("insert Author x { x.id = first, x.name = a }", true)]
+    [Arguments("insert Author x { x.id = first; x.name = a }", true)]
     [Arguments(
-        "insert Author x matched by x.id { x.id = first, x.name = a } else update same",
+        "insert Author x matched by x.id { x.id = first; x.name = a } else update same",
         true
     )]
-    [Arguments("insert Author x matched by x.id { x.id = first, x.name = a } else discard", false)]
+    [Arguments("insert Author x matched by x.id { x.id = first; x.name = a } else discard", false)]
     [Arguments(
-        "insert Author x matched by x.id { x.id = first, x.name = a } else update if x.name != a { x.name = a }",
+        "insert Author x matched by x.id { x.id = first; x.name = a } else update if x.name != a { x.name = a }",
         false
     )]
     [Arguments("update Author x where x.id == first set { x.name = a }", false)]
@@ -322,7 +322,7 @@ public sealed class InsertCountTests
         bool fails
     )
     {
-        const string Last = "insert Author y { y.id = second, y.name = b }";
+        const string Last = "insert Author y { y.id = second; y.name = b }";
 
         foreach (var last in new[] { Last, $"atomic {{ {Last} }}" })
         {
@@ -344,17 +344,17 @@ public sealed class InsertCountTests
                 new TestAdditionalText(
                     "schema/app.goql",
                     """
-                    module app;
+                    module app
 
                     entity Product {
-                      id: Long @primary;
-                      tags: Set<String>(table: "product_tags");
+                      id: Long @primary
+                      tags: Set<String>(table: "product_tags")
                     }
 
                     mutation add_two(first: Long, second: Long, tags: Set<String>) {
                       atomic {
-                        insert Product p { p.id = first p.tags = tags }
-                        insert Product q { q.id = second q.tags = tags }
+                        insert Product p { p.id = first; p.tags = tags }
+                        insert Product q { q.id = second; q.tags = tags }
                       }
                     }
                     """

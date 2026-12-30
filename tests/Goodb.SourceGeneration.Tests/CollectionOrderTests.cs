@@ -9,18 +9,18 @@ public sealed class CollectionOrderTests
 {
     private const string Line = """
         entity Line {
-          id: Long @primary;
-          order: Order;
-          position: Int;
-          code: String;
-          note: String?;
-          done: Bool;
-          data: Json;
-          text: JsonText;
-          other: Other;
+          id: Long @primary
+          order: Order
+          position: Int
+          code: String
+          note: String?
+          done: Bool
+          data: Json
+          text: JsonText
+          other: Other
         }
 
-        entity Other { id: Long @primary; }
+        entity Other { id: Long @primary }
         """;
 
     private const string Query = "query read() { from o in Order select o { items: { code } } }";
@@ -57,9 +57,9 @@ public sealed class CollectionOrderTests
     {
         var diagnostics = Filled.Diagnostics(
             """
-            module app;
-            entity Order { id: Long @primary; items: List<Line>(order: position); }
-            entity Line { order: Order; position: Int; }
+            module app
+            entity Order { id: Long @primary; items: List<Line>(order: position) }
+            entity Line { order: Order; position: Int }
             """
         );
 
@@ -69,17 +69,17 @@ public sealed class CollectionOrderTests
 
     // The key ends the order, so a key that is itself refused leaves the list with none to read.
     [Test]
-    [Arguments("entity Line { order: Order; position: Int; rules { primary(nope); } }")]
+    [Arguments("entity Line { order: Order; position: Int; rules { primary(nope) } }")]
     [Arguments(
-        "entity Line { order: Order; position: Int; gone: Gone; rules { primary(gone, position); } }"
+        "entity Line { order: Order; position: Int; gone: Gone; rules { primary(gone, position) } }"
     )]
     [Arguments(
-        "entity Line { order: Order; position: Int; more: Set<Order>; rules { primary(more, position); } }"
+        "entity Line { order: Order; position: Int; more: Set<Order>; rules { primary(more, position) } }"
     )]
     public async Task A_list_over_a_refused_key_does_not_stop_the_generator(string line)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module app;\nentity Order {{ id: Long @primary; items: List<Line>(order: position); }}\n{line}",
+            $"module app\nentity Order {{ id: Long @primary; items: List<Line>(order: position) }}\n{line}",
             "query read() { from o in Order select o { items: { position } } }"
         );
 
@@ -152,14 +152,14 @@ public sealed class CollectionOrderTests
     public async Task A_scalar_counts_as_its_base_on_both_sides()
     {
         const string Schema = """
-            module app;
-            scalar Sku extending String;
-            entity Order { id: Long @primary; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku); }
-            entity Line { order: Order; sku: Sku; rules { primary(order, sku); } }
+            module app
+            scalar Sku extending String
+            entity Order { id: Long @primary; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku) }
+            entity Line { order: Order; sku: Sku; rules { primary(order, sku) } }
             """;
 
         const string Units =
-            "query read() { from o in Order select o { items: { sku }, more: { sku } } }";
+            "query read() { from o in Order select o { items: { sku }; more: { sku } } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
@@ -170,11 +170,11 @@ public sealed class CollectionOrderTests
     {
         var diagnostics = Filled.Diagnostics(
             """
-            module app;
-            abstract entity Listed { items: List<Line>; }
-            entity Order extending Listed { id: Long @primary; }
-            entity Quote extending Listed { id: Long @primary; }
-            entity Line { id: Long @primary; order: Order; }
+            module app
+            abstract entity Listed { items: List<Line> }
+            entity Order extending Listed { id: Long @primary }
+            entity Quote extending Listed { id: Long @primary }
+            entity Line { id: Long @primary; order: Order }
             """
         );
 
@@ -186,7 +186,7 @@ public sealed class CollectionOrderTests
     {
         var generated = Generated(
             "items: List<Line>(order: position desc);",
-            "query read() { from o in Order select o { items: { code, note } } }"
+            "query read() { from o in Order select o { items: { code; note } } }"
         );
 
         await Assert
@@ -219,7 +219,7 @@ public sealed class CollectionOrderTests
         // A Set selects the key that compares its elements (034).
         var generated = Generated(
             $"items: {kind}<Line>;",
-            "query read() { from o in Order select o { items: { code, id } } }"
+            "query read() { from o in Order select o { items: { code; id } } }"
         );
 
         await Assert.That(generated).Contains("""array_agg("items"."code") AS c0""");
@@ -280,7 +280,7 @@ public sealed class CollectionOrderTests
             : string.IsNullOrEmpty(unique) ? Line
             : Line.Replace("  other: Other;\n}", $"  other: Other;\n  rules {{ {unique} }}\n}}");
 
-        return $"module app;\nentity Order {{ id: Long @primary; {member} }}\n{line}";
+        return $"module app\nentity Order {{ id: Long @primary; {member} }}\n{line}";
     }
 
     // With a query that reads the collection, so that a refused declaration is seen not to break the generator.

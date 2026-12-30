@@ -8,13 +8,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class IntoMappingTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Person { id: Int @primary; first: String; last_name: String; }
+        entity Person { id: Int @primary; first: String; last_name: String }
 
         query names() {
           from p in Person
-          select { last_name = p.last_name, first = p.first } into Names
+          select { last_name = p.last_name; first = p.first } into Names
         }
         """;
 

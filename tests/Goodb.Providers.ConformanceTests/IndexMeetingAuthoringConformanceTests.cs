@@ -16,36 +16,36 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexMeetingAuthoringConformanceTests
 {
     private const string Templates = """
-        module shared;
-        trait Coded { code: String; retired_at: Int?; rules { unique(code, where: retired_at is null); } }
-        abstract entity Issued extending Coded { issued_at: Int; rules { index(issued_at desc); } }
+        module shared
+        trait Coded { code: String; retired_at: Int?; rules { unique(code, where: retired_at is null) } }
+        abstract entity Issued extending Coded { issued_at: Int; rules { index(issued_at desc) } }
         """;
 
     private const string Apart = """
-        module apart;
-        entity Voucher extending shared.Issued { id: Int @primary; }
+        module apart
+        entity Voucher extending shared.Issued { id: Int @primary }
         """;
 
     private const string External = """
-        module other;
-        external entity Coupon { id: Int @primary; code: String; deleted_at: Int?; rules { unique(code, where: deleted_at is null); } }
+        module other
+        external entity Coupon { id: Int @primary; code: String; deleted_at: Int?; rules { unique(code, where: deleted_at is null) } }
         """;
 
     private const string Adopted = """
-        module other;
-        entity Coupon { id: Int @primary; code: String; deleted_at: Int?; seen_at: Int?; rules { unique(code, where: deleted_at is null); unique(seen_at, where: deleted_at is null); index(code, id); index(code, id); } }
+        module other
+        entity Coupon { id: Int @primary; code: String; deleted_at: Int?; seen_at: Int?; rules { unique(code, where: deleted_at is null); unique(seen_at, where: deleted_at is null); index(code, id); index(code, id) } }
         """;
 
     private const string Defaulted = """
-        module shop;
-        function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper";
-        entity Item { id: Int @primary; }
+        module shop
+        function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper"
+        entity Item { id: Int @primary }
         """;
 
     private const string Indexed = """
-        module shop;
-        function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper";
-        entity Item { id: Int @primary; code: String @default(shout("abc")) @length(2, 5); rules { unique(code, where: code != "ABC"); index(code, id); } }
+        module shop
+        function shout(value: String): String = postgres::"pg_catalog.upper", sqlite::"upper"
+        entity Item { id: Int @primary; code: String @default(shout("abc")) @length(2, 5); rules { unique(code, where: code != "ABC"); index(code, id) } }
         """;
 
     private const string Rows = " (id) VALUES (1), (2)";

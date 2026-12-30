@@ -1,52 +1,52 @@
 # 077: compiled for PostgreSQL alone. The schema would run on SQLite too, so that the tests that read every schema of the
 # repository can read this one.
-module couriers;
+module couriers
 
 entity Parcel {
-  id: Int @primary;
-  code: String;
+  id: Int @primary
+  code: String
 }
 
 record ParcelRow {
-  id: Int;
-  code: String;
+  id: Int
+  code: String
 }
 
 mutation add_parcel(id: Int, code: String) {
-  insert Parcel p { p.id = id p.code = code } returning p
+  insert Parcel p { p.id = id; p.code = code } returning p
 }
 
 mutation add_parcel_returning(id: Int, code: String) {
-  insert Parcel p { p.id = id p.code = code }
+  insert Parcel p { p.id = id; p.code = code }
   returning p
 }
 
 mutation add_parcels(rows: List<ParcelRow>) {
-  insert Parcel p from row in rows { p.id = row.id p.code = row.code }
+  insert Parcel p from row in rows { p.id = row.id; p.code = row.code }
 }
 
 mutation add_two_parcels(first_id: Int, second_id: Int, code: String) {
-  with first = (insert Parcel p { p.id = first_id p.code = code })
-  insert Parcel p { p.id = second_id p.code = code } returning p
+  with first = (insert Parcel p { p.id = first_id; p.code = code })
+  insert Parcel p { p.id = second_id; p.code = code } returning p
 }
 
 mutation add_two_parcels_atomically(first_id: Int, second_id: Int, code: String) {
   atomic {
-    with first = (insert Parcel p { p.id = first_id p.code = code } returning p.code)
-    insert Parcel p { p.id = second_id p.code = first } returning p
+    with first = (insert Parcel p { p.id = first_id; p.code = code } returning p.code)
+    insert Parcel p { p.id = second_id; p.code = first } returning p
   }
 }
 
 mutation add_two_parcels_checkpoint(first_id: Int, second_id: Int, code: String) {
   atomic(mode: "checkpoint") {
-    insert Parcel p { p.id = first_id p.code = code }
-    insert Parcel p { p.id = second_id p.code = code } returning p
+    insert Parcel p { p.id = first_id; p.code = code }
+    insert Parcel p { p.id = second_id; p.code = code } returning p
   }
 }
 
 mutation add_parcels_atomically(rows: List<ParcelRow>) {
   atomic {
-    insert Parcel p from row in rows { p.id = row.id p.code = row.code }
+    insert Parcel p from row in rows { p.id = row.id; p.code = row.code }
     returning p
   }
 }
@@ -63,8 +63,8 @@ query parcel_count() {
 
 query parcel_overview() {
   select {
-    items = (from p in Parcel order by p.id select { p.id, p.code }),
-    total = count(from p in Parcel),
+    items = (from p in Parcel order by p.id select { p.id; p.code })
+    total = count(from p in Parcel)
     has_any = any(from p in Parcel)
   }
 }

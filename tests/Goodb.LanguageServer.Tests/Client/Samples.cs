@@ -4,17 +4,17 @@ namespace Goodb.LanguageServer.Tests.Client;
 internal static class Samples
 {
     public const string Schema = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Uuid @primary;
-          name: String;
+          id: Uuid @primary
+          name: String
         }
 
         """;
 
     public const string Unit = """
-        module shop;
+        module shop
 
         query customer_by_id(id: Uuid) {
           from c in Customer

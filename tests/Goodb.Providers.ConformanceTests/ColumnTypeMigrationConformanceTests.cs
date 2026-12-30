@@ -11,21 +11,21 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class ColumnTypeMigrationConformanceTests
 {
     private const string InText = """
-        create module moved;
+        create module moved
         create entity Account {
-          id: Uuid @primary @postgres::column_type("text");
-          code: String @postgres::column_type("varchar(8)") @default("ab") @max_length(8);
-          other: Uuid? @default("0F000000-0000-4000-8000-00000000000F");
+          id: Uuid @primary @postgres::column_type("text")
+          code: String @postgres::column_type("varchar(8)") @default("ab") @max_length(8)
+          other: Uuid? @default("0F000000-0000-4000-8000-00000000000F")
         }
-        create entity Note { id: Int @primary; account: Account; }
+        create entity Note { id: Int @primary; account: Account }
         """;
 
     private const string Native = """
-        module moved;
+        module moved
         alter entity Account {
-          alter id: Uuid @primary;
-          alter code: String @default("ab") @max_length(8);
-          alter other: Uuid? @default("0F000000-0000-4000-8000-00000000000F") @postgres::column_type("char(36)");
+          alter id: Uuid @primary
+          alter code: String @default("ab") @max_length(8)
+          alter other: Uuid? @default("0F000000-0000-4000-8000-00000000000F") @postgres::column_type("char(36)")
         }
         """;
 
@@ -74,29 +74,29 @@ public sealed class ColumnTypeMigrationConformanceTests
     public async Task A_data_statement_writes_and_finds_values_of_every_column_type()
     {
         const string Created = """
-            create module typed_rows;
+            create module typed_rows
             create entity Row {
-              id: Int @primary;
-              native: Uuid @postgres::column_type("uuid");
-              plain: Uuid @postgres::column_type("text");
-              open: Uuid @postgres::column_type("varchar");
-              bounded: Uuid @postgres::column_type("varchar(40)");
-              fixed: Uuid @postgres::column_type("char(36)");
-              insensitive: String @postgres::column_type("public.citext");
-              address: String @postgres::column_type("inet");
-              feeling: String @postgres::column_type("mood");
-              short: String @postgres::column_type("varchar(8)");
-              padded: String @postgres::column_type("char(4)");
-              later_key: Uuid? @postgres::column_type("char(36)");
-              later_text: String? @postgres::column_type("public.citext");
-              later_mood: String? @postgres::column_type("mood");
+              id: Int @primary
+              native: Uuid @postgres::column_type("uuid")
+              plain: Uuid @postgres::column_type("text")
+              open: Uuid @postgres::column_type("varchar")
+              bounded: Uuid @postgres::column_type("varchar(40)")
+              fixed: Uuid @postgres::column_type("char(36)")
+              insensitive: String @postgres::column_type("public.citext")
+              address: String @postgres::column_type("inet")
+              feeling: String @postgres::column_type("mood")
+              short: String @postgres::column_type("varchar(8)")
+              padded: String @postgres::column_type("char(4)")
+              later_key: Uuid? @postgres::column_type("char(36)")
+              later_text: String? @postgres::column_type("public.citext")
+              later_mood: String? @postgres::column_type("mood")
             }
-            create entity Note { id: Uuid @primary @postgres::column_type("char(36)"); row: Row; }
-            create entity Reply { id: Int @primary; note: Note; }
+            create entity Note { id: Uuid @primary @postgres::column_type("char(36)"); row: Row }
+            create entity Reply { id: Int @primary; note: Note }
             """;
 
         const string Written = """
-            module typed_rows;
+            module typed_rows
 
             insert Row r {
               r.id = 1
@@ -112,8 +112,8 @@ public sealed class ColumnTypeMigrationConformanceTests
               r.padded = "cd"
             }
 
-            insert Note n { n.id = "0F000000-0000-4000-8000-00000000000F", n.row = 1 }
-            insert Reply p { p.id = 1, p.note = "0F000000-0000-4000-8000-00000000000F" }
+            insert Note n { n.id = "0F000000-0000-4000-8000-00000000000F"; n.row = 1 }
+            insert Reply p { p.id = 1; p.note = "0F000000-0000-4000-8000-00000000000F" }
 
             update Row r
             where r.native == "0A000000-0000-4000-8000-00000000000A"
@@ -145,22 +145,22 @@ public sealed class ColumnTypeMigrationConformanceTests
             """;
 
         const string Filled = """
-            module typed_rows;
+            module typed_rows
 
             alter entity Row {
-              add filled_native: Uuid @postgres::column_type("uuid") = "2A000000-0000-4000-8000-00000000000A";
-              add filled_plain: Uuid @postgres::column_type("text") = "2B000000-0000-4000-8000-00000000000B";
-              add filled_open: Uuid @postgres::column_type("varchar") = "2C000000-0000-4000-8000-00000000000C";
-              add filled_bounded: Uuid @postgres::column_type("varchar(40)") = "2D000000-0000-4000-8000-00000000000D";
-              add filled_fixed: Uuid @postgres::column_type("char(36)") = "2E000000-0000-4000-8000-00000000000E";
-              add filled_insensitive: String @postgres::column_type("public.citext") = "Linus";
-              add filled_address: String @postgres::column_type("inet") = "10.0.0.3";
-              add filled_feeling: String @postgres::column_type("mood") = "bored";
-              add filled_short: String @postgres::column_type("varchar(8)") = "ij";
-              add filled_padded: String @postgres::column_type("char(4)") = "kl";
-              alter later_key: Uuid @postgres::column_type("char(36)") = "3A000000-0000-4000-8000-00000000000A";
-              alter later_text: String @postgres::column_type("public.citext") = "Barbara";
-              alter later_mood: String @postgres::column_type("mood") = "calm";
+              add filled_native: Uuid @postgres::column_type("uuid") = "2A000000-0000-4000-8000-00000000000A"
+              add filled_plain: Uuid @postgres::column_type("text") = "2B000000-0000-4000-8000-00000000000B"
+              add filled_open: Uuid @postgres::column_type("varchar") = "2C000000-0000-4000-8000-00000000000C"
+              add filled_bounded: Uuid @postgres::column_type("varchar(40)") = "2D000000-0000-4000-8000-00000000000D"
+              add filled_fixed: Uuid @postgres::column_type("char(36)") = "2E000000-0000-4000-8000-00000000000E"
+              add filled_insensitive: String @postgres::column_type("public.citext") = "Linus"
+              add filled_address: String @postgres::column_type("inet") = "10.0.0.3"
+              add filled_feeling: String @postgres::column_type("mood") = "bored"
+              add filled_short: String @postgres::column_type("varchar(8)") = "ij"
+              add filled_padded: String @postgres::column_type("char(4)") = "kl"
+              alter later_key: Uuid @postgres::column_type("char(36)") = "3A000000-0000-4000-8000-00000000000A"
+              alter later_text: String @postgres::column_type("public.citext") = "Barbara"
+              alter later_mood: String @postgres::column_type("mood") = "calm"
             }
             """;
 
@@ -205,8 +205,8 @@ public sealed class ColumnTypeMigrationConformanceTests
     )]
     public async Task A_change_that_may_refuse_or_lose_values_is_not_read(string from, string to)
     {
-        var created = $"create module moved; create entity Item {{ id: Int @primary; a: {from}; }}";
-        var altered = $"module moved; alter entity Item {{ alter a: {to}; }}";
+        var created = $"create module moved; create entity Item {{ id: Int @primary; a: {from} }}";
+        var altered = $"module moved; alter entity Item {{ alter a: {to} }}";
 
         await Assert
             .That(() => Directory(created, altered))
@@ -218,12 +218,12 @@ public sealed class ColumnTypeMigrationConformanceTests
     public async Task A_declared_change_runs_what_it_says()
     {
         const string Created =
-            "create module moved; create entity Item { id: Int @primary; a: String; }";
+            "create module moved; create entity Item { id: Int @primary; a: String }";
 
         const string Declared = """
-            module moved;
+            module moved
             declare {
-              alter entity Item { alter a: String @postgres::column_type("public.citext"); }
+              alter entity Item { alter a: String @postgres::column_type("public.citext") }
             } run {
               postgres::sql { ALTER TABLE moved.item ALTER COLUMN a TYPE public.citext; }
               sqlite::sql { SELECT 1; }
@@ -250,13 +250,13 @@ public sealed class ColumnTypeMigrationConformanceTests
     [Test]
     public async Task A_default_of_a_uuid_in_text_is_in_lower_case_after_the_rows_are_filled()
     {
-        const string Created = "create module moved; create entity Item { id: Int @primary; }";
+        const string Created = "create module moved; create entity Item { id: Int @primary }";
 
         const string Added = """
-            module moved;
+            module moved
             alter entity Item {
               add owner: Uuid @default("0F000000-0000-4000-8000-00000000000F") @postgres::column_type("text")
-                = "0A000000-0000-4000-8000-00000000000A";
+                = "0A000000-0000-4000-8000-00000000000A"
             }
             """;
 

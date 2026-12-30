@@ -15,7 +15,7 @@ public sealed class GeneratorPipelineTests
     {
         var compilation = CSharpCompilation.Create("Tests");
         var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("schema/app.goql", "module app;")
+            new TestAdditionalText("schema/app.goql", "module app")
         );
 
         driver = driver.RunGenerators(compilation);
@@ -28,7 +28,7 @@ public sealed class GeneratorPipelineTests
     {
         var compilation = CSharpCompilation.Create("Tests");
         var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("schema/app.goql", "module app;")
+            new TestAdditionalText("schema/app.goql", "module app")
         );
 
         driver = driver.RunGenerators(compilation);

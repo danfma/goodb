@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GroupCacheabilityTests
 {
     private const string Before = """
-        module shop;
+        module shop
 
         group products {
           query by_id(id: Int) {
@@ -22,12 +22,12 @@ public sealed class GroupCacheabilityTests
         }
 
         entity Category {
-          id: Int @primary;
+          id: Int @primary
         }
 
         entity Product {
-          id: Int @primary;
-          category: Category;
+          id: Int @primary
+          category: Category
         }
         """;
 

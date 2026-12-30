@@ -1,16 +1,16 @@
 # Features 048 and 049: an abstract entity whose collections have tables, extended by an entity of another module.
-module freight_base;
+module freight_base
 
 record Mark {
-  colour: String;
+  colour: String
 }
 
 # A module of an abstract entity alone is written by no migration, so this one has a table too.
 abstract entity Labelled {
-  tags: Set<String>(table: "crate_tags");
-  marks: List<Mark>(table: "crate_marks");
+  tags: Set<String>(table: "crate_tags")
+  marks: List<Mark>(table: "crate_marks")
 }
 
 entity Depot {
-  id: Int @primary;
+  id: Int @primary
 }

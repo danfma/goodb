@@ -39,7 +39,7 @@ public sealed class RangeBoundsTests
     public async Task A_scalar_is_refused_too()
     {
         var diagnostics = UnitRun.DiagnosticIds(
-            "scalar Code extending Int @range(5, 1);\nentity T { id: Uuid @primary; a: Code; }"
+            "scalar Code extending Int @range(5, 1)\nentity T { id: Uuid @primary; a: Code }"
         );
 
         await Assert.That(diagnostics).IsEquivalentTo(["ORM118"]);

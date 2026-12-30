@@ -5,11 +5,11 @@ using Goodb.SourceGeneration.Projects;
 // Feature 036: the single entry of Goodb.Language, in a Native AOT program that refers to nothing else. It checks a
 // project with a fault of a query and one of a mutation, and fails unless both are reported where they are written.
 const string Schema = """
-    module app;
+    module app
 
     entity User {
-      id: Int @primary;
-      name: String;
+      id: Int @primary
+      name: String
     }
 
     query unknown() { from u in User where u.missing == 1 select u }

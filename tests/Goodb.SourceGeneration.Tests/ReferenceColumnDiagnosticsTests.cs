@@ -18,7 +18,7 @@ public sealed class ReferenceColumnDiagnosticsTests
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            entity B { {{Id}} a: A @column("owner"); }
+            entity B { {{Id}} a: A @column("owner") }
             """
         );
 
@@ -33,7 +33,7 @@ public sealed class ReferenceColumnDiagnosticsTests
         var result = Run(
             $$"""
             entity A { {{Id}} {{collection}} }
-            entity B { {{Id}} a: A; }
+            entity B { {{Id}} a: A }
             """
         );
 
@@ -110,7 +110,7 @@ public sealed class ReferenceColumnDiagnosticsTests
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            entity C { {{Id}} b: B; }
+            entity C { {{Id}} b: B }
             entity B { n: Int; a: A; others: Set<C>; rules { {{constraint}} } }
             """
         );
@@ -120,7 +120,7 @@ public sealed class ReferenceColumnDiagnosticsTests
 
     private static GeneratorDriverRunResult Run(string entities) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("app.goql", "module app;\n" + entities))
+            .CreateDriver(new TestAdditionalText("app.goql", "module app\n" + entities))
             .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
             .GetRunResult();
 }

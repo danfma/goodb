@@ -1,15 +1,15 @@
 # A parameter in each place that takes one besides a filter on a member, held to the type it meets there.
-module held;
+module held
 
 entity Item {
-  id: Int @primary;
-  n: Int;
-  s: String;
-  price: Decimal;
+  id: Int @primary
+  n: Int
+  s: String
+  price: Decimal
 }
 
 mutation add_item(id: Int, n: Int, s: String, price: Decimal) {
-  insert Item i { i.id = id i.n = n i.s = s i.price = price } returning i
+  insert Item i { i.id = id; i.n = n; i.s = s; i.price = price } returning i
 }
 
 stream query held_items() { from i in Item order by i.id select i }
@@ -50,8 +50,8 @@ mutation raise_price(id: Int, by: Short) {
 
 # on conflict
 mutation put_item(id: Int, n: Short, added: Byte) {
-  insert Item i matched by i.id { i.id = id i.n = n i.s = "new" i.price = 1.5 }
-  else update { i.n = n i.price += added } returning i
+  insert Item i matched by i.id { i.id = id; i.n = n; i.s = "new"; i.price = 1.5 }
+  else update { i.n = n; i.price += added } returning i
 }
 
 # text functions

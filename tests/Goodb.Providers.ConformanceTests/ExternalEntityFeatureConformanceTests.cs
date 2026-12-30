@@ -17,8 +17,8 @@ public sealed class ExternalEntityFeatureConformanceTests
     private const string Typed =
         "create module platform; "
         + "external entity platform.Label { id: Uuid @primary @postgres::column_type(\"varchar(36)\"); "
-        + "code: String @postgres::column_type(\"char(4)\"); content: Bytes; } "
-        + "create entity platform.Tag { id: Int @primary; label: platform.Label; }";
+        + "code: String @postgres::column_type(\"char(4)\"); content: Bytes } "
+        + "create entity platform.Tag { id: Int @primary; label: platform.Label }";
 
     [Test]
     public async Task An_external_table_of_the_declared_column_types_is_taken_and_referred_to()
@@ -92,7 +92,7 @@ public sealed class ExternalEntityFeatureConformanceTests
         const string migration =
             "create module platform; "
             + "external entity platform.Label { id: Int @primary; "
-            + "name: String @postgres::column_type(\"public.citext\"); }";
+            + "name: String @postgres::column_type(\"public.citext\") }";
 
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -118,7 +118,7 @@ public sealed class ExternalEntityFeatureConformanceTests
         const string migration =
             "create module platform; "
             + "external "
-            + "entity platform.Label { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"label_name\"); } }";
+            + "entity platform.Label { id: Int @primary; name: String; rules { check(\"length(name) > 0\", language: \"sql\", name: \"label_name\") } }";
 
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -146,15 +146,15 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Test]
     [Arguments(
         "external "
-            + "entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id); } }"
+            + "entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }"
     )]
     [Arguments(
-        "external entity Op { id: Int @primary; tenant_id: Uuid; } "
-            + "alter entity Op { add postgres::policy(tenant_id == session::tenant_id); }"
+        "external entity Op { id: Int @primary; tenant_id: Uuid } "
+            + "alter entity Op { add postgres::policy(tenant_id == session::tenant_id) }"
     )]
     public async Task A_migration_gives_no_policy_to_an_external_entity(string written)
     {
-        var migration = "create module app; create session tenant_id: Uuid; " + written;
+        var migration = "create module app; create session tenant_id: Uuid " + written;
 
         await Assert
             .That(() => Directory(("base", migration)))
@@ -167,13 +167,13 @@ public sealed class ExternalEntityFeatureConformanceTests
     public async Task A_kept_entity_that_comes_back_as_external_has_nothing_made_for_it()
     {
         const string created =
-            "create module platform; create entity platform.Place { id: Int @primary; } "
-            + "create entity platform.Operator { id: Int @primary; place: platform.Place; }";
+            "create module platform; create entity platform.Place { id: Int @primary }; "
+            + "create entity platform.Operator { id: Int @primary; place: platform.Place }";
 
-        const string kept = "keep entity platform.Operator;";
+        const string kept = "keep entity platform.Operator";
 
         const string external =
-            "external entity platform.Operator { id: Int @primary; place: platform.Place; }";
+            "external entity platform.Operator { id: Int @primary; place: platform.Place }";
 
         const string foreignKeys =
             "SELECT count(*) FROM pg_constraint "
@@ -202,11 +202,11 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Arguments("renamed reference")]
     public async Task A_foreign_key_that_waits_for_an_entity_declared_below_is_made(string word)
     {
-        const string module = "create module platform; ";
-        const string declared = "entity platform.Operator { id: Int @primary; }";
+        const string module = "create module platform ";
+        const string declared = "entity platform.Operator { id: Int @primary }";
 
         const string job =
-            "create entity platform.Job { id: Int @primary; op: platform.Operator; } ";
+            "create entity platform.Job { id: Int @primary; op: platform.Operator } ";
 
         (string, string)[] migrations = word switch
         {
@@ -222,10 +222,10 @@ public sealed class ExternalEntityFeatureConformanceTests
                     "base",
                     module
                         + job
-                        + "create entity platform.Note { id: Int @primary; } "
-                        + "declare { alter entity platform.Note { add text: String; } } run { "
-                        + "postgres::sql { ALTER TABLE platform.note ADD text text NOT NULL; } "
-                        + "sqlite::sql { ALTER TABLE \"platform.note\" ADD \"text\" TEXT NOT NULL DEFAULT ''; } } "
+                        + "create entity platform.Note { id: Int @primary }; "
+                        + "declare { alter entity platform.Note { add text: String } } run { "
+                        + "postgres::sql { ALTER TABLE platform.note ADD text text NOT NULL; }; "
+                        + "sqlite::sql { ALTER TABLE \"platform.note\" ADD \"text\" TEXT NOT NULL DEFAULT ''; } }; "
                         + "create "
                         + declared
                 ),
@@ -236,10 +236,10 @@ public sealed class ExternalEntityFeatureConformanceTests
                 (
                     "base",
                     module
-                        + "create entity platform.Job { id: Int @primary; } "
-                        + "declare { alter entity platform.Job { add op: platform.Operator?; } } run { "
-                        + "postgres::sql { ALTER TABLE platform.job ADD op_id integer; } "
-                        + "sqlite::sql { ALTER TABLE \"platform.job\" ADD \"op_id\" INTEGER; } } "
+                        + "create entity platform.Job { id: Int @primary }; "
+                        + "declare { alter entity platform.Job { add op: platform.Operator? } } run { "
+                        + "postgres::sql { ALTER TABLE platform.job ADD op_id integer; }; "
+                        + "sqlite::sql { ALTER TABLE \"platform.job\" ADD \"op_id\" INTEGER; } }; "
                         + "create "
                         + declared
                 ),
@@ -250,9 +250,9 @@ public sealed class ExternalEntityFeatureConformanceTests
                     "base",
                     module
                         + job
-                        + "declare { alter entity platform.Job { rename op to operator; } } run { "
-                        + "postgres::sql { ALTER TABLE platform.job RENAME op_id TO operator_id; } "
-                        + "sqlite::sql { ALTER TABLE \"platform.job\" RENAME \"op_id\" TO \"operator_id\"; } } "
+                        + "declare { alter entity platform.Job { rename op to operator } } run { "
+                        + "postgres::sql { ALTER TABLE platform.job RENAME op_id TO operator_id; }; "
+                        + "sqlite::sql { ALTER TABLE \"platform.job\" RENAME \"op_id\" TO \"operator_id\"; } }; "
                         + "create "
                         + declared
                 ),
@@ -264,7 +264,7 @@ public sealed class ExternalEntityFeatureConformanceTests
                     "base",
                     module
                         + job
-                        + "external entity platform.Other { id: Int @primary; } create "
+                        + "external entity platform.Other { id: Int @primary } create "
                         + declared
                 ),
             ],
@@ -324,17 +324,17 @@ public sealed class ExternalEntityFeatureConformanceTests
     )
     {
         const string module =
-            "create module platform; create entity platform.Place { id: Int @primary; } ";
+            "create module platform; create entity platform.Place { id: Int @primary } ";
 
-        const string alone = "entity platform.Operator { id: Int @primary; }";
+        const string alone = "entity platform.Operator { id: Int @primary }";
 
         const string placed =
-            "entity platform.Operator { id: Int @primary; place: platform.Place; }";
+            "entity platform.Operator { id: Int @primary; place: platform.Place }";
 
-        const string other = " create entity platform.Other { id: Int @primary; }";
+        const string other = " create entity platform.Other { id: Int @primary }";
 
         const string third =
-            "create entity platform.Third { id: Int @primary; place: platform.Place; }";
+            "create entity platform.Third { id: Int @primary; place: platform.Place }";
 
         (string, string)[] migrations = scenario switch
         {
@@ -353,7 +353,7 @@ public sealed class ExternalEntityFeatureConformanceTests
             "kept and handed over" =>
             [
                 ("base", module + "create " + alone),
-                ("kept", "keep entity platform.Operator;"),
+                ("kept", "keep entity platform.Operator"),
                 ("handed", "external " + alone + other),
                 ("later", third),
             ],
@@ -426,14 +426,14 @@ public sealed class ExternalEntityFeatureConformanceTests
     public async Task A_name_held_by_a_table_handed_over_below_keeps_that_table()
     {
         const string operators =
-            "entity platform.Operator { id: Int @primary; code: Int @unique(name: \"by_name\"); }";
+            "entity platform.Operator { id: Int @primary; code: Int @unique(name: \"by_name\") }";
 
         (string, string)[] migrations =
         [
             ("base", "create module platform; create " + operators),
             (
                 "handed",
-                "create entity platform.Kept { id: Int @primary; code: Int @unique(name: \"by_name\"); } "
+                "create entity platform.Kept { id: Int @primary; code: Int @unique(name: \"by_name\") }; "
                     + "external "
                     + operators
             ),
@@ -470,7 +470,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     public async Task With_nothing_pending_a_question_that_the_database_refuses_is_a_refusal()
     {
         const string migration =
-            "create module platform; external entity platform.Label { id: Int @primary; }";
+            "create module platform; external entity platform.Label { id: Int @primary }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         var role = $"asking_{Guid.NewGuid():N}";

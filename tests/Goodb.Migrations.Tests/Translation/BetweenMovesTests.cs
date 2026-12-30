@@ -21,13 +21,13 @@ public sealed class BetweenMovesTests
             [
                 Parsed(
                     1,
-                    "create module a;\ncreate entity Customer { id: Int @primary; }\n"
-                        + "create entity Client { id: Uuid @primary; }\n"
-                        + "create entity Order { id: Int @primary; customer: Customer; }\ncreate module b;\n"
+                    "create module a\ncreate entity Customer { id: Int @primary }\n"
+                        + "create entity Client { id: Uuid @primary }\n"
+                        + "create entity Order { id: Int @primary; customer: Customer }\ncreate module b\n"
                 ),
                 Parsed(
                     2,
-                    "rename entity a.Customer to b.Client;\nrename entity a.Order to b.Order;\n"
+                    "rename entity a.Customer to b.Client\nrename entity a.Order to b.Order\n"
                 ),
             ],
             NamingConvention.SnakeCase

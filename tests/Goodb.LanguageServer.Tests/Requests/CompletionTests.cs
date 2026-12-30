@@ -12,7 +12,7 @@ public sealed class CompletionTests
     private const string Completion = "textDocument/completion";
 
     private const string Half = """
-        module shop;
+        module shop
 
         query half() {
           from b in Book
@@ -55,7 +55,7 @@ public sealed class CompletionTests
     public async Task Items_are_sorted_as_they_are_listed_with_the_comment_above_them()
     {
         await using var session = await Open();
-        session.Send("half.goql", "module shop;\nquery q() { from u in ");
+        session.Send("half.goql", "module shop\nquery q() { from u in ");
 
         var answer = await session.At(Completion, "half.goql", "in ", skip: 3);
         var items = answer["result"]!["items"]!.AsArray();
@@ -76,7 +76,7 @@ public sealed class CompletionTests
     )
     {
         await using var session = await Open(takesSnippets);
-        session.Send("half.goql", "module shop;\nmutation add() {\n  insert Book b \n}\n");
+        session.Send("half.goql", "module shop\nmutation add() {\n  insert Book b \n}\n");
 
         var answer = await session.At(Completion, "half.goql", "b \n", skip: 2);
         var body = ItemOf(answer["result"]!, "{ … }");
@@ -118,7 +118,7 @@ public sealed class CompletionTests
     public async Task In_a_comment_nothing_is_offered()
     {
         await using var session = await Open();
-        session.Send("half.goql", "module shop;\n// from u in \n");
+        session.Send("half.goql", "module shop\n// from u in \n");
 
         var answer = await session.At(Completion, "half.goql", "in \n", skip: 3);
 

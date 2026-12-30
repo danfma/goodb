@@ -1,71 +1,71 @@
 # Feature 041: tenants kept apart by PostgreSQL. SQLite runs the same units without the isolation.
-module isolation;
+module isolation
 
-session tenant_id: Uuid;
-session clearance: Int;
+session tenant_id: Uuid
+session clearance: Int
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid @default(session::tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 
 entity Lesson extending TenantOwned {
-  id: Int @primary;
-  title: String;
-  marks: Set<Mark>(owner: lesson);
+  id: Int @primary
+  title: String
+  marks: Set<Mark>(owner: lesson)
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Pupil extending TenantOwned {
-  id: Int @primary;
-  name: String;
-  credits: Int;
-  marks: Set<Mark>(owner: pupil);
+  id: Int @primary
+  name: String
+  credits: Int
+  marks: Set<Mark>(owner: pupil)
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Mark extending TenantOwned {
-  id: Int @primary;
-  pupil: Pupil by (tenant_id shared, id);
-  lesson: Lesson by (tenant_id shared, id);
-  grade: Int;
+  id: Int @primary
+  pupil: Pupil by (tenant_id shared, id)
+  lesson: Lesson by (tenant_id shared, id)
+  grade: Int
 }
 
 # The items of its collections are rows of other tables (048), which only the rows of the tenant may reach.
 entity Folder extending TenantOwned {
-  id: Int @primary;
-  tags: Set<String>(table: "folder_tags");
-  steps: List<String>(table: "folder_steps");
+  id: Int @primary
+  tags: Set<String>(table: "folder_tags")
+  steps: List<String>(table: "folder_steps")
 }
 
 # A second policy narrows the one of the trait.
 entity Secret extending TenantOwned {
-  id: Int @primary;
-  level: Int;
-  text: String;
+  id: Int @primary
+  level: Int
+  text: String
 
   rules {
-    postgres::policy(level <= session::clearance);
+    postgres::policy(level <= session::clearance)
   }
 }
 
 # The tenant is kept as a text (044): what the policy compares and what the session gives the column are cast to it.
 entity Ledger {
-  tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id);
-  id: Int @primary;
-  note: String;
+  tenant_id: Uuid @postgres::column_type("varchar(36)") @default(session::tenant_id)
+  id: Int @primary
+  note: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 
@@ -77,13 +77,13 @@ stream query isolated_ledgers() {
 }
 
 mutation isolated_add_ledger(id: Int, note: String) {
-  insert Ledger l { l.id = id, l.note = note } returning l
+  insert Ledger l { l.id = id; l.note = note } returning l
 }
 
 stream query isolated_folders() {
   from f in Folder
   order by f.id
-  select f { id, tags, steps }
+  select f { id; tags; steps }
 }
 
 stream query isolated_folders_tagged(tag: String) {
@@ -94,13 +94,13 @@ stream query isolated_folders_tagged(tag: String) {
 }
 
 mutation isolated_add_folder(id: Int, tags: Set<String>, steps: List<String>) {
-  insert Folder f { f.id = id, f.tags = tags, f.steps = steps } returning f
+  insert Folder f { f.id = id; f.tags = tags; f.steps = steps } returning f
 }
 
 mutation isolated_tag_folder(id: Int, tag: String) {
   update Folder f
   where f.id == id
-  set { f.tags += tag, f.steps += tag }
+  set { f.tags += tag; f.steps += tag }
 }
 
 mutation isolated_retag_folder(id: Int, tags: Set<String>) {
@@ -130,7 +130,7 @@ stream query isolated_pupils_of_session() {
   select p
 }
 
-function same(value: Uuid): Uuid = postgres::"public.goodb_same", sqlite::"goodb_same";
+function same(value: Uuid): Uuid = postgres::"public.goodb_same", sqlite::"goodb_same"
 
 # A query without 'from' reads no table, and may take a value of the session.
 query isolated_who() {
@@ -140,29 +140,29 @@ query isolated_who() {
 stream query isolated_report() {
   from p in Pupil
   order by p.id
-  select p { name, marks: { id, grade, lesson: { title } } }
+  select p { name; marks: { id; grade; lesson: { title } } }
 }
 
 stream query isolated_marks() {
   from m in Mark
   order by m.id
-  select m { id, pupil: { name }, lesson: { title } }
+  select m { id; pupil: { name }; lesson: { title } }
 }
 
 stream query isolated_joined() {
   from m in Mark
   join p in Pupil on p.id == m.pupil.id
   order by m.id
-  select { mark = m.id, name = p.name }
+  select { mark = m.id; name = p.name }
 }
 
 stream query isolated_totals() {
   from l in Lesson
   order by l.id
   select {
-    id = l.id,
-    marks = count(l.marks),
-    pupils = count(from p in Pupil where p.id > 0 select p.id),
+    id = l.id
+    marks = count(l.marks)
+    pupils = count(from p in Pupil where p.id > 0 select p.id)
     credits = sum(from p in Pupil where p.id > 0 select p.credits)
   }
 }
@@ -261,45 +261,45 @@ mutation isolated_put(id: Int, name: String, credits: Int) {
 # Feature 041 over what came after it: composite keys, shared parts, functions of the database, value collections, let,
 # joins, subqueries, aggregates, 'with', upsert, 'returning' and collections in a shape. The crates of the two tenants
 # have the same aisles and levels, so that a statement that leaves the tenant out reads or writes the other one.
-function shout(value: String): String = postgres::"public.goodb_shout", sqlite::"goodb_shout";
+function shout(value: String): String = postgres::"public.goodb_shout", sqlite::"goodb_shout"
 
 # Raises on a value of the south, so that a statement that reaches one of its rows with it fails.
-function peek(value: String): String = postgres::"public.goodb_peek", sqlite::"goodb_peek";
+function peek(value: String): String = postgres::"public.goodb_peek", sqlite::"goodb_peek"
 
 # A member of a key has no default, so the tenant of a crate is written by its inserts.
 entity Crate {
-  tenant_id: Uuid;
-  aisle: Int;
-  level: Int;
-  label: String;
-  stock: Int;
-  tags: Set<String>;
-  prices: Map<String, Decimal>;
-  parcels: Set<Parcel>;
+  tenant_id: Uuid
+  aisle: Int
+  level: Int
+  label: String
+  stock: Int
+  tags: Set<String>
+  prices: Map<String, Decimal>
+  parcels: Set<Parcel>
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    primary(tenant_id, aisle, level);
+    postgres::policy(tenant_id == session::tenant_id)
+    primary(tenant_id, aisle, level)
   }
 }
 
 # Shares the tenant and the aisle of its crate.
 entity Parcel extending TenantOwned {
-  id: Int @primary;
-  aisle: Int;
-  crate: Crate by (tenant_id shared, aisle shared, level);
-  note: String;
+  id: Int @primary
+  aisle: Int
+  crate: Crate by (tenant_id shared, aisle shared, level)
+  note: String
 }
 
 mutation reach_add_crate(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
   insert Crate c {
-    c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
+    c.tenant_id = tenant; c.aisle = aisle; c.level = level; c.label = label; c.stock = stock; c.tags = tags; c.prices = prices
   } returning c
 }
 
 mutation reach_add_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
   insert Parcel p {
-    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+    p.id = id; p.aisle = aisle; p.crate = crate; p.note = note
   } returning p
 }
 
@@ -318,14 +318,14 @@ stream query reach_crate(tenant: Uuid, aisle: Int, level: Int) {
 stream query reach_crates_with_parcels() {
   from c in Crate
   order by c.aisle, c.level
-  select c { aisle, level, label, tags, prices, parcels: { id, note } }
+  select c { aisle; level; label; tags; prices; parcels: { id; note } }
 }
 
 stream query reach_parcels_through_crate(tag: String) {
   from p in Parcel
   where p.crate.tags.Contains(tag)
   order by p.id
-  select { id = p.id, label = p.crate.label, prices = p.crate.prices }
+  select { id = p.id; label = p.crate.label; prices = p.crate.prices }
 }
 
 stream query reach_tagged(tag: String, name: String) {
@@ -341,34 +341,34 @@ stream query reach_let(least: Int) {
   let parcels = c.parcels
   where stock >= least
   order by c.aisle, c.level
-  select { label = c.label, stock = stock, parcels = count(parcels) }
+  select { label = c.label; stock = stock; parcels = count(parcels) }
 }
 
 stream query reach_joined() {
   from p in Parcel
   join c in Crate on c.aisle == p.aisle
   order by p.id
-  select { id = p.id, label = c.label }
+  select { id = p.id; label = c.label }
 }
 
 stream query reach_left_joined() {
   from c in Crate
   left join p in Parcel on p.aisle == c.aisle
   order by c.label, p?.id
-  select { label = c.label, note = p?.note }
+  select { label = c.label; note = p?.note }
 }
 
 stream query reach_aggregates() {
   from c in Crate
   where c.level == 1
   select {
-    crates = count(from x in Crate),
-    stock = sum(from x in Crate select x.stock),
-    average = average(from x in Crate select x.stock),
-    least = min(from x in Crate select x.stock),
-    most = max(from x in Crate select x.stock),
-    all_small = all(from x in Crate select x.stock < 100),
-    parcels = count(from x in Parcel),
+    crates = count(from x in Crate)
+    stock = sum(from x in Crate select x.stock)
+    average = average(from x in Crate select x.stock)
+    least = min(from x in Crate select x.stock)
+    most = max(from x in Crate select x.stock)
+    all_small = all(from x in Crate select x.stock < 100)
+    parcels = count(from x in Parcel)
     any_south = any(from x in Parcel where x.note == "parcel 101")
   }
 }
@@ -397,20 +397,20 @@ stream query reach_peeked() {
 mutation reach_change(tenant: Uuid, aisle: Int, level: Int, tag: String, name: String, price: Decimal) {
   update Crate c
   where c.tenant_id == tenant && c.aisle == aisle && c.level == level
-  set { c.tags += tag, c.prices[name] = price, c.stock += 1 }
+  set { c.tags += tag; c.prices[name] = price; c.stock += 1 }
 }
 
 mutation reach_change_all(tag: String) {
   update Crate c
   where c.level > 0
-  set { c.tags += tag, c.label = shout(c.label) }
+  set { c.tags += tag; c.label = shout(c.label) }
   returning c
 }
 
 mutation reach_shrink(tenant: Uuid, aisle: Int, level: Int, tag: String, name: String) {
   update Crate c
   where c.tenant_id == tenant && c.aisle == aisle && c.level == level
-  set { c.tags -= tag, c.prices -= name }
+  set { c.tags -= tag; c.prices -= name }
   returning c
 }
 
@@ -452,7 +452,7 @@ mutation reach_remove_all_parcels() {
 
 mutation reach_put(tenant: Uuid, aisle: Int, level: Int, label: String, stock: Int, tags: Set<String>, prices: Map<String, Decimal>) {
   insert Crate c matched by c.tenant_id, c.aisle, c.level {
-    c.tenant_id = tenant, c.aisle = aisle, c.level = level, c.label = label, c.stock = stock, c.tags = tags, c.prices = prices
+    c.tenant_id = tenant; c.aisle = aisle; c.level = level; c.label = label; c.stock = stock; c.tags = tags; c.prices = prices
   }
   else update {
     c.stock += stock
@@ -462,7 +462,7 @@ mutation reach_put(tenant: Uuid, aisle: Int, level: Int, label: String, stock: I
 
 mutation reach_put_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
   insert Parcel p matched by p.id {
-    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+    p.id = id; p.aisle = aisle; p.crate = crate; p.note = note
   }
   else update {
     p.note = note
@@ -471,7 +471,7 @@ mutation reach_put_parcel(id: Int, aisle: Int, crate: Crate, note: String) {
 
 mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) {
   insert Parcel p matched by p.id {
-    p.id = id, p.aisle = aisle, p.crate = crate, p.note = note
+    p.id = id; p.aisle = aisle; p.crate = crate; p.note = note
   }
   else discard returning p
 }
@@ -480,10 +480,10 @@ mutation reach_put_parcel_once(id: Int, aisle: Int, crate: Crate, note: String) 
 mutation reach_add_both(tenant: Uuid, aisle: Int, level: Int, id: Int, tags: Set<String>, prices: Map<String, Decimal>) {
   atomic {
     with c = (insert Crate x {
-      x.tenant_id = tenant, x.aisle = aisle, x.level = level, x.label = "both", x.stock = 1, x.tags = tags, x.prices = prices
+      x.tenant_id = tenant; x.aisle = aisle; x.level = level; x.label = "both"; x.stock = 1; x.tags = tags; x.prices = prices
     })
     insert Parcel p {
-      p.id = id, p.aisle = aisle, p.crate = c, p.note = "both"
+      p.id = id; p.aisle = aisle; p.crate = c; p.note = "both"
     } returning p
   }
 }
@@ -534,25 +534,25 @@ stream query isolated_pupils_taken(count: Int) {
 
 # Feature 062: the tenant of the session is a part of the key, and an insert that leaves it out still takes it.
 entity Operation extending TenantOwned {
-  id: Int;
-  name: String;
-  steps: Set<Step>(owner: operation);
+  id: Int
+  name: String
+  steps: Set<Step>(owner: operation)
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 # Declared on the entity itself, beside a reference that shares the part (040).
 entity Step {
-  tenant_id: Uuid @default(session::tenant_id);
-  id: Int;
-  operation: Operation by (tenant_id shared, id);
-  title: String;
+  tenant_id: Uuid @default(session::tenant_id)
+  id: Int
+  operation: Operation by (tenant_id shared, id)
+  title: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    primary(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant_id)
+    primary(tenant_id, id)
   }
 }
 
@@ -576,7 +576,7 @@ mutation tenant_key_add_operation_returning(id: Int, name: String) {
     o.id = id
     o.name = name
   }
-  returning { o.tenant_id, o.id }
+  returning { o.tenant_id; o.id }
 }
 
 # The binding holds the whole key, which the reference of the step takes, with its shared part.
@@ -614,22 +614,22 @@ mutation tenant_key_put_operation(id: Int, name: String) {
 stream query tenant_key_steps() {
   from s in Step
   order by s.id
-  select s { id, tenant_id, operation: { id, name } }
+  select s { id; tenant_id; operation: { id; name } }
 }
 
 # Features 040 and 048: the key holds a reference that shares the tenant, so the table of the items holds it too.
 entity Shift extending TenantOwned {
-  operation: Operation by (tenant_id shared, id);
-  code: Int;
-  tags: Set<String>(table: "shift_tags");
+  operation: Operation by (tenant_id shared, id)
+  code: Int
+  tags: Set<String>(table: "shift_tags")
 
   rules {
-    primary(operation, code);
+    primary(operation, code)
   }
 }
 
 mutation tenant_key_add_shift(operation: Operation, code: Int, tags: Set<String>) {
-  insert Shift s { s.operation = operation, s.code = code, s.tags = tags } returning s
+  insert Shift s { s.operation = operation; s.code = code; s.tags = tags } returning s
 }
 
 mutation tenant_key_tag_shift(operation: Operation, code: Int, tag: String) {
@@ -641,79 +641,79 @@ mutation tenant_key_tag_shift(operation: Operation, code: Int, tag: String) {
 stream query tenant_key_shifts() {
   from s in Shift
   order by s.code
-  select s { code, tags }
+  select s { code; tags }
 }
 
 # 063: partial unique indexes over the tenant of the session, one with its condition in GoodbQL and one in SQL.
 entity Guest {
-  tenant_id: Uuid @default(session::tenant_id);
-  id: Int;
-  email: String;
-  badge: String;
-  name: String;
-  left_at: Int?;
+  tenant_id: Uuid @default(session::tenant_id)
+  id: Int
+  email: String
+  badge: String
+  name: String
+  left_at: Int?
 
   rules {
-    unique(tenant_id, email, where: left_at is null);
-    unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key");
-    primary(tenant_id, id);
-    postgres::policy(tenant_id == session::tenant_id);
+    unique(tenant_id, email, where: left_at is null)
+    unique(tenant_id, badge, where: "left_at IS NULL", language: "sql", name: "guest_badge_key")
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 
 mutation isolated_claim_guest(id: Int, email: String, name: String) {
-  insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
+  insert Guest g matched by g.tenant_id, g.email { g.id = id; g.email = email; g.badge = email; g.name = name }
   else discard returning g
 }
 
 mutation isolated_put_guest(id: Int, email: String, name: String) {
-  insert Guest g matched by g.tenant_id, g.email { g.id = id g.email = email g.badge = email g.name = name }
+  insert Guest g matched by g.tenant_id, g.email { g.id = id; g.email = email; g.badge = email; g.name = name }
   else update { g.name = name } returning g
 }
 
 mutation isolated_put_guest_by_badge(id: Int, badge: String, name: String) {
-  insert Guest g matched by g.tenant_id, g.badge { g.id = id g.email = name g.badge = badge g.name = name }
+  insert Guest g matched by g.tenant_id, g.badge { g.id = id; g.email = name; g.badge = badge; g.name = name }
   else update { g.name = name } returning g
 }
 
 mutation isolated_keep_guest(id: Int, email: String, name: String) {
-  insert Guest g { g.id = id g.email = email g.badge = email g.name = name }
+  insert Guest g { g.id = id; g.email = email; g.badge = email; g.name = name }
   else discard returning g
 }
 
 mutation isolated_plant_guest(tenant: Uuid, id: Int, email: String, name: String) {
-  insert Guest g matched by g.tenant_id, g.email { g.tenant_id = tenant g.id = id g.email = email g.badge = email g.name = name }
+  insert Guest g matched by g.tenant_id, g.email { g.tenant_id = tenant; g.id = id; g.email = email; g.badge = email; g.name = name }
   else update { g.name = name } returning g
 }
 
 # Feature 055 meets 062 and 041: each row of a list takes the tenant of the session.
 record NewOperation {
-  id: Int;
-  name: String;
+  id: Int
+  name: String
 }
 
 record PlacedOperation {
-  tenant: Uuid;
-  id: Int;
-  name: String;
+  tenant: Uuid
+  id: Int
+  name: String
 }
 
 record NewStep {
-  id: Int;
-  operation: Operation;
-  title: String;
+  id: Int
+  operation: Operation
+  title: String
 }
 
 mutation tenant_key_add_operations(operations: List<NewOperation>) {
-  insert Operation o from row in operations { o.id = row.id o.name = row.name }
-  returning { o.tenant_id, o.id }
+  insert Operation o from row in operations { o.id = row.id; o.name = row.name }
+  returning { o.tenant_id; o.id }
 }
 
 mutation tenant_key_add_operations_of(operations: List<PlacedOperation>) {
-  insert Operation o from row in operations { o.tenant_id = row.tenant o.id = row.id o.name = row.name }
+  insert Operation o from row in operations { o.tenant_id = row.tenant; o.id = row.id; o.name = row.name }
 }
 
 # The key of each row carries a tenant, which is held against that of the session.
 mutation tenant_key_add_steps(steps: List<NewStep>) {
-  insert Step s from row in steps { s.id = row.id s.operation = row.operation s.title = row.title }
+  insert Step s from row in steps { s.id = row.id; s.operation = row.operation; s.title = row.title }
 }

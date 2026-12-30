@@ -10,20 +10,20 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ScalarParameterTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        alias Text = String;
+        alias Text = String
 
-        scalar AccountId extending Uuid;
-        scalar Name extending Text @max_length(3);
-        scalar Rank extending Int @min(0);
-        alias Title = Name;
+        scalar AccountId extending Uuid
+        scalar Name extending Text @max_length(3)
+        scalar Rank extending Int @min(0)
+        alias Title = Name
 
-        entity Account { id: AccountId @primary; name: Name; rank: Rank?; tags: List<String>; }
+        entity Account { id: AccountId @primary; name: Name; rank: Rank?; tags: List<String> }
         """;
 
     private const string Units = """
-        module app;
+        module app
 
         stream query by_id(id: AccountId) { from a in Account where a.id == id select a }
 
@@ -85,11 +85,11 @@ public sealed class ScalarParameterTests
     public async Task Scalar_that_two_files_declare_over_two_bases_is_no_parameter_type()
     {
         var driver = GeneratorTestHarness.CreateDriver([
-            new TestAdditionalText("schema/app0.goql", "module app;\nscalar Key extending Int;"),
-            new TestAdditionalText("schema/app1.goql", "module app;\nscalar Key extending Long;"),
+            new TestAdditionalText("schema/app0.goql", "module app\nscalar Key extending Int"),
+            new TestAdditionalText("schema/app1.goql", "module app\nscalar Key extending Long"),
             new TestAdditionalText(
                 "schema/app2.goql",
-                "module app;\nentity A { id: Int @primary; }\nstream query q(key: Key) { from a in A select a }"
+                "module app\nentity A { id: Int @primary }\nstream query q(key: Key) { from a in A select a }"
             ),
         ]);
 
@@ -108,11 +108,11 @@ public sealed class ScalarParameterTests
         var driver = GeneratorTestHarness.CreateDriver([
             new TestAdditionalText(
                 "schema/app0.goql",
-                "module app;\nscalar Key extending Int @csharp(\"Domain.class\");"
+                "module app\nscalar Key extending Int @csharp(\"Domain.class\")"
             ),
             new TestAdditionalText(
                 "schema/app1.goql",
-                "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
+                "module app\nentity A { id: Int @primary }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
             ),
         ]);
 
@@ -125,11 +125,11 @@ public sealed class ScalarParameterTests
 
     // A parameter would be of the base of the scalar where a member of another file is of the type of the language.
     [Test]
-    [Arguments("scalar Int extending String;", "Int")]
-    [Arguments("scalar List extending String;", "List")]
-    [Arguments("scalar A extending String;", "A")]
+    [Arguments("scalar Int extending String", "Int")]
+    [Arguments("scalar List extending String", "List")]
+    [Arguments("scalar A extending String", "A")]
     [Arguments(
-        "scalar Int extending String @csharp(\"Domain.Number\", converter: \"App.NumberConverter\");",
+        "scalar Int extending String @csharp(\"Domain.Number\", converter: \"App.NumberConverter\")",
         "Int"
     )]
     public async Task Scalar_of_a_name_that_something_else_has_is_refused(
@@ -138,8 +138,8 @@ public sealed class ScalarParameterTests
     )
     {
         var diagnostics = Diagnostics(
-            "module app;\n" + scalar,
-            "module app;\nentity A { id: Int @primary; code: String; }\nstream query q(id: Int) { from a in A where a.id == id select a }"
+            "module app\n" + scalar,
+            "module app\nentity A { id: Int @primary; code: String }\nstream query q(id: Int) { from a in A where a.id == id select a }"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM323"]);
@@ -148,14 +148,14 @@ public sealed class ScalarParameterTests
 
     // The scalar is told where it is declared, and the units that do not use it stay.
     [Test]
-    [Arguments("alias Broken = Missing;\nscalar Key extending Broken;", "ORM320")]
-    [Arguments("scalar Key extending Missing;", "ORM033")]
+    [Arguments("alias Broken = Missing\nscalar Key extending Broken", "ORM320")]
+    [Arguments("scalar Key extending Missing", "ORM033")]
     public async Task Scalar_without_a_base_is_told_once(string declarations, string told)
     {
         var files = new[]
         {
-            "module app;\n" + declarations,
-            "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }\nstream query kept() { from a in A select a }",
+            "module app\n" + declarations,
+            "module app\nentity A { id: Int @primary }\nstream query picked(key: Key) { from a in A where a.id == key select a }\nstream query kept() { from a in A select a }",
         };
 
         await Assert.That(Diagnostics(files).Select(x => x.Id)).IsEquivalentTo([told]);
@@ -165,9 +165,9 @@ public sealed class ScalarParameterTests
     public async Task Scalar_that_one_file_declares_without_a_base_has_that_of_the_other()
     {
         var diagnostics = Diagnostics(
-            "module app;\nscalar Key extending Missing;",
-            "module app;\nscalar Key extending Int;",
-            "module app;\nentity A { id: Int @primary; }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
+            "module app\nscalar Key extending Missing",
+            "module app\nscalar Key extending Int",
+            "module app\nentity A { id: Int @primary }\nstream query picked(key: Key) { from a in A where a.id == key select a }"
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM033"]);

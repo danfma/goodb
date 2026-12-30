@@ -1,157 +1,157 @@
 # Feature 084: @when_deleted(delete | null) conformance schema (both PostgreSQL and SQLite).
-module when_deleted;
+module when_deleted
 
 entity Account {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Lead {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Contract {
-  id: Int @primary;
-  account: Account @when_deleted(delete);
-  lead: Lead? @when_deleted(null);
-  version: Int @concurrency;
+  id: Int @primary
+  account: Account @when_deleted(delete)
+  lead: Lead? @when_deleted(null)
+  version: Int @concurrency
 }
 
 entity Invoice {
-  id: Int @primary;
-  contract: Contract @when_deleted(delete);
-  amount: Int;
+  id: Int @primary
+  contract: Contract @when_deleted(delete)
+  amount: Int
 }
 
 entity Note {
-  id: Int @primary;
-  contract: Contract? @when_deleted(null);
-  body: String;
+  id: Int @primary
+  contract: Contract? @when_deleted(null)
+  body: String
 }
 
 entity Branch {
-  id: Int @primary;
-  parent: Branch? @when_deleted(delete);
+  id: Int @primary
+  parent: Branch? @when_deleted(delete)
 }
 
 entity Folder {
-  id: Int @primary;
-  parent: Folder? @when_deleted(null);
+  id: Int @primary
+  parent: Folder? @when_deleted(null)
 }
 
 entity Slot {
-  zone: Int;
-  code: Int;
+  zone: Int
+  code: Int
 
   rules {
-    primary(zone, code);
+    primary(zone, code)
   }
 }
 
 entity Booking {
-  id: Int @primary;
-  slot: Slot @when_deleted(delete);
-  backup: Slot? @when_deleted(null);
+  id: Int @primary
+  slot: Slot @when_deleted(delete)
+  backup: Slot? @when_deleted(null)
 }
 
 entity TenantOwner {
-  id: Int @primary;
-  tenant_id: Int;
+  id: Int @primary
+  tenant_id: Int
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity TenantItem {
-  id: Int @primary;
-  tenant_id: Int;
-  owner: TenantOwner by (tenant_id shared, id) @when_deleted(delete);
+  id: Int @primary
+  tenant_id: Int
+  owner: TenantOwner by (tenant_id shared, id) @when_deleted(delete)
 }
 
 entity TaggedDeal {
-  id: Int @primary;
-  account: Account @when_deleted(delete);
-  lead: Lead? @when_deleted(null);
-  tag: String;
+  id: Int @primary
+  account: Account @when_deleted(delete)
+  lead: Lead? @when_deleted(null)
+  tag: String
 
   rules {
-    unique(lead, tag);
+    unique(lead, tag)
   }
 }
 
 entity IndexedContract {
-  id: Int @primary;
-  account: Account @index @when_deleted(delete);
+  id: Int @primary
+  account: Account @index @when_deleted(delete)
 }
 
 abstract entity AccountOwned {
-  account: Account @when_deleted(delete);
+  account: Account @when_deleted(delete)
 }
 
 trait OptionalLead {
-  lead: Lead? @when_deleted(null);
+  lead: Lead? @when_deleted(null)
 }
 
 entity LedgerEntry extending AccountOwned, OptionalLead {
-  id: Int @primary;
+  id: Int @primary
 }
 
-mutation add_account(id: Int, name: String) { insert Account a { a.id = id a.name = name } returning a }
+mutation add_account(id: Int, name: String) { insert Account a { a.id = id; a.name = name } returning a }
 mutation remove_account(id: Int) { delete Account a where a.id == id }
 
-mutation add_lead(id: Int, name: String) { insert Lead l { l.id = id l.name = name } returning l }
+mutation add_lead(id: Int, name: String) { insert Lead l { l.id = id; l.name = name } returning l }
 mutation remove_lead(id: Int) { delete Lead l where l.id == id }
 
 mutation add_contract(id: Int, account: Int, lead: Int?) {
-  insert Contract c { c.id = id c.account = account c.lead = lead } returning c
+  insert Contract c { c.id = id; c.account = account; c.lead = lead } returning c
 }
 
 mutation add_invoice(id: Int, contract: Int, amount: Int) {
-  insert Invoice i { i.id = id i.contract = contract i.amount = amount } returning i
+  insert Invoice i { i.id = id; i.contract = contract; i.amount = amount } returning i
 }
 
 mutation add_note(id: Int, contract: Int?, body: String) {
-  insert Note n { n.id = id n.contract = contract n.body = body } returning n
+  insert Note n { n.id = id; n.contract = contract; n.body = body } returning n
 }
 
 mutation add_branch(id: Int, parent: Int?) {
-  insert Branch b { b.id = id b.parent = parent } returning b
+  insert Branch b { b.id = id; b.parent = parent } returning b
 }
 mutation remove_branch(id: Int) { delete Branch b where b.id == id }
 
 mutation add_folder(id: Int, parent: Int?) {
-  insert Folder f { f.id = id f.parent = parent } returning f
+  insert Folder f { f.id = id; f.parent = parent } returning f
 }
 mutation remove_folder(id: Int) { delete Folder f where f.id == id }
 
-mutation add_slot(zone: Int, code: Int) { insert Slot s { s.zone = zone s.code = code } returning s }
+mutation add_slot(zone: Int, code: Int) { insert Slot s { s.zone = zone; s.code = code } returning s }
 mutation remove_slot(zone: Int, code: Int) { delete Slot s where s.zone == zone && s.code == code }
 
 mutation add_booking(id: Int, slot: Slot, backup: Slot?) {
-  insert Booking b { b.id = id b.slot = slot b.backup = backup } returning b
+  insert Booking b { b.id = id; b.slot = slot; b.backup = backup } returning b
 }
 
 mutation add_tenant_owner(id: Int, tenant: Int) {
-  insert TenantOwner o { o.id = id o.tenant_id = tenant } returning o
+  insert TenantOwner o { o.id = id; o.tenant_id = tenant } returning o
 }
 mutation remove_tenant_owner(id: Int) { delete TenantOwner o where o.id == id }
 
 mutation add_tenant_item(id: Int, tenant: Int, owner: Int) {
-  insert TenantItem i { i.id = id i.tenant_id = tenant i.owner = owner } returning i
+  insert TenantItem i { i.id = id; i.tenant_id = tenant; i.owner = owner } returning i
 }
 
 mutation add_tagged_deal(id: Int, account: Int, lead: Int?, tag: String) {
-  insert TaggedDeal d { d.id = id d.account = account d.lead = lead d.tag = tag } returning d
+  insert TaggedDeal d { d.id = id; d.account = account; d.lead = lead; d.tag = tag } returning d
 }
 
 mutation add_indexed_contract(id: Int, account: Int) {
-  insert IndexedContract c { c.id = id c.account = account } returning c
+  insert IndexedContract c { c.id = id; c.account = account } returning c
 }
 
 mutation add_ledger_entry(id: Int, account: Int, lead: Int?) {
-  insert LedgerEntry e { e.id = id e.account = account e.lead = lead } returning e
+  insert LedgerEntry e { e.id = id; e.account = account; e.lead = lead } returning e
 }
 
 stream query all_contracts() { from c in Contract order by c.id select c }

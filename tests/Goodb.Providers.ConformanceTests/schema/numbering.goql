@@ -1,21 +1,21 @@
 # Feature 029: keys that the database makes.
-module numbering;
+module numbering
 
 entity Ticket {
-  id: Long @primary @generated;
-  title: String;
-  code: String? @unique;
+  id: Long @primary @generated
+  title: String
+  code: String? @unique
 }
 
 entity Remark {
-  id: Int @primary @generated;
-  ticket: Ticket;
-  body: String;
+  id: Int @primary @generated
+  ticket: Ticket
+  body: String
 }
 
 entity Badge {
-  number: Short @generated @primary(name: "badge_key");
-  holder: String;
+  number: Short @generated @primary(name: "badge_key")
+  holder: String
 }
 
 mutation open_ticket(title: String) {
@@ -30,7 +30,7 @@ mutation open_whole(title: String) {
 
 mutation open_summary(title: String) {
   insert Ticket t { t.title = title }
-  returning { t.id, t.title }
+  returning { t.id; t.title }
 }
 
 mutation import_ticket(id: Long, title: String) {

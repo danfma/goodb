@@ -25,10 +25,10 @@ public class CreateCollectionTableTests
             .That(Created(From(""), Head + Titles + "}"))
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add titles: Map<String, String>(table: "titles");
+                  add titles: Map<String, String>(table: "titles")
                 }
 
                 """
@@ -43,7 +43,7 @@ public class CreateCollectionTableTests
             + "addresses: List<record { street: String @max_length(3); }>(table: \"addresses\"); ";
 
         var project =
-            "module m; record Address { street: String @max_length(3); } entity Item { id: Int @primary; "
+            "module m; record Address { street: String @max_length(3) } entity Item { id: Int @primary; "
             + Titles
             + "addresses: List<Address>(table: \"addresses\"); }";
 
@@ -89,7 +89,7 @@ public class CreateCollectionTableTests
     {
         var text = Created(
             From("a: List<record { street: String; }>(table: \"a\"); "),
-            "module m; record A { street: String; number: Int; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+            "module m; record A { street: String; number: Int } entity Item { id: Int @primary; a: List<A>(table: \"a\") }"
         );
 
         await Assert.That(text).Contains("todo;");
@@ -124,7 +124,7 @@ public class CreateCollectionTableTests
     {
         var project = "module m; entity Thing { id: Int @primary; " + Titles + "}";
 
-        var text = Created([.. From(Titles), "module m; rename entity Item to Thing;"], project);
+        var text = Created([.. From(Titles), "module m; rename entity Item to Thing"], project);
 
         await Assert.That(text).IsEqualTo("");
     }
@@ -132,23 +132,23 @@ public class CreateCollectionTableTests
     // A table that is left holds its name, whether it is that of an entity or of a collection.
     [Test]
     [Arguments(
-        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
-        "module m; entity Titles { id: Int @primary; }",
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\") }",
+        "module m; entity Titles { id: Int @primary }",
         "create entity Titles"
     )]
     [Arguments(
-        "create module m; create entity Titles { id: Int @primary; } create entity Item { id: Int @primary; }",
-        "module m; entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
+        "create module m; create entity Titles { id: Int @primary }; create entity Item { id: Int @primary }",
+        "module m; entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\") }",
         "add titles"
     )]
     [Arguments(
-        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); }",
-        "module m; entity Item { id: Int @primary; } entity Titles { id: Int @primary; }",
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\") }",
+        "module m; entity Item { id: Int @primary } entity Titles { id: Int @primary }",
         "create entity Titles"
     )]
     [Arguments(
-        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\"); } create entity Other { id: Int @primary; }",
-        "module m; entity Item { id: Int @primary; } entity Other { id: Int @primary; names: Set<String>(table: \"titles\"); }",
+        "create module m; create entity Item { id: Int @primary; titles: Map<String, String>(table: \"titles\") }; create entity Other { id: Int @primary }",
+        "module m; entity Item { id: Int @primary } entity Other { id: Int @primary; names: Set<String>(table: \"titles\") }",
         "add names"
     )]
     public async Task A_table_that_is_left_is_not_taken_by_another(
@@ -168,14 +168,14 @@ public class CreateCollectionTableTests
     {
         var text = Created(
             [
-                "create module a @schema(\"x\"); create entity Item { id: Int @primary; titles: Set<String>(table: \"t\"); } "
-                    + "create module b @schema(\"y\"); create entity T { id: Int @primary; }",
+                "create module a @schema(\"x\"); create entity Item { id: Int @primary; titles: Set<String>(table: \"t\") }; "
+                    + "create module b @schema(\"y\"); create entity T { id: Int @primary }",
             ],
-            "module a @schema(\"y\"); entity Item { id: Int @primary; titles: Set<String>(table: \"t\"); }"
+            "module a @schema(\"y\"); entity Item { id: Int @primary; titles: Set<String>(table: \"t\") }"
         );
 
         await Assert.That(text).Contains("todo;");
-        await Assert.That(text).DoesNotContain("\nalter module a @schema(\"y\");");
+        await Assert.That(text).DoesNotContain("\nalter module a @schema(\"y\")");
     }
 
     [Test]
@@ -183,7 +183,7 @@ public class CreateCollectionTableTests
     {
         var text = Created(
             From("a: List<record { street: String; old: String?; }>(table: \"a\"); "),
-            "module m; record A { street: String; } entity Item { id: Int @primary; a: List<A>(table: \"a\"); }"
+            "module m; record A { street: String } entity Item { id: Int @primary; a: List<A>(table: \"a\") }"
         );
 
         await Assert.That(text).Contains("todo;");
@@ -211,17 +211,17 @@ public class CreateCollectionTableTests
         string[] history = From($"a: List<record {{ {before} }}>(table: \"a\"); ");
 
         var project =
-            $"module m; record A {{ {after} }} entity Item {{ id: Int @primary; a: List<A>(table: \"a\"); }}";
+            $"module m; record A {{ {after} }} entity Item {{ id: Int @primary; a: List<A>(table: \"a\") }}";
 
         var text = Created(history, project);
 
         var suggested =
-            $"declare {{ alter entity Item {{ alter a: List<record {{ {after} }}>(table: \"a\"); }} }} run {{ sql {{ SELECT 1 }} }}";
+            $"declare {{ alter entity Item {{ alter a: List<record {{ {after} }}>(table: \"a\") }} }} run {{ sql {{ SELECT 1 }} }}";
 
         await Assert.That(text).Contains("todo;");
         await Assert.That(text).Contains($"`{suggested}`");
         await Assert.That(text).DoesNotContain("--allow-destructive");
-        await Assert.That(Created([.. history, "module m; " + suggested], project)).IsEqualTo("");
+        await Assert.That(Created([.. history, "module m " + suggested], project)).IsEqualTo("");
     }
 
     [Test]

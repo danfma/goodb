@@ -14,9 +14,9 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteCompositeReferenceMigrationTests
 {
     private const string Hall = """
-        create module hall;
-        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
-        create entity Ticket { id: Int @primary; seat: Seat; }
+        create module hall
+        create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
+        create entity Ticket { id: Int @primary; seat: Seat }
         """;
 
     private const string Rows = """
@@ -25,7 +25,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
         """;
 
     private const string Exchange =
-        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column }";
 
     private static async Task<SqliteAppliedDatabase> WithRowsAsync()
     {
@@ -49,15 +49,15 @@ public sealed class SqliteCompositeReferenceMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { rename seat to place; }", "place_row", "place_column")]
-    [Arguments("alter entity Seat { rename column to number; }", "seat_row", "seat_number")]
+    [Arguments("alter entity Ticket { rename seat to place }", "place_row", "place_column")]
+    [Arguments("alter entity Seat { rename column to number }", "seat_row", "seat_number")]
     [Arguments(
-        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }",
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column }",
         "seat_column",
         "seat_row"
     )]
-    [Arguments("alter entity Ticket { add note: String?; }", "seat_row", "seat_column")]
-    [Arguments("rename entity Seat to Chair;", "seat_row", "seat_column")]
+    [Arguments("alter entity Ticket { add note: String? }", "seat_row", "seat_column")]
+    [Arguments("rename entity Seat to Chair", "seat_row", "seat_column")]
     public async Task A_change_keeps_the_pairs_of_the_reference(
         string change,
         string row,
@@ -88,8 +88,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
 
         await GivesAsync(
             database,
-            "alter entity Seat { add level: Int @default(1); } alter entity Ticket { add level: Int @default(1); }",
-            $"alter entity Ticket {{ rename id to number; {ofTicket} }} "
+            "alter entity Seat { add level: Int @default(1) }; alter entity Ticket { add level: Int @default(1) }",
+            $"alter entity Ticket {{ rename id to number; {ofTicket} }}; "
                 + $"alter entity Seat {{ rename column to number; {ofSeat} }}"
         );
 
@@ -122,9 +122,9 @@ public sealed class SqliteCompositeReferenceMigrationTests
     )
     {
         const string Admissions = """
-            create module hall;
-            create entity Admission { id: Int @primary; seat: Seat; }
-            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
+            create module hall
+            create entity Admission { id: Int @primary; seat: Seat }
+            create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
             """;
 
         var change = $"alter entity Seat {{ {changes} }}";
@@ -157,9 +157,9 @@ public sealed class SqliteCompositeReferenceMigrationTests
     public async Task A_table_that_comes_with_an_exchange_of_names_refers_to_the_right_parts()
     {
         const string Change = """
-            create @table("hall.ticket") entity Pass { id: Int @primary; seat: Seat; }
-            alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal; }
-            alter @table("hall.old_ticket") entity Ticket;
+            create @table("hall.ticket") entity Pass { id: Int @primary; seat: Seat }
+            alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal }
+            alter @table("hall.old_ticket") entity Ticket
             """;
 
         await using var database = await WithRowsAsync();
@@ -172,13 +172,13 @@ public sealed class SqliteCompositeReferenceMigrationTests
     public async Task A_key_between_two_modules_is_kept_under_the_new_names()
     {
         const string Change = """
-            create module theatre;
-            rename entity hall.Seat to theatre.Seat;
-            alter entity theatre.Seat { rename column to number; }
-            alter entity hall.Ticket { add price: Int?; }
-            alter entity hall.Ticket { alter price: Decimal?; }
+            create module theatre
+            rename entity hall.Seat to theatre.Seat
+            alter entity theatre.Seat { rename column to number }
+            alter entity hall.Ticket { add price: Int? }
+            alter entity hall.Ticket { alter price: Decimal? }
             sql { CREATE TABLE seen AS SELECT "table", "from", "to" FROM pragma_foreign_key_list('hall.ticket'); }
-            alter entity hall.Ticket { drop seat; }
+            alter entity hall.Ticket { drop seat }
             """;
 
         await using var database = await WithRowsAsync();
@@ -194,12 +194,12 @@ public sealed class SqliteCompositeReferenceMigrationTests
     public async Task A_key_to_its_own_table_is_followed_through_an_exchange_of_names()
     {
         const string Tree = """
-            create module hall;
-            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
+            create module hall
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column) } }
             """;
 
         const string Change =
-            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal; }";
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; alter row: Decimal }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Tree);
@@ -227,15 +227,15 @@ public sealed class SqliteCompositeReferenceMigrationTests
     public async Task A_key_of_two_levels_is_followed_through_its_renames()
     {
         const string Deep = """
-            create module hall;
-            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
-            create entity Booking { seat: Seat; day: Int; level: Int @default(1); rules { primary(seat, day); } }
-            create entity CheckIn { id: Int @primary; booking: Booking?; }
+            create module hall
+            create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
+            create entity Booking { seat: Seat; day: Int; level: Int @default(1); rules { primary(seat, day) } }
+            create entity CheckIn { id: Int @primary; booking: Booking? }
             """;
 
         const string Change = """
-            alter entity Booking { rename seat to place; alter level: Int @default(2); }
-            alter entity Seat { rename row to line; }
+            alter entity Booking { rename seat to place; alter level: Int @default(2) }
+            alter entity Seat { rename row to line }
             """;
 
         await using var database = SqliteAppliedDatabase.Create();
@@ -269,8 +269,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
 
         await GivesAsync(
             database,
-            "alter entity Ticket { add other: Seat?; }",
-            "alter entity Ticket { drop seat; }"
+            "alter entity Ticket { add other: Seat? }",
+            "alter entity Ticket { drop seat }"
         );
 
         await Assert
@@ -285,8 +285,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
 
         await GivesAsync(
             database,
-            "alter entity Ticket { keep seat; }",
-            "alter entity Ticket { restore seat: Seat; }"
+            "alter entity Ticket { keep seat }",
+            "alter entity Ticket { restore seat: Seat }"
         );
 
         await Assert
@@ -299,8 +299,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
-    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("alter entity Ticket { keep seat }", "alter entity Ticket { restore seat: Seat }")]
+    [Arguments("keep entity Ticket", "restore entity Ticket")]
     public async Task Parts_that_exchange_their_names_and_back_leave_a_kept_reference_its_seats(
         string keep,
         string restore
@@ -321,8 +321,8 @@ public sealed class SqliteCompositeReferenceMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
-    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("alter entity Ticket { keep seat }", "alter entity Ticket { restore seat: Seat }")]
+    [Arguments("keep entity Ticket", "restore entity Ticket")]
     public async Task Parts_that_exchanged_their_names_hold_a_kept_reference_back(
         string keep,
         string restore
@@ -368,7 +368,7 @@ public sealed class SqliteCompositeReferenceMigrationTests
     [Test]
     public async Task A_script_drops_the_key_of_the_reference()
     {
-        const string Dropped = "alter entity Ticket { drop seat; }";
+        const string Dropped = "alter entity Ticket { drop seat }";
 
         var script = MigrationScript
             .Write(

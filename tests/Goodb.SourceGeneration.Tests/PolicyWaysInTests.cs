@@ -11,9 +11,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PolicyWaysInTests
 {
     private const string Module =
-        "module school;\n"
-        + "session tenant_id: Uuid;\n"
-        + "function owner_of(id: Int): Uuid = \"owner_of\";\n";
+        "module school\n"
+        + "session tenant_id: Uuid\n"
+        + "function owner_of(id: Int): Uuid = \"owner_of\"\n";
 
     private const string Members = "{ id: Int @primary; tenant_id: Uuid; }\n";
 

@@ -266,10 +266,10 @@ public sealed class DataStatementConformanceTests
         var report = await database.ApplyAsync(
             Customers,
             """
-            module app;
+            module app
 
-            insert Customer c { c.id = 1 c.mail = "a@b" }
-            insert Note n { n.id = 1 n.of = 99 }
+            insert Customer c { c.id = 1; c.mail = "a@b" }
+            insert Note n { n.id = 1; n.of = 99 }
             """
         );
 
@@ -324,25 +324,25 @@ public sealed class DataStatementConformanceTests
     }
 
     private const string BackslashAfterSql = """
-        module app;
+        module app
 
         postgres::sql { SET standard_conforming_strings = off }
-        insert Customer c { c.id = 1 c.mail = "a\\nb" }
+        insert Customer c { c.id = 1; c.mail = "a\\nb" }
         """;
 
     private const string Members = """
-        module app;
+        module app
 
-        create module app;
+        create module app
 
-        create entity Member { id: Int @primary; joined: Date?; code: Uuid?; }
+        create entity Member { id: Int @primary; joined: Date?; code: Uuid? }
         """;
 
     private const string MemberRows = """
-        module app;
+        module app
 
         insert Member m { m.id = 1 }
-        insert Member m { m.id = 2 m.joined = "2024-02-29" }
+        insert Member m { m.id = 2; m.joined = "2024-02-29" }
         update Member m where m.id > 0 set {
           m.joined = m.id == 1 ? "2024-03-01" : null
           m.code = m.id == 2 ? null : "abcdef01-2345-6789-abcd-ef0123456789"
@@ -354,30 +354,30 @@ public sealed class DataStatementConformanceTests
         + $"CASE WHEN code IS NULL THEN 'no' ELSE 'yes' END FROM {table} ORDER BY id";
 
     private const string Customers = """
-        module app;
+        module app
 
-        create module app;
+        create module app
 
-        create entity Customer { id: Int @primary; mail: String @unique; }
+        create entity Customer { id: Int @primary; mail: String @unique }
 
-        create entity Note { id: Int @primary; of: Customer; }
+        create entity Note { id: Int @primary; of: Customer }
         """;
 
     private const string CustomerRows = """
-        module app;
+        module app
 
-        insert Customer c { c.id = 1 c.mail = "a@b" }
-        alter entity Customer { rename mail to email; }
+        insert Customer c { c.id = 1; c.mail = "a@b" }
+        alter entity Customer { rename mail to email }
         update Customer c where c.email == "a@b" set { c.email = "A@B" }
-        insert Customer c { c.id = 2 c.email = "c@d" }
+        insert Customer c { c.id = 2; c.email = "c@d" }
         """;
 
     private const string ThirdFails = """
-        module app;
+        module app
 
-        insert Customer c { c.id = 1 c.mail = "a" }
-        insert Customer c { c.id = 2 c.mail = "b" }
-        insert Customer c { c.id = 3 c.mail = "a" }
+        insert Customer c { c.id = 1; c.mail = "a" }
+        insert Customer c { c.id = 2; c.mail = "b" }
+        insert Customer c { c.id = 3; c.mail = "a" }
         """;
 
     private static string Told(ApplyReport report) =>

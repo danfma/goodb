@@ -59,22 +59,22 @@ dotnet tool install --global Goodb.Tool --prerelease
 GoodbQL lives in `.goql` files. A module declares its entities:
 
 ```goql
-module app;
+module app
 
 entity User {
-  id: Uuid @primary;
-  email: String(254) @unique;
-  created_at: DateTime;
-  bio: String?;
-  posts: Set<Post>;
-  version: Int @concurrency;
+  id: Uuid @primary
+  email: String(254) @unique
+  created_at: DateTime
+  bio: String?
+  posts: Set<Post>
+  version: Int @concurrency
 }
 
 entity Post {
-  id: Uuid @primary;
-  title: String(200);
-  author: User;
-  tags: Set<String>;
+  id: Uuid @primary
+  title: String(200)
+  author: User
+  tags: Set<String>
 }
 ```
 

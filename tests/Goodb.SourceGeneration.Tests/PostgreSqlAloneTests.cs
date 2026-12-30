@@ -21,7 +21,7 @@ public sealed class PostgreSqlAloneTests
     [Arguments("")]
     public async Task The_value_is_read_ignoring_case(string value)
     {
-        var diagnostics = Diagnostics(value, "module app;\nentity A { id: Int @primary; }");
+        var diagnostics = Diagnostics(value, "module app\nentity A { id: Int @primary }");
 
         await Assert.That(diagnostics).IsEmpty();
     }
@@ -32,7 +32,7 @@ public sealed class PostgreSqlAloneTests
     [Arguments("Both")]
     public async Task Another_value_is_refused_with_the_one_there_is(string value)
     {
-        var diagnostics = Diagnostics(value, "module app;\nentity A { id: Int @primary; }");
+        var diagnostics = Diagnostics(value, "module app\nentity A { id: Int @primary }");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM564 ");
@@ -43,10 +43,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Two_modules_with_one_table_name_are_two_tables()
     {
         const string billing =
-            "module billing;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
+            "module billing\n@table(\"invoices\") entity Invoice { id: Int @primary }";
 
         const string sales =
-            "module sales;\n@table(\"invoices\") entity Invoice { id: Int @primary; }";
+            "module sales\n@table(\"invoices\") entity Invoice { id: Int @primary }";
 
         var without = Diagnostics(null, billing, sales);
         var with = Diagnostics("PostgreSql", billing, sales);
@@ -59,10 +59,10 @@ public sealed class PostgreSqlAloneTests
     public async Task One_table_on_PostgreSQL_is_still_refused()
     {
         const string first =
-            "module a @schema(\"s\");\n@table(\"t\") entity A { id: Int @primary; }";
+            "module a @schema(\"s\")\n@table(\"t\") entity A { id: Int @primary }";
 
         const string second =
-            "module b @schema(\"s\");\n@table(\"t\") entity B { id: Int @primary; }";
+            "module b @schema(\"s\")\n@table(\"t\") entity B { id: Int @primary }";
 
         var diagnostics = Diagnostics("PostgreSql", first, second);
 
@@ -76,10 +76,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Two_modules_with_one_table_of_a_collection_are_two_tables()
     {
         const string billing =
-            "module billing;\nentity Invoice { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
+            "module billing\nentity Invoice { id: Int @primary; tags: Set<String>(table: \"tags\") }";
 
         const string sales =
-            "module sales;\nentity Order { id: Int @primary; tags: Set<String>(table: \"tags\"); }";
+            "module sales\nentity Order { id: Int @primary; tags: Set<String>(table: \"tags\") }";
 
         await Assert
             .That(Diagnostics(null, billing, sales).Select(x => x[..6]))
@@ -93,10 +93,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Two_modules_with_one_name_of_an_index_are_two_indexes()
     {
         const string billing =
-            "module billing;\nentity Invoice { id: Int @primary; n: Int @index(name: \"by_n\"); }";
+            "module billing\nentity Invoice { id: Int @primary; n: Int @index(name: \"by_n\") }";
 
         const string sales =
-            "module sales;\nentity Order { id: Int @primary; n: Int @index(name: \"by_n\"); }";
+            "module sales\nentity Order { id: Int @primary; n: Int @index(name: \"by_n\") }";
 
         await Assert
             .That(Diagnostics(null, billing, sales).Select(x => x[..6]))
@@ -109,10 +109,10 @@ public sealed class PostgreSqlAloneTests
     public async Task Tables_that_differ_in_case_are_two_and_still_share_the_names_of_their_schema()
     {
         const string upper =
-            "module a @schema(\"s\");\n@table(\"Item\") entity A {{ id: Int @primary; n: Int {0}; }}";
+            "module a @schema(\"s\")\n@table(\"Item\") entity A {{ id: Int @primary; n: Int {0} }}";
 
         const string lower =
-            "module b @schema(\"s\");\n@table(\"item\") entity B {{ id: Int @primary; n: Int {0}; }}";
+            "module b @schema(\"s\")\n@table(\"item\") entity B {{ id: Int @primary; n: Int {0} }}";
 
         List<string> Of(string? value, string annotation) =>
             Diagnostics(
@@ -143,7 +143,7 @@ public sealed class PostgreSqlAloneTests
     )
     {
         var schema =
-            $"module app;\nentity A {{ id: Int @primary; price: Decimal; s: String; t: String; rules {{ {index} }} }}";
+            $"module app\nentity A {{ id: Int @primary; price: Decimal; s: String; t: String; rules {{ {index} }} }}";
 
         await Assert.That(Diagnostics(null, schema)).Count().IsEqualTo(1);
         await Assert.That(Diagnostics("PostgreSql", schema)).IsEmpty();
@@ -154,10 +154,10 @@ public sealed class PostgreSqlAloneTests
     public async Task A_conflict_over_a_partial_index_with_the_key_is_accepted()
     {
         const string schema = """
-            module app;
-            entity A { id: Int @primary; s: String; price: Decimal; rules { unique(id, s, where: price * 2 > 10); } }
+            module app
+            entity A { id: Int @primary; s: String; price: Decimal; rules { unique(id, s, where: price * 2 > 10) } }
             mutation put(id: Int, s: String, price: Decimal) {
-              insert A a matched by a.id, a.s where a.price * 2 > 10 { a.id = id a.s = s a.price = price }
+              insert A a matched by a.id, a.s where a.price * 2 > 10 { a.id = id; a.s = s; a.price = price }
               else update { a.price = price }
             }
             """;
@@ -189,10 +189,10 @@ public sealed class PostgreSqlAloneTests
     public async Task A_policy_computes_with_a_session_value(string policy, string? database)
     {
         var schema = $$"""
-            module app;
-            session most: Decimal;
-            session step: Int;
-            entity A { id: Int @primary; n: Int; price: Decimal; rules { postgres::policy({{policy}}); } }
+            module app
+            session most: Decimal
+            session step: Int
+            entity A { id: Int @primary; n: Int; price: Decimal; rules { postgres::policy({{policy}}) } }
             query all() { from a in A select a }
             """;
 
@@ -223,7 +223,7 @@ public sealed class PostgreSqlAloneTests
     [Test]
     public async Task An_entity_without_a_column_is_refused_without_a_word_of_SQLite()
     {
-        var diagnostics = Diagnostics("PostgreSql", "module app;\nentity A { }");
+        var diagnostics = Diagnostics("PostgreSql", "module app\nentity A { }");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM133 ");
@@ -234,8 +234,8 @@ public sealed class PostgreSqlAloneTests
     public async Task Changing_case_says_nothing_of_SQLite()
     {
         const string schema = """
-            module app;
-            entity A { id: Int @primary; s: String; }
+            module app
+            entity A { id: Int @primary; s: String }
             query lower() { from a in A select { t = a.s.ToLower() } }
             """;
 
@@ -291,7 +291,7 @@ public sealed class PostgreSqlAloneTests
             [
                 new TestAdditionalText(
                     "schema/s.goql",
-                    "module app;\nexternal entity A { id: Int @primary; }"
+                    "module app\nexternal entity A { id: Int @primary }"
                 ),
             ]
         )
@@ -305,11 +305,11 @@ public sealed class PostgreSqlAloneTests
     public async Task What_is_generated_for_PostgreSQL_alone_compiles()
     {
         const string schema = """
-            module app;
-            external entity A { id: Int @primary; }
-            entity B { id: Int @primary; s: String; a: A; }
+            module app
+            external entity A { id: Int @primary }
+            entity B { id: Int @primary; s: String; a: A }
             query all_b(s: String) { from b in B where b.s == s select b }
-            mutation add_b(id: Int, s: String, a: Int) { insert B b { b.id = id b.s = s b.a = a } }
+            mutation add_b(id: Int, s: String, a: Int) { insert B b { b.id = id; b.s = s; b.a = a } }
             """;
 
         await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");
@@ -328,27 +328,27 @@ public sealed class PostgreSqlAloneTests
     public async Task Atomic_batch_and_several_results_refuse_SQLite_before_any_session_work()
     {
         const string schema = """
-            module app;
-            entity Parcel { id: Int @primary; code: String; }
+            module app
+            entity Parcel { id: Int @primary; code: String }
             mutation in_batch(a: Int, b: Int, code: String) {
-              insert Parcel p { p.id = a p.code = code }
-              insert Parcel p { p.id = b p.code = code }
+              insert Parcel p { p.id = a; p.code = code }
+              insert Parcel p { p.id = b; p.code = code }
             }
             mutation in_atomic(a: Int, b: Int, code: String) {
               atomic {
-                with first = (insert Parcel p { p.id = a p.code = code } returning p.code)
-                insert Parcel p { p.id = b p.code = first }
+                with first = (insert Parcel p { p.id = a; p.code = code } returning p.code)
+                insert Parcel p { p.id = b; p.code = first }
               }
             }
             mutation in_checkpoint(a: Int, b: Int, code: String) {
               atomic(mode: "checkpoint") {
-                insert Parcel p { p.id = a p.code = code }
-                insert Parcel p { p.id = b p.code = code }
+                insert Parcel p { p.id = a; p.code = code }
+                insert Parcel p { p.id = b; p.code = code }
               }
             }
             query overview() {
               select {
-                items = (from p in Parcel order by p.id select { p.id, p.code }),
+                items = (from p in Parcel order by p.id select { p.id; p.code })
                 total = count(from p in Parcel)
               }
             }
@@ -393,15 +393,15 @@ public sealed class PostgreSqlAloneTests
     public async Task A_parenthesized_column_type_casts_to_text_in_a_check_concatenation()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Tag {
-              id: Int @primary;
-              a: String @postgres::column_type("varchar(10)");
-              b: String;
+              id: Int @primary
+              a: String @postgres::column_type("varchar(10)")
+              b: String
 
               rules {
-                check((a) + "-" == b);
+                check((a) + "-" == b)
               }
             }
             """;
@@ -437,7 +437,7 @@ public sealed class PostgreSqlAloneTests
             value,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"module app;\nabstract entity Base {{ n: Int; d: Double; f: Float; price: Decimal; s: String; t: String; }}\nentity A extending Base {{ id: Int @primary; rules {{ check({check}); }} }}"
+                $"module app\nabstract entity Base {{ n: Int; d: Double; f: Float; price: Decimal; s: String; t: String }}\nentity A extending Base {{ id: Int @primary; rules {{ check({check}) }} }}"
             )
         );
 

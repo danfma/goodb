@@ -1,43 +1,43 @@
 # Feature 079: a size in the members of a record and in the key of an owner (048), and in what an index is over (063).
-module sized_items;
+module sized_items
 
-scalar Sku extending String(6);
+scalar Sku extending String(6)
 
 record Line {
-  sku: Sku;
-  label: String(5)?;
-  price: Decimal(5, 2);
-  tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)");
+  sku: Sku
+  label: String(5)?
+  price: Decimal(5, 2)
+  tax: Decimal(10, 4)? @postgres::column_type("numeric(12,6)")
 }
 
 @table("sized_baskets")
 entity Basket {
-  id: Int @primary;
-  code: String(8);
-  state: String(6);
-  total: Decimal(7, 2);
-  lines: List<Line>(table: "sized_basket_lines");
-  named: Map<String, Line>(table: "sized_basket_named");
+  id: Int @primary
+  code: String(8)
+  state: String(6)
+  total: Decimal(7, 2)
+  lines: List<Line>(table: "sized_basket_lines")
+  named: Map<String, Line>(table: "sized_basket_named")
 
   rules {
-    index(total, code);
-    index(code, where: total > 1.25, name: "sized_baskets_dear");
-    unique(code, where: state == "open");
+    index(total, code)
+    index(code, where: total > 1.25, name: "sized_baskets_dear")
+    unique(code, where: state == "open")
   }
 }
 
 @table("sized_shelves")
 entity Shelf {
-  code: String(4) @primary;
-  marks: Set<String>(table: "sized_shelf_marks");
+  code: String(4) @primary
+  marks: Set<String>(table: "sized_shelf_marks")
 }
 
 mutation add_basket(id: Int, code: String, state: String, total: Decimal, lines: List<Line>) {
-  insert Basket b { b.id = id, b.code = code, b.state = state, b.total = total, b.lines = lines }
+  insert Basket b { b.id = id; b.code = code; b.state = state; b.total = total; b.lines = lines }
 }
 
 mutation open_basket(id: Int, code: String, total: Decimal) {
-  insert Basket b matched by b.code { b.id = id, b.code = code, b.state = "open", b.total = total }
+  insert Basket b matched by b.code { b.id = id; b.code = code; b.state = "open"; b.total = total }
   else update { b.total = total }
 }
 
@@ -55,73 +55,73 @@ mutation name_lines(id: Int, lines: Map<String, Line>) {
 
 # A record and a list of them give the same columns (055), of other sizes than their members.
 record NewLoose {
-  id: Int;
-  price: Decimal;
-  other: Decimal?;
+  id: Int
+  price: Decimal
+  other: Decimal?
 }
 
 @table("sized_bands")
 entity Band {
-  kind: Int;
-  top: Decimal(4, 1);
+  kind: Int
+  top: Decimal(4, 1)
 
   rules {
-    primary(kind, top);
+    primary(kind, top)
   }
 }
 
 record Banded {
-  id: Int;
-  band: Band;
+  id: Int
+  band: Band
 }
 
 @table("sized_loose")
 entity Loose {
-  id: Int @primary;
-  price: Decimal(7, 2);
-  coarse: Decimal(7, 1)?;
-  band: Band?;
+  id: Int @primary
+  price: Decimal(7, 2)
+  coarse: Decimal(7, 1)?
+  band: Band?
 }
 
 mutation add_loose(row: NewLoose) {
-  insert Loose l { l.id = row.id, l.price = row.price, l.coarse = row.other }
+  insert Loose l { l.id = row.id; l.price = row.price; l.coarse = row.other }
 }
 
 mutation add_loose_twice(row: NewLoose) {
-  insert Loose l { l.id = row.id, l.price = row.price, l.coarse = row.price }
+  insert Loose l { l.id = row.id; l.price = row.price; l.coarse = row.price }
 }
 
 mutation add_loose_or_none(id: Int, amount: Decimal?) {
-  insert Loose l { l.id = id, l.price = amount ?? 0 }
+  insert Loose l { l.id = id; l.price = amount ?? 0 }
 }
 
 mutation add_loose_in_parentheses(id: Int, amount: Decimal) {
-  insert Loose l { l.id = id, l.price = (amount) }
+  insert Loose l { l.id = id; l.price = (amount) }
 }
 
 mutation add_all_loose(rows: List<NewLoose>) {
-  insert Loose l from row in rows { l.id = row.id, l.price = row.price, l.coarse = row.other }
+  insert Loose l from row in rows { l.id = row.id; l.price = row.price; l.coarse = row.other }
 }
 
 mutation put_all_loose(rows: List<NewLoose>) {
-  insert Loose l from row in rows matched by l.id { l.id = row.id, l.price = row.price }
+  insert Loose l from row in rows matched by l.id { l.id = row.id; l.price = row.price }
   else update { l.coarse = row.price }
 }
 
 mutation add_band(kind: Int, top: Decimal) {
-  insert Band b { b.kind = kind, b.top = top }
+  insert Band b { b.kind = kind; b.top = top }
 }
 
 mutation add_banded(row: Banded) {
-  insert Loose l { l.id = row.id, l.price = 1, l.band = row.band }
+  insert Loose l { l.id = row.id; l.price = 1; l.band = row.band }
 }
 
 mutation add_all_banded(rows: List<Banded>) {
-  insert Loose l from row in rows { l.id = row.id, l.price = 1, l.band = row.band }
+  insert Loose l from row in rows { l.id = row.id; l.price = 1; l.band = row.band }
 }
 
 query loose() {
-  from l in Loose order by l.id select { l.id, l.price, l.coarse }
+  from l in Loose order by l.id select { l.id; l.price; l.coarse }
 }
 
 mutation remove_line(id: Int, line: Line) {
@@ -129,7 +129,7 @@ mutation remove_line(id: Int, line: Line) {
 }
 
 query basket_of(id: Int) {
-  from b in Basket where b.id == id select b { id, code, total, lines, named }
+  from b in Basket where b.id == id select b { id; code; total; lines; named }
 }
 
 query baskets_with_price(price: Decimal) {
@@ -145,24 +145,24 @@ query baskets_at(total: Decimal) {
 }
 
 mutation add_shelf(code: String, marks: Set<String>) {
-  insert Shelf s { s.code = code, s.marks = marks }
+  insert Shelf s { s.code = code; s.marks = marks }
 }
 
 query shelf_of(code: String) {
-  from s in Shelf where s.code == code select s { code, marks }
+  from s in Shelf where s.code == code select s { code; marks }
 }
 
 mutation upsert_loose_same(id: Int, price: Decimal, coarse: Decimal?) {
-  insert Loose l matched by l.id { l.id = id, l.price = price, l.coarse = coarse }
+  insert Loose l matched by l.id { l.id = id; l.price = price; l.coarse = coarse }
   else update same
 }
 
 mutation update_or_insert_loose(id: Int, price: Decimal, band: Band?) {
-  update Loose l matched by l.id == id { l.price = price, l.band = band }
+  update Loose l matched by l.id == id { l.price = price; l.band = band }
   else insert same
 }
 
 mutation open_basket_when_total(id: Int, code: String, total: Decimal, floor: Decimal) {
-  insert Basket b matched by b.code { b.id = id, b.code = code, b.state = "open", b.total = total }
+  insert Basket b matched by b.code { b.id = id; b.code = code; b.state = "open"; b.total = total }
   else update same if b.total == floor
 }

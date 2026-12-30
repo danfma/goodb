@@ -1,12 +1,12 @@
 # Text is ordered and compared as each database does it: no statement says COLLATE.
-module words;
+module words
 
 entity Word {
-  id: Int @primary;
-  text: String;
+  id: Int @primary
+  text: String
 }
 
-mutation add_word(id: Int, text: String) { insert Word w { w.id = id w.text = text } returning w }
+mutation add_word(id: Int, text: String) { insert Word w { w.id = id; w.text = text } returning w }
 
 mutation remove_words_below(bound: String) { delete Word w where w.text < bound }
 

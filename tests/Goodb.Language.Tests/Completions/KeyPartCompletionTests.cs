@@ -4,9 +4,9 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class KeyPartCompletionTests
 {
     private const string School = """
-        module school;
+        module school
 
-        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
+        entity Enrollment { id: Uuid; tenant_id: Uuid; student_id: Uuid; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } }
 
         """;
 
@@ -37,7 +37,7 @@ public sealed class KeyPartCompletionTests
             School
                 + "@unique(tenant_id, enrollment.id, sheet_date)\nentity Sheet "
                 + Members
-                + "\nmutation m(t: Uuid) { insert Sheet s matched by s.tenant_id, | { s.tenant_id = t } else discard }"
+                + "\nmutation m(t: Uuid) { insert Sheet s matched by s.tenant_id,; | { s.tenant_id = t } else discard }"
         );
 
         await Assert.That(labels).Contains("s.enrollment.id");
@@ -56,29 +56,29 @@ public sealed class KeyPartCompletionTests
     public async Task A_transitively_shared_part_is_not_offered_as_an_own_part_of_a_reference()
     {
         const string transitive = """
-            module school;
+            module school
 
-            entity School { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity School { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
             entity Student {
-              tenant_id: Int;
-              id: Int;
-              school: School by (tenant_id shared, id);
+              tenant_id: Int
+              id: Int
+              school: School by (tenant_id shared, id)
 
               rules {
-                unique(tenant_id, school, id);
-                primary(tenant_id, id);
+                unique(tenant_id, school, id)
+                primary(tenant_id, id)
               }
             }
 
             entity Seat {
-              id: Int @primary;
-              tenant_id: Int;
-              school: School by (tenant_id shared, id);
-              student: Student by (school shared, id);
+              id: Int @primary
+              tenant_id: Int
+              school: School by (tenant_id shared, id)
+              student: Student by (school shared, id)
 
               rules {
-                unique(tenant_id, |);
+                unique(tenant_id, |)
               }
             }
             """;
@@ -93,18 +93,18 @@ public sealed class KeyPartCompletionTests
     public async Task A_reference_without_a_valid_keyed_target_offers_no_synthetic_part()
     {
         const string broken = """
-            module school;
+            module school
 
-            entity Keyless { code: String; }
+            entity Keyless { code: String }
 
             entity Seat {
-              id: Int @primary;
-              tenant_id: Int;
-              missing: Missing by (tenant_id shared, id);
-              keyless: Keyless by (code shared);
+              id: Int @primary
+              tenant_id: Int
+              missing: Missing by (tenant_id shared, id)
+              keyless: Keyless by (code shared)
 
               rules {
-                unique(tenant_id, |);
+                unique(tenant_id, |)
               }
             }
             """;

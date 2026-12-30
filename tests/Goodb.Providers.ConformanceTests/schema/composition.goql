@@ -1,50 +1,50 @@
 # 035: aliases and traits on a real database.
-module composition;
+module composition
 
-scalar Locale extending String @max_length(5);
+scalar Locale extending String @max_length(5)
 
-alias Key = Uuid;
-alias Money = Amount;
-alias Titles = Map<Language, Title>;
+alias Key = Uuid
+alias Money = Amount
+alias Titles = Map<Language, Title>
 
 trait Audited {
-  created_at: DateTime @default(std::now());
-  updated_at: DateTime @default("2100-01-01T00:00:00Z");
+  created_at: DateTime @default(std::now())
+  updated_at: DateTime @default("2100-01-01T00:00:00Z")
 
   rules {
-    check(created_at <= updated_at);
+    check(created_at <= updated_at)
   }
 }
 
-trait Versioned extending Audited { version: Int @concurrency; }
+trait Versioned extending Audited { version: Int @concurrency }
 
 trait Labelled {
-  label: String @max_length(20);
+  label: String @max_length(20)
 }
 
-abstract entity Party { id: Key @primary; name: String; }
+abstract entity Party { id: Key @primary; name: String }
 
 entity Publisher extending Party, Versioned, Audited, Labelled {
-  balance: Money;
-  titles: Titles(key: locale);
+  balance: Money
+  titles: Titles(key: locale)
 }
 
 entity Title extending Labelled {
-  id: Key @primary;
-  publisher: Holder;
-  locale: Language;
+  id: Key @primary
+  publisher: Holder
+  locale: Language
 
   rules {
-    unique(publisher, locale);
+    unique(publisher, locale)
   }
 }
 
 mutation add_publisher(id: Key, name: String, label: String, balance: Money) {
-  insert Holder p { p.id = id p.name = name p.label = label p.balance = balance } returning p
+  insert Holder p { p.id = id; p.name = name; p.label = label; p.balance = balance } returning p
 }
 
 mutation add_title(id: Key, publisher: Key, locale: String, label: String) {
-  insert Title t { t.id = id t.publisher = publisher t.locale = locale t.label = label } returning t
+  insert Title t { t.id = id; t.publisher = publisher; t.locale = locale; t.label = label } returning t
 }
 
 mutation rename_publisher(id: Key, version: Int, name: String) {
@@ -53,9 +53,9 @@ mutation rename_publisher(id: Key, version: Int, name: String) {
 
 stream query publisher(id: Key) {
   from p in Holder where p.id == id
-  select p { id, name, label, balance, version, titles: { id, locale, label } }
+  select p { id; name; label; balance; version; titles: { id; locale; label } }
 }
 
-alias Amount = Decimal;
-alias Language = Locale;
-alias Holder = Publisher;
+alias Amount = Decimal
+alias Language = Locale
+alias Holder = Publisher

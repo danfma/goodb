@@ -10,32 +10,32 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class AssignedValueTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar TicketCode extending Uuid;
+        scalar TicketCode extending Uuid
 
-        entity Owner { id: Uuid @primary; }
+        entity Owner { id: Uuid @primary }
 
         entity T {
-          id: Int @primary;
-          s: String?;
-          c: Char?;
-          b: Byte?;
-          h: Short?;
-          n: Int?;
-          l: Long?;
-          f: Float?;
-          g: Double?;
-          m: Decimal?;
-          flag: Bool?;
-          u: Uuid?;
-          code: TicketCode?;
-          at: DateTime?;
-          wall: LocalDateTime?;
-          d: Date?;
-          hour: Time?;
-          doc: Json?;
-          owner: Owner?;
+          id: Int @primary
+          s: String?
+          c: Char?
+          b: Byte?
+          h: Short?
+          n: Int?
+          l: Long?
+          f: Float?
+          g: Double?
+          m: Decimal?
+          flag: Bool?
+          u: Uuid?
+          code: TicketCode?
+          at: DateTime?
+          wall: LocalDateTime?
+          d: Date?
+          hour: Time?
+          doc: Json?
+          owner: Owner?
         }
         """;
 
@@ -71,7 +71,7 @@ public sealed class AssignedValueTests
     public async Task Literal_of_another_type_is_refused(string member, string literal)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m() { insert T t { t.id = 1 t.{{member}} = {{literal}} } }"""
+            $$"""mutation m() { insert T t { t.id = 1; t.{{member}} = {{literal}} } }"""
         );
 
         await Assert.That(diagnostics.Count).IsEqualTo(1);
@@ -122,7 +122,7 @@ public sealed class AssignedValueTests
     public async Task Parameter_of_another_type_is_refused_in_an_insert(string member, string type)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(p: {{type}}) { insert T t { t.id = 1 t.{{member}} = p } }"""
+            $$"""mutation m(p: {{type}}) { insert T t { t.id = 1; t.{{member}} = p } }"""
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);

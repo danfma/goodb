@@ -14,30 +14,30 @@ namespace Goodb.Language.Tests.Migrations;
 public sealed class MigrationGrammarTests
 {
     [Test]
-    [Arguments("module app;", "ModuleScope")]
-    [Arguments("create module app;", "CreateModule")]
-    [Arguments("create module sales @schema(\"public\");", "CreateModule")]
-    [Arguments("create entity Customer { id: Int @primary; }", "CreateEntity")]
-    [Arguments("create entity app.Customer { };", "CreateEntity")]
-    [Arguments("alter module sales;", "AlterModule")]
-    [Arguments("alter module sales @schema(\"shop\");", "AlterModule")]
-    [Arguments("alter module sales { remove @schema; }", "AlterModule")]
-    [Arguments("alter module sales { remove @schema; };", "AlterModule")]
-    [Arguments("alter @table(\"tb_customer\") entity Customer;", "AlterEntity")]
+    [Arguments("module app", "ModuleScope")]
+    [Arguments("create module app", "CreateModule")]
+    [Arguments("create module sales @schema(\"public\")", "CreateModule")]
+    [Arguments("create entity Customer { id: Int @primary }", "CreateEntity")]
+    [Arguments("create entity app.Customer { }", "CreateEntity")]
+    [Arguments("alter module sales", "AlterModule")]
+    [Arguments("alter module sales @schema(\"shop\")", "AlterModule")]
+    [Arguments("alter module sales { remove @schema }", "AlterModule")]
+    [Arguments("alter module sales { remove @schema }", "AlterModule")]
+    [Arguments("alter @table(\"tb_customer\") entity Customer", "AlterEntity")]
     [Arguments("alter entity Customer { }", "AlterEntity")]
-    [Arguments("alter entity Customer { };", "AlterEntity")]
-    [Arguments("rename module sales to commerce;", "RenameModule")]
-    [Arguments("rename entity app.Note to sales.Note;", "RenameEntity")]
-    [Arguments("keep module legacy;", "KeepDeclaration")]
-    [Arguments("keep entity Coupon;", "KeepDeclaration")]
-    [Arguments("restore entity Coupon;", "RestoreDeclaration")]
-    [Arguments("restore module legacy;", "RestoreDeclaration")]
-    [Arguments("drop entity Coupon;", "DropDeclaration")]
-    [Arguments("drop module legacy;", "DropDeclaration")]
-    [Arguments("declare { drop entity A; } run { }", "Declare")]
-    [Arguments("declare { } run { todo; };", "Declare")]
+    [Arguments("alter entity Customer { }", "AlterEntity")]
+    [Arguments("rename module sales to commerce", "RenameModule")]
+    [Arguments("rename entity app.Note to sales.Note", "RenameEntity")]
+    [Arguments("keep module legacy", "KeepDeclaration")]
+    [Arguments("keep entity Coupon", "KeepDeclaration")]
+    [Arguments("restore entity Coupon", "RestoreDeclaration")]
+    [Arguments("restore module legacy", "RestoreDeclaration")]
+    [Arguments("drop entity Coupon", "DropDeclaration")]
+    [Arguments("drop module legacy", "DropDeclaration")]
+    [Arguments("declare { drop entity A } run { }", "Declare")]
+    [Arguments("declare { } run { todo }", "Declare")]
     [Arguments("sql { SELECT 1; }", "SqlBlock")]
-    [Arguments("sqlite::sql { SELECT 1 };", "SqlBlock")]
+    [Arguments("sqlite::sql { SELECT 1 }", "SqlBlock")]
     [Arguments("todo;", "Todo")]
     [Arguments("", "")]
     [Arguments("# nothing\n// at all\n", "")]
@@ -52,7 +52,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Reads_the_names_and_the_kind_of_what_is_renamed_and_disposed_of()
     {
-        var file = Parse("rename entity app.Note to sales.Memo;\nkeep module legacy;");
+        var file = Parse("rename entity app.Note to sales.Memo\nkeep module legacy");
 
         var rename = (RenameEntity)file.Statements[0];
         var keep = (KeepDeclaration)file.Statements[1];
@@ -66,7 +66,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Reads_without_transaction_at_the_start()
     {
-        var file = Parse("# indexes\nwithout transaction;\nsql { SELECT 1; }");
+        var file = Parse("# indexes\nwithout transaction\nsql { SELECT 1; }");
 
         await Assert.That(Messages(file)).IsEmpty();
         await Assert.That(file.WithoutTransaction).IsTrue();
@@ -79,17 +79,17 @@ public sealed class MigrationGrammarTests
         var file = Parse(
             """
             create @table("tb", schema: "shop") entity Customer {
-              id: Long @primary @generated;
-              email: String @column("e_mail") @unique;
-              status: String @default("open");
-              a: Int = 0;
-              b: Int?;
-              referrer: Customer?;
-              author: User @column("author_ref");
+              id: Long @primary @generated
+              email: String @column("e_mail") @unique
+              status: String @default("open")
+              a: Int = 0
+              b: Int?
+              referrer: Customer?
+              author: User @column("author_ref")
 
               rules {
-                unique(a, b);
-                check(a > 0 && b > 0, name: "positive");
+                unique(a, b)
+                check(a > 0 && b > 0, name: "positive")
               }
             }
             """
@@ -123,20 +123,20 @@ public sealed class MigrationGrammarTests
         var file = Parse(
             """
             alter entity Customer {
-              add phone: String?;
-              alter phone: String? @max_length(80);
-              restore notes: String = "";
-              rename mail to email;
-              keep notes;
-              drop fax;
-              add primary(a);
-              add unique(customer, number);
-              add check(issued_at <= due_at, name: "invoice_dates");
-              remove unique(customer, number, name: "u");
-              remove primary(a);
-              remove check(name: "invoice_dates");
-              remove @table;
-              remove constraint "invoice_old_key";
+              add phone: String?
+              alter phone: String? @max_length(80)
+              restore notes: String = ""
+              rename mail to email
+              keep notes
+              drop fax
+              add primary(a)
+              add unique(customer, number)
+              add check(issued_at <= due_at, name: "invoice_dates")
+              remove unique(customer, number, name: "u")
+              remove primary(a)
+              remove check(name: "invoice_dates")
+              remove @table
+              remove constraint "invoice_old_key"
             }
             """
         );
@@ -179,7 +179,7 @@ public sealed class MigrationGrammarTests
         bool isNow
     )
     {
-        var file = Parse($"alter entity A {{ add x: String = {written}; }}");
+        var file = Parse($"alter entity A {{ add x: String = {written} }}");
         var add = (AddMember)((AlterEntity)file.Statements.Single()).Changes.Single();
         var given = ((GivenFill)add.Member.Fill!).Value;
 
@@ -196,7 +196,7 @@ public sealed class MigrationGrammarTests
     [Arguments("session::code")]
     public async Task Takes_no_call_of_a_function_of_the_database_for_existing_rows(string written)
     {
-        var file = Parse($"alter entity A {{ add x: String = {written}; }}");
+        var file = Parse($"alter entity A {{ add x: String = {written} }}");
 
         await Assert.That(Messages(file)).Contains("a literal, 'std::now()' or 'todo'");
         await Assert.That(Messages(file)).DoesNotContain("@default");
@@ -205,7 +205,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Reads_a_value_that_is_still_to_be_decided()
     {
-        var file = Parse("alter entity A { add x: String = todo; }");
+        var file = Parse("alter entity A { add x: String = todo }");
         var add = (AddMember)((AlterEntity)file.Statements.Single()).Changes.Single();
 
         await Assert.That(Messages(file)).IsEmpty();
@@ -217,7 +217,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Takes_a_constraint_repeated_on_a_member()
     {
-        var file = Parse("create entity A { total: Decimal @min(0) @min(10, name: \"floor\"); }");
+        var file = Parse("create entity A { total: Decimal @min(0) @min(10, name: \"floor\") }");
         var member = ((CreateEntity)file.Statements.Single()).Members.Single();
 
         await Assert.That(Messages(file)).IsEmpty();
@@ -227,7 +227,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Still_refuses_a_column_said_twice()
     {
-        var file = Parse("create entity A { x: Int @column(\"a\") @column(\"b\"); }");
+        var file = Parse("create entity A { x: Int @column(\"a\") @column(\"b\") }");
 
         await Assert.That(Places(file)).IsEqualTo("ORM107(1,40)");
     }
@@ -239,26 +239,26 @@ public sealed class MigrationGrammarTests
         var file = Parse(
             """
             create entity sql {
-              sql: String;
-              keep: Int;
-              to: Int;
-              drop: Int;
-              todo: Int;
-              module: Int;
-              constraint: Int;
-              without: Int;
+              sql: String
+              keep: Int
+              to: Int
+              drop: Int
+              todo: Int
+              module: Int
+              constraint: Int
+              without: Int
             }
             alter entity sql {
-              rename to to rename;
-              keep keep;
-              drop remove;
-              add add: Int;
-              alter alter: Int;
+              rename to to rename
+              keep keep
+              drop remove
+              add add: Int
+              alter alter: Int
             }
-            rename entity to to entity;
-            drop entity sql;
-            keep entity entity;
-            module sql;
+            rename entity to to entity
+            drop entity sql
+            keep entity entity
+            module sql
             """
         );
 
@@ -271,7 +271,7 @@ public sealed class MigrationGrammarTests
     public async Task Gives_each_part_its_place()
     {
         var file = Parse(
-            "module app;\nalter entity Customer {\n  add phone: String = \"\";\n  rename a to b;\n  remove unique(x);\n}\nsql {\n  SELECT 1;\n}"
+            "module app\nalter entity Customer {\n  add phone: String = \"\"\n  rename a to b\n  remove unique(x)\n}\nsql {\n  SELECT 1;\n}"
         );
 
         var alter = (AlterEntity)file.Statements[1];
@@ -304,7 +304,7 @@ public sealed class MigrationGrammarTests
     [Test]
     public async Task Reads_the_databases_of_a_sql_block()
     {
-        var file = Parse("sql {a} postgres::sql {b} sqlite::sql {c} sql {d}");
+        var file = Parse("sql {a}; postgres::sql {b}; sqlite::sql {c}; sql {d}");
 
         await Assert.That(Messages(file)).IsEmpty();
         await Assert

@@ -10,7 +10,7 @@ public sealed class ListPositionTests
     private const string Read = "query read() { from o in Owner select o { lines: { text } } }";
 
     private const string Add =
-        "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } }";
+        "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } }";
 
     [Test]
     public async Task A_list_is_ordered_by_its_index_and_then_by_the_key()
@@ -46,7 +46,7 @@ public sealed class ListPositionTests
     public async Task An_insert_that_assigns_the_position_computes_nothing()
     {
         const string Assigning =
-            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 l.position = 3 } }";
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1; l.position = 3 } }";
 
         var schema = Schema("lines: List<Line>(index: position);");
 
@@ -61,14 +61,14 @@ public sealed class ListPositionTests
     public async Task A_custom_scalar_over_a_whole_number_keeps_a_position(string type)
     {
         var schema = $$"""
-            module app;
-            scalar Rank extending {{type}};
-            entity Owner { id: Long @primary; lines: List<Line>(index: rank); }
-            entity Line { id: Long @primary; owner: Owner; text: String; rank: Rank @column("line_rank"); small: Short; }
+            module app
+            scalar Rank extending {{type}}
+            entity Owner { id: Long @primary; lines: List<Line>(index: rank) }
+            entity Line { id: Long @primary; owner: Owner; text: String; rank: Rank @column("line_rank"); small: Short }
             """;
 
         const string Units =
-            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } }";
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } }";
 
         await Assert.That(Filled.Diagnostics(schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();
@@ -123,11 +123,11 @@ public sealed class ListPositionTests
     {
         var diagnostics = Filled.Diagnostics(
             $$"""
-            module app;
-            alias Label = String;
-            alias Rank = Short;
-            entity Owner { id: Long @primary; lines: List<Line>({{options}}); }
-            entity Line { id: Long @primary; owner: Owner; text: String; note: Label; rank: Rank; }
+            module app
+            alias Label = String
+            alias Rank = Short
+            entity Owner { id: Long @primary; lines: List<Line>({{options}}) }
+            entity Line { id: Long @primary; owner: Owner; text: String; note: Label; rank: Rank }
             """,
             Read
         );
@@ -140,11 +140,11 @@ public sealed class ListPositionTests
     public async Task A_list_and_its_member_come_from_traits()
     {
         const string Schema = """
-            module app;
-            trait Billed { lines: List<Line>(index: position); }
-            trait Placed { position: Int; }
-            entity Owner extending Billed { id: Long @primary; }
-            entity Line extending Placed { id: Long @primary; owner: Owner; text: String; small: Short; }
+            module app
+            trait Billed { lines: List<Line>(index: position) }
+            trait Placed { position: Int }
+            entity Owner extending Billed { id: Long @primary }
+            entity Line extending Placed { id: Long @primary; owner: Owner; text: String; small: Short }
             """;
 
         await Assert.That(Filled.Diagnostics(Schema, Add)).IsEmpty();
@@ -156,9 +156,9 @@ public sealed class ListPositionTests
     public async Task A_generated_key_cannot_be_the_index()
     {
         const string Schema = """
-            module app;
-            entity Owner { id: Long @primary; lines: List<Line>(index: id); }
-            entity Line { id: Long @primary @generated; owner: Owner; text: String; }
+            module app
+            entity Owner { id: Long @primary; lines: List<Line>(index: id) }
+            entity Line { id: Long @primary @generated; owner: Owner; text: String }
             """;
 
         var diagnostics = Filled.Diagnostics(Schema, Read);
@@ -178,9 +178,9 @@ public sealed class ListPositionTests
     {
         var diagnostics = Filled.Diagnostics(
             $$"""
-            module app;
+            module app
 
-            entity Owner { id: Long @primary; lines: List<Line>(index: position); }
+            entity Owner { id: Long @primary; lines: List<Line>(index: position) }
             entity Line { id: Long @primary; position: Int; {{references}} }
             """
         );
@@ -201,7 +201,7 @@ public sealed class ListPositionTests
     )]
     [Arguments(
         "one: List<Line>(index: position, owner: left);",
-        "entity Other { id: Long @primary; two: List<Line>(index: position); }"
+        "entity Other { id: Long @primary; two: List<Line>(index: position) }"
     )]
     public async Task Two_lists_that_fill_one_member_differently_are_refused(
         string members,
@@ -212,7 +212,7 @@ public sealed class ListPositionTests
 
         var diagnostics = Filled.Diagnostics(
             $$"""
-            module app;
+            module app
 
             entity Owner { id: Long @primary; {{members}} }
             {{other}}
@@ -241,7 +241,7 @@ public sealed class ListPositionTests
     public async Task A_conflict_on_a_position_left_out_is_refused(string action)
     {
         var units =
-            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } "
+            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 }; "
             + $"{action} }}";
 
         var diagnostics = Filled.Diagnostics(
@@ -307,13 +307,13 @@ public sealed class ListPositionTests
     public async Task An_owner_written_with_the_clock_of_the_database_is_compared_with_it()
     {
         const string Schema = """
-            module app;
-            entity Day { at: DateTime @primary; lines: List<Line>(index: position); }
-            entity Line { id: Long @primary; day: Day; position: Int; }
+            module app
+            entity Day { at: DateTime @primary; lines: List<Line>(index: position) }
+            entity Line { id: Long @primary; day: Day; position: Int }
             """;
 
         const string Units =
-            "mutation add(id: Long) { insert Line l { l.id = id l.day = std::now() } }";
+            "mutation add(id: Long) { insert Line l { l.id = id; l.day = std::now() } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
@@ -329,11 +329,11 @@ public sealed class ListPositionTests
     )
     {
         var schema = $$"""
-            module app;
-            entity Owner { id: Long @primary; lines: List<Line>(index: position); }
-            entity Other { id: Long @primary; }
-            entity Line { id: Long @primary; {{counted}}position: Int; }
-            entity Line { id: Long @primary; owner: Owner; position: Int; }
+            module app
+            entity Owner { id: Long @primary; lines: List<Line>(index: position) }
+            entity Other { id: Long @primary }
+            entity Line { id: Long @primary; {{counted}}position: Int }
+            entity Line { id: Long @primary; owner: Owner; position: Int }
             """;
 
         const string Units = "mutation add(id: Long) { insert Line l { l.id = id } }";
@@ -352,17 +352,17 @@ public sealed class ListPositionTests
 
     private static string Schema(string member, string rules = "") =>
         $$"""
-            module app;
+            module app
             entity Owner { id: Long @primary; {{member}} }
             entity Line {
-              id: Long @primary;
-              owner: Owner;
-              text: String;
-              position: Int;
-              small: Short;
-              optional: Int?;
-              defaulted: Int @default(1);
-              versioned: Int @concurrency;
+              id: Long @primary
+              owner: Owner
+              text: String
+              position: Int
+              small: Short
+              optional: Int?
+              defaulted: Int @default(1)
+              versioned: Int @concurrency
               {{(string.IsNullOrEmpty(rules) ? "" : $"rules {{ {rules} }}")}}
             }
             """;

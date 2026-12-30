@@ -8,31 +8,31 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SingleMemberCollectionTests
 {
     private const string Schema = """
-        module app;
+        module app
         entity Owner {
-          id: Long @primary;
-          lines: List<Line>(order: id);
-          titles: Map<String, Line>(key: code);
-          marks: Bag<Line>;
-          notes: Set<Line>;
-          codes: Set<Line>(key: code);
-          spot: Owner?;
+          id: Long @primary
+          lines: List<Line>(order: id)
+          titles: Map<String, Line>(key: code)
+          marks: Bag<Line>
+          notes: Set<Line>
+          codes: Set<Line>(key: code)
+          spot: Owner?
         }
         entity Line {
-          id: Long @primary;
-          owner: Owner;
-          product: Product;
-          gift: Product?;
-          code: String;
-          amount: Decimal;
-          text: String?;
-          count: Int?;
+          id: Long @primary
+          owner: Owner
+          product: Product
+          gift: Product?
+          code: String
+          amount: Decimal
+          text: String?
+          count: Int?
 
           rules {
-            unique(owner, code);
+            unique(owner, code)
           }
         }
-        entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product); }
+        entity Product { id: Uuid @primary; name: String; lines: Set<Line>(owner: product) }
         """;
 
     private const string Object = "o";
@@ -102,7 +102,7 @@ public sealed class SingleMemberCollectionTests
     {
         var diagnostics = Filled.Diagnostics(
             Schema,
-            "query read() { from p in Product select p { lines: { id, owner: { lines: amount } } } }"
+            "query read() { from p in Product select p { lines: { id; owner: { lines: amount } } } }"
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);

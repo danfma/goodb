@@ -36,7 +36,7 @@ internal sealed class RandomMigrations(int seed)
         _random.Next(5) switch
         {
             0 or 1 => Relocation(),
-            2 => $"create module {One(Modules)};\n{Create()}",
+            2 => $"create module {One(Modules)}\n{Create()}",
             3 => PassingOn(),
             _ => Referring(),
         };
@@ -56,7 +56,7 @@ internal sealed class RandomMigrations(int seed)
 
         if (module is null)
         {
-            return $"create module {One(Modules)};";
+            return $"create module {One(Modules)}";
         }
 
         var moved = new List<EntityObject> { start };
@@ -74,12 +74,12 @@ internal sealed class RandomMigrations(int seed)
 
         if (free.Count < moved.Count)
         {
-            return $"create module {One(Modules)};";
+            return $"create module {One(Modules)}";
         }
 
         var renames = moved
             .OrderBy(_ => _random.Next())
-            .Select((x, i) => $"rename entity {Written(x)} to {module.Name}.{free[i]};")
+            .Select((x, i) => $"rename entity {Written(x)} to {module.Name}.{free[i]}")
             .ToList();
 
         // Now and then one stays behind, or one of the old names is given again.
@@ -92,7 +92,7 @@ internal sealed class RandomMigrations(int seed)
         {
             renames.Insert(
                 _random.Next(renames.Count + 1),
-                $"create entity {Written(Pick(moved)!)} {{ id: Int @primary; }}"
+                $"create entity {Written(Pick(moved)!)} {{ id: Int @primary }}"
             );
         }
 
@@ -111,31 +111,31 @@ internal sealed class RandomMigrations(int seed)
 
         var next =
             Pick(_schema.Entities) is { } other && _random.Next(2) == 0
-                ? $"rename entity {Written(other)} to {Written(entity)};"
-                : $"create entity {Written(entity)} {{ id: Int @primary; }}";
+                ? $"rename entity {Written(other)} to {Written(entity)}"
+                : $"create entity {Written(entity)} {{ id: Int @primary }}";
 
-        return $"rename entity {Written(entity)} to {away};\n{next}";
+        return $"rename entity {Written(entity)} to {away}\n{next}";
     }
 
     private string Referring() =>
         Pick(_schema.Entities) is { IsKept: false } entity
         && Pick(_schema.Entities.Where(x => x.Module == entity.Module)) is { } target
-            ? $"alter entity {Written(entity)} {{ add {One(Members)}: {target.Name}?{Column()}; }}"
+            ? $"alter entity {Written(entity)} {{ add {One(Members)}: {target.Name}?;{Column()} }}"
             : Create();
 
     private string Statement() =>
         _random.Next(24) switch
         {
-            0 => $"module {Module()};",
-            1 => $"create module {One(Modules)}{Schema()};",
+            0 => $"module {Module()}",
+            1 => $"create module {One(Modules)}{Schema()}",
             2 => $"alter module {Module()}{Schema()}{(Seldom() ? " { remove @schema; }" : ";")}",
-            3 => $"rename module {Module()} to {One(Modules)};",
+            3 => $"rename module {Module()} to {One(Modules)}",
             4 => $"{Removal()} module {Module()};",
             5 or 6 or 7 or 8 => Create(),
-            9 or 10 or 11 => $"rename entity {Entity()} to {Destination()};",
-            12 => $"keep entity {Entity()};",
-            13 => $"restore entity {Entity(x => x.IsKept)};",
-            14 => $"drop entity {Entity()};",
+            9 or 10 or 11 => $"rename entity {Entity()} to {Destination()}",
+            12 => $"keep entity {Entity()}",
+            13 => $"restore entity {Entity(x => x.IsKept)}",
+            14 => $"drop entity {Entity()}",
             15 => Seldom() ? $"declare {{ {Create()} }} run {{ sql {{ SELECT 1 }} }}" : "todo;",
             _ => Alteration(),
         };

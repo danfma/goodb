@@ -86,26 +86,26 @@ public sealed class CreateChainConformanceTests
     [Test]
     public async Task A_declared_reference_to_a_new_entity_applies_over_rows() =>
         await AppliesOverRowsAsync(
-            "entity A { id: Int @primary; } entity K { id: Int @primary; } entity B { id: Int @primary; x: A?; }",
-            "entity A { id: Int @primary; } entity K { id: String @primary; } entity N { id: Int @primary; k: K; } "
-                + "entity B { id: Int @primary; x: N?; }"
+            "entity A { id: Int @primary } entity K { id: Int @primary } entity B { id: Int @primary; x: A? }",
+            "entity A { id: Int @primary } entity K { id: String @primary } entity N { id: Int @primary; k: K } "
+                + "entity B { id: Int @primary; x: N? }"
         );
 
     [Test]
     public async Task A_required_unique_member_is_restored_over_rows_written_without_it() =>
         await AppliesOverRowsAsync(
-            "entity E { id: Int @primary; code: Int @unique; }",
-            "entity E { id: Int @primary; }",
-            "entity E { id: Int @primary; code: Int @unique; }"
+            "entity E { id: Int @primary; code: Int @unique }",
+            "entity E { id: Int @primary }",
+            "entity E { id: Int @primary; code: Int @unique }"
         );
 
     [Test]
     public async Task A_member_is_made_required_and_unique_over_rows_without_a_value() =>
         await AppliesOverRowsAsync(
-            "entity E { id: Int @primary; code: Int?; }",
-            "entity E { id: Int @primary; code: Int?; other: Int?; }",
-            "entity E { id: Int @primary; code: Int?; }",
-            "entity E { id: Int @primary; code: Int @unique; other: Int?; }"
+            "entity E { id: Int @primary; code: Int? }",
+            "entity E { id: Int @primary; code: Int?; other: Int? }",
+            "entity E { id: Int @primary; code: Int? }",
+            "entity E { id: Int @primary; code: Int @unique; other: Int? }"
         );
 
     [Test]
@@ -114,17 +114,17 @@ public sealed class CreateChainConformanceTests
         using var chain = new SqliteChain();
 
         var outcome = await chain.RunAsync([
-            [("schema/m.goql", "module m; entity Delta { id: Int @primary; code: Uuid; }")],
+            [("schema/m.goql", "module m; entity Delta { id: Int @primary; code: Uuid }")],
             [
                 (
                     "schema/m.goql",
-                    "module m; entity Gamma { id: Int @primary; } entity Delta { id: Int @primary; code: Uuid; }"
+                    "module m; entity Gamma { id: Int @primary } entity Delta { id: Int @primary; code: Uuid }"
                 ),
             ],
             [
                 (
                     "schema/m.goql",
-                    "module m; entity Gamma { id: Int @primary; } entity Delta { id: Int @primary; code: Gamma @unique; }"
+                    "module m; entity Gamma { id: Int @primary } entity Delta { id: Int @primary; code: Gamma @unique }"
                 ),
             ],
         ]);
@@ -142,16 +142,16 @@ public sealed class CreateChainConformanceTests
             [
                 (
                     "schema/m.goql",
-                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique; } entity Beta { id: Int @primary; owner: Gamma; }"
+                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique } entity Beta { id: Int @primary; owner: Gamma }"
                 ),
             ],
             [
                 (
                     "schema/m.goql",
-                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique; } entity Beta { id: Int @primary; owner: Gamma?; }"
+                    "module m; entity Gamma { id: Uuid @primary; note: Int @max(30); owner: Gamma? @unique } entity Beta { id: Int @primary; owner: Gamma? }"
                 ),
             ],
-            [("schema/m.goql", "module m; entity Gamma { id: Long @primary; }")],
+            [("schema/m.goql", "module m; entity Gamma { id: Long @primary }")],
         ]);
 
         await Assert.That(outcome.Failure).IsNull();

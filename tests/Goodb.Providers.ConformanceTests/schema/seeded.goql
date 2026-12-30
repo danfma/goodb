@@ -1,49 +1,49 @@
-module seeded;
+module seeded
 
 # Rows that data statements of a migration write, read by the generated code (031).
-scalar Badge extending String @max_length(40);
+scalar Badge extending String @max_length(40)
 
 entity Sample {
-  id: Int @primary;
-  text: String;
-  letter: Char;
-  tiny: Byte;
-  small: Short;
-  number: Int;
-  big: Long;
-  single: Float;
-  wide: Double;
-  exact: Decimal;
-  flag: Bool;
-  key: Uuid;
-  at: DateTime;
-  wall: LocalDateTime;
-  day: Date;
-  hour: Time;
-  document: Json;
-  raw: JsonText;
-  badge: Badge;
-  missing: String?;
-  words: List<String>;
-  counts: Set<Int>;
-  prices: Bag<Decimal>;
-  instants: Set<DateTime>;
-  walls: List<LocalDateTime>;
-  days: List<Date>;
-  hours: List<Time>;
-  keys: Set<Uuid>;
-  marks: Map<String, DateTime>;
-  totals: Map<Int, Decimal>;
+  id: Int @primary
+  text: String
+  letter: Char
+  tiny: Byte
+  small: Short
+  number: Int
+  big: Long
+  single: Float
+  wide: Double
+  exact: Decimal
+  flag: Bool
+  key: Uuid
+  at: DateTime
+  wall: LocalDateTime
+  day: Date
+  hour: Time
+  document: Json
+  raw: JsonText
+  badge: Badge
+  missing: String?
+  words: List<String>
+  counts: Set<Int>
+  prices: Bag<Decimal>
+  instants: Set<DateTime>
+  walls: List<LocalDateTime>
+  days: List<Date>
+  hours: List<Time>
+  keys: Set<Uuid>
+  marks: Map<String, DateTime>
+  totals: Map<Int, Decimal>
 }
 
 entity Stamp {
-  id: Long @primary @generated;
-  sample: Sample;
-  state: String @default("new");
-  made: DateTime @default(std::now());
-  said: DateTime;
-  version: Int @concurrency;
-  label: String @unique;
+  id: Long @primary @generated
+  sample: Sample
+  state: String @default("new")
+  made: DateTime @default(std::now())
+  said: DateTime
+  version: Int @concurrency
+  label: String @unique
 }
 
 mutation write_sample() {
@@ -87,7 +87,7 @@ mutation fill_sample_first() {
 }
 
 mutation write_stamp() {
-  insert Stamp s { s.sample = 1 s.said = std::now() s.label = "by hand" } returning s
+  insert Stamp s { s.sample = 1; s.said = std::now(); s.label = "by hand" } returning s
 }
 
 stream query sample_matching(

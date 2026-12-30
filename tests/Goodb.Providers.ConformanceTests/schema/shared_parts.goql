@@ -1,28 +1,28 @@
 # A shared part that has a column type, beside an own column of the reference that has none (040, 044).
-module shared_parts;
+module shared_parts
 
 entity Student {
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  id: Int @primary;
-  name: String;
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  id: Int @primary
+  name: String
 
   rules {
-    unique(tenant, id);
+    unique(tenant, id)
   }
 }
 
 entity Enrolment {
-  id: Int @primary;
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  student: Student? by (tenant shared, id);
+  id: Int @primary
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  student: Student? by (tenant shared, id)
 }
 
 mutation add_student(tenant: Uuid, id: Int, name: String) {
-  insert Student s { s.tenant = tenant, s.id = id, s.name = name } returning s
+  insert Student s { s.tenant = tenant; s.id = id; s.name = name } returning s
 }
 
 mutation add_enrolment(id: Int, tenant: Uuid, student: Int) {
-  insert Enrolment e { e.id = id, e.tenant = tenant, e.student = student } returning e
+  insert Enrolment e { e.id = id; e.tenant = tenant; e.student = student } returning e
 }
 
 mutation enrol(id: Int, student: Int) { update Enrolment e where e.id == id set { e.student = student } }
@@ -30,7 +30,7 @@ mutation enrol(id: Int, student: Int) { update Enrolment e where e.id == id set 
 mutation enrol_literally(id: Int) { update Enrolment e where e.id == id set { e.student = 2 } }
 
 mutation enrol_or_move(id: Int, tenant: Uuid, student: Int) {
-  insert Enrolment e matched by e.id { e.id = id, e.tenant = tenant, e.student = student }
+  insert Enrolment e matched by e.id { e.id = id; e.tenant = tenant; e.student = student }
   else update { e.student = student } returning e
 }
 
@@ -38,5 +38,5 @@ stream query enrolments_of(student: Int) {
   from e in Enrolment
   where e.student.id == student
   order by e.id
-  select e { id, student: { name } }
+  select e { id; student: { name } }
 }

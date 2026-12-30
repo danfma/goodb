@@ -33,7 +33,7 @@ public sealed class UnlistableFolderTests
         {
             project.Save("model/schema.goql", Samples.Schema.Replace("name", "title"));
             // A client that does not watch has the whole disk read again.
-            await session.OpenDocument("more.goql", "module other;\n");
+            await session.OpenDocument("more.goql", "module other\n");
 
             // Read by its name, and what it says now is taken.
             await Assert.That((await session.Told())["units.goql"]).IsEqualTo("ORM011");
@@ -61,7 +61,7 @@ public sealed class UnlistableFolderTests
 
         try
         {
-            await session.OpenDocument("more.goql", "module other;\n");
+            await session.OpenDocument("more.goql", "module other\n");
 
             await Assert.That((await session.Told()).Keys).DoesNotContain("units.goql");
         }

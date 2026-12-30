@@ -5,7 +5,7 @@ How `.goql` files are structured: modules, entities, members, built-in value typ
 ## Module
 
 ```goql
-module app;
+module app
 ```
 
 A module maps to a database schema and contributes to the generated namespace. With a root namespace and schema folder, generated code uses a PascalCase namespace path.
@@ -45,12 +45,12 @@ external entity Operator {
 }
 -->
 ```goql
-module academic;
+module academic
 
 entity Menu {
-  id: Uuid @primary;
-  class_group: ClassGroup;        # an entity of another file, found by its name
-  operator: platform.Operator;    # the module is written only where it says more
+  id: Uuid @primary
+  class_group: ClassGroup        # an entity of another file, found by its name
+  operator: platform.Operator    # the module is written only where it says more
 }
 ```
 
@@ -76,12 +76,12 @@ entity Post {
 -->
 ```goql
 entity User {
-  id: Uuid @primary;
-  email: String @unique;
-  created_at: DateTime;
-  bio: String?;
-  posts: Set<Post>;
-  version: Int @concurrency;
+  id: Uuid @primary
+  email: String @unique
+  created_at: DateTime
+  bio: String?
+  posts: Set<Post>
+  version: Int @concurrency
 }
 ```
 
@@ -93,9 +93,9 @@ A member is a name, a type and, optionally, annotations:
 
 ```goql
 entity Account {
-  id: Uuid @primary;
-  email: String @unique @max_length(200);
-  nickname: String?;
+  id: Uuid @primary
+  email: String @unique @max_length(200)
+  nickname: String?
 }
 ```
 
@@ -126,14 +126,14 @@ The names are case sensitive: `string`, `uuid` or `int` is an unknown type (`ORM
 (a `CHECK`), not the size.
 
 ```goql
-scalar Code extending String(8);
+scalar Code extending String(8)
 
 entity Product {
-  id: Uuid @primary;
-  name: String(120);
-  price: Decimal(18, 2) @min(0);
-  secret: String(200) @min_length(12);
-  code: Code;
+  id: Uuid @primary
+  name: String(120)
+  price: Decimal(18, 2) @min(0)
+  secret: String(200) @min_length(12)
+  code: Code
 }
 ```
 
@@ -179,8 +179,8 @@ that is not closed is an error. There is no other comment: `--` is two minus sig
 ```goql
 # A comment on a line of its own.
 entity Link {            // after a brace
-  id: Uuid @primary;     # after a member
-  url: String;
+  id: Uuid @primary     # after a member
+  url: String
   /* A comment
      over two lines. */
 }
@@ -206,9 +206,9 @@ migrations. Line ends outside a text and the escape `\r` of a query or mutation 
 <!-- example:name account -->
 ```goql
 entity Account {
-  id: Uuid @primary;
-  balance: Decimal;
-  version: Int @concurrency;
+  id: Uuid @primary
+  balance: Decimal
+  version: Int @concurrency
 }
 ```
 
@@ -240,10 +240,10 @@ PostgreSQL; SQLite stores the number, and reading it fails. A `Float` no longer 
 
 ```goql
 entity Order {
-  id: Long @primary @generated;
-  created_at: DateTime @default(std::now());
-  status: String @default("open");
-  total: Decimal;
+  id: Long @primary @generated
+  created_at: DateTime @default(std::now())
+  status: String @default("open")
+  total: Decimal
 }
 ```
 
@@ -269,14 +269,14 @@ a session value on a key of one member, and a function on a part of a key of sev
 ### A Default That A Function Gives
 
 ```goql
-module app;
+module app
 
-function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
-function next_code(prefix: String): String = "public.next_code";
+function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7"
+function next_code(prefix: String): String = "public.next_code"
 
 entity Product {
-  id: Uuid @primary @default(uuidv7());
-  code: String @default(next_code("P"));
+  id: Uuid @primary @default(uuidv7())
+  code: String @default(next_code("P"))
 }
 ```
 
@@ -289,11 +289,11 @@ module that declares it. The module that extends it declares nothing, and a func
 nothing:
 
 ```goql
-module platform;
+module platform
 
-function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
+function new_id(): Uuid = postgres::"pg_catalog.uuidv7"
 
-trait Identified { id: Uuid @primary @default(new_id()); }
+trait Identified { id: Uuid @primary @default(new_id()) }
 ```
 
 In another module, `entity Menu extending platform.Identified { name: String; }` is all there is to write: the `id` of a
@@ -351,12 +351,12 @@ entity Warehouse {
 -->
 ```goql
 entity Shelf {
-  id: Int @primary;
-  warehouse: Warehouse;
-  code: String;
+  id: Int @primary
+  warehouse: Warehouse
+  code: String
 
   rules {
-    unique(warehouse, code);
+    unique(warehouse, code)
   }
 }
 ```
@@ -372,21 +372,21 @@ SQLite). See [multi-tenancy](multi-tenancy.md), with what a policy does not prot
 ## Current Sample
 
 ```goql
-module app;
+module app
 
 entity User {
-  id: Uuid @primary;
-  email: String;
-  created_at: DateTime;
-  bio: String?;
-  posts: Set<Post>;
-  version: Int @concurrency;
+  id: Uuid @primary
+  email: String
+  created_at: DateTime
+  bio: String?
+  posts: Set<Post>
+  version: Int @concurrency
 }
 
 entity Post {
-  id: Uuid @primary;
-  title: String;
-  author: User;
+  id: Uuid @primary
+  title: String
+  author: User
 }
 ```
 

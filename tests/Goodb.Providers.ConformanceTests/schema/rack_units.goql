@@ -1,8 +1,8 @@
-module rack;
+module rack
 
 mutation add_product(id: Int, name: String) {
   insert Product p {
-    p.id = id,
+    p.id = id
     p.name = name
   } returning p
 }
@@ -10,14 +10,14 @@ mutation add_product(id: Int, name: String) {
 stream query product_values(id: Int) {
   from p in Product
   where p.id == id
-  select p { id, version, titles, tags, steps, prices, seen }
+  select p { id; version; titles; tags; steps; prices; seen }
 }
 
 stream query products_tagged(tag: String) {
   from p in Product
   where p.tags.Contains(tag)
   order by p.id
-  select { id = p.id, tags = count(p.tags), steps = count(from x in p.steps where x == tag) }
+  select { id = p.id; tags = count(p.tags); steps = count(from x in p.steps where x == tag) }
 }
 
 stream query products_titled(locale: String) {
@@ -43,7 +43,7 @@ stream query products_stepped(step: String) {
 
 mutation add_filled_product(id: Int, name: String, titles: Map<String, String>, tags: Set<String>, steps: List<String>) {
   insert Product p {
-    p.id = id, p.name = name, p.titles = titles, p.tags = tags, p.steps = steps
+    p.id = id; p.name = name; p.titles = titles; p.tags = tags; p.steps = steps
   } returning p
 }
 
@@ -93,11 +93,11 @@ mutation remove_step(id: Int, step: String) {
 }
 
 mutation see_product(id: Int, at: DateTime) {
-  update Product p where p.id == id set { p.seen += at, p.prices[id] = 2 }
+  update Product p where p.id == id set { p.seen += at; p.prices[id] = 2 }
 }
 
 mutation add_bay(shop: Int, code: String, labels: Set<String>) {
-  insert Bay b { b.shop = shop, b.code = code, b.labels = labels } returning b
+  insert Bay b { b.shop = shop; b.code = code; b.labels = labels } returning b
 }
 
 mutation log_bay(shop: Int, code: String, entry: Int) {
@@ -105,39 +105,39 @@ mutation log_bay(shop: Int, code: String, entry: Int) {
 }
 
 mutation stock_product(id: Int, name: String, tag: String) {
-  with added = (insert Product p { p.id = id, p.name = name })
+  with added = (insert Product p { p.id = id; p.name = name })
   update Product p where p.id == id set { p.tags += tag }
 }
 
 # Feature 070: the owner and its items, all or nothing.
 mutation add_product_in_a_block(id: Int, name: String, steps: List<String>) {
-  atomic { insert Product p { p.id = id, p.name = name, p.steps = steps } returning p }
+  atomic { insert Product p { p.id = id; p.name = name; p.steps = steps } returning p }
 }
 
 mutation add_product_at_a_checkpoint(id: Int, name: String, steps: List<String>) {
-  atomic(mode: "checkpoint") { insert Product p { p.id = id, p.name = name, p.steps = steps } returning p }
+  atomic(mode: "checkpoint") { insert Product p { p.id = id; p.name = name; p.steps = steps } returning p }
 }
 
 mutation add_product_without_a_block(id: Int, name: String, steps: List<String>) {
-  insert Product p { p.id = id, p.name = name, p.steps = steps } returning p
+  insert Product p { p.id = id; p.name = name; p.steps = steps } returning p
 }
 
 # Two commands, each all or nothing by itself, and not the two.
 mutation add_two_products(first: Int, first_steps: List<String>, second: Int, second_steps: List<String>) {
-  insert Product p { p.id = first, p.name = "first", p.steps = first_steps }
-  with other = (insert Product q { q.id = second, q.name = "second", q.steps = second_steps })
+  insert Product p { p.id = first; p.name = "first"; p.steps = first_steps }
+  with other = (insert Product q { q.id = second; q.name = "second"; q.steps = second_steps })
   update Product r where r.id == other set { r.tags += "both" }
 }
 
 # Feature 053: what a binding gives beside its collections, and the items of several owners.
 mutation copy_product(id: Int, name: String, tags: Set<String>, other: Int) {
-  with given = (insert Product p { p.id = id, p.name = name, p.tags = tags } returning p.name)
-  with second = (insert Product p { p.id = other, p.name = given, p.tags = tags })
-  update Product p where p.id == other set { p.tags += given, p.steps += given }
+  with given = (insert Product p { p.id = id; p.name = name; p.tags = tags } returning p.name)
+  with second = (insert Product p { p.id = other; p.name = given; p.tags = tags })
+  update Product p where p.id == other set { p.tags += given; p.steps += given }
 }
 
 mutation restock_products(name: String, tags: Set<String>, step: String) {
-  update Product p where p.name == name set { p.tags = tags, p.steps += step }
+  update Product p where p.name == name set { p.tags = tags; p.steps += step }
 }
 
 mutation add_customer(id: Long) {
@@ -147,24 +147,24 @@ mutation add_customer(id: Long) {
 stream query customer_addresses(id: Long) {
   from c in Customer
   where c.id == id
-  select c { id, version, addresses, places }
+  select c { id; version; addresses; places }
 }
 
 stream query customer_streets(id: Long) {
   from c in Customer
   where c.id == id
-  select c { id, addresses: { street } }
+  select c { id; addresses: { street } }
 }
 
 stream query customers_on(street: String) {
   from c in Customer
   where any(from x in c.addresses where x.street == street)
   order by c.id
-  select { id = c.id, count = count(c.addresses), numbered = all(from x in c.places select x.number > 0) }
+  select { id = c.id; count = count(c.addresses); numbered = all(from x in c.places select x.number > 0) }
 }
 
 mutation add_full_customer(id: Long, addresses: List<Address>, places: Map<String, Address>) {
-  insert Customer c { c.id = id, c.addresses = addresses, c.places = places } returning c
+  insert Customer c { c.id = id; c.addresses = addresses; c.places = places } returning c
 }
 
 mutation set_addresses(id: Long, addresses: List<Address>) {
@@ -241,7 +241,7 @@ mutation add_note(id: Int, note: Note) {
 stream query meter_values(id: Int) {
   from m in Meter
   where m.id == id
-  select m { id, readings, notes }
+  select m { id; readings; notes }
 }
 
 stream query meters_with(reading: Reading) {
@@ -261,7 +261,7 @@ mutation remove_wides(id: Int, wides: List<Wide>) {
 stream query meter_wides(id: Int) {
   from m in Meter
   where m.id == id
-  select m { id, wides }
+  select m { id; wides }
 }
 
 # Feature 052 beside the items of a record: an optional member of one is missing, and asked for so.
@@ -284,7 +284,7 @@ stream query product_values_locked(id: Int) {
   from p in Product
   where p.id == id
   for update
-  select p { id, version, titles, tags, steps }
+  select p { id; version; titles; tags; steps }
 }
 
 stream query products_tagged_locked(tag: String) {
@@ -292,7 +292,7 @@ stream query products_tagged_locked(tag: String) {
   where p.tags.Contains(tag)
   order by p.id
   for update nowait
-  select p { id, tags }
+  select p { id; tags }
 }
 
 # The position of a List and the reference back to the owner are columns that the table of a collection has for itself,
@@ -314,14 +314,14 @@ stream query customers_addressed_by_self() {
 stream query customer_positions(id: Long) {
   from c in Customer
   where c.id == id
-  select c { id, addresses: { street, position, customer: { id } } }
+  select c { id; addresses: { street; position; customer: { id } } }
 }
 
 stream query customers_with_a_later_street(street: String) {
   from c in Customer
   where any(from x in c.addresses where x.position > 0 && x.street == street)
   order by c.id
-  select c { id, count = count(c.addresses) }
+  select c { id; count = count(c.addresses) }
 }
 
 stream query customers_with_a_place(label: String) {
@@ -332,10 +332,10 @@ stream query customers_with_a_place(label: String) {
 }
 
 mutation add_diary(id: Int, instants: Map<DateTime, String>, clocks: Map<LocalDateTime, String>, times: Map<Time, String>) {
-  insert Diary d { d.id = id, d.instants = instants, d.clocks = clocks, d.times = times } returning d
+  insert Diary d { d.id = id; d.instants = instants; d.clocks = clocks; d.times = times } returning d
 }
 
 stream query diaries() {
   from d in Diary
-  select d { id, instants, clocks, times }
+  select d { id; instants; clocks; times }
 }

@@ -7,21 +7,21 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class UserSolution : IDisposable
 {
     public const string Tasks = """
-        module planner;
+        module planner
 
         entity Task {
-          id: Int @primary;
-          title: String;
+          id: Int @primary
+          title: String
         }
         """;
 
     public const string TasksWithDone = """
-        module planner;
+        module planner
 
         entity Task {
-          id: Int @primary;
-          title: String;
-          done: Bool?;
+          id: Int @primary
+          title: String
+          done: Bool?
         }
         """;
 

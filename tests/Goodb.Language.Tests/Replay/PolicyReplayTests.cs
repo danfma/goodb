@@ -6,17 +6,17 @@ namespace Goodb.Language.Tests.Replay;
 public class PolicyReplayTests
 {
     private const string Created = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
 
         create
         entity Note {
-          id: Uuid @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          level: Int;
+          id: Uuid @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          level: Int
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
@@ -40,12 +40,12 @@ public class PolicyReplayTests
     {
         var added = Replayed.State(
             Created,
-            "module app;\nalter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id); }"
+            "module app\nalter entity Note { add postgres::policy(level <= 3 && tenant_id == session::tenant_id) }"
         );
 
         var removed = Replayed.State(
             Created,
-            "module app;\nalter entity Note { remove postgres::policy(tenant_id == session::tenant_id); add policy(tenant_id == session::tenant_id); }"
+            "module app\nalter entity Note { remove postgres::policy(tenant_id == session::tenant_id); add policy(tenant_id == session::tenant_id) }"
         );
 
         await Assert.That(added.Modules.Single().Entities.Single().Policies.Count).IsEqualTo(2);
@@ -62,24 +62,24 @@ public class PolicyReplayTests
         const string General = "postgres::policy(tenant_id == session::tenant_id)";
         const string OfRole = "postgres::policy(true, to: \"dispatcher\")";
 
-        const string WithRole = "module app;\nalter entity Note { add " + OfRole + "; }";
+        const string WithRole = "module app\nalter entity Note { add " + OfRole + "; }";
 
         var alone = Replayed.Said(
             Created,
             WithRole,
-            $"module app;\nalter entity Note {{ remove {General}; }}\nalter entity Note {{ remove {OfRole}; }}"
+            $"module app\nalter entity Note {{ remove {General} }}\nalter entity Note {{ remove {OfRole} }}"
         );
 
         var together = Replayed.State(
             Created,
             WithRole,
-            $"module app;\nalter entity Note {{ remove {OfRole}; remove {General}; }}"
+            $"module app\nalter entity Note {{ remove {OfRole}; remove {General} }}"
         );
 
         var replaced = Replayed.State(
             Created,
             WithRole,
-            $"module app;\nalter entity Note {{ remove {General}; add postgres::policy(tenant_id == session::tenant_id && level <= 3); }}"
+            $"module app\nalter entity Note {{ remove {General}; add postgres::policy(tenant_id == session::tenant_id && level <= 3) }}"
         );
 
         await Assert.That(alone).Contains("ORM521");
@@ -88,30 +88,30 @@ public class PolicyReplayTests
     }
 
     [Test]
-    [Arguments("alter entity Note { remove policy(tenant_id == session::tenant_id); }")]
-    [Arguments("alter entity Note { remove postgres::policy(level <= 3); }")]
+    [Arguments("alter entity Note { remove policy(tenant_id == session::tenant_id) }")]
+    [Arguments("alter entity Note { remove postgres::policy(level <= 3) }")]
     public async Task A_removal_of_a_policy_that_is_not_there_is_refused(string change)
     {
-        var said = Replayed.Said(Created, "module app;\n" + change);
+        var said = Replayed.Said(Created, "module app\n" + change);
 
         await Assert.That(said).Contains("ORM236");
     }
 
     [Test]
-    [Arguments("drop session tenant_id;", "ORM236")]
-    [Arguments("alter entity Note { keep tenant_id; }", "ORM")]
-    [Arguments("alter entity Note { drop tenant_id; }", "ORM")]
-    [Arguments("create session other: Uuid @setting(\"app.tenant_id\");", "ORM355")]
-    [Arguments("create session tenant_id: Uuid;", "ORM236")]
-    [Arguments("alter session missing: Uuid;", "ORM236")]
-    [Arguments("alter session tenant_id: String;", "ORM")]
+    [Arguments("drop session tenant_id", "ORM236")]
+    [Arguments("alter entity Note { keep tenant_id }", "ORM")]
+    [Arguments("alter entity Note { drop tenant_id }", "ORM")]
+    [Arguments("create session other: Uuid @setting(\"app.tenant_id\")", "ORM355")]
+    [Arguments("create session tenant_id: Uuid", "ORM236")]
+    [Arguments("alter session missing: Uuid", "ORM236")]
+    [Arguments("alter session tenant_id: String", "ORM")]
     [Arguments("alter @postgres::policy(level <= 3) entity Note { }", "ORM230")]
     public async Task What_would_leave_a_policy_without_its_parts_is_refused(
         string change,
         string expected
     )
     {
-        var said = Replayed.Said(Created, "module app;\n" + change);
+        var said = Replayed.Said(Created, "module app\n" + change);
 
         await Assert.That(said).Contains(expected);
     }
@@ -121,8 +121,8 @@ public class PolicyReplayTests
     {
         var state = Replayed.State(
             Created,
-            "module app;\nalter entity Note { rename tenant_id to owner_id; }",
-            "rename module app to school;"
+            "module app\nalter entity Note { rename tenant_id to owner_id }",
+            "rename module app to school"
         );
 
         var module = state.Modules.Single();
@@ -133,7 +133,7 @@ public class PolicyReplayTests
             .That(
                 Replayed.Said(
                     Created,
-                    "module app;\nalter entity Note { rename tenant_id to owner_id; }"
+                    "module app\nalter entity Note { rename tenant_id to owner_id }"
                 )
             )
             .IsEmpty();
@@ -143,9 +143,9 @@ public class PolicyReplayTests
     public async Task A_session_that_nothing_reads_is_dropped()
     {
         var state = Replayed.State(
-            "create module app;\ncreate session clearance: Int;",
-            "module app;\nalter session clearance: Long @setting(\"legacy.clearance\");",
-            "module app;\ndrop session clearance;"
+            "create module app\ncreate session clearance: Int",
+            "module app\nalter session clearance: Long @setting(\"legacy.clearance\")",
+            "module app\ndrop session clearance"
         );
 
         await Assert.That(state.Modules.Single().Sessions.Count).IsEqualTo(0);

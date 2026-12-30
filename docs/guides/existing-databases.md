@@ -9,20 +9,20 @@ Without saying anything, a module is a database schema, an entity a table and a 
 of its GoodbQL name.
 
 ```goql
-module shelf;
+module shelf
 
 @table("tbl_writers")
 entity Writer {
-  id: Int @primary @column("writer_pk");
-  name: String @column("full_name");
-  works: Set<Work>;
+  id: Int @primary @column("writer_pk")
+  name: String @column("full_name")
+  works: Set<Work>
 }
 
 @table("tbl_works")
 entity Work {
-  id: Int @primary;
-  title: String;
-  writer: Writer @column("author_ref");
+  id: Int @primary
+  title: String
+  writer: Writer @column("author_ref")
 }
 ```
 
@@ -43,22 +43,22 @@ table is `"tbl_works"`, and an entity without `@table` is `"shelf.work"`
 The PostgreSQL schema can be named too, for the module or for one table:
 
 ```goql
-module sales @schema("public");
+module sales @schema("public")
 
 @table("tb_customers", schema: "legacy")
 entity Customer {
-  id: Int @primary;
-  orders: Set<Order>;
+  id: Int @primary
+  orders: Set<Order>
 }
 
 @table("tb_orders")
 entity Order {
-  id: Int @primary;
-  customer: Customer;
+  id: Int @primary
+  customer: Customer
 }
 
 entity Note {
-  id: Int @primary;
+  id: Int @primary
 }
 ```
 
@@ -116,7 +116,7 @@ entity Work {
 }
 -->
 ```goql
-writer: Writer @column("author_ref");
+writer: Writer @column("author_ref")
 ```
 
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
@@ -144,28 +144,28 @@ CREATE POLICY tenant_isolation ON app.brand USING (tenant_id = current_setting('
 ```
 
 ```goql
-module app;
+module app
 
 @table("brand")
-external entity Brand { tenant_id: Uuid; id: Uuid; color: String; rules { primary(tenant_id, id); } }
+external entity Brand { tenant_id: Uuid; id: Uuid; color: String; rules { primary(tenant_id, id) } }
 ```
 
 **1. Declare the entity as your own, with its policy.** Take `external` out:
 
 ```goql
-module app;
+module app
 
-session tenant_id: Uuid @setting("app.tenant_id");
+session tenant_id: Uuid @setting("app.tenant_id")
 
 @table("brand")
 entity Brand {
-  tenant_id: Uuid;
-  id: Uuid;
-  color: String;
+  tenant_id: Uuid
+  id: Uuid
+  color: String
 
   rules {
-    primary(tenant_id, id);
-    postgres::policy(tenant_id == session::tenant_id);
+    primary(tenant_id, id)
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 ```
@@ -187,22 +187,22 @@ external @table("brand") entity Brand {
 }
 -->
 ```goml
-module app;
+module app
 
-create session tenant_id: Uuid @setting("app.tenant_id");
+create session tenant_id: Uuid @setting("app.tenant_id")
 
 adopt @table("brand") entity Brand {
-  tenant_id: Uuid;
-  id: Uuid;
-  color: String;
+  tenant_id: Uuid
+  id: Uuid
+  color: String
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 alter entity Brand {
-  add postgres::policy(tenant_id == session::tenant_id);
+  add postgres::policy(tenant_id == session::tenant_id)
 }
 ```
 

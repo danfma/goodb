@@ -11,17 +11,17 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteInPlaceMigrationTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Customer {
-          id: Int @primary;
-          mail: String @unique;
-          notes: String? @max_length(20);
-          fax: String?;
+          id: Int @primary
+          mail: String @unique
+          notes: String? @max_length(20)
+          fax: String?
         }
         create entity Order {
-          id: Int @primary;
-          customer: Customer;
-          total: Int @min(0);
+          id: Int @primary
+          customer: Customer
+          total: Int @min(0)
         }
         """;
 
@@ -48,12 +48,12 @@ public sealed class SqliteInPlaceMigrationTests
     {
         const string Change = """
             alter entity Customer {
-              add phone: String = "0";
-              add code: Int? = 4;
-              add active: Bool?;
-              add level: Int @default(1);
-              add friend: Customer?;
-              add tags: Set<String>;
+              add phone: String = "0"
+              add code: Int? = 4
+              add active: Bool?
+              add level: Int @default(1)
+              add friend: Customer?
+              add tags: Set<String>
             }
             """;
 
@@ -78,9 +78,9 @@ public sealed class SqliteInPlaceMigrationTests
     public async Task A_rename_of_an_entity_and_members_is_made_in_place()
     {
         const string Change = """
-            alter entity Customer { rename mail to email; rename notes to remark; }
-            rename entity Customer to Client;
-            alter entity Order { rename customer to client; }
+            alter entity Customer { rename mail to email; rename notes to remark }
+            rename entity Customer to Client
+            alter entity Order { rename customer to client }
             """;
 
         await using var database = await WithRowsAsync();
@@ -107,8 +107,8 @@ public sealed class SqliteInPlaceMigrationTests
     public async Task Not_null_and_checks_are_set_and_dropped_in_place()
     {
         const string Change = """
-            alter entity Customer { alter notes: String = "none"; alter fax: String? @max_length(40); }
-            alter entity Order { alter total: Int?; add check(total < 100, name: "cap"); }
+            alter entity Customer { alter notes: String = "none"; alter fax: String? @max_length(40) }
+            alter entity Order { alter total: Int?; add check(total < 100, name: "cap") }
             """;
 
         await using var database = await WithRowsAsync();
@@ -156,7 +156,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_dropped_reference_loses_its_foreign_key_and_column_in_place()
     {
-        const string Change = "alter entity Order { drop customer; }";
+        const string Change = "alter entity Order { drop customer }";
 
         await using var database = await WithRowsAsync();
 
@@ -177,7 +177,7 @@ public sealed class SqliteInPlaceMigrationTests
     {
         await using var database = await WithRowsAsync();
 
-        await database.AppliesAsync(Shop, "alter entity Order { keep customer; }");
+        await database.AppliesAsync(Shop, "alter entity Order { keep customer }");
 
         await Assert.That(await RanAsync(database)).DoesNotContain("goodb_rebuild");
 
@@ -199,7 +199,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_member_with_the_default_of_now_is_added_in_place_while_the_table_is_empty()
     {
-        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()); }";
+        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()) }";
 
         await using var database = SqliteAppliedDatabase.Create();
 
@@ -212,7 +212,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_member_with_the_default_of_now_is_added_by_a_rebuild_when_the_table_has_rows()
     {
-        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()); }";
+        const string Change = "alter entity Customer { add seen: DateTime @default(std::now()) }";
 
         await using var database = await WithRowsAsync();
         var orders = await database.DataAsync("shop.order");
@@ -236,7 +236,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_rule_that_rows_break_refuses_the_migration_and_leaves_the_rows()
     {
-        const string Change = "alter entity Order { add check(total < 6, name: \"cap\"); }";
+        const string Change = "alter entity Order { add check(total < 6, name: \"cap\") }";
 
         await using var database = await WithRowsAsync();
         var orders = await database.DataAsync("shop.order");
@@ -254,7 +254,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_foreign_key_that_sqlite_refuses_to_drop_is_removed_by_a_rebuild()
     {
-        const string Change = "alter entity Order { keep customer; }";
+        const string Change = "alter entity Order { keep customer }";
 
         var shop = Shop.Replace(
             "total: Int @min(0);",
@@ -286,7 +286,7 @@ public sealed class SqliteInPlaceMigrationTests
     [Test]
     public async Task A_drop_that_would_take_a_check_of_the_same_name_is_not_made()
     {
-        const string Change = "alter entity Order { keep customer; }";
+        const string Change = "alter entity Order { keep customer }";
 
         await using var database = await WithRowsAsync();
 

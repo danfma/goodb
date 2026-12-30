@@ -22,7 +22,7 @@ public sealed class LineEndCheckTests
             [
                 new ProjectFile(
                     "/project/schema/app.goql",
-                    "module app;\r\nentity Item { id: Int @primary; note: String @default(\"a\r\nb\"); }\r\n"
+                    "module app\r\nentity Item { id: Int @primary; note: String @default(\"a\r\nb\") }\r\n"
                 ),
             ],
             Settings
@@ -35,7 +35,7 @@ public sealed class LineEndCheckTests
     public async Task The_check_of_migrations_warns_of_it_too()
     {
         const string Text =
-            "module app;\r\ncreate module app;\r\ncreate entity Item { id: Int @primary; note: String @default(\"a\r\nb\"); }\r\n";
+            "module app\r\ncreate module app\r\ncreate entity Item { id: Int @primary; note: String @default(\"a\r\nb\") }\r\n";
 
         var said = MigrationCheck.Run(
             [

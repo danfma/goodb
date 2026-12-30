@@ -12,12 +12,12 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class CollectionTableMigrationConformanceTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Product {
-          id: Int @primary;
-          titles: Map<String, String>(table: "product_titles");
-          marks: List<Int>(table: "product_marks");
-          places: Set<String>(table: "product_places");
+          id: Int @primary
+          titles: Map<String, String>(table: "product_titles")
+          marks: List<Int>(table: "product_marks")
+          places: Set<String>(table: "product_places")
         }
         """;
 
@@ -38,9 +38,9 @@ public sealed class CollectionTableMigrationConformanceTests
             Rows,
             """
             alter entity Product {
-              alter titles: Map<String, String>(table: "titles", owner: "prod", key: "locale", value: "text");
-              alter marks: List<Long>(table: "product_marks", index: "seq");
-              rename places to sites;
+              alter titles: Map<String, String>(table: "titles", owner: "prod", key: "locale", value: "text")
+              alter marks: List<Long>(table: "product_marks", index: "seq")
+              rename places to sites
             }
             """
         );
@@ -60,7 +60,7 @@ public sealed class CollectionTableMigrationConformanceTests
         await using var database = await AppliesAsync(
             Shop,
             Rows,
-            "rename entity shop.Product to shop.Article;"
+            "rename entity shop.Product to shop.Article"
         );
 
         await Assert
@@ -75,7 +75,7 @@ public sealed class CollectionTableMigrationConformanceTests
     [Test]
     public async Task A_dropped_collection_takes_its_table_and_only_as_asked()
     {
-        var directory = Directory(Shop, Rows, "alter entity Product { drop titles; }");
+        var directory = Directory(Shop, Rows, "alter entity Product { drop titles }");
         await using var database = await AppliedDatabase.CreateAsync();
         var applier = new MigrationApplier(database.DataSource, "1");
 
@@ -94,8 +94,8 @@ public sealed class CollectionTableMigrationConformanceTests
     {
         var directory = Directory(
             "create module shop; create entity Customer { id: Int @primary; "
-                + "a: List<record { street: String; old: String?; }>(table: \"a\"); }",
-            "alter entity Customer { alter a: List<record { street: String; }>(table: \"a\"); }"
+                + "a: List<record { street: String; old: String? }>(table: \"a\") }",
+            "alter entity Customer { alter a: List<record { street: String }>(table: \"a\") }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -111,7 +111,7 @@ public sealed class CollectionTableMigrationConformanceTests
     [Test]
     public async Task The_tables_go_with_a_dropped_owner()
     {
-        await using var database = await AppliesAsync(Shop, Rows, "drop entity shop.Product;");
+        await using var database = await AppliesAsync(Shop, Rows, "drop entity shop.Product");
 
         await Assert
             .That(
@@ -128,8 +128,8 @@ public sealed class CollectionTableMigrationConformanceTests
         await using var database = await AppliesAsync(
             Shop,
             Rows,
-            "keep entity shop.Product;",
-            "restore entity shop.Product;"
+            "keep entity shop.Product",
+            "restore entity shop.Product"
         );
 
         await Assert
@@ -142,10 +142,10 @@ public sealed class CollectionTableMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module shop;
+            create module shop
             create entity Customer {
-              id: Int @primary;
-              addresses: List<record { street: String @max_length(10); number: Int; old: String?; }>(table: "addresses");
+              id: Int @primary
+              addresses: List<record { street: String @max_length(10); number: Int; old: String? }>(table: "addresses")
             }
             """,
             """
@@ -156,7 +156,7 @@ public sealed class CollectionTableMigrationConformanceTests
             """,
             """
             alter entity Customer {
-              alter addresses: List<record { street: String @max_length(20); number: Long; zip: String?; }>(table: "addresses");
+              alter addresses: List<record { street: String @max_length(20); number: Long; zip: String? }>(table: "addresses")
             }
             """
         );
@@ -176,8 +176,8 @@ public sealed class CollectionTableMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module shop;
-            create entity Box { id: Int @primary; sides: List<record { lo: Int; tag: String @max_length(3); }>(table: "box_sides"); }
+            create module shop
+            create entity Box { id: Int @primary; sides: List<record { lo: Int; tag: String @max_length(3) }>(table: "box_sides") }
             """,
             """
             sql {
@@ -187,12 +187,12 @@ public sealed class CollectionTableMigrationConformanceTests
             """,
             """
             declare {
-              alter entity Box { alter sides: List<record { low: Int @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides"); }
+              alter entity Box { alter sides: List<record { low: Int @column("lo"); mark: String @column("tag") @max_length(3) }>(table: "box_sides") }
             } run { sql { SELECT 1 } }
             """,
             """
             alter entity Box {
-              alter sides: List<record { low: Long @column("lo"); mark: String @column("tag") @max_length(3); }>(table: "box_sides");
+              alter sides: List<record { low: Long @column("lo"); mark: String @column("tag") @max_length(3) }>(table: "box_sides")
             }
             """
         );
@@ -221,21 +221,21 @@ public sealed class CollectionTableMigrationConformanceTests
     public async Task A_column_moves_to_a_table_and_back_by_hand()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity Item { id: Int @primary; tags: Set<String>; }",
+            "create module app; create entity Item { id: Int @primary; tags: Set<String> }",
             "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY['a', 'b']) }",
             """
-            alter entity Item { add moved: Set<String>(table: "item_tags"); }
+            alter entity Item { add moved: Set<String>(table: "item_tags") }
             postgres::sql { INSERT INTO app.item_tags (item_id, value) SELECT id, unnest(tags) FROM app.item }
-            alter entity Item { drop tags; }
-            alter entity Item { rename moved to tags; }
+            alter entity Item { drop tags }
+            alter entity Item { rename moved to tags }
             """,
             """
-            alter entity Item { add back: Set<String>; }
+            alter entity Item { add back: Set<String> }
             postgres::sql {
               UPDATE app.item i SET back = ARRAY(SELECT value FROM app.item_tags t WHERE t.item_id = i.id ORDER BY value)
             }
-            alter entity Item { drop tags; }
-            alter entity Item { rename back to tags; }
+            alter entity Item { drop tags }
+            alter entity Item { rename back to tags }
             """
         );
 
@@ -262,8 +262,8 @@ public sealed class CollectionTableMigrationConformanceTests
 
         var directory = Directory(
             """
-            create module shop;
-            create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+            create module shop
+            create entity Product { id: Int @primary; places: Set<String>(table: "product_places") }
             """
         );
 
@@ -298,8 +298,8 @@ public sealed class CollectionTableMigrationConformanceTests
 
         var directory = Directory(
             """
-            create module shop;
-            create entity Product { id: Int @primary; places: Set<String>(table: "product_places"); }
+            create module shop
+            create entity Product { id: Int @primary; places: Set<String>(table: "product_places") }
             """
         );
 

@@ -18,7 +18,7 @@ public sealed class CompletionEntityRulesTests
     [Test]
     public async Task Before_entity_only_table_annotation_is_offered()
     {
-        var labels = Asked.Labels("module shop;\n@|\nentity Product { id: Int @primary; }");
+        var labels = Asked.Labels("module shop\n@|\nentity Product { id: Int @primary }");
 
         await Assert.That(labels).IsEquivalentTo(["table"]);
     }
@@ -27,7 +27,7 @@ public sealed class CompletionEntityRulesTests
     public async Task Inside_rules_unprefixed_rule_keywords_are_offered_without_table()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; code: String; rules { | } }"
+            "module shop\nentity Product { id: Int @primary; code: String; rules { | } }"
         );
 
         await Assert.That(labels).Contains("primary");
@@ -46,10 +46,10 @@ public sealed class CompletionEntityRulesTests
     public async Task Inside_rules_database_prefixes_offer_their_rules()
     {
         var pg = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; code: String; rules { postgres::| } }"
+            "module shop\nentity Product { id: Int @primary; code: String; rules { postgres;::| } }"
         );
         var sqlite = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; code: String; rules { sqlite::| } }"
+            "module shop\nentity Product { id: Int @primary; code: String; rules { sqlite;::| } }"
         );
 
         await Assert.That(pg).IsEquivalentTo(["policy", "check", "index"]);
@@ -60,7 +60,7 @@ public sealed class CompletionEntityRulesTests
     public async Task Inside_rules_unique_offers_entity_members()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; code: String; sku: String; rules { unique(|) } }"
+            "module shop\nentity Product { id: Int @primary; code: String; sku: String; rules { unique(|) } }"
         );
 
         await Assert.That(labels).Contains("id");
@@ -72,7 +72,7 @@ public sealed class CompletionEntityRulesTests
     public async Task To_one_reference_offers_unique_and_index_annotations()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Owner { id: Int @primary; }\nentity Product { id: Int @primary; owner: Owner @|; }"
+            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @;| }"
         );
 
         await Assert.That(labels).Contains("unique");
@@ -85,17 +85,17 @@ public sealed class CompletionEntityRulesTests
     public async Task Hover_describes_rules_keyword_rule_names_and_members_inside_rules()
     {
         const string schema = """
-            module shop;
+            module shop
 
             entity Booking {
-              id: Int @primary;
-              room_code: String;
-              starts_at: Int;
-              ends_at: Int;
+              id: Int @primary
+              room_code: String
+              starts_at: Int
+              ends_at: Int
 
               rules {
-                unique(room_code, starts_at);
-                check(starts_at < ends_at);
+                unique(room_code, starts_at)
+                check(starts_at < ends_at)
               }
             }
             """;
@@ -131,33 +131,33 @@ public sealed class CompletionEntityRulesTests
     public async Task Outline_lists_rules_under_entity_abstract_entity_and_trait()
     {
         const string schema = """
-            module shop;
+            module shop
 
             trait Stamped {
-              a: Int;
-              b: Int;
+              a: Int
+              b: Int
 
               rules {
-                check(a <= b);
+                check(a <= b)
               }
             }
 
             abstract entity Base {
-              c: Int;
-              d: Int;
+              c: Int
+              d: Int
 
               rules {
-                unique(c, d);
+                unique(c, d)
               }
             }
 
             entity Item extending Base, Stamped {
-              id: Int @primary;
-              x: Int;
-              y: Int;
+              id: Int @primary
+              x: Int
+              y: Int
 
               rules {
-                unique(x, y);
+                unique(x, y)
               }
             }
             """;
@@ -181,14 +181,14 @@ public sealed class CompletionEntityRulesTests
     public async Task Diagnostic_for_bad_rule_stands_at_the_rule_line()
     {
         const string schema = """
-            module shop;
+            module shop
 
             entity Item {
-              id: Int @primary;
-              a: Int;
+              id: Int @primary
+              a: Int
 
               rules {
-                unique(a, missing);
+                unique(a, missing)
               }
             }
             """;

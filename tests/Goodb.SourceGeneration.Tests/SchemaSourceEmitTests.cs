@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SchemaSourceEmitTests
 {
     private const string Schema =
-        "module app;\nentity User { id: Uuid @primary; email: String; }\n";
+        "module app\nentity User { id: Uuid @primary; email: String }\n";
 
     private static readonly string[] Both = ["schema/b.goql", "schema/odd.goql"];
 
@@ -29,7 +29,7 @@ public sealed class SchemaSourceEmitTests
             "module app;\r\n# \"\"\" \\\" \\n {0} \uD800 \uDFFF 😀 \u2028 \u0085 \0 é\n"
             + "entity User { id: Uuid @primary; }\n\"\"\"";
 
-        var units = "module app;\nquery all_users() { from u in User select u }\n";
+        var units = "module app\nquery all_users() { from u in User select u }\n";
 
         var sources = SourcesOf(
             new Dictionary<string, string>(),
@@ -110,7 +110,7 @@ public sealed class SchemaSourceEmitTests
             new TestOptionsProvider([]),
             new TestAdditionalText(
                 "schema/app.goql",
-                "module app;\nabstract entity Audited { created_at: DateTime; }\n"
+                "module app\nabstract entity Audited { created_at: DateTime }\n"
             )
         );
 
@@ -123,7 +123,7 @@ public sealed class SchemaSourceEmitTests
     public async Task A_project_without_schema_files_registers_none()
     {
         var driver = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("migrations/0001_a.goml", "keep entity A;"))
+            .CreateDriver(new TestAdditionalText("migrations/0001_a.goml", "keep entity A"))
             .RunGenerators(CSharpCompilation.Create("Tests"));
 
         await Assert.That(driver.GetRunResult().Results[0].GeneratedSources).IsEmpty();

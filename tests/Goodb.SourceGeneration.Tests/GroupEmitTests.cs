@@ -10,11 +10,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class GroupEmitTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Product {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         group products {
@@ -45,7 +45,7 @@ public sealed class GroupEmitTests
         """;
 
     private const string MoreProducts = """
-        module shop;
+        module shop
 
         group products {
           query titles(id: Int) {
@@ -118,10 +118,10 @@ public sealed class GroupEmitTests
     public async Task A_unit_named_like_an_entity_compiles()
     {
         const string goql = """
-            module shop;
+            module shop
 
             entity Product {
-              id: Int @primary;
+              id: Int @primary
             }
 
             group products {
@@ -143,10 +143,10 @@ public sealed class GroupEmitTests
     public async Task One_group_name_in_two_modules_is_ambiguous_only_when_both_are_imported()
     {
         const string catalog = """
-            module catalog;
+            module catalog
 
             entity Item {
-              id: Int @primary;
+              id: Int @primary
             }
 
             group products {
@@ -158,7 +158,7 @@ public sealed class GroupEmitTests
             }
             """;
 
-        var sales = catalog.Replace("module catalog;", "module sales;").Replace("Item", "Line");
+        var sales = catalog.Replace("module catalog", "module sales").Replace("Item", "Line");
 
         const string bothImported = """
             using Goodb.Abstractions.Sessions;

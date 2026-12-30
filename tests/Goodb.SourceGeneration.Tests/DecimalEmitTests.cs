@@ -10,9 +10,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class DecimalEmitTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Item { id: Int @primary; price: Decimal; name: String; }
+        entity Item { id: Int @primary; price: Decimal; name: String }
 
         """;
 
@@ -23,7 +23,7 @@ public sealed class DecimalEmitTests
     public async Task Literal_is_bound_as_a_decimal(string literal, string bind)
     {
         var result = Run(
-            $"mutation m(id: Int) {{ insert Item i {{ i.id = id i.price = {literal} i.name = \"x\" }} }}"
+            $"mutation m(id: Int) {{ insert Item i {{ i.id = id; i.price = {literal}; i.name = \"x\" }} }}"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -36,7 +36,7 @@ public sealed class DecimalEmitTests
     public async Task Literal_that_is_not_a_decimal_reports_ORM047(string literal)
     {
         var result = Run(
-            $"mutation m(id: Int) {{ insert Item i {{ i.id = id i.price = {literal} i.name = \"x\" }} }}"
+            $"mutation m(id: Int) {{ insert Item i {{ i.id = id; i.price = {literal}; i.name = \"x\" }} }}"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM047"]);

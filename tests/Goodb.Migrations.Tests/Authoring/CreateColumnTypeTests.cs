@@ -62,7 +62,7 @@ public class CreateColumnTypeTests
     {
         await Assert
             .That(Created(From(from), Head + to + " }"))
-            .IsEqualTo($"module m;\n\nalter entity Item {{\n  {written}\n}}\n");
+            .IsEqualTo($"module m\n\nalter entity Item {{\n  {written}\n}}\n");
     }
 
     [Test]
@@ -109,7 +109,7 @@ public class CreateColumnTypeTests
         var written = Created(
             [],
             "module m; scalar Address extending String @postgres::column_type(\"inet\"); "
-                + "entity Item { id: Int @primary; a: Address; }"
+                + "entity Item { id: Int @primary; a: Address }"
         );
 
         await Assert.That(written).Contains("a: String @postgres::column_type(\"inet\");");
@@ -126,12 +126,12 @@ public class CreateColumnTypeTests
                     + Key
                     + "} "
                     + "create entity Item { id: Int @primary; owner: Owner?; }",
-                "module m; alter entity Item { keep owner; }",
+                "module m; alter entity Item { keep owner }",
                 "module m; declare { alter entity Owner { alter id: String @primary "
-                    + "@postgres::column_type(\"varchar(8)\"); } } run {}",
+                    + "@postgres::column_type(\"varchar(8)\") } } run {}",
             ],
-            "module m; entity Owner { id: String @primary @postgres::column_type(\"varchar(8)\"); } "
-                + "entity Item { id: Int @primary; owner: Owner?; }"
+            "module m; entity Owner { id: String @primary @postgres::column_type(\"varchar(8)\") } "
+                + "entity Item { id: Int @primary; owner: Owner? }"
         );
 
         await Assert.That(written).Contains("declare {");

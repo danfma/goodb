@@ -14,24 +14,24 @@ namespace Goodb.Migrations.Tests.Authoring;
 public sealed class CreateWhenDeletedTests
 {
     private const string DefaultSchema = """
-        module app;
-        entity Account { id: Int @primary; }
-        entity Lead { id: Int @primary; }
+        module app
+        entity Account { id: Int @primary }
+        entity Lead { id: Int @primary }
         entity Contract {
-            id: Int @primary;
-            account: Account;
-            lead: Lead?;
+            id: Int @primary
+            account: Account
+            lead: Lead?
         }
         """;
 
     private const string WithRulesSchema = """
-        module app;
-        entity Account { id: Int @primary; }
-        entity Lead { id: Int @primary; }
+        module app
+        entity Account { id: Int @primary }
+        entity Lead { id: Int @primary }
         entity Contract {
-            id: Int @primary;
-            account: Account @when_deleted(delete);
-            lead: Lead? @when_deleted(null);
+            id: Int @primary
+            account: Account @when_deleted(delete)
+            lead: Lead? @when_deleted(null)
         }
         """;
 
@@ -68,12 +68,12 @@ public sealed class CreateWhenDeletedTests
     public async Task Inherited_when_deleted_from_abstract_and_trait_is_written_on_entity()
     {
         const string schema = """
-            module app;
-            entity Account { id: Int @primary; }
-            entity Lead { id: Int @primary; }
-            abstract entity Owned { account: Account @when_deleted(delete); }
-            trait WithLead { lead: Lead? @when_deleted(null); }
-            entity Contract extending Owned, WithLead { id: Int @primary; }
+            module app
+            entity Account { id: Int @primary }
+            entity Lead { id: Int @primary }
+            abstract entity Owned { account: Account @when_deleted(delete) }
+            trait WithLead { lead: Lead? @when_deleted(null) }
+            entity Contract extending Owned, WithLead { id: Int @primary }
             """;
 
         var text = Schemas.Created([], schema);
@@ -86,12 +86,12 @@ public sealed class CreateWhenDeletedTests
     public async Task Shared_part_null_round_trips_for_PostgreSql_alone()
     {
         const string schema = """
-            module app;
-            entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id); } }
+            module app
+            entity Lead { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }
             entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
             """;
 

@@ -11,22 +11,22 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class UnknownTypeNameTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity T { id: Int @primary; tags: Set<String>; prices: Map<String, Int>; }
+        entity T { id: Int @primary; tags: Set<String>; prices: Map<String, Int> }
         """;
 
     private const string ValueTypes =
         "String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Bytes, Json, JsonText";
 
     [Test]
-    [Arguments("entity A { id: Int @primary; x: string; }", "ORM003")]
-    [Arguments("entity A { id: Int @primary; x: Set<text>; }", "ORM003")]
-    [Arguments("entity A { id: Int @primary; x: Integer; }", "ORM002")]
-    [Arguments("entity A { id: Int @primary; x: Set<Text>; }", "ORM002")]
-    [Arguments("scalar S extending Integer;", "ORM033")]
-    [Arguments("function f(x: Integer): String = \"f\";", "ORM370")]
-    [Arguments("function f(): Integer = \"f\";", "ORM370")]
+    [Arguments("entity A { id: Int @primary; x: string }", "ORM003")]
+    [Arguments("entity A { id: Int @primary; x: Set<text> }", "ORM003")]
+    [Arguments("entity A { id: Int @primary; x: Integer }", "ORM002")]
+    [Arguments("entity A { id: Int @primary; x: Set<Text> }", "ORM002")]
+    [Arguments("scalar S extending Integer", "ORM033")]
+    [Arguments("function f(x: Integer): String = \"f\"", "ORM370")]
+    [Arguments("function f(): Integer = \"f\"", "ORM370")]
     [Arguments("query q(a: Integer) { from t in T where t.id == a select t }", "ORM001")]
     [Arguments("query q(a: string) { from t in T select t }", "ORM001")]
     [Arguments("query q(a: List<Nope>) { from t in T where t.id in a select t }", "ORM001")]

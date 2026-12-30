@@ -1,19 +1,19 @@
 # Features 045 and 054: a type of the user whose base is Bytes.
-module vault;
+module vault
 
-scalar Digest extending Bytes @csharp("Goodb.UserTypes.Domain.Digest", converter: "Goodb.UserTypes.Persistence.DigestConverter");
+scalar Digest extending Bytes @csharp("Goodb.UserTypes.Domain.Digest", converter: "Goodb.UserTypes.Persistence.DigestConverter")
 
 entity Shelf {
-  id: Int @primary;
-  uploads: Set<Upload>;
+  id: Int @primary
+  uploads: Set<Upload>
 }
 
 entity Upload {
-  id: Int @primary;
-  digest: Digest @unique;
-  previous: Digest?;
-  shelf: Shelf;
-  replaced: Upload?;
+  id: Int @primary
+  digest: Digest @unique
+  previous: Digest?
+  shelf: Shelf
+  replaced: Upload?
 }
 
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }
@@ -54,18 +54,18 @@ stream query uploads_of(digests: List<Digest>) {
 stream query previous_or(fallback: Digest) {
   from u in Upload
   order by u.id
-  select { u.id  digest = u.previous ?? fallback  size = u.digest.Length }
+  select { u.id;  digest = u.previous ?? fallback;  size = u.digest.Length }
 }
 
 stream query shelf_uploads(id: Int) {
   from s in Shelf
   where s.id == id
-  select s { id, uploads: { id, digest, previous } }
+  select s { id; uploads: { id; digest; previous } }
 }
 
 # A required digest that is there only where the upload it belongs to is.
 stream query shelf_replacements(id: Int) {
   from s in Shelf
   where s.id == id
-  select s { id, uploads: { id, replaced: { digest, previous } } }
+  select s { id; uploads: { id; replaced: { digest; previous } } }
 }

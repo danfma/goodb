@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class NamespaceFolderTests
 {
-    private const string Schema = "module app;\nentity A { id: Int @primary; }\n";
+    private const string Schema = "module app\nentity A { id: Int @primary }\n";
 
     [Test]
     [Arguments("/a/App/", "/a/App/schema/app.goql", "Root.Schema.App")]
@@ -89,7 +89,7 @@ public sealed class NamespaceFolderTests
             (
                 "/a/App/units/q.goql",
                 null,
-                "module app;\nquery q() { from a in A select a }\n"
+                "module app\nquery q() { from a in A select a }\n"
                     + "mutation d(k: Int) { delete A a where a.id == k }\n"
                     + "group g { query r() { from a in A select a } }"
             )

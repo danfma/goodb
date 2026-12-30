@@ -14,21 +14,21 @@ public sealed class SchemaKeyAndNameTests
 
     // A second index of one name is silently not created.
     [Test]
-    [Arguments("entity A { K b_c: Int @unique; } entity A_b { K c: Int @unique; }", "a_b_c_key")]
-    [Arguments("entity A { K n: Int; m: Int; rules { check(n > m); check(n < m); } }", "a_check")]
-    [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9); }", "a_n_check")]
-    [Arguments("entity A { K n: Int @min(1, name: \"a_n_max\") @max(2); }", "a_n_max")]
+    [Arguments("entity A { K b_c: Int @unique } entity A_b { K c: Int @unique }", "a_b_c_key")]
+    [Arguments("entity A { K n: Int; m: Int; rules { check(n > m); check(n < m) } }", "a_check")]
+    [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9) }", "a_n_check")]
+    [Arguments("entity A { K n: Int @min(1, name: \"a_n_max\") @max(2) }", "a_n_max")]
     [Arguments(
-        "entity T { K a_b: Int; c: Int; b_c: Int; a: Int; rules { unique(a_b, c); unique(a, b_c); } }",
+        "entity T { K a_b: Int; c: Int; b_c: Int; a: Int; rules { unique(a_b, c); unique(a, b_c) } }",
         "t_a_b_c_key"
     )]
     [Arguments(
-        "entity A { K n: Int; m: Int; rules { check(n > m); check(n < m, name: \"a_check\"); } }",
+        "entity A { K n: Int; m: Int; rules { check(n > m); check(n < m, name: \"a_check\") } }",
         "a_check"
     )]
-    [Arguments("entity A { K n: Int @unique(name: \"a\"); }", "a")]
-    [Arguments("entity A { K n: Int @unique(name: \"a_pkey\"); }", "a_pkey")]
-    [Arguments("entity A { K n: Int @unique(name: \"B\"); } entity B { K }", "b")]
+    [Arguments("entity A { K n: Int @unique(name: \"a\") }", "a")]
+    [Arguments("entity A { K n: Int @unique(name: \"a_pkey\") }", "a_pkey")]
+    [Arguments("entity A { K n: Int @unique(name: \"B\") } entity B { K }", "b")]
     public async Task Two_tables_or_constraints_of_one_name_are_refused(string schema, string name)
     {
         var diagnostics = Diagnostics(schema);
@@ -41,9 +41,9 @@ public sealed class SchemaKeyAndNameTests
 
     // Moving a key of one member between the member and the entity is no change, however long the table name.
     [Test]
-    [Arguments("entity A { a: Int @primary; }")]
+    [Arguments("entity A { a: Int @primary }")]
     [Arguments(
-        "abstract entity Base { a: Int; } @table(\"{0}\") entity A extending Base { rules { primary(a); } }"
+        "abstract entity Base { a: Int } @table(\"{0}\") entity A extending Base { rules { primary(a) } }"
     )]
     public async Task A_key_of_one_member_has_one_name_wherever_it_is_declared(string declaration)
     {
@@ -65,13 +65,13 @@ public sealed class SchemaKeyAndNameTests
 
     // A constraint counts in the names of its table, whatever its kind, and a foreign key has one too.
     [Test]
-    [Arguments("entity A { K n: Int @unique(name: \"x\") @check(n > 0, name: \"x\"); }", "x")]
+    [Arguments("entity A { K n: Int @unique(name: \"x\") @check(n > 0, name: \"x\") }", "x")]
     [Arguments(
-        "entity B { K } entity A { K b: B; n: Int @check(n > 0, name: \"a_b_id_fkey\"); }",
+        "entity B { K } entity A { K b: B; n: Int @check(n > 0, name: \"a_b_id_fkey\") }",
         "a_b_id_fkey"
     )]
     [Arguments(
-        "entity B { K } entity A { K b: B; n: Int @unique(name: \"a_b_id_fkey\"); }",
+        "entity B { K } entity A { K b: B; n: Int @unique(name: \"a_b_id_fkey\") }",
         "a_b_id_fkey"
     )]
     public async Task Constraints_of_a_table_share_its_names(string schema, string name)
@@ -107,11 +107,11 @@ public sealed class SchemaKeyAndNameTests
     }
 
     [Test]
-    [Arguments("entity A { K n: Int @unique; }")]
-    [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9, name: \"n_small\"); }")]
-    [Arguments("entity A { K n: Int @check(n > 0); } entity B { K n: Int @check(n > 0); }")]
+    [Arguments("entity A { K n: Int @unique }")]
+    [Arguments("entity A { K n: Int @check(n > 0) @check(n < 9, name: \"n_small\") }")]
+    [Arguments("entity A { K n: Int @check(n > 0) } entity B { K n: Int @check(n > 0) }")]
     [Arguments(
-        "entity A { K n: Int @check(n > 0, name: \"positive\"); } entity B { K n: Int @check(n > 0, name: \"positive\"); }"
+        "entity A { K n: Int @check(n > 0, name: \"positive\") } entity B { K n: Int @check(n > 0, name: \"positive\") }"
     )]
     public async Task Names_that_do_not_clash_are_accepted(string schema)
     {
@@ -119,26 +119,26 @@ public sealed class SchemaKeyAndNameTests
     }
 
     [Test]
-    [Arguments("entity A { K n: Int @primary; }", "ORM036")]
-    [Arguments("entity A { K n: Int @primary; }", "ORM036")]
+    [Arguments("entity A { K n: Int @primary }", "ORM036")]
+    [Arguments("entity A { K n: Int @primary }", "ORM036")]
     [Arguments(
-        "entity A { a: Int; b: Int; c: Int; rules { primary(a, b); primary(b, c); } }",
+        "entity A { a: Int; b: Int; c: Int; rules { primary(a, b); primary(b, c) } }",
         "ORM107"
     )]
-    [Arguments("entity A { n: Int; rules { primary(n, n); } }", "ORM036")]
-    [Arguments("entity A { K n: Int; rules { unique(n, n); } }", "ORM036")]
-    [Arguments("entity A { id: Int? @primary; n: Int; }", "ORM036")]
-    [Arguments("entity A { a: Int; b: Int?; rules { primary(a, b); } }", "ORM036")]
+    [Arguments("entity A { n: Int; rules { primary(n, n) } }", "ORM036")]
+    [Arguments("entity A { K n: Int; rules { unique(n, n) } }", "ORM036")]
+    [Arguments("entity A { id: Int? @primary; n: Int }", "ORM036")]
+    [Arguments("entity A { a: Int; b: Int?; rules { primary(a, b) } }", "ORM036")]
     [Arguments("entity A { }", "ORM133")]
-    [Arguments("entity A { bs: Set<B>; } entity B { K a: A?; }", "ORM133")]
-    [Arguments("entity A { K v: Bool @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: String @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: Uuid @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: Date @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: Time @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: DateTime @concurrency; }", "ORM030")]
-    [Arguments("entity A { K v: LocalDateTime @concurrency; }", "ORM030")]
-    [Arguments("entity A { K \nn: Int @column(\"x\ny\"); }", "ORM036")]
+    [Arguments("entity A { bs: Set<B> } entity B { K a: A? }", "ORM133")]
+    [Arguments("entity A { K v: Bool @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: String @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: Uuid @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: Date @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: Time @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: DateTime @concurrency }", "ORM030")]
+    [Arguments("entity A { K v: LocalDateTime @concurrency }", "ORM030")]
+    [Arguments("entity A { K \nn: Int @column(\"x\ny\") }", "ORM036")]
     [Arguments("@table(\"x\ny\") entity A { K }", "ORM036")]
     [Arguments("@table(\"x\", schema: \"x\ny\") entity A { K }", "ORM036")]
     public async Task A_table_that_cannot_be_created_is_refused(string schema, string id)
@@ -156,7 +156,7 @@ public sealed class SchemaKeyAndNameTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             Source(
-                $"entity A {{ K s: String @one_of(\"a{lineBreak}b\") @check(s != \"c{lineBreak}d\"); }}"
+                $"entity A {{ K s: String @one_of(\"a{lineBreak}b\") @check(s != \"c{lineBreak}d\") }}"
             ),
             string.Empty
         );
@@ -165,7 +165,7 @@ public sealed class SchemaKeyAndNameTests
     }
 
     private static string Source(string declarations) =>
-        "module app;\n" + declarations.Replace(" K ", " " + Key + " ", StringComparison.Ordinal);
+        "module app\n" + declarations.Replace(" K ", " " + Key + " ", StringComparison.Ordinal);
 
     private static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(
         string declarations

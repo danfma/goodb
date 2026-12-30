@@ -36,7 +36,7 @@ public sealed class LengthBoundsTests
     {
         var generated = Generated(
             "a: Code;",
-            "scalar Code extending String @length(2, 8, name: \"code_size\");"
+            "scalar Code extending String @length(2, 8, name: \"code_size\")"
         );
 
         await Assert
@@ -99,7 +99,7 @@ public sealed class LengthBoundsTests
     private static GeneratorDriverRunResult Run(string member, string declarations)
     {
         var goql = $$"""
-            module app;
+            module app
 
             {{declarations}}
 

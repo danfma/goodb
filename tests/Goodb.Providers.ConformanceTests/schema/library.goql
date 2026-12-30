@@ -1,27 +1,27 @@
-module library;
+module library
 
 entity Author {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Book {
-  id: Int @primary;
-  title: String;
-  subtitle: String?;
-  initial: Char;
-  pages: Int;
-  extra: Int?;
-  price: Decimal;
-  author: Author;
-  editor: Author?;
-  notes: Set<Note>;
+  id: Int @primary
+  title: String
+  subtitle: String?
+  initial: Char
+  pages: Int
+  extra: Int?
+  price: Decimal
+  author: Author
+  editor: Author?
+  notes: Set<Note>
 }
 
 entity Note {
-  id: Int @primary;
-  body: String;
-  book: Book;
+  id: Int @primary
+  body: String
+  book: Book
 }
 
 mutation add_author(id: Int, name: String) {
@@ -197,19 +197,19 @@ stream query book_facts() {
   from b in Book
   order by b.id
   select {
-    label = b.title + " by " + b.author.name,
-    heading = b.subtitle ?? b.title,
-    size = b.pages > 100 ? "long" : "short",
-    total = b.pages + b.extra,
-    known = b.extra ?? b.pages,
-    cost = b.price * b.pages,
-    share = b.price / 3,
-    mixed = b.pages > 100 ? b.price : b.pages,
-    half = b.pages / 2,
-    exact = b.pages / 2.0,
-    letters = b.subtitle.Length,
-    shouting = b.title.ToUpper(),
-    big = b.pages >= 100,
+    label = b.title + " by " + b.author.name
+    heading = b.subtitle ?? b.title
+    size = b.pages > 100 ? "long" : "short"
+    total = b.pages + b.extra
+    known = b.extra ?? b.pages
+    cost = b.price * b.pages
+    share = b.price / 3
+    mixed = b.pages > 100 ? b.price : b.pages
+    half = b.pages / 2
+    exact = b.pages / 2.0
+    letters = b.subtitle.Length
+    shouting = b.title.ToUpper()
+    big = b.pages >= 100
     editorName = b.editor.name ?? "none"
   }
 }
@@ -249,7 +249,7 @@ stream query page_by_editor_name(skip: Int, take: Int) {
   order by b.editor.name, b.id
   skip skip
   take take
-  select b { id, notes: { id, body } }
+  select b { id; notes: { id; body } }
 }
 
 stream query page_by_editor_name_descending(take: Int, author: optional String) {
@@ -257,7 +257,7 @@ stream query page_by_editor_name_descending(take: Int, author: optional String) 
   where b.author.name == author when author
   order by b.editor.name descending, b.id
   take take
-  select b { id, author: { name }, notes: { id, body } }
+  select b { id; author: { name }; notes: { id; body } }
 }
 
 mutation annotate(id: Int, suffix: String) {
@@ -282,7 +282,7 @@ stream query ranked(weight: Int, bonus: Int, x: optional String, take: optional 
   where b.pages > bonus - bonus
   order by b.pages * weight % 7 descending, b.price * -1, b.id
   take take when take
-  select { score = b.pages * weight + bonus, id = b.id }
+  select { score = b.pages * weight + bonus; id = b.id }
 }
 
 stream query subtitles_without_length() {
@@ -312,8 +312,8 @@ mutation shout_edited_by(name: String) {
 # before the closing brace and before 'returning', on one line and on several.
 mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
   atomic {
-    with a = (insert Author x { x.name = title.Trim() x.id = writer })
-    insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" } returning b
+    with a = (insert Author x { x.name = title.Trim(); x.id = writer })
+    insert Book b { b.id = id; b.title = title; b.author = a; b.editor = writer; b.subtitle = title.ToUpper(); b.extra = count - 1; b.price = count * 2; b.pages = big ? count * 10 : count; b.initial = "x" } returning b
   }
 }
 
@@ -342,13 +342,13 @@ mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, w
 mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
   update Book b
   where b.id == id
-  set { b.author = writer b.pages = pages + b.pages b.subtitle = title.Trim() b.extra = pages > 1 ? pages : 0 b.title = title }
+  set { b.author = writer; b.pages = pages + b.pages; b.subtitle = title.Trim(); b.extra = pages > 1 ? pages : 0; b.title = title }
   returning b.pages
 }
 
 mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
   atomic {
-    with a = (insert Author x { x.id = writer x.name = title + "!" })
+    with a = (insert Author x { x.id = writer; x.name = title + "!" })
     update Book b
     where b.id == id
     set {
@@ -378,7 +378,7 @@ mutation gain_pages(id: Int, pages: Int) {
 mutation reorder_book(order: Int, by: Int, from: Int) {
   update Book b
   where b.id == order
-  set { b.extra = from b.pages = b.pages + by }
+  set { b.extra = from; b.pages = b.pages + by }
   returning b.pages
 }
 

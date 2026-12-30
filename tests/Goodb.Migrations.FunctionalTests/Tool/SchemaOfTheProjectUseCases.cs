@@ -7,11 +7,11 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class SchemaOfTheProjectUseCases
 {
     private const string Calendar = """
-        module agenda;
+        module agenda
 
         entity Event {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
         """;
 
@@ -111,7 +111,7 @@ public sealed class SchemaOfTheProjectUseCases
             )
             .Contains("done");
 
-        run.Edit("0001_init.goml", "create module planner;", "create module planner;\n// edited");
+        run.Edit("0001_init.goml", "create module planner", "create module planner\n// edited");
 
         var diverged = await run.GoodbAsync("status", "-c", database.ConnectionString);
         await Assert.That(diverged.ExitCode).IsEqualTo(1).Because(diverged.Transcript);
@@ -163,8 +163,8 @@ public sealed class SchemaOfTheProjectUseCases
         var file = solution.PathOf("migrations", "0001_migration_0001.goml");
         await Assert.That(File.Exists(file)).IsTrue().Because(created.Transcript);
         var migration = await File.ReadAllTextAsync(file);
-        await Assert.That(migration).Contains("create module agenda;");
-        await Assert.That(migration).Contains("create module planner;");
+        await Assert.That(migration).Contains("create module agenda");
+        await Assert.That(migration).Contains("create module planner");
 
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
@@ -216,7 +216,7 @@ public sealed class SchemaOfTheProjectUseCases
         using var solution = new UserSolution();
         solution.AddProject(
             "App",
-            UserSolution.Tasks + "\nfunction slug(value: String): String = \"public.slug\";\n"
+            UserSolution.Tasks + "\nfunction slug(value: String): String = \"public.slug\"\n"
         );
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
 
@@ -303,8 +303,8 @@ public sealed class SchemaOfTheProjectUseCases
             solution.PathOf("App", "migrations", "0001_init.goml")
         );
 
-        await Assert.That(migration).Contains("create module agenda;");
-        await Assert.That(migration).Contains("create module planner;");
+        await Assert.That(migration).Contains("create module agenda");
+        await Assert.That(migration).Contains("create module planner");
     }
 
     // The property for several frameworks, with one in it.

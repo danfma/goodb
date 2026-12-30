@@ -12,44 +12,44 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class MatchedByTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Item {
-          id: Int @primary;
-          code: String @unique;
-          stock: Int;
-          name: String;
-          note: String?;
-          active: Bool;
-          owner: Owner;
-          shelf: Int;
+          id: Int @primary
+          code: String @unique
+          stock: Int
+          name: String
+          note: String?
+          active: Bool
+          owner: Owner
+          shelf: Int
 
           rules {
-            unique(owner, shelf);
-            unique(code, where: active == true, name: "item_active_code_idx");
+            unique(owner, shelf)
+            unique(code, where: active == true, name: "item_active_code_idx")
           }
         }
 
-        entity Owner { id: Int @primary; name: String; items: Set<Item>; }
+        entity Owner { id: Int @primary; name: String; items: Set<Item> }
 
         record ItemRow {
-          id: Int;
-          code: String;
-          stock: Int;
-          name: String;
-          active: Bool;
-          owner: Int;
-          shelf: Int;
+          id: Int
+          code: String
+          stock: Int
+          name: String
+          active: Bool
+          owner: Int
+          shelf: Int
         }
 
         entity Account {
-          tenant: Int;
-          code: String;
-          email: String @unique;
-          label: String;
+          tenant: Int
+          code: String
+          email: String @unique
+          label: String
 
           rules {
-            primary(tenant, code);
+            primary(tenant, code)
           }
         }
         """;
@@ -83,7 +83,7 @@ public sealed class MatchedByTests
         string expected
     )
     {
-        var unit = $"mutation m({Parameters}) {{ insert Item i {Block} {oldTail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i; {Block} {oldTail} }}";
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -92,7 +92,7 @@ public sealed class MatchedByTests
     }
 
     [Test]
-    [Arguments("update Item i where i.id == id set { i.name = \"a\" } on conflict (i.id) ignore")]
+    [Arguments("update Item i where i.id == id set { i.name = \"a\" }; on conflict (i.id) ignore")]
     [Arguments("delete Item i where i.id == id on conflict (i.id) ignore")]
     public async Task On_conflict_after_update_or_delete_is_ORM105(string body)
     {
@@ -129,7 +129,7 @@ public sealed class MatchedByTests
     )
     {
         var prefix = matchedBy.Length == 0 ? string.Empty : matchedBy + " ";
-        var unit = $"mutation m({Parameters}) {{ insert Item i {prefix}{Block} {tail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i; {prefix}{Block} {tail} }}";
 
         await Assert.That(Diagnostics(unit)).IsEmpty();
         await Assert.That(Generated(unit)).Contains(expectedSql);
@@ -157,7 +157,7 @@ public sealed class MatchedByTests
         var prefix = matchedBy.Length == 0 ? string.Empty : matchedBy + " ";
 
         var unit =
-            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows {prefix}{ListBlock} {tail} }}";
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows; {prefix}{ListBlock} {tail} }}";
 
         await Assert.That(Diagnostics(unit)).IsEmpty();
         await Assert.That(Generated(unit)).Contains(expectedSql);
@@ -165,20 +165,20 @@ public sealed class MatchedByTests
 
     [Test]
     [Arguments(
-        "insert Item i matched by i.id { i.id = id i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 }"
+        "insert Item i matched by i.id { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }"
     )]
     [Arguments(
-        "insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 } else keep returning i"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 } else keep; returning i"
     )]
     [Arguments(
-        "insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 } else update { i.name = name }"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 } else update { i.name = name }"
     )]
     [Arguments(
-        "insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 } returning i else discard"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }; returning i else discard"
     )]
     [Arguments("delete Item i matched by i.id")]
-    [Arguments("delete Item i where i.id == id else discard")]
-    [Arguments("update Item i where i.id == id set { i.name = name } else discard")]
+    [Arguments("delete Item i where i.id == id; else discard")]
+    [Arguments("update Item i where i.id == id set { i.name = name }; else discard")]
     public async Task Missing_or_misplaced_matched_by_or_else_is_ORM590(string body)
     {
         var diagnostics = Diagnostics($"mutation m({Parameters}) {{ {body} }}");
@@ -191,7 +191,7 @@ public sealed class MatchedByTests
     public async Task Assigning_primary_key_in_else_update_is_ORM592_when_not_in_matched_by()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.id = id }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code; {Block} else update {{ i.id = id }} }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -225,7 +225,7 @@ public sealed class MatchedByTests
     public async Task Assigning_primary_key_when_it_is_matched_by_is_ORM091_not_ORM592()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update {{ i.id = id }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update {{ i.id = id }} }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -237,10 +237,10 @@ public sealed class MatchedByTests
     public async Task Same_copies_all_non_key_non_overwrite_assignments_with_identical_sql()
     {
         var withSame =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update same }}";
 
         var explicitUpdate =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update {{ i.code = code i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update {{ i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }} }}";
 
         await Assert.That(Diagnostics(withSame)).IsEmpty();
         await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
@@ -250,10 +250,10 @@ public sealed class MatchedByTests
     public async Task Same_with_unique_target_skips_both_primary_key_and_matched_by()
     {
         var withSame =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update same }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code; {Block} else update same }}";
 
         var explicitUpdate =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.stock = stock i.name = name i.active = active i.owner = owner i.shelf = 1 }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code; {Block} else update {{ i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }} }}";
 
         await Assert.That(Diagnostics(withSame)).IsEmpty();
         await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
@@ -263,10 +263,10 @@ public sealed class MatchedByTests
     public async Task Same_with_except_and_overriding_block_matches_explicit_sql()
     {
         var withSame =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update same except i.owner, i.shelf {{ i.stock += stock }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code; {Block} else update same except; i.owner, i.shelf {{ i.stock += stock }} }}";
 
         var explicitUpdate =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.name = name i.active = active i.stock += stock }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code; {Block} else update {{ i.name = name; i.active = active; i.stock += stock }} }}";
 
         await Assert.That(Diagnostics(withSame)).IsEmpty();
         await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
@@ -276,8 +276,8 @@ public sealed class MatchedByTests
     public async Task Same_skips_overwrite_assignments_and_refuses_except_on_them()
     {
         const string GenSchema = """
-            module gen;
-            entity Entry { id: Long @primary @generated; name: String; code: String @unique; }
+            module gen
+            entity Entry { id: Long @primary @generated; name: String; code: String @unique }
             """;
 
         const string Good = """
@@ -349,7 +349,7 @@ public sealed class MatchedByTests
     public async Task Invalid_except_member_is_ORM591(string matchedBy, string tail)
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by {matchedBy} {Block} {tail} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by {matchedBy}; {Block} {tail} }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -361,7 +361,7 @@ public sealed class MatchedByTests
     public async Task Else_update_with_neither_same_nor_block_is_ORM059()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -399,10 +399,10 @@ public sealed class MatchedByTests
     )
     {
         var unit = $$"""
-            entity Tag { id: Int @primary; label: String? @unique; kind: Int?; hits: Int; rules { unique(label, kind); } }
-            record NewTag { label: String?; }
+            entity Tag { id: Int @primary; label: String? @unique; kind: Int?; hits: Int; rules { unique(label, kind) } }
+            record NewTag { label: String? }
             mutation m(id: Int, {{parameter}}) {
-              update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = id t.hits = 1 }
+              update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = id; t.hits = 1 }
             }
             """;
 
@@ -419,11 +419,11 @@ public sealed class MatchedByTests
     public async Task A_key_value_of_a_binding_that_may_be_missing_is_ORM590(string value)
     {
         var unit = $$"""
-            entity Tag { id: Int @primary; label: String? @unique; hits: Int; }
+            entity Tag { id: Int @primary; label: String? @unique; hits: Int }
             mutation m(id: Int) {
               atomic {
-                with label = (insert Tag a { a.id = id a.hits = 0 } returning a.label)
-                update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = 2 t.hits = 1 }
+                with label = (insert Tag a { a.id = id; a.hits = 0 } returning a.label)
+                update Tag t matched by t.label == {{value}} { t.hits += 1 } else insert { t.id = 2; t.hits = 1 }
               }
             }
             """;
@@ -439,7 +439,7 @@ public sealed class MatchedByTests
     public async Task Except_without_same_is_ORM590()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update except i.name {{ i.stock = stock }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update except i;.name {{ i.stock = stock }} }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -451,7 +451,7 @@ public sealed class MatchedByTests
     public async Task Else_update_if_emits_where_on_do_update_and_nullable_result()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock returning i }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update same if; i.stock < stock returning i }}";
 
         await Assert.That(Diagnostics(unit)).IsEmpty();
 
@@ -466,7 +466,7 @@ public sealed class MatchedByTests
     public async Task Else_update_if_else_keep_emits_non_nullable_result_and_keep_batch()
     {
         var unit =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock else keep returning i }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update same if; i.stock < stock else keep returning i }}";
 
         await Assert.That(Diagnostics(unit)).IsEmpty();
 
@@ -480,7 +480,7 @@ public sealed class MatchedByTests
     public async Task List_else_update_if_counts_duplicate_keys_on_both_databases()
     {
         var unit =
-            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same if i.stock <= row.stock else keep returning i order by row }}";
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id; {ListBlock} else update same if; i.stock <= row.stock else keep returning i order by row }}";
 
         await Assert.That(Diagnostics(unit)).IsEmpty();
 
@@ -499,7 +499,7 @@ public sealed class MatchedByTests
     [Arguments("else update same if i.stock > 0 else update { i.name = name }")]
     public async Task Invalid_if_or_trailing_else_is_ORM594(string tail)
     {
-        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} {tail} }}";
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -510,7 +510,7 @@ public sealed class MatchedByTests
     public async Task List_if_reading_only_incoming_item_is_ORM594()
     {
         var unit =
-            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id {ListBlock} else update same if row.stock > 0 }}";
+            $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.id; {ListBlock} else update same if; row.stock > 0 }}";
 
         var diagnostics = Diagnostics(unit);
 
@@ -523,7 +523,7 @@ public sealed class MatchedByTests
     [Arguments("else update same if any(from o in Owner where o.id == i.owner)")]
     public async Task Navigation_or_subquery_in_if_is_ORM093(string tail)
     {
-        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} {tail} }}";
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -534,7 +534,7 @@ public sealed class MatchedByTests
     public async Task Aggregate_in_if_is_ORM093()
     {
         var unit =
-            "mutation m(id: Int, name: String) { insert Owner o matched by o.id { o.id = id o.name = name } else update same if count(o.items) > 0 }";
+            "mutation m(id: Int, name: String) { insert Owner o matched by o.id { o.id = id; o.name = name } else update same if count(o.items) > 0 }";
 
         var diagnostics = Diagnostics(unit);
 
@@ -546,13 +546,13 @@ public sealed class MatchedByTests
     public async Task Conditional_else_update_without_keep_is_refused_in_with_and_for_lone_optional_member()
     {
         var bound =
-            $"mutation m({Parameters}) {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock) insert Owner o {{ o.id = owner o.name = name }} }}";
+            $"mutation m({Parameters}) {{ with x = (insert Item i matched by i.id; {Block} else update same if; i.stock < stock); insert Owner o {{ o.id = owner; o.name = name }} }}";
 
         var loneOptional =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock returning i.note }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update same if; i.stock < stock returning i.note }}";
 
         var withKeep =
-            $"mutation m({Parameters}) {{ atomic {{ with x = (insert Item i matched by i.id {Block} else update same if i.stock < stock else keep) insert Owner o {{ o.id = owner o.name = name }} }} }}";
+            $"mutation m({Parameters}) {{ atomic {{ with x = (insert Item i matched by i.id; {Block} else update same if; i.stock < stock else keep); insert Owner o {{ o.id = owner; o.name = name }} }} }}";
 
         await Assert
             .That(Diagnostics(bound).Select(x => x.Split(' ')[0]))
@@ -569,7 +569,7 @@ public sealed class MatchedByTests
     public async Task Conditional_else_update_else_keep_requires_returning_and_reliable_list_target()
     {
         var noReturning =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same if i.stock < stock else keep }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} else update same if; i.stock < stock else keep }}";
 
         var partialInList =
             $"mutation m(rows: List<ItemRow>) {{ insert Item i from row in rows matched by i.code where i.active == true {ListBlock} else update same if i.stock < row.stock else keep returning i }}";
@@ -732,13 +732,13 @@ public sealed class MatchedByTests
     [Arguments(
         "update Item i matched by i.code == code if i.stock > 0 { i.name = name } else insert same"
     )]
-    [Arguments("update Item i matched by i.code == code { i.name = name } else keep returning i")]
-    [Arguments("update Item i matched by i.code == code { i.name = name } else discard")]
+    [Arguments("update Item i matched by i.code == code { i.name = name }; else keep returning i")]
+    [Arguments("update Item i matched by i.code == code { i.name = name }; else discard")]
     [Arguments(
-        "update Item i matched by i.code == code { i.name = name } else insert same if i.stock > 0"
+        "update Item i matched by i.code == code { i.name = name } else insert same; if i.stock > 0"
     )]
     [Arguments(
-        "update Item i matched by i.code == code { i.name = name } else insert same else keep"
+        "update Item i matched by i.code == code { i.name = name } else insert same; else keep"
     )]
     public async Task Conditional_or_keep_discard_on_update_matched_by_is_ORM594(string body)
     {
@@ -783,7 +783,7 @@ public sealed class MatchedByTests
     {
         var unit =
             $"mutation m({Parameters}) {{\n"
-            + $"  insert Item i matched by i.id {Block}\n"
+            + $"  insert Item i matched by i.id; {Block}\n"
             + $"  {tail}\n"
             + "}";
 
@@ -808,7 +808,7 @@ public sealed class MatchedByTests
     [Arguments("else update if i.stock < stock { i.name = name } if i.name != name")]
     public async Task Second_if_on_else_update_reports_ORM590(string tail)
     {
-        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} {tail} }}";
+        var unit = $"mutation m({Parameters}) {{ insert Item i matched by i.id; {Block} {tail} }}";
         var diagnostic = Driver(unit).Diagnostics.Single();
 
         await Assert.That(diagnostic.Id).IsEqualTo("ORM590");
@@ -831,15 +831,15 @@ public sealed class MatchedByTests
     )
     {
         const string SharedSchema =
-            "module shop;\n"
-            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
+            "module shop\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id) } }\n"
             + "entity Slot {\n"
-            + "  id: Int @primary;\n"
-            + "  tenant: Int;\n"
-            + "  ref: Target by (tenant shared, id);\n"
-            + "  note: String; rules { unique(tenant, ref); }\n"
+            + "  id: Int @primary\n"
+            + "  tenant: Int\n"
+            + "  ref: Target by (tenant shared, id)\n"
+            + "  note: String; rules { unique(tenant, ref) }\n"
             + "}\n"
-            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n";
+            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String }\n";
 
         var unit =
             "mutation sync(rows: List<SlotRow>) {\n"
@@ -869,16 +869,16 @@ public sealed class MatchedByTests
     public async Task Shared_reference_works_in_matched_by_and_in_if_with_id()
     {
         const string SharedSchema =
-            "module shop;\n"
-            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
+            "module shop\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id) } }\n"
             + "entity Slot {\n"
-            + "  id: Int @primary;\n"
-            + "  tenant: Int;\n"
-            + "  ref: Target by (tenant shared, id);\n"
-            + "  note: String;\n"
-            + "  rules { unique(tenant, ref); }\n"
+            + "  id: Int @primary\n"
+            + "  tenant: Int\n"
+            + "  ref: Target by (tenant shared, id)\n"
+            + "  note: String\n"
+            + "  rules { unique(tenant, ref) }\n"
             + "}\n"
-            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String; }\n"
+            + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String }\n"
             + "mutation by_ref(id: Int, tenant: Int, value: Int, note: String) {\n"
             + "  update Slot s matched by s.tenant == tenant, s.ref == value {\n"
             + "    s.note = note\n"
@@ -900,9 +900,9 @@ public sealed class MatchedByTests
     public async Task Composite_key_reference_keeps_its_existing_ORM342_message()
     {
         const string CompositeSchema =
-            "module shop;\n"
-            + "entity Pair { a: Int; b: Int; rules { primary(a, b); } }\n"
-            + "entity Slot { id: Int @primary; ref: Pair; }\n"
+            "module shop\n"
+            + "entity Pair { a: Int; b: Int; rules { primary(a, b) } }\n"
+            + "entity Slot { id: Int @primary; ref: Pair }\n"
             + "query q(n: Int) { from s in Slot where s.ref == n select s }\n";
 
         var diagnostic = RunRaw(CompositeSchema).Diagnostics.Single();
@@ -920,10 +920,10 @@ public sealed class MatchedByTests
     public async Task Let_binding_of_a_shared_reference_keeps_its_existing_ORM342_message()
     {
         const string LetSchema =
-            "module shop;\n"
-            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id); } }\n"
-            + "entity Slot { id: Int @primary; tenant: Int; ref: Target by (tenant shared, id); }\n"
-            + "query q(n: Int) { from s in Slot let r = s.ref where r == n select s }\n";
+            "module shop\n"
+            + "entity Target { id: Int @primary; tenant: Int; rules { unique(tenant, id) } }\n"
+            + "entity Slot { id: Int @primary; tenant: Int; ref: Target by (tenant shared, id) }\n"
+            + "query q(n: Int) { from s in Slot let r = s.ref; where r == n select s }\n";
 
         var diagnostic = RunRaw(LetSchema).Diagnostics.Single();
 

@@ -8,19 +8,19 @@ public sealed class TenantKeyMigrationConformanceTests
     private const string North = "11111111-1111-1111-1111-111111111111";
 
     private const string Created = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
-        entity Note { tenant_id: Uuid; id: Int; text: String; rules { primary(tenant_id, id); } }
+        entity Note { tenant_id: Uuid; id: Int; text: String; rules { primary(tenant_id, id) } }
         """;
 
     private const string Rows =
         "sql { INSERT INTO app.note (tenant_id, id, text) VALUES ('" + North + "', 1, 'kept'); }";
 
     private const string Added =
-        "module app; alter entity Note { alter tenant_id: Uuid @default(session::tenant_id); }";
+        "module app; alter entity Note { alter tenant_id: Uuid @default(session::tenant_id) }";
 
-    private const string Dropped = "module app; alter entity Note { alter tenant_id: Uuid; }";
+    private const string Dropped = "module app; alter entity Note { alter tenant_id: Uuid }";
 
     private const string ByHand =
         "BEGIN; SELECT set_config('app.tenant_id', '"
@@ -77,7 +77,7 @@ public sealed class TenantKeyMigrationConformanceTests
             LanguageMigrations.Directory(
                 Created,
                 Rows,
-                "module app; alter entity Note { add owner: Uuid @default(session::tenant_id); }"
+                "module app; alter entity Note { add owner: Uuid @default(session::tenant_id) }"
             ),
             allowDestructive: false
         );

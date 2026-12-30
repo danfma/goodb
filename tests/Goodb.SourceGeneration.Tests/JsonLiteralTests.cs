@@ -11,17 +11,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class JsonLiteralTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Payload extending Json;
+        scalar Payload extending Json
 
         entity Doc {
-          id: Int @primary;
-          body: Json;
-          spare: Json?;
-          wrapped: Payload;
-          raw: JsonText;
-          title: String;
+          id: Int @primary
+          body: Json
+          spare: Json?
+          wrapped: Payload
+          raw: JsonText
+          title: String
         }
         """;
 
@@ -167,7 +167,7 @@ public sealed class JsonLiteralTests
     [Arguments("""delete Doc d where d.body == "nope" """)]
     [Arguments(
         """
-            insert Doc d { d.id = 1 d.body = ("nope") d.wrapped = "1" d.raw = "1" d.title = "t" }
+            insert Doc d { d.id = 1; d.body = ("nope"); d.wrapped = "1"; d.raw = "1"; d.title = "t" }
             """
     )]
     public async Task A_mutation_refuses_it_in_its_values_and_its_filter(string statement)
@@ -197,7 +197,7 @@ public sealed class JsonLiteralTests
         var run = RunOf(
             """
             mutation m() {
-              insert Doc d { d.id = 1 d.body = ("{\"a\": 1}") d.wrapped = "{\"a\": 1}" d.raw = 1 < 2 ? "\"\\u0000\"" : "[\"x\"]" d.title = "t" }
+              insert Doc d { d.id = 1; d.body = ("{\"a\": 1}"); d.wrapped = "{\"a\": 1}"; d.raw = 1 < 2 ? "\"\\u0000\"" : "[\"x\"]"; d.title = "t" }
             }
             """
         );
@@ -212,7 +212,7 @@ public sealed class JsonLiteralTests
     [Arguments("""@check("nope" == body)""", "ORM058")]
     public async Task A_check_refuses_another_text(string check, string id)
     {
-        var run = RunOf($"entity Bad {{ id: Int @primary; body: Json {check}; spare: Json?; }}");
+        var run = RunOf($"entity Bad {{ id: Int @primary; body: Json; {check} spare: Json? }}");
 
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
 
@@ -259,12 +259,12 @@ public sealed class JsonLiteralTests
         var run = RunOf(
             """
             entity Good {
-              id: Int @primary;
-              body: Json @default("{\"kind\": \"new\"}") @check(body != "{\"banned\": true}");
-              raw: JsonText @default("\"\\u0000\"");
-              big: JsonText @default("1e1000000");
-              picked: Json @one_of("{\"a\": 1}", "[\"x\"]");
-              quoted: Json @default("\"say \u0022hi\u0022,\n\"");
+              id: Int @primary
+              body: Json @default("{\"kind\": \"new\"}") @check(body != "{\"banned\": true}")
+              raw: JsonText @default("\"\\u0000\"")
+              big: JsonText @default("1e1000000")
+              picked: Json @one_of("{\"a\": 1}", "[\"x\"]")
+              quoted: Json @default("\"say \u0022hi\u0022,\n\"")
             }
             """
         );

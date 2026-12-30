@@ -34,7 +34,7 @@ public sealed class ConstraintTargetTests
     [Test]
     public async Task A_constraint_of_a_scalar_takes_no_targets()
     {
-        var diagnostics = Diagnostics("b: Code;", "scalar Code extending Int @unique(a, b);\n");
+        var diagnostics = Diagnostics("b: Code;", "scalar Code extending Int @unique(a, b)\n");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
     }
@@ -47,7 +47,7 @@ public sealed class ConstraintTargetTests
             .CreateDriver(
                 new TestAdditionalText(
                     "schema/app.goql",
-                    $"module app;\n{declarations}entity E {{ a: Int @primary; {members} }}"
+                    $"module app\n{declarations}entity E {{ a: Int @primary; {members} }}"
                 )
             )
             .RunGenerators(CSharpCompilation.Create("Tests"))

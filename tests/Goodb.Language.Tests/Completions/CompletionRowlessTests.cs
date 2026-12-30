@@ -4,12 +4,12 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionRowlessTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Order {
-            id: Uuid @primary;
-            total: Decimal;
-            open: Bool;
+            id: Uuid @primary
+            total: Decimal
+            open: Bool
         }
 
         """;
@@ -52,7 +52,7 @@ public sealed class CompletionRowlessTests
         );
 
         var inCompositionMember = Asked.Labels(
-            Schema + "query q() { let all = (from o in Order select o) select { | } }"
+            Schema + "query q() { let all = (from o in Order select o); select { | } }"
         );
 
         await Assert.That(afterComposition).Contains("into");

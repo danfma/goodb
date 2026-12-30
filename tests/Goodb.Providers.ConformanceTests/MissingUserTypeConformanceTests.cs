@@ -17,24 +17,24 @@ public sealed class MissingUserTypeConformanceTests
 {
     // A migration has the bases alone: the database holds no type of the user.
     private const string Held = """
-        module app;
+        module app
 
-        create module app;
+        create module app
         create entity Sheet {
-          id: Int @primary;
-          text: String?;
-          owner: Uuid?;
-          seen: DateTime?;
-          raw: Bytes?;
+          id: Int @primary
+          text: String?
+          owner: Uuid?
+          seen: DateTime?
+          raw: Bytes?
         }
         """;
 
     private const string Emptied = """
-        module app;
+        module app
 
-        insert Sheet s { s.id = 1 s.text = "a" s.owner = "11111111-1111-1111-1111-111111111111" }
-        insert Sheet s { s.id = 2 s.text = null s.owner = null s.seen = null s.raw = null }
-        update Sheet s where s.id == 1 set { s.text = null s.owner = null s.seen = null s.raw = null }
+        insert Sheet s { s.id = 1; s.text = "a"; s.owner = "11111111-1111-1111-1111-111111111111" }
+        insert Sheet s { s.id = 2; s.text = null; s.owner = null; s.seen = null; s.raw = null }
+        update Sheet s where s.id == 1 set { s.text = null; s.owner = null; s.seen = null; s.raw = null }
         """;
 
     private static readonly Email Ada = Email.From("ada@example.org");

@@ -100,7 +100,7 @@ public sealed class TextDiagnosticsTests
             .CreateDriver(
                 new TestAdditionalText(
                     "schema/check.goql",
-                    $"module checks; entity Thing {{ id: Int @primary; name: String; size: Int; rules {{ check({check}); }} }}"
+                    $"module checks; entity Thing {{ id: Int @primary; name: String; size: Int; rules {{ check({check}) }} }}"
                 )
             )
             .RunGenerators(Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Tests"))

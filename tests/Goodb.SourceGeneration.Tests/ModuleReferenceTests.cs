@@ -11,32 +11,32 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ModuleReferenceTests
 {
     private const string Platform = """
-        module platform;
+        module platform
 
         @table("operators")
         external entity Operator {
-          id: Uuid @primary;
-          name: String;
+          id: Uuid @primary
+          name: String
         }
         """;
 
     private const string Groups = """
-        module academic;
+        module academic
 
         entity ClassGroup {
-          id: Uuid @primary;
-          title: String;
-          menus: Set<Menu>;
+          id: Uuid @primary
+          title: String
+          menus: Set<Menu>
         }
         """;
 
     private const string Menus = """
-        module academic;
+        module academic
 
         entity Menu {
-          id: Uuid @primary;
-          class_group: ClassGroup;
-          operator: platform.Operator;
+          id: Uuid @primary
+          class_group: ClassGroup
+          operator: platform.Operator
         }
         """;
 
@@ -44,15 +44,15 @@ public sealed class ModuleReferenceTests
     public async Task A_reference_reaches_an_entity_of_another_file_and_of_another_module()
     {
         const string units = """
-            module academic;
+            module academic
 
             query menus() {
               from m in Menu
               order by m.class_group.title, m.operator.name
-              select { m.id, group = m.class_group.title, by = m.operator.name }
+              select { m.id; group = m.class_group.title; by = m.operator.name }
             }
 
-            query groups() { from c in ClassGroup select c { title, menus: { id, operator: { name } } } }
+            query groups() { from c in ClassGroup select c { title; menus: { id; operator: { name } } } }
 
             query operators() { from o in platform.Operator select o }
 
@@ -74,9 +74,9 @@ public sealed class ModuleReferenceTests
     [Test]
     public async Task A_name_of_two_other_modules_says_to_write_the_module()
     {
-        const string one = "module one; entity Room { id: Uuid @primary; }";
-        const string two = "module two; entity Room { id: Uuid @primary; }";
-        const string uses = "module app; entity Seat { id: Uuid @primary; room: Room; }";
+        const string one = "module one; entity Room { id: Uuid @primary }";
+        const string two = "module two; entity Room { id: Uuid @primary }";
+        const string uses = "module app; entity Seat { id: Uuid @primary; room: Room }";
 
         var problems = Problems(one, two, uses);
 
@@ -93,9 +93,9 @@ public sealed class ModuleReferenceTests
     [Test]
     public async Task A_name_of_the_module_is_meant_before_that_of_another()
     {
-        const string one = "module one; entity Room { id: Int @primary; }";
-        const string app = "module app; entity Room { id: Uuid @primary; }";
-        const string uses = "module app; entity Seat { id: Uuid @primary; room: Room; }";
+        const string one = "module one; entity Room { id: Int @primary }";
+        const string app = "module app; entity Room { id: Uuid @primary }";
+        const string uses = "module app; entity Seat { id: Uuid @primary; room: Room }";
 
         var generated = Generated(one, app, uses);
 
@@ -105,8 +105,8 @@ public sealed class ModuleReferenceTests
     [Test]
     public async Task Two_modules_may_refer_to_each_other()
     {
-        const string one = "module one; entity A { id: Uuid @primary; b: two.B?; }";
-        const string two = "module two; entity B { id: Int @primary; a: one.A?; }";
+        const string one = "module one; entity A { id: Uuid @primary; b: two.B? }";
+        const string two = "module two; entity B { id: Int @primary; a: one.A? }";
 
         await Assert.That(Problems(one, two)).IsEmpty();
 
@@ -120,24 +120,24 @@ public sealed class ModuleReferenceTests
     public async Task Extending_a_scalar_a_trait_and_an_alias_reach_other_files_and_modules()
     {
         const string shared = """
-            module shared;
+            module shared
 
-            scalar Code extending String @max_length(3);
-            alias Money = Decimal;
-            trait Stamped { created_at: DateTime; }
-            abstract entity Named { name: String; }
+            scalar Code extending String @max_length(3)
+            alias Money = Decimal
+            trait Stamped { created_at: DateTime }
+            abstract entity Named { name: String }
             """;
 
         const string app = """
-            module app;
+            module app
 
             entity Product extending Named, shared.Stamped {
-              id: Uuid @primary;
-              code: Code;
-              other: shared.Code;
-              price: Money;
-              cost: shared.Money;
-              codes: Set<shared.Code>;
+              id: Uuid @primary
+              code: Code
+              other: shared.Code
+              price: Money
+              cost: shared.Money
+              codes: Set<shared.Code>
             }
             """;
 
@@ -156,8 +156,8 @@ public sealed class ModuleReferenceTests
     [Test]
     public async Task A_cycle_of_extending_over_files_is_refused()
     {
-        const string one = "module app; abstract entity A extending B { a: Int; }";
-        const string two = "module app; abstract entity B extending A { b: Int; }";
+        const string one = "module app; abstract entity A extending B { a: Int }";
+        const string two = "module app; abstract entity B extending A { b: Int }";
 
         await Assert.That(Problems(one, two).Select(x => x.Id)).Contains("ORM435");
     }
@@ -179,11 +179,11 @@ public sealed class ModuleReferenceTests
     [Arguments("module app; external trait A { id: Uuid @primary; }", "ORM430")]
     [Arguments("module app; external scalar A extending String;", "ORM430")]
     [Arguments(
-        "module app; external entity A { id: Uuid @primary; } entity B extending A { x: Int; }",
+        "module app; external entity A { id: Uuid @primary } entity B extending A { x: Int }",
         "ORM431"
     )]
     [Arguments(
-        "module app; external entity A { id: Uuid @primary; } entity A { id: Uuid @primary; }",
+        "module app; external entity A { id: Uuid @primary } entity A { id: Uuid @primary }",
         "ORM432"
     )]
     public async Task External_is_held_to_its_rules(string schema, string id) =>
@@ -193,7 +193,7 @@ public sealed class ModuleReferenceTests
     public async Task An_alias_with_the_name_of_a_module_that_the_unit_qualifies_by_is_refused()
     {
         const string units = """
-            module academic;
+            module academic
 
             query q() {
               from platform in Menu
@@ -208,15 +208,15 @@ public sealed class ModuleReferenceTests
     }
 
     [Test]
-    [Arguments("module m; alias a = m.b; alias b = Int; entity E { id: Uuid @primary; x: a; }")]
-    [Arguments("module m; alias a = m.b; alias b = Int; entity E { id: Uuid @primary; x: b; }")]
+    [Arguments("module m; alias a = m.b; alias b = Int; entity E { id: Uuid @primary; x: a }")]
+    [Arguments("module m; alias a = m.b; alias b = Int; entity E { id: Uuid @primary; x: b }")]
     public async Task An_alias_names_a_later_one_by_its_module(string schema) =>
         await Assert.That(Problems(schema)).IsEmpty();
 
     [Test]
     public async Task An_alias_that_names_itself_by_its_module_is_a_cycle()
     {
-        var problems = Problems("module m; alias a = m.a;");
+        var problems = Problems("module m; alias a = m.a");
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM321"]);
     }
@@ -225,8 +225,8 @@ public sealed class ModuleReferenceTests
     public async Task A_cycle_of_aliases_over_modules_is_refused()
     {
         var problems = Problems(
-            "module one; alias a = two.b; entity E { id: Uuid @primary; x: a; }",
-            "module two; alias b = one.a;"
+            "module one; alias a = two.b; entity E { id: Uuid @primary; x: a }",
+            "module two; alias b = one.a"
         );
 
         await Assert.That(problems.Select(x => x.Id)).Contains("ORM321");
@@ -237,8 +237,8 @@ public sealed class ModuleReferenceTests
     {
         string[] files =
         [
-            "module one; alias a1 = two.b1; alias a2 = two.b2; alias a3 = two.b3; entity E { id: Uuid @primary; x: a1; }",
-            "module two; alias b1 = one.a2; alias b2 = one.a3; alias b3 = Int;",
+            "module one; alias a1 = two.b1; alias a2 = two.b2; alias a3 = two.b3; entity E { id: Uuid @primary; x: a1 }",
+            "module two; alias b1 = one.a2; alias b2 = one.a3; alias b3 = Int",
         ];
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -249,9 +249,9 @@ public sealed class ModuleReferenceTests
     public async Task A_scalar_of_two_other_modules_says_to_write_the_module()
     {
         var problems = Problems(
-            "module one; scalar Code extending String;",
-            "module two; scalar Code extending String @max_length(3);",
-            "module app; entity Seat { id: Uuid @primary; code: Code; }"
+            "module one; scalar Code extending String",
+            "module two; scalar Code extending String @max_length(3)",
+            "module app; entity Seat { id: Uuid @primary; code: Code }"
         );
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM043"]);
@@ -264,9 +264,9 @@ public sealed class ModuleReferenceTests
     public async Task Files_of_one_module_that_differ_are_not_told_to_write_the_module()
     {
         var problems = Problems(
-            "module platform; abstract entity Base { a: Int; }",
-            "module platform; abstract entity Base { b: Int; }",
-            "module app; entity E extending platform.Base { id: Uuid @primary; }"
+            "module platform; abstract entity Base { a: Int }",
+            "module platform; abstract entity Base { b: Int }",
+            "module app; entity E extending platform.Base { id: Uuid @primary }"
         );
 
         var told = problems.Single(x => x.Id == "ORM043").GetMessage(CultureInfo.InvariantCulture);
@@ -279,9 +279,9 @@ public sealed class ModuleReferenceTests
     public async Task A_concrete_entity_that_files_declare_differently_is_told_once()
     {
         var problems = Problems(
-            "module platform; entity Room { id: Uuid @primary; a: Int; }",
-            "module platform; entity Room { id: Uuid @primary; b: Int; }",
-            "module app; entity Seat { id: Uuid @primary; room: Room; }"
+            "module platform; entity Room { id: Uuid @primary; a: Int }",
+            "module platform; entity Room { id: Uuid @primary; b: Int }",
+            "module app; entity Seat { id: Uuid @primary; room: Room }"
         );
 
         await Assert.That(problems.Select(x => x.Id)).DoesNotContain("ORM043");
@@ -291,10 +291,10 @@ public sealed class ModuleReferenceTests
     public async Task A_map_key_of_two_other_modules_says_to_write_the_module()
     {
         var problems = Problems(
-            "module one; scalar Code extending String;",
-            "module two; scalar Code extending String @max_length(3);",
-            "module app; entity Item { id: Uuid @primary; seat: Seat; } "
-                + "entity Seat { id: Uuid @primary; items: Map<Code, Item>; }"
+            "module one; scalar Code extending String",
+            "module two; scalar Code extending String @max_length(3)",
+            "module app; entity Item { id: Uuid @primary; seat: Seat } "
+                + "entity Seat { id: Uuid @primary; items: Map<Code, Item> }"
         );
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM043"]);
@@ -304,9 +304,9 @@ public sealed class ModuleReferenceTests
     public async Task A_key_of_a_map_of_values_of_two_other_modules_says_to_write_the_module()
     {
         var problems = Problems(
-            "module one; scalar Code extending String;",
-            "module two; scalar Code extending String @max_length(3);",
-            "module app; entity Seat { id: Uuid @primary; counts: Map<Code, Int>; }"
+            "module one; scalar Code extending String",
+            "module two; scalar Code extending String @max_length(3)",
+            "module app; entity Seat { id: Uuid @primary; counts: Map<Code, Int> }"
         );
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM043"]);

@@ -13,36 +13,36 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class BoundedUpdateTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Owner {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         entity Job {
-          id: Int @primary;
-          status: String;
-          run_at: Int;
-          worker: String?;
-          owner: Owner?;
-          version: Int @concurrency;
-          tags: Set<String>(table: "job_tag");
+          id: Int @primary
+          status: String
+          run_at: Int
+          worker: String?
+          owner: Owner?
+          version: Int @concurrency
+          tags: Set<String>(table: "job_tag")
         }
 
         entity ShardJob {
-          shard: String;
-          seq: Int;
-          status: String;
-          priority: Int;
+          shard: String
+          seq: Int
+          status: String
+          priority: Int
 
           rules {
-            primary(shard, seq);
+            primary(shard, seq)
           }
         }
 
         entity Keyless {
-          status: String;
+          status: String
         }
         """;
 
@@ -105,7 +105,7 @@ public sealed class BoundedUpdateTests
                   where j.status == "ready"
                   order by j.run_at descending
                   take count
-                  set { j.status = "running", j.worker = worker }
+                  set { j.status = "running"; j.worker = worker }
                   returning j.id
                 }
                 """;
@@ -219,42 +219,42 @@ public sealed class BoundedUpdateTests
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 skip 5 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1; skip 5 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 order by j.run_at set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1; order by j.run_at set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" order by j.run_at order by j.id take 1 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" order by j.run_at; order by j.id take 1 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 take 2 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1; take 2 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 skip locked skip locked set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 skip locked; skip locked set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 where j.id > 0 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1; where j.id > 0 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" skip locked take 1 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" skip locked; take 1 set { j.status = \"running\" }",
         "ORM650"
     )]
-    [Arguments("delete Job j where j.status == \"ready\" take 1", "ORM650")]
-    [Arguments("delete Job j where j.status == \"ready\" order by j.run_at take 1", "ORM650")]
-    [Arguments("delete Job j where j.status == \"ready\" skip locked", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\"; take 1", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\"; order by j.run_at take 1", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\"; skip locked", "ORM650")]
     [Arguments(
-        "update Job j matched by j.id == 1 take 1 { j.status = \"running\" } else insert { j.status = \"running\", j.run_at = 0 }",
+        "update Job j matched by j.id == 1 take 1 { j.status = \"running\" } else insert { j.status = \"running\"; j.run_at = 0 }",
         "ORM651"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 matched by j.id == 1 { j.status = \"running\" } else insert { j.status = \"running\", j.run_at = 0 }",
+        "update Job j where j.status == \"ready\" take 1; matched by j.id == 1 { j.status = \"running\" } else insert { j.status = \"running\", j.run_at = 0 }",
         "ORM651"
     )]
     [Arguments(
@@ -385,15 +385,15 @@ public sealed class BoundedUpdateTests
     public async Task Words_remain_free_as_names()
     {
         const string Source = """
-            module app;
+            module app
 
             entity Task {
-              id: Int @primary;
-              order: Int;
-              by: String;
-              take: Int;
-              skip: Int;
-              locked: Bool;
+              id: Int @primary
+              order: Int
+              by: String
+              take: Int
+              skip: Int
+              locked: Bool
             }
 
             mutation claim(take: Int, locked: Bool) {
@@ -402,7 +402,7 @@ public sealed class BoundedUpdateTests
               order by order.order
               take take
               skip locked
-              set { order.locked = true, order.skip = order.take }
+              set { order.locked = true; order.skip = order.take }
               returning order
             }
             """;
@@ -469,13 +469,13 @@ public sealed class BoundedUpdateTests
 
     [Test]
     [Arguments(
-        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count when count set { j.status = \"running\" } }"
+        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count; when count set { j.status = \"running\" } }"
     )]
     [Arguments(
-        "mutation bad(count: Int) { with n = (update Job j where j.status == \"ready\" take count when count set { j.status = \"running\" }) update Job x where x.run_at == n set { x.status = \"done\" } }"
+        "mutation bad(count: Int) { with n = (update Job j where j.status == \"ready\" take count; when count set { j.status = \"running\" }); update Job x where x.run_at == n set { x.status = \"done\" } }"
     )]
     [Arguments(
-        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count when 123 set { j.status = \"running\" } }"
+        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count; when 123 set { j.status = \"running\" } }"
     )]
     public async Task When_after_take_in_mutation_reports_ORM650(string mutation)
     {

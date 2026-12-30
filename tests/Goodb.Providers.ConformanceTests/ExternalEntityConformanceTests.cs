@@ -171,12 +171,12 @@ public sealed class ExternalEntityConformanceTests
     {
         const string managed =
             "create module platform; "
-            + "create entity platform.Operator { id: Int @primary; name: String; }";
+            + "create entity platform.Operator { id: Int @primary; name: String }";
 
-        const string unrelated = "create entity platform.Other { id: Int @primary; }";
+        const string unrelated = "create entity platform.Other { id: Int @primary }";
 
         const string external =
-            "external entity platform.Operator { id: Int @primary; name: String; }";
+            "external entity platform.Operator { id: Int @primary; name: String }";
 
         await using var database = await AppliedDatabase.CreateAsync();
         var applier = new MigrationApplier(database.DataSource, "1");
@@ -206,7 +206,7 @@ public sealed class ExternalEntityConformanceTests
             "module platform; create module platform; create session code: String; "
             + "create function make_code(): String = \"make_code\"; "
             + "create function postgres_code(): String = postgres::\"make_code\"; "
-            + $"external entity Operator {{ id: Int @primary; code: String {written}; }}";
+            + $"external entity Operator {{ id: Int @primary; code: String; {written} }}";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
 
@@ -243,7 +243,7 @@ public sealed class ExternalEntityConformanceTests
     {
         const string migration =
             "create module platform; "
-            + "external entity platform.Operator { id: Int @primary; name: String @default(\"x\"); }";
+            + "external entity platform.Operator { id: Int @primary; name: String @default(\"x\") }";
 
         await using var database = SqliteAppliedDatabase.Create();
 

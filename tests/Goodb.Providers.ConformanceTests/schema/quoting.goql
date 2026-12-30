@@ -1,114 +1,114 @@
-module quoting;
+module quoting
 
-scalar Sku extending String;
+scalar Sku extending String
 
 # Inherited by Quote, with the order of its collection (030).
 abstract entity Itemized {
-  lines: List<QuoteLine>(order: position);
+  lines: List<QuoteLine>(order: position)
 }
 
 entity Quote extending Itemized {
-  id: Long @primary;
-  customer: String;
-  by_rank: List<QuoteLine>(order: [rank desc, position]);
-  by_weight: List<QuoteLine>(order: weight);
-  by_remark: List<QuoteLine>(order: remark desc);
-  by_title: List<QuoteLine>(order: [title desc, id desc]);
-  steps: List<QuoteStep>(order: label);
-  discounts: Map<String, Discount>(key: code);
-  by_id: Map<Long, Discount>(key: id);
-  by_tier: Map<Int, Discount>(key: tier);
-  by_day: Map<Date, Discount>(key: day);
-  by_stamp: Map<DateTime, Discount>(key: stamp);
-  by_token: Map<Uuid, Discount>(key: token);
-  by_rate: Map<Decimal, Discount>(key: rate);
-  by_letter: Map<Char, Discount>(key: letter);
-  switches: Map<Bool, Switch>(key: on);
-  notes: Set<QuoteNote>;
-  tags: Bag<QuoteNote>;
+  id: Long @primary
+  customer: String
+  by_rank: List<QuoteLine>(order: [rank desc, position])
+  by_weight: List<QuoteLine>(order: weight)
+  by_remark: List<QuoteLine>(order: remark desc)
+  by_title: List<QuoteLine>(order: [title desc, id desc])
+  steps: List<QuoteStep>(order: label)
+  discounts: Map<String, Discount>(key: code)
+  by_id: Map<Long, Discount>(key: id)
+  by_tier: Map<Int, Discount>(key: tier)
+  by_day: Map<Date, Discount>(key: day)
+  by_stamp: Map<DateTime, Discount>(key: stamp)
+  by_token: Map<Uuid, Discount>(key: token)
+  by_rate: Map<Decimal, Discount>(key: rate)
+  by_letter: Map<Char, Discount>(key: letter)
+  switches: Map<Bool, Switch>(key: on)
+  notes: Set<QuoteNote>
+  tags: Bag<QuoteNote>
 }
 
 entity Product {
-  id: Long @primary;
-  name: String;
+  id: Long @primary
+  name: String
 }
 
 entity QuoteLine {
-  id: Long @primary;
-  quote: Quote;
-  position: Int;
-  rank: Int;
-  weight: Decimal;
-  title: String;
-  remark: String?;
-  product: Product?;
+  id: Long @primary
+  quote: Quote
+  position: Int
+  rank: Int
+  weight: Decimal
+  title: String
+  remark: String?
+  product: Product?
 }
 
 # An element whose key has two members, one of them the reference to the owner.
 entity QuoteStep {
-  quote: Quote;
-  number: Int;
-  label: String;
+  quote: Quote
+  number: Int
+  label: String
 
   rules {
-    primary(quote, number);
+    primary(quote, number)
   }
 }
 
 entity Discount {
-  id: Long @primary;
-  quote: Quote;
-  code: Sku;
-  tier: Int;
-  day: Date;
-  stamp: DateTime;
-  token: Uuid;
-  rate: Decimal;
-  letter: Char;
-  amount: Decimal;
+  id: Long @primary
+  quote: Quote
+  code: Sku
+  tier: Int
+  day: Date
+  stamp: DateTime
+  token: Uuid
+  rate: Decimal
+  letter: Char
+  amount: Decimal
 
   rules {
-    unique(quote, code);
-    unique(tier, quote);
-    unique(quote, day);
-    unique(quote, stamp);
-    unique(quote, token);
-    unique(quote, rate);
-    unique(quote, letter);
+    unique(quote, code)
+    unique(tier, quote)
+    unique(quote, day)
+    unique(quote, stamp)
+    unique(quote, token)
+    unique(quote, rate)
+    unique(quote, letter)
   }
 }
 
 entity Switch {
-  id: Long @primary;
-  quote: Quote;
-  on: Bool;
-  label: String;
+  id: Long @primary
+  quote: Quote
+  on: Bool
+  label: String
 
   rules {
-    unique(quote, on);
+    unique(quote, on)
   }
 }
 
 entity QuoteNote {
-  id: Long @primary;
-  quote: Quote;
-  text: String;
+  id: Long @primary
+  quote: Quote
+  text: String
 }
 
 entity Topic {
-  id: Long @primary;
-  parent: Topic?;
-  position: Int;
-  title: String;
-  children: List<Topic>(order: position);
+  id: Long @primary
+  parent: Topic?
+  position: Int
+  title: String
+  children: List<Topic>(order: position)
 }
 
 mutation create_quote(id: Long, customer: String) {
-  insert Quote q { q.id = id q.customer = customer } returning q
+  insert Quote q { q.id = id; q.customer = customer } returning q
 }
 
 mutation create_product(id: Long, name: String) {
-  insert Product p { p.id = id p.name = name } returning p
+  insert Product p { p.id = id; p.name = name } returning p
 }
 
 mutation create_line(
@@ -142,7 +142,7 @@ mutation set_remark(id: Long, remark: String) {
 }
 
 mutation create_step(quote: Long, number: Int, label: String) {
-  insert QuoteStep s { s.quote = quote s.number = number s.label = label } returning s
+  insert QuoteStep s { s.quote = quote; s.number = number; s.label = label } returning s
 }
 
 mutation create_discount(
@@ -172,25 +172,25 @@ mutation create_discount(
 }
 
 mutation create_switch(id: Long, quote: Long, on: Bool, label: String) {
-  insert Switch s { s.id = id s.quote = quote s.on = on s.label = label } returning s
+  insert Switch s { s.id = id; s.quote = quote; s.on = on; s.label = label } returning s
 }
 
 mutation create_note(id: Long, quote: Long, text: String) {
-  insert QuoteNote n { n.id = id n.quote = quote n.text = text } returning n
+  insert QuoteNote n { n.id = id; n.quote = quote; n.text = text } returning n
 }
 
 mutation create_root_topic(id: Long, title: String) {
-  insert Topic t { t.id = id t.position = 0 t.title = title } returning t
+  insert Topic t { t.id = id; t.position = 0; t.title = title } returning t
 }
 
 mutation create_topic(id: Long, parent: Long, position: Int, title: String) {
-  insert Topic t { t.id = id t.parent = parent t.position = position t.title = title } returning t
+  insert Topic t { t.id = id; t.parent = parent; t.position = position; t.title = title } returning t
 }
 
 stream query quote_lines(id: Long) {
   from q in Quote
   where q.id == id
-  select q { lines: { id, position, rank, weight, title, remark }, customer }
+  select q { lines: { id; position; rank; weight; title; remark }; customer }
 }
 
 # Each leaves out what orders its collection.
@@ -198,12 +198,12 @@ stream query quote_orders(id: Long) {
   from q in Quote
   where q.id == id
   select q {
-    lines: { id },
-    by_rank: { id },
-    by_weight: { id },
-    by_remark: { id },
-    by_title: { rank },
-    steps: { number },
+    lines: { id }
+    by_rank: { id }
+    by_weight: { id }
+    by_remark: { id }
+    by_title: { rank }
+    steps: { number }
     customer
   }
 }
@@ -213,36 +213,36 @@ stream query quote_page(offset: Int, size: Int) {
   order by q.id descending
   skip offset
   take size
-  select q { id, lines: { id }, discounts: { amount }, notes: { id, text } }
+  select q { id; lines: { id }; discounts: { amount }; notes: { id; text } }
 }
 
 stream query line_siblings(id: Long) {
   from l in QuoteLine
   where l.id == id
-  select l { id, quote: { lines: { id }, discounts: { amount } } }
+  select l { id; quote: { lines: { id }; discounts: { amount } } }
 }
 
 stream query quote_products(id: Long) {
   from q in Quote
   where q.id == id
-  select q { lines: { id, product: { name } } }
+  select q { lines: { id; product: { name } } }
 }
 
 stream query quote_discounts(id: Long) {
   from q in Quote
   where q.id == id
   select q {
-    discounts: { amount },
-    by_id: { code },
-    by_tier: { amount },
-    by_day: { amount },
-    by_stamp: { amount },
-    by_token: { amount },
-    by_rate: { amount },
-    by_letter: { amount },
-    switches: { label },
-    notes: { id, text },
-    tags: { text },
+    discounts: { amount }
+    by_id: { code }
+    by_tier: { amount }
+    by_day: { amount }
+    by_stamp: { amount }
+    by_token: { amount }
+    by_rate: { amount }
+    by_letter: { amount }
+    switches: { label }
+    notes: { id; text }
+    tags: { text }
     customer
   }
 }
@@ -250,7 +250,7 @@ stream query quote_discounts(id: Long) {
 stream query quote_discounts_with_keys(id: Long) {
   from q in Quote
   where q.id == id
-  select q { discounts: { amount, code }, by_tier: { tier } }
+  select q { discounts: { amount; code }; by_tier: { tier } }
 }
 
 stream query quote_whole(id: Long) {
@@ -262,7 +262,7 @@ stream query quote_whole(id: Long) {
 stream query topic_children(id: Long) {
   from t in Topic
   where t.id == id
-  select t { title, children: { title } }
+  select t { title; children: { title } }
 }
 
 # What 026 reads of a List and a Map (030).
@@ -270,17 +270,17 @@ stream query quote_picks(id: Long, size: Int) {
   from q in Quote
   where q.id == id
   select {
-    plain = (from l in q.lines select l.id),
-    declared = (from l in q.by_rank select l.id),
-    tied = (from l in q.by_rank order by l.title select l.id),
-    reversed = (from l in q.lines order by l.id descending select l.id),
-    heaviest = (from l in q.by_weight order by l.remark take size select l.id),
-    skipped = (from l in q.by_weight order by l.quote.id skip size take size select { l.id }),
-    large = (from l in q.by_weight order by l.quote.id take size where l.position > 0 select l.id),
-    ranks = (from l in q.by_weight select distinct l.rank),
-    ranks_down = (from l in q.by_weight order by l.rank descending take size select distinct l.rank),
-    shaped = (from l in q.by_weight select l { id, title }),
-    twice = (from l in q.by_weight let mark = l.weight * 2 where mark > 0 select { l.id, mark, again = mark + 1 }),
+    plain = (from l in q.lines select l.id)
+    declared = (from l in q.by_rank select l.id)
+    tied = (from l in q.by_rank order by l.title select l.id)
+    reversed = (from l in q.lines order by l.id descending select l.id)
+    heaviest = (from l in q.by_weight order by l.remark take size select l.id)
+    skipped = (from l in q.by_weight order by l.quote.id skip size take size select { l.id })
+    large = (from l in q.by_weight order by l.quote.id take size where l.position > 0 select l.id)
+    ranks = (from l in q.by_weight select distinct l.rank)
+    ranks_down = (from l in q.by_weight order by l.rank descending take size select distinct l.rank)
+    shaped = (from l in q.by_weight select l { id; title })
+    twice = (from l in q.by_weight let mark = l.weight * 2; where mark > 0 select { l.id; mark; again = mark + 1 })
     discounts = (from d in q.discounts select d.amount)
   }
 }
@@ -291,16 +291,16 @@ stream query quote_figures(id: Long) {
   let lines = q.by_weight
   let cheap = (from d in q.discounts where d.amount < 10 select d.amount)
   select {
-    count = count(lines),
-    heavy = count(from x in q.lines where x.weight > 1),
-    total = sum(from x in lines select x.weight),
-    top = max(from x in q.lines select x.position),
-    positive = all(from x in q.by_rank select x.position > 0),
-    any = any(q.lines),
-    paid = sum(from d in q.discounts select d.amount),
-    codes = count(q.discounts),
-    cheap_total = sum(cheap),
-    first_two = sum(from l in q.by_weight order by l.quote.id take 2 select l.weight),
+    count = count(lines)
+    heavy = count(from x in q.lines where x.weight > 1)
+    total = sum(from x in lines select x.weight)
+    top = max(from x in q.lines select x.position)
+    positive = all(from x in q.by_rank select x.position > 0)
+    any = any(q.lines)
+    paid = sum(from d in q.discounts select d.amount)
+    codes = count(q.discounts)
+    cheap_total = sum(cheap)
+    first_two = sum(from l in q.by_weight order by l.quote.id take 2 select l.weight)
     kinds = count(from l in q.lines select distinct l.rank)
   }
 }
@@ -311,7 +311,7 @@ stream query quotes_with_lines(customer: optional String) {
   where many > 0
   where q.customer == customer when customer
   order by many, q.id
-  select q { id, lines: { id }, discounts: { amount } }
+  select q { id; lines: { id }; discounts: { amount } }
 }
 
 stream query quote_pairs(size: Int) {
@@ -321,9 +321,9 @@ stream query quote_pairs(size: Int) {
   order by q.id
   take size
   select {
-    q.id,
-    mine = (from l in same.lines select l.id),
-    theirs = (from l in next?.lines select l.id),
+    q.id
+    mine = (from l in same.lines select l.id)
+    theirs = (from l in next?.lines select l.id)
     their_count = count(next?.lines)
   }
 }
@@ -332,6 +332,6 @@ stream query quote_crossed(id: Long) {
   from q in Quote
   where q.id == id
   select {
-    pairs = (from l in q.lines join p in Product on p.id > 0 select { l.id, position = l.position, p.name })
+    pairs = (from l in q.lines join p in Product on p.id > 0 select { l.id; position = l.position; p.name })
   }
 }

@@ -11,23 +11,23 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class KeepRestoreDropTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
 
         create entity Coupon {
-          id: Int @primary;
-          code: String;
+          id: Int @primary
+          code: String
         }
 
         create entity Customer {
-          id: Int @primary;
-          mail: String @unique;
-          phone: String?;
+          id: Int @primary
+          mail: String @unique
+          phone: String?
         }
 
         create entity Order {
-          id: Int @primary;
-          coupon: Coupon;
-          customer: Customer;
+          id: Int @primary
+          coupon: Coupon
+          customer: Customer
         }
         """;
 
@@ -36,8 +36,8 @@ public sealed class KeepRestoreDropTests
     public async Task An_external_entity_is_not_kept()
     {
         var said = Replayed.Said(
-            "create module shop; external entity Customer { id: Int @primary; }",
-            "module shop; keep entity Customer;"
+            "create module shop; external entity Customer { id: Int @primary }",
+            "module shop; keep entity Customer"
         );
 
         await Assert.That(said).Contains("'drop entity' forgets it");
@@ -46,7 +46,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task The_column_of_a_kept_member_stays_with_the_unique_over_it_alone()
     {
-        var state = Replayed.State(Shop, "alter entity Customer { keep mail; }");
+        var state = Replayed.State(Shop, "alter entity Customer { keep mail }");
 
         var column = state.Columns.Single();
 
@@ -61,7 +61,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task The_foreign_key_of_a_kept_reference_is_removed()
     {
-        var state = Replayed.State(Shop, "alter entity Order { keep coupon; }");
+        var state = Replayed.State(Shop, "alter entity Order { keep coupon }");
 
         var column = state.Columns.Single();
 
@@ -76,19 +76,19 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             """
-            create module shop;
+            create module shop
             create             entity Customer {
-              id: Int @primary @check(id > 0, name: "kept_one");
-              mail: String? @check(phone != mail);
-              phone: String? @min_length(3);
+              id: Int @primary @check(id > 0, name: "kept_one")
+              mail: String? @check(phone != mail)
+              phone: String? @min_length(3)
 
               rules {
-                unique(phone, mail);
-                check(phone is not null || mail is not null);
+                unique(phone, mail)
+                check(phone is not null || mail is not null)
               }
             }
             """,
-            "alter entity Customer { keep phone; }"
+            "alter entity Customer { keep phone }"
         );
 
         var sql = Replayed.Sql(state);
@@ -103,14 +103,14 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             """
-            create module shop;
+            create module shop
             create entity Customer {
-              id: Int @primary;
-              status: String @default("new");
-              version: Int @concurrency;
+              id: Int @primary
+              status: String @default("new")
+              version: Int @concurrency
             }
             """,
-            "alter entity Customer { keep status; keep version; }"
+            "alter entity Customer { keep status; keep version }"
         );
 
         await Assert.That(state.Columns[0].Default!.Text).IsEqualTo("new");
@@ -122,10 +122,10 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             """
-            create module shop;
-            create entity Customer { id: Int @primary; name: String; }
+            create module shop
+            create entity Customer { id: Int @primary; name: String }
             """,
-            "alter entity Customer {\n  keep id;\n}"
+            "alter entity Customer {\n  keep id\n}"
         );
 
         await Assert
@@ -141,11 +141,11 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             """
-            create module shop;
-            create entity Node { id: Int @primary; parent: Node?; label: String @unique; }
-            create entity Leaf { id: Int @primary; }
+            create module shop
+            create entity Node { id: Int @primary; parent: Node?; label: String @unique }
+            create entity Leaf { id: Int @primary }
             """,
-            "keep entity Node;"
+            "keep entity Node"
         );
 
         var kept = state.Entities.Single();
@@ -164,9 +164,9 @@ public sealed class KeepRestoreDropTests
             Shop,
             """
             create
-            entity Item { order: Order; line: Int; rules { primary(order, line); } }
+            entity Item { order: Order; line: Int; rules { primary(order, line) } }
             """,
-            "keep entity Item;"
+            "keep entity Item"
         );
 
         var kept = state.Entities.Single();
@@ -178,7 +178,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_live_entity_cannot_refer_to_a_kept_one()
     {
-        var said = Replayed.Said(Shop, "keep entity Coupon;");
+        var said = Replayed.Said(Shop, "keep entity Coupon");
 
         await Assert
             .That(said)
@@ -193,12 +193,12 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             """
-            create module shop;
-            create entity Team { id: Int @primary; lead: User?; }
-            create entity User { id: Int @primary; team: Team; }
+            create module shop
+            create entity Team { id: Int @primary; lead: User? }
+            create entity User { id: Int @primary; team: Team }
             """,
-            "keep entity Team;\nkeep entity User;",
-            "drop entity Team;\ndrop entity User;"
+            "keep entity Team\nkeep entity User",
+            "drop entity Team\ndrop entity User"
         );
 
         await Assert.That(state.Entities).IsEmpty();
@@ -208,7 +208,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_kept_module_keeps_each_of_its_entities_first()
     {
-        var said = Replayed.Said(Shop, "keep module shop;");
+        var said = Replayed.Said(Shop, "keep module shop");
 
         await Assert
             .That(said)
@@ -218,7 +218,7 @@ public sealed class KeepRestoreDropTests
 
         var state = Replayed.State(
             Shop,
-            "keep entity Order;\nkeep entity Customer;\nkeep entity Coupon;\nkeep module shop;"
+            "keep entity Order\nkeep entity Customer\nkeep entity Coupon\nkeep module shop"
         );
 
         await Assert.That(state.Modules).IsEmpty();
@@ -231,8 +231,8 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "alter entity Coupon { alter id: Long @primary; }"
+            "alter entity Order { keep coupon }",
+            "alter entity Coupon { alter id: Long @primary }"
         );
 
         await Assert.That(state.Columns.Single().Type).IsEqualTo("Int");
@@ -243,10 +243,10 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "alter entity Order { keep customer; }\nkeep entity Customer;",
-            "rename entity Coupon to Voucher;",
-            "rename module shop to store;"
+            "alter entity Order { keep coupon }",
+            "alter entity Order { keep customer }\nkeep entity Customer",
+            "rename entity Coupon to Voucher",
+            "rename module shop to store"
         );
 
         await Assert
@@ -261,18 +261,18 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "drop entity Coupon;",
-            "create entity Coupon { id: Int @primary; }"
+            "alter entity Order { keep coupon }",
+            "drop entity Coupon",
+            "create entity Coupon { id: Int @primary }"
         );
 
         await Assert.That(state.Columns.Single().Target!.Entity).IsNull();
 
         var said = Replayed.Said(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "drop entity Coupon;\ncreate entity Coupon { id: Int @primary; }",
-            "alter entity Order { restore coupon: Coupon?; }"
+            "alter entity Order { keep coupon }",
+            "drop entity Coupon\ncreate entity Coupon { id: Int @primary }",
+            "alter entity Order { restore coupon: Coupon? }"
         );
 
         await Assert
@@ -285,12 +285,12 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "drop entity Coupon;",
-            "keep entity Order;",
-            "restore entity Order;",
-            "create entity Coupon { id: Int @primary; }",
-            "alter entity Order { restore coupon: Coupon?; }"
+            "alter entity Order { keep coupon }",
+            "drop entity Coupon",
+            "keep entity Order",
+            "restore entity Order",
+            "create entity Coupon { id: Int @primary }",
+            "alter entity Order { restore coupon: Coupon? }"
         );
 
         await Assert
@@ -303,13 +303,13 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "drop entity Coupon;",
-            "alter entity Order { drop coupon; }",
-            "create entity Coupon { id: Int @primary; }",
-            "alter entity Order { add coupon: Coupon?; }",
-            "alter entity Order { keep coupon; }",
-            "alter entity Order { restore coupon: Coupon?; }"
+            "alter entity Order { keep coupon }",
+            "drop entity Coupon",
+            "alter entity Order { drop coupon }",
+            "create entity Coupon { id: Int @primary }",
+            "alter entity Order { add coupon: Coupon? }",
+            "alter entity Order { keep coupon }",
+            "alter entity Order { restore coupon: Coupon? }"
         );
 
         await Assert.That(said).IsEqualTo("");
@@ -320,9 +320,9 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "rename entity Coupon to Voucher;",
-            "drop entity Voucher;"
+            "alter entity Order { keep coupon }",
+            "rename entity Coupon to Voucher",
+            "drop entity Voucher"
         );
 
         var target = state.Columns.Single().Target!;
@@ -336,8 +336,8 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "keep entity Order;",
-            "alter entity Order { add note: String?; }"
+            "keep entity Order",
+            "alter entity Order { add note: String? }"
         );
 
         await Assert
@@ -349,8 +349,8 @@ public sealed class KeepRestoreDropTests
 
         var state = Replayed.State(
             Shop,
-            "keep entity Order;",
-            "alter entity Order { drop coupon; remove constraint \"gone\"; }"
+            "keep entity Order",
+            "alter entity Order { drop coupon; remove constraint \"gone\" }"
         );
 
         await Assert.That(state.Entities.Single().References.Single().Member).IsEqualTo("customer");
@@ -365,8 +365,8 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Customer { keep phone; }",
-            "alter entity Customer { restore phone: String = \"\"; }"
+            "alter entity Customer { keep phone }",
+            "alter entity Customer { restore phone: String = \"\" }"
         );
 
         await Assert.That(state.Columns).IsEmpty();
@@ -378,8 +378,8 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }",
-            "alter entity Order { restore coupon: Coupon?; }"
+            "alter entity Order { keep coupon }",
+            "alter entity Order { restore coupon: Coupon? }"
         );
 
         await Assert.That(Replayed.Sql(state)).Contains("order_coupon_id_fkey");
@@ -388,7 +388,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task Restore_of_an_entity_puts_back_the_foreign_keys_of_its_members()
     {
-        var state = Replayed.State(Shop, "keep entity Order;", "restore entity Order;");
+        var state = Replayed.State(Shop, "keep entity Order", "restore entity Order");
 
         var sql = Replayed.Sql(state);
 
@@ -402,8 +402,8 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "keep entity Order;\nkeep entity Coupon;",
-            "restore entity Order;"
+            "keep entity Order\nkeep entity Coupon",
+            "restore entity Order"
         );
 
         await Assert
@@ -412,8 +412,8 @@ public sealed class KeepRestoreDropTests
 
         var state = Replayed.State(
             Shop,
-            "keep entity Order;\nkeep entity Coupon;",
-            "restore entity Order;\nrestore entity Coupon;"
+            "keep entity Order\nkeep entity Coupon",
+            "restore entity Order\nrestore entity Coupon"
         );
 
         await Assert.That(state.Entities).IsEmpty();
@@ -422,9 +422,9 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_restore_of_an_entity_whose_target_was_dropped_asks_for_the_drop_of_the_member()
     {
-        var kept = "keep entity Order;\ndrop entity Coupon;";
+        var kept = "keep entity Order\ndrop entity Coupon";
 
-        var said = Replayed.Said(Shop, kept, "restore entity Order;");
+        var said = Replayed.Said(Shop, kept, "restore entity Order");
 
         await Assert
             .That(said)
@@ -436,7 +436,7 @@ public sealed class KeepRestoreDropTests
         var state = Replayed.State(
             Shop,
             kept,
-            "alter entity Order { drop coupon; }\nrestore entity Order;"
+            "alter entity Order { drop coupon }\nrestore entity Order"
         );
 
         await Assert.That(Replayed.Sql(state)).Contains("order_customer_id_fkey");
@@ -447,8 +447,8 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "alter entity Customer { keep phone; }",
-            "alter entity Customer { add phone: String?; }"
+            "alter entity Customer { keep phone }",
+            "alter entity Customer { add phone: String? }"
         );
 
         await Assert
@@ -464,8 +464,8 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "alter entity Customer { keep phone; }",
-            "alter entity Customer { add mobile: String? @column(\"PHONE\"); }"
+            "alter entity Customer { keep phone }",
+            "alter entity Customer { add mobile: String? @column(\"PHONE\") }"
         );
 
         await Assert
@@ -478,8 +478,8 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Customer { keep phone; }\nalter entity Order { keep coupon; }",
-            "alter entity Customer { drop phone; drop mail; }\nalter entity Order { drop coupon; }\ndrop entity Coupon;"
+            "alter entity Customer { keep phone }\nalter entity Order { keep coupon }",
+            "alter entity Customer { drop phone; drop mail }\nalter entity Order { drop coupon }\ndrop entity Coupon"
         );
 
         await Assert.That(state.Columns).IsEmpty();
@@ -489,13 +489,13 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_drop_module_comes_after_every_entity_of_it_was_dropped()
     {
-        var said = Replayed.Said(Shop, "drop module shop;");
+        var said = Replayed.Said(Shop, "drop module shop");
 
         await Assert.That(said).StartsWith("ORM236 0002(1,13): Module 'shop' still has 'Coupon'");
 
         var state = Replayed.State(
             Shop,
-            "drop entity Order;\ndrop entity Coupon;\ndrop entity Customer;\ndrop module shop;"
+            "drop entity Order\ndrop entity Coupon\ndrop entity Customer\ndrop module shop"
         );
 
         await Assert.That(state).IsNotNull();
@@ -505,7 +505,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_live_member_of_another_entity_stops_a_drop_entity_at_its_statement()
     {
-        var said = Replayed.Said(Shop, "drop entity Coupon;\nalter entity Order { drop coupon; }");
+        var said = Replayed.Said(Shop, "drop entity Coupon\nalter entity Order { drop coupon }");
 
         await Assert
             .That(said)
@@ -519,7 +519,7 @@ public sealed class KeepRestoreDropTests
     {
         var state = Replayed.State(
             Shop,
-            "alter entity Order { keep coupon; }\ndrop entity Coupon;"
+            "alter entity Order { keep coupon }\ndrop entity Coupon"
         );
 
         await Assert.That(state.Columns.Single().Column).IsEqualTo("coupon_id");
@@ -530,8 +530,8 @@ public sealed class KeepRestoreDropTests
     {
         var said = Replayed.Said(
             Shop,
-            "keep entity Order;",
-            "create @table(\"order\") entity Purchase { id: Int @primary; }"
+            "keep entity Order",
+            "create @table(\"order\") entity Purchase { id: Int @primary }"
         );
 
         await Assert
@@ -543,14 +543,14 @@ public sealed class KeepRestoreDropTests
 
     // 049: a target with the name of the entity, in another module, is not the entity itself.
     [Test]
-    [Arguments("entity Person { name: String; parent: b.Person; }")]
-    [Arguments("entity Person { id: Int; parent: b.Person; rules { primary(id, parent); } }")]
+    [Arguments("entity Person { name: String; parent: b.Person }")]
+    [Arguments("entity Person { id: Int; parent: b.Person; rules { primary(id, parent) } }")]
     public async Task An_entity_that_refers_to_another_of_its_name_is_kept(string person)
     {
         var said = Replayed.Said(
-            "create module b; create entity Person { id: Int @primary; } create module a; create "
+            "create module b; create entity Person { id: Int @primary }; create module a; create "
                 + person,
-            "module a; keep entity Person;"
+            "module a; keep entity Person"
         );
 
         await Assert.That(said).IsEmpty();
@@ -561,10 +561,10 @@ public sealed class KeepRestoreDropTests
     public async Task What_was_kept_of_an_entity_that_becomes_external_is_forgotten()
     {
         var state = Replayed.State(
-            "create module shop; create entity Customer { id: Int @primary; mail: String @unique; }",
-            "module shop; alter entity Customer { keep mail; }",
-            "module shop; external entity Customer { id: Int @primary; address: String @column(\"mail\"); }",
-            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\"); }"
+            "create module shop; create entity Customer { id: Int @primary; mail: String @unique }",
+            "module shop; alter entity Customer { keep mail }",
+            "module shop; external entity Customer { id: Int @primary; address: String @column(\"mail\") }",
+            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\") }"
         );
 
         await Assert.That(state.Columns).IsEmpty();
@@ -574,9 +574,9 @@ public sealed class KeepRestoreDropTests
     public async Task What_was_kept_of_an_external_entity_is_forgotten_when_it_is_adopted()
     {
         var state = Replayed.State(
-            "create module shop; external entity Customer { id: Int @primary; mail: String; }",
-            "module shop; alter entity Customer { keep mail; }",
-            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\"); }"
+            "create module shop; external entity Customer { id: Int @primary; mail: String }",
+            "module shop; alter entity Customer { keep mail }",
+            "module shop; adopt entity Customer { id: Int @primary; address: String @column(\"mail\") }"
         );
 
         await Assert.That(state.Columns).IsEmpty();

@@ -10,26 +10,26 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SizedTypeEmitTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity Product {
-          id: Int @primary;
-          name: String(120);
-          price: Decimal(18, 2);
-          fee: Decimal(18, 2)?;
-          rate: Decimal(10, 4) @postgres::column_type("numeric(12,6)");
-          free: Decimal;
+          id: Int @primary
+          name: String(120)
+          price: Decimal(18, 2)
+          fee: Decimal(18, 2)?
+          rate: Decimal(10, 4) @postgres::column_type("numeric(12,6)")
+          free: Decimal
         }
         """;
 
     private const string Units = """
         mutation add_product(id: Int, name: String, price: Decimal, fee: Decimal?, rate: Decimal, free: Decimal) {
-          insert Product p { p.id = id, p.name = name, p.price = price, p.fee = fee, p.rate = rate, p.free = free }
+          insert Product p { p.id = id; p.name = name; p.price = price; p.fee = fee; p.rate = rate; p.free = free }
         }
 
         mutation add_two(id: Int, other: Int, price: Decimal) {
-          with first = (insert Product p { p.id = id, p.name = "a", p.price = price, p.rate = 1, p.free = 1 })
-          insert Product q { q.id = other, q.name = "b", q.price = price, q.rate = 1, q.free = 1 }
+          with first = (insert Product p { p.id = id; p.name = "a"; p.price = price; p.rate = 1; p.free = 1 })
+          insert Product q { q.id = other; q.name = "b"; q.price = price; q.rate = 1; q.free = 1 }
         }
 
         query cheaper(price: Decimal) { from p in Product where p.price == price select p }
@@ -37,21 +37,21 @@ public sealed class SizedTypeEmitTests
 
     // Each way that a value of C# takes to the column, one mutation for each.
     private const string Guarded = """
-        module app;
+        module app
 
-        session rate: Decimal;
+        session rate: Decimal
 
-        record NewPriced { id: Int; amount: Decimal?; }
+        record NewPriced { id: Int; amount: Decimal? }
 
         entity Priced {
-          id: Int @primary;
-          amount: Decimal(5, 2)?;
-          fee: Decimal(5, 2) @default(session::rate);
+          id: Int @primary
+          amount: Decimal(5, 2)?
+          fee: Decimal(5, 2) @default(session::rate)
         }
 
         entity Source {
-          id: Int @primary;
-          precise: Decimal(8, 4);
+          id: Int @primary
+          precise: Decimal(8, 4)
         }
         """;
 
@@ -60,18 +60,18 @@ public sealed class SizedTypeEmitTests
     public async Task A_unique_member_with_a_size_takes_a_conflict()
     {
         const string Vouchers = """
-            module app;
+            module app
 
             entity Voucher {
-              id: Int @primary;
-              code: String(8) @unique;
-              left: Decimal(6, 2);
+              id: Int @primary
+              code: String(8) @unique
+              left: Decimal(6, 2)
             }
             """;
 
         const string Redeem = """
             mutation redeem(id: Int, code: String, left: Decimal) {
-              insert Voucher v matched by v.code { v.id = id, v.code = code, v.left = left }
+              insert Voucher v matched by v.code { v.id = id; v.code = code; v.left = left }
               else update { v.left = left }
             }
             """;
@@ -91,17 +91,17 @@ public sealed class SizedTypeEmitTests
     public async Task A_text_in_a_number_column_is_not_held()
     {
         const string Codes = """
-            module app;
+            module app
 
             entity Code {
-              id: Int @primary;
-              value: String @postgres::column_type("numeric(10,2)");
+              id: Int @primary
+              value: String @postgres::column_type("numeric(10,2)")
             }
             """;
 
         const string Add = """
             mutation add_code(id: Int, value: String) {
-              insert Code c { c.id = id, c.value = value }
+              insert Code c { c.id = id; c.value = value }
             }
             """;
 
@@ -113,16 +113,16 @@ public sealed class SizedTypeEmitTests
     public async Task A_part_of_a_key_is_held_to_its_places()
     {
         const string Rates = """
-            module app;
+            module app
 
-            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value); } }
+            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value) } }
 
-            entity Charge { id: Int @primary; rate: Rate; }
+            entity Charge { id: Int @primary; rate: Rate }
             """;
 
         const string Add = """
             mutation add_charge(id: Int, rate: Rate) {
-              insert Charge c { c.id = id, c.rate = rate }
+              insert Charge c { c.id = id; c.rate = rate }
             }
             """;
 
@@ -140,17 +140,17 @@ public sealed class SizedTypeEmitTests
     public async Task A_forced_column_of_a_uuid_is_cast_without_its_length()
     {
         const string Keys = """
-            module app;
+            module app
 
             entity Key {
-              id: Int @primary;
-              value: Uuid @postgres::column_type("varchar(8)", force: true);
+              id: Int @primary
+              value: Uuid @postgres::column_type("varchar(8)", force: true)
             }
             """;
 
         const string Add = """
             mutation add_key(id: Int, value: Uuid) {
-              insert Key k { k.id = id, k.value = value }
+              insert Key k { k.id = id; k.value = value }
             }
             """;
 
@@ -165,14 +165,14 @@ public sealed class SizedTypeEmitTests
     public async Task A_forced_column_of_a_uuid_is_not_cast_to_one_character()
     {
         const string Keys = """
-            module app;
+            module app
 
-            entity Key { id: Int @primary; value: Uuid @postgres::column_type("char", force: true); }
+            entity Key { id: Int @primary; value: Uuid @postgres::column_type("char", force: true) }
             """;
 
         const string Add = """
             mutation add_key(id: Int, value: Uuid) {
-              insert Key k { k.id = id, k.value = value }
+              insert Key k { k.id = id; k.value = value }
             }
             """;
 
@@ -187,11 +187,11 @@ public sealed class SizedTypeEmitTests
     {
         var keys =
             "module app; entity Key { id: Int @primary; value: Uuid "
-            + $"@postgres::column_type(\"varchar(36)\"{force}); }}";
+            + $"@postgres::column_type(\"varchar(36)\"{force}) }}";
 
         const string Add = """
             mutation add_key(id: Int, value: Uuid) {
-              insert Key k { k.id = id, k.value = value }
+              insert Key k { k.id = id; k.value = value }
             }
             """;
 
@@ -259,17 +259,17 @@ public sealed class SizedTypeEmitTests
     )
     {
         const string Priced = """
-            module app;
+            module app
 
             entity Product {
-              id: Int @primary;
-              name: String(120);
-              note: String(5);
-              is_dear: Bool;
-              price: Decimal(18, 2);
-              plain: Decimal @postgres::column_type("numeric(10,2)");
-              free: Decimal;
-              forced: Decimal(18, 4) @postgres::column_type("numeric(10,2)", force: true);
+              id: Int @primary
+              name: String(120)
+              note: String(5)
+              is_dear: Bool
+              price: Decimal(18, 2)
+              plain: Decimal @postgres::column_type("numeric(10,2)")
+              free: Decimal
+              forced: Decimal(18, 4) @postgres::column_type("numeric(10,2)", force: true)
             }
             """;
 
@@ -284,7 +284,7 @@ public sealed class SizedTypeEmitTests
     // 083: 'same' copies the assignment into the other side; ORM570 must still be reported once.
     [Test]
     [Arguments(
-        "mutation upsert(id: Int) { insert Product p matched by p.id { p.id = id, p.price = 1.239 } else update same }"
+        "mutation upsert(id: Int) { insert Product p matched by p.id { p.id = id; p.price = 1.239 } else update same }"
     )]
     [Arguments(
         "mutation upsert(id: Int) { update Product p matched by p.id == id { p.price = 1.239 } else insert same }"
@@ -292,11 +292,11 @@ public sealed class SizedTypeEmitTests
     public async Task A_written_value_in_same_upsert_is_refused_once(string unit)
     {
         const string Priced = """
-            module app;
+            module app
 
             entity Product {
-              id: Int @primary;
-              price: Decimal(18, 2);
+              id: Int @primary
+              price: Decimal(18, 2)
             }
             """;
 
@@ -310,17 +310,17 @@ public sealed class SizedTypeEmitTests
     public async Task Sized_types_under_PostgreSql_alone_emit_no_sqlite_ddl_and_keep_guards()
     {
         const string Source = """
-            module app;
+            module app
 
             entity Product {
-              id: Int @primary;
-              name: String(120);
-              price: Decimal(18, 2);
-              count: Int @postgres::column_type("smallint", force: true);
+              id: Int @primary
+              name: String(120)
+              price: Decimal(18, 2)
+              count: Int @postgres::column_type("smallint", force: true)
             }
 
             mutation add_product(id: Int, name: String, price: Decimal, count: Int) {
-              insert Product p { p.id = id, p.name = name, p.price = price, p.count = count }
+              insert Product p { p.id = id; p.name = name; p.price = price; p.count = count }
             }
             """;
 
@@ -357,12 +357,12 @@ public sealed class SizedTypeEmitTests
 
     [Test]
     [Arguments(
-        "insert Priced p { p.id = id, p.amount = yes ? value : other }",
+        "insert Priced p { p.id = id; p.amount = yes ? value : other }",
         "Within(value,",
         "Within(other,"
     )]
     [Arguments(
-        "insert Priced p { p.id = id, p.amount = missing ?? other }",
+        "insert Priced p { p.id = id; p.amount = missing ?? other }",
         "Within(missing,",
         "Within(other,"
     )]
@@ -372,12 +372,12 @@ public sealed class SizedTypeEmitTests
         "\"Priced.amount\""
     )]
     [Arguments(
-        "insert Priced p { p.id = id, p.amount = yes ? (missing ?? other) : value }",
+        "insert Priced p { p.id = id; p.amount = yes ? (missing ?? other) : value }",
         "Within(missing,",
         "Within(other,"
     )]
     [Arguments(
-        "insert Priced p { p.id = id, p.amount = session::rate }",
+        "insert Priced p { p.id = id; p.amount = session::rate }",
         "Within(__appSessionValues.Rate,",
         "\"Priced.amount\""
     )]
@@ -416,7 +416,7 @@ public sealed class SizedTypeEmitTests
     {
         var unit =
             "mutation copy(id: Int) { with read = (update Source s where s.id == id set { s.id = id } "
-            + "returning s.precise) "
+            + "returning s.precise); "
             + "update Priced p where p.id == id set { p.amount = read } }";
 
         await Assert.That(Filled.CompileErrors(Guarded, unit)).IsEmpty();
@@ -436,7 +436,7 @@ public sealed class SizedTypeEmitTests
     {
         const string Add = """
             mutation add_all(rows: List<NewPriced>, other: Decimal) {
-              insert Priced p from row in rows { p.id = row.id, p.amount = row.amount ?? other }
+              insert Priced p from row in rows { p.id = row.id; p.amount = row.amount ?? other }
               returning p order by row
             }
             """;
@@ -463,27 +463,27 @@ public sealed class SizedTypeEmitTests
     // A part of a key, the update of a conflict and a list after a binding reach the column by other code.
     [Test]
     [Arguments(
-        "mutation write(id: Int) { with read = (insert Rate r { r.code = id, r.value = 1 }) "
-            + "insert Charge c { c.id = id, c.rate = read } }",
+        "mutation write(id: Int) { with read = (insert Rate r { r.code = id; r.value = 1 }); "
+            + "insert Charge c { c.id = id; c.rate = read } }",
         "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read.Value,"
     )]
     [Arguments(
-        "mutation write(id: Int, given: Decimal?) { insert Priced p matched by p.id { p.id = id, p.amount = 1 } "
+        "mutation write(id: Int, given: Decimal?) { insert Priced p matched by p.id { p.id = id; p.amount = 1 } "
             + "else update { p.amount = given ?? session::rate } }",
         "DecimalPlaces.Within(__appSessionValues.Rate, 2, \"Priced.amount\""
     )]
     [Arguments(
         "mutation write(rows: List<NewPriced>) { with read = (update Source s where s.id == 1 set { s.id = 1 } "
-            + "returning s.precise) insert Priced p from row in rows { p.id = row.id, p.amount = read } }",
+            + "returning s.precise); insert Priced p from row in rows { p.id = row.id; p.amount = read } }",
         "_ = global::Goodb.Abstractions.Mapping.DecimalPlaces.Within(read,"
     )]
     public async Task Other_statements_hold_their_values_too(string unit, string held)
     {
         const string Keyed = """
 
-            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value); } }
+            entity Rate { code: Int; value: Decimal(8, 2); rules { primary(code, value) } }
 
-            entity Charge { id: Int @primary; rate: Rate; }
+            entity Charge { id: Int @primary; rate: Rate }
             """;
 
         await Assert.That(Filled.Diagnostics(Guarded + Keyed, unit)).IsEmpty();
@@ -527,14 +527,14 @@ public sealed class SizedTypeEmitTests
     public async Task Typed_function_parameters_follow_column_type_rules_and_strip_cast_sizes()
     {
         const string Valid = """
-            module app;
+            module app
 
-            function norm(code: String @postgres::column_type("varchar(8)"), n: Int @postgres::column_type("smallint", force: true)): Int @postgres::column_type("bigint") = postgres::"app.norm";
+            function norm(code: String @postgres::column_type("varchar(8)"), n: Int @postgres::column_type("smallint", force: true)): Int @postgres::column_type("bigint") = postgres::"app.norm"
 
             entity Item {
-              id: Int @primary;
-              code: String(8);
-              n: Int;
+              id: Int @primary
+              code: String(8)
+              n: Int
             }
 
             query matching(code: String, n: Int) {
@@ -555,10 +555,10 @@ public sealed class SizedTypeEmitTests
         await Assert.That(generated).Contains("$2::smallint");
 
         const string Refused = """
-            module app;
+            module app
 
-            function narrow(n: Int @postgres::column_type("smallint")): Int = postgres::"app.narrow";
-            function sized(code: String(8)): String = postgres::"app.sized";
+            function narrow(n: Int @postgres::column_type("smallint")): Int = postgres::"app.narrow"
+            function sized(code: String(8)): String = postgres::"app.sized"
             """;
 
         var ids = Filled.Diagnostics(Refused).Select(x => x[..6]).ToList();
@@ -571,37 +571,37 @@ public sealed class SizedTypeEmitTests
     public async Task Cross_file_record_with_sized_scalar_and_composite_decimal_key_keeps_guards()
     {
         const string Shared = """
-            module shared;
+            module shared
 
-            scalar Money extending Decimal(7, 2);
+            scalar Money extending Decimal(7, 2)
 
             entity Band {
-              kind: Int;
-              top: Decimal(4, 1);
+              kind: Int
+              top: Decimal(4, 1)
 
               rules {
-                primary(kind, top);
+                primary(kind, top)
               }
             }
             """;
 
         const string App = """
-            module app;
+            module app
 
             record Input {
-              id: Int;
-              price: shared.Money;
-              band: shared.Band;
+              id: Int
+              price: shared.Money
+              band: shared.Band
             }
 
             entity Entry {
-              id: Int @primary;
-              price: Decimal(7, 2);
-              band: shared.Band;
+              id: Int @primary
+              price: Decimal(7, 2)
+              band: shared.Band
             }
 
             mutation add_entry(row: Input) {
-              insert Entry e { e.id = row.id, e.price = row.price, e.band = row.band }
+              insert Entry e { e.id = row.id; e.price = row.price; e.band = row.band }
             }
             """;
 

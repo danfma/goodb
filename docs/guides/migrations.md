@@ -40,11 +40,11 @@ A program that queries the database references a provider instead, such as `Good
 Write `schema/planner.goql`:
 
 ```goql
-module planner;
+module planner
 
 entity Task {
-  id: Int @primary;
-  title: String;
+  id: Int @primary
+  title: String
 }
 ```
 
@@ -68,11 +68,11 @@ goodb migration status
 `create` builds the project and writes `migrations/0001_init.goml` and `migrations/migrations.lock`:
 
 ```goml
-create module planner;
+create module planner
 
 create entity Task {
-  id: Int @primary;
-  title: String;
+  id: Int @primary
+  title: String
 }
 ```
 
@@ -83,12 +83,12 @@ create entity Task {
 Change `schema/planner.goql`, adding an optional member:
 
 ```goql
-module planner;
+module planner
 
 entity Task {
-  id: Int @primary;
-  title: String;
-  done: Bool?;
+  id: Int @primary
+  title: String
+  done: Bool?
 }
 ```
 
@@ -210,8 +210,8 @@ create module platform;
 -->
 ```goml
 external entity platform.Operator {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 ```
 
@@ -266,7 +266,7 @@ module app;
 -->
 ```goml
 alter entity Customer {
-  add addresses: List<record { street: String; zip: String?; }>(table: "customer_addresses");
+  add addresses: List<record { street: String; zip: String? }>(table: "customer_addresses")
 }
 ```
 
@@ -337,9 +337,9 @@ module app;
 -->
 ```goml
 alter entity Item {
-  rename code to sku;
-  remove check(name: "code_length");
-  add check("length(sku) = 3", language: "sql", name: "code_length");
+  rename code to sku
+  remove check(name: "code_length")
+  add check("length(sku) = 3", language: "sql", name: "code_length")
 }
 ```
 
@@ -381,9 +381,9 @@ module app;
 /* block */
 -->
 ```goml
-insert Plan p { p.id = 1 p.name = "free" }
+insert Plan p { p.id = 1; p.name = "free" }
 update Customer c where c.plan is null set { c.plan = 1 }
-delete Coupon c where c.code == "expired";
+delete Coupon c where c.code == "expired"
 ```
 
 A statement is read against the schema **as it is at its line**, so it stays right when a later migration renames or
@@ -423,16 +423,16 @@ that would lose a column, a view or a trigger that the files do not know (`ORM24
 the order of their declarations:
 
 ```goml
-create postgres::extension unaccent @schema("public");
+create postgres::extension unaccent @schema("public")
 ```
 
 | Statement | Does |
 | --- | --- |
-| `create postgres::extension x @schema("s");` | Activates it, creating the schema when it is missing |
-| `alter postgres::extension x @schema("s");` | Moves it (`ALTER EXTENSION … SET SCHEMA`) |
-| `keep postgres::extension x;` | Records that it left the schema; the database keeps it |
-| `restore postgres::extension x;` | Takes a kept one back |
-| `drop postgres::extension x;` | Removes it; `apply` needs `--allow-destructive` |
+| `create postgres::extension x @schema("s")` | Activates it, creating the schema when it is missing |
+| `alter postgres::extension x @schema("s")` | Moves it (`ALTER EXTENSION … SET SCHEMA`) |
+| `keep postgres::extension x` | Records that it left the schema; the database keeps it |
+| `restore postgres::extension x` | Takes a kept one back |
+| `drop postgres::extension x` | Removes it; `apply` needs `--allow-destructive` |
 
 An extension that leaves the schema is not dropped: `create` writes `keep`, with the `drop` as a comment beside it, and
 `status` lists it as kept. SQLite passes over all of them.
@@ -465,13 +465,13 @@ module app;
 -->
 ```goml
 create entity Ticket {
-  id: Long @primary;
-  status: String;
-  tenant_id: Long;
-  created_at: DateTime;
+  id: Long @primary
+  status: String
+  tenant_id: Long
+  created_at: DateTime
 
   rules {
-    index(status, where: status == "open", name: "ix_ticket_open");
+    index(status, where: status == "open", name: "ix_ticket_open")
   }
 }
 ```
@@ -497,8 +497,8 @@ module app;
 -->
 ```goml
 alter entity Ticket {
-  add index(tenant_id, created_at desc);
-  remove index(name: "ix_ticket_open");
+  add index(tenant_id, created_at desc)
+  remove index(name: "ix_ticket_open")
 }
 ```
 
@@ -540,7 +540,7 @@ module app;
 -->
 ```goml
 alter entity Ticket {
-  adopt index(tenant_id, created_at desc);
+  adopt index(tenant_id, created_at desc)
 }
 ```
 
@@ -600,25 +600,25 @@ module app;
 /* block */
 -->
 ```goml
-create session tenant_id: Uuid;
+create session tenant_id: Uuid
 
 create entity Note {
-  id: Uuid @primary;
-  tenant_id: Uuid @default(session::tenant_id);
+  id: Uuid @primary
+  tenant_id: Uuid @default(session::tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 ```
 
 | Statement | Does |
 | --- | --- |
-| `create session x: T @setting("a.b");` | Declares the value; without `@setting`, the setting takes the name of the module and of the value |
-| `alter session x: T @setting("a.b");` | States the value again, whole; what reads it is written again |
-| `drop session x;` | Removes it, once nothing reads it |
-| `alter entity E { add postgres::policy(…); }` | Joins the condition to the policy of the table with `AND` |
-| `alter entity E { remove postgres::policy(…); }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
+| `create session x: T @setting("a.b")` | Declares the value; without `@setting`, the setting takes the name of the module and of the value |
+| `alter session x: T @setting("a.b")` | States the value again, whole; what reads it is written again |
+| `drop session x` | Removes it, once nothing reads it |
+| `alter entity E { add postgres::policy(…) }` | Joins the condition to the policy of the table with `AND` |
+| `alter entity E { remove postgres::policy(…) }` | Removes the condition, written as it was declared; `apply` needs `--allow-destructive` |
 
 `create` writes by itself only what narrows — including gaining `force: true` on an existing policy (`remove` + `add`). A
 policy that leaves the schema, changes, or loses `force: true` is a comment in the file for you to decide, and applying
@@ -663,16 +663,16 @@ module app;
 /* block */
 -->
 ```goml
-create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
+create function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7"
 
-create entity Product { id: Uuid @primary @default(uuidv7()); }
+create entity Product { id: Uuid @primary @default(uuidv7()) }
 ```
 
 | Statement | Does |
 | --- | --- |
-| `create function f(…): T = "name";` | Declares it, written as in a schema. It runs nothing in the database |
-| `alter function f(…): T = "name";` | States it again, whole; the columns that call it are set again |
-| `drop function f;` | Removes it, once no default calls it |
+| `create function f(…): T = "name"` | Declares it, written as in a schema. It runs nothing in the database |
+| `alter function f(…): T = "name"` | States it again, whole; the columns that call it are set again |
+| `drop function f` | Removes it, once no default calls it |
 
 A default of a migration names the module of its function when it is not that of the entity, since a migration has no
 traits: `@default(platform.uuidv7())`. `create function` comes before what calls it, `alter function` and

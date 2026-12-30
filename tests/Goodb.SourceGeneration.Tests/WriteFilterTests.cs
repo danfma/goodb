@@ -80,10 +80,10 @@ public sealed class WriteFilterTests
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Run(string mutation)
     {
         var source = $$"""
-            module app;
+            module app
 
-            entity Author { id: Uuid @primary; name: String; city: String; }
-            entity Article { id: Uuid @primary; name: String; writer: Author; }
+            entity Author { id: Uuid @primary; name: String; city: String }
+            entity Article { id: Uuid @primary; name: String; writer: Author }
 
             {{mutation}}
             """;

@@ -1,51 +1,51 @@
 # Feature 044: columns whose PostgreSQL type is not that of their GoodbQL type. The extension and the enum are made by
 # the tests.
-module column_types;
+module column_types
 
-function reversed(value: String?): String? = postgres::"public.goodb_reverse";
+function reversed(value: String?): String? = postgres::"public.goodb_reverse"
 
-scalar Email extending String @postgres::column_type("public.citext");
-scalar Address extending String @postgres::column_type("inet");
-scalar Feeling extending String @postgres::column_type("mood");
+scalar Email extending String @postgres::column_type("public.citext")
+scalar Address extending String @postgres::column_type("inet")
+scalar Feeling extending String @postgres::column_type("mood")
 
 @table("column_accounts")
 entity Account {
-  id: Uuid @primary @postgres::column_type("varchar(36)");
-  email: Email @unique;
-  address: Address?;
-  feeling: Feeling?;
-  legacy: Uuid? @postgres::column_type("char(36)");
-  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F");
-  nickname: String? @postgres::column_type("varchar(8)");
-  code: String @postgres::column_type("char(4)") @default("ab") @max_length(4);
-  native: Uuid?;
-  backup_email: String?;
-  notes: Set<Note>;
+  id: Uuid @primary @postgres::column_type("varchar(36)")
+  email: Email @unique
+  address: Address?
+  feeling: Feeling?
+  legacy: Uuid? @postgres::column_type("char(36)")
+  external: Uuid? @postgres::column_type("text") @default("0F000000-0000-4000-8000-00000000000F")
+  nickname: String? @postgres::column_type("varchar(8)")
+  code: String @postgres::column_type("char(4)") @default("ab") @max_length(4)
+  native: Uuid?
+  backup_email: String?
+  notes: Set<Note>
 }
 
 @table("column_notes")
 entity Note {
-  id: Uuid @primary @postgres::column_type("char(36)");
-  account: Account;
-  label: String;
+  id: Uuid @primary @postgres::column_type("char(36)")
+  account: Account
+  label: String
 }
 
 @table("column_memberships")
 entity Membership {
-  tenant: Uuid @postgres::column_type("text");
-  account: Account;
-  role: String;
+  tenant: Uuid @postgres::column_type("text")
+  account: Account
+  role: String
 
   rules {
-    primary(tenant, account);
+    primary(tenant, account)
   }
 }
 
 @table("column_grants")
 entity Grant {
-  id: Int @primary;
-  membership: Membership;
-  email: String;
+  id: Int @primary
+  membership: Membership
+  email: String
 }
 
 mutation add_account(id: Uuid, email: String, address: String, feeling: String, legacy: Uuid, external: Uuid, nickname: String) {
@@ -61,19 +61,19 @@ mutation add_account(id: Uuid, email: String, address: String, feeling: String, 
 }
 
 mutation add_note(id: Uuid, account: Uuid, label: String) {
-  insert Note n { n.id = id, n.account = account, n.label = label } returning n.id
+  insert Note n { n.id = id; n.account = account; n.label = label } returning n.id
 }
 
 mutation add_membership(tenant: Uuid, account: Uuid, role: String) {
-  insert Membership m { m.tenant = tenant, m.account = account, m.role = role } returning m
+  insert Membership m { m.tenant = tenant; m.account = account; m.role = role } returning m
 }
 
 mutation add_grant(id: Int, membership: Membership, email: String) {
-  insert Grant g { g.id = id, g.membership = membership, g.email = email } returning g
+  insert Grant g { g.id = id; g.membership = membership; g.email = email } returning g
 }
 
 mutation upsert_account(id: Uuid, mail: String, mood: String) {
-  insert Account a matched by a.email { a.id = id, a.email = mail, a.feeling = mood }
+  insert Account a matched by a.email { a.id = id; a.email = mail; a.feeling = mood }
   else update { a.feeling = mood }
   returning a.id
 }
@@ -117,7 +117,7 @@ stream query accounts_by_feelings(feelings: List<String>) {
   from a in Account
   where a.feeling in feelings
   order by a.feeling, a.email
-  select a { email, feeling }
+  select a { email; feeling }
 }
 
 stream query accounts_of_literals() {
@@ -130,7 +130,7 @@ stream query accounts_of_literals() {
 stream query accounts_by_address(address: String) {
   from a in Account
   where a.address == address
-  select a { email, address }
+  select a { email; address }
 }
 
 stream query accounts_by_legacy(legacy: Uuid) {
@@ -144,7 +144,7 @@ stream query accounts_by_text(part: String) {
   from a in Account
   where a.email.Contains(part) || a.address.StartsWith(part)
   order by a.email
-  select a { email, shout = a.email.ToUpper(), size = a.email.Length, both = a.email + " " + a.feeling }
+  select a { email; shout = a.email.ToUpper(); size = a.email.Length; both = a.email + " " + a.feeling }
 }
 
 stream query accounts_like_lowered(email: String) {
@@ -156,21 +156,21 @@ stream query accounts_like_lowered(email: String) {
 stream query accounts_with_notes() {
   from a in Account
   order by a.email
-  select a { id, email, notes: { id, label, account: { id, email } } }
+  select a { id; email; notes: { id; label; account: { id; email } } }
 }
 
 stream query notes_of_account(email: String) {
   from n in Note
   where n.account.email == email
   order by n.label
-  select n { id, label }
+  select n { id; label }
 }
 
 stream query notes_joined() {
   from n in Note
   join a in Account on n.account.id == a.id
   order by n.label
-  select { note = n.id, account = a.id, email = a.email }
+  select { note = n.id; account = a.id; email = a.email }
 }
 
 stream query joined_on_native() {
@@ -183,7 +183,7 @@ stream query joined_on_text() {
   from a in Account
   join b in Account on a.backup_email == b.email
   order by a.email
-  select { one = a.email, other = b.email }
+  select { one = a.email; other = b.email }
 }
 
 stream query feelings_once() {
@@ -195,9 +195,9 @@ stream query feelings_once() {
 stream query extremes() {
   from a in Account
   select {
-    first = min(from x in Account select x.feeling),
-    last = max(from x in Account select x.feeling),
-    newest = max(from x in Account select x.email),
+    first = min(from x in Account select x.feeling)
+    last = max(from x in Account select x.feeling)
+    newest = max(from x in Account select x.email)
   }
 }
 
@@ -205,9 +205,9 @@ stream query first_note_of() {
   from a in Account
   order by a.email
   select {
-    email = a.email,
-    note = min(from n in Note where n.account.id == a.id select n.label),
-    chosen = a.legacy ?? a.external,
+    email = a.email
+    note = min(from n in Note where n.account.id == a.id select n.label)
+    chosen = a.legacy ?? a.external
   }
 }
 
@@ -215,13 +215,13 @@ stream query grants() {
   from g in Grant
   join a in Account on g.email == a.email
   order by g.id
-  select g { id, membership: { role, account: { id } } }
+  select g { id; membership: { role; account: { id } } }
 }
 
 mutation copy_into_native(id: Uuid) {
   update Account a
   where a.id == id
-  set { a.native = a.legacy, a.backup_email = a.feeling }
+  set { a.native = a.legacy; a.backup_email = a.feeling }
   returning a
 }
 
@@ -229,7 +229,7 @@ stream query with_lowered_emails(email: String) {
   from a in Account
   let wanted = a.email
   where wanted == email
-  select a { email, wanted = wanted }
+  select a { email; wanted = wanted }
 }
 
 stream query emails_of_derived(email: String) {
@@ -242,33 +242,33 @@ stream query emails_of_derived(email: String) {
 
 stream query reversed_addresses() {
   from a in Account
-  select { address = reversed(a.address), feeling = reversed(a.feeling) }
+  select { address = reversed(a.address); feeling = reversed(a.feeling) }
 }
 
 @table("column_pupils")
 entity Pupil {
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  id: Uuid @postgres::column_type("text");
-  name: String;
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  id: Uuid @postgres::column_type("text")
+  name: String
 
   rules {
-    primary(tenant, id);
+    primary(tenant, id)
   }
 }
 
 @table("column_seats")
 entity Seating {
-  id: Int @primary;
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil? by (tenant shared, id);
+  id: Int @primary
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  pupil: Pupil? by (tenant shared, id)
 }
 
 mutation add_pupil(tenant: Uuid, id: Uuid, name: String) {
-  insert Pupil p { p.tenant = tenant, p.id = id, p.name = name } returning p
+  insert Pupil p { p.tenant = tenant; p.id = id; p.name = name } returning p
 }
 
 mutation add_seating(id: Int, tenant: Uuid, pupil: Pupil) {
-  insert Seating s { s.id = id, s.tenant = tenant, s.pupil = pupil } returning s
+  insert Seating s { s.id = id; s.tenant = tenant; s.pupil = pupil } returning s
 }
 
 # The tenant is the row's: the statement compares it with that of the key.
@@ -279,33 +279,33 @@ mutation seat_pupil(id: Int, pupil: Pupil) {
 }
 
 mutation reseat(id: Int, tenant: Uuid, pupil: Pupil) {
-  insert Seating s matched by s.id { s.id = id, s.tenant = tenant }
+  insert Seating s matched by s.id { s.id = id; s.tenant = tenant }
   else update { s.pupil = pupil } returning s
 }
 
 # No value of 'text' is assigned to an 'enum' without a cast.
 @table("column_ballots")
 entity Ballot {
-  feeling: Feeling;
-  round: Int;
+  feeling: Feeling
+  round: Int
 
   rules {
-    primary(feeling, round);
+    primary(feeling, round)
   }
 }
 
 @table("column_votes")
 entity Vote {
-  id: Int @primary;
-  ballot: Ballot;
+  id: Int @primary
+  ballot: Ballot
 }
 
 mutation add_ballot(feeling: String, round: Int) {
-  insert Ballot b { b.feeling = feeling, b.round = round } returning b
+  insert Ballot b { b.feeling = feeling; b.round = round } returning b
 }
 
 mutation add_vote(id: Int, ballot: Ballot) {
-  insert Vote v { v.id = id, v.ballot = ballot } returning v
+  insert Vote v { v.id = id; v.ballot = ballot } returning v
 }
 
 stream query votes_of(ballot: Ballot) {
@@ -318,7 +318,7 @@ stream query seatings_of(pupil: Pupil) {
   from s in Seating
   where s.pupil == pupil
   order by s.pupil
-  select s { id, pupil: { id, name } }
+  select s { id; pupil: { id; name } }
 }
 
 # The key is not the side that is converted, or its index is lost.
@@ -336,28 +336,28 @@ stream query memberships_of_externals() {
 
 @table("column_badges")
 entity Badge {
-  pupil: Pupil;
-  label: String;
+  pupil: Pupil
+  label: String
 
   rules {
-    primary(pupil, label);
+    primary(pupil, label)
   }
 }
 
 @table("column_desks")
 entity Desk {
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  id: Int;
-  pupil: Pupil by (tenant shared, id);
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  id: Int
+  pupil: Pupil by (tenant shared, id)
 
   rules {
-    primary(tenant, id);
+    primary(tenant, id)
   }
 }
 
 @table("column_tokens")
 entity Token {
-  id: Uuid @primary;
+  id: Uuid @primary
 }
 
 stream query badges_of_externals() {
@@ -381,12 +381,12 @@ stream query tokens_of_memberships() {
 
 @table("column_lockers")
 entity Locker {
-  tenant: Uuid @postgres::column_type("varchar(36)");
-  pupil: Pupil by (tenant shared, id);
-  label: String;
+  tenant: Uuid @postgres::column_type("varchar(36)")
+  pupil: Pupil by (tenant shared, id)
+  label: String
 
   rules {
-    primary(pupil, label);
+    primary(pupil, label)
   }
 }
 
@@ -401,62 +401,62 @@ stream query accounts_typed() {
   from a in Account
   order by a.email
   select a {
-    id, email, external,
-    notes: { id, label, account: { id, email } into Goodb.Providers.ConformanceTests.AccountCard } into Goodb.Providers.ConformanceTests.NoteCard
+    id; email; external
+    notes: { id; label; account: { id; email } into Goodb.Providers.ConformanceTests.AccountCard } into Goodb.Providers.ConformanceTests.NoteCard
   } into Goodb.Providers.ConformanceTests.AccountSheet
 }
 
 # One item of a map is found by the column of its key, which is read and compared as any other (047).
 @table("column_catalogs")
 entity Catalog {
-  id: Int @primary;
-  prices: Map<Uuid, Price>(key: code);
-  mails: Map<String, Mail>(key: address);
-  replacements: Map<Uuid, Uuid>(from: Price, key: code, value: replacement);
+  id: Int @primary
+  prices: Map<Uuid, Price>(key: code)
+  mails: Map<String, Mail>(key: address)
+  replacements: Map<Uuid, Uuid>(from: Price, key: code, value: replacement)
 }
 
 @table("column_prices")
 entity Price {
-  id: Uuid @primary @postgres::column_type("char(36)");
-  catalog: Catalog;
-  code: Uuid @postgres::column_type("varchar(36)");
-  replacement: Uuid @postgres::column_type("text");
-  maker: Account?;
+  id: Uuid @primary @postgres::column_type("char(36)")
+  catalog: Catalog
+  code: Uuid @postgres::column_type("varchar(36)")
+  replacement: Uuid @postgres::column_type("text")
+  maker: Account?
 
   rules {
-    unique(catalog, code);
+    unique(catalog, code)
   }
 }
 
 @table("column_mails")
 entity Mail {
-  id: Uuid @primary @postgres::column_type("char(36)");
-  catalog: Catalog;
-  address: Email;
+  id: Uuid @primary @postgres::column_type("char(36)")
+  catalog: Catalog
+  address: Email
 
   rules {
-    unique(catalog, address);
+    unique(catalog, address)
   }
 }
 
 mutation add_catalog(id: Int) { insert Catalog c { c.id = id } returning c }
 
 mutation add_price(id: Uuid, catalog: Int, code: Uuid, replacement: Uuid, maker: Uuid) {
-  insert Price p { p.id = id, p.catalog = catalog, p.code = code, p.replacement = replacement, p.maker = maker } returning p
+  insert Price p { p.id = id; p.catalog = catalog; p.code = code; p.replacement = replacement; p.maker = maker } returning p
 }
 
 mutation add_mail(id: Uuid, catalog: Int, address: String) {
-  insert Mail m { m.id = id, m.catalog = catalog, m.address = address } returning m
+  insert Mail m { m.id = id; m.catalog = catalog; m.address = address } returning m
 }
 
 stream query price_of(id: Int, code: Uuid, address: String) {
   from c in Catalog
   where c.id == id
   select {
-    whole = c.prices[code],
-    shaped = c.prices[code] { id, maker: { id, email } },
-    replacement = c.replacements[code],
-    mail = c.mails[address]?.id,
+    whole = c.prices[code]
+    shaped = c.prices[code] { id; maker: { id; email } }
+    replacement = c.replacements[code]
+    mail = c.mails[address]?.id
   }
 }
 
@@ -469,7 +469,7 @@ stream query catalogs_with_price(code: Uuid, replacement: Uuid) {
 stream query catalogs_with_items(code: Uuid) {
   from c in Catalog
   order by c.id
-  select c { id, price = c.prices[code] { id, code } }
+  select c { id; price = c.prices[code] { id; code } }
 }
 
 stream query items_in_a_collection(code: Uuid) {
@@ -478,8 +478,8 @@ stream query items_in_a_collection(code: Uuid) {
     catalogs = (
       from c in Catalog
       order by c.id
-      select { id = c.id, whole = c.prices[code], shaped = c.prices[code] { id, replacement } }
-    ),
+      select { id = c.id; whole = c.prices[code]; shaped = c.prices[code] { id; replacement } }
+    )
   }
 }
 
@@ -490,7 +490,7 @@ stream query account_of_note_locked(mail: String) {
   where a.email == mail
   order by n.id
   for update of n, a nowait
-  select { note = n.id, account = a.id }
+  select { note = n.id; account = a.id }
 }
 
 stream query account_locked_by_id(id: Uuid) {
@@ -514,8 +514,8 @@ mutation pick_account(
 ) {
   update Account a where a.id == id
   set {
-    a.address = keep ? new_address : null a.feeling = keep ? "calm" : null a.legacy = keep ? new_legacy : null
-    a.external = keep ? null : new_external a.nickname = keep ? new_nickname : null
+    a.address = keep ? new_address : null; a.feeling = keep ? "calm" : null; a.legacy = keep ? new_legacy : null
+    a.external = keep ? null : new_external; a.nickname = keep ? new_nickname : null
     a.native = keep ? new_native : null
   }
   returning a
@@ -523,12 +523,12 @@ mutation pick_account(
 
 # Rows of a list (055): each value of an array is cast to the type of its column.
 record NewAccount {
-  id: Uuid;
-  email: Email;
-  address: Address?;
-  feeling: Feeling?;
-  legacy: Uuid?;
-  nickname: String?;
+  id: Uuid
+  email: Email
+  address: Address?
+  feeling: Feeling?
+  legacy: Uuid?
+  nickname: String?
 }
 
 mutation add_accounts(accounts: List<NewAccount>) {

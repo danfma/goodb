@@ -14,7 +14,7 @@ namespace Goodb.Language.Tests;
 // Feature 036 (FR-009): a unit that anything is left out of has no plan.
 public sealed class UnfinishedPlanTests
 {
-    private const string Schema = "module app; entity User { id: Int @primary; name: String; } ";
+    private const string Schema = "module app; entity User { id: Int @primary; name: String } ";
 
     private static readonly ProjectSettings Settings = new(
         "",
@@ -28,7 +28,7 @@ public sealed class UnfinishedPlanTests
     [Arguments("query q() { from u in User where u.id == 1")]
     [Arguments("mutation m(id: Int, x: In) { delete User u where u.id == id }")]
     [Arguments("mutation m(id: Int) { delete User u where u.id == id")]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id u.name = \"a\" u.name = } }")]
+    [Arguments("mutation m(id: Int) { insert User u { u.id = id; u.name = \"a\"; u.name = } }")]
     public async Task A_unit_that_anything_is_left_out_of_has_no_plan(string unit)
     {
         await Assert.That(PlansOf(unit)).IsEqualTo(0);

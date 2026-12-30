@@ -1,108 +1,108 @@
 // What the schema of tooling/grammar/examples has, as one migration: every folder with schemas has such a file here.
 // The migrations of the examples are held to the same tables by ExampleTests.
-module bookshop;
+module bookshop
 
-create module bookshop @schema("bookshop");
+create module bookshop @schema("bookshop")
 
 create @table("authors") entity Author {
-  id: Long @primary @generated;
-  name: String @max_length(120);
-  country: String? @length(2);
+  id: Long @primary @generated
+  name: String @max_length(120)
+  country: String? @length(2)
 }
 
 create entity Customer {
-  id: Long @primary @generated;
-  name: String @max_length(120);
-  created_at: DateTime @default(std::now());
-  email: String @unique @regex("^[^@]+@[^@]+$");
-  fax: String?;
+  id: Long @primary @generated
+  name: String @max_length(120)
+  created_at: DateTime @default(std::now())
+  email: String @unique @regex("^[^@]+@[^@]+$")
+  fax: String?
 }
 
 create
 entity Book {
-  created_at: DateTime @default(std::now());
-  version: Int @concurrency;
-  id: Uuid @primary;
-  isbn: String @unique;
-  title: String @column("book_title") @min_length(1) @max_length(200);
-  status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
-  price: Decimal @min(0) @max(100000);
-  author: Author;
-  translator: Author?;
+  created_at: DateTime @default(std::now())
+  version: Int @concurrency
+  id: Uuid @primary
+  isbn: String @unique
+  title: String @column("book_title") @min_length(1) @max_length(200)
+  status: String @default("draft") @one_of("draft", "published", "retired")
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages")
+  price: Decimal @min(0) @max(100000)
+  author: Author
+  translator: Author?
 
   rules {
-    unique(author, title);
-    index(author, pages desc);
-    index(status, where: status == "published", name: "ix_book_published");
-    unique(title, where: status == "published");
-    postgres::index(title, include: (status));
+    unique(author, title)
+    index(author, pages desc)
+    index(status, where: status == "published", name: "ix_book_published")
+    unique(title, where: status == "published")
+    postgres::index(title, include: (status))
   }
 }
 
 create entity Chapter {
-  book: Book;
-  number: Int;
-  heading: String;
+  book: Book
+  number: Int
+  heading: String
 
   rules {
-    primary(book, number);
+    primary(book, number)
   }
 }
 
 create entity Review {
-  id: Uuid @primary;
-  book: Book;
-  rating: Int @range(1, 5);
-  body: String? @max_length(2000);
+  id: Uuid @primary
+  book: Book
+  rating: Int @range(1, 5)
+  body: String? @max_length(2000)
 }
 
 create
 entity Edition {
-  id: Uuid @primary;
-  book: Book;
-  language: String;
-  format: Char?;
-  binding: Byte?;
-  printing: Short?;
-  weight: Float?;
-  rating: Double?;
-  in_print: Bool;
-  released: Date?;
-  opens: Time?;
-  announced: LocalDateTime?;
-  details: Json?;
-  source: JsonText?;
+  id: Uuid @primary
+  book: Book
+  language: String
+  format: Char?
+  binding: Byte?
+  printing: Short?
+  weight: Float?
+  rating: Double?
+  in_print: Bool
+  released: Date?
+  opens: Time?
+  announced: LocalDateTime?
+  details: Json?
+  source: JsonText?
 
   rules {
-    unique(book, language);
+    unique(book, language)
   }
 }
 
 create
 entity Order {
-  id: Uuid @primary;
-  customer: Customer;
-  book: Book;
-  quantity: Int @min(1) @max_exclusive(1000);
-  total: Decimal @min(0) @max(100000) @min_exclusive(0);
-  placed_at: DateTime;
+  id: Uuid @primary
+  customer: Customer
+  book: Book
+  quantity: Int @min(1) @max_exclusive(1000)
+  total: Decimal @min(0) @max(100000) @min_exclusive(0)
+  placed_at: DateTime
 
   rules {
-    unique(customer, placed_at);
+    unique(customer, placed_at)
   }
 }
 
-create entity Coupon { id: Uuid @primary; code: String @unique; }
+create entity Coupon { id: Uuid @primary; code: String @unique }
 
 create entity Illustration {
-  id: Uuid @primary;
-  book: Book;
-  position: Int;
-  caption: String;
+  id: Uuid @primary
+  book: Book
+  position: Int
+  caption: String
 }
-module bookshop;
-create session shop_id: Uuid;
-create session reader_level: Int @setting("legacy.reader_level");
+module bookshop
+create session shop_id: Uuid
+create session reader_level: Int @setting("legacy.reader_level")
 create
-entity ShopNote { shop_id: Uuid @default(session::shop_id); id: Uuid @primary; level: Int; text: String; rules { postgres::policy(shop_id == session::shop_id); postgres::policy(level <= session::reader_level, name: "shop_note_policy"); } }
+entity ShopNote { shop_id: Uuid @default(session::shop_id); id: Uuid @primary; level: Int; text: String; rules { postgres::policy(shop_id == session::shop_id); postgres::policy(level <= session::reader_level, name: "shop_note_policy") } }

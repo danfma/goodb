@@ -1,26 +1,26 @@
 # Feature 041: policies that compute with a session value, by each arithmetic operator.
-module quota;
+module quota
 
-session headroom: Int;
-session factor: Long;
-session rate: Double;
+session headroom: Int
+session factor: Long
+session rate: Double
 
 entity Gauge {
-  id: Int @primary;
-  n: Int;
+  id: Int @primary
+  n: Int
 
   rules {
-    postgres::policy(n + session::headroom > 10);
+    postgres::policy(n + session::headroom > 10)
   }
 }
 
 entity Meter {
-  id: Int @primary;
-  n: Int;
-  r: Double;
+  id: Int @primary
+  n: Int
+  r: Double
 
   rules {
-    postgres::policy((n * session::factor - session::headroom) % 100 >= 0 && -session::headroom < n / session::factor && r + session::rate > 1.5);
+    postgres::policy((n * session::factor - session::headroom) % 100 >= 0 && -session::headroom < n / session::factor && r + session::rate > 1.5)
   }
 }
 
@@ -37,5 +37,5 @@ stream query quota_meters() {
 }
 
 mutation quota_add_gauge(id: Int, n: Int) {
-  insert Gauge g { g.id = id g.n = n } returning g
+  insert Gauge g { g.id = id; g.n = n } returning g
 }

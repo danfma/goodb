@@ -1,28 +1,28 @@
 # Feature 026: let, queries in parentheses, aggregates and joins.
-module store;
+module store
 
 entity Customer {
-  id: Int @primary;
-  name: String;
-  limit: Decimal;
-  rank: Int?;
-  orders: Set<Order>;
+  id: Int @primary
+  name: String
+  limit: Decimal
+  rank: Int?
+  orders: Set<Order>
 }
 
 entity Order {
-  id: Int @primary;
-  customer: Customer;
-  total: Decimal;
-  quantity: Int;
-  day: Date;
-  code: String?;
-  weight: Double?;
+  id: Int @primary
+  customer: Customer
+  total: Decimal
+  quantity: Int
+  day: Date
+  code: String?
+  weight: Double?
 }
 
 entity Product {
-  id: Int @primary;
-  code: String;
-  price: Decimal;
+  id: Int @primary
+  code: String
+  price: Decimal
 }
 
 mutation add_customer(id: Int, name: String, limit: Decimal) {
@@ -75,7 +75,7 @@ stream query orders_before_now() {
   let now = std::now()
   where o.day < "2100-01-01" && (o.id > 100 || now > "2000-01-01T00:00:00Z")
   order by o.id
-  select { o.id, first = now, again = now }
+  select { o.id; first = now; again = now }
 }
 
 stream query latest_clock_of_orders() {
@@ -83,7 +83,7 @@ stream query latest_clock_of_orders() {
   join o in Order on o.customer.id == c.id && std::now() > "2000-01-01T00:00:00Z"
   order by c.id, o.id
   select {
-    c.id,
+    c.id
     latest = max(from x in c.orders select std::now())
   }
 }
@@ -95,7 +95,7 @@ stream query counted_by_code(least: optional Int) {
   where any(coded)
   where c.id >= least when least
   order by c.id
-  select { c.id, count = count(coded), total = sum(from o in coded select o.total), again = count(coded) }
+  select { c.id; count = count(coded); total = sum(from o in coded select o.total); again = count(coded) }
 }
 
 stream query priced_orders(factor: Decimal, least: Decimal) {
@@ -103,7 +103,7 @@ stream query priced_orders(factor: Decimal, least: Decimal) {
   let gross = o.total * factor
   where gross > least
   order by gross descending, o.id
-  select { id = o.id, gross = gross, again = gross + gross }
+  select { id = o.id; gross = gross; again = gross + gross }
 }
 
 stream query priced_page(factor: Decimal, take: Int) {
@@ -111,7 +111,7 @@ stream query priced_page(factor: Decimal, take: Int) {
   let gross = o.total * factor
   order by gross descending, o.id
   take take
-  select { id = o.id, gross = gross }
+  select { id = o.id; gross = gross }
 }
 
 stream query chained(n: Int) {
@@ -122,7 +122,7 @@ stream query chained(n: Int) {
   where four > n
   let label = o.code ?? "none"
   order by o.id
-  select { id = o.id, twice = twice, sum = four + twice, label = label, size = label.Length }
+  select { id = o.id; twice = twice; sum = four + twice; label = label; size = label.Length }
 }
 
 stream query names_of_owners() {
@@ -131,7 +131,7 @@ stream query names_of_owners() {
   let shout = owner.ToUpper()
   where shout != "BOB"
   order by shout, o.id
-  select { id = o.id, owner = owner, shout = shout }
+  select { id = o.id; owner = owner; shout = shout }
 }
 
 # A page, then clauses over the page.
@@ -149,7 +149,7 @@ stream query filtered_page(biggest: Int) {
   order by o.id
   take biggest
   where o.customer.name == "ada"
-  select { id = o.id, name = o.customer.name }
+  select { id = o.id; name = o.customer.name }
 }
 
 # A query in parentheses
@@ -159,10 +159,10 @@ stream query recent_orders(take: Int) {
   order by c.id
   take take
   select {
-    name = c.name,
-    recent = (from o in c.orders order by o.day descending take 2 select { o.id, o.day, o.total }),
-    codes = (from o in c.orders where o.code is not null order by o.code, o.id select o.code),
-    costs = (from o in c.orders order by o.id select { id = o.id, cost = o.total * o.quantity, owner = o.customer.name })
+    name = c.name
+    recent = (from o in c.orders order by o.day descending take 2 select { o.id; o.day; o.total })
+    codes = (from o in c.orders where o.code is not null order by o.code, o.id select o.code)
+    costs = (from o in c.orders order by o.id select { id = o.id; cost = o.total * o.quantity; owner = o.customer.name })
   }
 }
 
@@ -171,10 +171,10 @@ stream query shaped_orders() {
   let big = (from o in c.orders where o.total > 10 order by o.total select o.total)
   order by c.id
   select c {
-    name,
-    big = big,
-    same = big,
-    first = (from o in c.orders order by o.id take 1 select o { id, code, customer: { name } })
+    name
+    big = big
+    same = big
+    first = (from o in c.orders order by o.id take 1 select o { id; code; customer: { name } })
   }
 }
 
@@ -183,11 +183,11 @@ stream query distinct_codes_with_null() {
   from c in Customer
   where c.id == 1
   select {
-    c.id,
-    up = (from o in c.orders order by o.code select distinct o.code),
-    down = (from o in c.orders order by o.code descending select distinct o.code),
-    free = (from o in c.orders select distinct o.code),
-    tied = (from o in c.orders order by o.customer.id select distinct { owner = o.customer.id, o.code })
+    c.id
+    up = (from o in c.orders order by o.code select distinct o.code)
+    down = (from o in c.orders order by o.code descending select distinct o.code)
+    free = (from o in c.orders select distinct o.code)
+    tied = (from o in c.orders order by o.customer.id select distinct { owner = o.customer.id; o.code })
   }
 }
 
@@ -199,7 +199,7 @@ stream query ratios() {
   let r = o.total / o.quantity
   where r > 0 && r < 100000
   order by o.id
-  select { o.id, a = a, r = r }
+  select { o.id; a = a; r = r }
 }
 
 # Distinct values written as members of the row are values too.
@@ -207,8 +207,8 @@ stream query distinct_members() {
   from c in Customer
   order by c.id
   select {
-    c.id,
-    codes = count(from o in c.orders select distinct { o.code }),
+    c.id
+    codes = count(from o in c.orders select distinct { o.code })
     any = any(from o in c.orders order by o.code take 1 select distinct { o.code })
   }
 }
@@ -216,13 +216,13 @@ stream query distinct_members() {
 # Distinct values written as a shape are what the shape reads: the count is of the elements of that list.
 stream query distinct_shapes() {
   from c in Customer
-  let named = (from o in c.orders select distinct o { code, customer: { name } })
+  let named = (from o in c.orders select distinct o { code; customer: { name } })
   order by c.id
   select {
-    c.id,
-    codes = count(from o in c.orders select distinct o { code }),
-    any = any(from o in c.orders order by o.code take 1 select distinct o { code }),
-    named = count(named),
+    c.id
+    codes = count(from o in c.orders select distinct o { code })
+    any = any(from o in c.orders order by o.code take 1 select distinct o { code })
+    named = count(named)
     halves = count(from o in c.orders select distinct o { half = o.quantity > 2 })
   }
 }
@@ -238,9 +238,9 @@ stream query distinct_codes() {
   from c in Customer
   order by c.id
   select {
-    id = c.id,
-    codes = (from o in c.orders where o.code is not null order by o.code descending select distinct o.code),
-    all = (from o in Order order by o.id take 1 select o.total),
+    id = c.id
+    codes = (from o in c.orders where o.code is not null order by o.code descending select distinct o.code)
+    all = (from o in Order order by o.id take 1 select o.total)
     peers = (from o in Order where o.customer.id == c.id && o.quantity > 3 select o.quantity)
   }
 }
@@ -251,19 +251,19 @@ stream query totals() {
   from c in Customer
   order by c.id
   select {
-    name = c.name,
-    orders = count(c.orders),
-    cheap = count(from o in c.orders where o.total < 1),
-    spent = sum(from o in c.orders select o.total),
-    items = sum(from o in c.orders select o.quantity),
-    mean = average(from o in c.orders select o.total),
-    units = average(from o in c.orders select o.quantity),
-    least = min(from o in c.orders select o.total),
-    most = max(from o in c.orders select o.total),
-    first = min(from o in c.orders select o.day),
-    last_code = max(from o in c.orders select o.code),
-    any = any(c.orders),
-    any_cheap = any(from o in c.orders where o.total < 1),
+    name = c.name
+    orders = count(c.orders)
+    cheap = count(from o in c.orders where o.total < 1)
+    spent = sum(from o in c.orders select o.total)
+    items = sum(from o in c.orders select o.quantity)
+    mean = average(from o in c.orders select o.total)
+    units = average(from o in c.orders select o.quantity)
+    least = min(from o in c.orders select o.total)
+    most = max(from o in c.orders select o.total)
+    first = min(from o in c.orders select o.day)
+    last_code = max(from o in c.orders select o.code)
+    any = any(c.orders)
+    any_cheap = any(from o in c.orders where o.total < 1)
     all_coded = all(from o in c.orders select o.code == "A" || o.code == "B")
   }
 }
@@ -273,20 +273,20 @@ stream query limit_spent() {
   let spent = sum(from o in c.orders select o.total)
   where spent <= c.limit && any(from o in c.orders where o.quantity > 1)
   order by spent descending, c.id
-  select { name = c.name, spent = spent, left = c.limit - spent }
+  select { name = c.name; spent = spent; left = c.limit - spent }
 }
 
 stream query outer_values() {
   from c in Customer
   order by c.id
   select {
-    id = c.id,
-    limits = sum(from o in c.orders select c.limit),
-    ones = sum(from o in c.orders select 1),
-    top_two = sum(from o in c.orders order by o.total descending take 2 select o.total),
-    top_two_large = count(from o in c.orders order by o.total descending take 2 where o.total > 15),
-    codes = count(from o in c.orders select distinct o.code),
-    days = max(from o in c.orders let next = o.quantity + 1 where next > 2 select next)
+    id = c.id
+    limits = sum(from o in c.orders select c.limit)
+    ones = sum(from o in c.orders select 1)
+    top_two = sum(from o in c.orders order by o.total descending take 2 select o.total)
+    top_two_large = count(from o in c.orders order by o.total descending take 2 where o.total > 15)
+    codes = count(from o in c.orders select distinct o.code)
+    days = max(from o in c.orders let next = o.quantity + 1; where next > 2 select next)
   }
 }
 
@@ -309,7 +309,7 @@ stream query page_of_totals(take: Int) {
   let n = count(c.orders)
   order by n descending, c.id
   take take
-  select { name = c.name, n = n, twice = n + n, recent = (from o in c.orders order by o.id select o.id) }
+  select { name = c.name; n = n; twice = n + n; recent = (from o in c.orders order by o.id select o.id) }
 }
 
 # Joins
@@ -319,14 +319,14 @@ stream query priced_by_code(least: Decimal) {
   join p in Product on o.code == p.code
   where p.price > least
   order by p.price, o.id
-  select { id = o.id, price = p.price, cost = p.price * o.quantity }
+  select { id = o.id; price = p.price; cost = p.price * o.quantity }
 }
 
 stream query with_price() {
   from o in Order
   left join p in Product on o.code == p.code
   order by o.id
-  select { id = o.id, product = p?.id, price = p?.price, or_zero = p?.price ?? 0 }
+  select { id = o.id; product = p?.id; price = p?.price; or_zero = p?.price ?? 0 }
 }
 
 stream query unpriced() {
@@ -345,7 +345,7 @@ stream query spent_on_priced(take: Int) {
   where price > 1
   order by price descending, o.id
   take take
-  select { name = c.name, order_id = o.id, price = price, same = (from x in c.orders where x.code == o.code order by x.id select x.id) }
+  select { name = c.name; order_id = o.id; price = price; same = (from x in c.orders where x.code == o.code order by x.id select x.id) }
 }
 
 # Edges
@@ -370,7 +370,7 @@ stream query named_like_references(minimum: Decimal) {
   join customer in Customer on customer.id == o.customer.id
   where customer.limit >= minimum && o.customer.name == customer.name
   order by o.id
-  select { id = o.id, a = customer.name, b = o.customer.name, others = count(customer.orders) }
+  select { id = o.id; a = customer.name; b = o.customer.name; others = count(customer.orders) }
 }
 
 stream query through_a_reference() {
@@ -379,23 +379,23 @@ stream query through_a_reference() {
   let mine = (from x in o.customer.orders where x.total > o.total order by x.id select x.id)
   where siblings > 1
   order by o.id
-  select { id = o.id, siblings = siblings, bigger = mine, how_many = count(mine) }
+  select { id = o.id; siblings = siblings; bigger = mine; how_many = count(mine) }
 }
 
 stream query uncorrelated() {
   from c in Customer
   where any(from o in Order where o.customer.id == c.id && o.quantity > 3)
   order by c.id
-  select { name = c.name, biggest = max(from o in Order order by o.total descending take 1 select o.id) }
+  select { name = c.name; biggest = max(from o in Order order by o.total descending take 1 select o.id) }
 }
 
 stream query any_of_a_page(take: Int) {
   from c in Customer
   order by c.id
   select {
-    id = c.id,
-    first_is_cheap = any(from o in c.orders order by o.id take 1 where o.total < 1),
-    later = count(from o in c.orders order by o.id skip 1 take take),
+    id = c.id
+    first_is_cheap = any(from o in c.orders order by o.id take 1 where o.total < 1)
+    later = count(from o in c.orders order by o.id skip 1 take take)
     after = (from o in c.orders order by o.id take 3 where o.quantity > 1 order by o.quantity descending select o.id)
   }
 }
@@ -408,7 +408,7 @@ stream query join_then_children(take: Int) {
   order by n, owner, o.id
   skip 1
   take take
-  select { id = o.id, owner = owner, n = n, ids = (from x in c.orders order by x.id select x.id) }
+  select { id = o.id; owner = owner; n = n; ids = (from x in c.orders order by x.id select x.id) }
 }
 
 stream query overflowing_sum() {
@@ -421,10 +421,10 @@ stream query decimal_extremes() {
   from c in Customer
   order by c.id
   select {
-    sum = sum(from o in c.orders select o.total),
-    average = average(from o in c.orders select o.total),
-    least = min(from o in c.orders select o.total),
-    most = max(from o in c.orders select o.total),
+    sum = sum(from o in c.orders select o.total)
+    average = average(from o in c.orders select o.total)
+    least = min(from o in c.orders select o.total)
+    most = max(from o in c.orders select o.total)
     distinct_totals = (from o in c.orders order by o.total select distinct o.total)
   }
 }
@@ -432,7 +432,7 @@ stream query decimal_extremes() {
 stream query real_values() {
   from c in Customer
   order by c.id
-  select { sum = sum(from o in c.orders select o.weight), mean = average(from o in c.orders select o.weight), top = max(from o in c.orders select o.weight) }
+  select { sum = sum(from o in c.orders select o.weight); mean = average(from o in c.orders select o.weight); top = max(from o in c.orders select o.weight) }
 }
 
 stream query codes_of(minimum: Int) {
@@ -440,7 +440,7 @@ stream query codes_of(minimum: Int) {
   let codes = (from o in c.orders where o.quantity >= minimum select o.code)
   where any(codes)
   order by count(codes) descending, c.id
-  select { name = c.name, codes = codes, coded = count(from x in codes where x is not null) }
+  select { name = c.name; codes = codes; coded = count(from x in codes where x is not null) }
 }
 
 # Names that meet in the statement
@@ -458,7 +458,7 @@ stream query members_named_like_rows() {
   join p in Product on p.id == c.id
   order by c.id
   select {
-    c = (from o in c.orders order by o.id select o.id),
+    c = (from o in c.orders order by o.id select o.id)
     p = (from o in c.orders order by o.id select o.quantity)
   }
 }
@@ -476,9 +476,9 @@ stream query above(least: Int, id: optional Int) {
   where c.id >= id when id
   order by c.id
   select {
-    id = c.id,
-    plain = (from o in c.orders where o.quantity > least select o.id),
-    ordered = (from o in c.orders where o.quantity > least order by o.id select o.id),
+    id = c.id
+    plain = (from o in c.orders where o.quantity > least select o.id)
+    ordered = (from o in c.orders where o.quantity > least order by o.id select o.id)
     count = count(from o in c.orders where o.quantity > least)
   }
 }
@@ -489,7 +489,7 @@ stream query value_over_a_join() {
   join c in Customer on c.id == doubled
   let next = c.id + 1
   order by o.id
-  select { a = next, b = next, c = doubled }
+  select { a = next; b = next; c = doubled }
 }
 
 stream query any_distinct(skip: Int) {
@@ -501,12 +501,12 @@ stream query any_distinct(skip: Int) {
 }
 
 entity Slot {
-  room: Int;
-  hour: Int;
-  label: String;
+  room: Int
+  hour: Int
+  label: String
 
   rules {
-    primary(room, hour);
+    primary(room, hour)
   }
 }
 
@@ -529,7 +529,7 @@ stream query customers_without_a_slot() {
 # The values computed once keep their own names, as the rows do.
 stream query values_that_differ() {
   from c in Customer
-  let mine = (from o in c.orders let n = o.quantity * 10 where n > 0 select n)
+  let mine = (from o in c.orders let n = o.quantity * 10; where n > 0 select n)
   where any(from x in mine where any(from y in mine where y != x))
   order by c.id
   select c
@@ -541,7 +541,7 @@ stream query values_that_differ_in_case() {
   let X = c.id * 3
   where x > 0 && X > 0
   order by c.id
-  select { a = x, b = X }
+  select { a = x; b = X }
 }
 
 # Conditions with 'when' around a value computed once, and on either side of a page.
@@ -551,7 +551,7 @@ stream query guarded_around_a_value(least: optional Int, most: optional Int) {
   let k = o.quantity * 3
   where k + k <= most when most
   order by o.id
-  select { id = o.id, k = k }
+  select { id = o.id; k = k }
 }
 
 stream query guarded_after_a_fixed_condition(least: optional Int) {
@@ -579,8 +579,8 @@ stream query named_before_a_lambda() {
   let mine = (from o in c.orders where o.code is not null select o.code)
   order by c.id
   select {
-    id = c.id,
-    n = count(from o in c.orders where any(from y in mine where y == o.code)),
+    id = c.id
+    n = count(from o in c.orders where any(from y in mine where y == o.code))
     m = count(from k in c.orders where any(from y in mine where y == k.code))
   }
 }
@@ -590,7 +590,7 @@ stream query named_before_a_join() {
   let mine = (from p in c.orders select p)
   join p in Product on p.id == c.id
   order by c.id
-  select { id = c.id, n = count(from y in mine where y.quantity > p.id) }
+  select { id = c.id; n = count(from y in mine where y.quantity > p.id) }
 }
 
 # A source takes no alias of a row that what it is part of reads, whatever names are visible there.
@@ -599,15 +599,15 @@ stream query named_with_a_join_before_a_join() {
   let mine = (from o in c.orders join p in Product on p.code == o.code select o)
   join p in Product on p.id == c.id
   order by c.id
-  select { id = c.id, n = count(from y in mine where y.quantity > p.id) }
+  select { id = c.id; n = count(from y in mine where y.quantity > p.id) }
 }
 
 stream query value_of_a_join_beside_a_lambda() {
   from c in Customer
   order by c.id
   select {
-    id = c.id,
-    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id where any(from p1 in c.orders where p1.quantity == v * 2))
+    id = c.id
+    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id; where any(from p1 in c.orders where p1.quantity == v * 2))
   }
 }
 
@@ -615,28 +615,28 @@ stream query any_over_a_value_of_a_join() {
   from c in Customer
   order by c.id
   select {
-    id = c.id,
-    a = any(from o in c.orders join p in Product on o.code == p.code let v = p.price where any(from p1 in Product where p1.price > v))
+    id = c.id
+    a = any(from o in c.orders join p in Product on o.code == p.code let v = p.price; where any(from p1 in Product where p1.price > v))
   }
 }
 
 entity Zone {
-  id: Int @primary;
-  code: String;
-  top: Decimal;
+  id: Int @primary
+  code: String
+  top: Decimal
 }
 
 entity Account {
-  id: Int @primary;
-  zone: Zone;
-  tickets: Set<Ticket>;
+  id: Int @primary
+  zone: Zone
+  tickets: Set<Ticket>
 }
 
 entity Ticket {
-  id: Int @primary;
-  account: Account;
-  total: Decimal;
-  quantity: Int;
+  id: Int @primary
+  account: Account
+  total: Decimal
+  quantity: Int
 }
 
 mutation add_zone(id: Int, code: String, top: Decimal) {
@@ -669,7 +669,7 @@ stream query value_of_a_reference_read_by_a_page_inside() {
   order by c.id
   take 5
   select {
-    id = c.id,
+    id = c.id
     n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
   }
 }
@@ -680,8 +680,8 @@ stream query count_of_a_page_inside_beside_a_collection() {
   order by c.id
   take 5
   select {
-    id = c.id,
-    n = count(from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id),
+    id = c.id
+    n = count(from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
     all = (from o in c.tickets order by o.id select o.id)
   }
 }
@@ -692,10 +692,10 @@ stream query value_read_twice_beside_its_reference() {
   order by c.id
   take 3
   select {
-    id = c.id,
-    a = x,
-    b = x,
-    code = c.zone.code,
+    id = c.id
+    a = x
+    b = x
+    code = c.zone.code
     all = (from o in c.tickets order by o.id select o.id)
   }
 }
@@ -706,9 +706,9 @@ stream query value_read_twice_of_the_reference_ordered_by() {
   order by c.zone.code, c.id
   take 3
   select {
-    id = c.id,
-    a = x,
-    b = x,
+    id = c.id
+    a = x
+    b = x
     all = (from o in c.tickets order by o.id select o.id)
   }
 }
@@ -814,7 +814,7 @@ stream query at_the_limits() {
   where o.id > 0
   take 100
   where o.id > 0
-  select { o.id, last = v31 }
+  select { o.id; last = v31 }
 }
 
 # A distinct result over a page: the order that chose the page is not one of the result (026).
@@ -832,7 +832,7 @@ stream query first_orders_by_owner() {
   order by o.id descending
   take 4
   order by o.customer.id
-  select distinct { o.id, owner = o.customer.id }
+  select distinct { o.id; owner = o.customer.id }
 }
 
 # A computed key of a distinct result is the value it selects: a constant, a parameter, a Decimal and a collection.
@@ -873,15 +873,15 @@ stream query largest_quantities_by_owner(factor: Int) {
   order by o.quantity * factor descending
   take 4
   order by o.customer.id
-  select distinct { owner = o.customer.id, scaled = o.quantity * factor }
+  select distinct { owner = o.customer.id; scaled = o.quantity * factor }
 }
 
 stream query all_distinct_paged() {
   from c in Customer
   order by c.id
   select {
-    c.id,
-    first_distinct_large = all(from o in c.orders order by o.total > 15 take 1 select distinct o.total > 15),
+    c.id
+    first_distinct_large = all(from o in c.orders order by o.total > 15 take 1 select distinct o.total > 15)
     second_distinct_large = all(from o in c.orders order by o.total > 15 skip 1 take 1 select distinct o.total > 15)
   }
 }
@@ -891,9 +891,9 @@ stream query paged_let_aggregates() {
   let top2 = (from o in c.orders order by o.total descending take 2 select o)
   order by c.id
   select {
-    c.id,
-    capped = count(from o in top2 take 5),
-    second_total = sum(from o in top2 skip 1 select o.total),
+    c.id
+    capped = count(from o in top2 take 5)
+    second_total = sum(from o in top2 skip 1 select o.total)
     distinct_codes = count(from o in top2 select distinct o.code)
   }
 }

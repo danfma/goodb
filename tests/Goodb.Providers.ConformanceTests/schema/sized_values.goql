@@ -1,25 +1,25 @@
 # Feature 079: what a size refuses, and what 'force: true' takes outside of the table of column types. The domain is made
 # by the tests.
-module sized_values;
+module sized_values
 
 @table("sized_priced")
 entity Priced {
-  id: Int @primary;
-  name: String(8);
-  price: Decimal(5, 2);
-  rate: Decimal(10, 4) @postgres::column_type("numeric(12,6)");
+  id: Int @primary
+  name: String(8)
+  price: Decimal(5, 2)
+  rate: Decimal(10, 4) @postgres::column_type("numeric(12,6)")
 }
 
 @table("sized_forced")
 entity Forced {
-  id: Int @primary;
-  amount: Decimal @postgres::column_type("text", force: true);
-  count: Int @postgres::column_type("smallint", force: true);
-  quantity: Int @postgres::column_type("public.quantity", force: true);
+  id: Int @primary
+  amount: Decimal @postgres::column_type("text", force: true)
+  count: Int @postgres::column_type("smallint", force: true)
+  quantity: Int @postgres::column_type("public.quantity", force: true)
 }
 
 mutation add_priced(id: Int, name: String, price: Decimal, rate: Decimal) {
-  insert Priced p { p.id = id, p.name = name, p.price = price, p.rate = rate }
+  insert Priced p { p.id = id; p.name = name; p.price = price; p.rate = rate }
 }
 
 mutation multiply_price(id: Int, factor: Decimal) {
@@ -35,7 +35,7 @@ query priced_of(id: Int) {
 }
 
 mutation add_forced(id: Int, amount: Decimal, count: Int, quantity: Int) {
-  insert Forced f { f.id = id, f.amount = amount, f.count = count, f.quantity = quantity }
+  insert Forced f { f.id = id; f.amount = amount; f.count = count; f.quantity = quantity }
 }
 
 query forced_of(id: Int) {

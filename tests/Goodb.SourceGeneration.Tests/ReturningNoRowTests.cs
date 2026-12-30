@@ -8,13 +8,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReturningNoRowTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
-        entity Item { id: Int @primary; name: String; note: String?; at: LocalDateTime; }
+        entity Item { id: Int @primary; name: String; note: String?; at: LocalDateTime }
         """;
 
     private const string Insert =
-        "insert Item i { i.id = id i.name = name i.at = \"2024-01-31T10:00:00\" }";
+        "insert Item i { i.id = id; i.name = name; i.at = \"2024-01-31T10:00:00\" }";
 
     [Test]
     [Arguments("update Item i where i.id == id set { i.name = name }")]
@@ -51,7 +51,7 @@ public sealed class ReturningNoRowTests
     {
         var source = $$"""
             mutation plain(id: Int, name: String) { {{Insert}} returning i.id }
-            mutation upsert(id: Int, name: String) { insert Item i matched by i.id { i.id = id i.name = name i.at = "2024-01-31T10:00:00" } else update { i.name = name } returning i.note }
+            mutation upsert(id: Int, name: String) { insert Item i matched by i.id { i.id = id; i.name = name; i.at = "2024-01-31T10:00:00" } else update { i.name = name } returning i.note }
             """;
 
         var generated = Generated(source);
@@ -70,7 +70,7 @@ public sealed class ReturningNoRowTests
         "group g { mutation m(id: Int) { delete Item i where i.id == id returning i.note } }"
     )]
     [Arguments(
-        "mutation m(id: Int) { with a = (delete Item i where i.id == id returning i.id) delete Item i where i.id == a returning i.note }"
+        "mutation m(id: Int) { with a = (delete Item i where i.id == id returning i.id); delete Item i where i.id == a returning i.note }"
     )]
     public async Task One_optional_member_cannot_say_whether_there_was_a_row(string unit)
     {
@@ -87,7 +87,7 @@ public sealed class ReturningNoRowTests
     public async Task A_binding_may_hold_one_optional_member()
     {
         var diagnostics = Driver(
-            "mutation m(id: Int) { atomic { with a = (delete Item i where i.id == id returning i.note) update Item i where i.id == id set { i.note = a } } }"
+            "mutation m(id: Int) { atomic { with a = (delete Item i where i.id == id returning i.note); update Item i where i.id == id set { i.note = a } } }"
         ).Diagnostics;
 
         await Assert.That(diagnostics).IsEmpty();

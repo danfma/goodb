@@ -16,56 +16,56 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexAuthoringConformanceTests
 {
     private const string Plain = """
-        module shop;
-        entity Customer { id: Int @primary; }
+        module shop
+        entity Customer { id: Int @primary }
         entity Sale {
-          id: Int @primary;
-          status: String;
-          at: Int;
-          code: String;
-          deleted_at: Int?;
-          buyer: Customer?;
-          tags: List<String>;
+          id: Int @primary
+          status: String
+          at: Int
+          code: String
+          deleted_at: Int?
+          buyer: Customer?
+          tags: List<String>
         }
         """;
 
     private const string Indexed = """
-        module shop;
-        entity Customer { id: Int @primary; }
+        module shop
+        entity Customer { id: Int @primary }
         entity Sale {
-          id: Int @primary;
-          status: String @index;
-          at: Int;
-          code: String;
-          deleted_at: Int?;
-          buyer: Customer? @index;
-          tags: List<String> @postgres::index(using: "gin");
+          id: Int @primary
+          status: String @index
+          at: Int
+          code: String
+          deleted_at: Int?
+          buyer: Customer? @index
+          tags: List<String> @postgres::index(using: "gin")
 
           rules {
-            index(status, at desc);
-            index(at, where: status == "open", name: "ix_open");
-            unique(code, where: deleted_at is null);
-            postgres::index(code, include: (status, at));
+            index(status, at desc)
+            index(at, where: status == "open", name: "ix_open")
+            unique(code, where: deleted_at is null)
+            postgres::index(code, include: (status, at))
           }
         }
         """;
 
     // Another condition, another option, one index fewer, and a member that goes with the indexes over it.
     private const string Changed = """
-        module shop;
-        entity Customer { id: Int @primary; }
+        module shop
+        entity Customer { id: Int @primary }
         entity Sale {
-          id: Int @primary;
-          at: Int;
-          code: String;
-          deleted_at: Int?;
-          buyer: Customer? @index(name: "ix_buyer");
-          tags: List<String>;
+          id: Int @primary
+          at: Int
+          code: String
+          deleted_at: Int?
+          buyer: Customer? @index(name: "ix_buyer")
+          tags: List<String>
 
           rules {
-            index(at, where: at > 0, name: "ix_open");
-            unique(code, where: deleted_at is null);
-            postgres::index(code, include: (at));
+            index(at, where: at > 0, name: "ix_open")
+            unique(code, where: deleted_at is null)
+            postgres::index(code, include: (at))
           }
         }
         """;
@@ -126,36 +126,36 @@ public sealed class IndexAuthoringConformanceTests
     public async Task Create_and_apply_agree_on_indexes_over_shared_references()
     {
         const string Base = """
-            module shop;
-            entity Child { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
-            entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            module shop
+            entity Child { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
+            entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
             entity Stay {
-              id: Int @primary;
-              tenant_id: Int;
-              child: Child by (tenant_id shared, id);
-              room: Room by (tenant_id shared, id);
-              starts_at: Int;
-              live: Bool;
+              id: Int @primary
+              tenant_id: Int
+              child: Child by (tenant_id shared, id)
+              room: Room by (tenant_id shared, id)
+              starts_at: Int
+              live: Bool
             }
             """;
 
         const string WithShort = """
-            module shop;
-            entity Child { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
-            entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            module shop
+            entity Child { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
+            entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
             entity Stay {
-              id: Int @primary;
-              tenant_id: Int;
-              child: Child by (tenant_id shared, id);
-              room: Room by (tenant_id shared, id);
-              starts_at: Int;
-              live: Bool;
+              id: Int @primary
+              tenant_id: Int
+              child: Child by (tenant_id shared, id)
+              room: Room by (tenant_id shared, id)
+              starts_at: Int
+              live: Bool
 
               rules {
-                index(child, room);
-                unique(tenant_id, child, room, where: live);
-                postgres::index(child, include: (room));
-                postgres::index(starts_at, include: (child, room));
+                index(child, room)
+                unique(tenant_id, child, room, where: live)
+                postgres::index(child, include: (room))
+                postgres::index(starts_at, include: (child, room))
               }
             }
             """;

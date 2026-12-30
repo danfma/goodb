@@ -26,40 +26,40 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class PostgreSqlAloneConformanceTests
 {
     private const string Parcels = """
-        module alone;
+        module alone
 
         entity Parcel {
-          id: Int @primary;
-          price: Decimal @check(price * 2 <= 100, name: "doubled") @check(price / 3 >= 1, name: "third") @check(price % 2 == 0, name: "even");
-          fee: Decimal @check(fee % 0.5 == 0, name: "half_step");
-          qty: Int;
-          grade: Char;
-          prefix: String;
-          suffix: String;
-          code: String;
-          graded: String;
+          id: Int @primary
+          price: Decimal @check(price * 2 <= 100, name: "doubled") @check(price / 3 >= 1, name: "third") @check(price % 2 == 0, name: "even")
+          fee: Decimal @check(fee % 0.5 == 0, name: "half_step")
+          qty: Int
+          grade: Char
+          prefix: String
+          suffix: String
+          code: String
+          graded: String
 
           rules {
-            check(price + fee <= 70, name: "summed");
-            check(price - fee >= 0, name: "diffed");
-            check(price + qty > 0, name: "mixed_int");
-            check(-price < fee, name: "negated");
-            check(prefix + "-" + suffix == code, name: "composed");
-            check(grade + "-" + suffix == graded, name: "char_composed");
+            check(price + fee <= 70, name: "summed")
+            check(price - fee >= 0, name: "diffed")
+            check(price + qty > 0, name: "mixed_int")
+            check(-price < fee, name: "negated")
+            check(prefix + "-" + suffix == code, name: "composed")
+            check(grade + "-" + suffix == graded, name: "char_composed")
           }
         }
         """;
 
     private const string Billing = """
-        module billing;
+        module billing
 
-        @table("invoices") entity Invoice { id: Int @primary; }
+        @table("invoices") entity Invoice { id: Int @primary }
         """;
 
     private const string Sales = """
-        module sales;
+        module sales
 
-        @table("invoices") entity Invoice { id: Int @primary; }
+        @table("invoices") entity Invoice { id: Int @primary }
         """;
 
     [Test]
@@ -125,18 +125,18 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task PostgreSQL_alone_accepts_coalesce_over_decimal_and_float_in_checks_indexes_and_policies()
     {
         const string migration = """
-            create module alone_fallback;
-            create session floor_price: Decimal;
+            create module alone_fallback
+            create session floor_price: Decimal
             create
             entity Quote {
-              id: Int @primary;
-              code: String;
-              amount: Decimal? @check((amount ?? 0.0) >= 0.0, name: "amount_nonneg") @check((amount ?? 1.0) * 2 <= 100.0, name: "amount_doubled");
-              rate: Float? @check((rate ?? 0.5) > 0.0, name: "rate_pos");
+              id: Int @primary
+              code: String
+              amount: Decimal? @check((amount ?? 0.0) >= 0.0, name: "amount_nonneg") @check((amount ?? 1.0) * 2 <= 100.0, name: "amount_doubled")
+              rate: Float? @check((rate ?? 0.5) > 0.0, name: "rate_pos")
 
               rules {
-                unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote");
-                postgres::policy((amount ?? 0.0) >= session::floor_price);
+                unique(code, where: (amount ?? 0.0) > 0.0 && (rate ?? 0.5) >= 0.5, name: "active_quote")
+                postgres::policy((amount ?? 0.0) >= session::floor_price)
               }
             }
             """;
@@ -224,16 +224,16 @@ public sealed class PostgreSqlAloneConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             LanguageMigrations.Directory(
                 """
-                create module held;
-                create session most: Decimal;
-                create session prefix: String;
-                create entity Parcel { id: Int @primary; price: Decimal; suffix: String; code: String; }
+                create module held
+                create session most: Decimal
+                create session prefix: String
+                create entity Parcel { id: Int @primary; price: Decimal; suffix: String; code: String }
                 """,
                 """
-                module held;
+                module held
                 alter entity Parcel {
                   add postgres::policy(price * 2 <= session::most && price * session::most > -session::most
-                    && session::prefix + "-" + suffix == code);
+                    && session::prefix + "-" + suffix == code)
                 }
                 """
             )
@@ -263,20 +263,20 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task An_index_with_a_condition_that_PostgreSQL_computes_is_met_by_a_conflict()
     {
         const string stock = """
-            module stock;
+            module stock
 
-            entity Item { id: Int; code: String; price: Decimal; rules { unique(id, code, where: price * 2 > 10, name: "live"); } }
+            entity Item { id: Int; code: String; price: Decimal; rules { unique(id, code, where: price * 2 > 10, name: "live") } }
 
             mutation put(id: Int, code: String, price: Decimal) {
-              insert Item i matched by i.id, i.code where i.price * 2 > 10 { i.id = id i.code = code i.price = price }
+              insert Item i matched by i.id, i.code where i.price * 2 > 10 { i.id = id; i.code = code; i.price = price }
               else update { i.price = price }
             }
             """;
 
         const string archive = """
-            module archive;
+            module archive
 
-            entity Item { id: Int @primary; price: Decimal; rules { index(price, where: price % 2 == 0, name: "live"); } }
+            entity Item { id: Int @primary; price: Decimal; rules { index(price, where: price % 2 == 0, name: "live") } }
             """;
 
         await using var database = await CreatedAsync(stock, archive);
@@ -311,12 +311,12 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task A_partial_index_over_text_concatenation_is_met_by_a_conflict()
     {
         const string labels = """
-            module labels;
+            module labels
 
-            entity Tag { id: Int; prefix: String; code: String; note: String; rules { unique(id, where: prefix + "-" == code, name: "prefixed"); } }
+            entity Tag { id: Int; prefix: String; code: String; note: String; rules { unique(id, where: prefix + "-" == code, name: "prefixed") } }
 
             mutation put(id: Int, prefix: String, code: String, note: String) {
-              insert Tag t matched by t.id where t.prefix + "-" == t.code { t.id = id t.prefix = prefix t.code = code t.note = note }
+              insert Tag t matched by t.id where t.prefix + "-" == t.code { t.id = id; t.prefix = prefix; t.code = code; t.note = note }
               else update { t.note = note }
             }
             """;
@@ -359,8 +359,8 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task Tables_that_differ_in_case_are_two_tables_on_the_server()
     {
         await using var database = await CreatedAsync(
-            "module a @schema(\"s\");\n@table(\"Item\") entity A { id: Int @primary; n: Int @unique; }",
-            "module b @schema(\"s\");\n@table(\"item\") entity B { id: Int @primary; n: Int @unique; }"
+            "module a @schema(\"s\")\n@table(\"Item\") entity A { id: Int @primary; n: Int @unique }",
+            "module b @schema(\"s\")\n@table(\"item\") entity B { id: Int @primary; n: Int @unique }"
         );
 
         await using var source = NpgsqlDataSource.Create(database.ConnectionString);
@@ -376,10 +376,10 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task A_table_takes_the_name_of_one_of_another_module_that_stays()
     {
         const string moved =
-            "module fresh;\nentity Label { id: Int @primary; words: Set<String>(table: \"tags\"); }";
+            "module fresh\nentity Label { id: Int @primary; words: Set<String>(table: \"tags\") }";
 
         var files = LanguageMigrations.Files([
-            "create module old;\ncreate entity Item { id: Int @primary; tags: Set<String>(table: \"tags\"); }",
+            "create module old\ncreate entity Item { id: Int @primary; tags: Set<String>(table: \"tags\") }",
         ]);
 
         var forBoth = Proposed(files, TargetDatabase.Every, moved);
@@ -395,9 +395,9 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task Without_the_property_a_check_over_a_Decimal_is_dropped_in_the_middle_of_a_file()
     {
         var directory = LanguageMigrations.Directory(
-            "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity app.A { add check(x + 1 > 0, name: \"y\"); }",
-            "alter entity app.A { alter x: Decimal; }\ndrop entity app.A;"
+            "create module app; create entity A { id: Int @primary; x: Int }",
+            "alter entity app.A { add check(x + 1 > 0, name: \"y\") }",
+            "alter entity app.A { alter x: Decimal }\ndrop entity app.A"
         );
 
         var script = MigrationScript.Write(
@@ -416,7 +416,7 @@ public sealed class PostgreSqlAloneConformanceTests
     public async Task A_check_that_only_PostgreSQL_holds_is_in_the_SQL_of_its_migration()
     {
         var directory = LanguageMigrations.Directory(
-            "create module app; create entity A { id: Int @primary; price: Decimal @check(price * 2 <= 100, name: \"y\"); }"
+            "create module app; create entity A { id: Int @primary; price: Decimal @check(price * 2 <= 100, name: \"y\") }"
         );
 
         var script = MigrationScript.Write(directory.Sequence, "1");

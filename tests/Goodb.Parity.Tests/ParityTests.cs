@@ -82,21 +82,21 @@ public sealed class ParityTests
             (
                 "schema/app.goql",
                 """
-                module app;
+                module app
 
                 entity Order {
-                  id: Uuid @primary;
-                  note: String;
+                  id: Uuid @primary
+                  note: String
                 }
 
                 entity Line {
-                  id: Uuid @primary;
-                  order: Order;
+                  id: Uuid @primary
+                  order: Order
                 }
 
                 mutation place_order(order_id: Uuid, note: String, line_id: Uuid) {
-                  with o = (insert Order x { x.id = order_id, x.note = note })
-                  insert Line l { l.id = line_id, l.order = o }
+                  with o = (insert Order x { x.id = order_id; x.note = note })
+                  insert Line l { l.id = line_id; l.order = o }
                 }
                 """
             ),
@@ -161,10 +161,10 @@ public sealed class ParityTests
             (
                 "schema/app.goql",
                 """
-                module app;
+                module app
 
                 entity User {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 query broken() { from u in User select }
@@ -191,17 +191,17 @@ public sealed class ParityTests
             (
                 "schema/app.goql",
                 """
-                module app;
+                module app
 
-                alias Loop = Loop;
+                alias Loop = Loop
 
                 entity Whole {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 entity Lacking {
-                  id: Int @primary;
-                  value: Loop;
+                  id: Int @primary
+                  value: Loop
                 }
 
                 query lacking() { from l in Lacking where l.value == 1 select l }
@@ -235,8 +235,8 @@ public sealed class ParityTests
     {
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app;\n\nfunction fold(): Int = \"fold\";\n"),
-            ("schema/b.goql", "module app;\n\nquery fold() { select fold() }\n\nquery broken( }\n"),
+            ("schema/a.goql", "module app\n\nfunction fold(): Int = \"fold\"\n"),
+            ("schema/b.goql", "module app\n\nquery fold() { select fold() }\n\nquery broken( }\n"),
         };
 
         var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
@@ -276,9 +276,9 @@ public sealed class ParityTests
         {
             (
                 "/project/Schema/app.goql",
-                "module app;\n\nentity User {\n  id: Int @primary;\n}\n\n" + Unit
+                "module app\n\nentity User {\n  id: Int @primary\n}\n\n" + Unit
             ),
-            ("/shared/more.goql", "module app;\n\n" + Unit),
+            ("/shared/more.goql", "module app\n\n" + Unit),
         };
 
         var settings = new ProjectSettings(
@@ -309,14 +309,14 @@ public sealed class ParityTests
             (
                 "schema/app.goql",
                 """
-                module app;
+                module app
 
                 entity AppUser {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 entity App_user {
-                  id: Int @primary;
+                  id: Int @primary
                 }
                 """
             ),
@@ -339,11 +339,11 @@ public sealed class ParityTests
             (
                 "schema/app.goql",
                 """
-                module app;
+                module app
 
                 entity User {
-                  id: Int @primary;
-                  boss: Nobody;
+                  id: Int @primary
+                  boss: Nobody
                 }
 
                 query broken() { from u in User select }
@@ -371,10 +371,10 @@ public sealed class ParityTests
             (
                 "schema/a.goql",
                 """
-                module app;
+                module app
 
                 entity User {
-                  id: Int @primary;
+                  id: Int @primary
                 }
 
                 group dispose_async { query first() { from u in User select u } }
@@ -385,7 +385,7 @@ public sealed class ParityTests
             (
                 "schema/b.goql",
                 """
-                module app;
+                module app
 
                 group dispose_async { query second() { from u in User select u } }
                 """
@@ -401,33 +401,33 @@ public sealed class ParityTests
     // 049, 055: records referring to types in other files and modules say the same in the build and ProjectCheck.Run.
     [Test]
     [Arguments(
-        "module app; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
-        "module other; entity Room { t: Int; id: Int; rules { primary(t, id); } }",
-        "module app; record R { venue: Venue; room: other.Room; }",
+        "module app; entity Venue { t: Int; id: Int; rules { primary(t, id) } }",
+        "module other; entity Room { t: Int; id: Int; rules { primary(t, id) } }",
+        "module app; record R { venue: Venue; room: other.Room }",
         ""
     )]
     [Arguments(
-        "module app; entity Person { id: Int @primary; }",
-        "module other; entity Ignored { id: Int @primary; }",
-        "module app; record R { p: Person; }",
+        "module app; entity Person { id: Int @primary }",
+        "module other; entity Ignored { id: Int @primary }",
+        "module app; record R { p: Person }",
         "ORM413"
     )]
     [Arguments(
-        "module app; record Inner { x: Int; }",
-        "module other; entity Ignored { id: Int @primary; }",
-        "module app; record R { i: Inner; }",
+        "module app; record Inner { x: Int }",
+        "module other; entity Ignored { id: Int @primary }",
+        "module app; record R { i: Inner }",
         "ORM413"
     )]
     [Arguments(
-        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
-        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id); } }",
-        "module app; record R { v: Venue; }",
+        "module one; entity Venue { t: Int; id: Int; rules { primary(t, id) } }",
+        "module two; entity Venue { t: Int; id: Int; rules { primary(t, id) } }",
+        "module app; record R { v: Venue }",
         "ORM043"
     )]
     [Arguments(
-        "module one; trait Named { name: String; }",
-        "module two; abstract entity Base { id: Int @primary; }",
-        "module app; record R { a: one.Named; b: two.Base; c: Missing; }",
+        "module one; trait Named { name: String }",
+        "module two; abstract entity Base { id: Int @primary }",
+        "module app; record R { a: one.Named; b: two.Base; c: Missing }",
         "ORM324"
     )]
     public async Task Both_say_the_same_of_a_record_referring_to_types_in_other_files(

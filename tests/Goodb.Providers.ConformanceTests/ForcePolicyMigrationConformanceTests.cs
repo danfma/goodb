@@ -23,106 +23,106 @@ public sealed class ForcePolicyMigrationConformanceTests
     private const string South = "22222222-2222-2222-2222-222222222222";
 
     private const string ForcedWithCollection = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          score: Int;
-          label: String?;
-          note: String?;
-          tags: Set<String>(table: "venue_tags");
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          score: Int
+          label: String?
+          note: String?
+          tags: Set<String>(table: "venue_tags")
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true);
+            postgres::policy(tenant_id == session::tenant_id, force: true)
           }
         }
         """;
 
     private const string UnforcedWithCollection = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          score: Int;
-          tags: Set<String>(table: "venue_tags");
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          score: Int
+          tags: Set<String>(table: "venue_tags")
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
 
     private const string TwoForcedWithRegion = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Region {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          code: String;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          code: String
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true);
+            postgres::policy(tenant_id == session::tenant_id, force: true)
           }
         }
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          region: Region;
-          score: Int;
-          note: String?;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          region: Region
+          score: Int
+          note: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true);
+            postgres::policy(tenant_id == session::tenant_id, force: true)
           }
         }
         """;
 
     private const string TwoForcedChange = """
-        module app;
+        module app
         create
         entity Audit {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          venue: Venue;
-          region: Region;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          venue: Venue
+          region: Region
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id, force: true);
+            postgres::policy(tenant_id == session::tenant_id, force: true)
           }
         }
-        alter entity Venue { alter note: String? = "filled"; }
+        alter entity Venue { alter note: String? = "filled" }
         update Venue v where v.score == 0 && v.region.code != "" set { v.score = 10 }
         """;
 
     private const string BypassRlsChange = """
-        module app;
+        module app
         create entity Audit {
-          id: Int @primary;
-          venue: Venue;
+          id: Int @primary
+          venue: Venue
         }
-        alter entity Venue { alter note: String? = "filled"; }
+        alter entity Venue { alter note: String? = "filled" }
         update Venue v where v.score == 0 set { v.score = 10 }
         """;
 
     private const string UnforcedWithNote = """
-        create module app;
-        create session tenant_id: Uuid;
+        create module app
+        create session tenant_id: Uuid
         create
         entity Venue {
-          id: Int @primary;
-          tenant_id: Uuid @default(session::tenant_id);
-          score: Int;
-          label: String?;
-          note: String?;
+          id: Int @primary
+          tenant_id: Uuid @default(session::tenant_id)
+          score: Int
+          label: String?
+          note: String?
 
           rules {
-            postgres::policy(tenant_id == session::tenant_id);
+            postgres::policy(tenant_id == session::tenant_id)
           }
         }
         """;
@@ -165,8 +165,8 @@ public sealed class ForcePolicyMigrationConformanceTests
         var failing = LanguageMigrations.Directory(
             ForcedWithCollection,
             """
-            module app;
-            alter entity Venue { alter label: String = "backfilled"; }
+            module app
+            alter entity Venue { alter label: String = "backfilled" }
             postgres::sql { SELECT 1 / 0; }
             """
         );
@@ -187,17 +187,17 @@ public sealed class ForcePolicyMigrationConformanceTests
         var backfill = LanguageMigrations.Directory(
             ForcedWithCollection,
             $$"""
-            module app;
-            create entity Audit { id: Int @primary; venue: Venue; synced: Bool @default(false); }
+            module app
+            create entity Audit { id: Int @primary; venue: Venue; synced: Bool @default(false) }
             alter entity Venue {
-              alter label: String = "backfilled";
-              alter note: String? = "filled";
+              alter label: String = "backfilled"
+              alter note: String? = "filled"
             }
             update Venue v where v.score == 0 set { v.score = 10 }
-            insert Venue v { v.id = 3 v.tenant_id = "{{North}}" v.score = 20 v.label = "temp" v.note = "temp" }
-            delete Venue v where v.id == 3;
-            insert Audit a { a.id = 1 a.venue = 1 }
-            insert Audit a { a.id = 2 a.venue = 2 }
+            insert Venue v { v.id = 3; v.tenant_id = "{{North}}"; v.score = 20; v.label = "temp"; v.note = "temp" }
+            delete Venue v where v.id == 3
+            insert Audit a { a.id = 1; a.venue = 1 }
+            insert Audit a { a.id = 2; a.venue = 2 }
             update Audit a where a.venue.score == 10 set { a.synced = true }
             """
         );
@@ -250,7 +250,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var afterOverride = LanguageMigrations.Directory(
             ForcedWithCollection,
             """
-            module app;
+            module app
             postgres::sql { SET LOCAL row_security = on; }
             postgres::sql { UPDATE app.venue SET score = 99; }
             """
@@ -285,19 +285,19 @@ public sealed class ForcePolicyMigrationConformanceTests
         var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
         var schema = $$"""
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              label: String?;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
+              label: String?
+              note: String?
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
-                postgres::policy(true, to: "{{owner.Role}}", name: "owner_all");
+                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(true, to: "{{owner.Role}}", name: "owner_all")
               }
             }
             """;
@@ -321,7 +321,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         // Turning row_security on inside a block lasts until the end of that block, then off is restored before the
         // next change.
         const string txBlockFollowedByGuard = """
-            module app;
+            module app
             postgres::sql {
               SET LOCAL row_security = on;
               UPDATE app.venue SET score = 77;
@@ -343,7 +343,7 @@ public sealed class ForcePolicyMigrationConformanceTests
             .IsEqualTo("UPDATE app.venue SET score = 88");
 
         const string txBlock = """
-            module app;
+            module app
             postgres::sql {
               SET LOCAL row_security = on;
               UPDATE app.venue SET score = 77;
@@ -363,7 +363,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         // Same behaviour without a transaction (where each sql block holds one statement): a DO block that turns
         // row_security on succeeds for its own work, and off is restored at the end of the block before the next one.
         const string noTxBlock = """
-            without transaction;
+            without transaction
             postgres::sql {
               DO $$
               BEGIN
@@ -387,7 +387,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         await Assert.That(afterNoTx).IsEquivalentTo(["55", "55"]);
 
         const string noTxBlockFollowedByGuard = """
-            without transaction;
+            without transaction
             postgres::sql {
               DO $$
               BEGIN
@@ -423,19 +423,19 @@ public sealed class ForcePolicyMigrationConformanceTests
         await using var scripted = await CreateOwnerAsync();
 
         var scriptedSchema = $$"""
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              label: String?;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
+              label: String?
+              note: String?
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
-                postgres::policy(true, to: "{{scripted.Role}}", name: "owner_all");
+                postgres::policy(tenant_id == session::tenant_id, force: true)
+                postgres::policy(true, to: "{{scripted.Role}}", name: "owner_all")
               }
             }
             """;
@@ -490,22 +490,22 @@ public sealed class ForcePolicyMigrationConformanceTests
         var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
         const string schema = """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
+              note: String?
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id);
+                postgres::policy(tenant_id == session::tenant_id)
               }
             }
             create entity Plain {
-              id: Int @primary;
-              title: String;
+              id: Int @primary
+              title: String
             }
             """;
 
@@ -542,7 +542,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var fillReport = await applier.ApplyAsync(
             LanguageMigrations.Directory(
                 schema,
-                "module app; alter entity Venue { alter note: String? = \"filled\"; }"
+                "module app; alter entity Venue { alter note: String? = \"filled\" }"
             )
         );
 
@@ -659,25 +659,25 @@ public sealed class ForcePolicyMigrationConformanceTests
         var applier = new MigrationApplier(owner.DataSource, AppliedDatabase.ToolVersion);
 
         const string initial = """
-            create module app;
-            create session tenant_id: Uuid;
-            create function count_venues(): Int = postgres::"app.count_venues";
-            create function fixed_number(): Int = postgres::"app.fixed_number";
+            create module app
+            create session tenant_id: Uuid
+            create function count_venues(): Int = postgres::"app.count_venues"
+            create function fixed_number(): Int = postgres::"app.fixed_number"
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              label: String?;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
+              label: String?
+              note: String?
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             create entity Report {
-              id: Int @primary;
-              code: Int;
+              id: Int @primary
+              code: Int
             }
             """;
 
@@ -700,7 +700,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var addCallDefault = await applier.ApplyAsync(
             LanguageMigrations.Directory(
                 initial,
-                "module app; alter entity Report { add seen: Int @default(count_venues()); }"
+                "module app; alter entity Report { add seen: Int @default(count_venues()) }"
             )
         );
 
@@ -713,9 +713,9 @@ public sealed class ForcePolicyMigrationConformanceTests
             LanguageMigrations.Directory(
                 initial,
                 """
-                module app;
+                module app
                 alter entity Report {
-                  add postgres::check("app.has_venues(code)", language: "sql", name: "report_has_venues");
+                  add postgres::check("app.has_venues(code)", language: "sql", name: "report_has_venues")
                 }
                 """
             )
@@ -730,10 +730,10 @@ public sealed class ForcePolicyMigrationConformanceTests
             LanguageMigrations.Directory(
                 initial,
                 """
-                module app;
+                module app
                 alter entity Venue {
-                  add magic: Int @default(fixed_number());
-                  add postgres::check("score >= 0", language: "sql", name: "venue_score_non_negative");
+                  add magic: Int @default(fixed_number())
+                  add postgres::check("score >= 0", language: "sql", name: "venue_score_non_negative")
                 }
                 """
             )
@@ -765,10 +765,10 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         // Gaining force: true applies without --allow-destructive and does NOT recreate the policy.
         const string gainForce = """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id);
-              add postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id)
+              add postgres::policy(tenant_id == session::tenant_id, force: true)
             }
             """;
 
@@ -791,10 +791,10 @@ public sealed class ForcePolicyMigrationConformanceTests
 
         // Losing force: true requires --allow-destructive and also does NOT recreate the policy.
         const string loseForce = """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id, force: true);
-              add postgres::policy(tenant_id == session::tenant_id);
+              remove postgres::policy(tenant_id == session::tenant_id, force: true)
+              add postgres::policy(tenant_id == session::tenant_id)
             }
             """;
 
@@ -874,17 +874,17 @@ public sealed class ForcePolicyMigrationConformanceTests
     public async Task Status_names_each_collection_table_whose_FORCE_was_removed_while_owner_stays_forced()
     {
         const string schema = """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              tags: Set<String>(table: "venue_tags");
-              notes: List<String>(table: "venue_notes");
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              tags: Set<String>(table: "venue_tags")
+              notes: List<String>(table: "venue_notes")
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """;
@@ -973,7 +973,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var next = await applier.ApplyAsync(
             LanguageMigrations.Directory(
                 UnforcedWithCollection,
-                "module app; alter entity Venue { add extra: Int?; }"
+                "module app; alter entity Venue { add extra: Int? }"
             )
         );
 
@@ -1016,26 +1016,26 @@ public sealed class ForcePolicyMigrationConformanceTests
     public async Task Foreign_keys_and_unique_keys_see_every_row_as_non_superuser_owner_on_forced_tables()
     {
         const string schema = """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Parent {
-              id: Int @primary;
-              tenant_id: Uuid;
-              code: String @unique;
+              id: Int @primary
+              tenant_id: Uuid
+              code: String @unique
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             create
             entity Child {
-              id: Int @primary;
-              tenant_id: Uuid;
-              parent: Parent;
+              id: Int @primary
+              tenant_id: Uuid
+              parent: Parent
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """;
@@ -1100,8 +1100,8 @@ public sealed class ForcePolicyMigrationConformanceTests
         var statements = new[]
         {
             "module app; update Venue v where v.score == 0 set { v.score = 10 }",
-            "module app; delete Venue v where v.id == 1;",
-            "module app; alter entity Venue { alter note: String? = \"filled\"; }",
+            "module app; delete Venue v where v.id == 1",
+            "module app; alter entity Venue { alter note: String? = \"filled\" }",
             "module app; postgres::sql { UPDATE app.venue SET score = 99; }",
         };
 
@@ -1129,7 +1129,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var statements = new[]
         {
             "module app; update Venue v where v.score == 0 set { v.score = 10 }",
-            "module app; alter entity Venue { alter note: String? = \"filled\"; }",
+            "module app; alter entity Venue { alter note: String? = \"filled\" }",
             "module app; postgres::sql { UPDATE app.venue SET score = 99; }",
         };
 
@@ -1151,35 +1151,35 @@ public sealed class ForcePolicyMigrationConformanceTests
     public async Task Table_that_became_external_while_still_forced_fails_loudly_on_data_statement_and_sql_block()
     {
         const string initial = """
-            create module app;
-            create session tenant_id: Uuid;
+            create module app
+            create session tenant_id: Uuid
             create
             entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid @default(session::tenant_id);
-              score: Int;
-              label: String?;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              score: Int
+              label: String?
+              note: String?
 
               rules {
-                postgres::policy(tenant_id == session::tenant_id, force: true);
+                postgres::policy(tenant_id == session::tenant_id, force: true)
               }
             }
             """;
 
         const string makeExternal = """
-            module app;
+            module app
             external entity Venue {
-              id: Int @primary;
-              tenant_id: Uuid;
-              score: Int;
-              label: String?;
-              note: String?;
+              id: Int @primary
+              tenant_id: Uuid
+              score: Int
+              label: String?
+              note: String?
             }
             create entity Audit {
-              id: Int @primary;
-              venue: Venue;
-              synced: Bool @default(false);
+              id: Int @primary
+              venue: Venue
+              synced: Bool @default(false)
             }
             """;
 
@@ -1224,13 +1224,13 @@ public sealed class ForcePolicyMigrationConformanceTests
     public async Task Owner_without_FORCE_sees_no_difference_on_data_statement_fill_and_sql_block()
     {
         const string work = """
-            module app;
+            module app
             alter entity Venue {
-              alter label: String = "backfilled";
-              alter note: String? = "filled";
+              alter label: String = "backfilled"
+              alter note: String? = "filled"
             }
             update Venue v where v.score == 0 set { v.score = 10 }
-            delete Venue v where v.id == 2;
+            delete Venue v where v.id == 2
             postgres::sql { UPDATE app.venue SET score = score + 5; }
             """;
 
@@ -1481,10 +1481,10 @@ public sealed class ForcePolicyMigrationConformanceTests
         await sqlite.AppliesAsync(
             UnforcedWithCollection,
             """
-            module app;
+            module app
             alter entity Venue {
-              remove postgres::policy(tenant_id == session::tenant_id);
-              add postgres::policy(tenant_id == session::tenant_id, force: true);
+              remove postgres::policy(tenant_id == session::tenant_id)
+              add postgres::policy(tenant_id == session::tenant_id, force: true)
             }
             """
         );
@@ -1500,7 +1500,7 @@ public sealed class ForcePolicyMigrationConformanceTests
         var report = await sqlite.ApplyAsync(
             ForcedWithCollection,
             """
-            module app;
+            module app
             sqlite::sql { INSERT INTO "app.venue_tags" ("venue_id", "value") VALUES (999, 'orphan'); }
             """
         );

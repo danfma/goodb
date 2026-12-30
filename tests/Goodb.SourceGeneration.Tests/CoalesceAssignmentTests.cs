@@ -14,36 +14,36 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CoalesceAssignmentTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Code extending String @max_length(8);
-        scalar Email extending String @csharp("Domain.Email", converter: "Domain.EmailConverter");
+        scalar Code extending String @max_length(8)
+        scalar Email extending String @csharp("Domain.Email", converter: "Domain.EmailConverter")
 
-        entity Owner { id: Uuid @primary; name: String; }
+        entity Owner { id: Uuid @primary; name: String }
 
-        entity Shop { tenant: Int; id: Int; name: String; rules { primary(tenant, id); } }
+        entity Shop { tenant: Int; id: Int; name: String; rules { primary(tenant, id) } }
 
         entity Lease {
-          id: Uuid @primary;
-          name: String;
-          note: String?;
-          nick: String?;
-          level: Int?;
-          count: Int;
-          ratio: Double?;
-          touched_at: DateTime?;
-          status: String? @one_of("open", "closed");
-          code: Code?;
-          email: Email?;
-          zip: String? @postgres::column_type("citext");
-          tags: Set<String>;
-          titles: Map<String, String>;
-          owner: Owner?;
-          shop: Shop?;
-          version: Int @concurrency;
+          id: Uuid @primary
+          name: String
+          note: String?
+          nick: String?
+          level: Int?
+          count: Int
+          ratio: Double?
+          touched_at: DateTime?
+          status: String? @one_of("open", "closed")
+          code: Code?
+          email: Email?
+          zip: String? @postgres::column_type("citext")
+          tags: Set<String>
+          titles: Map<String, String>
+          owner: Owner?
+          shop: Shop?
+          version: Int @concurrency
         }
 
-        record NewLease { id: Uuid; name: String; note: String?; email: Email?; zip: String; level: Int?; }
+        record NewLease { id: Uuid; name: String; note: String?; email: Email?; zip: String; level: Int? }
         """;
 
     private const string Parameters =
@@ -133,8 +133,8 @@ public sealed class CoalesceAssignmentTests
     }
 
     [Test]
-    [Arguments("insert Lease l { l.id = id l.note ??= p l.count = n }")]
-    [Arguments("insert Lease l { l.id = id overwrite l.note ??= p l.count = n }")]
+    [Arguments("insert Lease l { l.id = id; l.note ??= p; l.count = n }")]
+    [Arguments("insert Lease l { l.id = id; overwrite l.note ??= p; l.count = n }")]
     public async Task An_insert_refuses_it_as_it_refuses_an_addition(string mutation)
     {
         var shorthand = Diagnostics($"mutation m({Parameters}) {{ {mutation} }}");
@@ -183,9 +183,9 @@ public sealed class CoalesceAssignmentTests
             query lease_summary(note: String?) {
               let label = note ?? "none"
               select {
-                label = label,
-                highest = max(from l in Lease select l.level) ?? 0,
-                matching = (from l in Lease where (l.note ?? "none") == label order by l.id select l { id, name })
+                label = label
+                highest = max(from l in Lease select l.level) ?? 0
+                matching = (from l in Lease where (l.note ?? "none") == label order by l.id select l { id; name })
               }
             }
             """
@@ -196,7 +196,7 @@ public sealed class CoalesceAssignmentTests
 
     [Test]
     [Arguments("query bad(note: String?) { select note ??= \"none\" }")]
-    [Arguments("query bad(note: String?) { select { label ??= note } }")]
+    [Arguments("query bad(note: String?) { select { label; ??= note } }")]
     [Arguments("query bad(note: String?) { let label ??= note select label }")]
     public async Task Coalesce_assignment_is_refused_inside_a_query_without_from(string query)
     {
@@ -209,12 +209,12 @@ public sealed class CoalesceAssignmentTests
         $"mutation m({Parameters}) {{ update Lease l where l.id == id set {{ {assignment} }} }}";
 
     private static string Upsert(string assignment) =>
-        $"mutation m({Parameters}) {{ insert Lease l matched by l.id {{ l.id = id l.name = p l.count = n }} "
+        $"mutation m({Parameters}) {{ insert Lease l matched by l.id {{ l.id = id; l.name = p; l.count = n }} "
         + $"else update {{ {assignment} }} }}";
 
     private static string UpsertAll(string assignment) =>
         "mutation m(rows: List<NewLease>) { insert Lease l from row in rows matched by l.id "
-        + "{ l.id = row.id l.name = row.name l.note = row.note l.email = row.email l.zip = row.zip l.level = row.level "
+        + "{ l.id = row.id; l.name = row.name; l.note = row.note; l.email = row.email; l.zip = row.zip; l.level = row.level; "
         + "l.count = 1 } "
         + $"else update {{ {assignment} }} }}";
 

@@ -1,64 +1,64 @@
 # Feature 063 beside 040: indexes and partial uniques over references that share the tenant.
-module index_meetings;
+module index_meetings
 
 entity Child {
-  tenant_id: Int;
-  id: Int;
+  tenant_id: Int
+  id: Int
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 entity Room {
-  tenant_id: Int;
-  id: Int;
+  tenant_id: Int
+  id: Int
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 entity Stay {
-  id: Int @primary;
-  tenant_id: Int;
-  child: Child by (tenant_id shared, id);
-  room: Room by (tenant_id shared, id);
-  live: Bool;
+  id: Int @primary
+  tenant_id: Int
+  child: Child by (tenant_id shared, id)
+  room: Room by (tenant_id shared, id)
+  live: Bool
 
   rules {
-    index(tenant_id, child, room);
-    unique(tenant_id, child, room, where: live);
-    postgres::index(child, include: (room));
+    index(tenant_id, child, room)
+    unique(tenant_id, child, room, where: live)
+    postgres::index(child, include: (room))
   }
 }
 
 mutation add_child(tenant_id: Int, id: Int) {
-  insert Child c { c.tenant_id = tenant_id c.id = id } returning c
+  insert Child c { c.tenant_id = tenant_id; c.id = id } returning c
 }
 
 mutation add_room(tenant_id: Int, id: Int) {
-  insert Room r { r.tenant_id = tenant_id r.id = id } returning r
+  insert Room r { r.tenant_id = tenant_id; r.id = id } returning r
 }
 
 mutation place_stay(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
-  insert Stay s matched by s.tenant_id, s.child, s.room { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
+  insert Stay s matched by s.tenant_id, s.child, s.room { s.id = id; s.tenant_id = tenant_id; s.child = child; s.room = room; s.live = live }
   else discard returning s
 }
 
 mutation place_stay_short(id: Int, tenant_id: Int, child: Child, room: Room, live: Bool) {
-  insert Stay s matched by s.child, s.room { s.id = id s.tenant_id = tenant_id s.child = child s.room = room s.live = live }
+  insert Stay s matched by s.child, s.room { s.id = id; s.tenant_id = tenant_id; s.child = child; s.room = room; s.live = live }
   else discard returning s
 }
 
 # Used on PostgreSQL with a hand-written EXCLUDE USING gist constraint.
 entity Reservation {
-  id: Int @primary;
-  starts_at: Int;
-  ends_at: Int;
+  id: Int @primary
+  starts_at: Int
+  ends_at: Int
 }
 
 mutation reserve_slot(id: Int, starts_at: Int, ends_at: Int) {
-  insert Reservation r { r.id = id r.starts_at = starts_at r.ends_at = ends_at }
+  insert Reservation r { r.id = id; r.starts_at = starts_at; r.ends_at = ends_at }
   else discard returning r
 }

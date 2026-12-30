@@ -1,33 +1,33 @@
 # Feature 049 beside later features: what crossing_downstream.goql reaches in another module.
-module upstream;
+module upstream
 
-scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter");
-scalar Code36 extending String @postgres::column_type("varchar(36)");
-alias Day = Date;
+scalar Email extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+scalar Code36 extending String @postgres::column_type("varchar(36)")
+alias Day = Date
 
-session branch: Int;
+session branch: Int
 
 trait Branched {
-  branch_id: Int @default(session::branch);
+  branch_id: Int @default(session::branch)
 
   rules {
-    postgres::policy(branch_id == session::branch);
+    postgres::policy(branch_id == session::branch)
   }
 }
 
 entity Person {
-  id: Int @primary;
-  email: Email @unique;
-  born: Day;
+  id: Int @primary
+  email: Email @unique
+  born: Day
 }
 
 entity Label {
-  code: Code36 @primary;
-  locale: String;
-  content: Bytes;
-  page: downstream.Page;
+  code: Code36 @primary
+  locale: String
+  content: Bytes
+  page: downstream.Page
 
   rules {
-    unique(page, locale);
+    unique(page, locale)
   }
 }

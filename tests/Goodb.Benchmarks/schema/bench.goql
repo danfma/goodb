@@ -1,11 +1,11 @@
-module bench;
+module bench
 
 entity Product {
-  id: Uuid @primary;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid @primary
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 
@@ -43,11 +43,11 @@ mutation delete_product(id: Uuid) {
 }
 
 record NewProduct {
-  id: Uuid;
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
+  id: Uuid
+  name: String
+  category: String
+  price: Decimal
+  quantity: Int
 }
 
 # One statement for every product of the list (055).

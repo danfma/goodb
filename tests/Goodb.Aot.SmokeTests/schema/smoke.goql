@@ -1,14 +1,14 @@
-module smoke;
+module smoke
 
 # A function of the database (042): PostgreSQL has its own, and the program registers that of SQLite.
-function absolute(value: Int): Int = postgres::"abs", sqlite::"goodb_absolute";
+function absolute(value: Int): Int = postgres::"abs", sqlite::"goodb_absolute"
 
 # Defaults that a function of the database gives (066), on the only member of a key, and a length of two bounds.
-function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id";
+function badge_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_badge_id"
 
 entity Badge {
-  id: Uuid @primary @default(badge_id());
-  label: String @length(1, 20);
+  id: Uuid @primary @default(badge_id())
+  label: String @length(1, 20)
 }
 
 mutation add_badge(label: String) {
@@ -16,7 +16,7 @@ mutation add_badge(label: String) {
 }
 
 # A value of the session that the application sets itself over its own connection (067).
-session probe: String;
+session probe: String
 
 stream query probed_badges() {
   from b in Badge
@@ -25,23 +25,23 @@ stream query probed_badges() {
 }
 
 query absolutes(value: Int) {
-  select { own = absolute(value), shifted = absolute(value - 10) }
+  select { own = absolute(value); shifted = absolute(value - 10) }
 }
 
 entity Item {
-  id: Uuid @primary;
-  name: String;
-  quantity: Int;
-  tags: Json;
-  version: Int @concurrency;
-  notes: Set<Note>;
+  id: Uuid @primary
+  name: String
+  quantity: Int
+  tags: Json
+  version: Int @concurrency
+  notes: Set<Note>
 }
 
 entity Note {
-  id: Uuid @primary;
-  text: String;
-  stars: Int?;
-  item: Item;
+  id: Uuid @primary
+  text: String
+  stars: Int?
+  item: Item
 }
 
 # Several statements in one unit: covers the transaction the generated code joins or begins.
@@ -83,8 +83,8 @@ stream query item_notes(name: String) {
   from i in Item
   where i.name == name
   select i {
-    name,
-    notes: { id, text, stars }
+    name
+    notes: { id; text; stars }
   }
 }
 
@@ -111,15 +111,15 @@ stream query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int
 
 # Comparisons and conversions that run in native callbacks and generic readers under Native AOT.
 entity Order {
-  id: Int @primary;
-  payments: Set<Payment>;
+  id: Int @primary
+  payments: Set<Payment>
 }
 
 entity Payment {
-  id: Int @primary;
-  amount: Decimal;
-  at: DateTime;
-  order: Order;
+  id: Int @primary
+  amount: Decimal
+  at: DateTime
+  order: Order
 }
 
 mutation create_order(id: Int) {
@@ -145,7 +145,7 @@ stream query payments_above(amount: Decimal) {
 stream query order_payments(id: Int) {
   from o in Order
   where o.id == id
-  select o { payments: { id, at } }
+  select o { payments: { id; at } }
 }
 
 # A set of the one member that is its key.
@@ -157,15 +157,15 @@ stream query order_payment_ids(id: Int) {
 
 # Wall-clock times: bound, read directly, absent and through a collection.
 entity Agenda {
-  id: Int @primary;
-  appointments: Set<Appointment>;
+  id: Int @primary
+  appointments: Set<Appointment>
 }
 
 entity Appointment {
-  id: Int @primary;
-  starts: LocalDateTime;
-  cancelled: LocalDateTime?;
-  agenda: Agenda;
+  id: Int @primary
+  starts: LocalDateTime
+  cancelled: LocalDateTime?
+  agenda: Agenda
 }
 
 mutation create_agenda(id: Int) {
@@ -195,7 +195,7 @@ stream query appointments_in(starts: List<LocalDateTime>) {
 stream query agenda_appointments(id: Int) {
   from a in Agenda
   where a.id == id
-  select a { appointments: { id, starts, cancelled } }
+  select a { appointments: { id; starts; cancelled } }
 }
 
 # Expressions: the Decimal functions of SQLite are native callbacks, and text functions differ per dialect.
@@ -249,13 +249,13 @@ group items {
 
 # Upsert (023): the stored row is changed, or kept and reported as missing. Its indexes (063) are created with it.
 entity Tally {
-  name: String @primary;
-  hits: Int;
-  total: Decimal;
+  name: String @primary
+  hits: Int
+  total: Decimal
 
   rules {
-    index(hits desc, where: hits > 0);
-    postgres::index(total, include: (hits));
+    index(hits desc, where: hits > 0)
+    postgres::index(total, include: (hits))
   }
 }
 
@@ -294,12 +294,12 @@ mutation keep_tally(name: String) {
 
 # Values that the schema fills (029): a key of the database, defaults and a version that Goodb counts.
 entity Ticket {
-  id: Int @primary @generated;
-  title: String;
-  status: String @default("open");
-  weight: Decimal @default(1.5);
-  opened_at: DateTime @default(std::now());
-  version: Int @concurrency;
+  id: Int @primary @generated
+  title: String
+  status: String @default("open")
+  weight: Decimal @default(1.5)
+  opened_at: DateTime @default(std::now())
+  version: Int @concurrency
 }
 
 mutation open_ticket(title: String) {
@@ -325,26 +325,26 @@ mutation close_ticket(id: Int) {
 
 # An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.
 entity Basket {
-  id: Int @primary;
-  lines: List<BasketLine>(order: price desc);
-  by_code: Map<String, BasketLine>(key: code);
-  by_position: Map<Int, BasketLine>(key: position);
-  by_due: Map<Date, BasketLine>(key: due);
-  numbered: List<BasketLine>(index: position);
+  id: Int @primary
+  lines: List<BasketLine>(order: price desc)
+  by_code: Map<String, BasketLine>(key: code)
+  by_position: Map<Int, BasketLine>(key: position)
+  by_due: Map<Date, BasketLine>(key: due)
+  numbered: List<BasketLine>(index: position)
 }
 
 entity BasketLine {
-  id: Int @primary;
-  basket: Basket;
-  code: String;
-  position: Int;
-  due: Date;
-  price: Decimal;
+  id: Int @primary
+  basket: Basket
+  code: String
+  position: Int
+  due: Date
+  price: Decimal
 
   rules {
-    unique(basket, code);
-    unique(basket, position);
-    unique(basket, due);
+    unique(basket, code)
+    unique(basket, position)
+    unique(basket, due)
   }
 }
 
@@ -367,9 +367,9 @@ stream query basket_contents(id: Int) {
   from b in Basket
   where b.id == id
   select b {
-    lines: position,
-    by_code: { price },
-    by_position: { code },
+    lines: position
+    by_code: { price }
+    by_position: { code }
     by_due: code
   }
 }
@@ -404,64 +404,64 @@ mutation add_basket_line(id: Int, basket: Int, code: String, due: Date, price: D
 
 # Collections of values: a column each, read on their own and inside a collection of entities.
 entity Drawer {
-  id: Int @primary;
-  labels: List<Sticker>(order: id);
+  id: Int @primary
+  labels: List<Sticker>(order: id)
 }
 
 entity Sticker {
-  id: Int @primary;
-  drawer: Drawer;
-  tags: Set<String>;
-  amounts: List<Decimal>;
-  seen: Map<String, DateTime>;
-  alarms: Set<Time>;
+  id: Int @primary
+  drawer: Drawer
+  tags: Set<String>
+  amounts: List<Decimal>
+  seen: Map<String, DateTime>
+  alarms: Set<Time>
 }
 
 mutation create_drawer(id: Int) { insert Drawer d { d.id = id } returning d }
 
 mutation create_sticker(id: Int, drawer: Int, tags: Set<String>, amounts: List<Decimal>, alarms: Set<Time>) {
-  insert Sticker s { s.id = id s.drawer = drawer s.tags = tags s.amounts = amounts s.alarms = alarms } returning s
+  insert Sticker s { s.id = id; s.drawer = drawer; s.tags = tags; s.amounts = amounts; s.alarms = alarms } returning s
 }
 
 mutation change_sticker(id: Int, tag: String, at: DateTime) {
-  update Sticker s where s.id == id set { s.tags += tag s.seen["last"] = at }
+  update Sticker s where s.id == id set { s.tags += tag; s.seen["last"] = at }
 }
 
 stream query sticker(tag: String) {
-  from s in Sticker where s.tags.Contains(tag) select s { id, tags, amounts, seen, alarms }
+  from s in Sticker where s.tags.Contains(tag) select s { id; tags; amounts; seen; alarms }
 }
 
 stream query drawer_stickers(id: Int) {
-  from d in Drawer where d.id == id select d { id, labels: { tags, amounts, seen, alarms } }
+  from d in Drawer where d.id == id select d { id; labels: { tags; amounts; seen; alarms } }
 }
 
 # A composite key (040): held by two columns, bound and read by each, and looked up by its struct.
 entity Seat {
-  row: Int;
-  column: Int;
-  at: DateTime;
-  bookings: Set<Booking>;
+  row: Int
+  column: Int
+  at: DateTime
+  bookings: Set<Booking>
 
   rules {
-    primary(row, column);
+    primary(row, column)
   }
 }
 
 entity Booking {
-  id: Int @primary;
-  seat: Seat;
+  id: Int @primary
+  seat: Seat
 }
 
 mutation add_seat(row: Int, column: Int, at: DateTime) {
-  insert Seat s { s.row = row, s.column = column, s.at = at } returning s
+  insert Seat s { s.row = row; s.column = column; s.at = at } returning s
 }
 
-mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id, b.seat = seat } returning b }
+mutation book(id: Int, seat: Seat) { insert Booking b { b.id = id; b.seat = seat } returning b }
 
 stream query seat_bookings(seat: Seat) {
   from s in Seat
   where any(from b in s.bookings where b.seat == seat)
-  select s { row, column, bookings: { id, seat: { row, column } } }
+  select s { row; column; bookings: { id; seat: { row; column } } }
 }
 
 stream query bookings_of(seat: Seat) {
@@ -473,53 +473,53 @@ stream query bookings_of(seat: Seat) {
 
 # A reference that shares a member of its owner (040): the tenant of the loan is that of its locker.
 entity Locker {
-  number: Int;
-  tenant: Int;
-  label: String;
+  number: Int
+  tenant: Int
+  label: String
 
   rules {
-    primary(tenant, number);
+    primary(tenant, number)
   }
 }
 
 entity Loan {
-  id: Int @primary;
-  tenant: Int;
-  locker: Locker? by (tenant shared, number);
+  id: Int @primary
+  tenant: Int
+  locker: Locker? by (tenant shared, number)
 }
 
 mutation add_locker(tenant: Int, number: Int, label: String) {
-  insert Locker l { l.tenant = tenant, l.number = number, l.label = label } returning l
+  insert Locker l { l.tenant = tenant; l.number = number; l.label = label } returning l
 }
 
 mutation lend(id: Int, tenant: Int, locker: Locker) {
-  insert Loan l { l.id = id, l.tenant = tenant, l.locker = locker } returning l
+  insert Loan l { l.id = id; l.tenant = tenant; l.locker = locker } returning l
 }
 
 mutation move_loan(id: Int, locker: Locker) {
   update Loan l where l.id == id set { l.locker = locker }
 }
 
-mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id, l.tenant = tenant } returning l }
+mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id; l.tenant = tenant } returning l }
 
 stream query loan_by_id(id: Int) {
   from l in Loan
   where l.id == id
-  select l { id, locker: { tenant, number, label } }
+  select l { id; locker: { tenant; number; label } }
 }
 
 # 046: types of the user, a class and structs, filled by a shape and its collections; a Set compares by its key.
 stream query typed_item(name: String) {
   from i in Item
   where i.name == name
-  select i { name, notes: { id, text } into Goodb.Aot.SmokeTests.TypedNote } into Goodb.Aot.SmokeTests.TypedItem
+  select i { name; notes: { id; text } into Goodb.Aot.SmokeTests.TypedNote } into Goodb.Aot.SmokeTests.TypedItem
 }
 
 stream query typed_basket(id: Int) {
   from b in Basket
   where b.id == id
   select b {
-    lines: { id, code } into Goodb.Aot.SmokeTests.TypedLine,
+    lines: { id; code } into Goodb.Aot.SmokeTests.TypedLine
     by_code: { price } into Goodb.Aot.SmokeTests.TypedPrice
   } into Goodb.Aot.SmokeTests.TypedBasket
 }
@@ -527,22 +527,22 @@ stream query typed_basket(id: Int) {
 stream query typed_loan(id: Int) {
   from l in Loan
   where l.id == id
-  select l { id, locker: { label } into Goodb.Aot.SmokeTests.TypedLocker } into Goodb.Aot.SmokeTests.TypedLoan
+  select l { id; locker: { label } into Goodb.Aot.SmokeTests.TypedLocker } into Goodb.Aot.SmokeTests.TypedLoan
 }
 
 # Feature 045: types of the user, a struct over Int as a key, a class that is its own converter and an enum.
-scalar ParcelId extending Int @csharp("Goodb.Aot.SmokeTests.ParcelId", converter: "Goodb.Aot.SmokeTests.ParcelIdConverter");
-scalar Tracking extending String @csharp("Goodb.Aot.SmokeTests.Tracking");
-scalar Speed extending String @csharp("Goodb.Aot.SmokeTests.Speed", converter: "Goodb.Aot.SmokeTests.SpeedConverter");
+scalar ParcelId extending Int @csharp("Goodb.Aot.SmokeTests.ParcelId", converter: "Goodb.Aot.SmokeTests.ParcelIdConverter")
+scalar Tracking extending String @csharp("Goodb.Aot.SmokeTests.Tracking")
+scalar Speed extending String @csharp("Goodb.Aot.SmokeTests.Speed", converter: "Goodb.Aot.SmokeTests.SpeedConverter")
 
 entity Parcel {
-  id: ParcelId @primary;
-  tracking: Tracking @unique;
-  speed: Speed?;
+  id: ParcelId @primary
+  tracking: Tracking @unique
+  speed: Speed?
 }
 
 mutation send_parcel(id: ParcelId, tracking: Tracking, speed: Speed) {
-  insert Parcel p { p.id = id p.tracking = tracking p.speed = speed } returning p
+  insert Parcel p { p.id = id; p.tracking = tracking; p.speed = speed } returning p
 }
 
 stream query parcels(ids: List<ParcelId>, speed: optional Speed) {
@@ -560,15 +560,15 @@ stream query parcels(ids: List<ParcelId>, speed: optional Speed) {
 
 # Bytes (054): bound alone and in a list, read directly, absent, empty and through a collection.
 entity Folder {
-  id: Int @primary;
-  files: Set<File>;
+  id: Int @primary
+  files: Set<File>
 }
 
 entity File {
-  id: Int @primary;
-  content: Bytes;
-  preview: Bytes?;
-  folder: Folder;
+  id: Int @primary
+  content: Bytes
+  preview: Bytes?
+  folder: Folder
 }
 
 mutation create_folder(id: Int) {
@@ -592,7 +592,7 @@ stream query files_of_content(content: List<Bytes>) {
 stream query folder_files(id: Int) {
   from f in Folder
   where f.id == id
-  select f { files: { id, content, preview } }
+  select f { files: { id; content; preview } }
 }
 
 # Row locks (059): PostgreSQL holds them until the transaction ends, and SQLite refuses the unit.
@@ -606,11 +606,11 @@ stream query lockers_locked(tenant: Int) {
 }
 
 # Feature 045: a key of a type of the user that the database fills, and a reference compared with such a key.
-scalar ReceiptId extending Long @csharp("Goodb.Aot.SmokeTests.ReceiptId", converter: "Goodb.Aot.SmokeTests.ReceiptIdConverter");
+scalar ReceiptId extending Long @csharp("Goodb.Aot.SmokeTests.ReceiptId", converter: "Goodb.Aot.SmokeTests.ReceiptIdConverter")
 
 entity Receipt {
-  id: ReceiptId @primary @generated;
-  parcel: Parcel;
+  id: ReceiptId @primary @generated
+  parcel: Parcel
 }
 
 mutation add_receipt(parcel: ParcelId) { insert Receipt r { r.parcel = parcel } returning r.id }
@@ -622,17 +622,17 @@ mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }
 # Records as parameters, and an insert from a list of them (055): one array for each member on PostgreSQL, one JSON
 # parameter on SQLite, both bound without reflection or boxing.
 record NewCrate {
-  id: Int;
-  label: String;
-  weight: Decimal?;
-  packed: DateTime?;
+  id: Int
+  label: String
+  weight: Decimal?
+  packed: DateTime?
 }
 
 entity Crate {
-  id: Int @primary;
-  label: String;
-  weight: Decimal?;
-  packed: DateTime?;
+  id: Int @primary
+  label: String
+  weight: Decimal?
+  packed: DateTime?
 }
 
 mutation add_crates(crates: List<NewCrate>) {
@@ -645,12 +645,12 @@ mutation add_crates(crates: List<NewCrate>) {
 }
 
 mutation add_crates_returning(crates: List<NewCrate>) {
-  insert Crate c from row in crates { c.id = row.id c.label = row.label }
+  insert Crate c from row in crates { c.id = row.id; c.label = row.label }
   returning c.id
 }
 
 mutation add_crate(crate: NewCrate) {
-  insert Crate c { c.id = crate.id c.label = crate.label c.weight = crate.weight } returning c
+  insert Crate c { c.id = crate.id; c.label = crate.label; c.weight = crate.weight } returning c
 }
 
 stream query crates_from(first: Int) {
@@ -676,9 +676,9 @@ query payment_page(order: Int, offset: Int, min_amount: optional Decimal) {
       order by p.amount descending, p.id
       skip offset
       take 2
-      select p { id, amount } into Goodb.Aot.SmokeTests.PaymentSummary
-    ),
-    total = count(matching),
+      select p { id; amount } into Goodb.Aot.SmokeTests.PaymentSummary
+    )
+    total = count(matching)
     has_large = any(from p in matching where p.amount >= 50)
   } into Goodb.Aot.SmokeTests.PaymentPage
 }

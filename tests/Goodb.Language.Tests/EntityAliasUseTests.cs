@@ -16,12 +16,12 @@ namespace Goodb.Language.Tests;
 public sealed class EntityAliasUseTests
 {
     private const string Text = """
-        module shop;
+        module shop
 
-        alias Buyer = Customer;
+        alias Buyer = Customer
 
         entity Customer {
-          id: Int @primary;
+          id: Int @primary
         }
 
         query through_alias() { from c in Buyer join d in Buyer on d.id == c.id select c }

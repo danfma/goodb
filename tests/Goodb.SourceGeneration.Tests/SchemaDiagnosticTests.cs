@@ -21,7 +21,7 @@ public sealed class SchemaDiagnosticTests
     [Test]
     public async Task Link_to_undefined_entity_reports_located_ORM002()
     {
-        var result = Run("module app;\nentity User { pet: Animal; }");
+        var result = Run("module app\nentity User { pet: Animal }");
 
         var diagnostic = result.Diagnostics.SingleOrDefault(d => d.Id == "ORM002");
         await Assert.That(diagnostic).IsNotNull();
@@ -32,7 +32,7 @@ public sealed class SchemaDiagnosticTests
     [Test]
     public async Task Unknown_property_type_reports_ORM003()
     {
-        var result = Run("module app;\nentity User { name: textt; }");
+        var result = Run("module app\nentity User { name: textt }");
 
         await Assert.That(result.Diagnostics.Any(d => d.Id == "ORM003")).IsTrue();
         await Assert.That(result.Results[0].GeneratedSources.Length).IsEqualTo(0);
@@ -41,7 +41,7 @@ public sealed class SchemaDiagnosticTests
     [Test]
     public async Task Missing_colon_reports_ORM001()
     {
-        var result = Run("module app;\nentity User { id uuid; }");
+        var result = Run("module app\nentity User { id uuid }");
 
         await Assert.That(result.Diagnostics.Any(d => d.Id == "ORM001")).IsTrue();
     }

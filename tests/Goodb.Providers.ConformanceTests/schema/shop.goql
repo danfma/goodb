@@ -1,17 +1,17 @@
 # Feature 022: units grouped under `session.Products`. shop_stock.goql adds more units to the same group.
-module shop;
+module shop
 
 entity Product {
-  id: Int @primary;
-  name: String;
-  stock: Int;
-  reviews: Set<Review>;
+  id: Int @primary
+  name: String
+  stock: Int
+  reviews: Set<Review>
 }
 
 entity Review {
-  id: Int @primary;
-  product: Product;
-  stars: Int;
+  id: Int @primary
+  product: Product
+  stars: Int
 }
 
 group products {
@@ -49,8 +49,8 @@ group products {
     from p in Product
     where p.id == id
     select p {
-      name,
-      reviews: { id, stars }
+      name
+      reviews: { id; stars }
     }
   }
 }

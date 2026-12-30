@@ -1,26 +1,26 @@
 # Feature 042: functions of the database, which the tests create on PostgreSQL and register on SQLite.
-module routines;
+module routines
 
-alias Label = String;
+alias Label = String
 
-function fold(value: String): String = postgres::"public.goodb_fold", sqlite::"goodb_fold";
-function small(value: Short): Short = "goodb_small";
+function fold(value: String): String = postgres::"public.goodb_fold", sqlite::"goodb_fold"
+function small(value: Short): Short = "goodb_small"
 # PostgreSQL answers it with an 'integer', which 'small' does not take without the cast that goodb writes.
-function length_of(value: String): Short = "goodb_length";
-function initials(value: Label?): String? = "goodb_initials";
-function joined(values: List<String>): String = "goodb_joined";
-function word_count(value: String): Int = "goodb_words";
-function next_number(seq: String): Long = "goodb_next";
-function missing(value: String): String = "goodb_missing";
-function postgres_only(value: String): String = "public.goodb_fold";
-function hostile(value: String): String = "goodb\"(x); DROP SCHEMA routines CASCADE; --";
+function length_of(value: String): Short = "goodb_length"
+function initials(value: Label?): String? = "goodb_initials"
+function joined(values: List<String>): String = "goodb_joined"
+function word_count(value: String): Int = "goodb_words"
+function next_number(seq: String): Long = "goodb_next"
+function missing(value: String): String = "goodb_missing"
+function postgres_only(value: String): String = "public.goodb_fold"
+function hostile(value: String): String = "goodb\"(x); DROP SCHEMA routines CASCADE; --"
 
 entity Person {
-  id: Long @primary;
-  name: String;
-  nickname: String?;
-  rank: Short;
-  tags: List<String>;
+  id: Long @primary
+  name: String
+  nickname: String?
+  rank: Short
+  tags: List<String>
 }
 
 mutation add_person(id: Long, given: String, called: String, level: Short, labels: List<String>) {
@@ -60,12 +60,12 @@ stream query by_folded_name(name: String) {
   where fold(p.name) == fold(name)
   order by fold(p.name), p.id
   select {
-    id = p.id,
-    folded = fold(p.name),
-    initials = initials(p.nickname),
-    both = fold(fold(p.name)),
-    tags = joined(p.tags),
-    literal = small(2),
+    id = p.id
+    folded = fold(p.name)
+    initials = initials(p.nickname)
+    both = fold(fold(p.name))
+    tags = joined(p.tags)
+    literal = small(2)
     doubled = small(length_of(p.name))
   }
 }
@@ -73,7 +73,7 @@ stream query by_folded_name(name: String) {
 stream query shaped() {
   from p in Person
   order by p.id
-  select p { id, words = word_count(p.name) }
+  select p { id; words = word_count(p.name) }
 }
 
 # The value of a call that a later block reads as a column.
@@ -83,7 +83,7 @@ stream query small_of_derived() {
   order by p.id
   take 10
   where length > 0
-  select { id = p.id, length = small(length) }
+  select { id = p.id; length = small(length) }
 }
 
 stream query let_and_join(minimum: Int) {
@@ -92,14 +92,14 @@ stream query let_and_join(minimum: Int) {
   join q in Person on fold(q.name) == fold(p.name) && q.id == p.id
   where words >= minimum && words >= word_count(q.name)
   order by words descending, p.id
-  select { id = p.id, words = words, again = words + 1 }
+  select { id = p.id; words = words; again = words + 1 }
 }
 
 stream query words_up_to(id: Long) {
   from p in Person
   where p.id == id
   select {
-    total = sum(from q in Person where q.id <= p.id select word_count(q.name)),
+    total = sum(from q in Person where q.id <= p.id select word_count(q.name))
     most = max(from q in Person select fold(q.name))
   }
 }
@@ -108,7 +108,7 @@ stream query without_initials() {
   from p in Person
   where initials(p.nickname) is null
   order by p.id
-  select { id = p.id, label = initials(p.nickname) ?? "-" }
+  select { id = p.id; label = initials(p.nickname) ?? "-" }
 }
 
 stream query joined_given(values: List<String>) {
@@ -121,7 +121,7 @@ stream query joined_given(values: List<String>) {
 query next_of(seq: String) { select next_number(seq) }
 
 query next_and_folded(seq: String) {
-  select { number = next_number(seq), name = fold(seq), words = word_count(fold(seq)) }
+  select { number = next_number(seq); name = fold(seq); words = word_count(fold(seq)) }
 }
 
 query ask_missing(name: String) { select missing(name) }
@@ -140,44 +140,44 @@ stream query hostile_in_where(name: String) {
 query from_another_module(name: String) { select routines_labels.twice(fold(name)) }
 
 # One name for every type: PostgreSQL has a function for each, and picks it by the type of the argument alone.
-function same_text(value: String?): String? = "goodb_same";
-function same_char(value: Char?): Char? = "goodb_same";
-function same_byte(value: Byte?): Byte? = "goodb_same";
-function same_short(value: Short?): Short? = "goodb_same";
-function same_int(value: Int?): Int? = "goodb_same";
-function same_long(value: Long?): Long? = "goodb_same";
-function same_float(value: Float?): Float? = "goodb_same";
-function same_double(value: Double?): Double? = "goodb_same";
-function same_decimal(value: Decimal?): Decimal? = "goodb_same";
-function same_bool(value: Bool?): Bool? = "goodb_same";
-function same_uuid(value: Uuid?): Uuid? = "goodb_same";
-function same_instant(value: DateTime?): DateTime? = "goodb_same";
-function same_wall_clock(value: LocalDateTime?): LocalDateTime? = "goodb_same";
-function same_date(value: Date?): Date? = "goodb_same";
-function same_time(value: Time?): Time? = "goodb_same";
-function same_json(value: Json?): Json? = "goodb_same";
-function same_json_text(value: JsonText?): JsonText? = "goodb_same";
+function same_text(value: String?): String? = "goodb_same"
+function same_char(value: Char?): Char? = "goodb_same"
+function same_byte(value: Byte?): Byte? = "goodb_same"
+function same_short(value: Short?): Short? = "goodb_same"
+function same_int(value: Int?): Int? = "goodb_same"
+function same_long(value: Long?): Long? = "goodb_same"
+function same_float(value: Float?): Float? = "goodb_same"
+function same_double(value: Double?): Double? = "goodb_same"
+function same_decimal(value: Decimal?): Decimal? = "goodb_same"
+function same_bool(value: Bool?): Bool? = "goodb_same"
+function same_uuid(value: Uuid?): Uuid? = "goodb_same"
+function same_instant(value: DateTime?): DateTime? = "goodb_same"
+function same_wall_clock(value: LocalDateTime?): LocalDateTime? = "goodb_same"
+function same_date(value: Date?): Date? = "goodb_same"
+function same_time(value: Time?): Time? = "goodb_same"
+function same_json(value: Json?): Json? = "goodb_same"
+function same_json_text(value: JsonText?): JsonText? = "goodb_same"
 
 query same_scalars(text: String, letter: Char, tiny: Byte, short: Short, whole: Int, long: Long, flag: Bool, key: Uuid) {
   select {
-    text = same_text(text),
-    letter = same_char(letter),
-    tiny = same_byte(tiny),
-    short = same_short(short),
-    whole = same_int(whole),
-    long = same_long(long),
-    flag = same_bool(flag),
+    text = same_text(text)
+    letter = same_char(letter)
+    tiny = same_byte(tiny)
+    short = same_short(short)
+    whole = same_int(whole)
+    long = same_long(long)
+    flag = same_bool(flag)
     key = same_uuid(key)
   }
 }
 
 query same_fractions(single: Float, double: Double, exact: Decimal, whole: Int) {
   select {
-    single = same_float(single),
-    double = same_double(double),
-    exact = same_decimal(exact),
-    widened_long = same_long(whole),
-    widened_exact = same_decimal(whole),
+    single = same_float(single)
+    double = same_double(double)
+    exact = same_decimal(exact)
+    widened_long = same_long(whole)
+    widened_exact = same_decimal(whole)
     literal = same_decimal(1.5)
   }
 }
@@ -185,11 +185,11 @@ query same_fractions(single: Float, double: Double, exact: Decimal, whole: Int) 
 # Each call is also the argument of another, which is the cast and not the parameter.
 query same_moments(instant: DateTime, wall_clock: LocalDateTime, date: Date, time: Time, json: Json, exact: JsonText) {
   select {
-    instant = same_instant(same_instant(instant)),
-    wall_clock = same_wall_clock(same_wall_clock(wall_clock)),
-    date = same_date(same_date(date)),
-    time = same_time(same_time(time)),
-    json = same_json(same_json(json)),
+    instant = same_instant(same_instant(instant))
+    wall_clock = same_wall_clock(same_wall_clock(wall_clock))
+    date = same_date(same_date(date))
+    time = same_time(same_time(time))
+    json = same_json(same_json(json))
     exact = same_json_text(same_json_text(exact))
   }
 }

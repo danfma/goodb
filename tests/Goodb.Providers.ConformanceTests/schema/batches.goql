@@ -1,61 +1,61 @@
 # Feature 053: the statements of a 'with' block that need nothing from the database go together.
-module batches;
+module batches
 
 entity Parent {
-  id: Uuid @primary;
-  name: String @unique;
-  stock: Int;
-  version: Long @concurrency;
-  children: Set<Child>;
+  id: Uuid @primary
+  name: String @unique
+  stock: Int
+  version: Long @concurrency
+  children: Set<Child>
 }
 
 entity Child {
-  id: Uuid @primary;
-  label: String;
-  parent: Parent;
-  made: DateTime @default(std::now());
+  id: Uuid @primary
+  label: String
+  parent: Parent
+  made: DateTime @default(std::now())
 }
 
 entity Toy {
-  id: Uuid @primary;
-  label: String @unique;
-  owner: Child;
+  id: Uuid @primary
+  label: String @unique
+  owner: Child
 }
 
 entity Counter {
-  id: Int @primary @generated;
-  label: String;
+  id: Int @primary @generated
+  label: String
 }
 
 entity Note {
-  id: Uuid @primary;
-  number: Int;
-  text: String;
+  id: Uuid @primary
+  number: Int
+  text: String
 }
 
 mutation add_parent(id: Uuid, name: String) {
-  insert Parent p { p.id = id p.name = name p.stock = 0 } returning p
+  insert Parent p { p.id = id; p.name = name; p.stock = 0 } returning p
 }
 
 mutation add_toy(id: Uuid, label: String, owner: Uuid) {
-  insert Toy t { t.id = id t.label = label t.owner = owner } returning t
+  insert Toy t { t.id = id; t.label = label; t.owner = owner } returning t
 }
 
 # Every value of a key is the caller's: one run.
 mutation add_family(id: Uuid, name: String, first: Uuid, first_label: String, second: Uuid, second_label: String) {
   atomic {
-    with p = (insert Parent x { x.id = id x.name = name x.stock = 2 })
-    with a = (insert Child x { x.id = first x.label = first_label x.parent = p })
-    insert Child c { c.id = second c.label = second_label c.parent = p } returning c
+    with p = (insert Parent x { x.id = id; x.name = name; x.stock = 2 })
+    with a = (insert Child x { x.id = first; x.label = first_label; x.parent = p })
+    insert Child c { c.id = second; c.label = second_label; c.parent = p } returning c
   }
 }
 
 # The same through 'returning', and through a chain of bindings.
 mutation add_family_of_names(id: Uuid, name: String, child: Uuid, toy: Uuid) {
   atomic {
-    with p = (insert Parent x { x.id = id x.name = name x.stock = 0 } returning x.name)
-    with c = (insert Child x { x.id = child x.label = p x.parent = id })
-    insert Toy t { t.id = toy t.label = p t.owner = c } returning t
+    with p = (insert Parent x { x.id = id; x.name = name; x.stock = 0 } returning x.name)
+    with c = (insert Child x { x.id = child; x.label = p; x.parent = id })
+    insert Toy t { t.id = toy; t.label = p; t.owner = c } returning t
   }
 }
 
@@ -63,29 +63,29 @@ mutation add_family_of_names(id: Uuid, name: String, child: Uuid, toy: Uuid) {
 mutation take_stock(parent: Uuid, child: Uuid, label: String) {
   atomic {
     with p = (update Parent x where x.id == parent set { x.stock -= 1 } returning x.id)
-    insert Child c { c.id = child c.label = label c.parent = parent } returning c
+    insert Child c { c.id = child; c.label = label; c.parent = parent } returning c
   }
 }
 
 mutation take_stock_between(first: Uuid, parent: Uuid, child: Uuid, toy: Uuid, label: String) {
   atomic {
-    with a = (insert Child x { x.id = first x.label = "first" x.parent = parent })
+    with a = (insert Child x { x.id = first; x.label = "first"; x.parent = parent })
     with p = (update Parent x where x.id == parent && x.stock > 0 set { x.stock -= 1 } returning x.id)
-    with c = (insert Child x { x.id = child x.label = label x.parent = parent })
-    insert Toy t { t.id = toy t.label = label t.owner = c } returning t
+    with c = (insert Child x { x.id = child; x.label = label; x.parent = parent })
+    insert Toy t { t.id = toy; t.label = label; t.owner = c } returning t
   }
 }
 
 mutation restock_at_version(parent: Uuid, child: Uuid, version: Long) {
   atomic {
     with p = (update Parent x where x.id == parent && x.version == version set { x.stock += 1 } returning x.id)
-    insert Child c { c.id = child c.label = "at version" c.parent = p } returning c
+    insert Child c { c.id = child; c.label = "at version"; c.parent = p } returning c
   }
 }
 
 mutation add_child_and_restock(parent: Uuid, child: Uuid, version: Long) {
   atomic {
-    with c = (insert Child x { x.id = child x.label = "stocked" x.parent = parent })
+    with c = (insert Child x { x.id = child; x.label = "stocked"; x.parent = parent })
     update Parent p
     where p.id == parent && p.version == version
     set { p.stock += 1 }
@@ -96,14 +96,14 @@ mutation add_child_and_restock(parent: Uuid, child: Uuid, version: Long) {
 mutation add_counted(label: String, note: Uuid, text: String) {
   atomic {
     with n = (insert Counter c { c.label = label })
-    insert Note m { m.id = note m.number = n m.text = text } returning m
+    insert Note m { m.id = note; m.number = n; m.text = text } returning m
   }
 }
 
 mutation add_two_children(parent: Uuid, first: Uuid, second: Uuid) {
   atomic {
-    with a = (insert Child x { x.id = first x.label = "one" x.parent = parent })
-    insert Child c { c.id = second c.label = "two" c.parent = parent } returning c
+    with a = (insert Child x { x.id = first; x.label = "one"; x.parent = parent })
+    insert Child c { c.id = second; c.label = "two"; c.parent = parent } returning c
   }
 }
 

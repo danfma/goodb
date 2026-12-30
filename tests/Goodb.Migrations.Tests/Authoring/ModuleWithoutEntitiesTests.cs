@@ -18,35 +18,35 @@ namespace Goodb.Migrations.Tests.Authoring;
 public class ModuleWithoutEntitiesTests
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Item {
-          id: Int @primary;
+          id: Int @primary
         }
         """;
 
     private const string ExtendingShop = """
-        module shop;
+        module shop
 
         entity Item extending freight_probe.Noted {
-          id: Int @primary;
+          id: Int @primary
         }
         """;
 
     private const string FreightProbe = """
-        module freight_probe;
+        module freight_probe
 
         abstract entity Noted {
-          note: String?;
+          note: String?
         }
         """;
 
     [Test]
     [Arguments("abstract entity", FreightProbe)]
-    [Arguments("trait", "module freight_probe; trait Noted { note: String?; }")]
-    [Arguments("scalar", "module freight_probe; scalar Code extending String @max_length(3);")]
-    [Arguments("alias", "module freight_probe; alias Code = String;")]
-    [Arguments("record", "module freight_probe; record Stop { place: String; }")]
+    [Arguments("trait", "module freight_probe; trait Noted { note: String? }")]
+    [Arguments("scalar", "module freight_probe; scalar Code extending String @max_length(3)")]
+    [Arguments("alias", "module freight_probe; alias Code = String")]
+    [Arguments("record", "module freight_probe; record Stop { place: String }")]
     [Arguments(
         "query",
         "module freight_probe; query items() { from i in shop.Item select i { id } }"
@@ -55,8 +55,8 @@ public class ModuleWithoutEntitiesTests
         "query into record",
         "module freight_probe; query items() { from i in shop.Item select i { id } into ItemRow }"
     )]
-    [Arguments("function", "module freight_probe; function make_id(): Int = \"make_id\";")]
-    [Arguments("session", "module freight_probe; session tenant_id: Uuid;")]
+    [Arguments("function", "module freight_probe; function make_id(): Int = \"make_id\"")]
+    [Arguments("session", "module freight_probe; session tenant_id: Uuid")]
     public async Task A_module_without_concrete_entities_is_not_created_and_matches_the_outline(
         string kind,
         string probe
@@ -66,7 +66,7 @@ public class ModuleWithoutEntitiesTests
         var migration = Schemas.Created([], files);
 
         await Assert.That(migration).DoesNotContain("freight_probe").Because(kind);
-        await Assert.That(migration).Contains("create module shop;").Because(kind);
+        await Assert.That(migration).Contains("create module shop").Because(kind);
         await Assert.That(Schemas.Created([migration], files)).IsEmpty().Because(kind);
         await Assert.That(Schemas.Difference([migration], files).IsEmpty).IsTrue().Because(kind);
 
@@ -109,16 +109,16 @@ public class ModuleWithoutEntitiesTests
         var files = new[]
         {
             Shop,
-            "module freight_probe; postgres::extension unaccent @schema(\"public\");",
+            "module freight_probe; postgres::extension unaccent @schema(\"public\")",
         };
 
         var migration = Schemas.Created([], files);
 
-        await Assert.That(migration).DoesNotContain("create module freight_probe;");
+        await Assert.That(migration).DoesNotContain("create module freight_probe");
 
         await Assert
             .That(migration)
-            .Contains("create postgres::extension unaccent @schema(\"public\");");
+            .Contains("create postgres::extension unaccent @schema(\"public\")");
 
         await Assert.That(Schemas.Created([migration], files)).IsEmpty();
         await Assert.That(Schemas.Difference([migration], files).IsEmpty).IsTrue();
@@ -133,23 +133,23 @@ public class ModuleWithoutEntitiesTests
         var files = new[]
         {
             """
-                module shop;
+                module shop
 
                 entity Item {
-                  id: Int @primary @default(freight_probe.make_id());
+                  id: Int @primary @default(freight_probe.make_id())
                 }
                 """,
             """
-                module freight_probe;
+                module freight_probe
 
-                session tenant_id: Uuid;
-                function make_id(): Int = "make_id";
+                session tenant_id: Uuid
+                function make_id(): Int = "make_id"
                 """,
         };
 
         var migration = Schemas.Created([], files);
 
-        await Assert.That(migration).Contains("create module freight_probe;");
+        await Assert.That(migration).Contains("create module freight_probe");
         await Assert.That(Schemas.Created([migration], files)).IsEmpty();
         await Assert.That(Schemas.Difference([migration], files).IsEmpty).IsTrue();
         await AssertOutlineMatchesAsync(migration, files, "function called by another module");
@@ -161,12 +161,12 @@ public class ModuleWithoutEntitiesTests
         var files = new[]
         {
             Shop,
-            "module freight_probe; external entity ExternalItem { id: Int @primary; }",
+            "module freight_probe; external entity ExternalItem { id: Int @primary }",
         };
 
         var migration = Schemas.Created([], files);
 
-        await Assert.That(migration).Contains("create module freight_probe;");
+        await Assert.That(migration).Contains("create module freight_probe");
         await Assert.That(migration).Contains("external entity ExternalItem");
         await Assert.That(Schemas.Created([migration], files)).IsEmpty();
         await Assert.That(Schemas.Difference([migration], files).IsEmpty).IsTrue();
@@ -178,22 +178,22 @@ public class ModuleWithoutEntitiesTests
     public async Task Removing_the_last_concrete_entity_while_keeping_an_abstract_entity_matches_the_outline()
     {
         const string initial = """
-            module freight_probe;
+            module freight_probe
 
             abstract entity Noted {
-              note: String?;
+              note: String?
             }
 
             entity Probe {
-              id: Int @primary;
+              id: Int @primary
             }
             """;
 
         var first = Schemas.Created([], Shop, initial);
         var second = Schemas.Created([first], Shop, FreightProbe);
 
-        await Assert.That(second).Contains("keep entity Probe;");
-        await Assert.That(second).DoesNotContain("keep module freight_probe;");
+        await Assert.That(second).Contains("keep entity Probe");
+        await Assert.That(second).DoesNotContain("keep module freight_probe");
         await Assert.That(Schemas.Created([first, second], Shop, FreightProbe)).IsEmpty();
         await Assert.That(Schemas.Difference([first, second], Shop, FreightProbe).IsEmpty).IsTrue();
 

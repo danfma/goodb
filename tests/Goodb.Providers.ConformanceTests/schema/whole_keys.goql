@@ -1,71 +1,71 @@
 # A conflict key that holds a whole primary key, which SQLite keeps as the rowid (023).
-module whole_keys;
+module whole_keys
 
 entity Booking {
-  id: Int @primary;
-  tenant_id: Int;
-  note: String;
+  id: Int @primary
+  tenant_id: Int
+  note: String
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Voucher {
-  id: Long @primary;
-  tenant_id: Int?;
-  code: String;
+  id: Long @primary
+  tenant_id: Int?
+  code: String
 
   rules {
-    unique(tenant_id, code, id);
+    unique(tenant_id, code, id)
   }
 }
 
 mutation put_booking(tenant: Int, id: Int, note: String) {
-  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant, b.id = id, b.note = note }
+  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant; b.id = id; b.note = note }
   else update { b.note = note }
   returning b.note
 }
 
 mutation keep_booking(tenant: Int, id: Int, note: String) {
-  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant, b.id = id, b.note = note }
+  insert Booking b matched by b.tenant_id, b.id { b.tenant_id = tenant; b.id = id; b.note = note }
   else discard returning b
 }
 
 mutation keep_voucher(tenant: Int, id: Long, code: String) {
-  insert Voucher v matched by v.id, v.code, v.tenant_id { v.tenant_id = tenant, v.id = id, v.code = code }
+  insert Voucher v matched by v.id, v.code, v.tenant_id { v.tenant_id = tenant; v.id = id; v.code = code }
   else discard returning v
 }
 
 # The tenant is left out, and so is missing in the row and in the key that the insert gives.
 mutation keep_loose_voucher(id: Long, code: String) {
-  insert Voucher v matched by v.tenant_id, v.code, v.id { v.id = id, v.code = code }
+  insert Voucher v matched by v.tenant_id, v.code, v.id { v.id = id; v.code = code }
   else discard returning v
 }
 
 stream query bookings() {
   from b in Booking
   order by b.id
-  select b { id, tenant_id, note }
+  select b { id; tenant_id; note }
 }
 
 # Feature 055: the same conflicts from a list, which SQLite answers over the rowid.
 record BookingArrival {
-  tenant: Int;
-  id: Int;
-  note: String;
+  tenant: Int
+  id: Int
+  note: String
 }
 
 mutation add_bookings(arrivals: List<BookingArrival>) {
-  insert Booking b from row in arrivals { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  insert Booking b from row in arrivals { b.tenant_id = row.tenant; b.id = row.id; b.note = row.note }
 }
 
 mutation put_bookings(arrivals: List<BookingArrival>) {
-  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant; b.id = row.id; b.note = row.note }
   else update { b.note = row.note }
 }
 
 mutation keep_bookings(arrivals: List<BookingArrival>) {
-  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant b.id = row.id b.note = row.note }
+  insert Booking b from row in arrivals matched by b.tenant_id, b.id { b.tenant_id = row.tenant; b.id = row.id; b.note = row.note }
   else discard
 }

@@ -1,96 +1,96 @@
 # Feature 040: a key says every column it has, so one part of a reference that shares members is named alone.
-module key_parts;
+module key_parts
 
-entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id); } }
+entity Enrollment { tenant_id: Int; id: Int; student_id: Int; rules { unique(tenant_id, id, student_id); primary(tenant_id, id) } }
 
 entity Sheet {
-  id: Int @primary;
-  tenant_id: Int;
-  student_id: Int;
-  sheet_date: Date;
-  marks: Int;
-  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
+  id: Int @primary
+  tenant_id: Int
+  student_id: Int
+  sheet_date: Date
+  marks: Int
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared)
 
   rules {
-    unique(tenant_id, enrollment.id, sheet_date);
+    unique(tenant_id, enrollment.id, sheet_date)
   }
 }
 
 // The key that names the whole reference, which is as it was: it has the shared column too (ORM345).
 entity Wide {
-  id: Int @primary;
-  tenant_id: Int;
-  student_id: Int;
-  sheet_date: Date;
-  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
+  id: Int @primary
+  tenant_id: Int
+  student_id: Int
+  sheet_date: Date
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared)
 
   rules {
-    unique(tenant_id, enrollment, sheet_date);
+    unique(tenant_id, enrollment, sheet_date)
   }
 }
 
 entity Grade {
-  tenant_id: Int;
-  student_id: Int;
-  score: Int;
-  enrollment: Enrollment by (tenant_id shared, id, student_id shared);
+  tenant_id: Int
+  student_id: Int
+  score: Int
+  enrollment: Enrollment by (tenant_id shared, id, student_id shared)
 
   rules {
-    primary(tenant_id, enrollment.id);
+    primary(tenant_id, enrollment.id)
   }
 }
 
 entity Remark {
-  id: Int @primary;
-  tenant_id: Int;
-  grade: Grade by (tenant_id shared, enrollment.id);
+  id: Int @primary
+  tenant_id: Int
+  grade: Grade by (tenant_id shared, enrollment.id)
 }
 
 record NewSheet {
-  id: Int;
-  sheet_date: Date;
-  marks: Int;
-  enrollment: Enrollment;
+  id: Int
+  sheet_date: Date
+  marks: Int
+  enrollment: Enrollment
 }
 
 mutation add_enrollment(tenant: Int, id: Int, student: Int) {
-  insert Enrollment e { e.tenant_id = tenant, e.id = id, e.student_id = student } returning e
+  insert Enrollment e { e.tenant_id = tenant; e.id = id; e.student_id = student } returning e
 }
 
 mutation save_sheet(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment, marks: Int) {
-  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.sheet_date { s.id = id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = day, s.enrollment = enrollment, s.marks = marks }
+  insert Sheet s matched by s.tenant_id, s.enrollment.id, s.sheet_date { s.id = id; s.tenant_id = tenant; s.student_id = student; s.sheet_date = day; s.enrollment = enrollment; s.marks = marks }
   else update { s.marks = marks } returning s
 }
 
 // The rows of a list (055) meet the key of the part, each by itself.
 mutation save_sheets(tenant: Int, student: Int, sheets: List<NewSheet>) {
   insert Sheet s from row in sheets matched by s.tenant_id, s.enrollment.id, s.sheet_date {
-    s.id = row.id, s.tenant_id = tenant, s.student_id = student, s.sheet_date = row.sheet_date, s.marks = row.marks, s.enrollment = row.enrollment
+    s.id = row.id; s.tenant_id = tenant; s.student_id = student; s.sheet_date = row.sheet_date; s.marks = row.marks; s.enrollment = row.enrollment
   }
   else update { s.marks = row.marks }
 }
 
 mutation save_wide(id: Int, tenant: Int, student: Int, day: Date, enrollment: Enrollment) {
-  insert Wide w matched by w.tenant_id, w.enrollment, w.sheet_date { w.id = id, w.tenant_id = tenant, w.student_id = student, w.sheet_date = day, w.enrollment = enrollment }
+  insert Wide w matched by w.tenant_id, w.enrollment, w.sheet_date { w.id = id; w.tenant_id = tenant; w.student_id = student; w.sheet_date = day; w.enrollment = enrollment }
   else discard returning w
 }
 
 mutation add_grade(tenant: Int, student: Int, enrollment: Enrollment, score: Int) {
-  insert Grade g { g.tenant_id = tenant, g.student_id = student, g.enrollment = enrollment, g.score = score } returning g
+  insert Grade g { g.tenant_id = tenant; g.student_id = student; g.enrollment = enrollment; g.score = score } returning g
 }
 
 mutation add_remark(id: Int, tenant: Int, grade: Grade) {
-  insert Remark r { r.id = id, r.tenant_id = tenant, r.grade = grade } returning r
+  insert Remark r { r.id = id; r.tenant_id = tenant; r.grade = grade } returning r
 }
 
 stream query sheets() {
   from s in Sheet
   order by s.id
-  select s { id, marks }
+  select s { id; marks }
 }
 
 stream query remarks() {
   from r in Remark
   order by r.id
-  select r { id, grade: { score } }
+  select r { id; grade: { score } }
 }

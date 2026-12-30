@@ -46,7 +46,7 @@ Entities are authored as PascalCase:
 
 ```goql
 entity User {
-  created_at: DateTime;
+  created_at: DateTime
 }
 ```
 

@@ -15,35 +15,35 @@ public sealed class CSharpTypeTests
     private const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
 
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
-        scalar Code extending String @max_length(3) @csharp("Domain.Code");
-        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter");
-        scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter");
-        scalar Status extending String @one_of("open", "closed") @csharp("Domain.Status", converter: "App.StatusConverter");
-        scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter");
-        scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
+        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
+        scalar Code extending String @max_length(3) @csharp("Domain.Code")
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter")
+        scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter")
+        scalar Status extending String @one_of("open", "closed") @csharp("Domain.Status", converter: "App.StatusConverter")
+        scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter")
+        scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter")
 
         entity User {
-          id: UserId @primary;
-          email: Email @unique;
-          code: Code?;
-          level: Level?;
-          status: Status;
-          seen: Stamp?;
-          wall: Local?;
-          boss: User?;
-          tickets: Set<Ticket>;
+          id: UserId @primary
+          email: Email @unique
+          code: Code?
+          level: Level?
+          status: Status
+          seen: Stamp?
+          wall: Local?
+          boss: User?
+          tickets: Set<Ticket>
         }
 
-        entity Ticket { code: Code; number: Int; owner: User; title: String; rules { primary(code, number); } }
+        entity Ticket { code: Code; number: Int; owner: User; title: String; rules { primary(code, number) } }
 
-        entity Note { id: Int @primary; ticket: Ticket; }
+        entity Note { id: Int @primary; ticket: Ticket }
         """;
 
     private const string Units = """
-        module app;
+        module app
 
         stream query by_id(id: UserId) { from u in User where u.id == id select u }
 
@@ -81,7 +81,7 @@ public sealed class CSharpTypeTests
 
         stream query shaped() {
           from u in User
-          select u { email, level, boss: { email, code }, tickets: { code, number, title } }
+          select u { email; level; boss: { email; code }; tickets: { code; number; title } }
         }
 
         stream query extremes() {
@@ -119,17 +119,17 @@ public sealed class CSharpTypeTests
         }
 
         mutation add_ticket(owner: UserId, code: Code) {
-          insert Ticket t { t.code = code t.number = 1 t.owner = owner t.title = "a" } returning t
+          insert Ticket t { t.code = code; t.number = 1; t.owner = owner; t.title = "a" } returning t
         }
 
         mutation chain(id: UserId, email: Email, status: Status, code: Code) {
-          with user = (insert User u { u.id = id u.email = email u.status = status } returning u.id)
-          insert Ticket t { t.code = code t.number = 2 t.owner = user t.title = "b" } returning t
+          with user = (insert User u { u.id = id; u.email = email; u.status = status } returning u.id)
+          insert Ticket t { t.code = code; t.number = 2; t.owner = user; t.title = "b" } returning t
         }
 
         stream query notes(key: Ticket) { from n in Note where n.ticket == key select n }
 
-        mutation add_note(id: Int, key: Ticket) { insert Note n { n.id = id n.ticket = key } returning n }
+        mutation add_note(id: Int, key: Ticket) { insert Note n { n.id = id; n.ticket = key } returning n }
         """;
 
     private const string Domain = """
@@ -298,7 +298,7 @@ public sealed class CSharpTypeTests
 
     // An optional key of several members, and values of the user that go into a collection of their base.
     private const string Corners = """
-        module app;
+        module app
 
         stream query maybe_notes(key: optional Ticket) { from n in Note where n.ticket == key when key select n }
 
@@ -348,14 +348,14 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             """
-            module app;
+            module app
 
-            scalar Owned extending Int @csharp("Domain.Tenant", converter: "App.OwnedConverter");
-            scalar Held extending Int @csharp("Domain.Tenant", converter: "App.HeldConverter");
+            scalar Owned extending Int @csharp("Domain.Tenant", converter: "App.OwnedConverter")
+            scalar Held extending Int @csharp("Domain.Tenant", converter: "App.HeldConverter")
 
-            entity Locker { tenant: Held; number: Int; rules { primary(tenant, number); } }
+            entity Locker { tenant: Held; number: Int; rules { primary(tenant, number) } }
 
-            entity Loan { id: Int @primary; tenant: Owned; locker: Locker by (tenant shared, number); }
+            entity Loan { id: Int @primary; tenant: Owned; locker: Locker by (tenant shared, number) }
             """
         );
 
@@ -367,11 +367,11 @@ public sealed class CSharpTypeTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             """
-            module app;
+            module app
 
-            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
 
-            entity User { id: Int @primary; email: Email; }
+            entity User { id: Int @primary; email: Email }
             """,
             """
             namespace Domain { public sealed record Email(string Value); }
@@ -407,33 +407,33 @@ public sealed class CSharpTypeTests
     [Arguments("@csharp(\"A\") @csharp(\"B\")", "ORM107")]
     public async Task Annotation_that_says_no_type_is_refused(string annotation, string id)
     {
-        var ids = Ids($"module app;\n\nscalar Email extending String {annotation};\n");
+        var ids = Ids($"module app\n\nscalar Email extending String; {annotation};\n");
 
         await Assert.That(ids).Contains(id);
     }
 
     [Test]
-    [Arguments("entity User { id: Int @primary; name: String @csharp(\"A\"); }")]
-    [Arguments("@csharp(\"A\") entity User { id: Int @primary; }")]
+    [Arguments("entity User { id: Int @primary; name: String @csharp(\"A\") }")]
+    [Arguments("@csharp(\"A\") entity User { id: Int @primary }")]
     public async Task Annotation_goes_on_a_scalar_only(string declaration)
     {
-        var ids = Ids("module app;\n\n" + declaration);
+        var ids = Ids("module app\n\n" + declaration);
 
         await Assert.That(ids).Contains("ORM036");
     }
 
     [Test]
-    [Arguments("entity User { id: Int @primary; mails: Set<Email>; }")]
-    [Arguments("entity User { id: Int @primary; mails: List<Email>; }")]
-    [Arguments("entity User { id: Int @primary; counts: Map<Email, Int>; }")]
-    [Arguments("entity User { id: Int @primary; counts: Map<String, Email>; }")]
+    [Arguments("entity User { id: Int @primary; mails: Set<Email> }")]
+    [Arguments("entity User { id: Int @primary; mails: List<Email> }")]
+    [Arguments("entity User { id: Int @primary; counts: Map<Email, Int> }")]
+    [Arguments("entity User { id: Int @primary; counts: Map<String, Email> }")]
     [Arguments(
-        "entity User { id: Int @primary; }\nstream query q(mails: Set<Email>) { from u in User select u }"
+        "entity User { id: Int @primary }\nstream query q(mails: Set<Email>) { from u in User select u }"
     )]
     public async Task Collection_of_values_of_a_type_of_the_user_is_refused(string declaration)
     {
         var ids = Ids(
-            "module app;\n\nscalar Email extending String @csharp(\"Domain.Email\");\n\n"
+            "module app\n\nscalar Email extending String @csharp(\"Domain.Email\")\n\n"
                 + declaration
         );
 
@@ -444,8 +444,8 @@ public sealed class CSharpTypeTests
     public async Task Scalar_that_two_files_declare_differently_is_refused()
     {
         var ids = Ids(
-            "module app;\nscalar Email extending String @csharp(\"A.Email\");",
-            "module app;\nscalar Email extending String @csharp(\"B.Email\");"
+            "module app\nscalar Email extending String @csharp(\"A.Email\")",
+            "module app\nscalar Email extending String @csharp(\"B.Email\")"
         );
 
         await Assert.That(ids).Contains("ORM397");
@@ -457,8 +457,8 @@ public sealed class CSharpTypeTests
     public async Task Key_of_a_type_of_the_user_over_no_integer_is_not_generated(string type)
     {
         var ids = Ids(
-            $"module app;\nscalar Id extending {type} @csharp(\"A.Id\");\n"
-                + "entity User { id: Id @primary @generated; }"
+            $"module app\nscalar Id extending {type} @csharp(\"A.Id\")\n"
+                + "entity User { id: Id @primary @generated }"
         );
 
         await Assert.That(ids).Contains("ORM155");
@@ -469,9 +469,9 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             """
-            module app;
-            scalar Size extending Int @csharp("A.Size");
-            entity User { id: Int @primary; }
+            module app
+            scalar Size extending Int @csharp("A.Size")
+            entity User { id: Int @primary }
             stream query q(size: Size) { from u in User order by u.id take size select u }
             """
         );
@@ -482,34 +482,34 @@ public sealed class CSharpTypeTests
     // Items of maps (047): whole, by a member and as a shape, of a row and inside a collection; and values that are read
     // from an entity, which are of the base that the collection is declared with.
     private const string MapSchema = """
-        module app;
+        module app
 
-        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
-        scalar Code extending String @csharp("Domain.Code");
-        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter");
-        scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter");
+        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
+        scalar Code extending String @csharp("Domain.Code")
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter")
+        scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter")
 
-        entity User { id: UserId @primary; shops: Set<Shop>; }
+        entity User { id: UserId @primary; shops: Set<Shop> }
 
         entity Shop {
-          id: UserId @primary;
-          owner: User;
-          contacts: Map<Code, Contact>(key: code);
-          levels: Map<String, Int>(from: Contact, key: code, value: level);
-          emails: Set<String>(from: Contact, value: email);
+          id: UserId @primary
+          owner: User
+          contacts: Map<Code, Contact>(key: code)
+          levels: Map<String, Int>(from: Contact, key: code, value: level)
+          emails: Set<String>(from: Contact, value: email)
         }
 
         entity Contact {
-          id: UserId @primary;
-          shop: Shop;
-          code: Code;
-          email: Email;
-          level: Level;
-          backup: Level?;
-          boss: User?;
+          id: UserId @primary
+          shop: Shop
+          code: Code
+          email: Email
+          level: Level
+          backup: Level?
+          boss: User?
 
           rules {
-            unique(shop, code);
+            unique(shop, code)
           }
         }
 
@@ -521,7 +521,7 @@ public sealed class CSharpTypeTests
             whole = s.contacts[code]
             email = s.contacts[code]?.email
             level = named?.level
-            shaped = named { id, email, level, backup, boss: { id } }
+            shaped = named { id; email; level; backup; boss: { id } }
             value = s.levels[code]
           }
         }
@@ -533,7 +533,7 @@ public sealed class CSharpTypeTests
             shops = (from s in u.shops select {
               s.id
               whole = s.contacts[code]
-              shaped = s.contacts[code] { email, level, backup }
+              shaped = s.contacts[code] { email; level; backup }
               level = s.contacts[code]?.level
             })
           }
@@ -542,12 +542,12 @@ public sealed class CSharpTypeTests
         stream query values(email: Email) {
           from s in Shop
           where s.emails.Contains(email)
-          select s { id, contacts: { email }, levels, emails }
+          select s { id; contacts: { email }; levels; emails }
         }
 
         stream query summaries() {
           from s in Shop
-          select { top = max(s.emails), high = max(from x in s.levels select x), typed = max(from x in s.contacts select x.level) }
+          select { top = max(s.emails); high = max(from x in s.levels select x); typed = max(from x in s.contacts select x.level) }
         }
         """;
 
@@ -616,10 +616,10 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             $$"""
-            module app;
-            scalar Email extending String @csharp("Domain.Email");
-            entity Shop { id: Int @primary; read: {{type}}; }
-            entity Contact { id: Int @primary; shop: Shop; email: Email; name: String; rules { unique(shop, email); } }
+            module app
+            scalar Email extending String @csharp("Domain.Email")
+            entity Shop { id: Int @primary; read: {{type}} }
+            entity Contact { id: Int @primary; shop: Shop; email: Email; name: String; rules { unique(shop, email) } }
             """
         );
 
@@ -628,33 +628,33 @@ public sealed class CSharpTypeTests
 
     // A session value is one of the scalar, as a parameter is: in its record, in a default, a policy and a unit.
     private const string SessionSchema = """
-        module app;
+        module app
 
-        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter");
-        scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter");
-        scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
-        alias Tenant = UserId;
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter")
+        scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter")
+        scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter")
+        alias Tenant = UserId
 
-        session tenant: Tenant;
-        session since: Stamp;
-        session wall: Local;
-        session plain: Uuid;
+        session tenant: Tenant
+        session since: Stamp
+        session wall: Local
+        session plain: Uuid
 
-        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; rules { postgres::policy(tenant == session::tenant); } }
+        entity Note { id: Int @primary; tenant: UserId @default(session::tenant); text: String; rules { postgres::policy(tenant == session::tenant) } }
 
         stream query mine() {
           from n in Note
           where n.tenant == session::tenant && n.tenant != session::plain
-          select { n.id, tenant = session::tenant, plain = session::plain, since = session::since }
+          select { n.id; tenant = session::tenant; plain = session::plain; since = session::since }
         }
 
-        function fold(id: Uuid): String = "public.fold";
+        function fold(id: Uuid): String = "public.fold"
 
         query folded(id: UserId) {
-          select { given = fold(id), held = fold(session::tenant) }
+          select { given = fold(id); held = fold(session::tenant) }
         }
 
-        mutation add(id: Int, text: String) { insert Note n { n.id = id n.text = text } returning n }
+        mutation add(id: Int, text: String) { insert Note n { n.id = id; n.text = text } returning n }
         """;
 
     private const string SessionUse = """
@@ -710,14 +710,14 @@ public sealed class CSharpTypeTests
 
     // The converter gives the value of the base, and the SQL casts it to the type of the column (044).
     private const string ColumnTypeSchema = """
-        module app;
+        module app
 
-        scalar Email extending String @postgres::column_type("public.citext") @csharp("Domain.Email", converter: "App.EmailConverter");
-        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter") @postgres::column_type("varchar(36)");
+        scalar Email extending String @postgres::column_type("public.citext") @csharp("Domain.Email", converter: "App.EmailConverter")
+        scalar UserId extending Uuid @csharp("Domain.UserId", converter: "App.UserIdConverter") @postgres::column_type("varchar(36)")
 
-        entity User { id: UserId @primary; email: Email @unique; boss: User?; notes: Map<Int, Note>(key: number); }
+        entity User { id: UserId @primary; email: Email @unique; boss: User?; notes: Map<Int, Note>(key: number) }
 
-        entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; rules { unique(owner, number); } }
+        entity Note { id: UserId @primary; owner: User; number: Int; mail: Email; rules { unique(owner, number) } }
 
         stream query by_email(email: Email, ids: List<UserId>) {
           from u in User where u.email == email && u.id in ids select u
@@ -726,11 +726,11 @@ public sealed class CSharpTypeTests
         stream query first_notes() {
           from u in User
           let mail = u.email
-          select { mail = mail, note = u.notes[1], top = max(from o in User select o.email) }
+          select { mail = mail; note = u.notes[1]; top = max(from o in User select o.email) }
         }
 
         mutation add(id: UserId, email: Email, boss: UserId) {
-          insert User u { u.id = id u.email = email u.boss = boss } returning u
+          insert User u { u.id = id; u.email = email; u.boss = boss } returning u
         }
         """;
 
@@ -785,12 +785,12 @@ public sealed class CSharpTypeTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             """
-            module app;
+            module app
 
-            scalar Grade extending Short @csharp("Domain.Grade", converter: "App.GradeConverter");
-            scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter");
+            scalar Grade extending Short @csharp("Domain.Grade", converter: "App.GradeConverter")
+            scalar Level extending Int @csharp("Domain.Level", converter: "App.LevelConverter")
 
-            entity Paper { id: Int @primary; grade: Grade?; level: Level?; }
+            entity Paper { id: Int @primary; grade: Grade?; level: Level? }
 
             stream query graded() {
               from p in Paper
@@ -849,17 +849,17 @@ public sealed class CSharpTypeTests
     public async Task Value_of_a_binding_that_shares_a_part_is_compared(string scalar, string type)
     {
         var schema = $$"""
-            module app;
+            module app
 
-            scalar Part extending {{type}} @csharp("Domain.{{scalar}}", converter: "App.{{scalar}}Converter");
+            scalar Part extending {{type}} @csharp("Domain.{{scalar}}", converter: "App.{{scalar}}Converter")
 
-            entity Room { part: Part; number: Int; rules { primary(part, number); } }
+            entity Room { part: Part; number: Int; rules { primary(part, number) } }
 
-            entity Booking { id: Int @primary; part: Part; room: Room? by (part shared, number); label: String?; }
+            entity Booking { id: Int @primary; part: Part; room: Room? by (part shared, number); label: String? }
 
             mutation book(id: Int, room: Room) {
               with old = (update Booking b where b.id == 0 set { b.label = "a" } returning b.part)
-              insert Booking b { b.id = id b.part = old b.room = room } returning b
+              insert Booking b { b.id = id; b.part = old; b.room = room } returning b
             }
             """;
 
@@ -876,20 +876,20 @@ public sealed class CSharpTypeTests
     public async Task Decimal_of_the_converter_is_held_to_the_digits_of_the_column(string type)
     {
         var schema = $$"""
-            module app;
+            module app
 
-            scalar Money extending Decimal(7, 2) @csharp("Domain.Money", converter: "App.MoneyConverter");
+            scalar Money extending Decimal(7, 2) @csharp("Domain.Money", converter: "App.MoneyConverter")
 
-            entity Line { id: Int @primary; price: {{type}}; }
+            entity Line { id: Int @primary; price: {{type}} }
 
-            record NewLine { id: Int; price: {{type}}; }
+            record NewLine { id: Int; price: {{type}} }
 
-            mutation add(id: Int, price: Money) { insert Line l { l.id = id l.price = price } }
+            mutation add(id: Int, price: Money) { insert Line l { l.id = id; l.price = price } }
 
-            mutation add_one(line: NewLine) { insert Line l { l.id = line.id l.price = line.price } }
+            mutation add_one(line: NewLine) { insert Line l { l.id = line.id; l.price = line.price } }
 
             mutation add_all(lines: List<NewLine>) {
-              insert Line l from row in lines { l.id = row.id l.price = row.price }
+              insert Line l from row in lines { l.id = row.id; l.price = row.price }
             }
             """;
 
@@ -978,17 +978,17 @@ public sealed class CSharpTypeTests
     public async Task Dates_that_are_converted_are_checked_once_before_the_first_statement()
     {
         const string schema = """
-            module app;
+            module app
 
-            scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
+            scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter")
 
-            entity Slot { at: Local; number: Int; rules { primary(at, number); } }
+            entity Slot { at: Local; number: Int; rules { primary(at, number) } }
 
-            entity Booking { id: Int @primary; slot: Slot; label: String?; }
+            entity Booking { id: Int @primary; slot: Slot; label: String? }
 
             mutation book(id: Int, slot: Slot, walls: List<Local>) {
               with old = (update Booking b where b.slot.at in walls set { b.label = "a" })
-              insert Booking b { b.id = id b.slot = slot } returning b
+              insert Booking b { b.id = id; b.slot = slot } returning b
             }
             """;
 
@@ -1024,23 +1024,23 @@ public sealed class CSharpTypeTests
     public async Task Declaration_that_is_refused_names_no_type(string declared, string id)
     {
         var refused =
-            $"module app;\nalias Tags = List<String>;\nscalar Email extending {declared};";
+            $"module app\nalias Tags = List<String>\nscalar Email extending {declared}";
         const string units = """
-            module app;
-            entity User { id: Int @primary; email: String; }
+            module app
+            entity User { id: Int @primary; email: String }
             stream query q(email: Email) { from u in User where u.email == email select u }
             stream query some(emails: List<Email>) { from u in User where u.email in emails select u }
             """;
 
         // Refused for a type that is taken (ORM396), and nothing where the declaration is.
         const string collections = """
-            module app;
+            module app
             stream query all(emails: Set<Email>, map: Map<Email, Int>) { from u in User select u }
             """;
 
         const string agreed = """
-            module app;
-            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
+            module app
+            scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
             """;
 
         var alone = Run(refused, units, collections);
@@ -1055,18 +1055,18 @@ public sealed class CSharpTypeTests
 
     // The old place is said once, and what is written there is read all the same (038), first in the file or not.
     [Test]
-    [Arguments("module app;\n", $"{Email} scalar Email extending String;")]
-    [Arguments("module app;\n", $"scalar Email {Email} extending String;")]
+    [Arguments("module app\n", $"{Email} scalar Email extending String;")]
+    [Arguments("module app\n", $"scalar Email {Email} extending String;")]
     [Arguments("", $"{Email} scalar Email extending String;")]
     [Arguments("", $"scalar Email {Email} extending String;")]
     public async Task Annotation_in_another_place_is_the_only_error(string module, string declared)
     {
         const string units = """
-            entity User { id: Int @primary; email: String; }
+            entity User { id: Int @primary; email: String }
             stream query q(email: Email) { from u in User where u.email == email select u }
             """;
 
-        const string agreed = $"scalar Email extending String {Email};";
+        const string agreed = $"scalar Email extending String; {Email};";
 
         string[] files = [module + declared, module + units, module + agreed];
 
@@ -1080,13 +1080,13 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             """
-            module app;
+            module app
             scalar Name extending String
             @csharp("Domain.Email") scalar Email extending String;
             """,
             """
-            module app;
-            scalar Name extending String;
+            module app
+            scalar Name extending String
             """
         );
 
@@ -1100,9 +1100,9 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             $$"""
-            module app;
-            scalar Cursor extending {{type}} @csharp("A.Cursor");
-            entity User { id: Int @primary; }
+            module app
+            scalar Cursor extending {{type}} @csharp("A.Cursor")
+            entity User { id: Int @primary }
             stream query q(n: Cursor) { from u in User order by u.id take n select u }
             """
         );
@@ -1140,18 +1140,18 @@ public sealed class CSharpTypeTests
     )
     {
         var schema = $$"""
-            module app;
+            module app
 
-            scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter");
-            scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter");
+            scalar Stamp extending DateTime @csharp("Domain.Stamp", converter: "App.StampConverter")
+            scalar Local extending LocalDateTime @csharp("Domain.Local", converter: "App.LocalConverter")
 
             entity Record {
-              id: Int @primary;
-              label: String?;
-              stamps: List<DateTime>;
-              walls: Set<LocalDateTime>;
-              stamp_of: Map<String, DateTime>;
-              of_stamp: Map<DateTime, String>;
+              id: Int @primary
+              label: String?
+              stamps: List<DateTime>
+              walls: Set<LocalDateTime>
+              stamp_of: Map<String, DateTime>
+              of_stamp: Map<DateTime, String>
             }
 
             mutation note(id: Int, at: {{type}}) {
@@ -1249,14 +1249,14 @@ public sealed class CSharpTypeTests
 
     // 'Equals(object)' is the only one that an enum has.
     private const string Badges = """
-        module app;
+        module app
 
-        scalar Status extending String @csharp("Domain.Status", converter: "App.StatusConverter");
-        scalar Code extending String @csharp("Domain.Code");
+        scalar Status extending String @csharp("Domain.Status", converter: "App.StatusConverter")
+        scalar Code extending String @csharp("Domain.Code")
 
-        entity Owner { id: Int @primary; badges: Set<Badge>; marks: Set<Mark>; }
-        entity Badge { status: Status; number: Int; owner: Owner; rules { primary(status, number); } }
-        entity Mark { badge: Badge; place: Int; owner: Owner; rules { primary(badge, place); } }
+        entity Owner { id: Int @primary; badges: Set<Badge>; marks: Set<Mark> }
+        entity Badge { status: Status; number: Int; owner: Owner; rules { primary(status, number) } }
+        entity Mark { badge: Badge; place: Int; owner: Owner; rules { primary(badge, place) } }
         """;
 
     [Test]
@@ -1268,7 +1268,7 @@ public sealed class CSharpTypeTests
 
                 stream query shaped() {
                   from o in Owner
-                  select o { badges: { status, number }, marks: { place, badge: { status, number } } }
+                  select o { badges: { status; number }; marks: { place; badge: { status; number } } }
                 }
                 """;
 
@@ -1299,7 +1299,7 @@ public sealed class CSharpTypeTests
 
                 stream query shaped() {
                   from o in Owner
-                  select o { badges: { status, number } into Domain.Card }
+                  select o { badges: { status; number } into Domain.Card }
                 }
                 """;
 
@@ -1333,9 +1333,9 @@ public sealed class CSharpTypeTests
     {
         TestAdditionalText[] files =
         [
-            new("schema/a.goql", "module app;\nscalar Tenant extending Uuid;"),
-            new("schema/b.goql", "module app;\nscalar Tenant extending String;"),
-            new("schema/c.goql", "module app;\nsession tenant: Tenant;"),
+            new("schema/a.goql", "module app\nscalar Tenant extending Uuid"),
+            new("schema/b.goql", "module app\nscalar Tenant extending String"),
+            new("schema/c.goql", "module app\nsession tenant: Tenant"),
         ];
 
         var written = GeneratorTestHarness
@@ -1353,12 +1353,12 @@ public sealed class CSharpTypeTests
     {
         var ids = Ids(
             """
-            module app;
+            module app
 
-            scalar Tenant extending Uuid @csharp("Domain.class");
-            session tenant: Tenant;
+            scalar Tenant extending Uuid @csharp("Domain.class")
+            session tenant: Tenant
 
-            entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); rules { postgres::policy(tenant == session::tenant); } }
+            entity Note { id: Int @primary; tenant: Tenant @default(session::tenant); rules { postgres::policy(tenant == session::tenant) } }
 
             stream query mine() { from n in Note where n.tenant == session::tenant select n }
             """
@@ -1371,13 +1371,13 @@ public sealed class CSharpTypeTests
     public async Task Refused_type_is_told_once_beside_an_entity_of_its_name()
     {
         var ids = Ids(
-            "module app;\nscalar Email extending String @csharp(\"Domain.class\");",
+            "module app\nscalar Email extending String @csharp(\"Domain.class\")",
             """
-            module app;
-            entity User { id: Int @primary; email: String; }
+            module app
+            entity User { id: Int @primary; email: String }
             stream query q(email: Email) { from u in User where u.email == email select u }
             """,
-            "module other;\nentity Email { id: Int @primary; }"
+            "module other\nentity Email { id: Int @primary }"
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM395"]);

@@ -13,29 +13,29 @@ public sealed class SemanticTokensTests
     private const string Refresh = "workspace/semanticTokens/refresh";
 
     private const string Schema = """
-        module shop;
+        module shop
 
         entity User {
-          id: Uuid @primary;
-          name: String;
+          id: Uuid @primary
+          name: String
         }
 
         entity Book {
-          id: Uuid @primary;
-          title: String;
-          owner: User;
+          id: Uuid @primary
+          title: String
+          owner: User
         }
 
         """;
 
     private const string Units = """
-        module shop;
+        module shop
 
         query titles(wanted: String) {
           from b in Book
           let next = b.owner.name
           where b.title == wanted
-          select { next, b.title }
+          select { next; b.title }
         }
 
         """;
@@ -86,12 +86,12 @@ public sealed class SemanticTokensTests
 
         session.Project.Save(
             "schema.goql",
-            "module shop;\nentity Channel { id: Uuid @primary; stream: String; }\n"
+            "module shop\nentity Channel { id: Uuid @primary; stream: String }\n"
         );
 
         session.Send(
             "units.goql",
-            "module shop;\nstream query stream(stream: String) {\n  from c in Channel where c.stream == stream select c\n}\n"
+            "module shop\nstream query stream(stream: String) {\n  from c in Channel where c.stream == stream select c\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
@@ -112,7 +112,7 @@ public sealed class SemanticTokensTests
         session.Project.Save("schema.goql", Schema);
         session.Send(
             "units.goql",
-            "module shop;\nmutation rename(atomic: String) {\n  atomic(mode: \"checkpoint\") {\n"
+            "module shop\nmutation rename(atomic: String) {\n  atomic(mode: \"checkpoint\") {\n"
                 + "    update Book b where b.title == atomic set { b.title = atomic }\n  }\n}\n"
         );
 
@@ -131,7 +131,7 @@ public sealed class SemanticTokensTests
 
         session.Send(
             "units.goql",
-            "module shop;\n\nmutation name(id: Uuid, to: String) { update Book b where b.id == id set { b.title ??= to } }\n"
+            "module shop\n\nmutation name(id: Uuid, to: String) { update Book b where b.id == id set { b.title ??= to } }\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
@@ -155,7 +155,7 @@ public sealed class SemanticTokensTests
         // Two UTF-16 units and four bytes, before the names of the line.
         session.Send(
             "units.goql",
-            "module shop;\nentity A {\n  id: Uuid @primary;\n  name: String @check(name != \"😀\" && name != \"x\");\n}\n"
+            "module shop\nentity A {\n  id: Uuid @primary\n  name: String @check(name != \"😀\" && name != \"x\")\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
@@ -193,15 +193,15 @@ public sealed class SemanticTokensTests
 
         session.Project.Save(
             "schema.goql",
-            "module shop;\nentity User { id: Uuid @primary; name: String; count: Int; books: Set<Book>(owner: owner); }\n"
-                + "entity Book { id: Uuid @primary; title: String; owner: User; }\n"
+            "module shop\nentity User { id: Uuid @primary; name: String; count: Int; books: Set<Book>(owner: owner) }\n"
+                + "entity Book { id: Uuid @primary; title: String; owner: User }\n"
         );
 
         session.Send(
             "units.goql",
-            "module shop;\nquery q(count: Int, wanted: String) {\n  from u in User\n  "
+            "module shop\nquery q(count: Int, wanted: String) {\n  from u in User\n  "
                 + "where any(from b in u.books where b.title == wanted) && u.count == count\n  "
-                + "select { n = count(u.books), s = sum(from b in u.books select b.title.Length) }\n}\n"
+                + "select { n = count(u.books); s = sum(from b in u.books select b.title.Length) }\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
@@ -224,7 +224,7 @@ public sealed class SemanticTokensTests
         session.Project.Save("schema.goql", Schema);
         session.Send(
             "units.goql",
-            "module shop;\nquery all() {\n  from b in Book\n  "
+            "module shop\nquery all() {\n  from b in Book\n  "
                 + "select b { owner: { name } into App.Owner } into App.Card\n}\n"
         );
 
@@ -256,7 +256,7 @@ public sealed class SemanticTokensTests
         await using var session = await Open();
         session.Send(
             "units.goql",
-            "module shop;\nquery all() {\n  from b in Missing\n  select b\n}\n"
+            "module shop\nquery all() {\n  from b in Missing\n  select b\n}\n"
         );
 
         var tokens = await Tokens(session, "units.goql");
@@ -317,15 +317,15 @@ public sealed class SemanticTokensTests
         session.Send(
             "matched.goql",
             """
-            module matched;
+            module matched
 
             entity Entry {
-              id: Int @primary;
-              matched: String @unique;
-              same: String;
-              except: String;
-              keep: Int;
-              discard: Int;
+              id: Int @primary
+              matched: String @unique
+              same: String
+              except: String
+              keep: Int
+              discard: Int
             }
 
             mutation save_entry(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {

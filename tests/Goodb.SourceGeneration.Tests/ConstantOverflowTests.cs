@@ -150,13 +150,13 @@ public sealed class ConstantOverflowTests
         Diagnose(
             $$"""
             abstract entity Base {
-              id: Int @primary;
-              b: Byte; s: Short; n: Int; big: Long; d: Double; price: Decimal;
+              id: Int @primary
+              b: Byte; s: Short; n: Int; big: Long; d: Double; price: Decimal
             }
 
             entity Sample extending Base {
               rules {
-                check({{expression}});
+                check({{expression}})
               }
             }
             """
@@ -166,8 +166,8 @@ public sealed class ConstantOverflowTests
         Diagnose(
             $$"""
             entity Row {
-              id: Int @primary;
-              s: Short?; n: Int?; big: Long?; d: Double?; price: Decimal?;
+              id: Int @primary
+              s: Short?; n: Int?; big: Long?; d: Double?; price: Decimal?
             }
 
             {{unit}}
@@ -178,7 +178,7 @@ public sealed class ConstantOverflowTests
         [
             .. GeneratorTestHarness
                 .CreateDriver(
-                    new TestAdditionalText("schema/app.goql", "module app;\n\n" + declarations)
+                    new TestAdditionalText("schema/app.goql", "module app\n\n" + declarations)
                 )
                 .RunGenerators(CSharpCompilation.Create("Tests"))
                 .GetRunResult()

@@ -6,7 +6,7 @@ public sealed class UnknownTypeParameterTests
     [Test]
     [Arguments("query q(a: Nope, a: Int) { from x in Article select x }", "ORM130 'a':")]
     [Arguments(
-        "mutation m(a: Nope) { with a = (insert Tag t { t.id = t.id }) delete Article x where x.id == a.id }",
+        "mutation m(a: Nope) { with a = (insert Tag t { t.id = t.id }); delete Article x where x.id == a.id }",
         "ORM130 'a':"
     )]
     [Arguments("query q(true: Nope) { from x in Article select x }", "ORM064 'true':")]

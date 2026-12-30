@@ -11,34 +11,34 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class KeptKeyNameTests
 {
     private const string Hall = """
-        create module hall;
+        create module hall
 
-        create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
-        create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
-        create entity Room { id: Int @primary; }
+        create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column) } }
+        create entity Booking { seat: Seat; day: Int; rules { primary(seat, day) } }
+        create entity Room { id: Int @primary }
 
-        create entity Ticket { id: Int @primary; seat: Seat; room: Room; }
-        create entity CheckIn { id: Int @primary; booking: Booking; }
+        create entity Ticket { id: Int @primary; seat: Seat; room: Room }
+        create entity CheckIn { id: Int @primary; booking: Booking }
         """;
 
     private const string Exchange =
-        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column }";
 
     private const string ExchangeOfColumns =
         "alter entity Seat { alter row: Int @column(\"aside\"); alter column: Int @column(\"row\"); "
-        + "alter row: Int @column(\"column\"); }";
+        + "alter row: Int @column(\"column\") }";
 
-    private const string Rename = "alter entity Seat { rename row to line; }";
-    private const string RenameBack = "alter entity Seat { rename line to row; }";
+    private const string Rename = "alter entity Seat { rename row to line }";
+    private const string RenameBack = "alter entity Seat { rename line to row }";
 
-    private const string KeepSeat = "alter entity Ticket { keep seat; }";
-    private const string RestoreSeat = "alter entity Ticket { restore seat: Seat; }";
-    private const string KeepTicket = "keep entity Ticket;";
-    private const string RestoreTicket = "restore entity Ticket;";
-    private const string KeepBooking = "alter entity CheckIn { keep booking; }";
-    private const string RestoreBooking = "alter entity CheckIn { restore booking: Booking; }";
-    private const string KeepCheckIn = "keep entity CheckIn;";
-    private const string RestoreCheckIn = "restore entity CheckIn;";
+    private const string KeepSeat = "alter entity Ticket { keep seat }";
+    private const string RestoreSeat = "alter entity Ticket { restore seat: Seat }";
+    private const string KeepTicket = "keep entity Ticket";
+    private const string RestoreTicket = "restore entity Ticket";
+    private const string KeepBooking = "alter entity CheckIn { keep booking }";
+    private const string RestoreBooking = "alter entity CheckIn { restore booking: Booking }";
+    private const string KeepCheckIn = "keep entity CheckIn";
+    private const string RestoreCheckIn = "restore entity CheckIn";
 
     [Test]
     [Arguments(KeepSeat, Exchange, RestoreSeat)]
@@ -49,12 +49,12 @@ public sealed class KeptKeyNameTests
     [Arguments(KeepTicket, Rename, RestoreTicket)]
     [Arguments(KeepBooking, Exchange, RestoreBooking)]
     [Arguments(KeepBooking, Rename, RestoreBooking)]
-    [Arguments(KeepBooking, "alter entity Booking { rename seat to place; }", RestoreBooking)]
+    [Arguments(KeepBooking, "alter entity Booking { rename seat to place }", RestoreBooking)]
     [Arguments(KeepCheckIn, Exchange, RestoreCheckIn)]
     [Arguments(
-        "alter entity Seat { keep beside; }",
+        "alter entity Seat { keep beside }",
         Exchange,
-        "alter entity Seat { restore beside: Seat?; }"
+        "alter entity Seat { restore beside: Seat? }"
     )]
     public async Task A_part_that_has_another_name_holds_the_restore_back(
         string keep,
@@ -97,8 +97,8 @@ public sealed class KeptKeyNameTests
     [Arguments(KeepCheckIn, Rename, RenameBack, RestoreCheckIn)]
     [Arguments(
         KeepTicket,
-        "rename entity Seat to Chair;",
-        "rename entity Chair to Seat;",
+        "rename entity Seat to Chair",
+        "rename entity Chair to Seat",
         RestoreTicket
     )]
     public async Task Parts_that_took_their_names_again_let_it_come_back(params string[] changes)
@@ -114,9 +114,9 @@ public sealed class KeptKeyNameTests
             .That(
                 Said(
                     KeepSeat,
-                    "rename entity Seat to Chair;",
+                    "rename entity Seat to Chair",
                     Exchange.Replace("Seat", "Chair"),
-                    "alter entity Ticket { restore seat: Chair; }"
+                    "alter entity Ticket { restore seat: Chair }"
                 )
             )
             .Contains("Ticket.seat was kept with the columns 'seat_row', 'seat_column'");
@@ -129,9 +129,9 @@ public sealed class KeptKeyNameTests
         await Assert
             .That(
                 Said(
-                    "keep entity CheckIn; keep entity Booking;",
+                    "keep entity CheckIn; keep entity Booking",
                     Exchange,
-                    "restore entity Booking;"
+                    "restore entity Booking"
                 )
             )
             .EndsWith("for the restore; otherwise write it with 'declare'.");
@@ -166,7 +166,7 @@ public sealed class KeptKeyNameTests
     public async Task Parts_that_share_a_name_on_the_way_are_told_apart(string keep, string restore)
     {
         const string Through =
-            "alter entity Seat { rename row to Column; rename column to row; rename Column to column; }";
+            "alter entity Seat { rename row to Column; rename column to row; rename Column to column }";
 
         await Assert
             .That(Said(keep, Through, restore))
@@ -192,7 +192,7 @@ public sealed class KeptKeyNameTests
             + " } run { sql { SELECT 1 } }";
 
         await Assert
-            .That(Said("alter entity Seat { drop beside; }", keep, redefined, restore))
+            .That(Said("alter entity Seat { drop beside }", keep, redefined, restore))
             .Contains("parts of the key of Seat were renamed since");
     }
 
@@ -211,11 +211,11 @@ public sealed class KeptKeyNameTests
     )
     {
         var redefined =
-            $"declare {{ alter entity Seat {{ remove primary(row, column); {changes} add primary(row, column); }} }} "
+            $"declare {{ alter entity Seat {{ remove primary(row, column); {changes} add primary(row, column) }} }} "
             + "run { sql { SELECT 1 } }";
 
         await Assert
-            .That(Said("alter entity Seat { drop beside; }", keep, redefined, restore))
+            .That(Said("alter entity Seat { drop beside }", keep, redefined, restore))
             .Contains(
                 "parts of the key of Seat are gone since, though others may have their names; "
             );
@@ -223,7 +223,7 @@ public sealed class KeptKeyNameTests
         await Assert
             .That(
                 Said(
-                    "alter entity Seat { drop beside; }",
+                    "alter entity Seat { drop beside }",
                     keep,
                     redefined,
                     $"declare {{ {restore} }} run {{ sql {{ SELECT 1 }} }}"
@@ -237,8 +237,8 @@ public sealed class KeptKeyNameTests
     [Arguments(KeepTicket, RestoreTicket)]
     public async Task A_part_in_another_column_has_another_name(string keep, string restore)
     {
-        const string Moved = "alter entity Seat { alter row: Int @column(\"line\"); }";
-        const string Back = "alter entity Seat { alter row: Int; }";
+        const string Moved = "alter entity Seat { alter row: Int @column(\"line\") }";
+        const string Back = "alter entity Seat { alter row: Int }";
 
         await Assert
             .That(Said(keep, Moved, restore))
@@ -268,7 +268,7 @@ public sealed class KeptKeyNameTests
         await Assert
             .That(
                 Said(
-                    "alter entity Seat { keep beside; }",
+                    "alter entity Seat { keep beside }",
                     $"alter entity Seat {{ restore beside: Seat?; {changes} }}"
                 )
             )
@@ -286,7 +286,7 @@ public sealed class KeptKeyNameTests
         await Assert
             .That(
                 Said(
-                    "alter entity Seat { keep beside; }",
+                    "alter entity Seat { keep beside }",
                     $"alter entity Seat {{ restore beside: Seat?; {changes} }}"
                 )
             )
@@ -304,7 +304,7 @@ public sealed class KeptKeyNameTests
     public async Task A_restored_reference_that_is_as_it_was_or_gone_is_taken(string changes)
     {
         await Assert
-            .That(Said("alter entity Seat { keep beside; }", $"alter entity Seat {{ {changes} }}"))
+            .That(Said("alter entity Seat { keep beside }", $"alter entity Seat {{ {changes} }}"))
             .IsEqualTo("");
     }
 
@@ -351,7 +351,7 @@ public sealed class KeptKeyNameTests
         var said = Said(
             $"alter entity Seat {{ add note: String?; {above} }}",
             $"alter entity Seat {{ {before} rename row to aside; rename column to row; rename aside to column; "
-                + "keep beside; }"
+                + "keep beside }"
         );
 
         await Assert
@@ -375,15 +375,15 @@ public sealed class KeptKeyNameTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { keep room; }", "alter entity Ticket { restore room: Room; }")]
+    [Arguments("alter entity Ticket { keep room }", "alter entity Ticket { restore room: Room }")]
     [Arguments(KeepTicket, RestoreTicket)]
     public async Task A_key_of_one_member_is_renamed_as_before(string keep, string restore)
     {
         await Assert
-            .That(Said(keep, "alter entity Room { rename id to number; }", restore))
+            .That(Said(keep, "alter entity Room { rename id to number }", restore))
             .IsEqualTo("");
     }
 
     private static string Said(params string[] changes) =>
-        Replayed.Said([Hall, .. changes.Select(x => "module hall; " + x)]);
+        Replayed.Said([Hall, .. changes.Select(x => "module hall " + x)]);
 }

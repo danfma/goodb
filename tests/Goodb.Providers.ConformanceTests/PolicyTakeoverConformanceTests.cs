@@ -8,25 +8,25 @@ namespace Goodb.Providers.ConformanceTests;
 // order: the policy that the files say may not be the one of the database.
 public sealed class PolicyTakeoverConformanceTests
 {
-    private const string Session = "create module app; create session tenant_id: Uuid; ";
+    private const string Session = "create module app; create session tenant_id: Uuid ";
 
-    private const string Members = "entity Note { tenant_id: Uuid; id: Int @primary; }";
+    private const string Members = "entity Note { tenant_id: Uuid; id: Int @primary }";
 
     private const string Policed =
         Session
-        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { postgres::policy(tenant_id == session::tenant_id); } }";
+        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { postgres::policy(tenant_id == session::tenant_id) } }";
 
     private const string PolicedEverywhere =
         Session
-        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { policy(tenant_id == session::tenant_id); } }";
+        + "create entity Note { tenant_id: Uuid; id: Int @primary; rules { policy(tenant_id == session::tenant_id) } }";
 
-    private const string AddText = "module app; alter entity Note { add text: String?; }";
+    private const string AddText = "module app; alter entity Note { add text: String? }";
 
     private const string FirstSetting =
-        "module app; alter session tenant_id: Uuid @setting(\"app.first\");";
+        "module app; alter session tenant_id: Uuid @setting(\"app.first\")";
 
     private const string SecondSetting =
-        "module app; alter session tenant_id: Uuid @setting(\"app.second\");";
+        "module app; alter session tenant_id: Uuid @setting(\"app.second\")";
 
     private const string TableByHand =
         "CREATE SCHEMA app; CREATE TABLE app.note (tenant_id uuid NOT NULL, "
@@ -55,7 +55,7 @@ public sealed class PolicyTakeoverConformanceTests
         await Assert.That(await database.RowsAsync(Policies)).IsEmpty();
 
         var applied = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            Directory(Policed, "module app; alter entity Note { rename tenant_id to owner_id; }")
+            Directory(Policed, "module app; alter entity Note { rename tenant_id to owner_id }")
         );
 
         await Assert.That(applied.Refusal?.Message).IsNull();
@@ -121,7 +121,7 @@ public sealed class PolicyTakeoverConformanceTests
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
                 Policed,
-                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id); }"
+                "module app; alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }"
             ),
             allowDestructive: true
         );
@@ -151,10 +151,10 @@ public sealed class PolicyTakeoverConformanceTests
     public async Task Two_policies_added_in_another_order_are_the_same_schema()
     {
         const string low =
-            "module app; alter entity Note { add postgres::policy(id <= 100 && tenant_id == session::tenant_id); }";
+            "module app; alter entity Note { add postgres::policy(id <= 100 && tenant_id == session::tenant_id) }";
 
         const string high =
-            "module app; alter entity Note { add postgres::policy(id >= 1 && tenant_id == session::tenant_id); }";
+            "module app; alter entity Note { add postgres::policy(id >= 1 && tenant_id == session::tenant_id) }";
 
         await using var database = await AppliedDatabase.CreateAsync();
 
@@ -190,9 +190,9 @@ public sealed class PolicyTakeoverConformanceTests
     public async Task SQLite_goes_on_after_a_migration_that_it_has_no_SQL_for_is_marked()
     {
         const string rekeyed =
-            "module app; alter entity Note { alter id: Int; alter tenant_id: Uuid @primary; }";
+            "module app; alter entity Note { alter id: Int; alter tenant_id: Uuid @primary }";
 
-        const string another = "module app; create entity Other { id: Int @primary; }";
+        const string another = "module app; create entity Other { id: Int @primary }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Session + "create " + Members);
@@ -214,11 +214,11 @@ public sealed class PolicyTakeoverConformanceTests
     [Test]
     public async Task SQLite_goes_on_after_a_migration_with_a_policy_of_every_database_is_marked()
     {
-        const string another = "module app; create entity Other { id: Int @primary; }";
+        const string another = "module app; create entity Other { id: Int @primary }";
 
         const string narrowed =
             "module app; alter entity Note { remove policy(tenant_id == session::tenant_id); "
-            + "add postgres::policy(tenant_id == session::tenant_id); }";
+            + "add postgres::policy(tenant_id == session::tenant_id) }";
 
         await using var database = SqliteAppliedDatabase.Create();
 

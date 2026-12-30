@@ -9,13 +9,13 @@ public sealed class CollectionOptionTests
 {
     private const string Line = """
         entity Line {
-          id: Long @primary;
-          order: Order;
-          group: Int;
-          position: Int;
-          code: String;
-          key: Int;
-          owner: Int;
+          id: Long @primary
+          order: Order
+          group: Int
+          position: Int
+          code: String
+          key: Int
+          owner: Int
         }
         """;
 
@@ -130,7 +130,7 @@ public sealed class CollectionOptionTests
     }
 
     private static string Schema(string member) =>
-        $"module app;\nentity Order {{ id: Long @primary; {member} }}\n{Line}";
+        $"module app\nentity Order {{ id: Long @primary; {member} }}\n{Line}";
 
     private static string[] Of(string member) => Filled.Diagnostics(Schema(member));
 }

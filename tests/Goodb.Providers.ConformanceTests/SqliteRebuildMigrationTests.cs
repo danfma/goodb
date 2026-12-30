@@ -13,18 +13,18 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteRebuildMigrationTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Customer {
-          id: Int @primary @generated;
-          mail: String @unique;
-          level: Int @default(1);
-          code: String?;
+          id: Int @primary @generated
+          mail: String @unique
+          level: Int @default(1)
+          code: String?
         }
         create entity Order {
-          id: Int @primary;
-          customer: Customer;
-          total: Int @min(0);
-          note: String?;
+          id: Int @primary
+          customer: Customer
+          total: Int @min(0)
+          note: String?
         }
         """;
 
@@ -33,7 +33,7 @@ public sealed class SqliteRebuildMigrationTests
         INSERT INTO "shop.order" (id, customer_id, total, note) VALUES (10, 1, 5, 'n'), (11, 2, 7, NULL);
         """;
 
-    private const string NewDefault = "alter entity Customer { alter level: Int @default(2); }";
+    private const string NewDefault = "alter entity Customer { alter level: Int @default(2) }";
 
     private static readonly string[] Tables = ["shop.customer", "shop.order"];
 
@@ -91,15 +91,15 @@ public sealed class SqliteRebuildMigrationTests
 
     [Test]
     [Arguments(NewDefault)]
-    [Arguments("alter entity Customer { alter level: Int; }")]
-    [Arguments("alter entity Customer { alter mail: String; }")]
-    [Arguments("alter entity Customer { alter code: String? @unique; }")]
-    [Arguments("alter entity Order { add unique(customer, total); }")]
-    [Arguments("alter entity Customer { drop mail; }")]
+    [Arguments("alter entity Customer { alter level: Int }")]
+    [Arguments("alter entity Customer { alter mail: String }")]
+    [Arguments("alter entity Customer { alter code: String? @unique }")]
+    [Arguments("alter entity Order { add unique(customer, total) }")]
+    [Arguments("alter entity Customer { drop mail }")]
     [Arguments(
-        "alter entity Customer { alter level: Int @default(2); rename mail to email; drop code; }"
+        "alter entity Customer { alter level: Int @default(2); rename mail to email; drop code }"
     )]
-    [Arguments("alter entity Order { alter note: String @default(\"x\") = \"none\"; }")]
+    [Arguments("alter entity Order { alter note: String @default(\"x\") = \"none\" }")]
     public async Task A_rebuild_keeps_every_row_and_gives_the_schema(string change)
     {
         await using var database = await WithRowsAsync();
@@ -153,8 +153,8 @@ public sealed class SqliteRebuildMigrationTests
     [Test]
     public async Task A_restored_reference_gets_its_foreign_key_by_a_rebuild()
     {
-        const string Keep = "alter entity Order { keep customer; }";
-        const string Restore = "alter entity Order { restore customer: Customer; }";
+        const string Keep = "alter entity Order { keep customer }";
+        const string Restore = "alter entity Order { restore customer: Customer }";
 
         await using var database = await WithRowsAsync();
         await database.AppliesAsync(Shop, Keep);
@@ -170,8 +170,8 @@ public sealed class SqliteRebuildMigrationTests
     [Test]
     public async Task A_restored_reference_over_rows_without_their_target_is_refused()
     {
-        const string Keep = "alter entity Order { keep customer; }";
-        const string Restore = "alter entity Order { restore customer: Customer; }";
+        const string Keep = "alter entity Order { keep customer }";
+        const string Restore = "alter entity Order { restore customer: Customer }";
 
         await using var database = await WithRowsAsync();
         await database.AppliesAsync(Shop, Keep);
@@ -183,10 +183,10 @@ public sealed class SqliteRebuildMigrationTests
     }
 
     [Test]
-    [Arguments("alter entity Order { add unique(total); }", "UPDATE \"shop.order\" SET total = 5")]
-    [Arguments("alter entity Order { alter note: String; add unique(total); }", "SELECT 1")]
+    [Arguments("alter entity Order { add unique(total) }", "UPDATE \"shop.order\" SET total = 5")]
+    [Arguments("alter entity Order { alter note: String; add unique(total) }", "SELECT 1")]
     [Arguments(
-        "alter entity Order { add unique(customer); add check(total < 6, name: \"cap\"); }",
+        "alter entity Order { add unique(customer); add check(total < 6, name: \"cap\") }",
         "SELECT 1"
     )]
     public async Task Rows_that_the_new_table_refuses_leave_the_old_one(
@@ -247,7 +247,7 @@ public sealed class SqliteRebuildMigrationTests
     public async Task Indexes_and_triggers_are_made_again_with_the_new_names()
     {
         const string Change =
-            "alter entity Customer { rename mail to email; rename code to tag; alter level: Int @default(2); }";
+            "alter entity Customer { rename mail to email; rename code to tag; alter level: Int @default(2) }";
 
         await using var database = await WithRowsAsync();
 
@@ -361,8 +361,8 @@ public sealed class SqliteRebuildMigrationTests
     )
     {
         const string Change =
-            "alter entity Customer { alter level: Int @default(2); } "
-            + "alter entity Order { add unique(total); }";
+            "alter entity Customer { alter level: Int @default(2) }; "
+            + "alter entity Order { add unique(total) }";
 
         await using var database = await WithRowsAsync();
         await database.RewriteAsync(table, x => x + option);
@@ -377,7 +377,7 @@ public sealed class SqliteRebuildMigrationTests
     public async Task A_type_is_widened_to_one_that_is_stored_otherwise()
     {
         const string Change =
-            "alter entity Order { alter total: Decimal @min(0); alter id: Long @primary; }";
+            "alter entity Order { alter total: Decimal @min(0); alter id: Long @primary }";
 
         await using var database = await WithRowsAsync();
         await database.ExecuteAsync("UPDATE \"shop.order\" SET total = 2147483647 WHERE id = 10");
@@ -409,7 +409,7 @@ public sealed class SqliteRebuildMigrationTests
             database,
             "ORM249",
             Shop,
-            "alter entity Customer { alter level: Int @default(2); drop code; }"
+            "alter entity Customer { alter level: Int @default(2); drop code }"
         );
 
         await Assert.That(message).Contains("by_hand");
@@ -421,7 +421,7 @@ public sealed class SqliteRebuildMigrationTests
     {
         const string Hiding =
             "create module app; create entity Row { code: String @primary; a: Int @column(\"rowid\"); "
-            + "b: Int @column(\"_rowid_\"); c: Int @column(\"oid\"); }";
+            + "b: Int @column(\"_rowid_\"); c: Int @column(\"oid\") }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Hiding);
@@ -431,13 +431,13 @@ public sealed class SqliteRebuildMigrationTests
             database,
             "ORM249",
             Hiding,
-            "alter entity Row { alter a: Int @column(\"rowid\") @default(4); }"
+            "alter entity Row { alter a: Int @column(\"rowid\") @default(4) }"
         );
     }
 
     [Test]
-    [Arguments("drop entity Order;", "ALTER TABLE \"shop.order\" ADD COLUMN legacy_ref TEXT")]
-    [Arguments("drop entity Order;", "CREATE VIEW v AS SELECT * FROM \"shop.order\"")]
+    [Arguments("drop entity Order", "ALTER TABLE \"shop.order\" ADD COLUMN legacy_ref TEXT")]
+    [Arguments("drop entity Order", "CREATE VIEW v AS SELECT * FROM \"shop.order\"")]
     public async Task A_drop_of_a_table_that_holds_what_is_not_declared_is_refused(
         string change,
         string byHand
@@ -461,7 +461,7 @@ public sealed class SqliteRebuildMigrationTests
             """
         );
 
-        await RefusesAsync(database, "ORM249", Shop, "drop entity Order;");
+        await RefusesAsync(database, "ORM249", Shop, "drop entity Order");
     }
 
     // A failure in a later statement takes back the rebuild that came before it.
@@ -485,7 +485,7 @@ public sealed class SqliteRebuildMigrationTests
         await using var database = SqliteAppliedDatabase.Create();
 
         await database.AppliesAsync(
-            "create module app; create entity Above { id: Int @primary; count: Int; price: Decimal; rules { check(price >= count + 1); } }"
+            "create module app; create entity Above { id: Int @primary; count: Int; price: Decimal; rules { check(price >= count + 1) } }"
         );
 
         await using var session = await database.DataSource.OpenAsync();

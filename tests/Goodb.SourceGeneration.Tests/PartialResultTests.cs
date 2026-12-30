@@ -8,20 +8,20 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PartialResultTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity Person { id: Int @primary; first: String; boss: Person?; }
+        entity Person { id: Int @primary; first: String; boss: Person? }
 
-        query flat() { from p in Person select { p.id p.first } }
+        query flat() { from p in Person select { p.id; p.first } }
 
-        query shaped() { from p in Person select p { first, boss: { first } } }
+        query shaped() { from p in Person select p { first; boss: { first } } }
 
-        function fold(value: String): String = "fold";
+        function fold(value: String): String = "fold"
 
         query called(text: String) { select { text = fold(text) } }
 
         mutation add(id: Int, first: String) {
-          insert Person p { p.id = id p.first = first } returning { p.id p.first }
+          insert Person p { p.id = id; p.first = first } returning { p.id; p.first }
         }
         """;
 

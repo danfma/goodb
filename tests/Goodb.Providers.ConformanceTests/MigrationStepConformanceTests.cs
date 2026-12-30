@@ -15,21 +15,21 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationStepConformanceTests
 {
     private const string Shop = """
-        create module shop;
+        create module shop
         create entity Customer {
-          id: Int @primary;
-          mail: String @unique;
-          notes: String? @max_length(20);
-          fax: String?;
+          id: Int @primary
+          mail: String @unique
+          notes: String? @max_length(20)
+          fax: String?
         }
         create entity Order {
-          id: Int @primary;
-          customer: Customer;
-          total: Int @min(0);
+          id: Int @primary
+          customer: Customer
+          total: Int @min(0)
 
           rules {
-            unique(customer, total);
-            check(total < 1000 || customer != id);
+            unique(customer, total)
+            check(total < 1000 || customer != id)
           }
         }
         """;
@@ -48,9 +48,9 @@ public sealed class MigrationStepConformanceTests
     {
         await AppliesAsync(
             """
-            create module app;
-            create entity Team { id: Int @primary; lead: User?; }
-            create entity User { id: Long @primary; team: Team; boss: User?; }
+            create module app
+            create entity Team { id: Int @primary; lead: User? }
+            create entity User { id: Long @primary; team: Team; boss: User? }
             """
         );
     }
@@ -59,8 +59,8 @@ public sealed class MigrationStepConformanceTests
     public async Task A_reference_declared_before_its_target_is_typed_by_the_key_it_gets()
     {
         await AppliesAsync(
-            "create module app; create entity Team { id: Int @primary; lead: User?; } "
-                + "sql { SELECT 1 } create entity User { id: Long @primary; }"
+            "create module app; create entity Team { id: Int @primary; lead: User? }; "
+                + "sql { SELECT 1 }; create entity User { id: Long @primary }"
         );
     }
 
@@ -72,12 +72,12 @@ public sealed class MigrationStepConformanceTests
             Rows,
             """
             alter entity Customer {
-              add phone: String = "0";
-              add code: Int? = 4;
-              add active: Bool?;
-              add level: Int @default(1);
-              alter notes: String = "none";
-              alter fax: String? @max_length(40);
+              add phone: String = "0"
+              add code: Int? = 4
+              add active: Bool?
+              add level: Int @default(1)
+              alter notes: String = "none"
+              alter fax: String? @max_length(40)
             }
             """
         );
@@ -98,8 +98,8 @@ public sealed class MigrationStepConformanceTests
             Shop,
             Rows,
             """
-            alter entity Order { keep customer; keep total; }
-            alter entity Customer { keep mail; }
+            alter entity Order { keep customer; keep total }
+            alter entity Customer { keep mail }
             """,
             "sql { INSERT INTO shop.\"order\" (id) VALUES (12); DELETE FROM shop.customer WHERE id = 1; }"
         );
@@ -121,11 +121,11 @@ public sealed class MigrationStepConformanceTests
     {
         await using var database = await AppliesAsync(
             "create module app; create entity Item { id: Int @primary; kind: String @default(\"a\") @unique; "
-                + "version: Int @concurrency; }",
+                + "version: Int @concurrency }",
             "sql { INSERT INTO app.item (id, kind, version) VALUES (1, 'x', 3) }",
-            "alter entity Item { keep kind; keep version; }",
+            "alter entity Item { keep kind; keep version }",
             "sql { INSERT INTO app.item (id) VALUES (2) }",
-            "alter entity Item { restore kind: String = \"z\"; restore version: Long = 9; }"
+            "alter entity Item { restore kind: String = \"z\"; restore version: Long = 9 }"
         );
 
         await Assert
@@ -146,7 +146,7 @@ public sealed class MigrationStepConformanceTests
     )
     {
         await using var database = await AppliesAsync(
-            "create module m; create entity E { id: Int @primary; a: Int; b: Int; }",
+            "create module m; create entity E { id: Int @primary; a: Int; b: Int }",
             $"alter entity E {{ {first} }}",
             $"alter entity E {{ remove constraint \"u\"; {again} }}"
         );
@@ -156,9 +156,9 @@ public sealed class MigrationStepConformanceTests
     public async Task Entities_that_refer_to_each_other_are_dropped()
     {
         await using var database = await AppliesAsync(
-            "create module m; create entity A { id: Int @primary; b: B?; } create entity B { id: Int @primary; a: A?; }",
-            "alter entity A { keep b; } alter entity B { keep a; }",
-            "drop entity A; drop entity B;"
+            "create module m; create entity A { id: Int @primary; b: B? }; create entity B { id: Int @primary; a: A? }",
+            "alter entity A { keep b }; alter entity B { keep a }",
+            "drop entity A; drop entity B"
         );
     }
 
@@ -166,9 +166,9 @@ public sealed class MigrationStepConformanceTests
     public async Task Tables_whose_schema_and_name_read_alike_are_told_apart()
     {
         await using var database = await AppliesAsync(
-            "create module m; create @table(\"c\", schema: \"a.b\") entity X { id: Int @primary; } "
-                + "create @table(\"b.c\", schema: \"a\") entity Y { id: Int @primary; }",
-            "alter entity X { add added: Int?; }"
+            "create module m; create @table(\"c\", schema: \"a.b\") entity X { id: Int @primary }; "
+                + "create @table(\"b.c\", schema: \"a\") entity Y { id: Int @primary }",
+            "alter entity X { add added: Int? }"
         );
     }
 
@@ -176,12 +176,12 @@ public sealed class MigrationStepConformanceTests
     public async Task A_collection_of_values_is_added_kept_and_restored_over_rows()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity Item { id: Int @primary; tags: Set<String>; }",
+            "create module app; create entity Item { id: Int @primary; tags: Set<String> }",
             "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY['a', 'b']) }",
-            "alter entity Item { add sizes: List<Int>; add titles: Map<String, String>; }",
-            "alter entity Item { keep tags; keep titles; }",
+            "alter entity Item { add sizes: List<Int>; add titles: Map<String, String> }",
+            "alter entity Item { keep tags; keep titles }",
             "sql { INSERT INTO app.item (id) VALUES (2) }",
-            "alter entity Item { restore tags: Set<String>; restore titles: Map<String, String>; }"
+            "alter entity Item { restore tags: Set<String>; restore titles: Map<String, String> }"
         );
 
         await Assert
@@ -197,9 +197,9 @@ public sealed class MigrationStepConformanceTests
     public async Task A_collection_of_values_is_renamed_and_dropped()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity Item { id: Int @primary; tags: Bag<Long>; old: Map<Int, Decimal>; }",
+            "create module app; create entity Item { id: Int @primary; tags: Bag<Long>; old: Map<Int, Decimal> }",
             "sql { INSERT INTO app.item (id, tags) VALUES (1, ARRAY[3, 3]) }",
-            "alter entity Item { rename tags to labels; drop old; }"
+            "alter entity Item { rename tags to labels; drop old }"
         );
 
         await Assert
@@ -213,9 +213,9 @@ public sealed class MigrationStepConformanceTests
         await AppliesAsync(
             Shop,
             Rows,
-            "keep entity Order;",
+            "keep entity Order",
             "sql { DELETE FROM shop.customer WHERE id = 2; DELETE FROM shop.\"order\" WHERE id = 11; }",
-            "restore entity Order;"
+            "restore entity Order"
         );
     }
 
@@ -225,9 +225,9 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(
             Shop,
             Rows,
-            "keep entity Order;",
+            "keep entity Order",
             "sql { DELETE FROM shop.customer WHERE id = 2 }",
-            "restore entity Order;"
+            "restore entity Order"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -245,9 +245,9 @@ public sealed class MigrationStepConformanceTests
             Shop,
             Rows,
             """
-            alter entity Customer { rename mail to email; rename notes to remark; }
-            rename entity Customer to Client;
-            alter entity Order { rename customer to client; }
+            alter entity Customer { rename mail to email; rename notes to remark }
+            rename entity Customer to Client
+            alter entity Order { rename customer to client }
             """
         );
 
@@ -263,8 +263,8 @@ public sealed class MigrationStepConformanceTests
     {
         var directory = Directory(
             Shop,
-            "alter entity Customer { rename mail to email; alter email: String @column(\"mail\") @unique(name: \"customer_mail_key\"); }",
-            "rename entity Customer to Client; alter @table(\"customer\") entity Client;"
+            "alter entity Customer { rename mail to email; alter email: String @column(\"mail\") @unique(name: \"customer_mail_key\") }",
+            "rename entity Customer to Client; alter @table(\"customer\") entity Client"
         );
 
         var written = directory.InFileOrder.Migrations;
@@ -278,11 +278,11 @@ public sealed class MigrationStepConformanceTests
     {
         await using var database = await AppliesAsync(
             "create module app; "
-                + "create @table(\"one\") entity A { id: Int @primary; x: Int @unique; y: Int @unique; } "
-                + "create @table(\"two\") entity B { id: Int @primary; a: A?; }",
+                + "create @table(\"one\") entity A { id: Int @primary; x: Int @unique; y: Int @unique }; "
+                + "create @table(\"two\") entity B { id: Int @primary; a: A? }",
             "sql { INSERT INTO app.one VALUES (1, 2, 3); INSERT INTO app.two VALUES (7, 1); }",
-            "alter entity A { alter x: Int @column(\"y\") @unique; alter y: Int @column(\"x\") @unique; }",
-            "alter @table(\"two\") entity A; alter @table(\"one\") entity B;"
+            "alter entity A { alter x: Int @column(\"y\") @unique; alter y: Int @column(\"x\") @unique }",
+            "alter @table(\"two\") entity A; alter @table(\"one\") entity B"
         );
 
         await Assert
@@ -294,13 +294,13 @@ public sealed class MigrationStepConformanceTests
     public async Task A_wider_key_takes_the_columns_that_refer_to_it_and_not_those_that_are_kept()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity A { id: Int @primary; } "
-                + "create entity B { id: Int @primary; a: A; other: A?; up: B?; } "
-                + "create entity C { id: Int @primary; a: A?; }",
+            "create module app; create entity A { id: Int @primary }; "
+                + "create entity B { id: Int @primary; a: A; other: A?; up: B? }; "
+                + "create entity C { id: Int @primary; a: A? }",
             "sql { INSERT INTO app.a VALUES (1); INSERT INTO app.b VALUES (2, 1, 1, 2); INSERT INTO app.c VALUES (3, 1) }",
-            "alter entity C { keep a; }",
-            "declare { alter entity A { alter id: Int @primary; } } run {}",
-            "alter entity B { alter id: Int @min(0) @primary; }"
+            "alter entity C { keep a }",
+            "declare { alter entity A { alter id: Int @primary } } run {}",
+            "alter entity B { alter id: Int @min(0) @primary }"
         );
     }
 
@@ -308,16 +308,16 @@ public sealed class MigrationStepConformanceTests
     public async Task Modules_move_and_are_renamed_kept_restored_and_dropped()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity A { id: Int @primary; x: Int? @unique; } create entity B { id: Int @primary; a: A?; }",
+            "create module app; create entity A { id: Int @primary; x: Int? @unique }; create entity B { id: Int @primary; a: A? }",
             "sql { INSERT INTO app.a VALUES (1, 2); INSERT INTO app.b VALUES (3, 1) }",
-            "rename module app to core;",
-            "alter module core @schema(\"one\");",
-            "keep entity core.B; keep entity core.A; keep module core;",
-            "restore module core; restore entity A; restore entity B;",
-            "alter module core { remove @schema; }",
-            "create module other; create entity other.A { id: Int @primary; }",
-            "drop entity other.A; drop module other;",
-            "rename entity core.A to core.C;"
+            "rename module app to core",
+            "alter module core @schema(\"one\")",
+            "keep entity core.B; keep entity core.A; keep module core",
+            "restore module core; restore entity A; restore entity B",
+            "alter module core { remove @schema }",
+            "create module other; create entity other.A { id: Int @primary }",
+            "drop entity other.A; drop module other",
+            "rename entity core.A to core.C"
         );
 
         await Assert
@@ -333,8 +333,8 @@ public sealed class MigrationStepConformanceTests
     public async Task An_entity_changes_module_beside_one_of_its_name()
     {
         await AppliesAsync(
-            "create module m; create entity m.A { id: Int @primary; } create module n; create entity n.A { id: Int @primary; }",
-            "rename entity m.A to n.B;"
+            "create module m; create entity m.A { id: Int @primary }; create module n; create entity n.A { id: Int @primary }",
+            "rename entity m.A to n.B"
         );
     }
 
@@ -346,20 +346,20 @@ public sealed class MigrationStepConformanceTests
             Rows,
             """
             alter entity Order {
-              remove unique(customer, total);
-              add unique(total, name: "one_total");
-              add check(total >= 0, name: "positive");
+              remove unique(customer, total)
+              add unique(total, name: "one_total")
+              add check(total >= 0, name: "positive")
             }
             """,
             """
             alter entity Order {
-              remove check(name: "positive");
-              add check(total >= 0, name: "not_negative");
-              remove constraint "one_total";
-              remove constraint "was_never_there";
-              remove constraint "order_check";
+              remove check(name: "positive")
+              add check(total >= 0, name: "not_negative")
+              remove constraint "one_total"
+              remove constraint "was_never_there"
+              remove constraint "order_check"
             }
-            alter entity Customer { alter mail: String; alter notes: String? @unique; }
+            alter entity Customer { alter mail: String; alter notes: String? @unique }
             """
         );
     }
@@ -368,10 +368,10 @@ public sealed class MigrationStepConformanceTests
     public async Task Of_two_unique_over_one_column_the_one_that_stays_takes_the_name()
     {
         await AppliesAsync(
-            "create module app; create entity A { id: Int @primary; x: Int @unique(name: \"first\") @unique(name: \"second\"); }",
-            "alter entity A { remove unique(x, name: \"second\"); add unique(x, name: \"third\"); }",
-            "alter entity A { remove unique(x, name: \"first\"); }",
-            "alter entity A { remove unique(x, name: \"third\"); }"
+            "create module app; create entity A { id: Int @primary; x: Int @unique(name: \"first\") @unique(name: \"second\") }",
+            "alter entity A { remove unique(x, name: \"second\"); add unique(x, name: \"third\") }",
+            "alter entity A { remove unique(x, name: \"first\") }",
+            "alter entity A { remove unique(x, name: \"third\") }"
         );
     }
 
@@ -380,10 +380,10 @@ public sealed class MigrationStepConformanceTests
     {
         await AppliesAsync(
             "create module app; create entity A { id: Int @primary @generated; m: Int @default(1); b: Short? @default(2); "
-                + "c: Int @min(0); d: Char; e: Float?; f: String @default(\"x\"); }",
+                + "c: Int @min(0); d: Char; e: Float?; f: String @default(\"x\") }",
             "sql { INSERT INTO app.a (c, d) VALUES (1, 'z') }",
             "alter entity A { alter id: Long @primary @generated; alter m: Decimal @default(1); alter b: Long? @default(3); "
-                + "alter c: Long @min(0); alter d: String; alter e: Double? @default(1.5); alter f: String; }"
+                + "alter c: Long @min(0); alter d: String; alter e: Double? @default(1.5); alter f: String }"
         );
     }
 
@@ -393,7 +393,7 @@ public sealed class MigrationStepConformanceTests
         var directory = Directory(
             Shop,
             Rows,
-            "alter entity Order { drop customer; }\ndrop entity Customer;"
+            "alter entity Order { drop customer }\ndrop entity Customer"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -415,10 +415,10 @@ public sealed class MigrationStepConformanceTests
     public async Task A_change_without_sql_is_named_by_its_file_and_line()
     {
         var directory = Directory(
-            "create module app; create entity A { id: Int @primary @generated; x: Int; }",
-            "alter entity A { alter id: Int @primary; }",
-            "alter entity A { add unique(x); }\nalter entity A { remove primary(id); add primary(x); }",
-            "declare { alter entity A { alter x: Int; } } run { sqlite::sql { SELECT 1 } }"
+            "create module app; create entity A { id: Int @primary @generated; x: Int }",
+            "alter entity A { alter id: Int @primary }",
+            "alter entity A { add unique(x) }\nalter entity A { remove primary(id); add primary(x) }",
+            "declare { alter entity A { alter x: Int } } run { sqlite::sql { SELECT 1 } }"
         );
 
         var refusals = directory.InFileOrder.Migrations.Select(x => x.Unwritable?.Code).ToList();
@@ -434,8 +434,8 @@ public sealed class MigrationStepConformanceTests
     public async Task A_change_of_key_is_written_by_hand()
     {
         var directory = Directory(
-            "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity A { add unique(x); }\nalter entity A { remove primary(id); add primary(x); }"
+            "create module app; create entity A { id: Int @primary; x: Int }",
+            "alter entity A { add unique(x) }\nalter entity A { remove primary(id); add primary(x) }"
         );
 
         await Assert.That(directory.InFileOrder.Migrations[1].Unwritable!.Code).IsEqualTo("ORM243");
@@ -445,9 +445,9 @@ public sealed class MigrationStepConformanceTests
     public async Task A_key_that_a_declare_drops_is_forgotten()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity A { id: Int @primary; } create entity B { id: Int @primary; a: A?; }",
-            "declare { drop entity app.B; } run { postgres::sql { DROP TABLE app.b } }",
-            "alter entity app.A { add x: Int?; }"
+            "create module app; create entity A { id: Int @primary }; create entity B { id: Int @primary; a: A? }",
+            "declare { drop entity app.B } run { postgres::sql { DROP TABLE app.b } }",
+            "alter entity app.A { add x: Int? }"
         );
     }
 
@@ -456,10 +456,10 @@ public sealed class MigrationStepConformanceTests
     {
         // The SQL written by hand renames the column alone, so that its key keeps the older name.
         var directory = Directory(
-            "create module app; create entity A { id: Int @primary; } create entity B { id: Int @primary; owner: A?; }",
-            "declare { alter entity app.B { rename owner to author; } } run { postgres::sql { "
+            "create module app; create entity A { id: Int @primary }; create entity B { id: Int @primary; owner: A? }",
+            "declare { alter entity app.B { rename owner to author } } run { postgres::sql { "
                 + "ALTER TABLE app.b RENAME COLUMN owner_id TO author_id } }",
-            "alter entity app.A { add x: Int?; }"
+            "alter entity app.A { add x: Int? }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -478,9 +478,9 @@ public sealed class MigrationStepConformanceTests
     {
         // The entity has no key at that point, which its own reference cannot be typed by.
         var directory = Directory(
-            "create module app; create entity B { id: Int @primary; }",
-            "create entity app.D { id: Int @primary; }",
-            "alter entity app.D { alter id: D?; }\ndrop entity app.D;"
+            "create module app; create entity B { id: Int @primary }",
+            "create entity app.D { id: Int @primary }",
+            "alter entity app.D { alter id: D? }\ndrop entity app.D"
         );
 
         await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
@@ -491,9 +491,9 @@ public sealed class MigrationStepConformanceTests
     {
         // Bit operations are of whole numbers, so the check does not type once the column is a Decimal.
         await using var database = await AppliesAsync(
-            "create module app; create entity A { id: Int @primary; x: Int; }",
-            "alter entity app.A { add check((x & 1) == 0, name: \"y\"); }",
-            "alter entity app.A { alter x: Decimal; }\ndrop entity app.A;"
+            "create module app; create entity A { id: Int @primary; x: Int }",
+            "alter entity app.A { add check((x & 1) == 0, name: \"y\") }",
+            "alter entity app.A { alter x: Decimal }\ndrop entity app.A"
         );
     }
 
@@ -501,9 +501,9 @@ public sealed class MigrationStepConformanceTests
     public async Task A_table_leaves_its_name_to_move_to_where_an_index_has_it()
     {
         await using var database = await AppliesAsync(
-            "create module m; create module n;",
-            "create entity n.C { id: Int @primary; x: Int? @unique(name: \"a\"); } create entity m.A { id: Int @primary; }",
-            "rename entity m.A to n.D;"
+            "create module m; create module n",
+            "create entity n.C { id: Int @primary; x: Int? @unique(name: \"a\") }; create entity m.A { id: Int @primary }",
+            "rename entity m.A to n.D"
         );
     }
 
@@ -511,8 +511,8 @@ public sealed class MigrationStepConformanceTests
     public async Task An_entity_created_without_a_member_gets_it_later_in_its_file()
     {
         await using var database = await AppliesAsync(
-            "create module app;",
-            "create entity app.D { }\nalter entity app.D { add a: String = \"7\"; }"
+            "create module app",
+            "create entity app.D { }\nalter entity app.D { add a: String = \"7\" }"
         );
     }
 
@@ -520,9 +520,9 @@ public sealed class MigrationStepConformanceTests
     public async Task A_table_moves_with_its_index_to_where_a_table_still_has_that_name()
     {
         await using var database = await AppliesAsync(
-            "create module m; create module o;",
-            "create entity o.C { id: Int @primary; x: Int? @unique(name: \"b\"); } create entity m.B { id: Int @primary; }",
-            "rename entity o.C to m.A;\nrename entity m.B to m.C;"
+            "create module m; create module o",
+            "create entity o.C { id: Int @primary; x: Int? @unique(name: \"b\") }; create entity m.B { id: Int @primary }",
+            "rename entity o.C to m.A\nrename entity m.B to m.C"
         );
     }
 
@@ -530,8 +530,8 @@ public sealed class MigrationStepConformanceTests
     public async Task A_declare_that_drops_and_adds_one_name_destroys_and_one_that_renames_does_not()
     {
         var directory = Directory(
-            "create module app; create entity C { id: Int @primary; x: Int?; y: Int?; z: Int?; }",
-            "declare { alter entity app.C { drop x; add x: String?; rename y to w; drop z; } } "
+            "create module app; create entity C { id: Int @primary; x: Int?; y: Int?; z: Int? }",
+            "declare { alter entity app.C { drop x; add x: String?; rename y to w; drop z } } "
                 + "run { postgres::sql { SELECT 1 } }"
         );
 
@@ -544,9 +544,9 @@ public sealed class MigrationStepConformanceTests
     public async Task A_drop_is_found_in_an_entity_that_a_declare_renames_twice()
     {
         var directory = Directory(
-            "create module app; create entity C { id: Int @primary; x: Int?; }",
-            "declare { rename entity app.C to app.D; alter entity app.D { drop x; add x: String?; } "
-                + "rename entity app.D to app.E; } run { postgres::sql { SELECT 1 } }"
+            "create module app; create entity C { id: Int @primary; x: Int? }",
+            "declare { rename entity app.C to app.D; alter entity app.D { drop x; add x: String? }; "
+                + "rename entity app.D to app.E } run { postgres::sql { SELECT 1 } }"
         );
 
         await Assert
@@ -557,15 +557,15 @@ public sealed class MigrationStepConformanceTests
     // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
     // drops, is not to run.
     [Test]
-    [Arguments("create entity app.X { id: Int @primary; a: Int @primary; }")]
-    [Arguments("create entity app.X { id: Int @primary; a: Int; rules { primary(id, a); } }")]
+    [Arguments("create entity app.X { id: Int @primary; a: Int @primary }")]
+    [Arguments("create entity app.X { id: Int @primary; a: Int; rules { primary(id, a) } }")]
     [Arguments(
-        "create entity app.X { id: Int @primary; a: Int @unique(name: \"u\"); b: Int @unique(name: \"u\"); }"
+        "create entity app.X { id: Int @primary; a: Int @unique(name: \"u\"); b: Int @unique(name: \"u\") }"
     )]
     public async Task A_table_that_no_database_takes_and_is_dropped_runs_nothing(string created)
     {
         await using var database = await AppliesAsync(
-            "create module app;",
+            "create module app",
             $"{created}\ndrop entity app.X;"
         );
     }

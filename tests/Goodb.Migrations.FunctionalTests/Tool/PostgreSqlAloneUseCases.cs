@@ -10,12 +10,12 @@ public sealed class PostgreSqlAloneUseCases
 
     // Two tables on PostgreSQL and one on SQLite, and a check that SQLite computes otherwise.
     private const string OnlyOnPostgreSql = """
-        module app;
+        module app
 
         @table("app_item")
         entity Item {
-          id: Int @primary;
-          price: Decimal @check(price * 2 <= 100);
+          id: Int @primary
+          price: Decimal @check(price * 2 <= 100)
         }
         """;
 
@@ -157,7 +157,7 @@ public sealed class PostgreSqlAloneUseCases
 
         await File.WriteAllTextAsync(
             solution.PathOf("App", "migrations/0002_normalize.goml"),
-            "module todo;\nupdate Task t where t.title != \"\" set { t.title = t.title.ToLower() }\n"
+            "module todo\nupdate Task t where t.title != \"\" set { t.title = t.title.ToLower() }\n"
         );
 
         await run.RunAsync("lock");
@@ -180,26 +180,26 @@ public sealed class PostgreSqlAloneUseCases
     public async Task Status_and_strict_report_ORM574_for_a_missing_or_altered_index_in_a_PostgreSQL_alone_project()
     {
         const string billing = """
-            module billing;
+            module billing
 
             entity Invoice {
-              id: Int @primary;
-              prefix: String;
-              code: String;
-              price: Decimal?;
+              id: Int @primary
+              prefix: String
+              code: String
+              price: Decimal?
 
               rules {
-                index(code, where: (price ?? 0) > 0 && prefix + "-" + code != "", name: "ix_live");
+                index(code, where: (price ?? 0) > 0 && prefix + "-" + code != "", name: "ix_live")
               }
             }
             """;
 
         const string sales = """
-            module sales;
+            module sales
 
             entity Quote {
-              id: Int @primary;
-              code: String @index(name: "ix_live");
+              id: Int @primary
+              code: String @index(name: "ix_live")
             }
             """;
 

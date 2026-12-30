@@ -8,26 +8,26 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class UpsertTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
         entity Item {
-          id: Int @primary;
-          code: String @unique;
-          stock: Int;
-          name: String;
-          note: String?;
-          at: DateTime?;
-          owner: Owner;
-          shelf: Int;
+          id: Int @primary
+          code: String @unique
+          stock: Int
+          name: String
+          note: String?
+          at: DateTime?
+          owner: Owner
+          shelf: Int
 
           rules {
-            unique(owner, shelf);
+            unique(owner, shelf)
           }
         }
 
-        entity Owner { id: Int @primary; name: String; }
+        entity Owner { id: Int @primary; name: String }
 
-        entity Page { id: Int @primary; body: String; version: Int @concurrency; }
+        entity Page { id: Int @primary; body: String; version: Int @concurrency }
         """;
 
     private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";
@@ -38,7 +38,7 @@ public sealed class UpsertTests
     private static string Insert(string matchedBy = "") =>
         matchedBy.Length == 0
             ? $"insert Item i {InsertBlock}"
-            : $"insert Item i matched by {matchedBy} {InsertBlock}";
+            : $"insert Item i matched by {matchedBy}; {InsertBlock}";
 
     [Test]
     [Arguments("i.stock")]
@@ -162,7 +162,7 @@ public sealed class UpsertTests
         );
 
         var binding = Run(
-            $"mutation m({Parameters}) {{ with old = (insert Owner o {{ o.id = owner o.name = name }} returning o.name) {Insert("i.id")} else update {{ i.name = old }} }}"
+            $"mutation m({Parameters}) {{ with old = (insert Owner o {{ o.id = owner; o.name = name }} returning o.name); {Insert("i.id")} else update {{ i.name = old }} }}"
         );
 
         await Assert.That(parameter).IsEmpty();
@@ -173,7 +173,7 @@ public sealed class UpsertTests
     public async Task Discard_in_a_binding_is_refused()
     {
         var diagnostics = Run(
-            $"mutation m({Parameters}) {{ with a = ({Insert("i.id")} else discard) {Insert()} }}"
+            $"mutation m({Parameters}) {{ with a = ({Insert("i.id")} else discard); {Insert()} }}"
         );
 
         await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM092"]);
@@ -183,7 +183,7 @@ public sealed class UpsertTests
     public async Task A_binding_is_checked_against_the_members_the_update_block_writes()
     {
         var diagnostics = Run(
-            $"mutation m({Parameters}) {{ with a = (insert Owner o {{ o.id = owner o.name = name }}) {Insert("i.id")} else update {{ i.name = a }} }}"
+            $"mutation m({Parameters}) {{ with a = (insert Owner o {{ o.id = owner; o.name = name }}); {Insert("i.id")} else update {{ i.name = a }} }}"
         );
 
         await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM044"]);
@@ -193,7 +193,7 @@ public sealed class UpsertTests
     public async Task The_statement_is_one_insert_with_the_stored_row_on_the_right_side()
     {
         var generated = Generated(
-            $"mutation m({Parameters}) {{ {Insert("i.shelf, i.owner")} else update {{ i.stock += stock i.name = name }} returning i.id }}"
+            $"mutation m({Parameters}) {{ {Insert("i.shelf, i.owner")} else update {{ i.stock += stock; i.name = name }} returning i.id }}"
         );
 
         await Assert
@@ -234,7 +234,7 @@ public sealed class UpsertTests
         var source = $$"""
             group items {
               mutation keep({{Parameters}}, session: Int) { {{Insert("i.id")}} else discard }
-              mutation put({{Parameters}}) { with a = (insert Owner o matched by o.id { o.id = owner o.name = name } else update { o.name = name }) {{Insert(
+              mutation put({{Parameters}}) { with a = (insert Owner o matched by o.id { o.id = owner; o.name = name } else update { o.name = name }); {{Insert(
                 "i.id"
             )}} else discard returning i.code }
             }
@@ -309,9 +309,9 @@ public sealed class UpsertTests
             mutation direct({{Parameters}}, {{name}}: Int) { {{Insert(
                 "i.id"
             )}} else update { i.stock = i.stock + {{name}} } returning i }
-            mutation ignored({{Parameters}}, {{name}}: Int) { insert Item i matched by i.id { i.id = id i.code = code i.stock = {{name}} i.name = name i.owner = owner i.shelf = 1 } else discard returning i.stock }
+            mutation ignored({{Parameters}}, {{name}}: Int) { insert Item i matched by i.id { i.id = id; i.code = code; i.stock = {{name}}; i.name = name; i.owner = owner; i.shelf = 1 } else discard returning i.stock }
             group items {
-              mutation bound({{Parameters}}, {{name}}: Int) { with w = (insert Owner o matched by o.id { o.id = {{name}} o.name = name } else update { o.name = name }) {{Insert(
+              mutation bound({{Parameters}}, {{name}}: Int) { with w = (insert Owner o matched by o.id { o.id = {{name}}; o.name = name } else update { o.name = name }); {{Insert(
                 "i.id"
             )}} else update { i.stock += {{name}} } }
             }
@@ -331,7 +331,7 @@ public sealed class UpsertTests
     public async Task A_name_of_the_generator_is_a_binding_before_an_upsert(string name)
     {
         var source = $$"""
-            mutation m({{Parameters}}) { atomic { with {{name}} = (insert Owner o matched by o.id { o.id = owner o.name = name } else update { o.name = name }) insert Item i matched by i.id { i.id = id i.code = code i.stock = stock i.name = name i.owner = {{name}} i.shelf = 1 } else update { i.stock += {{name}} } returning i.stock } }
+            mutation m({{Parameters}}) { atomic { with {{name}} = (insert Owner o matched by o.id { o.id = owner; o.name = name } else update { o.name = name }); insert Item i matched by i.id { i.id = id; i.code = code; i.stock = stock; i.name = name; i.owner = {{name}}; i.shelf = 1 } else update { i.stock += {{name}} } returning i.stock } }
             """;
 
         await Assert.That(Run(source)).IsEmpty();
@@ -404,7 +404,7 @@ public sealed class UpsertTests
         var lone = Diagnostics("", "else discard returning i.note");
 
         var bound = Run(
-            $"mutation m({Parameters}) {{ with a = ({Insert()} else discard) {Insert()} }}"
+            $"mutation m({Parameters}) {{ with a = ({Insert()} else discard); {Insert()} }}"
         );
 
         await Assert.That(lone.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM093"]);

@@ -120,7 +120,7 @@ public sealed class ProjectBuildTests : IDisposable
     [Test]
     public async Task Says_whether_a_file_is_listed_by_exactly_its_name()
     {
-        _project.Save("n\u00e3o.goql", "module shop;\n");
+        _project.Save("n\u00e3o.goql", "module shop\n");
         var store = new FileSystemProjectStore(_log);
 
         await Assert.That(store.Lists(_project.PathOf("n\u00e3o.goql"))).IsTrue();

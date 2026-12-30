@@ -8,21 +8,21 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class DefaultCallTests
 {
     private const string Functions = """
-        module app;
+        module app
 
-        session tenant: Uuid;
+        session tenant: Uuid
 
-        function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"new_id";
-        function next_code(prefix: String, width: Int): String = "public.next_code";
-        function maybe(): String? = "maybe";
-        function server_only(): String = postgres::"server_only";
+        function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"new_id"
+        function next_code(prefix: String, width: Int): String = "public.next_code"
+        function maybe(): String? = "maybe"
+        function server_only(): String = postgres::"server_only"
         """;
 
     private const string Product = """
         entity Product {
-          id: Uuid @primary @default(new_id());
-          code: String @default(next_code("P", 6));
-          name: String;
+          id: Uuid @primary @default(new_id())
+          code: String @default(next_code("P", 6))
+          name: String
         }
         """;
 
@@ -53,8 +53,8 @@ public sealed class DefaultCallTests
     public async Task A_member_that_a_command_assigns_is_not_called_for()
     {
         var generated = Generated(
-            "entity Item { id: Int @primary; token: Uuid @default(new_id()); }",
-            "mutation add(id: Int, token: Uuid) { insert Item i { i.id = id i.token = token } }"
+            "entity Item { id: Int @primary; token: Uuid @default(new_id()) }",
+            "mutation add(id: Int, token: Uuid) { insert Item i { i.id = id; i.token = token } }"
         );
 
         var inserts = generated.Split('\n').Where(x => x.Contains("INSERT INTO")).ToList();
@@ -133,7 +133,7 @@ public sealed class DefaultCallTests
     {
         var reported = Filled.Diagnostics(
             $"{Functions}\n{Product}",
-            "mutation add(id: Uuid, name: String) { insert Product p matched by p.id { p.id = id p.name = name } else discard }"
+            "mutation add(id: Uuid, name: String) { insert Product p matched by p.id { p.id = id; p.name = name } else discard }"
         );
 
         await Assert.That(reported).IsEmpty();

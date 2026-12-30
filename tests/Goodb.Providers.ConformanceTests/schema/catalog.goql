@@ -1,38 +1,38 @@
-module catalog;
+module catalog
 
 entity Widget {
-  id: Uuid @primary;
-  name: String;
-  quantity: Int;
+  id: Uuid @primary
+  name: String
+  quantity: Int
 }
 
 entity Author {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 
 entity Article {
-  id: Uuid @primary;
-  title: String;
-  writer: Author;
-  tags: Set<Tag>;
+  id: Uuid @primary
+  title: String
+  writer: Author
+  tags: Set<Tag>
 }
 
 entity Tag {
-  id: Uuid @primary;
-  label: String;
-  article: Article;
+  id: Uuid @primary
+  label: String
+  article: Article
 }
 
 entity Document {
-  id: Uuid @primary;
-  data: Json;
+  id: Uuid @primary
+  data: Json
 }
 
 # Feature 012: a constrained entity proving the database enforces the generated constraints.
 entity Account {
-  id: Uuid @primary;
-  email: String @unique(name: "accounts_email_key") @max_length(10);
+  id: Uuid @primary
+  email: String @unique(name: "accounts_email_key") @max_length(10)
 }
 
 
@@ -115,7 +115,7 @@ stream query article_card(id: Uuid) {
   from a in Article
   where a.id == id
   select a {
-    title,
+    title
     writer: { name }
   }
 }
@@ -135,8 +135,8 @@ stream query article_with_tags(id: Uuid) {
   from a in Article
   where a.id == id
   select a {
-    title,
-    tags: { id, label }
+    title
+    tags: { id; label }
   }
 }
 
@@ -144,95 +144,95 @@ stream query article_with_tags(id: Uuid) {
 stream query article_feed_item(id: Uuid) {
   from a in Article
   where a.id == id
-  select { headline = a.title, authorName = a.writer.name }
+  select { headline = a.title; authorName = a.writer.name }
 }
 
 # into (009 US3): materialize the composition into a user-owned record; each member fills the parameter of its name.
 stream query article_dto(id: Uuid) {
   from a in Article
   where a.id == id
-  select { headline = a.title, authorName = a.writer.name } into Goodb.Providers.ConformanceTests.ArticleFeedDto
+  select { headline = a.title; authorName = a.writer.name } into Goodb.Providers.ConformanceTests.ArticleFeedDto
 }
 
 # Feature 018: every value type, required and optional, read through a collection.
 entity Batch {
-  id: Uuid @primary;
-  name: String;
-  samples: Set<Sample>;
-  labels: Set<Label>;
-  memos: Set<Memo>;
+  id: Uuid @primary
+  name: String
+  samples: Set<Sample>
+  labels: Set<Label>
+  memos: Set<Memo>
 }
 
 # Feature 020: the two JSON types.
 entity Memo {
-  id: Uuid @primary;
-  batch: Batch;
-  data: Json;
-  raw: JsonText;
-  maybe_raw: JsonText?;
+  id: Uuid @primary
+  batch: Batch
+  data: Json
+  raw: JsonText
+  maybe_raw: JsonText?
 }
 
 entity Label {
-  id: Uuid @primary;
-  batch: Batch;
-  text: String @column("label_text");
+  id: Uuid @primary
+  batch: Batch
+  text: String @column("label_text")
 }
 
 entity Section {
-  id: Uuid @primary;
-  title: String;
-  parent: Section?;
-  sections: Set<Section>;
+  id: Uuid @primary
+  title: String
+  parent: Section?
+  sections: Set<Section>
 }
 
 entity Company {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 
 entity Inspector {
-  id: Uuid @primary;
-  name: String;
-  level: Int;
-  company: Company;
-  samples: Set<Sample>;
+  id: Uuid @primary
+  name: String
+  level: Int
+  company: Company
+  samples: Set<Sample>
 }
 
 entity Sample {
-  id: Uuid @primary;
-  batch: Batch;
-  inspector: Inspector?;
-  inspector_company: Company?;
-  text: String;
-  letter: Char;
-  tiny: Byte;
-  small: Short;
-  whole: Int;
-  large: Long;
-  single: Float;
-  ratio: Double;
-  amount: Decimal;
-  flag: Bool;
-  code: Uuid;
-  moment: DateTime;
-  day: Date;
-  hour: Time;
-  document: Json;
-  maybe_text: String?;
-  maybe_whole: Int?;
-  maybe_amount: Decimal?;
-  maybe_flag: Bool?;
-  maybe_moment: DateTime?;
-  maybe_letter: Char?;
-  maybe_tiny: Byte?;
-  maybe_small: Short?;
-  maybe_large: Long?;
-  maybe_single: Float?;
-  maybe_ratio: Double?;
-  maybe_code: Uuid?;
-  maybe_day: Date?;
-  maybe_hour: Time?;
-  maybe_document: Json?;
+  id: Uuid @primary
+  batch: Batch
+  inspector: Inspector?
+  inspector_company: Company?
+  text: String
+  letter: Char
+  tiny: Byte
+  small: Short
+  whole: Int
+  large: Long
+  single: Float
+  ratio: Double
+  amount: Decimal
+  flag: Bool
+  code: Uuid
+  moment: DateTime
+  day: Date
+  hour: Time
+  document: Json
+  maybe_text: String?
+  maybe_whole: Int?
+  maybe_amount: Decimal?
+  maybe_flag: Bool?
+  maybe_moment: DateTime?
+  maybe_letter: Char?
+  maybe_tiny: Byte?
+  maybe_small: Short?
+  maybe_large: Long?
+  maybe_single: Float?
+  maybe_ratio: Double?
+  maybe_code: Uuid?
+  maybe_day: Date?
+  maybe_hour: Time?
+  maybe_document: Json?
 }
 
 mutation create_batch(id: Uuid, name: String) {
@@ -329,8 +329,8 @@ stream query batch_samples(id: Uuid) {
   from b in Batch
   where b.id == id
   select b {
-    name,
-    samples: { id, text, letter, tiny, small, whole, large, single, ratio, amount, flag, code, moment, day, hour, document, maybe_text, maybe_whole, maybe_amount, maybe_flag, maybe_moment, maybe_letter, maybe_tiny, maybe_small, maybe_large, maybe_single, maybe_ratio, maybe_code, maybe_day, maybe_hour, maybe_document }
+    name
+    samples: { id; text; letter; tiny; small; whole; large; single; ratio; amount; flag; code; moment; day; hour; document; maybe_text; maybe_whole; maybe_amount; maybe_flag; maybe_moment; maybe_letter; maybe_tiny; maybe_small; maybe_large; maybe_single; maybe_ratio; maybe_code; maybe_day; maybe_hour; maybe_document }
   }
 }
 
@@ -338,8 +338,8 @@ stream query batch_inspections(id: Uuid) {
   from b in Batch
   where b.id == id
   select b {
-    name,
-    samples: { id, whole, inspector: { name, level, company: { name } } }
+    name
+    samples: { id; whole; inspector: { name; level; company: { name } } }
   }
 }
 
@@ -348,8 +348,8 @@ stream query batches_by_name(name: String) {
   where b.name == name
   order by b.id ascending
   select b {
-    id,
-    samples: { id, whole }
+    id
+    samples: { id; whole }
   }
 }
 
@@ -358,8 +358,8 @@ stream query sample_company(whole: Int) {
   from s in Sample
   where s.whole == whole
   select s {
-    whole,
-    inspector: { name, company: { name } }
+    whole
+    inspector: { name; company: { name } }
   }
 }
 
@@ -376,8 +376,8 @@ stream query batch_overview(id: Uuid) {
   from b in Batch
   where b.id == id
   select b {
-    samples: { id, whole, amount },
-    labels: { text, id },
+    samples: { id; whole; amount }
+    labels: { text; id }
     name
   }
 }
@@ -387,7 +387,7 @@ stream query sample_colleagues(whole: Int) {
   from s in Sample
   where s.whole == whole
   select s {
-    inspector: { name, samples: { id, whole } },
+    inspector: { name; samples: { id; whole } }
     whole
   }
 }
@@ -412,9 +412,9 @@ stream query section_tree(id: Uuid) {
   from sections in Section
   where sections.id == id
   select sections {
-    title,
-    parent: { title },
-    sections: { id, title, parent: { title } }
+    title
+    parent: { title }
+    sections: { id; title; parent: { title } }
   }
 }
 
@@ -422,7 +422,7 @@ stream query section_tree(id: Uuid) {
 stream query sections_below(title: String) {
   from s in Section
   where s.parent.title == title
-  select s { title, parent: { title } }
+  select s { title; parent: { title } }
 }
 
 # The filter navigates references that the shape does not select.
@@ -436,7 +436,7 @@ stream query samples_of_company(company: String) {
 stream query sample_origin(whole: Int) {
   from s in Sample
   where s.whole == whole
-  select { whole = s.whole, inspector = s.inspector.name, level = s.inspector.level, company = s.inspector.company.name }
+  select { whole = s.whole; inspector = s.inspector.name; level = s.inspector.level; company = s.inspector.company.name }
 }
 
 mutation assign_company(whole: Int, company: Uuid) {
@@ -449,7 +449,7 @@ mutation assign_company(whole: Int, company: Uuid) {
 stream query sample_companies(whole: Int) {
   from s in Sample
   where s.whole == whole
-  select { own = s.inspector_company.name, inspectors = s.inspector.company.name }
+  select { own = s.inspector_company.name; inspectors = s.inspector.company.name }
 }
 
 stream query sample_company_shapes(company: String) {
@@ -462,7 +462,7 @@ stream query sample_company_shapes(company: String) {
 stream query sample_origin_dto(whole: Int) {
   from s in Sample
   where s.whole == whole
-  select { whole = s.whole, level = s.inspector.level, company = s.inspector.company.name } into Goodb.Providers.ConformanceTests.SampleOriginDto
+  select { whole = s.whole; level = s.inspector.level; company = s.inspector.company.name } into Goodb.Providers.ConformanceTests.SampleOriginDto
 }
 
 mutation create_memo(id: Uuid, batch: Uuid, data: Json, raw: JsonText) {
@@ -492,7 +492,7 @@ stream query memos_with(data: Json) {
 stream query memos_without(data: Json) {
   from m in Memo
   where m.data != data
-  select m { id, batch: { name } }
+  select m { id; batch: { name } }
 }
 
 stream query search_memos(data: optional Json) {
@@ -504,7 +504,7 @@ stream query search_memos(data: optional Json) {
 stream query batch_memos(id: Uuid) {
   from b in Batch
   where b.id == id
-  select b { memos: { id, raw, maybe_raw, data } }
+  select b { memos: { id; raw; maybe_raw; data } }
 }
 
 # Feature 016: parameters called like the locals of the generated method, or like a C# keyword.
@@ -525,15 +525,15 @@ stream query widgets_named_like_locals(writer: Int, statement: String) {
 
 # Feature 016: composed predicates, conditional clauses, paging and lists.
 entity Ticket {
-  id: Uuid @primary;
-  title: String;
-  status: String;
-  priority: Int;
-  done: Bool;
-  opened: Int;
-  closed: Int;
-  note: String?;
-  owner: Author?;
+  id: Uuid @primary
+  title: String
+  status: String
+  priority: Int
+  done: Bool
+  opened: Int
+  closed: Int
+  note: String?
+  owner: Author?
 }
 
 mutation create_ticket(id: Uuid, title: String, status: String, priority: Int, done: Bool, opened: Int, closed: Int) {
@@ -551,7 +551,7 @@ mutation create_ticket(id: Uuid, title: String, status: String, priority: Int, d
 mutation assign_ticket(id: Uuid, owner: Uuid, note: String) {
   update Ticket t
   where t.id == id
-  set { t.owner = owner t.note = note }
+  set { t.owner = owner; t.note = note }
 }
 
 # Grouping, a relationship that may be absent on one side of '||', and a missing value.
@@ -646,21 +646,21 @@ stream query ticket_cards(owner: optional String, status: optional String) {
   where t.owner.name == owner when owner
   where t.status == status when status
   order by t.title
-  select t { title, owner: { name } }
+  select t { title; owner: { name } }
 }
 
 stream query ticket_owners(owner: optional String) {
   from t in Ticket
   where t.owner.name == owner when owner
   order by t.title
-  select { title = t.title, owner = t.owner.name }
+  select { title = t.title; owner = t.owner.name }
 }
 
 stream query ticket_owner_dtos(owner: optional String) {
   from t in Ticket
   where t.owner.name == owner when owner
   order by t.title
-  select { title = t.title, owner = t.owner.name } into Goodb.Providers.ConformanceTests.TicketOwnerDto
+  select { title = t.title; owner = t.owner.name } into Goodb.Providers.ConformanceTests.TicketOwnerDto
 }
 
 # A collection next to a conditional filter through a relationship.
@@ -669,7 +669,7 @@ stream query tagged_articles(writer: optional String, title: optional String) {
   where a.writer.name == writer when writer
   where a.title == title when title
   order by a.title
-  select a { title, tags: { id, label } }
+  select a { title; tags: { id; label } }
 }
 
 # The page window (016, FR-014).
@@ -712,14 +712,14 @@ stream query article_page(offset: Int, size: Int, writer: optional String) {
   order by a.title descending
   skip offset
   take size
-  select a { title, tags: { id, label } }
+  select a { title; tags: { id; label } }
 }
 
 stream query articles_after(offset: Int) {
   from a in Article
   order by a.title
   skip offset
-  select a { title, writer: { name }, tags: { id, label } }
+  select a { title; writer: { name }; tags: { id; label } }
 }
 
 # Membership in a list the caller supplies, one unit per value type (016, FR-009).
@@ -878,7 +878,7 @@ mutation flag_not_listed_in_nothing() {
 stream query maybe_wholes_in_nothing() {
   from s in Sample
   order by s.whole
-  select { whole = s.whole, listed = s.maybe_whole in [], not_listed = s.maybe_whole not in [], flag = s.flag }
+  select { whole = s.whole; listed = s.maybe_whole in []; not_listed = s.maybe_whole not in []; flag = s.flag }
 }
 
 # Through a relationship, next to '||'.
@@ -944,16 +944,16 @@ mutation annotate_urgent_tickets() {
 
 # One order of NULL on every provider (016, FR-027): 'rank' is the key that can be missing.
 entity Crate {
-  id: Uuid @primary;
-  name: String;
-  rank: Int?;
-  contents: Set<CrateItem>;
+  id: Uuid @primary
+  name: String
+  rank: Int?
+  contents: Set<CrateItem>
 }
 
 entity CrateItem {
-  id: Uuid @primary;
-  label: String;
-  crate: Crate;
+  id: Uuid @primary
+  label: String
+  crate: Crate
 }
 
 mutation create_crate(id: Uuid, name: String) {
@@ -992,25 +992,25 @@ stream query crates_descending() {
 stream query crate_shapes_ascending() {
   from c in Crate
   order by c.rank, c.name
-  select c { name, rank, contents: { id, label } }
+  select c { name; rank; contents: { id; label } }
 }
 
 stream query crate_shapes_descending() {
   from c in Crate
   order by c.rank descending, c.name
-  select c { name, rank, contents: { id, label } }
+  select c { name; rank; contents: { id; label } }
 }
 
 stream query crate_ranks_ascending() {
   from c in Crate
   order by c.rank, c.name
-  select { title = c.name, position = c.rank }
+  select { title = c.name; position = c.rank }
 }
 
 stream query crate_ranks_descending() {
   from c in Crate
   order by c.rank descending, c.name
-  select { title = c.name, position = c.rank }
+  select { title = c.name; position = c.rank }
 }
 
 stream query crate_page_ascending(offset: Int, size: Int) {
@@ -1034,7 +1034,7 @@ stream query crate_shape_page_ascending(offset: Int, size: Int) {
   order by c.rank, c.name
   skip offset
   take size
-  select c { name, rank, contents: { id, label } }
+  select c { name; rank; contents: { id; label } }
 }
 
 stream query crate_shape_page_descending(offset: Int, size: Int) {
@@ -1042,14 +1042,14 @@ stream query crate_shape_page_descending(offset: Int, size: Int) {
   order by c.rank descending, c.name
   skip offset
   take size
-  select c { name, rank, contents: { id, label } }
+  select c { name; rank; contents: { id; label } }
 }
 
 # The members are written in another order than the record declares them, and both have the same type.
 stream query article_dto_reordered(id: Uuid) {
   from a in Article
   where a.id == id
-  select { authorName = a.writer.name, headline = a.title } into Goodb.Providers.ConformanceTests.ArticleFeedDto
+  select { authorName = a.writer.name; headline = a.title } into Goodb.Providers.ConformanceTests.ArticleFeedDto
 }
 
 # A binding holds one value: the key of a new row, or the member it returns.

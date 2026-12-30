@@ -46,9 +46,9 @@ namespace App.Persistence
 }
 -->
 ```goodbql
-scalar Email extending String @csharp("Domain.Email", converter: "App.Persistence.EmailConverter");
-scalar State extending String @one_of("open", "closed") @csharp("Domain.TicketState", converter: "App.Persistence.StateConverter");
-scalar Code extending String @max_length(3) @csharp("App.Persistence.Code");   # the type is its own converter
+scalar Email extending String @csharp("Domain.Email", converter: "App.Persistence.EmailConverter")
+scalar State extending String @one_of("open", "closed") @csharp("Domain.TicketState", converter: "App.Persistence.StateConverter")
+scalar Code extending String @max_length(3) @csharp("App.Persistence.Code")   # the type is its own converter
 ```
 
 The first argument names the type, and `converter:` the class that converts it; without `converter:`, the type converts
@@ -151,13 +151,13 @@ namespace App
 }
 -->
 ```goodbql
-scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter");
+scalar UserId extending Long @csharp("Domain.UserId", converter: "App.UserIdConverter")
 
-entity User { id: UserId @primary @generated; name: String; }
-entity Badge { id: Long @primary @generated; owner: User; }
+entity User { id: UserId @primary @generated; name: String }
+entity Badge { id: Long @primary @generated; owner: User }
 
 mutation add_user(name: String) { insert User u { u.name = name } }
-mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id, u.name = name } }
+mutation import_user(id: UserId, name: String) { insert User u { overwrite u.id = id; u.name = name } }
 mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } }
 query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
 ```
@@ -275,14 +275,14 @@ entity User {
 -->
 ```goql
 abstract entity Audited {
-  created_at: DateTime;
-  creator: User;
+  created_at: DateTime
+  creator: User
 }
 
 entity Post extending Audited {
-  id: Uuid @primary;
-  editor: User?;
-  title: String;
+  id: Uuid @primary
+  editor: User?
+  title: String
 }
 ```
 
@@ -296,12 +296,12 @@ The order of the *rows*, and of the elements of a collection, is another matter:
 change; Goodb writes the casts in the SQL. It goes on a member or on a `scalar`, and every member of that scalar takes it:
 
 ```goql
-scalar Address extending String @postgres::column_type("inet");
+scalar Address extending String @postgres::column_type("inet")
 
 entity Account {
-  id: Uuid @primary @postgres::column_type("varchar(36)");
-  email: String @unique @postgres::column_type("public.citext");
-  address: Address?;
+  id: Uuid @primary @postgres::column_type("varchar(36)")
+  email: String @unique @postgres::column_type("public.citext")
+  address: Address?
 }
 ```
 
@@ -394,12 +394,12 @@ create entity Note {
 }
 -->
 ```goml
-module app;
+module app
 
-alter entity Note { remove postgres::policy(tenant == session::tenant); }
+alter entity Note { remove postgres::policy(tenant == session::tenant) }
 
 declare {
-  alter entity Note { alter tenant: String @postgres::column_type("inet") @default(session::tenant); }
+  alter entity Note { alter tenant: String @postgres::column_type("inet") @default(session::tenant) }
 }
 run {
   postgres::sql {
@@ -410,7 +410,7 @@ run {
   }
 }
 
-alter entity Note { add postgres::policy(tenant == session::tenant); }
+alter entity Note { add postgres::policy(tenant == session::tenant) }
 ```
 
 Taking the policy off needs `--allow-destructive`. Goodb does not notice a default that was not put back.
@@ -460,12 +460,12 @@ the errors back, in the schema and in the migrations.
 declares it `entity`, or of nobody here.
 
 ```goql
-module platform;
+module platform
 
 @table("operators")
 external entity Operator {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 ```
 
@@ -488,10 +488,10 @@ A schema declares a function that the database has, at the level of a module, an
 [call it](advanced-units.md#functions-of-the-database):
 
 ```goql
-module app;
+module app
 
-function unaccent(value: String): String = "public.unaccent";
-function similarity(left: String, right: String?): Double? = postgres::"public.similarity", sqlite::"similarity";
+function unaccent(value: String): String = "public.unaccent"
+function similarity(left: String, right: String?): Double? = postgres::"public.similarity", sqlite::"similarity"
 ```
 
 The text is the name in the database, `name` or `schema.name`, with its case. Each part is written **quoted, as an
@@ -518,9 +518,9 @@ member would reach `upper_inf` as `text`, which has no such function. A paramete
 [`@postgres::column_type`](#column-types), after the type and its `?`:
 
 ```goql
-function is_open(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf";
+function is_open(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf"
 function hull(one: String @postgres::column_type("daterange"), other: String @postgres::column_type("daterange")):
-  String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge";
+  String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge"
 ```
 
 - The rules are those of a member: only a `String` or a `Uuid`, and `ORM390` to `ORM393`. Any other annotation is
@@ -539,11 +539,11 @@ Goodb does not create the function and does not compare it. A function of an ext
 [extension](#extensions-of-postgresql), which the schema declares:
 
 ```goql
-module app;
+module app
 
-postgres::extension unaccent @schema("public");
+postgres::extension unaccent @schema("public")
 
-function unaccent(value: String): String = "public.unaccent";
+function unaccent(value: String): String = "public.unaccent"
 ```
 
 One that no extension brings is created by a migration, in a `sql` block of [`migration create`](migrations.md)'s file or of
@@ -563,10 +563,10 @@ A function that is not there is an error of the database, and the exception of t
 A schema declares the extensions that its database needs, at the level of a module:
 
 ```goql
-module app;
+module app
 
-postgres::extension unaccent @schema("public");
-postgres::extension "uuid-ossp";
+postgres::extension unaccent @schema("public")
+postgres::extension "uuid-ossp"
 ```
 
 - The name is quoted when it is no identifier. Without `@schema` the schema is `public`. The name and the schema are

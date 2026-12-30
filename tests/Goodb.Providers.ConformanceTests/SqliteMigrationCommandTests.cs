@@ -13,15 +13,15 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteMigrationCommandTests
 {
     private const string First =
-        "create module app; create entity Item { id: Int @primary; code: String? @unique; } "
-        + "create entity Note { id: Int @primary; item: Item; }";
+        "create module app; create entity Item { id: Int @primary; code: String? @unique }; "
+        + "create entity Note { id: Int @primary; item: Item }";
 
     private const string Second =
-        "alter entity Item { add name: String = \"n\"; } "
+        "alter entity Item { add name: String = \"n\" }; "
         + "sql { INSERT INTO \"app.item\" (id, name) VALUES (1, 'a'); INSERT INTO \"app.note\" (id, item_id) VALUES (1, 1) }";
 
     private const string Third =
-        "alter entity Note { drop item; } create entity Tag { id: Int @primary; total: Decimal; }";
+        "alter entity Note { drop item }; create entity Tag { id: Int @primary; total: Decimal }";
 
     private const string Records =
         "SELECT name, position, how FROM goodb_migration_history ORDER BY position";
@@ -124,7 +124,7 @@ public sealed class SqliteMigrationCommandTests
     [Test]
     public async Task A_rebuild_cannot_be_scripted()
     {
-        var report = Script([First, "alter entity Item { alter code: String?; }"]);
+        var report = Script([First, "alter entity Item { alter code: String? }"]);
 
         await Assert.That(report.Script).IsNull();
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM243");
@@ -132,7 +132,7 @@ public sealed class SqliteMigrationCommandTests
 
         // What comes before it is written.
         await Assert
-            .That(Script([First, "alter entity Item { alter code: String?; }"], to: 1).Script)
+            .That(Script([First, "alter entity Item { alter code: String? }"], to: 1).Script)
             .IsNotNull();
     }
 
@@ -152,7 +152,7 @@ public sealed class SqliteMigrationCommandTests
         string said
     )
     {
-        const string Drop = "drop entity Note;";
+        const string Drop = "drop entity Note";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(First, Second);
@@ -170,7 +170,7 @@ public sealed class SqliteMigrationCommandTests
     public async Task A_script_finds_a_view_over_a_table_whose_name_is_not_ascii()
     {
         const string Note =
-            "create module app; create @table(\"NOTÉ\") entity Note { id: Int @primary; code: Int @column(\"CODÉ\"); }";
+            "create module app; create @table(\"NOTÉ\") entity Note { id: Int @primary; code: Int @column(\"CODÉ\") }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Note);
@@ -181,7 +181,7 @@ public sealed class SqliteMigrationCommandTests
             )
         )[0];
 
-        var script = Script([Note, "drop entity Note;"], from: 2).Script!;
+        var script = Script([Note, "drop entity Note"], from: 2).Script!;
 
         await database.ExecuteAsync($"CREATE VIEW v AS SELECT * FROM \"{table}\"");
         await Assert.That(await database.RunScriptAsync(script)).Contains("refers to");
@@ -196,12 +196,12 @@ public sealed class SqliteMigrationCommandTests
     public async Task A_script_does_not_drop_the_key_of_another_reference()
     {
         const string Family =
-            "create module app; create entity Parent { id: Int @primary; } "
-            + "create entity Child { id: Int @primary; }";
+            "create module app; create entity Parent { id: Int @primary }; "
+            + "create entity Child { id: Int @primary }";
 
-        const string Added = "alter entity Child { add a: Parent?; }";
-        const string Renamed = "alter entity Child { rename a to b; add a: Parent?; }";
-        const string Keep = "alter entity Child { keep a; }";
+        const string Added = "alter entity Child { add a: Parent? }";
+        const string Renamed = "alter entity Child { rename a to b; add a: Parent? }";
+        const string Keep = "alter entity Child { keep a }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Family, Added, Renamed);
@@ -230,10 +230,10 @@ public sealed class SqliteMigrationCommandTests
     public async Task A_script_drops_a_check_and_a_key_that_are_as_the_files_say()
     {
         const string Family =
-            "create module app; create entity Parent { id: Int @primary; } "
-            + "create entity Child { id: Int @primary; a: Parent?; n: Int @min(0); }";
+            "create module app; create entity Parent { id: Int @primary }; "
+            + "create entity Child { id: Int @primary; a: Parent?; n: Int @min(0) }";
 
-        const string Change = "alter entity Child { keep a; alter n: Int; }";
+        const string Change = "alter entity Child { keep a; alter n: Int }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(Family);
@@ -256,7 +256,7 @@ public sealed class SqliteMigrationCommandTests
     )
     {
         const string One =
-            "create module app; create entity Item { id: Int @primary; n: Int @min(0); }";
+            "create module app; create entity Item { id: Int @primary; n: Int @min(0) }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(One);
@@ -279,7 +279,7 @@ public sealed class SqliteMigrationCommandTests
         var before = await database.EverythingAsync();
 
         var said = await database.RunScriptAsync(
-            Script([One, "alter entity Item { alter n: Int; }"], from: 2).Script!
+            Script([One, "alter entity Item { alter n: Int }"], from: 2).Script!
         );
 
         await Assert.That(said).Contains(stops);
@@ -291,9 +291,9 @@ public sealed class SqliteMigrationCommandTests
     public async Task A_pattern_that_goes_leaves_nothing_to_drop()
     {
         const string One =
-            "create module app; create entity Item { id: Int @primary; code: String @regex(\"^a\"); }";
+            "create module app; create entity Item { id: Int @primary; code: String @regex(\"^a\") }";
 
-        const string Change = "alter entity Item { alter code: String; }";
+        const string Change = "alter entity Item { alter code: String }";
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(One);
@@ -312,8 +312,8 @@ public sealed class SqliteMigrationCommandTests
         var script = Script(
             [
                 First,
-                "create entity Pair { id: Int @primary; a: Int; b: Int; }",
-                "alter entity Pair { rename a to c; rename b to a; rename c to b; }",
+                "create entity Pair { id: Int @primary; a: Int; b: Int }",
+                "alter entity Pair { rename a to c; rename b to a; rename c to b }",
             ],
             from: 2
         ).Script!;

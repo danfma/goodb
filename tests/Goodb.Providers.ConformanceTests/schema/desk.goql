@@ -1,32 +1,32 @@
 # Feature 063: indexes, and the conflicts that they may raise, on both databases.
-module desk;
+module desk
 
 trait Dated {
-  opened_on: Int;
+  opened_on: Int
 }
 
 entity Person {
-  id: Int @primary;
+  id: Int @primary
 }
 
 entity Ticket extending Dated {
-  id: Int @primary;
-  tenant_id: Int;
-  status: String;
-  venue: String;
-  name: String;
-  deleted_at: Int?;
-  email: String @index;
-  code: String;
-  owner: Person? @index;
-  tags: List<String> @postgres::index(using: "gin");
+  id: Int @primary
+  tenant_id: Int
+  status: String
+  venue: String
+  name: String
+  deleted_at: Int?
+  email: String @index
+  code: String
+  owner: Person? @index
+  tags: List<String> @postgres::index(using: "gin")
 
   rules {
-    index(tenant_id, opened_on desc);
-    index(status, where: status == "open", name: "ix_ticket_open");
-    unique(venue, name, where: deleted_at is null);
-    postgres::index(venue, include: (status, name));
-    unique(code, where: code != "");
+    index(tenant_id, opened_on desc)
+    index(status, where: status == "open", name: "ix_ticket_open")
+    unique(venue, name, where: deleted_at is null)
+    postgres::index(venue, include: (status, name))
+    unique(code, where: code != "")
   }
 }
 
@@ -122,10 +122,10 @@ mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: Str
 
 # Feature 055: each item of a list meets the unique keys, a partial one included.
 record NewTicket {
-  id: Int;
-  venue: String;
-  name: String;
-  code: String;
+  id: Int
+  venue: String
+  name: String
+  code: String
 }
 
 mutation keep_tickets(tickets: List<NewTicket>) {

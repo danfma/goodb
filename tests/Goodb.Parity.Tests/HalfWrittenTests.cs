@@ -18,25 +18,25 @@ public sealed partial class HalfWrittenTests
     private const int Step = 3;
 
     private const string Schema = """
-        module app;
+        module app
 
         entity User {
-          id: Int @primary;
-          fax: Strin?;
-          boss: User?;
+          id: Int @primary
+          fax: Strin?
+          boss: User?
         }
 
         entity Post {
-          id: Int @primary;
-          writer: Use;
-          notes: List<Note>(index: position);
+          id: Int @primary
+          writer: Use
+          notes: List<Note>(index: position)
         }
 
         entity Note {
-          id: Int @primary;
-          post: Post;
-          other: Pos;
-          position: Int;
+          id: Int @primary
+          post: Post
+          other: Pos
+          position: Int
         }
 
 
@@ -52,15 +52,15 @@ public sealed partial class HalfWrittenTests
     [Test]
     [Arguments("query q() { from u in User select u }")]
     [Arguments("query q() { from u in User order by u.fax select u { id } }")]
-    [Arguments("query q() { from p in Post select p { id, writer } }")]
+    [Arguments("query q() { from p in Post select p { id; writer } }")]
     [Arguments("query q() { from p in Post select p { writer: { id } } }")]
-    [Arguments("query q() { from p in Post select p { notes: { id, other } } }")]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id u.fax = id } }")]
+    [Arguments("query q() { from p in Post select p { notes: { id; other } } }")]
+    [Arguments("mutation m(id: Int) { insert User u { u.id = id; u.fax = id } }")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id } returning u }")]
-    [Arguments("mutation m(id: Int) { insert Note n { n.id = id n.post = id n.other = id } }")]
+    [Arguments("mutation m(id: Int) { insert Note n { n.id = id; n.post = id; n.other = id } }")]
     [Arguments("mutation m(id: Int) { update Post p where p.id == id set { p.writer = id } }")]
     [Arguments(
-        "mutation m(id: Int) { with u = (insert User x { x.id = id }) insert Post p { p.id = id p.writer = u } }"
+        "mutation m(id: Int) { with u = (insert User x { x.id = id }); insert Post p { p.id = id; p.writer = u } }"
     )]
     public async Task A_type_that_does_not_exist_is_told_beside_the_units_that_reach_it(string unit)
     {
@@ -77,17 +77,17 @@ public sealed partial class HalfWrittenTests
     [Test]
     public async Task An_entity_in_two_files_is_told_though_another_one_refers_to_it()
     {
-        const string User = "entity User { id: Int @primary; name: String; } ";
+        const string User = "entity User { id: Int @primary; name: String } ";
 
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app; " + User),
+            ("schema/a.goql", "module app " + User),
             (
                 "schema/b.goql",
-                "module app; "
+                "module app "
                     + User
-                    + "entity Post { id: Int @primary; writer: User; } "
-                    + "query q() { from p in Post select p { id, writer: { name } } }"
+                    + "entity Post { id: Int @primary; writer: User } "
+                    + "query q() { from p in Post select p { id; writer: { name } } }"
             ),
         };
 
@@ -102,10 +102,10 @@ public sealed partial class HalfWrittenTests
     // The first declaration is the one that counts, also for the type of what refers to it.
     [Test]
     [Arguments(
-        "query q(id: Int) { from p in Post where p.writer.id == id select p { id, writer: { id } } }"
+        "query q(id: Int) { from p in Post where p.writer.id == id select p { id; writer: { id } } }"
     )]
     [Arguments("query q(ids: List<Int>) { from p in Post where p.writer.id in ids select p }")]
-    [Arguments("mutation m(id: Int) { insert Post p { p.id = 1 p.writer = id } }")]
+    [Arguments("mutation m(id: Int) { insert Post p { p.id = 1; p.writer = id } }")]
     [Arguments("mutation m(id: Int) { update Post p where p.id == 1 set { p.writer = id } }")]
     public async Task An_entity_declared_again_with_another_key_is_told_once(string unit)
     {
@@ -113,8 +113,8 @@ public sealed partial class HalfWrittenTests
         {
             (
                 "schema/a.goql",
-                "module app; entity User { id: Int @primary; } entity User { id: String @primary; } "
-                    + $"entity Post {{ id: Int @primary; writer: User; }} {unit}"
+                "module app; entity User { id: Int @primary } entity User { id: String @primary } "
+                    + $"entity Post {{ id: Int @primary; writer: User }} {unit}"
             ),
         };
 

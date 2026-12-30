@@ -12,9 +12,9 @@ namespace Goodb.Migrations.Tests.Authoring;
 // What 'create' leaves on disk (specs/031, "Files, numbers, lock").
 public class MigrationFilesTests
 {
-    private const string First = "module m; entity Item { id: Int @primary; }";
+    private const string First = "module m; entity Item { id: Int @primary }";
 
-    private const string Second = "module m; entity Item { id: Int @primary; note: String?; }";
+    private const string Second = "module m; entity Item { id: Int @primary; note: String? }";
 
     [Test]
     public async Task The_first_migration_is_0001_and_brings_the_lock_with_its_header()
@@ -77,7 +77,7 @@ public class MigrationFilesTests
 
         var result = Create(
             directory,
-            "module m; entity Item { id: Int @primary; code: String; }",
+            "module m; entity Item { id: Int @primary; code: String }",
             "two"
         );
 
@@ -91,11 +91,11 @@ public class MigrationFilesTests
     public async Task What_could_not_be_written_is_named()
     {
         using var directory = new TemporaryDirectory();
-        Create(directory, "module m; entity Item { id: Int @primary; a: String @column(\"x\"); }");
+        Create(directory, "module m; entity Item { id: Int @primary; a: String @column(\"x\") }");
 
         var result = Create(
             directory,
-            "module m; entity Item { id: Int @primary; b: String @column(\"x\"); }"
+            "module m; entity Item { id: Int @primary; b: String @column(\"x\") }"
         );
 
         await Assert.That(result.Unwritten).Contains("m.Item");
@@ -136,7 +136,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
-        directory.Put("0002_two.goml", "module m; keep entity Nothing;");
+        directory.Put("0002_two.goml", "module m; keep entity Nothing");
         Lock(directory, "one", "two");
 
         var result = Create(directory, Second);
@@ -232,7 +232,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
 
-        var result = Create(directory, "module m; entity Item { owner: Nobody; }");
+        var result = Create(directory, "module m; entity Item { owner: Nobody }");
 
         await Assert.That(result.HasErrors).IsTrue();
         await Assert.That(directory.Names.Length).IsEqualTo(0);
@@ -243,7 +243,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
 
-        var result = Create(directory, "entity Item { id: Int @primary; }");
+        var result = Create(directory, "entity Item { id: Int @primary }");
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM095");
         await Assert.That(directory.Names.Length).IsEqualTo(0);
@@ -260,7 +260,7 @@ public class MigrationFilesTests
         );
 
         await Assert.That(result.HasErrors).IsFalse();
-        await Assert.That(directory.Text("0002_by_hand.goml")).IsEqualTo("module m;\n");
+        await Assert.That(directory.Text("0002_by_hand.goml")).IsEqualTo("module m\n");
     }
 
     [Test]
@@ -324,7 +324,7 @@ public class MigrationFilesTests
 
         var result = Create(
             directory,
-            "module m @schema(\"goodb\"); entity Item { id: Int @primary; }"
+            "module m @schema(\"goodb\"); entity Item { id: Int @primary }"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM236");
@@ -335,12 +335,12 @@ public class MigrationFilesTests
     public async Task A_table_in_the_schema_of_the_history_is_refused_in_a_file_that_leaves_a_todo()
     {
         using var directory = new TemporaryDirectory();
-        Create(directory, "module m; entity Item { id: Int @primary; note: String; }", "one");
+        Create(directory, "module m; entity Item { id: Int @primary; note: String }", "one");
 
         var result = Create(
             directory,
-            "module m; entity Item { id: Int @primary; note: Int; }"
-                + " @table(\"log\", schema: \"goodb\") entity Log { id: Int @primary; }"
+            "module m; entity Item { id: Int @primary; note: Int }"
+                + " @table(\"log\", schema: \"goodb\") entity Log { id: Int @primary }"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM236");

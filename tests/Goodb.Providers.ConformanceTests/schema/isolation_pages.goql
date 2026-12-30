@@ -1,5 +1,5 @@
 # Feature 056: queries without 'from' over policed tables and session values.
-module isolation;
+module isolation
 
 query isolated_pupils_page(offset: Int, size: Int) {
   select {
@@ -8,9 +8,9 @@ query isolated_pupils_page(offset: Int, size: Int) {
       order by p.id
       skip offset
       take size
-      select p { id, name }
-    ),
-    total = count(from p in Pupil),
+      select p { id; name }
+    )
+    total = count(from p in Pupil)
     tenant = session::tenant_id
   }
 }

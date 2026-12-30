@@ -119,7 +119,7 @@ internal sealed record RandomTable(IReadOnlyList<RandomMember> Members)
 
             var block = rules.Count == 0 ? "" : $" rules {{ {string.Join(' ', rules)} }}";
 
-            return "module app; entity Other { id: Int @primary; } "
+            return "module app; entity Other { id: Int @primary } "
                 + $"{table}entity Item {{ id: Int @primary; extra: Int; "
                 + string.Join(' ', Members.Select(x => x.Declaration))
                 + $"{block} }}";

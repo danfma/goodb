@@ -12,9 +12,9 @@ public sealed class LexicalProblemTests
 
     [Test]
     [Arguments("module d; entity E { id: Int @primary; } /* open")]
-    [Arguments("module d; entity E { id: Int @primary; n: Int @max(5.); }")]
+    [Arguments("module d; entity E { id: Int @primary; n: Int @max(5.) }")]
     [Arguments(
-        "module d; entity E { id: Int @primary; } query q() { from e in E where e.id > 5. select e }"
+        "module d; entity E { id: Int @primary } query q() { from e in E where e.id > 5. select e }"
     )]
     public async Task The_generator_tells_it_once(string text)
     {

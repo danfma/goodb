@@ -12,7 +12,7 @@ public sealed class ExternalCollectionTableTests
     public async Task A_migration_gives_an_external_entity_no_collection_with_a_table()
     {
         var said = Replayed.Said(
-            "create module shop; external entity Customer { id: Int @primary; tags: Set<String>(table: \"t\"); }"
+            "create module shop; external entity Customer { id: Int @primary; tags: Set<String>(table: \"t\") }"
         );
 
         await Assert.That(said).Contains("is external, for which nothing is created");

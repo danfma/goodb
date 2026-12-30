@@ -7,21 +7,21 @@ writes the rows of every tenant. Only PostgreSQL holds a policy. If other databa
 ## The Schema
 
 ```goql
-module school;
+module school
 
-session tenant_id: Uuid;
+session tenant_id: Uuid
 
 trait TenantOwned {
-  tenant_id: Uuid @default(session::tenant_id);
+  tenant_id: Uuid @default(session::tenant_id)
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 
 entity Student extending TenantOwned {
-  id: Uuid @primary;
-  name: String;
+  id: Uuid @primary
+  name: String
 }
 ```
 
@@ -58,14 +58,14 @@ trait TenantOwned {
 
 <!-- example:uses tenant_owned -->
 ```goql
-session clearance: Int;
+session clearance: Int
 
 entity Secret extending TenantOwned {   // its own tenant, and no higher than its clearance
-  id: Int @primary;
-  level: Int;
+  id: Int @primary
+  level: Int
 
   rules {
-    postgres::policy(level <= session::clearance);
+    postgres::policy(level <= session::clearance)
   }
 }
 ```
@@ -114,13 +114,13 @@ The tenant may lead a key of several members, and still be left to the session:
 <!-- example:uses tenant_session -->
 ```goql
 entity Operation {
-  tenant_id: Uuid @default(session::tenant_id);
-  id: Uuid;
-  name: String;
+  tenant_id: Uuid @default(session::tenant_id)
+  id: Uuid
+  name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    primary(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant_id)
+    primary(tenant_id, id)
   }
 }
 ```
@@ -228,12 +228,12 @@ depth requires the owner to be held by the policy too, add `force: true` to a ge
 <!-- example:uses tenant_session -->
 ```goql
 entity Venue {
-  id: Uuid @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  name: String;
+  id: Uuid @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  name: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id, force: true);
+    postgres::policy(tenant_id == session::tenant_id, force: true)
   }
 }
 ```
@@ -269,19 +269,19 @@ A table of outgoing messages (an outbox) keeps the messages of all tenants. The 
 tenant; a dispatcher, a process that connects with a role of its own, sends them all:
 
 ```goql
-module school;
+module school
 
-session tenant_id: Uuid;
+session tenant_id: Uuid
 
 entity Message {
-  id: Uuid @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  body: String;
-  sent: Bool;
+  id: Uuid @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  body: String
+  sent: Bool
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "dispatcher", name: "dispatcher_all");
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "dispatcher", name: "dispatcher_all")
   }
 }
 
@@ -340,19 +340,19 @@ A job that deletes old rows of every tenant has to read and delete them, and mus
 for one command of the database:
 
 ```goql
-module school;
+module school
 
-session tenant_id: Uuid;
+session tenant_id: Uuid
 
 entity Message {
-  id: Uuid @primary;
-  tenant_id: Uuid @default(session::tenant_id);
-  body: String;
+  id: Uuid @primary
+  tenant_id: Uuid @default(session::tenant_id)
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
-    postgres::policy(true, to: "janitor", for: "select", name: "janitor_read");
-    postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete");
+    postgres::policy(tenant_id == session::tenant_id)
+    postgres::policy(true, to: "janitor", for: "select", name: "janitor_read")
+    postgres::policy(true, to: "janitor", for: "delete", name: "janitor_delete")
   }
 }
 
@@ -403,16 +403,16 @@ point at a row of another. Put the tenant in the reference and in the key that i
 <!-- example:uses tenant_owned -->
 ```goql
 entity Student extending TenantOwned {
-  id: Uuid @primary;
+  id: Uuid @primary
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Mark extending TenantOwned {
-  id: Uuid @primary;
-  student: Student by (tenant_id shared, id);
+  id: Uuid @primary
+  student: Student by (tenant_id shared, id)
 }
 ```
 
@@ -428,12 +428,12 @@ entity Shop {
 -->
 ```goql
 entity Shelf {
-  shop: Shop;
-  id: Uuid;
+  shop: Shop
+  id: Uuid
 
   rules {
-    postgres::policy(shop == session::shop_id);
-    primary(shop, id);
+    postgres::policy(shop == session::shop_id)
+    primary(shop, id)
   }
 }
 ```

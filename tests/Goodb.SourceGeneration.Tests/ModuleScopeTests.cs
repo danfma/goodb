@@ -11,20 +11,20 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ModuleScopeTests
 {
     private const string Sales = """
-        module sales;
+        module sales
 
-        entity Customer { id: Int @primary; name: String; }
-        entity Order { id: Int @primary; customer: Customer; }
+        entity Customer { id: Int @primary; name: String }
+        entity Order { id: Int @primary; customer: Customer }
 
         query sales_customers() { from c in Customer select c }
         mutation delete_sales_customer(id: Int) { delete Customer c where c.id == id }
         """;
 
     private const string Crm = """
-        module crm;
+        module crm
 
-        entity Customer { id: Uuid @primary; name: String; }
-        entity Order { id: Uuid @primary; customer: Customer; }
+        entity Customer { id: Uuid @primary; name: String }
+        entity Order { id: Uuid @primary; customer: Customer }
         """;
 
     [Test]
@@ -63,14 +63,14 @@ public sealed class ModuleScopeTests
     [Arguments("query q() { from c in Customer select c }")]
     [Arguments("mutation q(name: String) { delete Customer c where c.name == name }")]
     [Arguments(
-        "mutation q(name: String) { with c = (insert Customer x { x.name = name }) delete Ticket t where t.id == name }"
+        "mutation q(name: String) { with c = (insert Customer x { x.name = name }); delete Ticket t where t.id == name }"
     )]
     public async Task Name_declared_by_several_other_modules_reports_ORM043(string unit)
     {
         var app = $$"""
-            module app;
+            module app
 
-            entity Ticket { id: String @primary; }
+            entity Ticket { id: String @primary }
 
             {{unit}}
             """;
@@ -90,7 +90,7 @@ public sealed class ModuleScopeTests
     public async Task Name_declared_by_one_other_module_resolves_to_it()
     {
         const string app = """
-            module app;
+            module app
 
             query q(name: String) { from o in Order where o.customer.name == name select o }
             """;
@@ -106,18 +106,18 @@ public sealed class ModuleScopeTests
     public async Task Reference_of_a_borrowed_entity_resolves_in_the_module_of_that_entity()
     {
         const string app = """
-            module app;
+            module app
 
-            entity Customer { id: Int @primary; name: String; }
+            entity Customer { id: Int @primary; name: String }
 
             query q(name: String) { from t in Ticket where t.buyer.name == name select t }
             """;
 
         const string support = """
-            module support;
+            module support
 
-            entity Customer { id: Int @primary; name: String; }
-            entity Ticket { id: Int @primary; buyer: Customer; }
+            entity Customer { id: Int @primary; name: String }
+            entity Ticket { id: Int @primary; buyer: Customer }
             """;
 
         var result = Run(app, support);
@@ -138,28 +138,28 @@ public sealed class ModuleScopeTests
     )
     {
         var app = $$"""
-            module app;
+            module app
 
-            entity Customer { id: {{ownKey}} @primary; name: String; }
+            entity Customer { id: {{ownKey}} @primary; name: String }
 
             mutation q(id: Int, key: {{ownKey}}, name: String) {
-              with c = (insert Customer x { x.id = key x.name = name })
-              insert Ticket t { t.id = id t.note = c }
+              with c = (insert Customer x { x.id = key; x.name = name })
+              insert Ticket t { t.id = id; t.note = c }
             }
             """;
 
         var support = $$"""
-            module support;
+            module support
 
             {{(
                 borrowedKey is null
                     ? ""
-                    : $"entity Customer {{ id: {borrowedKey} @primary; }}"
+                    : $"entity Customer {{ id: {borrowedKey} @primary }}"
             )}}
             entity Ticket { id: Int @primary; note: Int; }
             """;
 
-        var other = "module other; entity Customer { id: Int @primary; }";
+        var other = "module other; entity Customer { id: Int @primary }";
 
         var result = borrowedKey is null ? Run(app, support, other) : Run(app, support);
 

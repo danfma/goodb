@@ -23,12 +23,12 @@ namespace Goodb.Migrations.Tests.Translation;
 public sealed class KeepAllSharedTranslationTests
 {
     private const string Initial = """
-        create module app;
-        create entity Room { id: Int @primary; tenant: Int; number: Int; rules { unique(tenant, number); } }
-        create entity Stay { id: Int @primary; tenant: Int; number: Int; room: Room by (tenant shared, number shared); }
+        create module app
+        create entity Room { id: Int @primary; tenant: Int; number: Int; rules { unique(tenant, number) } }
+        create entity Stay { id: Int @primary; tenant: Int; number: Int; room: Room by (tenant shared, number shared) }
         """;
 
-    private const string Keep = "module app;\nkeep entity Stay;";
+    private const string Keep = "module app\nkeep entity Stay";
 
     [Test]
     public async Task Keeping_the_entity_drops_the_foreign_key_and_no_column()
@@ -50,7 +50,7 @@ public sealed class KeepAllSharedTranslationTests
             PostgreSqlMigrationDatabase.Instance,
             Initial,
             Keep,
-            "module app;\nrestore entity Stay;"
+            "module app\nrestore entity Stay"
         );
 
         var sql = string.Join('\n', migration.Statements.Select(x => x.Sql));
@@ -67,7 +67,7 @@ public sealed class KeepAllSharedTranslationTests
             SqliteMigrationDatabase.Instance,
             Initial,
             Keep,
-            "module app;\nrestore entity Stay;"
+            "module app\nrestore entity Stay"
         );
 
         foreach (var migration in prepared.InFileOrder.Migrations)
@@ -79,15 +79,15 @@ public sealed class KeepAllSharedTranslationTests
 
     // The reference holds no column that would say what it referred to.
     [Test]
-    [Arguments("drop entity Room;")]
-    [Arguments("keep entity Room;")]
+    [Arguments("drop entity Room")]
+    [Arguments("keep entity Room")]
     public async Task It_does_not_come_back_to_a_target_that_is_gone(string change)
     {
         var reading = ReadDirectory(
             Initial,
             Keep,
-            $"module app;\n{change}",
-            "module app;\nrestore entity Stay;"
+            $"module app\n{change}",
+            "module app\nrestore entity Stay"
         );
 
         await Assert.That(reading.Diagnostics.Where(x => x.IsError)).IsNotEmpty();
@@ -99,8 +99,8 @@ public sealed class KeepAllSharedTranslationTests
         var reading = ReadDirectory(
             Initial,
             Keep,
-            "module app;\ndrop entity Room;",
-            "module app;\nalter entity Stay { drop room; }\nrestore entity Stay;"
+            "module app\ndrop entity Room",
+            "module app\nalter entity Stay { drop room }\nrestore entity Stay"
         );
 
         await Assert.That(reading.Diagnostics.Where(x => x.IsError)).IsEmpty();
@@ -109,27 +109,27 @@ public sealed class KeepAllSharedTranslationTests
     // The entity keeps its columns and what is over them, whatever the parts are and however they are written.
     [Test]
     [Arguments(
-        "create entity Room { id: Int @primary; tenant: Int; number: Int; rules { unique(number, tenant); } } "
+        "create entity Room { id: Int @primary; tenant: Int; number: Int; rules { unique(number, tenant) } }; "
             + "create entity Stay { id: Int @primary; tenant: Int; number: Int; room: Room by (tenant shared, number shared); "
-            + "rules { index(room, id); unique(room, id); } }"
+            + "rules { index(room, id); unique(room, id) } }"
     )]
     [Arguments(
-        "create entity Tenant { id: Int @primary; } "
-            + "create entity Room { id: Int @primary; tenant: Tenant; number: Int; rules { unique(tenant, number); } } "
+        "create entity Tenant { id: Int @primary }; "
+            + "create entity Room { id: Int @primary; tenant: Tenant; number: Int; rules { unique(tenant, number) } }; "
             + "create entity Stay { id: Int @primary; tenant: Tenant; number: Int; room: Room by (tenant shared, number shared); "
-            + "rules { index(room, id); unique(room, id); } }"
+            + "rules { index(room, id); unique(room, id) } }"
     )]
     [Arguments(
-        "create entity Tenant { id: Int @primary; } "
-            + "create entity Room { id: Int @primary; tenant: Tenant; number: Int; rules { unique(tenant, number); } } "
+        "create entity Tenant { id: Int @primary }; "
+            + "create entity Room { id: Int @primary; tenant: Tenant; number: Int; rules { unique(tenant, number) } }; "
             + "create entity Stay { id: Int @primary; tenant_id: Int; number: Int; "
-            + "room: Room by (tenant.id shared with tenant_id, number shared); }"
+            + "room: Room by (tenant.id shared with tenant_id, number shared) }"
     )]
     public async Task Keeping_the_entity_changes_no_column_index_or_unique(string created)
     {
         var migration = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
-            "create module app; " + created,
+            "create module app " + created,
             Keep
         );
 
@@ -150,9 +150,9 @@ public sealed class KeepAllSharedTranslationTests
         var reading = ReadDirectory(
             Initial,
             Keep,
-            "module app;\ndrop entity Room;",
-            "module app;\ncreate entity Room { id: Int @primary; tenant: Int; number: Int; }",
-            "module app;\nrestore entity Stay;"
+            "module app\ndrop entity Room",
+            "module app\ncreate entity Room { id: Int @primary; tenant: Int; number: Int }",
+            "module app\nrestore entity Stay"
         );
 
         await Assert.That(reading.Diagnostics.Where(x => x.IsError)).IsNotEmpty();
@@ -160,11 +160,11 @@ public sealed class KeepAllSharedTranslationTests
 
     [Test]
     [Arguments("")]
-    [Arguments("entity Stay { id: Int @primary; tenant: Int; number: Int; }")]
+    [Arguments("entity Stay { id: Int @primary; tenant: Int; number: Int }")]
     public async Task Create_and_status_read_a_kept_entity_whose_target_was_dropped(string schema)
     {
-        var texts = new[] { Initial, Keep + "\ndrop entity Room;" };
-        var sources = Schemas.Sources("module app;\n" + schema);
+        var texts = new[] { Initial, Keep + "\ndrop entity Room" };
+        var sources = Schemas.Sources("module app\n" + schema);
 
         var proposal = MigrationProposal.Of(
             Files(texts),

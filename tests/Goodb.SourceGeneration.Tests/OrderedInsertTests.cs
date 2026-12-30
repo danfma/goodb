@@ -8,73 +8,73 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class OrderedInsertTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        session tenant: Int;
+        session tenant: Int
 
-        function next_code(): Uuid = postgres::"pg_catalog.gen_random_uuid";
+        function next_code(): Uuid = postgres::"pg_catalog.gen_random_uuid"
 
-        entity Venue { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id); } }
+        entity Venue { tenant_id: Int; id: Int; name: String; rules { primary(tenant_id, id) } }
 
         entity Shift {
-          id: Int @primary;
-          tenant_id: Int;
-          venue: Venue? by (tenant_id shared, id);
-          code: String @unique;
-          name: String;
-          optional_code: String? @unique;
-          active: Bool @default(true);
-          version: Int @concurrency;
+          id: Int @primary
+          tenant_id: Int
+          venue: Venue? by (tenant_id shared, id)
+          code: String @unique
+          name: String
+          optional_code: String? @unique
+          active: Bool @default(true)
+          version: Int @concurrency
         }
 
         entity Tagged {
-          id: Int @primary;
-          code: String;
-          active: Bool;
+          id: Int @primary
+          code: String
+          active: Bool
 
           rules {
-            unique(code, where: active);
+            unique(code, where: active)
           }
         }
 
         entity Step {
-          id: Long @primary @generated;
-          label: String @unique;
+          id: Long @primary @generated
+          label: String @unique
         }
 
         entity DefaultKeyed {
-          id: Uuid @primary @default(next_code());
-          name: String;
+          id: Uuid @primary @default(next_code())
+          name: String
         }
 
         entity TenantScoped {
-          tenant_id: Int @default(session::tenant);
-          id: Int;
-          name: String;
+          tenant_id: Int @default(session::tenant)
+          id: Int
+          name: String
 
           rules {
-            primary(tenant_id, id);
+            primary(tenant_id, id)
           }
         }
 
         entity Keyless {
-          name: String;
+          name: String
         }
 
         entity CaseInsensitive {
-          id: Int @primary;
-          code: String @unique @postgres::column_type("citext");
-          label: String;
+          id: Int @primary
+          code: String @unique @postgres::column_type("citext")
+          label: String
         }
 
-        record NewShift { id: Int; code: String; name: String; optional_code: String?; }
-        record NewTagged { id: Int; code: String; active: Bool; }
-        record NewStep { label: String; }
-        record NewStepWithId { id: Long; label: String; }
-        record NewDefaultKeyed { name: String; }
-        record NewTenantScoped { id: Int; name: String; }
-        record NewKeyless { name: String; }
-        record NewCaseInsensitive { id: Int; code: String; label: String; }
+        record NewShift { id: Int; code: String; name: String; optional_code: String? }
+        record NewTagged { id: Int; code: String; active: Bool }
+        record NewStep { label: String }
+        record NewStepWithId { id: Long; label: String }
+        record NewDefaultKeyed { name: String }
+        record NewTenantScoped { id: Int; name: String }
+        record NewKeyless { name: String }
+        record NewCaseInsensitive { id: Int; code: String; label: String }
         """;
 
     [Test]
@@ -138,7 +138,7 @@ public sealed class OrderedInsertTests
             }
 
             mutation overwrite_steps(steps: List<NewStepWithId>) {
-              insert Step s from row in steps { overwrite s.id = row.id s.label = row.label }
+              insert Step s from row in steps { overwrite s.id = row.id; s.label = row.label }
               returning s
               order by row
             }
@@ -150,13 +150,13 @@ public sealed class OrderedInsertTests
             }
 
             mutation add_tenant_scoped(items: List<NewTenantScoped>) {
-              insert TenantScoped t from row in items { t.id = row.id t.name = row.name }
+              insert TenantScoped t from row in items { t.id = row.id; t.name = row.name }
               returning t
               order by row
             }
 
             mutation upsert_case_insensitive(items: List<NewCaseInsensitive>) {
-              insert CaseInsensitive c from row in items matched by c.code { c.id = row.id c.code = row.code c.label = row.label }
+              insert CaseInsensitive c from row in items matched by c.code { c.id = row.id; c.code = row.code; c.label = row.label }
               else update { c.label = row.label }
               returning c
               order by row
@@ -171,7 +171,7 @@ public sealed class OrderedInsertTests
             }
 
             mutation open_and_add_shifts(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
-              with v = (insert Venue x { x.tenant_id = tenant_id x.id = id x.name = name })
+              with v = (insert Venue x { x.tenant_id = tenant_id; x.id = id; x.name = name })
               insert Shift s from row in shifts {
                 s.tenant_id = tenant_id
                 s.id = row.id
@@ -226,10 +226,10 @@ public sealed class OrderedInsertTests
         "mutation add(label: String) { insert Step s { s.label = label } returning s order by s }"
     )]
     [Arguments(
-        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } order by row }"
+        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label }; order by row }"
     )]
     [Arguments(
-        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } order by row returning s }"
+        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label }; order by row returning s }"
     )]
     [Arguments(
         "mutation put(id: Long, label: String) { update Step s where s.id == id set { s.label = label } returning s order by s }"

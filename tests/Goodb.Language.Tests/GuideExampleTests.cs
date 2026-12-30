@@ -64,7 +64,7 @@ public sealed class GuideExampleTests
     {
         var text = example.Contains("module ", StringComparison.Ordinal)
             ? example
-            : "module docs;\n" + example;
+            : "module docs\n" + example;
 
         var names = ProjectNames.Resolve([FileDeclarations.Read(guide, text)]).Files[0];
 

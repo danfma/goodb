@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>ORM371: a function of the database (042) takes a name that nothing else of the project has.</summary>
 public sealed class FunctionNameTests
 {
-    private const string Function = "function fold(value: String): String = \"fold\";";
+    private const string Function = "function fold(value: String): String = \"fold\"";
 
     [Test]
     [Arguments("schema/one.goql", "schema/two.goql")]
@@ -41,7 +41,7 @@ public sealed class FunctionNameTests
     public async Task The_declaration_that_is_reported_is_not_the_one_that_calls_go_by()
     {
         var result = Run(
-            new("schema/b.goql", "module app; function fold(value: Int): Int = \"fold\";"),
+            new("schema/b.goql", "module app; function fold(value: Int): Int = \"fold\""),
             new("schema/a.goql", $"module app; {Function} query q() {{ select fold(\"a\") }}")
         );
 
@@ -66,10 +66,10 @@ public sealed class FunctionNameTests
     public async Task A_function_with_the_name_of_a_unit_of_its_module_is_reported(string unit)
     {
         var result = Run(
-            new("schema/one.goql", $"module app; entity A {{ id: Int @primary; }} {Function}"),
+            new("schema/one.goql", $"module app; entity A {{ id: Int @primary }} {Function}"),
             new(
                 "schema/two.goql",
-                $"module app; entity B {{ id: Int @primary; }} {unit.Replace(" A ", " B ")}"
+                $"module app; entity B {{ id: Int @primary }} {unit.Replace(" A ", " B ")}"
             )
         );
 

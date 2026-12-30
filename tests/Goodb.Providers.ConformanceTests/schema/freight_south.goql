@@ -1,21 +1,21 @@
 # Features 048 and 049: a module with a record and an owner named as those of 'freight_north'.
-module freight_south;
+module freight_south
 
 record Leg {
-  quay: Int;
+  quay: Int
 }
 
 entity Route {
-  id: Int @primary;
-  legs: Map<String, Leg>(table: "south_legs", key: "name");
+  id: Int @primary
+  legs: Map<String, Leg>(table: "south_legs", key: "name")
 }
 
 stream query south_routes() {
   from r in Route
   order by r.id
-  select r { id, legs }
+  select r { id; legs }
 }
 
 mutation south_add_route(id: Int, legs: Map<String, Leg>) {
-  insert Route r { r.id = id, r.legs = legs } returning r
+  insert Route r { r.id = id; r.legs = legs } returning r
 }

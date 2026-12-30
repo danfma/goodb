@@ -44,11 +44,11 @@ internal static class IndexDrift
 public sealed class IndexDriftConformanceTests
 {
     private const string Created = """
-        create module shop;
-        create         entity Sale { id: Int @primary; at: Int; code: String; deleted: Int; rules { unique(code, where: deleted == 0, name: "live_code"); index(at, code); } }
+        create module shop
+        create         entity Sale { id: Int @primary; at: Int; code: String; deleted: Int; rules { unique(code, where: deleted == 0, name: "live_code"); index(at, code) } }
         """;
 
-    private const string Added = "alter entity Sale { add index(deleted, name: \"by_deleted\"); }";
+    private const string Added = "alter entity Sale { add index(deleted, name: \"by_deleted\") }";
 
     [Test]
     public async Task PostgreSql_is_diverged_over_a_missing_index_and_over_another_one()
@@ -223,9 +223,9 @@ public sealed class IndexDriftConformanceTests
     public async Task An_index_with_coalesce_in_where_is_up_to_date_and_reports_drift_when_missing_or_changed()
     {
         const string created = """
-            create module shop;
+            create module shop
             create
-            entity Sale { id: Int @primary; code: String; level: Int?; rules { unique(code, where: (level ?? 0) > 0, name: "live_level"); } }
+            entity Sale { id: Int @primary; code: String; level: Int?; rules { unique(code, where: (level ?? 0) > 0, name: "live_level") } }
             """;
 
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -263,9 +263,9 @@ public sealed class IndexDriftConformanceTests
     public async Task PostgreSql_compares_partial_index_condition_and_warns_only_when_it_differs()
     {
         const string created = """
-            create module shop;
+            create module shop
             create
-            entity Sale { id: Int @primary; code: String; deleted: Int; rules { unique(code, where: deleted == 0 && code != "", name: "live_code"); } }
+            entity Sale { id: Int @primary; code: String; deleted: Int; rules { unique(code, where: deleted == 0 && code != "", name: "live_code") } }
             """;
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -350,9 +350,9 @@ public sealed class IndexDriftConformanceTests
     public async Task Sqlite_compares_partial_index_condition_by_tokens_and_warns_only_when_it_differs()
     {
         const string created = """
-            create module shop;
+            create module shop
             create
-            entity Sale { id: Int @primary; code: String; deleted: Int; rules { unique(code, where: deleted == 0 && code != "", name: "live_code"); } }
+            entity Sale { id: Int @primary; code: String; deleted: Int; rules { unique(code, where: deleted == 0 && code != "", name: "live_code") } }
             """;
 
         await using var sqlite = SqliteAppliedDatabase.Create();

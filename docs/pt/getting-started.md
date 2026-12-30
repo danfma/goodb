@@ -138,21 +138,21 @@ Módulos de schema usam arquivos `.goql`:
 
 <!-- example:name schema -->
 ```goql
-module app;
+module app
 
 entity User {
-  id: Uuid @primary;
-  email: String;
-  created_at: DateTime;
-  bio: String?;
-  posts: Set<Post>;
-  version: Int @concurrency;
+  id: Uuid @primary
+  email: String
+  created_at: DateTime
+  bio: String?
+  posts: Set<Post>
+  version: Int @concurrency
 }
 
 entity Post {
-  id: Uuid @primary;
-  title: String;
-  author: User;
+  id: Uuid @primary
+  title: String
+  author: User
 }
 ```
 
@@ -174,7 +174,7 @@ As units de escrita ficam em arquivos `.goql` e usam `mutation`:
 
 <!-- example:uses schema -->
 ```goql
-module app;
+module app
 
 mutation create_user(id: Uuid, email: String, created_at: DateTime) {
   insert User u {

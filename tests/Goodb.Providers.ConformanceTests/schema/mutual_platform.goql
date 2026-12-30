@@ -1,26 +1,26 @@
 # Feature 049: the other side of mutual_academic.goql.
-module platform;
+module platform
 
 entity Operator {
-  id: Int @primary;
-  name: String;
-  home: academic.ClassGroup?;
-  menus: Set<Menu>;
-  led: Set<ClassGroup>;
+  id: Int @primary
+  name: String
+  home: academic.ClassGroup?
+  menus: Set<Menu>
+  led: Set<ClassGroup>
 }
 
 # 072: a default of a trait calls a function of this module, whichever module extends it.
-function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
 
 trait Coded {
-  code: String @default(swapped("a-b", "-", "+"));
+  code: String @default(swapped("a-b", "-", "+"))
 }
 
 # A record referring to a composite-key entity of another module (049, 055).
 record NewOperator {
-  id: Int;
-  name: String;
-  home: academic.ClassGroup?;
+  id: Int
+  name: String
+  home: academic.ClassGroup?
 }
 
 mutation add_operators(operators: List<NewOperator>) {

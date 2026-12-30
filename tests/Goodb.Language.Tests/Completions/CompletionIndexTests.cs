@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Completions;
 // Feature 039 over feature 063: what an index is offered between its parentheses.
 public sealed class CompletionIndexTests
 {
-    private const string Members = "entity P { id: Int @primary; n: Int; }";
+    private const string Members = "entity P { id: Int @primary; n: Int }";
 
     [Test]
     [Arguments("@index(n, |)", "where,name,language")]
@@ -26,7 +26,7 @@ public sealed class CompletionIndexTests
         string expected
     )
     {
-        var labels = Asked.Labels($"module shop;\n{annotation}\n{Members}");
+        var labels = Asked.Labels($"module shop\n{annotation}\n{Members}");
 
         foreach (var name in expected.Split(','))
         {
@@ -43,7 +43,7 @@ public sealed class CompletionIndexTests
     [Arguments("@primary(|)")]
     public async Task An_entity_is_offered_its_members_before_any_name(string annotation)
     {
-        var labels = Asked.Labels($"module shop;\n{annotation}\n{Members}");
+        var labels = Asked.Labels($"module shop\n{annotation}\n{Members}");
 
         await Assert.That(labels).IsEquivalentTo(["id", "n"]);
     }
@@ -59,7 +59,7 @@ public sealed class CompletionIndexTests
     public async Task A_member_is_offered_the_names_alone(string annotation, string expected)
     {
         var labels = Asked.Labels(
-            $"module shop;\nentity P {{ id: Int @primary; n: Int {annotation}; }}"
+            $"module shop\nentity P {{ id: Int @primary; n: Int; {annotation} }}"
         );
 
         await Assert.That(labels).IsEquivalentTo(expected.Split(','));
@@ -84,7 +84,7 @@ public sealed class CompletionIndexTests
     )
     {
         var labels = Asked.Labels(
-            $"module shop;\nentity P {{ id: Int @primary; n: String {annotation}; }}"
+            $"module shop\nentity P {{ id: Int @primary; n: String; {annotation} }}"
         );
 
         await Assert.That(labels).IsEmpty();
@@ -94,17 +94,17 @@ public sealed class CompletionIndexTests
     public async Task Table_and_csharp_annotations_do_not_offer_entity_members()
     {
         await Assert
-            .That(Asked.Labels($"module shop;\n@table(|)\n{Members}"))
+            .That(Asked.Labels($"module shop\n@table(|)\n{Members}"))
             .IsEquivalentTo(["schema"]);
 
         await Assert
-            .That(Asked.Labels("module shop;\nscalar Email extending String @csharp(|);"))
+            .That(Asked.Labels("module shop\nscalar Email extending String @csharp(|)"))
             .IsEmpty();
 
         await Assert
             .That(
                 Asked.Labels(
-                    "module shop;\nscalar Email extending String @csharp(\"Domain.Email\", |);"
+                    "module shop\nscalar Email extending String @csharp(\"Domain.Email\", |)"
                 )
             )
             .IsEquivalentTo(["converter"]);
@@ -116,7 +116,7 @@ public sealed class CompletionIndexTests
     [Arguments("@index(where: n > 1, |)")]
     public async Task An_entity_that_names_no_member_is_offered_nothing_after_a_name(
         string annotation
-    ) => await Assert.That(Asked.Labels($"module shop;\n{annotation}\n{Members}")).IsEmpty();
+    ) => await Assert.That(Asked.Labels($"module shop\n{annotation}\n{Members}")).IsEmpty();
 
     [Test]
     [Arguments("t.|", "venue,name")]
@@ -127,8 +127,8 @@ public sealed class CompletionIndexTests
     )
     {
         var labels = Asked.Labels(
-            "module shop;\n"
-                + "entity P { id: Int @primary; n: Int; venue: String; name: String; rules { unique(venue, name, where: n > 0); } }\n"
+            "module shop\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; name: String; rules { unique(venue, name, where: n > 0) } }\n"
                 + $"mutation put() {{ insert P t matched by {written} {{ t.id = 1 }} else discard }}"
         );
 
@@ -141,9 +141,9 @@ public sealed class CompletionIndexTests
     {
         var labels = Asked
             .At(
-                "module shop;\n"
-                    + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0); } }\n"
-                    + "mutation put() { insert P t matched by t.id, t.| { t.id = 1 } else discard }",
+                "module shop\n"
+                    + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0) } }\n"
+                    + "mutation put() { insert P t matched by t.id, t;.| { t.id = 1 } else discard }",
                 RepositoryProjects.Settings with
                 {
                     Database = TargetDatabase.PostgreSql,
@@ -159,9 +159,9 @@ public sealed class CompletionIndexTests
     public async Task A_conflict_target_is_not_offered_the_key_of_the_row_for_a_partial_unique_index()
     {
         var labels = Asked.Labels(
-            "module shop;\n"
-                + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0); } }\n"
-                + "mutation put() { insert P t matched by t.| { t.id = 1 } else discard }"
+            "module shop\n"
+                + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0) } }\n"
+                + "mutation put() { insert P t matched by t;.| { t.id = 1 } else discard }"
         );
 
         await Assert.That(labels).Contains("id");
@@ -172,7 +172,7 @@ public sealed class CompletionIndexTests
     public async Task An_index_is_offered_again_after_one_is_written()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity P { id: Int @primary; n: Int; s: String; rules { index(n, s);\n|\n} }"
+            "module shop\nentity P { id: Int @primary; n: Int; s: String; rules { index(n, s)\n|\n} }"
         );
 
         await Assert.That(labels).Contains("index");
@@ -189,11 +189,11 @@ public sealed class CompletionIndexTests
     )
     {
         var schema = $$"""
-            module shop;
-            session tenant: Uuid;
-            entity Account { id: Uuid @primary; }
-            entity Ticket { code: String; number: Int; rules { primary(code, number); } }
-            entity Document { id: Int @primary; title: String; folder: Folder; }
+            module shop
+            session tenant: Uuid
+            entity Account { id: Uuid @primary }
+            entity Ticket { code: String; number: Int; rules { primary(code, number) } }
+            entity Document { id: Int @primary; title: String; folder: Folder }
             {{annotation}}
             entity Folder {
               id: Int @primary;
@@ -222,10 +222,10 @@ public sealed class CompletionIndexTests
     )
     {
         var schema = $$"""
-            module shop;
-            entity Account { id: Uuid @primary; }
-            entity Ticket { code: String; number: Int; rules { primary(code, number); } }
-            entity Document { id: Int @primary; title: String; folder: Folder; }
+            module shop
+            entity Account { id: Uuid @primary }
+            entity Ticket { code: String; number: Int; rules { primary(code, number) } }
+            entity Document { id: Int @primary; title: String; folder: Folder }
             {{annotation}}
             entity Folder {
               id: Int @primary;

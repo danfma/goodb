@@ -1,35 +1,35 @@
 # Feature 059: the rows that a query locks, seen from a second session.
-module queue;
+module queue
 
 entity Worker {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Chore {
-  id: Int @primary;
-  weight: Int;
-  taken_by: String?;
-  worker: Worker;
-  steps: Set<Step>;
+  id: Int @primary
+  weight: Int
+  taken_by: String?
+  worker: Worker
+  steps: Set<Step>
 }
 
 entity Step {
-  id: Int @primary;
-  chore: Chore;
-  note: String;
+  id: Int @primary
+  chore: Chore
+  note: String
 }
 
 mutation add_worker(id: Int, name: String) {
-  insert Worker w { w.id = id w.name = name } returning w
+  insert Worker w { w.id = id; w.name = name } returning w
 }
 
 mutation add_chore(id: Int, weight: Int, worker: Int) {
-  insert Chore c { c.id = id c.weight = weight c.worker = worker } returning c
+  insert Chore c { c.id = id; c.weight = weight; c.worker = worker } returning c
 }
 
 mutation add_step(id: Int, chore: Int, note: String) {
-  insert Step s { s.id = id s.chore = chore s.note = note } returning s
+  insert Step s { s.id = id; s.chore = chore; s.note = note } returning s
 }
 
 mutation take_chore(id: Int, by: String) {
@@ -99,14 +99,14 @@ stream query chore_page_with_steps(count: Int) {
   order by c.id
   take count
   for update skip locked
-  select c { id, steps: { id, note } }
+  select c { id; steps: { id; note } }
 }
 
 stream query chore_with_steps_waiting(id: Int) {
   from c in Chore
   where c.id == id
   for update
-  select c { id, taken_by, steps: { id, note } }
+  select c { id; taken_by; steps: { id; note } }
 }
 
 stream query chores_heavier(more_than: optional Int) {
@@ -121,7 +121,7 @@ stream query worker_of_chore(id: Int) {
   from c in Chore
   where c.id == id
   for update nowait
-  select { chore = c.id, name = c.worker.name }
+  select { chore = c.id; name = c.worker.name }
 }
 
 stream query chore_and_worker_locked(id: Int) {
@@ -129,7 +129,7 @@ stream query chore_and_worker_locked(id: Int) {
   join w in Worker on w.id == c.worker.id
   where c.id == id
   for update of c, w nowait
-  select { chore = c.id, name = w.name }
+  select { chore = c.id; name = w.name }
 }
 
 stream query worker_of_chore_locked(id: Int) {
@@ -137,7 +137,7 @@ stream query worker_of_chore_locked(id: Int) {
   join w in Worker on w.id == c.worker.id
   where c.id == id
   for update of w nowait
-  select { chore = c.id, name = w.name }
+  select { chore = c.id; name = w.name }
 }
 
 stream query worker_for_update(id: Int) {

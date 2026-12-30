@@ -9,19 +9,19 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Both parsers read every file; what is wrong outside a declaration is said once.</summary>
 public sealed class TopLevelSyntaxTests
 {
-    private const string Entity = "entity A { id: Int @primary; }\n";
+    private const string Entity = "entity A { id: Int @primary }\n";
 
     [Test]
     [Arguments("module ;\n" + Entity)]
     [Arguments("module\n" + Entity)]
-    [Arguments("module app foo\n" + Entity)]
-    [Arguments("module app;\nfoo\n" + Entity)]
-    [Arguments("module app;\nfoo bar baz\n" + Entity)]
-    [Arguments("module app;\n" + Entity + "foo")]
-    [Arguments("module app;\n{ }\n" + Entity)]
-    [Arguments("module app;\n" + Entity + "{ }")]
-    [Arguments("module app;\n;\n" + Entity)]
-    [Arguments("module app;\nabstract foo\n" + Entity)]
+    [Arguments("module app; foo\n" + Entity)]
+    [Arguments("module app\nfoo\n" + Entity)]
+    [Arguments("module app\nfoo bar baz\n" + Entity)]
+    [Arguments("module app\n" + Entity + "foo")]
+    [Arguments("module app\n{ }\n" + Entity)]
+    [Arguments("module app\n" + Entity + "{ }")]
+    [Arguments("module app\n;\n" + Entity)]
+    [Arguments("module app\nabstract foo\n" + Entity)]
     public async Task One_mistake_is_one_error(string goql)
     {
         var diagnostics = GeneratorTestHarness
@@ -58,7 +58,7 @@ public sealed class TopLevelSyntaxTests
     {
         var diagnostic = GeneratorTestHarness
             .CreateDriver(
-                new TestAdditionalText("schema/app.goql", "module app;\nenitty A { }\n" + Entity)
+                new TestAdditionalText("schema/app.goql", "module app\nenitty A { }\n" + Entity)
             )
             .RunGenerators(CSharpCompilation.Create("Test"))
             .GetRunResult()

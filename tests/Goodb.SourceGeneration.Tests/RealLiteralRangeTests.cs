@@ -13,9 +13,9 @@ public sealed class RealLiteralRangeTests
     private static readonly string BeyondDouble = "2" + new string('0', 308) + ".0";
 
     private const string Schema = """
-        module app;
+        module app
 
-        entity Reading { id: Int @primary; single: Float; ratio: Double; }
+        entity Reading { id: Int @primary; single: Float; ratio: Double }
 
         """;
 
@@ -53,7 +53,7 @@ public sealed class RealLiteralRangeTests
     {
         var source =
             Schema
-            + $"entity Limit {{ id: Int @primary; v: Float; rules {{ check(v < {BeyondFloat}); }} }}";
+            + $"entity Limit {{ id: Int @primary; v: Float; rules {{ check(v < {BeyondFloat}) }} }}";
 
         await Assert.That(Diagnostics(source)).Contains("ORM132");
     }

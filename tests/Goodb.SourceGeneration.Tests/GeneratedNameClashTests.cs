@@ -12,37 +12,37 @@ public sealed class GeneratedNameClashTests
 {
     [Test]
     [Arguments(
-        "entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\"); } "
-            + "entity Product_tags { id: Long @primary; old: Set<String>(table: \"b\"); }",
+        "entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\") } "
+            + "entity Product_tags { id: Long @primary; old: Set<String>(table: \"b\") }",
         "Product.tags_old",
         "Product_tags.old"
     )]
     [Arguments(
-        "entity Product { id: Long @primary; titles: Set<String>(table: \"a\"); Titles: Set<String>(table: \"b\"); }",
+        "entity Product { id: Long @primary; titles: Set<String>(table: \"a\"); Titles: Set<String>(table: \"b\") }",
         "Product.titles",
         "Product.Titles"
     )]
     [Arguments(
-        "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); } "
-            + "entity Product_tagsTable { id: Long @primary; }",
+        "entity Product { id: Long @primary; tags: Set<String>(table: \"a\") } "
+            + "entity Product_tagsTable { id: Long @primary }",
         "Product.tags",
         "Product_tagsTable"
     )]
     [Arguments(
-        "entity Product_tagsTable { id: Long @primary; } "
-            + "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); }",
+        "entity Product_tagsTable { id: Long @primary } "
+            + "entity Product { id: Long @primary; tags: Set<String>(table: \"a\") }",
         "Product_tagsTable",
         "Product.tags"
     )]
     [Arguments(
-        "record Product_tagsTableBinding { x: Int; } "
-            + "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); }",
+        "record Product_tagsTableBinding { x: Int } "
+            + "entity Product { id: Long @primary; tags: Set<String>(table: \"a\") }",
         "Product_tagsTableBinding",
         "Product.tags"
     )]
     [Arguments(
-        "entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); } "
-            + "record Product_tagsTableBinding { x: Int; }",
+        "entity Product { id: Long @primary; tags: Set<String>(table: \"a\") } "
+            + "record Product_tagsTableBinding { x: Int }",
         "Product.tags",
         "Product_tagsTableBinding"
     )]
@@ -52,7 +52,7 @@ public sealed class GeneratedNameClashTests
         string later
     )
     {
-        var files = new[] { ("schema/app.goql", "module app; " + schema) };
+        var files = new[] { ("schema/app.goql", "module app " + schema) };
 
         var said = Filled.DiagnosticsOfSchemas(files);
         var errors = Errors(files);
@@ -77,11 +77,11 @@ public sealed class GeneratedNameClashTests
         {
             (
                 "schema/a.goql",
-                "module app; entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\"); }"
+                "module app; entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\") }"
             ),
             (
                 "schema/b.goql",
-                "module app; entity Product_tags { id: Long @primary; old: Set<String>(table: \"b\"); }"
+                "module app; entity Product_tags { id: Long @primary; old: Set<String>(table: \"b\") }"
             ),
         };
 
@@ -97,11 +97,11 @@ public sealed class GeneratedNameClashTests
         {
             (
                 "schema/a.goql",
-                "module app; entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\"); }"
+                "module app; entity Product { id: Long @primary; tags_old: Set<String>(table: \"a\") }"
             ),
             (
                 "schema/b.goql",
-                "module app; entity Product_Tags { id: Long @primary; old: Set<String>(table: \"b\"); }"
+                "module app; entity Product_Tags { id: Long @primary; old: Set<String>(table: \"b\") }"
             ),
         };
 
@@ -117,15 +117,15 @@ public sealed class GeneratedNameClashTests
         {
             (
                 "schema/a.goql",
-                "module app; entity P { id: Long @primary; a_B_c: Set<String>(table: \"a\"); }"
+                "module app; entity P { id: Long @primary; a_B_c: Set<String>(table: \"a\") }"
             ),
             (
                 "schema/b.goql",
-                "module app; entity P_a { id: Long @primary; b_c: Set<String>(table: \"b\"); }"
+                "module app; entity P_a { id: Long @primary; b_c: Set<String>(table: \"b\") }"
             ),
             (
                 "schema/c.goql",
-                "module app; entity P_a_b { id: Long @primary; c: Set<String>(table: \"c\"); }"
+                "module app; entity P_a_b { id: Long @primary; c: Set<String>(table: \"c\") }"
             ),
         };
 
@@ -141,8 +141,8 @@ public sealed class GeneratedNameClashTests
         {
             (
                 "schema/app.goql",
-                "module app; entity Product { id: Long @primary; tags: Set<String>(table: \"a\"); } "
-                    + "entity Product_Tags { id: Long @primary; }"
+                "module app; entity Product { id: Long @primary; tags: Set<String>(table: \"a\") } "
+                    + "entity Product_Tags { id: Long @primary }"
             ),
         };
 
@@ -152,10 +152,10 @@ public sealed class GeneratedNameClashTests
 
     // They are two types in C#; it is the names of their files that the generator takes for one.
     [Test]
-    [Arguments("record ItemA { x: Int; } record Itema { x: Int; }", "")]
-    [Arguments("record ItemA { x: Int; } entity Itema { id: Long @primary; }", "")]
-    [Arguments("entity Itema { id: Long @primary; }", "record ItemA { x: Int; }")]
-    [Arguments("record ItemA { x: Int; }", "record Itema { x: Int; }")]
+    [Arguments("record ItemA { x: Int } record Itema { x: Int }", "")]
+    [Arguments("record ItemA { x: Int } entity Itema { id: Long @primary }", "")]
+    [Arguments("entity Itema { id: Long @primary }", "record ItemA { x: Int }")]
+    [Arguments("record ItemA { x: Int }", "record Itema { x: Int }")]
     public async Task A_struct_whose_name_differs_in_case_alone_has_a_file_of_its_own(
         string schema,
         string other
@@ -163,8 +163,8 @@ public sealed class GeneratedNameClashTests
     {
         var files = new[]
         {
-            ("schema/a.goql", "module app; " + schema),
-            ("schema/b.goql", "module app; " + other),
+            ("schema/a.goql", "module app " + schema),
+            ("schema/b.goql", "module app " + other),
         };
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();

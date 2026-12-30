@@ -97,17 +97,17 @@ dotnet add package TUnit --version 1.45.29
 `notebook.goql`, a schema with a policy:
 
 ```goql
-module notebook;
+module notebook
 
-session tenant_id: Uuid;
+session tenant_id: Uuid
 
 entity Note {
-  id: Uuid @primary;
-  tenant_id: Uuid;
-  body: String;
+  id: Uuid @primary
+  tenant_id: Uuid
+  body: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant_id);
+    postgres::policy(tenant_id == session::tenant_id)
   }
 }
 

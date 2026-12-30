@@ -1,188 +1,188 @@
 # Feature 040: references that share a member of their owner. The two tenants of the tests have students with the same
 # ids, so that a statement that leaves the tenant out reads or writes the row of the other one.
-module tenancy;
+module tenancy
 
 entity Student {
-  tenant_id: Int;
-  id: Int;
-  name: String;
-  enrollments: Set<Enrollment>(owner: student);
-  advised: Set<Enrollment>(owner: mentor);
-  notes: List<Note>(index: position);
-  loose: List<Errand>(index: position);
-  visits: Set<Visit>;
+  tenant_id: Int
+  id: Int
+  name: String
+  enrollments: Set<Enrollment>(owner: student)
+  advised: Set<Enrollment>(owner: mentor)
+  notes: List<Note>(index: position)
+  loose: List<Errand>(index: position)
+  visits: Set<Visit>
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 # The key is one member; the tenant is referred to through a 'unique' beside it.
 entity Course {
-  id: Int @primary;
-  tenant_id: Int;
-  title: String;
-  enrollments: Set<Enrollment>;
+  id: Int @primary
+  tenant_id: Int
+  title: String
+  enrollments: Set<Enrollment>
 
   rules {
-    unique(tenant_id, id);
+    unique(tenant_id, id)
   }
 }
 
 entity Enrollment {
-  id: Int @primary;
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
-  mentor: Student? by (tenant_id shared, id);
-  course: Course? by (tenant_id shared, id);
+  id: Int @primary
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
+  mentor: Student? by (tenant_id shared, id)
+  course: Course? by (tenant_id shared, id)
 }
 
 # The position of a note is counted for each student of each tenant.
 entity Note {
-  id: Long @primary @generated;
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
-  position: Int;
-  text: String;
+  id: Long @primary @generated
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
+  position: Int
+  text: String
 }
 
 # The positions of the errands without a student are counted together, whatever their tenant.
 entity Errand {
-  id: Long @primary @generated;
-  tenant_id: Int;
-  student: Student? by (tenant_id shared, id);
-  position: Int;
+  id: Long @primary @generated
+  tenant_id: Int
+  student: Student? by (tenant_id shared, id)
+  position: Int
 }
 
 entity Attendance {
-  id: Int @primary;
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
-  day: Int;
-  note: String;
+  id: Int @primary
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
+  day: Int
+  note: String
 
   rules {
-    unique(student, day);
+    unique(student, day)
   }
 }
 
 # A key that holds a reference which shares a part.
 entity Visit {
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
-  code: Int;
-  marks: Set<String>(table: "visit_marks");
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
+  code: Int
+  marks: Set<String>(table: "visit_marks")
 
   rules {
-    primary(student, code);
+    primary(student, code)
   }
 }
 
 # The part is a reference, which a reference of the owner holds, with the tenant that it shares.
 entity Stamp {
-  id: Int @primary;
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
-  visit: Visit by (student shared, code);
+  id: Int @primary
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
+  visit: Visit by (student shared, code)
 }
 
 # The tenant is a reference, which the reference that shares it holds as its column does.
 entity Tenant {
-  id: Int @primary;
+  id: Int @primary
 }
 
 # The tenant is beside the key, not in it: a key of a desk does not carry it, and the foreign key alone compares it.
 entity Desk {
-  floor: Int;
-  number: Int;
-  tenant_id: Int;
+  floor: Int
+  number: Int
+  tenant_id: Int
 
   rules {
-    primary(floor, number);
-    unique(tenant_id, floor, number);
+    primary(floor, number)
+    unique(tenant_id, floor, number)
   }
 }
 
 entity Booking {
-  id: Int @primary;
-  tenant_id: Int;
-  desk: Desk? by (tenant_id shared, floor, number);
-  spare: Desk?;
+  id: Int @primary
+  tenant_id: Int
+  desk: Desk? by (tenant_id shared, floor, number)
+  spare: Desk?
 }
 
 # Two references to the same target that share different members, so that the key of one is copied to the other.
 entity Transfer {
-  id: Int @primary;
-  tenant_id: Int;
-  origin_tenant: Int;
-  student: Student? by (tenant_id shared, id);
-  origin: Student? by (tenant_id shared with origin_tenant, id);
-  course: Course? by (tenant_id shared, id);
-  origin_course: Course? by (tenant_id shared with origin_tenant, id);
+  id: Int @primary
+  tenant_id: Int
+  origin_tenant: Int
+  student: Student? by (tenant_id shared, id)
+  origin: Student? by (tenant_id shared with origin_tenant, id)
+  course: Course? by (tenant_id shared, id)
+  origin_course: Course? by (tenant_id shared with origin_tenant, id)
 }
 
 entity Club {
-  id: Int @primary;
-  holder: Tenant;
-  name: String;
-  members: Set<Membership>;
+  id: Int @primary
+  holder: Tenant
+  name: String
+  members: Set<Membership>
 
   rules {
-    unique(holder, id);
+    unique(holder, id)
   }
 }
 
 entity Membership {
-  id: Int @primary;
-  holder: Tenant;
-  club: Club by (holder shared, id);
+  id: Int @primary
+  holder: Tenant
+  club: Club by (holder shared, id)
 }
 
 mutation add_tenant(id: Int) { insert Tenant t { t.id = id } returning t }
 
 mutation add_club(id: Int, holder: Int, name: String) {
-  insert Club c { c.id = id, c.holder = holder, c.name = name } returning c
+  insert Club c { c.id = id; c.holder = holder; c.name = name } returning c
 }
 
 mutation join_club(id: Int, holder: Int, club: Int) {
-  insert Membership m { m.id = id, m.holder = holder, m.club = club } returning m
+  insert Membership m { m.id = id; m.holder = holder; m.club = club } returning m
 }
 
 stream query clubs() {
   from c in Club
   order by c.id
-  select c { name, members: { id, club: { name } } }
+  select c { name; members: { id; club: { name } } }
 }
 
 mutation add_student(tenant: Int, id: Int, name: String) {
-  insert Student s { s.tenant_id = tenant, s.id = id, s.name = name } returning s
+  insert Student s { s.tenant_id = tenant; s.id = id; s.name = name } returning s
 }
 
 mutation add_course(id: Int, tenant: Int, title: String) {
-  insert Course c { c.id = id, c.tenant_id = tenant, c.title = title } returning c
+  insert Course c { c.id = id; c.tenant_id = tenant; c.title = title } returning c
 }
 
 mutation enroll(id: Int, tenant: Int, student: Student, course: Int) {
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = student, e.course = course } returning e
+  insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = student; e.course = course } returning e
 }
 
 mutation enroll_alone(id: Int, tenant: Int, student: Student) {
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = student } returning e
+  insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = student } returning e
 }
 
 # The binding holds the whole key of the student, of which the reference writes the id alone.
 mutation enroll_new_student(id: Int, tenant: Int, student: Int, name: String) {
   atomic {
-    with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
-    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created } returning e
+    with created = (insert Student s { s.tenant_id = tenant; s.id = student; s.name = name })
+    insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = created } returning e
   }
 }
 
 # Feature 053: the comparison is of the caller's own values, so it comes before the batch.
 mutation enroll_beside_a_new_student(id: Int, tenant: Int, student: Int, name: String, other: Student) {
   atomic {
-    with created = (insert Student s { s.tenant_id = tenant, s.id = student, s.name = name })
-    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = other } returning e
+    with created = (insert Student s { s.tenant_id = tenant; s.id = student; s.name = name })
+    insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = other } returning e
   }
 }
 
@@ -213,12 +213,12 @@ mutation move_course(id: Int, course: Int) {
 mutation drop_enrollments_of(student: Student) { delete Enrollment e where e.student == student }
 
 mutation add_note(tenant: Int, student: Student, text: String) {
-  insert Note n { n.tenant_id = tenant, n.student = student, n.text = text }
+  insert Note n { n.tenant_id = tenant; n.student = student; n.text = text }
   returning n.position
 }
 
 mutation add_errand(tenant: Int, student: Student) {
-  insert Errand r { r.tenant_id = tenant, r.student = student }
+  insert Errand r { r.tenant_id = tenant; r.student = student }
   returning r.position
 }
 
@@ -228,29 +228,29 @@ mutation add_loose_errand(tenant: Int) {
 }
 
 mutation attend(id: Int, tenant: Int, student: Student, day: Int, note: String) {
-  insert Attendance a matched by a.student, a.day { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  insert Attendance a matched by a.student, a.day { a.id = id; a.tenant_id = tenant; a.student = student; a.day = day; a.note = note }
   else update { a.note = note }
   returning a.id
 }
 
 mutation add_visit(tenant: Int, student: Student, code: Int) {
-  insert Visit v { v.tenant_id = tenant, v.student = student, v.code = code } returning v
+  insert Visit v { v.tenant_id = tenant; v.student = student; v.code = code } returning v
 }
 
 mutation add_stamp(id: Int, tenant: Int, student: Student, visit: Visit) {
-  insert Stamp p { p.id = id, p.tenant_id = tenant, p.student = student, p.visit = visit } returning p
+  insert Stamp p { p.id = id; p.tenant_id = tenant; p.student = student; p.visit = visit } returning p
 }
 
 stream query names_of_enrollments() {
   from e in Enrollment
   order by e.id
-  select { id = e.id, student = e.student.name, mentor = e.mentor.name, course = e.course.title }
+  select { id = e.id; student = e.student.name; mentor = e.mentor.name; course = e.course.title }
 }
 
 stream query shaped_enrollments() {
   from e in Enrollment
   order by e.id
-  select e { id, student: { name }, mentor: { name }, course: { title } }
+  select e { id; student: { name }; mentor: { name }; course: { title } }
 }
 
 # The tenant of a reference is read from the row, and is missing when the reference is.
@@ -258,10 +258,10 @@ stream query held_parts() {
   from e in Enrollment
   order by e.id
   select {
-    id = e.id,
-    tenant = e.student.tenant_id,
-    student = e.student.id,
-    mentor_tenant = e.mentor.tenant_id,
+    id = e.id
+    tenant = e.student.tenant_id
+    student = e.student.id
+    mentor_tenant = e.mentor.tenant_id
     course_tenant = e.course.tenant_id
   }
 }
@@ -306,7 +306,7 @@ stream query classmates() {
   join f in Enrollment on f.student == e.student
   where f.id != e.id
   order by e.id, f.id
-  select { one = e.id, other = f.id }
+  select { one = e.id; other = f.id }
 }
 
 stream query enrollments_by_student() {
@@ -318,7 +318,7 @@ stream query enrollments_by_student() {
 stream query students() {
   from s in Student
   order by s.tenant_id, s.id
-  select s { name, enrollments: { id }, advised: { id }, notes: { position, text }, loose: { position }, visits: { student: { tenant_id, id }, code } }
+  select s { name; enrollments: { id }; advised: { id }; notes: { position; text }; loose: { position }; visits: { student: { tenant_id; id }; code } }
 }
 
 stream query students_with(count: Int) {
@@ -331,19 +331,19 @@ stream query students_with(count: Int) {
 stream query courses() {
   from c in Course
   order by c.id
-  select c { title, enrollments: { id } }
+  select c { title; enrollments: { id } }
 }
 
 stream query attendance() {
   from a in Attendance
   order by a.id
-  select { id = a.id, student = a.student.name, day = a.day, note = a.note }
+  select { id = a.id; student = a.student.name; day = a.day; note = a.note }
 }
 
 stream query stamps() {
   from p in Stamp
   order by p.id
-  select { id = p.id, code = p.visit.code, visitor = p.visit.student.name, student = p.student.name }
+  select { id = p.id; code = p.visit.code; visitor = p.visit.student.name; student = p.student.name }
 }
 
 # The key of a visit holds a reference that shares a part: it is compared and copied as any key.
@@ -367,7 +367,7 @@ mutation end_visit(student: Student, code: Int) {
 stream query marked_visits() {
   from v in Visit
   order by v.student, v.code
-  select { tenant = v.student.tenant_id, student = v.student.id, code = v.code, marks = count(v.marks) }
+  select { tenant = v.student.tenant_id; student = v.student.id; code = v.code; marks = count(v.marks) }
 }
 
 stream query stamps_of_visit(visit: Visit) {
@@ -385,7 +385,7 @@ stream query stamps_of_visitor(student: Student) {
 }
 
 mutation add_transfer(id: Int, tenant: Int, origin_tenant: Int) {
-  insert Transfer t { t.id = id, t.tenant_id = tenant, t.origin_tenant = origin_tenant } returning t
+  insert Transfer t { t.id = id; t.tenant_id = tenant; t.origin_tenant = origin_tenant } returning t
 }
 
 mutation set_origin(id: Int, origin: Student) {
@@ -416,22 +416,22 @@ mutation take_origin_course(id: Int) {
 mutation move_to(id: Int, tenant: Int, student: Student) {
   update Enrollment e
   where e.id == id
-  set { e.tenant_id = tenant, e.student = student }
+  set { e.tenant_id = tenant; e.student = student }
 }
 
 # The tenant of the row is computed by the database.
 mutation move_beside(id: Int, step: Int, student: Student) {
   update Enrollment e
   where e.id == id
-  set { e.tenant_id = e.tenant_id + step, e.student = student }
+  set { e.tenant_id = e.tenant_id + step; e.student = student }
 }
 
 mutation enroll_computed(id: Int, tenant: Int, student: Student) {
-  insert Enrollment e { e.id = id, e.tenant_id = tenant + 0, e.student = student } returning e
+  insert Enrollment e { e.id = id; e.tenant_id = tenant + 0; e.student = student } returning e
 }
 
 mutation enroll_literal(id: Int, student: Student) {
-  insert Enrollment e { e.id = id, e.tenant_id = 1, e.student = student } returning e
+  insert Enrollment e { e.id = id; e.tenant_id = 1; e.student = student } returning e
 }
 
 # Every row of the table, of both tenants.
@@ -456,21 +456,21 @@ mutation move_returning(id: Int, student: Student) {
 
 # The conflict writes the reference over the tenant of the stored row, which the insert does not give it.
 mutation attend_again(id: Int, tenant: Int, student: Student, day: Int, note: String) {
-  insert Attendance a matched by a.id { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = note }
+  insert Attendance a matched by a.id { a.id = id; a.tenant_id = tenant; a.student = student; a.day = day; a.note = note }
   else update { a.student = student }
   returning a.id
 }
 
 mutation attend_over(id: Int, tenant: Int, moved: Int, student: Student, day: Int, other: Student) {
-  insert Attendance a matched by a.id { a.id = id, a.tenant_id = tenant, a.student = student, a.day = day, a.note = "x" }
-  else update { a.tenant_id = moved, a.student = other }
+  insert Attendance a matched by a.id { a.id = id; a.tenant_id = tenant; a.student = student; a.day = day; a.note = "x" }
+  else update { a.tenant_id = moved; a.student = other }
   returning a.id
 }
 
 mutation enroll_new_student_elsewhere(id: Int, tenant: Int, student_tenant: Int, student: Int) {
   atomic {
-    with created = (insert Student s { s.tenant_id = student_tenant, s.id = student, s.name = "new" })
-    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created } returning e
+    with created = (insert Student s { s.tenant_id = student_tenant; s.id = student; s.name = "new" })
+    insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = created } returning e
   }
 }
 
@@ -483,14 +483,14 @@ mutation restamp(id: Int, visit: Visit) {
 stream query transfers() {
   from t in Transfer
   order by t.id
-  select { id = t.id, student = t.student.id, origin = t.origin.id, course = t.course.id }
+  select { id = t.id; student = t.student.id; origin = t.origin.id; course = t.course.id }
 }
 
 mutation add_desk(floor: Int, number: Int, tenant: Int) {
-  insert Desk d { d.floor = floor, d.number = number, d.tenant_id = tenant } returning d
+  insert Desk d { d.floor = floor; d.number = number; d.tenant_id = tenant } returning d
 }
 
-mutation add_booking(id: Int, tenant: Int) { insert Booking b { b.id = id, b.tenant_id = tenant } returning b }
+mutation add_booking(id: Int, tenant: Int) { insert Booking b { b.id = id; b.tenant_id = tenant } returning b }
 
 mutation book(id: Int, desk: Desk) {
   update Booking b
@@ -512,8 +512,8 @@ mutation take_spare(id: Int) {
 
 mutation book_new_desk(id: Int, tenant: Int, desk_tenant: Int) {
   atomic {
-    with created = (insert Desk d { d.floor = 9, d.number = 9, d.tenant_id = desk_tenant })
-    insert Booking b { b.id = id, b.tenant_id = tenant, b.desk = created } returning b
+    with created = (insert Desk d { d.floor = 9; d.number = 9; d.tenant_id = desk_tenant })
+    insert Booking b { b.id = id; b.tenant_id = tenant; b.desk = created } returning b
   }
 }
 
@@ -545,17 +545,17 @@ mutation move_either(id: Int, tenant: Int, student: Student) {
 
 # The conflict is on a key that holds the tenant, so the row that conflicts is of the tenant that the insert gives.
 entity Lanyard {
-  id: Int;
-  tenant_id: Int;
-  student: Student by (tenant_id shared, id);
+  id: Int
+  tenant_id: Int
+  student: Student by (tenant_id shared, id)
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 mutation give_lanyard(id: Int, tenant: Int, student: Student, other: Student) {
-  insert Lanyard b matched by b.tenant_id, b.id { b.id = id, b.tenant_id = tenant, b.student = student }
+  insert Lanyard b matched by b.tenant_id, b.id { b.id = id; b.tenant_id = tenant; b.student = student }
   else update { b.student = other }
   returning b.id
 }
@@ -563,28 +563,28 @@ mutation give_lanyard(id: Int, tenant: Int, student: Student, other: Student) {
 stream query lanyards() {
   from b in Lanyard
   order by b.id
-  select { id = b.id, student = b.student.id }
+  select { id = b.id; student = b.student.id }
 }
 
 # The tenant is a reference, which the 'where' reads by its key.
 entity Locker {
-  holder: Tenant;
-  id: Int;
+  holder: Tenant
+  id: Int
 
   rules {
-    primary(holder, id);
+    primary(holder, id)
   }
 }
 
 entity Keyring {
-  id: Int @primary;
-  holder: Tenant;
-  locker: Locker? by (holder shared, id);
+  id: Int @primary
+  holder: Tenant
+  locker: Locker? by (holder shared, id)
 }
 
-mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder = holder, l.id = id } returning l }
+mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder = holder; l.id = id } returning l }
 
-mutation add_keyring(id: Int, holder: Int) { insert Keyring k { k.id = id, k.holder = holder } returning k }
+mutation add_keyring(id: Int, holder: Int) { insert Keyring k { k.id = id; k.holder = holder } returning k }
 
 mutation take_locker(id: Int, holder: Int, locker: Locker) {
   update Keyring k
@@ -594,13 +594,13 @@ mutation take_locker(id: Int, holder: Int, locker: Locker) {
 
 # Feature 070: what C# finds after a statement ran, outside of a block.
 mutation enroll_new_student_without_a_block(id: Int, tenant: Int, other: Int, student: Int) {
-  with created = (insert Student s { s.tenant_id = other, s.id = student, s.name = "new" })
-  insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created } returning e
+  with created = (insert Student s { s.tenant_id = other; s.id = student; s.name = "new" })
+  insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = created } returning e
 }
 
 mutation enroll_new_student_at_a_checkpoint(id: Int, tenant: Int, other: Int, student: Int) {
   atomic(mode: "checkpoint") {
-    with created = (insert Student s { s.tenant_id = other, s.id = student, s.name = "new" })
-    insert Enrollment e { e.id = id, e.tenant_id = tenant, e.student = created } returning e
+    with created = (insert Student s { s.tenant_id = other; s.id = student; s.name = "new" })
+    insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = created } returning e
   }
 }

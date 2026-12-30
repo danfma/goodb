@@ -8,9 +8,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ByteRangeEmitTests
 {
     private const string Schema = """
-        module shop;
+        module shop
 
-        entity Item { id: Int @primary; tiny: Byte; small: Short; letter: Char; }
+        entity Item { id: Int @primary; tiny: Byte; small: Short; letter: Char }
         """;
 
     [Test]

@@ -7,10 +7,10 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The block <c>atomic</c> of a mutation (070): what is accepted, what is refused and what is generated.</summary>
 public sealed class AtomicBlockTests
 {
-    private const string Insert = "insert Tag t { t.id = id t.label = label t.article = article }";
+    private const string Insert = "insert Tag t { t.id = id; t.label = label; t.article = article }";
 
     private const string Other =
-        "insert Tag u { u.id = other u.label = label u.article = article }";
+        "insert Tag u { u.id = other; u.label = label; u.article = article }";
 
     private const string Signature =
         "mutation m(id: Uuid, other: Uuid, article: Uuid, label: String)";
@@ -67,7 +67,7 @@ public sealed class AtomicBlockTests
     )]
     [Arguments("delete Tag t where t.id == id; delete Tag u where u.id == other")]
     [Arguments(
-        "insert Tag t { t.id = id t.label = label t.article = article } insert Tag u { u.id = other u.label = label u.article = article }"
+        "insert Tag t { t.id = id; t.label = label; t.article = article }; insert Tag u { u.id = other; u.label = label; u.article = article }"
     )]
     public async Task Outside_of_a_block_nothing_is_opened(string body)
     {
@@ -103,7 +103,7 @@ public sealed class AtomicBlockTests
     {
         var generated = Generated(
             "mutation m(id: Uuid, other: Uuid) { "
-                + "with total = atomic { delete Tag t where t.id == id delete Tag u where u.id == other } "
+                + "with total = atomic { delete Tag t where t.id == id; delete Tag u where u.id == other }; "
                 + "update Article a where a.id == id set { a.words = total } }"
         );
 
@@ -114,7 +114,7 @@ public sealed class AtomicBlockTests
     public async Task A_block_that_is_last_gives_the_result_of_the_mutation()
     {
         var generated = Generated(
-            "mutation m(id: Uuid, other: Uuid) { atomic { delete Tag t where t.id == id delete Tag u where u.id == other } }"
+            "mutation m(id: Uuid, other: Uuid) { atomic { delete Tag t where t.id == id; delete Tag u where u.id == other } }"
         );
 
         await Assert.That(generated).Contains("ValueTask<int> M(");
@@ -125,7 +125,7 @@ public sealed class AtomicBlockTests
     [Arguments("mutation m(atomic: Uuid) { atomic { delete Tag t where t.id == atomic } }")]
     [Arguments("mutation atomic(id: Uuid) { delete Tag atomic where atomic.id == id }")]
     [Arguments(
-        "mutation m(id: Uuid) { atomic { with atomic = (delete Tag t where t.id == id) update Article a where a.id == id set { a.words = atomic } } }"
+        "mutation m(id: Uuid) { atomic { with atomic = (delete Tag t where t.id == id); update Article a where a.id == id set { a.words = atomic } } }"
     )]
     [Arguments("query q() { from atomic in Tag order by atomic.label select atomic }")]
     public async Task A_name_that_is_atomic_keeps_working(string unit) =>
@@ -187,7 +187,7 @@ public sealed class AtomicBlockTests
     {
         var diagnostics = UnitRun.Diagnostics(
             "mutation m(id: Uuid) { "
-                + "atomic { with n = (delete Tag t where t.id == id) delete Tag u where u.id == id } "
+                + "atomic { with n = (delete Tag t where t.id == id); delete Tag u where u.id == id }; "
                 + "update Article a where a.id == id set { a.words = n } }"
         );
 
@@ -200,8 +200,8 @@ public sealed class AtomicBlockTests
     {
         var diagnostics = UnitRun.DiagnosticIds(
             "mutation m(id: Uuid) { "
-                + "atomic { with n = (delete Tag t where t.id == id) delete Tag u where u.id == id } "
-                + "with n = (delete Tag v where v.id == id) delete Tag w where w.id == id }"
+                + "atomic { with n = (delete Tag t where t.id == id); delete Tag u where u.id == id }; "
+                + "with n = (delete Tag v where v.id == id); delete Tag w where w.id == id }"
         );
 
         await Assert.That(diagnostics).IsEquivalentTo(["ORM130"]);
@@ -211,7 +211,7 @@ public sealed class AtomicBlockTests
     [Test]
     [Arguments("with x = atomic { delete Tag x where x.id == id } delete Tag u where u.id == id")]
     [Arguments(
-        "delete Tag x where x.id == id with x = (delete Tag t where t.id == id) delete Tag u where u.id == id"
+        "delete Tag x where x.id == id; with x = (delete Tag t where t.id == id) delete Tag u where u.id == id"
     )]
     [Arguments(
         "atomic { delete Tag x where x.id == id } with x = (delete Tag t where t.id == id) delete Tag u where u.id == id"
@@ -228,7 +228,7 @@ public sealed class AtomicBlockTests
     {
         var diagnostics = UnitRun
             .Diagnostics(
-                "mutation m(id: Uuid) { delete Tag t where t.id == id atomic { delete Tag t where t.id == id } }"
+                "mutation m(id: Uuid) { delete Tag t where t.id == id; atomic { delete Tag t where t.id == id } }"
             )
             .Where(x => !x.StartsWith("ORM585 ", StringComparison.Ordinal));
 

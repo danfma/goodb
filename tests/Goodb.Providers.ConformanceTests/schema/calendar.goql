@@ -1,25 +1,25 @@
-module calendar;
+module calendar
 
 entity Host {
-  id: Int @primary;
-  since: DateTime;
-  meetings: Set<Meeting>;
+  id: Int @primary
+  since: DateTime
+  meetings: Set<Meeting>
 }
 
 entity Meeting {
-  id: Int @primary;
-  at: DateTime;
-  host: Host;
+  id: Int @primary
+  at: DateTime
+  host: Host
 }
 
 # Literals in constraints are instants too: each one says its offset.
 entity Booking {
-  id: Int @primary;
-  starts: DateTime @min("2024-01-01T00:00:00Z");
-  ends: DateTime;
+  id: Int @primary
+  starts: DateTime @min("2024-01-01T00:00:00Z")
+  ends: DateTime
 
   rules {
-    check(starts < ends && ends <= "2030-01-01T00:00:00-03:00");
+    check(starts < ends && ends <= "2030-01-01T00:00:00-03:00")
   }
 }
 
@@ -135,26 +135,26 @@ stream query meetings_of_hosts_since(since: DateTime) {
 stream query meeting_card(id: Int) {
   from m in Meeting
   where m.id == id
-  select m { at, host: { since } }
+  select m { at; host: { since } }
 }
 
 stream query meeting_times(id: Int) {
   from m in Meeting
   where m.id == id
-  select { at = m.at, since = m.host.since }
+  select { at = m.at; since = m.host.since }
 }
 
 stream query host_meetings(id: Int) {
   from h in Host
   where h.id == id
-  select h { since, meetings: { id, at } }
+  select h { since; meetings: { id; at } }
 }
 
 # An absent instant: it is bound as null from a binding.
 entity Reminder {
-  id: Int @primary;
-  due: DateTime?;
-  copied: DateTime?;
+  id: Int @primary
+  due: DateTime?
+  copied: DateTime?
 }
 
 mutation add_reminder_twice(id: Int, copyId: Int) {

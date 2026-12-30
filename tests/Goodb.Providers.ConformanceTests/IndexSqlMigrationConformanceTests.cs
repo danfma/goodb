@@ -9,14 +9,14 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class IndexSqlMigrationConformanceTests
 {
     private const string Schema = """
-        module moved;
-        entity Item { id: Int @primary; code: String; n: Int; other: Int; rules { unique(code, where: "n > 0", language: "sql", name: "item_code"); } }
+        module moved
+        entity Item { id: Int @primary; code: String; n: Int; other: Int; rules { unique(code, where: "n > 0", language: "sql", name: "item_code") } }
         """;
 
     private const string Coded = """
-        create module moved;
+        create module moved
         create
-        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; rules { unique(n, where: "code <> ''", language: "sql", name: "item_code"); } }
+        entity Item { id: Int @primary; code: String; label: String; n: Int; other: Int; rules { unique(n, where: "code <> ''", language: "sql", name: "item_code") } }
         """;
 
     private const string RenameCode = "rename code to sku;";

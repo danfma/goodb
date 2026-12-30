@@ -39,15 +39,15 @@ public sealed class ValueCollectionDeclarationTests
     public async Task A_scalar_without_constraints_and_an_alias_count_as_what_they_stand_for()
     {
         const string Schema = """
-            module app;
-            scalar Email extending String;
-            alias Code = Int;
-            alias Tags = Set<Email>;
+            module app
+            scalar Email extending String
+            alias Code = Int
+            alias Tags = Set<Email>
             entity Product {
-              id: Long @primary;
-              emails: List<Email>;
-              codes: Map<Code, Email>;
-              tags: Tags;
+              id: Long @primary
+              emails: List<Email>
+              codes: Map<Code, Email>
+              tags: Tags
             }
             """;
 
@@ -116,8 +116,8 @@ public sealed class ValueCollectionDeclarationTests
     public async Task A_scalar_with_constraints_is_refused_and_says_why(string member)
     {
         var diagnostics = Filled.Diagnostics(
-            "module app;\nscalar Code extending String @max_length(3);\n"
-                + "alias Codes = Map<Code, String>;\n"
+            "module app\nscalar Code extending String @max_length(3)\n"
+                + "alias Codes = Map<Code, String>\n"
                 + $"entity Product {{ id: Long @primary; {member} }}"
         );
 
@@ -151,7 +151,7 @@ public sealed class ValueCollectionDeclarationTests
     public async Task A_constraint_of_the_entity_cannot_name_it(string annotation)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module app;\n{annotation} entity Product {{ id: Long; values: List<String>; }}"
+            $"module app\n{annotation} entity Product {{ id: Long; values: List<String>; }}"
         );
 
         await Assert
@@ -193,5 +193,5 @@ public sealed class ValueCollectionDeclarationTests
     private static string[] Of(string member) => Filled.Diagnostics(Schema(member));
 
     private static string Schema(string member) =>
-        $"module app;\nentity Product {{ id: Long @primary; {member} }}";
+        $"module app\nentity Product {{ id: Long @primary; {member} }}";
 }

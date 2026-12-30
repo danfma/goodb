@@ -20,25 +20,25 @@ public sealed class CommentTests
     private static readonly string[] Breaks = ["\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"];
 
     private const string Source = """
-        module shop @schema("shop");
+        module shop @schema("shop")
 
-        scalar Code extending String @max_length(3);
+        scalar Code extending String @max_length(3)
 
         entity Order {
-          id: Uuid @primary;
-          total: Decimal @check(total >= 0);
-          code: Code?;
-          buyer: Customer;
+          id: Uuid @primary
+          total: Decimal @check(total >= 0)
+          code: Code?
+          buyer: Customer
 
           rules {
-            unique(code, buyer);
+            unique(code, buyer)
           }
         }
 
         entity Customer {
-          id: Uuid @primary;
-          status: String @default("new");
-          orders: List<Order>(order: total desc);
+          id: Uuid @primary
+          status: String @default("new")
+          orders: List<Order>(order: total desc)
         }
 
         group orders {
@@ -47,12 +47,12 @@ public sealed class CommentTests
             where o.total / 2 > least
             order by o.total descending
             take size
-            select { o.id, o.total }
+            select { o.id; o.total }
           }
         }
 
         mutation add(total: Decimal, buyer: Uuid) {
-          insert Order o { o.total = total  o.buyer = buyer }
+          insert Order o { o.total = total;  o.buyer = buyer }
           returning o.id
         }
         """;
@@ -132,12 +132,12 @@ public sealed class CommentTests
     public async Task A_mark_of_block_comment_inside_a_text_or_a_line_comment_is_text()
     {
         var text = """
-            module shop;
+            module shop
 
             entity Customer { // /* not opened
-              id: Uuid @primary;
-              site: String @default("a /* b */ c");
-              path: String @default("/*");
+              id: Uuid @primary
+              site: String @default("a /* b */ c")
+              path: String @default("/*")
             }
             """;
 
@@ -155,7 +155,7 @@ public sealed class CommentTests
     {
         var text = string.Join(
             lineBreak,
-            "module shop;",
+            "module shop",
             "/* one",
             "   two",
             "*/ entity A { id: Uuid @primary; b: Missing; }"
@@ -174,7 +174,7 @@ public sealed class CommentTests
     [Arguments("/* open *")]
     public async Task A_block_comment_that_is_not_closed_is_an_error_at_its_start(string comment)
     {
-        var text = $"module shop;\nentity A {{ id: Uuid @primary; }}\n  {comment}\n";
+        var text = $"module shop\nentity A {{ id: Uuid @primary }}\n  {comment}\n";
 
         var problem = UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single();
 
@@ -204,7 +204,7 @@ public sealed class CommentTests
     [Test]
     public async Task A_schema_read_alone_is_told_of_a_malformed_number()
     {
-        var text = "module shop;\nentity A { id: Int @primary; n: Int @max(5.); }\n";
+        var text = "module shop\nentity A { id: Int @primary; n: Int @max(5.) }\n";
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
 
@@ -232,7 +232,7 @@ public sealed class CommentTests
             $"module shop; {mark} one",
             "/* two",
             "three */",
-            "  entity A { id: Uuid @primary; b: Missing; }"
+            "  entity A { id: Uuid @primary; b: Missing }"
         );
 
         var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
@@ -244,7 +244,7 @@ public sealed class CommentTests
     [Test]
     public async Task Two_minus_signs_begin_no_comment()
     {
-        var problems = ProblemsOf("module shop;\n-- note\nentity A { id: Uuid @primary; }\n");
+        var problems = ProblemsOf("module shop\n-- note\nentity A { id: Uuid @primary; }\n");
 
         await Assert.That(problems).Contains("ORM001");
     }

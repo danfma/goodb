@@ -14,9 +14,9 @@ public sealed class SecondPathTests
 {
     private const string Project = "/work/Link/";
 
-    private const string Schema = "module app;\nentity A { id: Int @primary; }\n";
+    private const string Schema = "module app\nentity A { id: Int @primary }\n";
 
-    private const string Units = "module app;\nquery all() { from a in A select a }\n";
+    private const string Units = "module app\nquery all() { from a in A select a }\n";
 
     [Test]
     public async Task A_schema_given_by_two_paths_is_read_once()
@@ -57,7 +57,7 @@ public sealed class SecondPathTests
     [Arguments(
         "/work/Real/schema/app.goql",
         null,
-        "module app;\nentity A { id: Long @primary; }\n"
+        "module app\nentity A { id: Long @primary }\n"
     )]
     public async Task Another_file_is_still_read(string path, string? link, string text)
     {
@@ -69,7 +69,7 @@ public sealed class SecondPathTests
     [Test]
     public async Task A_migration_and_a_lock_given_by_two_paths_are_read_once()
     {
-        const string Migration = "module app;\n";
+        const string Migration = "module app\n";
         const string Lock = "goodb-migrations 1 naming=snake_case\n";
 
         var once = Run(
@@ -92,7 +92,7 @@ public sealed class SecondPathTests
     [Test]
     public async Task A_migration_that_its_link_puts_elsewhere_is_still_read()
     {
-        const string Migration = "module app;\n";
+        const string Migration = "module app\n";
 
         var once = Run(("/work/Link/migrations/0001_init.goml", null, Migration));
 

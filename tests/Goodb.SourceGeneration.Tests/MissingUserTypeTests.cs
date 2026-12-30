@@ -12,46 +12,46 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class MissingUserTypeTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter");
-        scalar Handle extending String @csharp("Domain.Handle", converter: "App.HandleConverter");
-        scalar MemberId extending Uuid @csharp("Domain.MemberId", converter: "App.MemberIdConverter");
-        scalar TokenId extending Uuid @csharp("Domain.TokenId", converter: "App.TokenIdConverter");
-        scalar Visit extending DateTime @csharp("Domain.Visit", converter: "App.VisitConverter");
-        scalar Deadline extending DateTime @csharp("Domain.Deadline", converter: "App.DeadlineConverter");
+        scalar Email extending String @csharp("Domain.Email", converter: "App.EmailConverter")
+        scalar Handle extending String @csharp("Domain.Handle", converter: "App.HandleConverter")
+        scalar MemberId extending Uuid @csharp("Domain.MemberId", converter: "App.MemberIdConverter")
+        scalar TokenId extending Uuid @csharp("Domain.TokenId", converter: "App.TokenIdConverter")
+        scalar Visit extending DateTime @csharp("Domain.Visit", converter: "App.VisitConverter")
+        scalar Deadline extending DateTime @csharp("Domain.Deadline", converter: "App.DeadlineConverter")
 
         entity Sheet {
-          id: Int @primary;
-          email: Email?;
-          handle: Handle?;
-          member: MemberId?;
-          token: TokenId?;
-          visit: Visit?;
-          deadline: Deadline?;
-          raw: Bytes?;
-          tags: Set<String>;
+          id: Int @primary
+          email: Email?
+          handle: Handle?
+          member: MemberId?
+          token: TokenId?
+          visit: Visit?
+          deadline: Deadline?
+          raw: Bytes?
+          tags: Set<String>
         }
 
-        entity Slot { owner: MemberId; at: Visit; number: Int; rules { primary(owner, at, number); } }
+        entity Slot { owner: MemberId; at: Visit; number: Int; rules { primary(owner, at, number) } }
 
-        entity Seat { holder: TokenId; due: Deadline; code: Email; rules { primary(holder, due, code); } }
+        entity Seat { holder: TokenId; due: Deadline; code: Email; rules { primary(holder, due, code) } }
 
         entity Booking {
-          id: Int @primary;
-          owner: MemberId;
-          at: Visit;
-          holder: TokenId;
-          due: Deadline;
-          slot: Slot? by (owner shared, at shared, number);
-          seat: Seat? by (holder shared, due shared, code);
-          spare: Slot?;
-          sheet: Sheet?;
+          id: Int @primary
+          owner: MemberId
+          at: Visit
+          holder: TokenId
+          due: Deadline
+          slot: Slot? by (owner shared, at shared, number)
+          seat: Seat? by (holder shared, due shared, code)
+          spare: Slot?
+          sheet: Sheet?
         }
 
-        entity Person { id: TokenId @primary; }
+        entity Person { id: TokenId @primary }
 
-        entity Visitor { id: Int @primary; person: Person?; }
+        entity Visitor { id: Int @primary; person: Person? }
         """;
 
     private const string Units = """
@@ -60,8 +60,8 @@ public sealed class MissingUserTypeTests
           deadline: Deadline?, raw: Bytes?
         ) {
           insert Sheet s {
-            s.id = id s.email = email s.handle = handle s.member = member s.token = token s.visit = visit
-            s.deadline = deadline s.raw = raw
+            s.id = id; s.email = email; s.handle = handle; s.member = member; s.token = token; s.visit = visit
+            s.deadline = deadline; s.raw = raw
           } returning s
         }
 
@@ -71,8 +71,8 @@ public sealed class MissingUserTypeTests
         ) {
           update Sheet s where s.id == id
           set {
-            s.email = email s.handle = handle s.member = member s.token = token s.visit = visit
-            s.deadline = deadline s.raw = raw
+            s.email = email; s.handle = handle; s.member = member; s.token = token; s.visit = visit
+            s.deadline = deadline; s.raw = raw
           }
           returning s
         }
@@ -80,7 +80,7 @@ public sealed class MissingUserTypeTests
         mutation clear_sheet(id: Int) {
           update Sheet s where s.id == id
           set {
-            s.email = null s.handle = null s.member = null s.token = null s.visit = null s.deadline = null
+            s.email = null; s.handle = null; s.member = null; s.token = null; s.visit = null; s.deadline = null
             s.raw = null
           }
           returning s
@@ -92,8 +92,8 @@ public sealed class MissingUserTypeTests
         ) {
           insert Sheet s matched by s.id { s.id = id }
           else update {
-            s.email = email s.handle = handle s.member = member s.token = token s.visit = visit
-            s.deadline = deadline s.raw = raw
+            s.email = email; s.handle = handle; s.member = member; s.token = token; s.visit = visit
+            s.deadline = deadline; s.raw = raw
           }
         }
 
@@ -103,8 +103,8 @@ public sealed class MissingUserTypeTests
         ) {
           update Sheet s where s.id == id
           set {
-            s.email = email ?? s.email s.handle = handle ?? s.handle s.member = member ?? s.member
-            s.token = token ?? s.token s.visit = visit ?? s.visit s.deadline = deadline ?? s.deadline
+            s.email = email ?? s.email; s.handle = handle ?? s.handle; s.member = member ?? s.member
+            s.token = token ?? s.token; s.visit = visit ?? s.visit; s.deadline = deadline ?? s.deadline
             s.raw = raw ?? s.raw
           }
         }
@@ -115,8 +115,8 @@ public sealed class MissingUserTypeTests
         ) {
           from s in Sheet
           select {
-            email = email ?? s.email, handle = s.handle ?? handle, member = member ?? s.member,
-            token = token ?? s.token, visit = visit ?? s.visit, deadline = deadline ?? s.deadline,
+            email = email ?? s.email; handle = s.handle ?? handle; member = member ?? s.member
+            token = token ?? s.token; visit = visit ?? s.visit; deadline = deadline ?? s.deadline
             raw = raw ?? s.raw
           }
         }
@@ -125,24 +125,24 @@ public sealed class MissingUserTypeTests
           id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?, spare: Slot?
         ) {
           insert Booking b {
-            b.id = id b.owner = owner b.at = at b.holder = holder b.due = due b.slot = slot b.seat = seat
+            b.id = id; b.owner = owner; b.at = at; b.holder = holder; b.due = due; b.slot = slot; b.seat = seat
             b.spare = spare
           } returning b
         }
 
         mutation set_booking(id: Int, slot: Slot?, seat: Seat?, spare: Slot?) {
-          update Booking b where b.id == id set { b.slot = slot b.seat = seat b.spare = spare } returning b
+          update Booking b where b.id == id set { b.slot = slot; b.seat = seat; b.spare = spare } returning b
         }
 
         mutation clear_booking(id: Int) {
-          update Booking b where b.id == id set { b.slot = null b.seat = null b.spare = null b.sheet = null }
+          update Booking b where b.id == id set { b.slot = null; b.seat = null; b.spare = null; b.sheet = null }
         }
 
         mutation upsert_booking(
           id: Int, owner: MemberId, at: Visit, holder: TokenId, due: Deadline, slot: Slot?, seat: Seat?
         ) {
-          insert Booking b matched by b.id { b.id = id b.owner = owner b.at = at b.holder = holder b.due = due }
-          else update { b.slot = slot b.seat = seat }
+          insert Booking b matched by b.id { b.id = id; b.owner = owner; b.at = at; b.holder = holder; b.due = due }
+          else update { b.slot = slot; b.seat = seat }
         }
 
         mutation move_booking(id: Int, next: Int, spare: Slot?, seat: Seat?) {
@@ -151,7 +151,7 @@ public sealed class MissingUserTypeTests
         }
 
         mutation add_visitor(id: Int, person: TokenId?) {
-          insert Visitor v { v.id = id v.person = person } returning v
+          insert Visitor v { v.id = id; v.person = person } returning v
         }
 
         mutation set_visitor(id: Int, person: TokenId?) {
@@ -220,7 +220,7 @@ public sealed class MissingUserTypeTests
         var errors = GeneratedCodeCompilation.Errors(
             [
                 new TestAdditionalText("schema/app0.goql", Schema),
-                new TestAdditionalText("schema/app1.goql", $"module app;\n{Units}"),
+                new TestAdditionalText("schema/app1.goql", $"module app\n{Units}"),
             ],
             Domain
         );

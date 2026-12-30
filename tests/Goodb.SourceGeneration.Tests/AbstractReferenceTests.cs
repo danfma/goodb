@@ -10,17 +10,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class AbstractReferenceTests
 {
     private const string Party = """
-        module app;
+        module app
 
-        abstract entity Party { id: Int @primary; }
+        abstract entity Party { id: Int @primary }
         """;
 
     [Test]
-    [Arguments("entity Deal { id: Int @primary; party: Party; }")]
-    [Arguments("entity Deal { id: Int @primary; party: Party?; }")]
-    [Arguments("entity Deal { id: Int @primary; parties: Set<Party>; }")]
-    [Arguments("entity Deal { id: Int @primary; parties: List<Party>; }")]
-    [Arguments("entity Person extending Party { boss: Party?; }")]
+    [Arguments("entity Deal { id: Int @primary; party: Party }")]
+    [Arguments("entity Deal { id: Int @primary; party: Party? }")]
+    [Arguments("entity Deal { id: Int @primary; parties: Set<Party> }")]
+    [Arguments("entity Deal { id: Int @primary; parties: List<Party> }")]
+    [Arguments("entity Person extending Party { boss: Party? }")]
     public async Task Reference_to_an_abstract_entity_is_refused(string entity)
     {
         var result = Run($"{Party}\n{entity}");

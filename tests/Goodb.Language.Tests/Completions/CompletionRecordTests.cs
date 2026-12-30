@@ -8,23 +8,23 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionRecordTests
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Venue {
-            id: Int @primary;
-            tenant: Int;
+            id: Int @primary
+            tenant: Int
         }
 
         entity Shift {
-            id: Int @primary;
-            name: String;
-            note: String?;
+            id: Int @primary
+            name: String
+            note: String?
         }
 
         record NewShift {
-            id: Int;
-            name: String;
-            note: String?;
+            id: Int
+            name: String
+            note: String?
         }
 
         """;
@@ -70,7 +70,7 @@ public sealed class CompletionRecordTests
     {
         await Assert.That(Mutation("insert Shift s |")).Contains("from");
 
-        var withoutList = Asked.Labels(Shop + "mutation add(id: Int) { insert Shift s | }");
+        var withoutList = Asked.Labels(Shop + "mutation add(id: Int) { insert Shift s; | }");
 
         await Assert.That(withoutList).DoesNotContain("from");
     }
@@ -78,7 +78,7 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task In_is_offered_after_the_item()
     {
-        await Assert.That(Mutation("insert Shift s from row |")).IsEquivalentTo(["in"]);
+        await Assert.That(Mutation("insert Shift s; from row |")).IsEquivalentTo(["in"]);
     }
 
     [Test]
@@ -90,7 +90,7 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task The_body_is_offered_after_the_list()
     {
-        await Assert.That(Mutation("insert Shift s from row in shifts |")).Contains("{ … }");
+        await Assert.That(Mutation("insert Shift s from row in shifts; |")).Contains("{ … }");
     }
 
     [Test]
@@ -99,7 +99,7 @@ public sealed class CompletionRecordTests
         var inBody = Mutation("insert Shift s from row in shifts { s.id = |");
 
         var inConflict = Mutation(
-            "insert Shift s from row in shifts matched by s.id { s.id = row.id s.name = row.name } "
+            "insert Shift s from row in shifts matched by s.id { s.id = row.id; s.name = row.name } "
                 + "else update { s.name = |"
         );
 
@@ -111,7 +111,7 @@ public sealed class CompletionRecordTests
     public async Task The_item_is_no_value_after_returning()
     {
         var returned = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning { x = |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning { x = |"
         );
 
         await Assert.That(returned).DoesNotContain("row");
@@ -121,19 +121,19 @@ public sealed class CompletionRecordTests
     public async Task Order_by_and_item_alias_are_offered_after_returning_of_a_list_insert()
     {
         var afterReturning = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s |"
         );
 
         var afterOrder = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s order |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s order |"
         );
 
         var afterOrderBy = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id s.name = row.name } returning s order by |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s order by |"
         );
 
         var plainInsert = Mutation(
-            "insert Shift s { s.id = one.id s.name = one.name } returning s |"
+            "insert Shift s { s.id = one.id; s.name = one.name }; returning s |"
         );
 
         await Assert.That(afterReturning).Contains("order by");
@@ -146,7 +146,7 @@ public sealed class CompletionRecordTests
     public async Task Else_offers_update_discard_and_keep()
     {
         var actions = Mutation(
-            "insert Shift s from row in shifts matched by s.id { s.id = row.id s.name = row.name } else |"
+            "insert Shift s from row in shifts matched by s.id { s.id = row.id; s.name = row.name } else; |"
         );
 
         await Assert.That(actions).Contains("keep");
@@ -158,20 +158,20 @@ public sealed class CompletionRecordTests
     public async Task A_collection_with_a_table_is_offered_by_its_name_alone_in_a_shape()
     {
         const string File = """
-            module shop;
+            module shop
 
-            record Stop { label: String; }
+            record Stop { label: String }
 
             entity Caller {
-              id: Int @primary;
-              tags: Set<String>(table: "caller_tags");
-              stops: Map<String, Stop>(table: "caller_stops");
+              id: Int @primary
+              tags: Set<String>(table: "caller_tags")
+              stops: Map<String, Stop>(table: "caller_stops")
             }
 
             query caller(id: Int) {
               from c in Caller
               where c.id == id
-              select c { id, | }
+              select c { id; | }
             }
             """;
 
@@ -198,21 +198,21 @@ public sealed class CompletionRecordTests
     public async Task A_member_of_a_record_is_offered_the_entities_that_it_can_hold()
     {
         const string File = """
-            module shop;
+            module shop
 
-            entity Venue { tenant: Int; id: Int; rules { primary(tenant, id); } }
+            entity Venue { tenant: Int; id: Int; rules { primary(tenant, id) } }
 
-            entity Hall { id: Int @primary; }
+            entity Hall { id: Int @primary }
 
             record Booking { at: |
             """;
 
         var labels = Asked.Labels(
             File,
-            "module shop;\nentity Room { tenant: Int; id: Int; rules { primary(tenant, id); } }",
-            "module other;\nentity Wing { tenant: Int; id: Int; rules { primary(tenant, id); } }\nentity Desk { id: Int @primary; }",
-            "module one;\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id); } }",
-            "module two;\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id); } }"
+            "module shop\nentity Room { tenant: Int; id: Int; rules { primary(tenant, id) } }",
+            "module other\nentity Wing { tenant: Int; id: Int; rules { primary(tenant, id) } }\nentity Desk { id: Int @primary }",
+            "module one\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id) } }",
+            "module two\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id) } }"
         );
 
         await Assert.That(labels).Contains("Venue").And.Contains("Room").And.Contains("Wing");
@@ -227,23 +227,23 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task After_a_module_a_record_member_is_offered_composite_key_entities_and_scalars_alone()
     {
-        const string File = "module shop;\nrecord Booking { at: one.| }";
+        const string File = "module shop\nrecord Booking { at: one;.| }";
 
         var labels = Asked.Labels(
             File,
-            "module one;\nscalar Code extending String;\n"
-                + "entity Bay { t: Int; id: Int; rules { primary(t, id); } }\n"
-                + "entity Hall { id: Int @primary; }\n"
-                + "record Note { text: String; }\n"
-                + "trait Named { name: String; }",
-            "module two;\nscalar Code extending String;\nentity Bay { t: Int; id: Int; rules { primary(t, id); } }"
+            "module one\nscalar Code extending String\n"
+                + "entity Bay { t: Int; id: Int; rules { primary(t, id) } }\n"
+                + "entity Hall { id: Int @primary }\n"
+                + "record Note { text: String }\n"
+                + "trait Named { name: String }",
+            "module two\nscalar Code extending String\nentity Bay { t: Int; id: Int; rules { primary(t, id) } }"
         );
 
         await Assert.That(labels).IsEquivalentTo(["Bay", "Code"]);
 
         var none = Asked.Labels(
             File,
-            "module one;\nentity Hall { id: Int @primary; }\nfunction slug(v: String): String = \"lower\";"
+            "module one\nentity Hall { id: Int @primary }\nfunction slug(v: String): String = \"lower\""
         );
 
         await Assert.That(none).IsEmpty();
@@ -276,7 +276,7 @@ public sealed class CompletionRecordTests
     )
     {
         var labels = Asked.Labels(
-            Shop + "entity Leg { id: Int @primary; } entity Route { id: Int @primary; " + member
+            Shop + "entity Leg { id: Int @primary } entity Route { id: Int @primary; " + member
         );
 
         await Assert.That(labels.Contains("Leg")).IsEqualTo(isOffered);
@@ -287,8 +287,8 @@ public sealed class CompletionRecordTests
     public async Task A_record_of_another_module_is_not_offered_under_a_name_that_means_something_here()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Note { id: Int @primary; }\nmutation m(note: |",
-            "module rack;\nrecord Note { text: String; }\nrecord Label { text: String; }"
+            "module shop\nentity Note { id: Int @primary }\nmutation m(note: |",
+            "module rack\nrecord Note { text: String }\nrecord Label { text: String }"
         );
 
         await Assert.That(labels).Contains("Label").And.DoesNotContain("Note");
@@ -302,8 +302,8 @@ public sealed class CompletionRecordTests
     public async Task The_table_is_offered_for_a_record_of_another_file()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity Route { id: Int @primary; legs: List<Leg>(|",
-            "module shop;\nrecord Leg { day: Int; }"
+            "module shop\nentity Route { id: Int @primary; legs: List<Leg>(|",
+            "module shop\nrecord Leg { day: Int }"
         );
 
         await Assert.That(labels).Contains("table").And.DoesNotContain("owner");
@@ -325,9 +325,9 @@ public sealed class CompletionRecordTests
     public async Task A_record_that_no_table_holds_is_not_offered_as_the_element()
     {
         var labels = Asked.Labels(
-            "module shop;\nrecord Leg { day: Int; }\nentity Route { id: Int @primary; legs: List<|",
-            "module shop;\nentity Venue { t: Int; id: Int; rules { primary(t, id); } }\nrecord Booked { venue: Venue; }",
-            "module rack;\nrecord Label { text: String; }"
+            "module shop\nrecord Leg { day: Int }\nentity Route { id: Int @primary; legs: List<|",
+            "module shop\nentity Venue { t: Int; id: Int; rules { primary(t, id) } }\nrecord Booked { venue: Venue }",
+            "module rack\nrecord Label { text: String }"
         );
 
         await Assert.That(labels).Contains("Leg");

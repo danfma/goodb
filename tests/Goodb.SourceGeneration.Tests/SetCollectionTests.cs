@@ -9,12 +9,12 @@ public sealed class SetCollectionTests
 {
     private const string Others = """
         entity Note {
-          id: Long @primary;
-          owner: Owner;
-          code: String;
-          position: Int;
-          optional_code: String?;
-          data: Json;
+          id: Long @primary
+          owner: Owner
+          code: String
+          position: Int
+          optional_code: String?
+          data: Json
         }
         """;
 
@@ -115,9 +115,9 @@ public sealed class SetCollectionTests
     {
         var diagnostics = Filled.Diagnostics(
             """
-            module app;
-            entity Owner { id: Long @primary; notes: Set<Note>; }
-            entity Note { owner: Owner; code: String; }
+            module app
+            entity Owner { id: Long @primary; notes: Set<Note> }
+            entity Note { owner: Owner; code: String }
             """
         );
 
@@ -131,13 +131,13 @@ public sealed class SetCollectionTests
     public async Task A_key_of_several_members_is_compared_whole_through_its_references()
     {
         const string Schema = """
-            module app;
-            entity Owner { id: Long @primary; lines: Set<Line>; }
-            entity Line { owner: Owner; number: Int; text: String; rules { primary(owner, number); } }
+            module app
+            entity Owner { id: Long @primary; lines: Set<Line> }
+            entity Line { owner: Owner; number: Int; text: String; rules { primary(owner, number) } }
             """;
 
         const string Whole =
-            "query read() { from o in Owner select o { lines: { owner: { id }, number } } }";
+            "query read() { from o in Owner select o { lines: { owner: { id }; number } } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Whole)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Whole)).IsEmpty();
@@ -160,10 +160,10 @@ public sealed class SetCollectionTests
     public async Task A_key_through_a_target_without_a_key_is_an_error_of_the_schema()
     {
         const string Schema = """
-            module app;
-            entity Owner { id: Long @primary; lines: Set<Line>; }
-            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part); } }
-            entity Part { a: Int; }
+            module app
+            entity Owner { id: Long @primary; lines: Set<Line> }
+            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part) } }
+            entity Part { a: Int }
             """;
 
         var diagnostics = Filled.Diagnostics(
@@ -184,14 +184,14 @@ public sealed class SetCollectionTests
     public async Task A_key_through_a_target_with_a_composite_key_compares_every_part()
     {
         const string Schema = """
-            module app;
-            entity Owner { id: Long @primary; lines: Set<Line>; }
-            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part); } }
-            entity Part { a: Int; b: Int; rules { primary(a, b); } }
+            module app
+            entity Owner { id: Long @primary; lines: Set<Line> }
+            entity Line { owner: Owner; part: Part; number: Int; rules { primary(owner, part) } }
+            entity Part { a: Int; b: Int; rules { primary(a, b) } }
             """;
 
         const string Whole =
-            "query read() { from o in Owner select o { lines: { owner: { id }, part: { a, b }, number } } }";
+            "query read() { from o in Owner select o { lines: { owner: { id }; part: { a; b }; number } } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Whole)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Whole)).IsEmpty();
@@ -215,7 +215,7 @@ public sealed class SetCollectionTests
     }
 
     private static string Schema(string member, string rules = "") =>
-        $"module app;\nentity Owner {{ id: Long @primary; {member} }}\n"
+        $"module app\nentity Owner {{ id: Long @primary; {member} }}\n"
         + (
             string.IsNullOrEmpty(rules)
                 ? Others

@@ -18,28 +18,28 @@ public sealed class WhenDeletedTests
     public async Task Emits_ON_DELETE_CASCADE_and_ON_DELETE_SET_NULL_on_both_dialects_and_leaves_default_unchanged()
     {
         const string withoutRule = """
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
-            entity Lead { id: Int @primary; }
+            entity Account { id: Int @primary }
+            entity Lead { id: Int @primary }
 
             entity Contract {
-                id: Int @primary;
-                account: Account;
-                lead: Lead?;
+                id: Int @primary
+                account: Account
+                lead: Lead?
             }
             """;
 
         const string withRules = """
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
-            entity Lead { id: Int @primary; }
+            entity Account { id: Int @primary }
+            entity Lead { id: Int @primary }
 
             entity Contract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
-                lead: Lead? @when_deleted(null);
+                id: Int @primary
+                account: Account @when_deleted(delete)
+                lead: Lead? @when_deleted(null)
             }
             """;
 
@@ -87,21 +87,21 @@ public sealed class WhenDeletedTests
     public async Task Allowed_in_abstract_entity_and_trait_and_targeting_external_entity()
     {
         const string schema = """
-            module app;
+            module app
 
-            external entity ExternalAccount { id: Int @primary; }
-            entity Lead { id: Int @primary; }
+            external entity ExternalAccount { id: Int @primary }
+            entity Lead { id: Int @primary }
 
             abstract entity Owned {
-                account: ExternalAccount @when_deleted(delete);
+                account: ExternalAccount @when_deleted(delete)
             }
 
             trait WithLead {
-                lead: Lead? @when_deleted(null);
+                lead: Lead? @when_deleted(null)
             }
 
             entity Contract extending Owned, WithLead {
-                id: Int @primary;
+                id: Int @primary
             }
             """;
 
@@ -124,21 +124,21 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_delete_is_allowed_on_both_databases()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Account {
-                id: Int @primary;
-                tenant_id: Int;
+                id: Int @primary
+                tenant_id: Int
 
                 rules {
-                  unique(tenant_id, id);
+                  unique(tenant_id, id)
                 }
             }
 
             entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                account: Account by (tenant_id shared, id) @when_deleted(delete);
+                id: Int @primary
+                tenant_id: Int
+                account: Account by (tenant_id shared, id) @when_deleted(delete)
             }
             """;
 
@@ -165,24 +165,24 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_null_is_ORM597_unless_PostgreSql_alone_and_emits_column_list_on_PostgreSql_alone()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Lead {
-                id: Int @primary;
-                tenant_id: Int;
+                id: Int @primary
+                tenant_id: Int
 
                 rules {
-                  unique(tenant_id, id);
+                  unique(tenant_id, id)
                 }
             }
 
             entity Contract {
-                id: Int;
-                tenant_id: Int;
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                id: Int
+                tenant_id: Int
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
 
                 rules {
-                  primary(tenant_id, id);
+                  primary(tenant_id, id)
                 }
             }
             """;
@@ -207,23 +207,23 @@ public sealed class WhenDeletedTests
     // ORM597 asks for a setting that does not help where ORM596 refuses the reference (#71).
     [Test]
     [Arguments(
-        "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null); }"
+        "entity Contract { id: Int @primary; tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null) }"
     )]
     [Arguments(
-        "entity Contract { id: Int; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); rules { primary(tenant_id, id, lead); } }"
+        "entity Contract { id: Int; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); rules { primary(tenant_id, id, lead) } }"
     )]
     [Arguments(
-        "abstract entity Signed { tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null); } entity Contract extending Signed { id: Int @primary; }"
+        "abstract entity Signed { tenant_id: Int; lead: Lead by (tenant_id shared, id) @when_deleted(null) } entity Contract extending Signed { id: Int @primary }"
     )]
     [Arguments(
-        "abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); } entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
+        "abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null) } entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead) } }"
     )]
     public async Task Shared_part_null_that_ORM596_refuses_is_not_ORM597_too(string declarations)
     {
         var schema = $$"""
-            module app;
+            module app
 
-            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
             {{declarations}}
             """;
@@ -238,11 +238,11 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_null_of_an_optional_reference_is_ORM597_alone()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
-            entity Contract { id: Int @primary; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
+            entity Contract { id: Int @primary; tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null) }
             """;
 
         var errors = ErrorsOf(Run(schema)).Select(x => x.Id);
@@ -254,23 +254,23 @@ public sealed class WhenDeletedTests
     [Test]
     [Arguments(
         "?",
-        "entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }"
+        "entity Contract extending Signed { id: Int; rules { primary(tenant_id, id, lead) } }"
     )]
-    [Arguments("", "entity Contract extending Signed { id: Int @primary; }")]
+    [Arguments("", "entity Contract extending Signed { id: Int @primary }")]
     public async Task Shared_part_null_refused_across_files_is_not_ORM597_too(
         string optional,
         string heir
     )
     {
         var declared = $$"""
-            module app;
+            module app
 
-            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead{{optional}} by (tenant_id shared, id) @when_deleted(null); }
+            abstract entity Signed { tenant_id: Int; lead: Lead{{optional}} by (tenant_id shared, id) @when_deleted(null) }
             """;
 
-        var errors = ErrorsOf(Run(declared, second: "module app;\n" + heir))
+        var errors = ErrorsOf(Run(declared, second: "module app\n" + heir))
             .Select(x => x.Id)
             .ToList();
 
@@ -282,16 +282,16 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_null_inherited_across_files_is_ORM597()
     {
         const string declared = """
-            module app;
+            module app
 
-            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
+            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null) }
             """;
 
         var result = Run(
             declared,
-            second: "module app;\nentity Contract extending Signed { id: Int @primary; }"
+            second: "module app\nentity Contract extending Signed { id: Int @primary }"
         );
 
         await Assert.That(ErrorsOf(result).Select(x => x.Id)).IsEquivalentTo(["ORM597"]);
@@ -302,13 +302,13 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_null_of_an_heir_that_ORM596_does_not_refuse_is_ORM597()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id); } }
+            entity Lead { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
 
-            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null); }
-            entity Keyed extending Signed { id: Int; rules { primary(tenant_id, id, lead); } }
-            entity Plain extending Signed { id: Int @primary; }
+            abstract entity Signed { tenant_id: Int; lead: Lead? by (tenant_id shared, id) @when_deleted(null) }
+            entity Keyed extending Signed { id: Int; rules { primary(tenant_id, id, lead) } }
+            entity Plain extending Signed { id: Int @primary }
             """;
 
         var errors = ErrorsOf(Run(schema)).Select(x => x.Id).ToList();
@@ -321,22 +321,22 @@ public sealed class WhenDeletedTests
     public async Task Shared_part_null_over_composite_target_lists_all_own_columns()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Slot {
-                tenant_id: Int;
-                region: Int;
-                seq: Int;
+                tenant_id: Int
+                region: Int
+                seq: Int
 
                 rules {
-                  primary(tenant_id, region, seq);
+                  primary(tenant_id, region, seq)
                 }
             }
 
             entity Contract {
-                id: Int @primary;
-                tenant_id: Int;
-                slot: Slot? by (tenant_id shared, region, seq) @when_deleted(null);
+                id: Int @primary
+                tenant_id: Int
+                slot: Slot? by (tenant_id shared, region, seq) @when_deleted(null)
             }
             """;
 
@@ -361,13 +361,13 @@ public sealed class WhenDeletedTests
     public async Task Invalid_when_deleted_argument_is_ORM595(string annotation)
     {
         var schema = $$"""
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
+            entity Account { id: Int @primary }
 
             entity Contract {
-                id: Int @primary;
-                account: Account {{annotation}};
+                id: Int @primary
+                account: Account; {{annotation}}
             }
             """;
 
@@ -380,13 +380,13 @@ public sealed class WhenDeletedTests
     public async Task When_deleted_inside_external_entity_is_ORM595()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
+            entity Account { id: Int @primary }
 
             external entity ExternalContract {
-                id: Int @primary;
-                account: Account @when_deleted(delete);
+                id: Int @primary
+                account: Account @when_deleted(delete)
             }
             """;
 
@@ -396,16 +396,16 @@ public sealed class WhenDeletedTests
     }
 
     [Test]
-    [Arguments("entity E { id: Int @primary; title: String @when_deleted(delete); }")]
+    [Arguments("entity E { id: Int @primary; title: String @when_deleted(delete) }")]
     [Arguments(
-        "entity A { id: Int @primary; } entity E { id: Int @primary; items: Set<A> @when_deleted(delete); }"
+        "entity A { id: Int @primary } entity E { id: Int @primary; items: Set<A> @when_deleted(delete) }"
     )]
-    [Arguments("entity E { id: Int @primary; tags: Set<String> @when_deleted(delete); }")]
-    [Arguments("@when_deleted(delete) entity E { id: Int @primary; }")]
-    [Arguments("scalar Code extending String @when_deleted(delete);")]
+    [Arguments("entity E { id: Int @primary; tags: Set<String> @when_deleted(delete) }")]
+    [Arguments("@when_deleted(delete) entity E { id: Int @primary }")]
+    [Arguments("scalar Code extending String @when_deleted(delete)")]
     public async Task When_deleted_on_non_reference_is_refused(string declaration)
     {
-        var schema = $"module app;\n{declaration}\n";
+        var schema = $"module app\n{declaration}\n";
         var errors = ErrorsOf(Run(schema));
 
         await Assert.That(errors).IsNotEmpty();
@@ -415,17 +415,17 @@ public sealed class WhenDeletedTests
     public async Task Database_prefix_and_repeated_when_deleted_are_refused()
     {
         const string prefixed = """
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
-            entity Contract { id: Int @primary; account: Account @postgres::when_deleted(delete); }
+            entity Account { id: Int @primary }
+            entity Contract { id: Int @primary; account: Account @postgres::when_deleted(delete) }
             """;
 
         const string repeated = """
-            module app;
+            module app
 
-            entity Account { id: Int @primary; }
-            entity Contract { id: Int @primary; account: Account @when_deleted(delete) @when_deleted(null); }
+            entity Account { id: Int @primary }
+            entity Contract { id: Int @primary; account: Account @when_deleted(delete) @when_deleted(null) }
             """;
 
         await Assert.That(ErrorsOf(Run(prefixed))).IsNotEmpty();
@@ -436,26 +436,26 @@ public sealed class WhenDeletedTests
     public async Task Null_on_required_reference_is_ORM596_including_in_abstract_entity_and_trait()
     {
         const string direct = """
-            module app;
+            module app
 
-            entity Lead { id: Int @primary; }
-            entity Contract { id: Int @primary; lead: Lead @when_deleted(null); }
+            entity Lead { id: Int @primary }
+            entity Contract { id: Int @primary; lead: Lead @when_deleted(null) }
             """;
 
         const string viaAbstract = """
-            module app;
+            module app
 
-            entity Lead { id: Int @primary; }
-            abstract entity Base { lead: Lead @when_deleted(null); }
-            entity Contract extending Base { id: Int @primary; }
+            entity Lead { id: Int @primary }
+            abstract entity Base { lead: Lead @when_deleted(null) }
+            entity Contract extending Base { id: Int @primary }
             """;
 
         const string viaTrait = """
-            module app;
+            module app
 
-            entity Lead { id: Int @primary; }
-            trait WithLead { lead: Lead @when_deleted(null); }
-            entity Contract extending WithLead { id: Int @primary; }
+            entity Lead { id: Int @primary }
+            trait WithLead { lead: Lead @when_deleted(null) }
+            entity Contract extending WithLead { id: Int @primary }
             """;
 
         await Assert.That(ErrorsOf(Run(direct)).Select(x => x.Id)).IsEquivalentTo(["ORM596"]);
@@ -467,16 +467,16 @@ public sealed class WhenDeletedTests
     public async Task Null_on_reference_with_own_column_in_primary_key_is_ORM596()
     {
         const string schema = """
-            module app;
+            module app
 
-            entity Lead { id: Int @primary; }
+            entity Lead { id: Int @primary }
 
             entity Contract {
-                id: Int;
-                lead: Lead? @when_deleted(null);
+                id: Int
+                lead: Lead? @when_deleted(null)
 
                 rules {
-                  primary(id, lead);
+                  primary(id, lead)
                 }
             }
             """;
@@ -490,27 +490,27 @@ public sealed class WhenDeletedTests
     public async Task Shared_null_in_abstract_entity_whose_shared_member_is_on_concrete_reports_ORM597_once_with_own_column()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Lead {
-                tenant_id: Uuid;
-                id: Int;
+                tenant_id: Uuid
+                id: Int
 
                 rules {
-                  primary(tenant_id, id);
+                  primary(tenant_id, id)
                 }
             }
 
             abstract entity ScopedContract {
-                lead: Lead? by (tenant_id shared, id) @when_deleted(null);
+                lead: Lead? by (tenant_id shared, id) @when_deleted(null)
             }
 
             entity Contract extending ScopedContract {
-                tenant_id: Uuid;
-                id: Int;
+                tenant_id: Uuid
+                id: Int
 
                 rules {
-                  primary(tenant_id, id);
+                  primary(tenant_id, id)
                 }
             }
             """;

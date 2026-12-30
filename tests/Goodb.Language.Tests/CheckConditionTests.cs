@@ -64,7 +64,7 @@ public sealed class CheckConditionTests
     )
     {
         var constraint = LoweredSchemas
-            .TableOf($"module app; entity E {{ id: Int @primary; {member}; }}")
+            .TableOf($"module app; entity E {{ id: Int @primary; {member} }}")
             .TableConstraints!.Single();
 
         await Assert.That(constraint.Condition!.GetType().Name).IsEqualTo(condition);
@@ -99,7 +99,7 @@ public sealed class CheckConditionTests
     {
         var constraint = LoweredSchemas
             .TableOf(
-                $"module app; entity E {{ id: Int @primary; a: Int; b: Int; n: Long; x: Double; f: Float; d: Decimal; rules {{ check({expression}); }} }}"
+                $"module app; entity E {{ id: Int @primary; a: Int; b: Int; n: Long; x: Double; f: Float; d: Decimal; rules {{ check({expression}) }} }}"
             )
             .TableConstraints!.Single();
 

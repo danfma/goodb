@@ -12,18 +12,18 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class NumberLiteralTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity T {
-          id: Int @primary;
-          b: Byte?;
-          h: Short?;
-          n: Int?;
-          l: Long?;
-          f: Float?;
-          g: Double?;
-          m: Decimal?;
-          s: String?;
+          id: Int @primary
+          b: Byte?
+          h: Short?
+          n: Int?
+          l: Long?
+          f: Float?
+          g: Double?
+          m: Decimal?
+          s: String?
         }
         """;
 
@@ -77,19 +77,19 @@ public sealed class NumberLiteralTests
     }
 
     [Test]
-    [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = 5. } }", "5.")]
-    [Arguments("mutation m() {\n insert T t { t.id = 1 t.f = -5. } }", "5.")]
+    [Arguments("mutation m() {\n insert T t { t.id = 1; t.g = 5. } }", "5.")]
+    [Arguments("mutation m() {\n insert T t { t.id = 1; t.f = -5. } }", "5.")]
     [Arguments("mutation m(id: Int) {\n update T t where t.id == id set { t.g = 5. } }", "5.")]
     [Arguments("query q() {\n from t in T where t.g == 5. select t }", "5.")]
     [Arguments("query q() {\n from t in T select { x = 5. } }", "5.")]
-    [Arguments("entity K { id: Int @primary;\n g: Double @min(5.); }", "5.")]
+    [Arguments("entity K { id: Int @primary\n g: Double @min(5.) }", "5.")]
     [Arguments(
-        "entity K { id: Int @primary; g: Double; }\nentity L { id: Int @primary; g: Double @check(g > 5.); }",
+        "entity K { id: Int @primary; g: Double }\nentity L { id: Int @primary; g: Double @check(g > 5.) }",
         "5."
     )]
-    [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = \u0663.5 } }", "\u0663.5")]
+    [Arguments("mutation m() {\n insert T t { t.id = 1; t.g = \u0663.5 } }", "\u0663.5")]
     [Arguments(
-        "entity K { id: Int @primary; n: Int; }\nentity L { id: Int @primary; n: Int @check(n > ٣); }",
+        "entity K { id: Int @primary; n: Int }\nentity L { id: Int @primary; n: Int @check(n > ٣) }",
         "\u0663"
     )]
     public async Task Malformed_number_is_refused_once_wherever_it_is_written(

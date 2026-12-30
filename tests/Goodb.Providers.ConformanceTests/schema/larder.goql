@@ -1,28 +1,28 @@
 # A reference to a row that a policy hides: its key is in the row that refers, which the policy does not govern.
-module larder;
+module larder
 
-session crock_id: Int;
+session crock_id: Int
 
 entity Crock {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 
   rules {
-    postgres::policy(id == session::crock_id);
+    postgres::policy(id == session::crock_id)
   }
 }
 
 entity Label {
-  id: Int @primary;
-  crock: Crock;
+  id: Int @primary
+  crock: Crock
 }
 
 mutation larder_add_crock(id: Int, name: String) {
-  insert Crock c { c.id = id, c.name = name } returning c
+  insert Crock c { c.id = id; c.name = name } returning c
 }
 
 mutation larder_add_label(id: Int, crock: Int) {
-  insert Label l { l.id = id, l.crock = crock } returning l
+  insert Label l { l.id = id; l.crock = crock } returning l
 }
 
 stream query larder_labels_of_session() {
@@ -35,11 +35,11 @@ stream query larder_labels_of_session() {
 stream query larder_label_keys() {
   from l in Label
   order by l.crock.id, l.id
-  select l { id, crock: { id } }
+  select l { id; crock: { id } }
 }
 
 stream query larder_label_names() {
   from l in Label
   order by l.id
-  select l { id, crock: { name } }
+  select l { id; crock: { name } }
 }

@@ -1,146 +1,146 @@
 // The schema of a small bookshop: annotations, custom scalars, an alias, traits, an abstract entity and collections.
-module bookshop @schema("bookshop");
+module bookshop @schema("bookshop")
 
 // What the database needs beside its tables (043). The word `extension` is not reserved.
-postgres::extension unaccent @schema("public");
-postgres::extension "uuid-ossp";
+postgres::extension unaccent @schema("public")
+postgres::extension "uuid-ossp"
 
-scalar CountryCode extending String @length(2, 2);
-scalar Money extending Decimal @min(0) @max(100000);
+scalar CountryCode extending String @length(2, 2)
+scalar Money extending Decimal @min(0) @max(100000)
 
 # Another name for a type.
-alias Isbn = String;
+alias Isbn = String
 
 # Members that entities reuse through 'extending'. A trait has no table.
-trait Stamped { created_at: DateTime @default(std::now()); }
-trait Versioned extending Stamped { version: Int @concurrency; }
+trait Stamped { created_at: DateTime @default(std::now()) }
+trait Versioned extending Stamped { version: Int @concurrency }
 
 /* An abstract entity has no table either: what extends it has its members. */
 abstract entity Party {
-  id: Long @primary @generated;
-  name: String @max_length(120);
+  id: Long @primary @generated
+  name: String @max_length(120)
 }
 
 @table("authors")
 entity Author extending Party {
-  country: CountryCode?;
-  books: Set<Book>(owner: author);
+  country: CountryCode?
+  books: Set<Book>(owner: author)
 }
 
 entity Customer extending Party, Stamped {
-  email: String @unique @regex("^[^@]+@[^@]+$");
-  fax: String?;
-  orders: List<Order>(order: [placed_at desc, id], owner: customer);
+  email: String @unique @regex("^[^@]+@[^@]+$")
+  fax: String?
+  orders: List<Order>(order: [placed_at desc, id], owner: customer)
 }
 
 # An index changes nothing of the model. Its members may be 'desc', and 'where:' says which rows are in it.
 # A partial unique index is no constraint: nothing relies on it as a key.
 entity Book extending Versioned {
-  id: Uuid @primary;
-  isbn: Isbn @unique;
-  title: String @column("book_title") @min_length(1) @max_length(200);
-  status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
-  price: Money;
-  author: Author;
-  translator: Author?;
-  chapters: List<Chapter>(order: number);
-  reviews: Bag<Review>;
-  editions: Map<String, Edition>(key: language);
+  id: Uuid @primary
+  isbn: Isbn @unique
+  title: String @column("book_title") @min_length(1) @max_length(200)
+  status: String @default("draft") @one_of("draft", "published", "retired")
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages")
+  price: Money
+  author: Author
+  translator: Author?
+  chapters: List<Chapter>(order: number)
+  reviews: Bag<Review>
+  editions: Map<String, Edition>(key: language)
   # 'index' keeps the position of each element: an insert that leaves it out computes the next one, from 'start'.
-  illustrations: List<Illustration>(index: position, start: 1);
+  illustrations: List<Illustration>(index: position, start: 1)
 
   rules {
-    unique(author, title);
-    index(author, pages desc);
-    index(status, where: status == "published", name: "ix_book_published");
-    unique(title, where: status == "published");
-    postgres::index(title, include: (status));
+    unique(author, title)
+    index(author, pages desc)
+    index(status, where: status == "published", name: "ix_book_published")
+    unique(title, where: status == "published")
+    postgres::index(title, include: (status))
   }
 }
 
 entity Chapter {
-  book: Book;
-  number: Int;
-  heading: String;
+  book: Book
+  number: Int
+  heading: String
 
   rules {
-    primary(book, number);
+    primary(book, number)
   }
 }
 
 entity Review {
-  id: Uuid @primary;
-  book: Book;
-  rating: Int @range(1, 5);
-  body: String? @max_length(2000);
+  id: Uuid @primary
+  book: Book
+  rating: Int @range(1, 5)
+  body: String? @max_length(2000)
 }
 
 entity Edition {
-  id: Uuid @primary;
-  book: Book;
-  language: String;
-  format: Char?;
-  binding: Byte?;
-  printing: Short?;
-  weight: Float?;
-  rating: Double?;
-  in_print: Bool;
-  released: Date?;
-  opens: Time?;
-  announced: LocalDateTime?;
-  details: Json?;
-  source: JsonText?;
+  id: Uuid @primary
+  book: Book
+  language: String
+  format: Char?
+  binding: Byte?
+  printing: Short?
+  weight: Float?
+  rating: Double?
+  in_print: Bool
+  released: Date?
+  opens: Time?
+  announced: LocalDateTime?
+  details: Json?
+  source: JsonText?
 
   rules {
-    unique(book, language);
+    unique(book, language)
   }
 }
 
 entity Illustration {
-  id: Uuid @primary;
-  book: Book;
-  position: Int;
-  caption: String;
+  id: Uuid @primary
+  book: Book
+  position: Int
+  caption: String
 }
 
 entity Order {
-  id: Uuid @primary;
-  customer: Customer;
-  book: Book;
-  quantity: Int @min(1) @max_exclusive(1000);
-  total: Money @min_exclusive(0);
-  placed_at: DateTime;
+  id: Uuid @primary
+  customer: Customer
+  book: Book
+  quantity: Int @min(1) @max_exclusive(1000)
+  total: Money @min_exclusive(0)
+  placed_at: DateTime
 
   rules {
-    unique(customer, placed_at);
+    unique(customer, placed_at)
   }
 }
 
 entity Coupon {
-  id: Uuid @primary;
-  code: String @unique;
+  id: Uuid @primary
+  code: String @unique
 }
 
 # What a session holds, and what PostgreSQL holds a row to: each shop reads its own notes.
-session shop_id: Uuid;
-session reader_level: Int @setting("legacy.reader_level");
+session shop_id: Uuid
+session reader_level: Int @setting("legacy.reader_level")
 
-trait ShopOwned { shop_id: Uuid @default(session::shop_id); rules { postgres::policy(shop_id == session::shop_id); } }
+trait ShopOwned { shop_id: Uuid @default(session::shop_id); rules { postgres::policy(shop_id == session::shop_id) } }
 
 # A second policy narrows the one of the trait.
 entity ShopNote extending ShopOwned {
-  id: Uuid @primary;
-  level: Int;
-  text: String;
+  id: Uuid @primary
+  level: Int
+  text: String
 
   rules {
-    postgres::policy(level <= session::reader_level, name: "shop_note_policy");
+    postgres::policy(level <= session::reader_level, name: "shop_note_policy")
   }
 }
 
 # What a mutation takes to write many reviews at once.
 record NewReview {
-  id: Uuid;
-  rating: Int;
+  id: Uuid
+  rating: Int
 }

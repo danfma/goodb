@@ -5,27 +5,27 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class NameIndexTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        alias Title = String;
+        alias Title = String
 
-        scalar Code extending String;
+        scalar Code extending String
 
         entity User {
-          id: Uuid @primary;
-          name: String;
-          tags: Set<String>;
-          books: Set<Book>(owner: owner);
+          id: Uuid @primary
+          name: String
+          tags: Set<String>
+          books: Set<Book>(owner: owner)
         }
 
         entity Book {
-          id: Uuid @primary;
-          title: Title;
-          code: Code;
-          owner: User;
+          id: Uuid @primary
+          title: Title
+          code: Code
+          owner: User
 
           rules {
-            unique(owner, title);
+            unique(owner, title)
           }
         }
 
@@ -40,7 +40,7 @@ public sealed class NameIndexTests
               from b in Book
               let next = b.owner.name
               where b.title == wanted && b.owner.name.Length > 0
-              select { next, b.title, size = b.title.Trim().Length, mine = any(from o in b.owner.books where o.title == wanted), tagged = b.owner.tags.Contains(wanted), other = any(from x in Book where x.title == wanted) }
+              select { next; b.title; size = b.title.Trim().Length; mine = any(from o in b.owner.books where o.title == wanted); tagged = b.owner.tags.Contains(wanted); other = any(from x in Book where x.title == wanted) }
             }
             """
         );
@@ -67,7 +67,7 @@ public sealed class NameIndexTests
             """
             mutation add(title: Title, who: Uuid, key: Uuid, code: String) {
               with found = (update User u where u.id == who set { u.name = title } returning u.id)
-              insert Book b { b.id = key, b.code = code, b.title = title, b.owner = found } returning b
+              insert Book b { b.id = key; b.code = code; b.title = title; b.owner = found } returning b
             }
             """
         );
@@ -92,7 +92,7 @@ public sealed class NameIndexTests
             query book_page(owner: Uuid, title: optional String) {
               let matching = (from b in Book where b.owner.id == owner where b.title == title when title select b)
               select {
-                items = (from b in Book where b.owner.id == owner where b.title == title when title order by b.id take 10 select b { id, title }),
+                items = (from b in Book where b.owner.id == owner where b.title == title when title order by b.id take 10 select b { id; title })
                 total = count(matching)
               }
             }
@@ -155,7 +155,7 @@ public sealed class NameIndexTests
             new("/sample/schema.goql", Schema),
             new(
                 "/sample/units.goql",
-                "module app;\nquery all() { from b in Book select { b.title } }"
+                "module app\nquery all() { from b in Book select { b.title } }"
             ),
         ];
 
@@ -190,10 +190,10 @@ public sealed class NameIndexTests
         var names = Index(
             """
             entity Span {
-              id: Uuid @primary;
-              first: Int;
-              last: Int @check(last >= first);
-              notes: List<String> @check(first > 0);
+              id: Uuid @primary
+              first: Int
+              last: Int @check(last >= first)
+              notes: List<String> @check(first > 0)
             }
             """
         );
@@ -213,14 +213,14 @@ public sealed class NameIndexTests
     {
         var index = Index(
             """
-            entity E { id: Int @primary; a: Int; b: Int; rules { index(a desc, where: b > 0); postgres::index(b, include: (a)); } }
+            entity E { id: Int @primary; a: Int; b: Int; rules { index(a desc, where: b > 0); postgres::index(b, include: (a)) } }
             """
         );
 
         var conflict = Index(
             """
-            entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0); } }
-            mutation put(id: Int) { insert E e matched by e.a where e.a > 0 { e.id = id e.a = 1 } else discard }
+            entity E { id: Int @primary; a: Int; rules { unique(a, where: a > 0) } }
+            mutation put(id: Int) { insert E e matched by e.a where e.a > 0 { e.id = id; e.a = 1 } else discard }
             """
         );
 
@@ -240,9 +240,9 @@ public sealed class NameIndexTests
     {
         var names = Index(
             """
-            alias Pupil = Student;
-            entity Student { id: Int; school: Int; rules { primary(school, id); } }
-            entity Enrollment { id: Int @primary; tenant: Int; student: Pupil? by (school shared with tenant, id); }
+            alias Pupil = Student
+            entity Student { id: Int; school: Int; rules { primary(school, id) } }
+            entity Enrollment { id: Int @primary; tenant: Int; student: Pupil? by (school shared with tenant, id) }
             """
         );
 
@@ -262,8 +262,8 @@ public sealed class NameIndexTests
     {
         var names = Index(
             """
-            function folded(value: Title): String? = postgres::"unaccent", sqlite::"lower";
-            function joined(parts: List<String>): String = "joined";
+            function folded(value: Title): String? = postgres::"unaccent", sqlite::"lower"
+            function joined(parts: List<String>): String = "joined"
             query titles(wanted: String) {
               from b in Book
               where folded(b.title) == app.folded(wanted)
@@ -291,8 +291,8 @@ public sealed class NameIndexTests
     {
         var names = Index(
             """
-            function folded(value: String): String = "lower";
-            entity Odd { id: Uuid @primary; value: folded; }
+            function folded(value: String): String = "lower"
+            entity Odd { id: Uuid @primary; value: folded }
             """
         );
 
@@ -301,19 +301,19 @@ public sealed class NameIndexTests
 
     [Test]
     [Arguments(
-        "query q() { from b in Book let n = count(from x in User select x.name) let x = b.title select { n, y = max(from z in Book select x) } }",
+        "query q() { from b in Book let n = count(from x in User select x.name); let x = b.title; select { n; y = max(from z in Book select x) } }",
         "x:RowAlias@1 x:RowAlias@1 x:Let@3 x:Let@3"
     )]
     [Arguments(
-        "query q() { from u in User select { n = count(from x in Book select x.title), m = any(from x in u.books where any(from t in x.owner.books)) } }",
+        "query q() { from u in User select { n = count(from x in Book select x.title); m = any(from x in u.books where any(from t in x.owner.books)) } }",
         "x:RowAlias@1 x:RowAlias@1 x:RowAlias@3 x:RowAlias@3"
     )]
     [Arguments(
-        "query q() { from u in User select { n = count(from x in Book), m = count(from x in User) } }",
+        "query q() { from u in User select { n = count(from x in Book); m = count(from x in User) } }",
         "x:RowAlias@1 x:RowAlias@2"
     )]
     [Arguments(
-        "query q() { from u in User select { longest = max(from b in Book let x = b.owner.name select x) } }",
+        "query q() { from u in User select { longest = max(from b in Book let x = b.owner.name; select x) } }",
         "x:Let@1 x:Let@1"
     )]
     public async Task A_name_used_again_after_its_query_is_what_is_declared_then(
@@ -324,7 +324,7 @@ public sealed class NameIndexTests
         List<ProjectFile> files =
         [
             new("/sample/schema.goql", Schema),
-            new("/sample/units.goql", "module app;\n" + units),
+            new("/sample/units.goql", "module app\n" + units),
         ];
         var names = new NameIndex();
         var text = files[1].Text;
@@ -356,8 +356,8 @@ public sealed class NameIndexTests
     {
         var names = Index(
             """
-            alias Shelf = User;
-            entity Shelf { id: Uuid @primary; }
+            alias Shelf = User
+            entity Shelf { id: Uuid @primary }
             query all() { from s in Shelf select { s.id } }
             """
         );
@@ -374,11 +374,11 @@ public sealed class NameIndexTests
             new(
                 "/sample/units.goql",
                 """
-                module app;
+                module app
                 mutation add(name: String, id: Uuid) {
-                  with a = (insert User u { u.id = id, u.name = name })
-                  with a = (insert User v { v.id = id, v.name = name })
-                  insert Book b { b.id = id, b.title = name, b.code = name, b.owner = a }
+                  with a = (insert User u { u.id = id; u.name = name })
+                  with a = (insert User v { v.id = id; v.name = name })
+                  insert Book b { b.id = id; b.title = name; b.code = name; b.owner = a }
                 }
                 """
             ),
@@ -405,9 +405,9 @@ public sealed class NameIndexTests
         [
             new(
                 "/sample/a.goql",
-                "module a;\nscalar Ticket extending String;\nentity X { id: Uuid @primary; c: Ticket; }\n"
+                "module a\nscalar Ticket extending String\nentity X { id: Uuid @primary; c: Ticket }\n"
             ),
-            new("/sample/b.goql", "module b;\nentity Ticket { id: Uuid @primary; }\n"),
+            new("/sample/b.goql", "module b\nentity Ticket { id: Uuid @primary }\n"),
         ];
         var names = new NameIndex();
 
@@ -430,7 +430,7 @@ public sealed class NameIndexTests
 
         if (schemaOnly is null)
         {
-            files.Add(new("/sample/units.goql", "module app;\n" + units));
+            files.Add(new("/sample/units.goql", "module app\n" + units));
         }
 
         var names = new NameIndex();

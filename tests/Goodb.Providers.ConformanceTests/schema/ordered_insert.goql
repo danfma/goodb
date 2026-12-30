@@ -1,126 +1,126 @@
 # Feature 080 Part 1: ordered list inserts (`returning … order by row`) on PostgreSQL and SQLite.
-module ordered_insert;
+module ordered_insert
 
-session tenant: Int;
+session tenant: Int
 
-function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_next_uuid";
+function next_uuid(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"goodb_next_uuid"
 
 entity Venue {
-  tenant_id: Int;
-  id: Int;
-  name: String;
-  shifts: List<Shift>(owner: venue, index: position);
+  tenant_id: Int
+  id: Int
+  name: String
+  shifts: List<Shift>(owner: venue, index: position)
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 entity Shift {
-  id: Int @primary;
-  tenant_id: Int;
-  venue: Venue? by (tenant_id shared, id);
-  code: String @unique;
-  name: String;
-  position: Int;
-  version: Int @concurrency;
+  id: Int @primary
+  tenant_id: Int
+  venue: Venue? by (tenant_id shared, id)
+  code: String @unique
+  name: String
+  position: Int
+  version: Int @concurrency
 }
 
 entity Step {
-  id: Long @primary @generated;
-  label: String @unique;
+  id: Long @primary @generated
+  label: String @unique
 }
 
 entity VolatileItem {
-  id: Uuid @primary @default(next_uuid());
-  label: String;
+  id: Uuid @primary @default(next_uuid())
+  label: String
 }
 
 entity TenantNote {
-  tenant_id: Int @default(session::tenant);
-  id: Int;
-  label: String;
+  tenant_id: Int @default(session::tenant)
+  id: Int
+  label: String
 
   rules {
-    postgres::policy(tenant_id == session::tenant);
-    primary(tenant_id, id);
+    postgres::policy(tenant_id == session::tenant)
+    primary(tenant_id, id)
   }
 }
 
 entity CaseTag {
-  id: Int @primary;
-  code: String @unique @postgres::column_type("public.citext");
-  label: String;
+  id: Int @primary
+  code: String @unique @postgres::column_type("public.citext")
+  label: String
 }
 
 entity Tagged {
-  id: Int @primary;
-  code: String;
-  active: Bool;
+  id: Int @primary
+  code: String
+  active: Bool
 
   rules {
-    unique(code, where: active);
+    unique(code, where: active)
   }
 }
 
 entity Ticket {
-  id: Int @primary;
-  nick: String? @unique;
-  code: String;
-  closed: Int?;
+  id: Int @primary
+  nick: String? @unique
+  code: String
+  closed: Int?
 
   rules {
-    unique(code, where: closed is null);
+    unique(code, where: closed is null)
   }
 }
 
 record NewShift {
-  id: Int;
-  code: String;
-  name: String;
+  id: Int
+  code: String
+  name: String
 }
 
 record PlacedShift {
-  id: Int;
-  code: String;
-  name: String;
-  venue: Venue?;
+  id: Int
+  code: String
+  name: String
+  venue: Venue?
 }
 
 record NewStep {
-  label: String;
+  label: String
 }
 
 record NewVolatileItem {
-  label: String;
+  label: String
 }
 
 record NewTenantNote {
-  id: Int;
-  label: String;
+  id: Int
+  label: String
 }
 
 record NewCaseTag {
-  id: Int;
-  code: String;
-  label: String;
+  id: Int
+  code: String
+  label: String
 }
 
 record NewTicket {
-  id: Int;
-  nick: String?;
-  code: String;
-  closed: Int?;
+  id: Int
+  nick: String?
+  code: String
+  closed: Int?
 }
 
 record NewTagged {
-  id: Int;
-  code: String;
-  active: Bool;
+  id: Int
+  code: String
+  active: Bool
 }
 
 mutation add_venue(tenant_id: Int, id: Int, name: String) {
-  insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name } returning v
+  insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name } returning v
 }
 
 mutation add_shifts_ordered(tenant_id: Int, venue: Venue, shifts: List<NewShift>) {
@@ -250,41 +250,41 @@ mutation add_volatile_ordered(items: List<NewVolatileItem>) {
 }
 
 mutation add_tenant_notes_ordered(notes: List<NewTenantNote>) {
-  insert TenantNote n from row in notes { n.id = row.id n.label = row.label }
+  insert TenantNote n from row in notes { n.id = row.id; n.label = row.label }
   returning n
   order by row
 }
 
 mutation upsert_case_tags_ordered(tags: List<NewCaseTag>) {
-  insert CaseTag t from row in tags matched by t.code { t.id = row.id t.code = row.code t.label = row.label }
+  insert CaseTag t from row in tags matched by t.code { t.id = row.id; t.code = row.code; t.label = row.label }
   else update { t.label = row.label }
   returning t
   order by row
 }
 
 mutation ignore_tagged_by_code_ordered(tags: List<NewTagged>) {
-  insert Tagged t from row in tags matched by t.code { t.id = row.id t.code = row.code t.active = row.active }
+  insert Tagged t from row in tags matched by t.code { t.id = row.id; t.code = row.code; t.active = row.active }
   else discard
   returning t
   order by row
 }
 
 mutation ignore_tickets_any_ordered(tickets: List<NewTicket>) {
-  insert Ticket t from row in tickets { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
+  insert Ticket t from row in tickets { t.id = row.id; t.nick = row.nick; t.code = row.code; t.closed = row.closed }
   else discard
   returning t
   order by row
 }
 
 mutation ignore_tickets_by_nick_ordered(tickets: List<NewTicket>) {
-  insert Ticket t from row in tickets matched by t.nick { t.id = row.id t.nick = row.nick t.code = row.code t.closed = row.closed }
+  insert Ticket t from row in tickets matched by t.nick { t.id = row.id; t.nick = row.nick; t.code = row.code; t.closed = row.closed }
   else discard
   returning t
   order by row
 }
 
 mutation ignore_tagged_any_ordered(tags: List<NewTagged>) {
-  insert Tagged t from row in tags { t.id = row.id t.code = row.code t.active = row.active }
+  insert Tagged t from row in tags { t.id = row.id; t.code = row.code; t.active = row.active }
   else discard
   returning t
   order by row
@@ -292,7 +292,7 @@ mutation ignore_tagged_any_ordered(tags: List<NewTagged>) {
 
 mutation open_venue_and_add_shifts_ordered(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
   atomic {
-    with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+    with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
     insert Shift s from row in shifts {
       s.tenant_id = tenant_id
       s.id = row.id
@@ -306,7 +306,7 @@ mutation open_venue_and_add_shifts_ordered(tenant_id: Int, id: Int, name: String
 }
 
 mutation with_venue_then_shifts_ordered(tenant_id: Int, id: Int, name: String, shifts: List<NewShift>) {
-  with opened = (insert Venue v { v.tenant_id = tenant_id v.id = id v.name = name })
+  with opened = (insert Venue v { v.tenant_id = tenant_id; v.id = id; v.name = name })
   insert Shift s from row in shifts {
     s.tenant_id = tenant_id
     s.id = row.id

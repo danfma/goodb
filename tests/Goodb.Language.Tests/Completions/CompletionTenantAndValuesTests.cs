@@ -10,24 +10,24 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionTenantAndValuesTests
 {
     private const string Tenant = """
-        module shop;
+        module shop
 
-        session tenant_id: Uuid;
+        session tenant_id: Uuid
 
-        scalar Sku extending String @csharp("App.Sku");
+        scalar Sku extending String @csharp("App.Sku")
 
         """;
 
     private const string Catalogue = """
-        module shop;
+        module shop
 
         entity Label {
-            id: Int @primary;
-            locale: String;
-            text: String;
-            rank: Int;
-            note: String?;
-            product: Product;
+            id: Int @primary
+            locale: String
+            text: String
+            rank: Int
+            note: String?
+            product: Product
         }
 
         entity Product {
@@ -42,13 +42,13 @@ public sealed class CompletionTenantAndValuesTests
     {
         string[] places =
         [
-            "module shop @|;",
-            "module shop;\nsession tenant_id: Uuid @|;",
-            "module shop;\nscalar Sku extending String @|;",
-            "module shop;\n@|\nentity Product { id: Int @primary; }",
-            "module shop;\nentity Product { id: Int @primary; rules { | } }",
-            "module shop;\nentity Product { id: Int @|; }",
-            "module shop;\nentity Owner { id: Int @primary; }\nentity Product { id: Int @primary; owner: Owner @|; }",
+            "module shop @;|;",
+            "module shop\nsession tenant_id: Uuid @;|;",
+            "module shop\nscalar Sku extending String @;|;",
+            "module shop\n@|\nentity Product { id: Int @primary }",
+            "module shop\nentity Product { id: Int @primary; rules { | } }",
+            "module shop\nentity Product { id: Int @;| }",
+            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @;| }",
         ];
 
         var offered = places.SelectMany(x => Asked.Labels(x)).ToHashSet();
@@ -66,12 +66,12 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task A_policy_is_offered_with_and_without_its_database()
     {
-        var bare = Asked.Labels("module shop;\nentity Product { id: Int @primary; rules { | } }");
+        var bare = Asked.Labels("module shop\nentity Product { id: Int @primary; rules { | } }");
         var prefixed = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; rules { postgres::| } }"
+            "module shop\nentity Product { id: Int @primary; rules { postgres;::| } }"
         );
         var sqlite = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; rules { sqlite::| } }"
+            "module shop\nentity Product { id: Int @primary; rules { sqlite;::| } }"
         );
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
@@ -82,8 +82,8 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task A_column_type_is_offered_with_its_database_alone()
     {
-        var bare = Asked.Labels("module shop;\nentity Product { id: Int @|; }");
-        var prefixed = Asked.Labels("module shop;\nentity Product { id: Int @postgres::|; }");
+        var bare = Asked.Labels("module shop\nentity Product { id: Int @;| }");
+        var prefixed = Asked.Labels("module shop\nentity Product { id: Int @postgres;::| }");
 
         await Assert.That(bare).Contains("postgres::column_type").And.DoesNotContain("column_type");
         await Assert.That(prefixed).IsEquivalentTo(["column_type", "check", "index"]);
@@ -94,19 +94,19 @@ public sealed class CompletionTenantAndValuesTests
     {
         var inUnit = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid; }\n"
+                + "entity Product { id: Int @primary; tenant: Uuid }\n"
                 + "query q() { from p in Product where p.tenant == | select p }"
         );
         var inPolicy = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == |); } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == |) } }"
         );
         var inDefault = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(|); }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(|) }"
         );
 
         var inDateTimeDefault = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; created: DateTime @default(|); }"
+            Tenant + "entity Product { id: Int @primary; created: DateTime @default(|) }"
         );
 
         await Assert.That(inUnit).Contains("session::tenant_id");
@@ -124,11 +124,11 @@ public sealed class CompletionTenantAndValuesTests
     public async Task No_session_value_is_offered_in_a_check()
     {
         var whole = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == |); }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == |) }"
         );
         var prefixed = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|); }"
+                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|) }"
         );
 
         await Assert.That(whole).DoesNotContain("session::tenant_id");
@@ -140,19 +140,19 @@ public sealed class CompletionTenantAndValuesTests
     {
         var inUnit = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid; }\n"
+                + "entity Product { id: Int @primary; tenant: Uuid }\n"
                 + "query q() { from p in Product where p.tenant == session::| select p }"
         );
         var inPolicy = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::ten|); } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::ten|) } }"
         );
         var inDefault = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session::|); }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
         );
         var ofAnotherFile = Asked.Labels(
-            "module shop;\nentity Product { id: Int @primary; tenant: Uuid @default(session::|); }",
-            "module shop;\nsession tenant_id: Uuid;"
+            "module shop\nentity Product { id: Int @primary; tenant: Uuid @default(session::|) }",
+            "module shop\nsession tenant_id: Uuid"
         );
 
         await Assert.That(inUnit).IsEquivalentTo(["tenant_id"]);
@@ -165,7 +165,7 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_session_value_takes_the_types_that_it_can_hold()
     {
         var labels = Asked.Labels(
-            "module shop;\nscalar Code extending String;\nscalar Doc extending Json;\nsession tenant_id: |"
+            "module shop\nscalar Code extending String\nscalar Doc extending Json\nsession tenant_id: |"
         );
 
         await Assert.That(labels).Contains("Uuid").And.Contains("Code");
@@ -180,10 +180,10 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task A_scalar_is_offered_for_a_parameter_and_for_no_collection_of_it()
     {
-        var whole = Asked.Labels(Tenant + "scalar Plain extending String;\nquery q(sku: |) { }");
+        var whole = Asked.Labels(Tenant + "scalar Plain extending String\nquery q(sku: |) { }");
         var ofList = Asked.Labels(Tenant + "query q(skus: List<|>) { }");
         var ofSet = Asked.Labels(Tenant + "query q(skus: Set<|>) { }");
-        var ofMember = Asked.Labels(Tenant + "entity Product { skus: Set<|>; }");
+        var ofMember = Asked.Labels(Tenant + "entity Product { skus: Set<;|> }");
 
         await Assert.That(whole).Contains("Sku").And.Contains("Plain");
         await Assert.That(ofList).Contains("Sku");
@@ -195,8 +195,8 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_scalar_with_a_column_type_is_not_offered_for_the_values_of_a_collection()
     {
         var labels = Asked.Labels(
-            "module shop;\nscalar Short36 extending String @postgres::column_type(\"varchar(36)\");\n"
-                + "entity Product { codes: Set<|>; }"
+            "module shop\nscalar Short36 extending String @postgres::column_type(\"varchar(36)\")\n"
+                + "entity Product { codes: Set<;|> }"
         );
 
         await Assert.That(labels).Contains("String").And.DoesNotContain("Short36");
@@ -241,7 +241,7 @@ public sealed class CompletionTenantAndValuesTests
 
         var inShape = Asked.Labels(Catalogue + Unit + " select { name = p.names[locale] { | } } }");
         var ofLet = Asked.Labels(
-            Catalogue + Unit + " let name = p.names[locale] select { name = name { text, | } } }"
+            Catalogue + Unit + " let name = p.names[locale]; select { name = name { text; | } } }"
         );
         var afterDot = Asked.Labels(Catalogue + Unit + " select { x = p.names[locale]?.| } }");
 
@@ -281,7 +281,7 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_bytes_is_offered_its_length()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity File { id: Int @primary; content: Bytes; }\n"
+            "module shop\nentity File { id: Int @primary; content: Bytes }\n"
                 + "query q() { from f in File select { size = f.content.| } }"
         );
 
@@ -292,10 +292,10 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_query_that_reads_no_table_is_offered_functions_where_a_value_is_written()
     {
         const string Body =
-            "function same(v: Uuid): Uuid = postgres::same($v);\nquery q() { select { x = | } }";
+            "function same(v: Uuid): Uuid = postgres::;same($v);\nquery q() { select { x = | } }";
 
         var with = Asked.Labels(Tenant + Body);
-        var without = Asked.Labels("module shop;\n" + Body);
+        var without = Asked.Labels("module shop\n" + Body);
 
         await Assert.That(with).Contains("same").And.Contains("session::tenant_id");
         await Assert.That(without).Contains("same").And.DoesNotContain("session::tenant_id");
@@ -306,7 +306,7 @@ public sealed class CompletionTenantAndValuesTests
     public async Task No_session_value_or_function_is_offered_where_a_parameter_is_named()
     {
         const string Unit =
-            "entity Product { id: Int @primary; }\nfunction next(v: Int): Int = postgres::next($v);\n"
+            "entity Product { id: Int @primary }\nfunction next(v: Int): Int = postgres::;next($v);\n"
             + "query q(size: Int, top: optional Int) { from p in Product ";
 
         var skip = Asked.Labels(Tenant + Unit + "skip | select p }");
@@ -322,19 +322,19 @@ public sealed class CompletionTenantAndValuesTests
     public async Task Nothing_is_offered_after_the_word_session_where_it_is_not_read()
     {
         var inColumn = Asked.Labels(
-            Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|); }"
+            Tenant + "entity Product { id: Int @primary; tenant: Uuid @column(session::|) }"
         );
 
         var inCheck = Asked.Labels(
             Tenant
-                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|); }"
+                + "entity Product { id: Int @primary; tenant: Uuid @check(tenant == session::|) }"
         );
 
         // Of a policy, only the condition reads it: 'name:' is a text.
         var inPolicyName = Asked.Labels(
             Tenant
                 + ""
-                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::tenant_id, name: session::|); } }"
+                + "entity Product { id: Int @primary; tenant: Uuid; rules { policy(tenant == session::tenant_id, name: session::|) } }"
         );
 
         await Assert.That(inPolicyName).IsEmpty();
@@ -346,7 +346,7 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task The_command_of_a_policy_is_offered_once_it_has_a_role()
     {
-        const string entity = "entity Product { id: Int @primary; tenant: Uuid; }";
+        const string entity = "entity Product { id: Int @primary; tenant: Uuid }";
 
         var of = Asked.Labels(Tenant + "@postgres::policy(true, to: \"janitor\", |)\n" + entity);
         var general = Asked.Labels(Tenant + "@postgres::policy(true, |)\n" + entity);
@@ -380,7 +380,7 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task Force_is_offered_on_general_postgres_policy_and_not_with_to_or_on_plain_policy()
     {
-        const string entity = "entity Venue { id: Int @primary; tenant: Uuid; }";
+        const string entity = "entity Venue { id: Int @primary; tenant: Uuid }";
 
         var general = Asked.Labels(
             Tenant + "@postgres::policy(tenant == session::tenant_id, |)\n" + entity
@@ -437,7 +437,7 @@ public sealed class CompletionTenantAndValuesTests
     [Arguments("@unique(id, for: |)")]
     public async Task No_command_is_offered_in_another_annotation(string annotation)
     {
-        var list = Asked.At(Tenant + annotation + "\nentity Product { id: Int @primary; }");
+        var list = Asked.At(Tenant + annotation + "\nentity Product { id: Int @primary }");
 
         await Assert.That(list.Items.Select(x => x.Text)).DoesNotContain("\"select\"");
     }
@@ -486,8 +486,8 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_session_value_takes_a_scalar_of_another_file_of_the_module()
     {
         var labels = Asked.Labels(
-            "module shop;\nsession tenant_id: |",
-            "module shop;\nscalar Code extending String;"
+            "module shop\nsession tenant_id: |",
+            "module shop\nscalar Code extending String"
         );
 
         await Assert.That(labels).Contains("Code");
@@ -497,7 +497,7 @@ public sealed class CompletionTenantAndValuesTests
     public async Task A_session_value_takes_a_scalar_that_extends_an_alias()
     {
         var labels = Asked.Labels(
-            "module shop;\nalias Text = String;\nscalar Code extending Text;\nsession tenant_id: |"
+            "module shop\nalias Text = String\nscalar Code extending Text\nsession tenant_id: |"
         );
 
         await Assert.That(labels).Contains("Code");

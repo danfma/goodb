@@ -12,7 +12,7 @@ public sealed class RefusedWordMessageTests
     [Arguments("query q() { from a in Article order by a.id skip null select a }", "ORM001 ")]
     [Arguments("query q() { from a in Article where a.done when true select a }", "ORM001 ")]
     [Arguments(
-        "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id) delete Article a where a.id == id when d }",
+        "mutation m(id: Uuid) { with d = (delete Tag t where t.id == id); delete Article a where a.id == id when d }",
         "ORM069 "
     )]
     public async Task Each_is_named_for_what_it_is(string unit, string code)

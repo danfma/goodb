@@ -21,19 +21,19 @@ public sealed class ReferenceByKeyTests
 {
     private const string Rooms = """
         entity Room {
-          id: Uuid @primary;
-          tenant_id: Uuid;
-          code: String;
-          name: String;
-          global_code: String @unique;
+          id: Uuid @primary
+          tenant_id: Uuid
+          code: String
+          name: String
+          global_code: String @unique
 
           rules {
-            unique(tenant_id, code);
+            unique(tenant_id, code)
           }
         }
 
         entity Keyless {
-          code: String @unique;
+          code: String @unique
         }
         """;
 
@@ -41,40 +41,40 @@ public sealed class ReferenceByKeyTests
     public async Task By_unique_single_and_composite_emit_expected_DDL_on_both_databases()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Room {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              code: String;
-              name: String;
-              global_code: String @unique;
+              id: Uuid @primary
+              tenant_id: Uuid
+              code: String
+              name: String
+              global_code: String @unique
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity Student {
-              id: Uuid @primary;
-              tenant_id: Uuid;
+              id: Uuid @primary
+              tenant_id: Uuid
 
               rules {
-                unique(tenant_id, id);
+                unique(tenant_id, id)
               }
             }
 
             entity Booking {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              org_id: Uuid;
-              student: Student by (tenant_id shared, id) @when_deleted(delete);
-              room: Room by (tenant_id shared, code);
-              reversed: Room by (code, tenant_id shared);
-              aliased: Room by (tenant_id shared with org_id, code);
-              optional_room: Room? by (tenant_id shared, code);
-              direct: Room by (global_code) @column("direct_code");
-              restricted: Room by (global_code) @when_deleted(restrict);
+              id: Uuid @primary
+              tenant_id: Uuid
+              org_id: Uuid
+              student: Student by (tenant_id shared, id) @when_deleted(delete)
+              room: Room by (tenant_id shared, code)
+              reversed: Room by (code, tenant_id shared)
+              aliased: Room by (tenant_id shared with org_id, code)
+              optional_room: Room? by (tenant_id shared, code)
+              direct: Room by (global_code) @column("direct_code")
+              restricted: Room by (global_code) @when_deleted(restrict)
             }
             """;
 
@@ -138,10 +138,10 @@ public sealed class ReferenceByKeyTests
     public async Task Keyless_target_referenced_by_unique_is_accepted_and_plain_ref_stays_ORM166()
     {
         var ok = Run(
-            "module app;\n" + Rooms + "\nentity Ref { id: Int @primary; k: Keyless by (code); }"
+            "module app\n" + Rooms + "\nentity Ref { id: Int @primary; k: Keyless by (code) }"
         );
 
-        var bad = Run("module app;\n" + Rooms + "\nentity Ref { id: Int @primary; k: Keyless; }");
+        var bad = Run("module app\n" + Rooms + "\nentity Ref { id: Int @primary; k: Keyless }");
 
         await Assert.That(ErrorsOf(ok)).IsEmpty();
         await Assert.That(ErrorsOf(bad).Select(x => x.Id)).IsEquivalentTo(["ORM166"]);
@@ -151,34 +151,34 @@ public sealed class ReferenceByKeyTests
     public async Task Every_part_shared_required_optional_and_primary_key_member_emit_clean_DDL()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Parent {
-              tenant_id: Uuid;
-              id: Uuid;
+              tenant_id: Uuid
+              id: Uuid
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Child {
-              parent_id: Uuid @primary;
-              tenant_id: Uuid;
-              parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete);
+              parent_id: Uuid @primary
+              tenant_id: Uuid
+              parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete)
             }
 
             entity Room {
-              id: Uuid @primary;
-              code: String @unique;
+              id: Uuid @primary
+              code: String @unique
             }
 
             entity Stay {
-              id: Uuid @primary;
-              room_code: String;
-              room: Room by (code shared with room_code) @when_deleted(restrict);
-              backup_code: String?;
-              backup: Room? by (code shared with backup_code) @when_deleted(null);
+              id: Uuid @primary
+              room_code: String
+              room: Room by (code shared with room_code) @when_deleted(restrict)
+              backup_code: String?
+              backup: Room? by (code shared with backup_code) @when_deleted(null)
             }
             """;
 
@@ -232,23 +232,23 @@ public sealed class ReferenceByKeyTests
     public async Task All_shared_with_required_and_optional_holders_requires_PostgreSql_for_when_deleted_null()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Room {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              code: String;
+              id: Uuid @primary
+              tenant_id: Uuid
+              code: String
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity Stay {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              room_code: String?;
-              room: Room? by (tenant_id shared, code shared with room_code) @when_deleted(null);
+              id: Uuid @primary
+              tenant_id: Uuid
+              room_code: String?
+              room: Room? by (tenant_id shared, code shared with room_code) @when_deleted(null)
             }
             """;
 
@@ -265,23 +265,23 @@ public sealed class ReferenceByKeyTests
     public async Task Contextual_by_shared_with_and_restrict_remain_free_as_member_names()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Room {
-              id: Int @primary;
-              shared: String @unique;
-              by: Int;
-              with: String;
-              restrict: Bool;
+              id: Int @primary
+              shared: String @unique
+              by: Int
+              with: String
+              restrict: Bool
             }
 
             entity Booking {
-              id: Int @primary;
-              by: String;
-              shared: Bool;
-              with: String;
-              restrict: Bool;
-              room: Room by (shared shared with with) @when_deleted(restrict);
+              id: Int @primary
+              by: String
+              shared: Bool
+              with: String
+              restrict: Bool
+              room: Room by (shared shared with with) @when_deleted(restrict)
             }
             """;
 
@@ -313,7 +313,7 @@ public sealed class ReferenceByKeyTests
     )
     {
         var schema =
-            "module app;\n"
+            "module app\n"
             + Rooms
             + $"\nentity Booking {{ id: Uuid @primary; code: String; {members} }}";
 
@@ -330,16 +330,16 @@ public sealed class ReferenceByKeyTests
     public async Task Unusable_target_key_part_reports_ORM629(string targetMember, string part)
     {
         var schema = $$"""
-            module app;
+            module app
 
             entity Target {
-              id: Int @primary;
+              id: Int @primary
               {{targetMember}}
             }
 
             entity Owner {
-              id: Int @primary;
-              target: Target by ({{part}});
+              id: Int @primary
+              target: Target by ({{part}})
             }
             """;
 
@@ -352,23 +352,23 @@ public sealed class ReferenceByKeyTests
     public async Task Partial_unique_with_where_is_refused_with_ORM352_and_explains_why()
     {
         const string schema = """
-            module app;
+            module app
 
             entity Room {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              code: String;
-              active: Bool;
+              id: Uuid @primary
+              tenant_id: Uuid
+              code: String
+              active: Bool
 
               rules {
-                unique(tenant_id, code, where: active);
+                unique(tenant_id, code, where: active)
               }
             }
 
             entity Booking {
-              id: Uuid @primary;
-              tenant_id: Uuid;
-              room: Room by (tenant_id shared, code);
+              id: Uuid @primary
+              tenant_id: Uuid
+              room: Room by (tenant_id shared, code)
             }
             """;
 
@@ -384,13 +384,13 @@ public sealed class ReferenceByKeyTests
 
     [Test]
     [Arguments(
-        "entity B { id: Int @primary; code: String; rules { foreign key (code) references Room(code); } }"
+        "entity B { id: Int @primary; code: String; rules { foreign; key (code); references; Room(code) } }"
     )]
-    [Arguments("@foreign_key(code -> Room(code))\nentity B { id: Int @primary; code: String; }")]
+    [Arguments("@foreign_key(code -> Room(code))\nentity B { id: Int @primary; code: String }")]
     public async Task Removed_foreign_key_syntax_reports_ORM105(string declaration)
     {
         var schema =
-            "module app;\nentity Room { id: Int @primary; code: String @unique; }\n" + declaration;
+            "module app\nentity Room { id: Int @primary; code: String @unique }\n" + declaration;
 
         var result = Run(schema);
 
@@ -402,19 +402,19 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              code: String @unique;
-              name: String;
+              code: String @unique
+              name: String
             }
 
             entity Slot {
-              room: Room by (code);
-              seq: Int;
+              room: Room by (code)
+              seq: Int
 
               rules {
-                primary(room, seq);
+                primary(room, seq)
               }
             }
             """
@@ -437,17 +437,17 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              id: Int @primary;
-              code: String @unique;
+              id: Int @primary
+              code: String @unique
             }
 
             entity Stay {
-              id: Int @primary;
-              room_code: String;
-              room: Room by (code shared with room_code);
+              id: Int @primary
+              room_code: String
+              room: Room by (code shared with room_code)
             }
 
             mutation writeStay(id: Int, rc: String, r: String) {
@@ -487,15 +487,15 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Keyless {
-              code: String;
+              code: String
             }
 
             entity Booking {
-              id: Int @primary;
-              room: Keyless by (missing);
+              id: Int @primary
+              room: Keyless by (missing)
             }
 
             mutation book(id: Int, r: String) {
@@ -516,43 +516,43 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Keyless {
-              code: String @unique;
-              name: String;
+              code: String @unique
+              name: String
             }
 
             entity Booking {
-              id: Int @primary;
-              k: Keyless? by (code);
+              id: Int @primary
+              k: Keyless? by (code)
             }
 
             stream query bookings_with_keyless() {
               from b in Booking
               order by b.id
               select b {
-                id,
+                id
                 k: { name }
               }
             }
 
             entity Parent {
-              id: Int @primary;
-              items: List<Item>(order: [id]);
+              id: Int @primary
+              items: List<Item>(order: [id])
             }
 
             entity Item {
-              id: Int @primary;
-              parent: Parent;
-              k: Keyless? by (code);
+              id: Int @primary
+              parent: Parent
+              k: Keyless? by (code)
             }
 
             stream query parents_with_items() {
               from p in Parent
               order by p.id
               select p {
-                id,
+                id
                 items: { k: { name } }
               }
             }
@@ -573,23 +573,23 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Target {
-              a: Int;
-              b: Int;
-              name: String;
+              a: Int
+              b: Int
+              name: String
 
               rules {
-                primary(a, b);
+                primary(a, b)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              a: Int?;
-              b: Int?;
-              t: Target? by (a shared, b shared);
+              id: Int @primary
+              a: Int?
+              b: Int?
+              t: Target? by (a shared, b shared)
             }
 
             stream query owner_t_a() {
@@ -602,8 +602,8 @@ public sealed class ReferenceByKeyTests
               from o in Owner
               order by o.id
               select distinct o {
-                id,
-                t: { a, b }
+                id
+                t: { a; b }
               }
             }
             """
@@ -626,22 +626,22 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             $$"""
-            module app;
+            module app
 
             entity Target {
-              {{member}}: Int;
-              code: String;
+              {{member}}: Int
+              code: String
 
               rules {
-                unique({{member}}, code);
+                unique({{member}}, code)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              {{member}}: Int;
-              target: Target by ({{member}} shared, code);
-              aliased: Target by ({{member}} shared with {{member}}, code);
+              id: Int @primary
+              {{member}}: Int
+              target: Target by ({{member}} shared, code)
+              aliased: Target by ({{member}} shared with {{member}}, code)
             }
             """
         );
@@ -654,32 +654,32 @@ public sealed class ReferenceByKeyTests
     public async Task Indirect_shared_required_column_through_optional_reference_keeps_not_null_in_set_null()
     {
         const string schema = """
-            module app;
+            module app
 
             entity A {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity B {
-              a: A;
-              id: Int;
+              a: A
+              id: Int
 
               rules {
-                primary(a, id);
+                primary(a, id)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              tenant_id: Int;
-              my_a: A? by (tenant_id shared, id);
-              b_id: Int?;
-              b: B? by (a shared with my_a, id shared with b_id) @when_deleted(null);
+              id: Int @primary
+              tenant_id: Int
+              my_a: A? by (tenant_id shared, id)
+              b_id: Int?
+              b: B? by (a shared with my_a, id shared with b_id) @when_deleted(null)
             }
             """;
 
@@ -702,21 +702,21 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              tenant_id: Int;
-              id: Int;
-              code: String @unique;
+              tenant_id: Int
+              id: Int
+              code: String @unique
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Booking {
-              id: Int @primary;
-              room: Room by (code);
+              id: Int @primary
+              room: Room by (code)
             }
 
             mutation book(id: Int, code: String) {
@@ -738,21 +738,21 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              id: Int @primary;
-              tenant_id: Int;
-              code: String;
+              id: Int @primary
+              tenant_id: Int
+              code: String
 
               rules {
-                unique(tenant_id, code);
+                unique(tenant_id, code)
               }
             }
 
             entity Booking {
-              id: Int @primary;
-              room: Room by (tenant_id, code);
+              id: Int @primary
+              room: Room by (tenant_id, code)
             }
 
             mutation book(id: Int, tenant_id: Int) {
@@ -773,31 +773,31 @@ public sealed class ReferenceByKeyTests
     {
         var validResult = Run(
             """
-            module app;
+            module app
 
             entity Venue {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Shift {
-              tenant_id: Int;
-              venue: Venue by (tenant_id shared, id);
+              tenant_id: Int
+              venue: Venue by (tenant_id shared, id)
 
               rules {
-                unique(tenant_id, venue);
+                unique(tenant_id, venue)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              tenant_id: Int;
-              venue: Venue by (tenant_id shared, id);
-              shift: Shift by (tenant_id, venue shared);
+              id: Int @primary
+              tenant_id: Int
+              venue: Venue by (tenant_id shared, id)
+              shift: Shift by (tenant_id, venue shared)
             }
 
             mutation add_owner(id: Int, tenant_id: Int, venue: Venue) {
@@ -815,31 +815,31 @@ public sealed class ReferenceByKeyTests
 
         var directWriteResult = Run(
             """
-            module app;
+            module app
 
             entity Venue {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Shift {
-              tenant_id: Int;
-              venue: Venue by (tenant_id shared, id);
+              tenant_id: Int
+              venue: Venue by (tenant_id shared, id)
 
               rules {
-                unique(tenant_id, venue);
+                unique(tenant_id, venue)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              tenant_id: Int;
-              venue: Venue by (tenant_id shared, id);
-              shift: Shift by (tenant_id, venue shared);
+              id: Int @primary
+              tenant_id: Int
+              venue: Venue by (tenant_id shared, id)
+              shift: Shift by (tenant_id, venue shared)
             }
 
             mutation add_owner(id: Int, tenant_id: Int, venue: Venue) {
@@ -862,21 +862,21 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              tenant_id: Int;
-              id: Int;
-              code: String(4) @unique;
+              tenant_id: Int
+              id: Int
+              code: String(4) @unique
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Booking {
-              id: Int @primary;
-              room: Room by (code);
+              id: Int @primary
+              room: Room by (code)
             }
 
             mutation book(id: Int) {
@@ -897,24 +897,24 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Room {
-              id: Int @primary;
-              tenant_id: Int;
-              code: String;
+              id: Int @primary
+              tenant_id: Int
+              code: String
 
               rules {
-                unique(tenant_id, id);
-                unique(tenant_id, code);
+                unique(tenant_id, id)
+                unique(tenant_id, code)
               }
             }
 
             entity Booking {
-              id: Int @primary;
-              tenant_id: Int;
-              primary_room: Room by (tenant_id shared, id);
-              alt_room: Room by (tenant_id shared, code);
+              id: Int @primary
+              tenant_id: Int
+              primary_room: Room by (tenant_id shared, id)
+              alt_room: Room by (tenant_id shared, code)
             }
 
             mutation swap(id: Int) {
@@ -934,25 +934,25 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Enrollment {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Sheet {
-              id: Int @primary;
-              enrollment: Enrollment;
+              id: Int @primary
+              enrollment: Enrollment
             }
 
             entity Note {
-              id: Int @primary;
-              sheet: Sheet by (enrollment.id);
+              id: Int @primary
+              sheet: Sheet by (enrollment.id)
             }
             """
         );
@@ -978,15 +978,15 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             $$"""
-            module app;
+            module app
 
             entity Order {
-              id: Int @primary;
-              tenant_id: Int;
+              id: Int @primary
+              tenant_id: Int
             }
 
             entity Item {
-              id: Int @primary;
+              id: Int @primary
               {{declaration}}
             }
             """
@@ -1016,27 +1016,27 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
+            module app
 
             entity Parent {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Mid {
-              id: Int @primary;
-              tenant_id: Int;
-              parent: Parent by (tenant_id shared, id);
-              code: String;
+              id: Int @primary
+              tenant_id: Int
+              parent: Parent by (tenant_id shared, id)
+              code: String
             }
 
             entity Child {
-              id: Int @primary;
-              mid: Mid by (parent, tenant_id, code);
+              id: Int @primary
+              mid: Mid by (parent, tenant_id, code)
             }
             """
         );
@@ -1056,23 +1056,23 @@ public sealed class ReferenceByKeyTests
     public async Task All_shared_set_null_with_repeated_optional_owner_column_deduplicates_column_list()
     {
         const string mixedSchema = """
-            module app;
+            module app
 
             entity Target {
-              tenant_id: Int;
-              a: String;
-              b: String;
+              tenant_id: Int
+              a: String
+              b: String
 
               rules {
-                unique(tenant_id, a, b);
+                unique(tenant_id, a, b)
               }
             }
 
             entity Owner {
-              id: Int @primary;
-              tenant_id: Int;
-              x: String?;
-              target: Target? by (tenant_id shared, a shared with x, b shared with x) @when_deleted(null);
+              id: Int @primary
+              tenant_id: Int
+              x: String?
+              target: Target? by (tenant_id shared, a shared with x, b shared with x) @when_deleted(null)
             }
             """;
 
@@ -1087,21 +1087,21 @@ public sealed class ReferenceByKeyTests
         await Assert.That(pgSources).DoesNotContain("ON DELETE SET NULL (\"x\", \"x\")");
 
         const string allOptionalSchema = """
-            module app;
+            module app
 
             entity Pair {
-              a: String;
-              b: String;
+              a: String
+              b: String
 
               rules {
-                unique(a, b);
+                unique(a, b)
               }
             }
 
             entity Holder {
-              id: Int @primary;
-              x: String?;
-              pair: Pair? by (a shared with x, b shared with x) @when_deleted(null);
+              id: Int @primary
+              x: String?
+              pair: Pair? by (a shared with x, b shared with x) @when_deleted(null)
             }
             """;
 
@@ -1114,48 +1114,48 @@ public sealed class ReferenceByKeyTests
     }
 
     private const string Bindings = """
-        module app;
+        module app
 
         entity Room {
-          id: Int @primary;
-          tenant_id: Int;
-          number: Int @unique;
+          id: Int @primary
+          tenant_id: Int
+          number: Int @unique
 
           rules {
-            unique(tenant_id, number);
-            unique(tenant_id, id);
+            unique(tenant_id, number)
+            unique(tenant_id, id)
           }
         }
 
         entity Suite {
-          tenant_id: Int;
-          id: Int;
-          number: Int @unique;
+          tenant_id: Int
+          id: Int
+          number: Int @unique
 
           rules {
-            primary(tenant_id, id);
+            primary(tenant_id, id)
           }
         }
 
         entity Booking {
-          id: Int @primary;
-          tenant_id: Int;
-          ext: Room? by (number);
-          scoped: Room? by (tenant_id shared, number);
-          suite: Suite? by (number);
-          plain: Room?;
-          whole: Room? by (tenant_id shared, id);
-          flip: Room? by (id, tenant_id shared);
-          home: Suite?;
+          id: Int @primary
+          tenant_id: Int
+          ext: Room? by (number)
+          scoped: Room? by (tenant_id shared, number)
+          suite: Suite? by (number)
+          plain: Room?
+          whole: Room? by (tenant_id shared, id)
+          flip: Room? by (id, tenant_id shared)
+          home: Suite?
         }
 
         """;
 
     private const string NewRoom =
-        "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number }";
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }";
 
     private const string NewSuite =
-        "insert Suite x { x.id = id, x.tenant_id = tenant, x.number = number }";
+        "insert Suite x { x.id = id; x.tenant_id = tenant; x.number = number }";
 
     private static GeneratorDriverRunResult RunBound(string bound, string terminal) =>
         Run(
@@ -1166,12 +1166,12 @@ public sealed class ReferenceByKeyTests
     [Test]
     [Arguments(
         NewRoom,
-        "insert Booking k { k.id = id, k.tenant_id = tenant, k.ext = r }",
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = r }",
         "number"
     )]
     [Arguments(
         NewRoom,
-        "insert Booking k { k.id = id, k.tenant_id = tenant, k.ext = (r) }",
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = (r) }",
         "number"
     )]
     [Arguments(NewRoom, "update Booking k where k.id == id set { k.ext = r }", "number")]
@@ -1182,27 +1182,27 @@ public sealed class ReferenceByKeyTests
     )]
     [Arguments(
         NewRoom,
-        "insert Booking k matched by k.id { k.id = id, k.tenant_id = tenant } else update { k.ext = r }",
+        "insert Booking k matched by k.id { k.id = id; k.tenant_id = tenant } else update { k.ext = r }",
         "number"
     )]
     [Arguments(
         NewRoom,
-        "insert Booking k { k.id = id, k.tenant_id = tenant, k.scoped = r }",
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.scoped = r }",
         "tenant_id, number"
     )]
     [Arguments(
         NewSuite,
-        "insert Booking k { k.id = id, k.tenant_id = tenant, k.suite = r }",
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.suite = r }",
         "number"
     )]
     [Arguments(
-        "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.id",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.id",
         "update Booking k where k.id == id set { k.ext = r }",
         "number"
     )]
     [Arguments(
         NewRoom,
-        "update Booking k matched by k.id == id { k.tenant_id = tenant, k.ext = r } else insert same",
+        "update Booking k matched by k.id == id { k.tenant_id = tenant; k.ext = r } else insert same",
         "number"
     )]
     public async Task The_primary_key_of_a_binding_is_not_assigned_to_a_reference_by_another_key(
@@ -1229,7 +1229,7 @@ public sealed class ReferenceByKeyTests
     )]
     [Arguments(
         NewRoom,
-        "insert Booking k matched by k.id { k.id = id, k.tenant_id = tenant } else update if k.ext != r { k.tenant_id = tenant }",
+        "insert Booking k matched by k.id { k.id = id; k.tenant_id = tenant } else update if k.ext != r { k.tenant_id = tenant }",
         "number"
     )]
     [Arguments(NewRoom, "delete Booking k where k.scoped == r", "tenant_id, number")]
@@ -1288,7 +1288,7 @@ public sealed class ReferenceByKeyTests
     public async Task The_member_that_a_shared_reference_refers_by_is_compared_with_the_part_that_a_binding_returns()
     {
         var result = RunBound(
-            "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.number",
+            "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
             "delete Booking k where k.scoped.number == r"
         );
 
@@ -1302,12 +1302,12 @@ public sealed class ReferenceByKeyTests
     {
         var result = Run(
             """
-            module app;
-            entity Room { id: Int @primary; number: Int @unique; }
-            entity Slot { room: Room by (number); seq: Int; rules { primary(room, seq); } }
-            entity Booking { id: Int @primary; slot: Slot; }
+            module app
+            entity Room { id: Int @primary; number: Int @unique }
+            entity Slot { room: Room by (number); seq: Int; rules { primary(room, seq) } }
+            entity Booking { id: Int @primary; slot: Slot }
             mutation book(id: Int, number: Int) {
-              with r = (insert Room x { x.id = id, x.number = number })
+              with r = (insert Room x { x.id = id; x.number = number })
               delete Booking b where b.slot.room == r
             }
             """
@@ -1317,23 +1317,23 @@ public sealed class ReferenceByKeyTests
     }
 
     [Test]
-    [Arguments(NewRoom, "insert Booking k { k.id = id, k.tenant_id = tenant, k.whole = r }")]
-    [Arguments(NewRoom, "insert Booking k { k.id = id, k.tenant_id = tenant, k.flip = r }")]
-    [Arguments(NewRoom, "insert Booking k { k.id = id, k.tenant_id = tenant, k.plain = r }")]
+    [Arguments(NewRoom, "insert Booking k { k.id = id; k.tenant_id = tenant; k.whole = r }")]
+    [Arguments(NewRoom, "insert Booking k { k.id = id; k.tenant_id = tenant; k.flip = r }")]
+    [Arguments(NewRoom, "insert Booking k { k.id = id; k.tenant_id = tenant; k.plain = r }")]
     [Arguments(NewRoom, "delete Booking k where k.plain == r")]
     [Arguments(NewRoom, "delete Booking k where r != k.plain")]
     [Arguments(NewRoom, "delete Booking k where k.whole.id == r")]
-    [Arguments(NewSuite, "insert Booking k { k.id = id, k.tenant_id = tenant, k.home = r }")]
+    [Arguments(NewSuite, "insert Booking k { k.id = id; k.tenant_id = tenant; k.home = r }")]
     [Arguments(
-        "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.number",
-        "insert Booking k { k.id = id, k.tenant_id = tenant, k.ext = r }"
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = r }"
     )]
     [Arguments(
-        "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.number",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
         "update Booking k where k.id == id set { k.scoped = r }"
     )]
     [Arguments(
-        "insert Room x { x.id = id, x.tenant_id = tenant, x.number = number } returning x.number",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
         "delete Booking k where k.ext == r"
     )]
     public async Task A_binding_stays_accepted_where_it_holds_what_the_reference_refers_by(
@@ -1348,23 +1348,23 @@ public sealed class ReferenceByKeyTests
     }
 
     [Test]
-    [Arguments("insert Booking b { b.id = id, b.room = r }")]
+    [Arguments("insert Booking b { b.id = id; b.room = r }")]
     [Arguments("delete Booking b where b.room == r")]
     public async Task A_part_of_another_type_than_the_primary_key_is_taken_from_returning(
         string terminal
     )
     {
         const string schema = """
-            module app;
+            module app
 
             entity Room {
-              id: Uuid @primary;
-              code: String @unique;
+              id: Uuid @primary
+              code: String @unique
             }
 
             entity Booking {
-              id: Int @primary;
-              room: Room? by (code);
+              id: Int @primary
+              room: Room? by (code)
             }
 
             """;
@@ -1372,7 +1372,7 @@ public sealed class ReferenceByKeyTests
         var result = Run(
             schema
                 + "mutation book(id: Int, room_id: Uuid, code: String) {\n"
-                + "  with r = (insert Room x { x.id = room_id, x.code = code } returning x.code)\n"
+                + "  with r = (insert Room x { x.id = room_id; x.code = code } returning x.code)\n"
                 + $"  {terminal}\n}}"
         );
 
@@ -1386,7 +1386,7 @@ public sealed class ReferenceByKeyTests
     public async Task A_record_member_takes_no_by(string room)
     {
         var schema =
-            $"module app;\nentity Room {{ {room} }}\nrecord Item {{ e: Room by (number); }}\n";
+            $"module app\nentity Room {{ {room} }}\nrecord Item {{ e: Room by (number) }}\n";
 
         var result = Run(schema);
 

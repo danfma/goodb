@@ -1,24 +1,24 @@
 # Checks written in SQL (061), and checks that one database alone holds.
-module sql_checks;
+module sql_checks
 
 # Quoted texts that hold what would end the constraint, and dollar quoting.
 # One name, spelled for each database.
 entity Bill {
-  id: Int @primary;
-  code: String;
-  amount: Int @check("amount <> 13", language: "sql", name: "bill_not_thirteen") @postgres::check(amount > 0, name: "bill_positive") @check("amount < 1000", name: "bill_bounded");
-  issued_at: Int;
-  due_at: Int;
-  note: String?;
+  id: Int @primary
+  code: String
+  amount: Int @check("amount <> 13", language: "sql", name: "bill_not_thirteen") @postgres::check(amount > 0, name: "bill_positive") @check("amount < 1000", name: "bill_bounded")
+  issued_at: Int
+  due_at: Int
+  note: String?
 
   rules {
-    check(issued_at <= due_at, name: "bill_dates");
-    check("length(code) = 11", language: "sql", name: "bill_code_length");
-    postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "bill_code_digits");
-    check("code <> ');--' AND \"code\" <> '/*'", language: "sql", name: "bill_quoted");
-    postgres::check("code <> $$;)$$", language: "sql", name: "bill_dollar");
-    postgres::check("note IS NULL OR note !~ '[[:digit:]]'", language: "sql", name: "bill_note");
-    sqlite::check("note IS NULL OR note NOT GLOB '*[0-9]*'", language: "sql", name: "bill_note");
+    check(issued_at <= due_at, name: "bill_dates")
+    check("length(code) = 11", language: "sql", name: "bill_code_length")
+    postgres::check("code ~ '^[0-9]+$'", language: "sql", name: "bill_code_digits")
+    check("code <> ');--' AND \"code\" <> '/*'", language: "sql", name: "bill_quoted")
+    postgres::check("code <> $$;)$$", language: "sql", name: "bill_dollar")
+    postgres::check("note IS NULL OR note !~ '[[:digit:]]'", language: "sql", name: "bill_note")
+    sqlite::check("note IS NULL OR note NOT GLOB '*[0-9]*'", language: "sql", name: "bill_note")
   }
 }
 

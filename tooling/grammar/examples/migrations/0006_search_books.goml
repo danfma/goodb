@@ -1,11 +1,11 @@
 // The indexes of the books, one of which did not earn its place.
-module bookshop;
+module bookshop
 
 alter entity Book {
-  add index(author, pages desc);
-  add index(status, where: status == "published", name: "ix_book_published");
-  add unique(title, where: status == "published");
-  add postgres::index(title, include: (status));
-  add index(pages, name: "ix_book_pages");
-  remove index(name: "ix_book_pages");
+  add index(author, pages desc)
+  add index(status, where: status == "published", name: "ix_book_published")
+  add unique(title, where: status == "published")
+  add postgres::index(title, include: (status))
+  add index(pages, name: "ix_book_pages")
+  remove index(name: "ix_book_pages")
 }

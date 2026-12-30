@@ -20,13 +20,13 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class DataStatementDefaultTests
 {
     private const string Plans = """
-        create module app;
-        create function new_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"new_uuid";
-        create entity Plan { id: Uuid @primary @default(new_id()); name: String; }
+        create module app
+        create function new_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"new_uuid"
+        create entity Plan { id: Uuid @primary @default(new_id()); name: String }
         """;
 
     private const string Insert = """
-        module app;
+        module app
         insert Plan p { p.name = "free" }
         """;
 
@@ -58,9 +58,9 @@ public sealed class DataStatementDefaultTests
 
         var mutation = MutationOf(
             """
-            module app;
-            function new_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"new_uuid";
-            entity Plan { id: Uuid @primary @default(new_id()); name: String; }
+            module app
+            function new_id(): Uuid = postgres::"pg_catalog.uuidv7", sqlite::"new_uuid"
+            entity Plan { id: Uuid @primary @default(new_id()); name: String }
             mutation add(name: String) { insert Plan p { p.name = name } }
             """
         );
@@ -74,9 +74,9 @@ public sealed class DataStatementDefaultTests
         var result = Replayed.Run(
             Plans,
             """
-            module app;
+            module app
             insert Plan p { p.name = "before" }
-            alter function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid";
+            alter function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid"
             insert Plan p { p.name = "after" }
             """
         );
@@ -91,10 +91,10 @@ public sealed class DataStatementDefaultTests
     {
         var said = Replayed.Said(
             """
-            create module app;
-            create entity Plan { id: Uuid @primary @default(new_id()); name: String; }
+            create module app
+            create entity Plan { id: Uuid @primary @default(new_id()); name: String }
             insert Plan p { p.name = "free" }
-            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
+            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7"
             """
         );
 
@@ -108,24 +108,24 @@ public sealed class DataStatementDefaultTests
     {
         var result = Replayed.Run(
             """
-            create module platform;
-            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
-            create module app;
-            create entity Plan { id: Uuid @primary @default(platform.new_id()); name: String; }
+            create module platform
+            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7"
+            create module app
+            create entity Plan { id: Uuid @primary @default(platform.new_id()); name: String }
             """,
             """
-            module app;
+            module app
             insert Plan p { p.name = "free" }
             """,
-            "module app; keep entity Plan; keep module app; keep module platform;",
-            "restore module platform; restore module app; module app; restore entity Plan;",
+            "module app; keep entity Plan; keep module app; keep module platform",
+            "restore module platform; restore module app; module app; restore entity Plan",
             """
-            rename module platform to core;
-            module app;
+            rename module platform to core
+            module app
             insert Plan p { p.name = "moved" }
-            alter entity Plan { alter id: Uuid; }
-            module core;
-            drop function new_id;
+            alter entity Plan { alter id: Uuid }
+            module core
+            drop function new_id
             """
         );
 
@@ -138,10 +138,10 @@ public sealed class DataStatementDefaultTests
     {
         var result = Replayed.Run(
             """
-            create module platform;
-            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7";
-            create module app;
-            create entity Plan { id: Uuid @primary @default(platform.new_id()); name: String; }
+            create module platform
+            create function new_id(): Uuid = postgres::"pg_catalog.uuidv7"
+            create module app
+            create entity Plan { id: Uuid @primary @default(platform.new_id()); name: String }
             insert Plan p { p.name = "free" }
             """
         );
@@ -151,12 +151,12 @@ public sealed class DataStatementDefaultTests
     }
 
     [Test]
-    [Arguments("insert Plan p { p.id = new_id() p.name = \"a\" }")]
+    [Arguments("insert Plan p { p.id = new_id(); p.name = \"a\" }")]
     [Arguments("update Plan p where p.id == new_id() set { p.name = \"a\" }")]
-    [Arguments("delete Plan p where p.id == new_id();")]
+    [Arguments("delete Plan p where p.id == new_id()")]
     public async Task A_call_that_a_person_writes_stays_refused(string statement)
     {
-        var said = Replayed.Said(Plans, "module app;\n" + statement);
+        var said = Replayed.Said(Plans, "module app\n" + statement);
 
         await Assert.That(said).Contains("ORM239 0002(2,");
         await Assert.That(said).Contains("new_id");
@@ -168,9 +168,9 @@ public sealed class DataStatementDefaultTests
     {
         var said = Replayed.Said(
             """
-            create module app;
-            create session who: Uuid;
-            create entity Note { id: Int @primary; owner: Uuid @default(session::who); }
+            create module app
+            create session who: Uuid
+            create entity Note { id: Int @primary; owner: Uuid @default(session::who) }
             insert Note n { n.id = 1 }
             """
         );
@@ -185,10 +185,10 @@ public sealed class DataStatementDefaultTests
     {
         var said = Replayed.Said(
             """
-            create module app;
-            create session who: Uuid;
-            create entity Note { id: Int @primary; owner: Uuid @default(session::who); }
-            insert Note n { n.id = 1 n.owner = "00000000-0000-0000-0000-000000000001" }
+            create module app
+            create session who: Uuid
+            create entity Note { id: Int @primary; owner: Uuid @default(session::who) }
+            insert Note n { n.id = 1; n.owner = "00000000-0000-0000-0000-000000000001" }
             """
         );
 
@@ -201,8 +201,8 @@ public sealed class DataStatementDefaultTests
         var said = Replayed.Said(
             Plans,
             """
-            module app;
-            insert Plan p matched by p.id { p.name = "free" } else discard;
+            module app
+            insert Plan p matched by p.id { p.name = "free" } else discard
             """
         );
 
@@ -216,8 +216,8 @@ public sealed class DataStatementDefaultTests
         var result = Replayed.Run(
             Plans,
             """
-            module app;
-            insert Plan p { p.id = "00000000-0000-0000-0000-000000000001" p.name = "free" }
+            module app
+            insert Plan p { p.id = "00000000-0000-0000-0000-000000000001"; p.name = "free" }
             """
         );
 

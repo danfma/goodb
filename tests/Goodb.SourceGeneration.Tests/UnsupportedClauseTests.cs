@@ -11,10 +11,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class UnsupportedClauseTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity P { id: Int @primary; first: String; author: Q?; }
-        entity Q { id: Int @primary; name: String; }
+        entity P { id: Int @primary; first: String; author: Q? }
+        entity Q { id: Int @primary; name: String }
         """;
 
     [Test]

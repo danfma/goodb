@@ -15,7 +15,7 @@ public sealed class FoldingTests
     public async Task A_unique_over_the_columns_of_the_key_adds_nothing()
     {
         var table = LoweredSchemas.TableOf(
-            "module app; entity E { id: Int @primary @unique; a: Int; }"
+            "module app; entity E { id: Int @primary @unique; a: Int }"
         );
 
         await Assert.That(Constraints(table)).IsEqualTo("");
@@ -26,7 +26,7 @@ public sealed class FoldingTests
     public async Task The_key_of_a_member_takes_the_name_of_the_unique_over_it()
     {
         var table = LoweredSchemas.TableOf(
-            """module app; entity E { id: Int @primary @unique(name: "e_id"); }"""
+            """module app; entity E { id: Int @primary @unique(name: "e_id") }"""
         );
 
         await Assert.That(Constraints(table)).IsEqualTo("PrimaryKey e_id");
@@ -37,7 +37,7 @@ public sealed class FoldingTests
     public async Task Two_constraints_of_one_derived_name_that_say_the_same_are_one()
     {
         var table = LoweredSchemas.TableOf(
-            "module app; entity E { id: Int @primary; a: Int; b: Int; rules { check(a > b); check(a > b); } }"
+            "module app; entity E { id: Int @primary; a: Int; b: Int; rules { check(a > b); check(a > b) } }"
         );
 
         await Assert.That(Constraints(table)).IsEqualTo("Check e_check");
@@ -69,16 +69,16 @@ public sealed class FoldingTests
     private static CreateTableStatement Uniques() =>
         LoweredSchemas.TableOf(
             """
-            module app;
+            module app
                         entity E {
-              id: Int @primary;
-              a: Int @unique(name: "of_member");
-              b: Int @unique(name: "of_b");
+              id: Int @primary
+              a: Int @unique(name: "of_member")
+              b: Int @unique(name: "of_b")
 
               rules {
-                unique(a, b, name: "first");
-                unique(a, b, name: "second");
-                unique(b, a, name: "other_order");
+                unique(a, b, name: "first")
+                unique(a, b, name: "second")
+                unique(b, a, name: "other_order")
               }
             }
             """

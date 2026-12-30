@@ -1,46 +1,46 @@
 # Feature 024: every shape of a to-one reference. Teams are declared before the players they refer to.
-module refs;
+module refs
 
 entity Team {
-  id: Int @primary;
-  captain: Player?;
+  id: Int @primary
+  captain: Player?
 }
 
 entity Player {
-  id: Int @primary;
-  team: Team;
+  id: Int @primary
+  team: Team
 }
 
 entity Node {
-  id: Int @primary;
-  parent: Node?;
+  id: Int @primary
+  parent: Node?
 }
 
 # The key is declared on the entity, and it is not a Uuid.
 entity Country {
-  code: Int @primary;
-  name: String?;
-  cities: Set<City>;
+  code: Int @primary
+  name: String?
+  cities: Set<City>
 }
 
 entity City {
-  id: Int @primary;
-  country: Country;
+  id: Int @primary
+  country: Country
 }
 
 # A key column with another name.
 entity Region {
-  id: Int @primary @column("region_key");
+  id: Int @primary @column("region_key")
 }
 
 entity Store {
-  id: Int @primary;
-  region: Region?;
+  id: Int @primary
+  region: Region?
 }
 
 mutation add_team(id: Int) { insert Team t { t.id = id } returning t }
 
-mutation add_player(id: Int, team: Int) { insert Player p { p.id = id p.team = team } returning p }
+mutation add_player(id: Int, team: Int) { insert Player p { p.id = id; p.team = team } returning p }
 
 mutation set_captain(id: Int, captain: Int) {
   update Team t
@@ -52,17 +52,17 @@ mutation remove_player(id: Int) { delete Player p where p.id == id }
 
 mutation add_root(id: Int) { insert Node n { n.id = id } returning n }
 
-mutation add_node(id: Int, parent: Int) { insert Node n { n.id = id n.parent = parent } returning n }
+mutation add_node(id: Int, parent: Int) { insert Node n { n.id = id; n.parent = parent } returning n }
 
 mutation remove_node(id: Int) { delete Node n where n.id == id }
 
 mutation add_country(code: Int) { insert Country c { c.code = code } returning c }
 
-mutation add_city(id: Int, country: Int) { insert City c { c.id = id c.country = country } returning c }
+mutation add_city(id: Int, country: Int) { insert City c { c.id = id; c.country = country } returning c }
 
 mutation add_region(id: Int) { insert Region r { r.id = id } returning r }
 
-mutation add_store(id: Int, region: Int) { insert Store s { s.id = id s.region = region } returning s }
+mutation add_store(id: Int, region: Int) { insert Store s { s.id = id; s.region = region } returning s }
 
 mutation name_country(code: Int, name: String) {
   update Country c
@@ -73,7 +73,7 @@ mutation name_country(code: Int, name: String) {
 mutation add_country_with_city(code: Int, city: Int) {
   atomic {
     with country = (insert Country c { c.code = code })
-    insert City t { t.id = city t.country = country } returning t
+    insert City t { t.id = city; t.country = country } returning t
   }
 }
 
@@ -82,17 +82,17 @@ stream query cities_of_country(name: String) { from c in City where c.country.na
 stream query city_countries() {
   from c in City
   order by c.id
-  select { city = c.id, country = c.country.name }
+  select { city = c.id; country = c.country.name }
 }
 
 stream query city_shapes() {
   from c in City
   order by c.id
-  select c { id, country: { code, name } }
+  select c { id; country: { code; name } }
 }
 
 stream query country_shapes() {
   from c in Country
   order by c.code
-  select c { code, cities: { id } }
+  select c { code; cities: { id } }
 }

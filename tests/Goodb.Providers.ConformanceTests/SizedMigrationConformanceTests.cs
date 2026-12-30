@@ -12,9 +12,9 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SizedMigrationConformanceTests
 {
     private const string Created = """
-        create module sized;
-        create entity Account { id: String(8) @primary; name: String(20); price: Decimal(10, 2); }
-        create entity Note { id: Int @primary; account: Account; }
+        create module sized
+        create entity Account { id: String(8) @primary; name: String(20); price: Decimal(10, 2) }
+        create entity Note { id: Int @primary; account: Account }
         """;
 
     private const string Seed = """
@@ -36,11 +36,11 @@ public sealed class SizedMigrationConformanceTests
     public async Task A_larger_size_changes_the_key_and_its_references_without_writing_a_table_anew()
     {
         const string Larger = """
-            module sized;
+            module sized
             alter entity Account {
-              alter id: String(12) @primary;
-              alter name: String(40);
-              alter price: Decimal(12, 2);
+              alter id: String(12) @primary
+              alter name: String(40)
+              alter price: Decimal(12, 2)
             }
             """;
 
@@ -105,12 +105,12 @@ public sealed class SizedMigrationConformanceTests
     // A smaller size takes a 'declare', whose 'sql' says what becomes of the values that do not fit.
     [Test]
     [Arguments(
-        "alter entity Account { alter name: String(2); }",
+        "alter entity Account { alter name: String(2) }",
         "ALTER TABLE sized.account ALTER COLUMN name TYPE varchar(2) USING left(name, 2)",
         "Ad 1.50"
     )]
     [Arguments(
-        "alter entity Account { alter price: Decimal(10, 1); }",
+        "alter entity Account { alter price: Decimal(10, 1) }",
         "ALTER TABLE sized.account ALTER COLUMN price TYPE numeric(10,1)",
         "Ada 1.5"
     )]
@@ -129,14 +129,14 @@ public sealed class SizedMigrationConformanceTests
 
         await Assert
             .That(async () =>
-                await applier.ApplyAsync(Directory(Created, "module sized; " + change))
+                await applier.ApplyAsync(Directory(Created, "module sized " + change))
             )
             .Throws<InvalidOperationException>();
 
         await Assert.That(await ScalarAsync(database, Rows)).IsEqualTo("Ada 1.50");
 
         var declared =
-            $"module sized; declare {{ {change} }} run {{ postgres::sql {{ {sql}; }} sqlite::sql {{ SELECT 1; }} }}";
+            $"module sized; declare {{ {change} }} run {{ postgres::sql {{ {sql}; }}; sqlite::sql {{ SELECT 1; }} }}";
 
         var directory = Directory(Created, declared);
         var report = await applier.ApplyAsync(directory);
@@ -184,10 +184,10 @@ public sealed class SizedMigrationConformanceTests
     public async Task A_database_with_varchar_and_numeric_columns_takes_a_baseline_and_widens()
     {
         const string Larger = """
-            module sized;
+            module sized
             alter entity Account {
-              alter name: String(40);
-              alter price: Decimal(12, 2);
+              alter name: String(40)
+              alter price: Decimal(12, 2)
             }
             """;
 
@@ -264,15 +264,15 @@ public sealed class SizedMigrationConformanceTests
     public async Task Widening_a_sized_key_keeps_when_deleted_rules()
     {
         const string Initial = """
-            create module sized;
-            create entity Account { id: String(8) @primary; }
-            create entity CascadeNote { id: Int @primary; account: Account @when_deleted(delete); }
-            create entity NullNote { id: Int @primary; account: Account? @when_deleted(null); }
+            create module sized
+            create entity Account { id: String(8) @primary }
+            create entity CascadeNote { id: Int @primary; account: Account @when_deleted(delete) }
+            create entity NullNote { id: Int @primary; account: Account? @when_deleted(null) }
             """;
 
         const string Wider = """
-            module sized;
-            alter entity Account { alter id: String(12) @primary; }
+            module sized
+            alter entity Account { alter id: String(12) @primary }
             """;
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -321,24 +321,24 @@ public sealed class SizedMigrationConformanceTests
     public async Task Widening_a_sized_column_read_by_a_forced_policy_keeps_force()
     {
         const string Initial = """
-            create module sized;
-            create session tenant: String;
+            create module sized
+            create session tenant: String
             create entity Item {
-              id: Int @primary;
-              tenant: String(8);
-              price: Decimal(10, 2);
+              id: Int @primary
+              tenant: String(8)
+              price: Decimal(10, 2)
 
               rules {
-                postgres::policy(tenant == session::tenant, force: true);
+                postgres::policy(tenant == session::tenant, force: true)
               }
             }
             """;
 
         const string Wider = """
-            module sized;
+            module sized
             alter entity Item {
-              alter tenant: String(16);
-              alter price: Decimal(12, 2);
+              alter tenant: String(16)
+              alter price: Decimal(12, 2)
             }
             """;
 

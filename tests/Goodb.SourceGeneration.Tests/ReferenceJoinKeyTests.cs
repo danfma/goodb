@@ -11,11 +11,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceJoinKeyTests
 {
     private const string SeveralColumns =
-        "entity Target { a: Int; b: Int; name: String; rules { primary(a, b); } }";
+        "entity Target { a: Int; b: Int; name: String; rules { primary(a, b) } }";
 
-    private const string NoKey = "entity Target { name: String; }";
+    private const string NoKey = "entity Target { name: String }";
 
-    private const string Owner = "entity Owner { id: Int @primary; target: Target; }";
+    private const string Owner = "entity Owner { id: Int @primary; target: Target }";
 
     [Test]
     [Arguments(SeveralColumns, new string[0])]
@@ -32,7 +32,7 @@ public sealed class ReferenceJoinKeyTests
 
     [Test]
     [Arguments("query q() { from o in Owner select { n = o.target.name } }")]
-    [Arguments("query q() { from o in Owner select o { id, target: { name } } }")]
+    [Arguments("query q() { from o in Owner select o { id; target: { name } } }")]
     public async Task A_selection_joins_on_a_composite_key(string query)
     {
         var diagnostics = Diagnose(SeveralColumns, query);
@@ -55,8 +55,8 @@ public sealed class ReferenceJoinKeyTests
     public async Task A_collection_needs_a_single_column_key_of_its_owner()
     {
         var diagnostics = Diagnose(
-            "entity Target { a: Int; b: Int; owners: Set<Owner>; rules { primary(a, b); } }",
-            "query q() { from t in Target select t { a, owners: { id } } }"
+            "entity Target { a: Int; b: Int; owners: Set<Owner>; rules { primary(a, b) } }",
+            "query q() { from t in Target select t { a; owners: { id } } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -65,7 +65,7 @@ public sealed class ReferenceJoinKeyTests
     private static string[] Diagnose(string target, string query)
     {
         var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("app.goql", $"module app;\n{target}\n{Owner}\n{query}")
+            new TestAdditionalText("app.goql", $"module app\n{target}\n{Owner}\n{query}")
         );
 
         var result = driver

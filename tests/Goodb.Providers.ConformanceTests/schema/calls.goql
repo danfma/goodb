@@ -1,39 +1,39 @@
 # Feature 066: defaults that a function of the database gives. PostgreSQL has each of them; SQLite has 'abs', and the
 # tests register the others.
-module calls;
+module calls
 
-function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id";
-function repeated(value: String, times: Int): String = postgres::"pg_catalog.repeat", sqlite::"calls_repeated";
-function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs";
-function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs";
+function new_id(): Uuid = postgres::"pg_catalog.gen_random_uuid", sqlite::"calls_new_id"
+function repeated(value: String, times: Int): String = postgres::"pg_catalog.repeat", sqlite::"calls_repeated"
+function magnitude(value: Short): Short = postgres::"pg_catalog.abs", sqlite::"abs"
+function positive(value: Int): Int = postgres::"pg_catalog.abs", sqlite::"abs"
 
 entity School {
-  tenant_id: Int;
-  id: Int;
+  tenant_id: Int
+  id: Int
 
   rules {
-    primary(tenant_id, id);
+    primary(tenant_id, id)
   }
 }
 
 entity Product {
-  id: Uuid @primary @default(new_id());
-  token: Uuid @default(new_id());
-  code: String @default(repeated("ab", 3));
-  rank: Short @default(magnitude(-5));
-  name: String;
+  id: Uuid @primary @default(new_id())
+  token: Uuid @default(new_id())
+  code: String @default(repeated("ab", 3))
+  rank: Short @default(magnitude(-5))
+  name: String
 }
 
 entity Note {
-  id: Uuid @primary @default(new_id());
-  product: Product;
-  text: String;
+  id: Uuid @primary @default(new_id())
+  product: Product
+  text: String
 }
 
 entity Enrollment {
-  id: Int @primary;
-  tenant_id: Int @default(positive(-7));
-  school: School by (tenant_id shared, id);
+  id: Int @primary
+  tenant_id: Int @default(positive(-7))
+  school: School by (tenant_id shared, id)
 }
 
 mutation add_school(tenant_id: Int, id: Int) {
@@ -76,5 +76,5 @@ mutation enroll(id: Int, school: School) {
 
 stream query notes() {
   from n in Note
-  select { n.text, name = n.product.name }
+  select { n.text; name = n.product.name }
 }

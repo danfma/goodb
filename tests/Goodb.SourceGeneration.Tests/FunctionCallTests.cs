@@ -11,12 +11,12 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class FunctionCallTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        entity E { id: Int @primary; name: String; note: String?; size: Long; }
+        entity E { id: Int @primary; name: String; note: String?; size: Long }
 
-        function fold(value: String): String = "public.fold";
-        function loose(value: String?): String? = "loose";
+        function fold(value: String): String = "public.fold"
+        function loose(value: String?): String? = "loose"
         """;
 
     [Test]
@@ -34,7 +34,7 @@ public sealed class FunctionCallTests
     [Arguments("postgres::\"a\", postgres::\"b\"")]
     public async Task A_name_in_the_database_that_cannot_be_used_is_reported(string target)
     {
-        var result = Run($"function f(x: String): String = {target};");
+        var result = Run($"function f(x: String): String =; {target};");
 
         await Assert.That(Ids(result)).Contains("ORM370");
     }
@@ -42,16 +42,16 @@ public sealed class FunctionCallTests
     [Test]
     public async Task A_name_in_what_is_no_database_is_reported()
     {
-        var result = Run("function f(x: String): String = mysql::\"a\";");
+        var result = Run("function f(x: String): String = mysql::\"a\"");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM380"]);
         await Assert.That(Messages(result)).Contains("'postgres' and 'sqlite'");
     }
 
     [Test]
-    [Arguments("function std(): Int = \"a\";")]
-    [Arguments("function select(): Int = \"a\";")]
-    [Arguments("alias Word = String; function Word(): Int = \"a\";")]
+    [Arguments("function std(): Int = \"a\"")]
+    [Arguments("function select(): Int = \"a\"")]
+    [Arguments("alias Word = String; function Word(): Int = \"a\"")]
     public async Task A_name_that_something_else_has_is_reported(string declaration)
     {
         var result = Run(declaration);
@@ -61,7 +61,7 @@ public sealed class FunctionCallTests
 
     [Test]
     [Arguments("query q() { from fold in E select fold }")]
-    [Arguments("query q() { from e in E let fold = e.id select { fold } }")]
+    [Arguments("query q() { from e in E let fold = e.id; select { fold } }")]
     [Arguments("query q(fold: Int) { from e in E where e.id == fold select e }")]
     public async Task A_name_of_a_unit_that_a_function_has_is_reported(string unit)
     {
@@ -78,7 +78,7 @@ public sealed class FunctionCallTests
         "ORM064"
     )]
     [Arguments(
-        "mutation m() { insert E fold { fold.id = 1 fold.name = \"a\" fold.size = 1 } }",
+        "mutation m() { insert E fold { fold.id = 1; fold.name = \"a\"; fold.size = 1 } }",
         "ORM064"
     )]
     [Arguments("query q() { from fold in E select fold }", "ORM064")]
@@ -96,14 +96,14 @@ public sealed class FunctionCallTests
     // The declaration alone is reported: the generator must not fall over a call that has no meaning.
     [Test]
     [Arguments("query q() { select broken(\"a\") }")]
-    [Arguments("query q() { select { a = broken(\"a\"), b = fold(\"a\") } }")]
+    [Arguments("query q() { select { a = broken(\"a\"); b = fold(\"a\") } }")]
     [Arguments("query q() { from e in E select { a = broken(e.name) } }")]
     [Arguments(
         "mutation q(id: Int) { update E e where e.id == id set { e.name = broken(e.name) } }"
     )]
     public async Task A_call_of_a_function_that_was_refused_generates_no_unit(string unit)
     {
-        var result = Run($"function broken(x: String): E = \"broken\";\n{unit}");
+        var result = Run($"function broken(x: String): E = \"broken\"\n{unit}");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
         await Assert.That(result.Results.Single().Exception).IsNull();
@@ -117,7 +117,7 @@ public sealed class FunctionCallTests
     [Arguments("Map<String, Int?>")]
     public async Task A_collection_of_what_can_be_null_is_reported(string type)
     {
-        var result = Run($"function f(x: {type}): String = \"f\";");
+        var result = Run($"function f(x: {type}): String = \"f\"");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM370"]);
         await Assert.That(Messages(result)).Contains("'?'");
@@ -134,9 +134,9 @@ public sealed class FunctionCallTests
     {
         var result = Run(
             $$"""
-            alias Label = String;
-            alias Size = Int;
-            function f(x: {{declared}}): Int = "f";
+            alias Label = String
+            alias Size = Int
+            function f(x: {{declared}}): Int = "f"
             query q(x: {{given}}) { select f(x) }
             """
         );
@@ -151,7 +151,7 @@ public sealed class FunctionCallTests
         string type
     )
     {
-        var result = Run($"alias Label = Missing;\nfunction f(x: {type}): Int = \"f\";");
+        var result = Run($"alias Label = Missing\nfunction f(x: {type}): Int = \"f\"");
 
         await Assert.That(Ids(result)).IsNotEmpty();
         await Assert.That(Ids(result)).DoesNotContain("ORM370");
@@ -160,7 +160,7 @@ public sealed class FunctionCallTests
     [Test]
     public async Task Each_type_that_cannot_be_used_is_reported_at_once()
     {
-        var result = Run("function f(x: E, y: E): E = \"f\";");
+        var result = Run("function f(x: E, y: E): E = \"f\"");
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM370", "ORM370", "ORM370"]);
     }
@@ -194,7 +194,7 @@ public sealed class FunctionCallTests
     }
 
     [Test]
-    [Arguments("entity F { id: Int @primary; name: String @check(fold(name) != \"\"); }")]
+    [Arguments("entity F { id: Int @primary; name: String @check(fold(name) != \"\") }")]
     public async Task A_call_in_a_definition_is_reported_with_its_reason(string entity)
     {
         var result = Run(entity);
@@ -207,7 +207,7 @@ public sealed class FunctionCallTests
     [Test]
     public async Task A_call_in_another_annotation_is_refused_by_its_name()
     {
-        var result = Run("entity F { id: Int @primary; name: String @max_length(fold(\"a\")); }");
+        var result = Run("entity F { id: Int @primary; name: String @max_length(fold(\"a\")) }");
 
         await Assert.That(Messages(result)).Contains("'fold' is not called in '@max_length'");
     }
@@ -229,7 +229,7 @@ public sealed class FunctionCallTests
     [Arguments("query q() { from e in E select { f = loose(e.note) } }")]
     [Arguments("query q() { from e in E where loose(e.note) is null select e }")]
     [Arguments("query q(x: String) { select fold(x) }")]
-    [Arguments("query q(x: String) { select { a = fold(x), b = loose(x) } }")]
+    [Arguments("query q(x: String) { select { a = fold(x); b = loose(x) } }")]
     public async Task A_call_that_the_declaration_allows_builds(string unit)
     {
         var result = Run(unit);
@@ -243,7 +243,7 @@ public sealed class FunctionCallTests
         var result = Run(
             """
             function a(x: String) String = "a"
-            function b(): String = "b";
+            function b(): String = "b"
             query q() { select b() }
             """
         );

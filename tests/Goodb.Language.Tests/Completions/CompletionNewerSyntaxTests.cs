@@ -11,29 +11,29 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionNewerSyntaxTests
 {
     private const string Shop = """
-        module shop;
+        module shop
 
-        scalar Sku extending String @max_length(8);
+        scalar Sku extending String @max_length(8)
 
         entity Writer {
-            id: Int @primary;
-            name: String;
-            books: Set<Book>;
+            id: Int @primary
+            name: String
+            books: Set<Book>
         }
 
         entity Chapter {
-            id: Int @primary;
-            book: Book;
+            id: Int @primary
+            book: Book
         }
 
         entity Book {
-            id: Int @primary;
-            sku: Sku;
-            title: String?;
-            writer: Writer;
-            tags: Set<String>;
-            chapters: Set<Chapter>;
-            pages: Map<String, Int>;
+            id: Int @primary
+            sku: Sku
+            title: String?
+            writer: Writer
+            tags: Set<String>
+            chapters: Set<Chapter>
+            pages: Map<String, Int>
         }
 
         """;
@@ -47,12 +47,12 @@ public sealed class CompletionNewerSyntaxTests
     ];
 
     private const string Times = """
-        module app;
-        scalar Moment extending DateTime;
-        scalar WallTime extending LocalDateTime;
-        entity Slot { at: LocalDateTime @primary; }
+        module app
+        scalar Moment extending DateTime
+        scalar WallTime extending LocalDateTime
+        entity Slot { at: LocalDateTime @primary }
         entity A {
-            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot;
+            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot
         }
         mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: WallTime, text: String) {
 
@@ -75,7 +75,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book skip 1 | select b")]
     [Arguments("from b in Book take 1 where b.id > 1 | select b")]
     [Arguments("from b in Book select b |")]
-    [Arguments("from b in Book let w = (from x in Writer |) select b")]
+    [Arguments("from b in Book let w = (from x in Writer |); select b")]
     [Arguments("from b in Book take 1 let t = b.title | select b")]
     [Arguments("from b in Book | where b.id == 1 select b")]
     [Arguments("from b in Book | select distinct b")]
@@ -101,7 +101,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("from b in Book skip 1 for |")]
     [Arguments("from b in Book skip 1 for update |")]
     [Arguments("from b in Book skip 1 for update of |")]
-    [Arguments("from b in Book let w = (from x in Writer for |) select b")]
+    [Arguments("from b in Book let w = (from x in Writer for |); select b")]
     [Arguments("from w in Writer where any(w.books) for |")]
     public async Task Nothing_of_a_row_lock_is_offered_in_one_that_is_refused(string body)
     {
@@ -260,11 +260,11 @@ public sealed class CompletionNewerSyntaxTests
     )
     {
         var ofMember = Asked.Labels(
-            $"module shop;\nentity P {{ id: Int @primary; n: Int @check({written}); }}"
+            $"module shop\nentity P {{ id: Int @primary; n: Int @check({written}) }}"
         );
 
         var ofEntity = Asked.Labels(
-            $"module shop;\nentity P {{ id: Int @primary; n: Int; rules {{ postgres::check({written}); }} }}"
+            $"module shop\nentity P {{ id: Int @primary; n: Int; rules {{ postgres::check({written}) }} }}"
         );
 
         var names = expected.Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -279,7 +279,7 @@ public sealed class CompletionNewerSyntaxTests
     public async Task The_condition_of_a_check_is_offered_the_members_alone(string written)
     {
         var labels = Asked.Labels(
-            $"module shop;\nentity P {{ id: Int @primary; n: Int; rules {{ check({written}); }} }}"
+            $"module shop\nentity P {{ id: Int @primary; n: Int; rules {{ check({written}) }} }}"
         );
 
         await Assert.That(labels).Contains("n");
@@ -290,12 +290,12 @@ public sealed class CompletionNewerSyntaxTests
     public async Task An_alias_of_a_list_of_a_scalar_types_a_parameter()
     {
         var labels = Asked.Labels(
-            Shop + "alias Skus = List<Sku>;\nquery q(skus: |) { from b in Book select b }"
+            Shop + "alias Skus = List<Sku>\nquery q(skus: |) { from b in Book select b }"
         );
 
         var refusals = ErrorsOf(
             Shop
-                + "alias Skus = List<Sku>;\n"
+                + "alias Skus = List<Sku>\n"
                 + "query q(skus: Skus) { from b in Book where b.sku in skus select b }"
         );
 
@@ -310,7 +310,7 @@ public sealed class CompletionNewerSyntaxTests
     {
         var labels = Asked.Labels(
             Shop
-                + "function hull(a: String?): String = \"hull\";\n"
+                + "function hull(a: String?): String = \"hull\"\n"
                 + $"query q() {{ from b in Book where {call}.| select b }}"
         );
 
@@ -318,12 +318,12 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    [Arguments("function f(a: String @|): Int = \"f\";")]
+    [Arguments("function f(a: String @|): Int = \"f\"")]
     [Arguments("function f(a: String): String @| = \"f\";")]
     public async Task A_column_type_is_offered_to_a_value_of_a_function(string function)
     {
         await Assert
-            .That(Asked.Labels("module shop;\n" + function))
+            .That(Asked.Labels("module shop\n" + function))
             .IsEquivalentTo(["postgres::column_type"]);
     }
 
@@ -331,7 +331,7 @@ public sealed class CompletionNewerSyntaxTests
     public async Task The_column_type_of_a_member_offers_force()
     {
         var labels = Asked.Labels(
-            "module shop;\nentity P { id: Int @primary; n: Int @postgres::column_type(\"bigint\", |); }"
+            "module shop\nentity P { id: Int @primary; n: Int @postgres::column_type(\"bigint\", |) }"
         );
 
         await Assert.That(labels).Contains("force");
@@ -352,15 +352,15 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     public async Task A_default_is_offered_the_functions_of_its_module_and_those_of_others_by_name()
     {
-        const string product = "module shop;\nentity Product { id: Uuid @primary @default(|); }";
+        const string product = "module shop\nentity Product { id: Uuid @primary @default(|) }";
 
         var ofTheModule = Asked.Labels(
             product,
-            "module shop;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+            "module shop\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\""
         );
         var ofAnother = Asked.Labels(
             product,
-            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+            "module audit\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\""
         );
 
         await Assert.That(ofTheModule).Contains("new_id").And.DoesNotContain("std::now");
@@ -378,12 +378,12 @@ public sealed class CompletionNewerSyntaxTests
     )
     {
         var offered = Asked.Labels(
-            $"module shop;\nentity Product {{ {members} }}",
+            $"module shop\nentity Product {{ {members} }}",
             """
-            module audit;
-            function new_id(): Uuid = postgres::"gen_random_uuid";
-            function next_int(): Int = "next_int";
-            function maybe_int(): Int? = "maybe_int";
+            module audit
+            function new_id(): Uuid = postgres::"gen_random_uuid"
+            function next_int(): Int = "next_int"
+            function maybe_int(): Int? = "maybe_int"
             """
         );
 
@@ -399,8 +399,8 @@ public sealed class CompletionNewerSyntaxTests
     public async Task After_a_module_a_default_is_offered_nothing_when_nothing_fits(string member)
     {
         var offered = Asked.Labels(
-            $"module shop;\nfunction next_int(): Int = \"n\";\nentity Product {{ id: Int @primary; {member} }}",
-            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+            $"module shop\nfunction next_int(): Int = \"n\"\nentity Product {{ id: Int @primary; {member} }}",
+            "module audit\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\""
         );
 
         await Assert.That(offered).IsEmpty();
@@ -409,7 +409,7 @@ public sealed class CompletionNewerSyntaxTests
     [Test]
     [Arguments("entity Product { @default(audit.|) }", "new_id")]
     [Arguments("entity Product { @default(std::|) }", "now")]
-    [Arguments("entity Product { id: Int @primary; made: DateTime @default(std::|); }", "now")]
+    [Arguments("entity Product { id: Int @primary; made: DateTime @default(std::|) }", "now")]
     [Arguments("entity Product { id: Int @primary; key: Uuid @default(audit.|; }", "new_id")]
     public async Task After_a_module_a_default_is_offered_what_it_has_also_in_half_written_text(
         string entity,
@@ -417,8 +417,8 @@ public sealed class CompletionNewerSyntaxTests
     )
     {
         var offered = Asked.Labels(
-            "module shop;\n" + entity,
-            "module audit;\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\";"
+            "module shop\n" + entity,
+            "module audit\nfunction new_id(): Uuid = postgres::\"gen_random_uuid\""
         );
 
         await Assert.That(offered).IsEquivalentTo([function]);
@@ -428,42 +428,42 @@ public sealed class CompletionNewerSyntaxTests
     public async Task A_default_offers_only_values_and_functions_whose_type_fits_the_member()
     {
         const string declarations = """
-            module shop;
+            module shop
 
-            scalar Code extending String;
-            session tenant_id: Uuid;
-            session small_number: Short;
-            session label: Code;
-            function new_id(): Uuid = postgres::"gen_random_uuid";
-            function next_int(): Int = "next_int";
-            function maybe_int(): Int? = "maybe_int";
-            function make_code(): String = "make_code";
-            function clock(): DateTime = "clock";
+            scalar Code extending String
+            session tenant_id: Uuid
+            session small_number: Short
+            session label: Code
+            function new_id(): Uuid = postgres::"gen_random_uuid"
+            function next_int(): Int = "next_int"
+            function maybe_int(): Int? = "maybe_int"
+            function make_code(): String = "make_code"
+            function clock(): DateTime = "clock"
 
             """;
 
         var ofUuid = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(|); }"
+            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(|) }"
         );
 
         var ofInt = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; rank: Int @default(|); }"
+            declarations + "entity Product { id: Int @primary; rank: Int @default(|) }"
         );
 
         var ofNullableInt = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; rank: Int? @default(|); }"
+            declarations + "entity Product { id: Int @primary; rank: Int? @default(|) }"
         );
 
         var ofScalar = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; code: Code @default(|); }"
+            declarations + "entity Product { id: Int @primary; code: Code @default(|) }"
         );
 
         var ofDateTime = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; created: DateTime @default(|); }"
+            declarations + "entity Product { id: Int @primary; created: DateTime @default(|) }"
         );
 
         var ofSessionPrefix = Asked.Labels(
-            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session::|); }"
+            declarations + "entity Product { id: Int @primary; tenant: Uuid @default(session::|) }"
         );
 
         await Assert.That(ofUuid).IsEquivalentTo(["new_id", "session::tenant_id"]);
@@ -479,19 +479,19 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    [Arguments("entity Product { id: Int @primary; item: Unknown @default(|); }")]
+    [Arguments("entity Product { id: Int @primary; item: Unknown @default(|) }")]
     [Arguments("entity Product { @default(|) }")]
     public async Task A_default_of_a_member_without_a_known_type_keeps_every_function_and_session_value(
         string entity
     )
     {
         const string declarations = """
-            module shop;
+            module shop
 
-            session tenant_id: Uuid;
-            session label: String;
-            function new_id(): Uuid = postgres::"gen_random_uuid";
-            function next_int(): Int = "next_int";
+            session tenant_id: Uuid
+            session label: String
+            function new_id(): Uuid = postgres::"gen_random_uuid"
+            function next_int(): Int = "next_int"
 
             """;
 
@@ -509,17 +509,17 @@ public sealed class CompletionNewerSyntaxTests
     }
 
     [Test]
-    [Arguments("entity Product { id: Int @primary; item: Unknown @default(session::|); }")]
+    [Arguments("entity Product { id: Int @primary; item: Unknown @default(session::|) }")]
     [Arguments("entity Product { @default(session::|) }")]
     public async Task A_session_default_of_a_member_without_a_known_type_keeps_every_session_value(
         string entity
     )
     {
         const string declarations = """
-            module shop;
+            module shop
 
-            session tenant_id: Uuid;
-            session label: String;
+            session tenant_id: Uuid
+            session label: String
 
             """;
 
@@ -532,13 +532,13 @@ public sealed class CompletionNewerSyntaxTests
     public async Task A_default_offers_the_functions_of_another_module_that_fit_the_member()
     {
         const string declarations = """
-            module audit;
-            function new_id(): Uuid = postgres::"gen_random_uuid";
-            function next_int(): Int = "next_int";
+            module audit
+            function new_id(): Uuid = postgres::"gen_random_uuid"
+            function next_int(): Int = "next_int"
             """;
 
         var offered = Asked.Labels(
-            "module shop; entity Product { id: Int @primary; tenant: Uuid @default(|); }",
+            "module shop; entity Product { id: Int @primary; tenant: Uuid @default(|) }",
             declarations
         );
 
@@ -552,21 +552,21 @@ public sealed class CompletionNewerSyntaxTests
     public async Task The_call_of_a_default_is_offered_no_argument(string arguments)
     {
         var offered = Asked.Labels(
-            "module shop;\nsession code: String;\nfunction repeated(value: String, times: Int): String = \"repeat\";\n"
-                + $"entity Product {{ id: Int @primary; code: String @default(repeated({arguments})); }}"
+            "module shop\nsession code: String\nfunction repeated(value: String, times: Int): String = \"repeat\"\n"
+                + $"entity Product {{ id: Int @primary; code: String @default(repeated({arguments})) }}"
         );
 
         await Assert.That(offered).IsEmpty();
     }
 
     private const string Tagged = """
-        module app;
+        module app
 
         entity Crate {
-            id: Int @primary;
-            name: String;
-            tags: Set<String>;
-            seen: Set<DateTime>;
+            id: Int @primary
+            name: String
+            tags: Set<String>
+            seen: Set<DateTime>
         }
 
         """;
@@ -604,7 +604,7 @@ public sealed class CompletionNewerSyntaxTests
     )
     {
         var labels = Asked.Labels(
-            "module app; entity A { id: Int @primary; note: Int?; } "
+            "module app; entity A { id: Int @primary; note: Int? } "
                 + $"mutation m(given: Int, kept: Int?) {{ insert A a {{ {written} }} }}"
         );
 
@@ -649,7 +649,7 @@ public sealed class CompletionNewerSyntaxTests
     {
         var labels = Asked.Labels(
             "module app; session member: Int; "
-                + $"entity A {{ id: Int @primary; owner: Int?; rules {{ postgres::policy({condition}); }} }}"
+                + $"entity A {{ id: Int @primary; owner: Int?; rules {{ postgres::policy({condition}) }} }}"
         );
 
         await Assert.That(labels.Contains("session::member")).IsEqualTo(isOffered);

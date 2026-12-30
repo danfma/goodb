@@ -33,7 +33,7 @@ public sealed class TotalReplayTests
     // statement that costs some times more than it did passes.
     private static readonly Cost PerTouched = new(Statements: 1600, Bound: 20);
 
-    private const string A = "create entity A { id: Int @primary; }";
+    private const string A = "create entity A { id: Int @primary }";
 
     private static readonly IReadOnlyList<Shape> Shapes =
     [
@@ -41,76 +41,76 @@ public sealed class TotalReplayTests
             "entities",
             PerStatement,
             "",
-            i => $"create entity E{i} {{ id: Int @primary; next: E{i + 1}?; }}",
-            count => $"create entity E{count} {{ id: Int @primary; }}"
+            i => $"create entity E{i} {{ id: Int @primary; next: E{i + 1}? }}",
+            count => $"create entity E{count} {{ id: Int @primary }}"
         ),
-        new("members", PerTouched, A, i => $"alter entity A {{ add a{i}: Int?; }}"),
+        new("members", PerTouched, A, i => $"alter entity A {{ add a{i}: Int? }}"),
         new(
             "kept members",
             PerTouched,
             A,
-            i => $"alter entity A {{ add a{i}: Int?; }} alter entity A {{ keep a{i}; }}"
+            i => $"alter entity A {{ add a{i}: Int? }}; alter entity A {{ keep a{i} }}"
         ),
         new(
             "member renames",
             PerStatement,
-            "create entity A { id: Int @primary; a0: Int; }",
-            i => $"alter entity A {{ rename a{i} to a{i + 1}; }}"
+            "create entity A { id: Int @primary; a0: Int }",
+            i => $"alter entity A {{ rename a{i} to a{i + 1} }}"
         ),
         new(
             "constraints",
             PerTouched,
             A,
-            i => $"alter entity A {{ add a{i}: Int; add unique(a{i}, id); }}"
+            i => $"alter entity A {{ add a{i}: Int; add unique(a{i}, id) }}"
         ),
         new(
             "entity renames",
             PerStatement,
-            A + " create entity R0 { id: Int @primary; a: A; }",
-            i => $"rename entity R{i} to R{i + 1};"
+            A + " create entity R0 { id: Int @primary; a: A }",
+            i => $"rename entity R{i} to R{i + 1}"
         ),
         new(
             "renamed entities",
             PerStatement,
             A,
-            i => $"create entity E{i} {{ id: Int @primary; a: A?; }} rename entity E{i} to F{i};"
+            i => $"create entity E{i} {{ id: Int @primary; a: A? }}; rename entity E{i} to F{i}"
         ),
         new(
             "kept columns",
             PerStatement,
             A,
             i =>
-                $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }}"
+                $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }}"
         ),
         new(
             "referrers",
             PerStatement,
             A,
-            i => $"create entity E{i} {{ id: Int @primary; a: A?; }}",
-            _ => "rename entity A to B;"
+            i => $"create entity E{i} {{ id: Int @primary; a: A? }}",
+            _ => "rename entity A to B"
         ),
         new(
             "module renames",
             PerTouched,
             A,
             i =>
-                $"create entity E{i} {{ id: Int @primary; a: A?; }} "
-                + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1};"
+                $"create entity E{i} {{ id: Int @primary; a: A? }}; "
+                + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1}"
         ),
         new(
-            "module renames with kept columns",
+            "module renames; with kept columns",
             PerTouched,
             A,
             i =>
-                $"create entity E{i} {{ id: Int @primary; a: A?; }} alter entity E{i} {{ keep a; }} "
-                + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10};" : "")
+                $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }} "
+                + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10}" : "")
         ),
         new(
             "kept entities",
             PerStatement,
             A,
-            i => $"create entity E{i} {{ id: Int @primary; a: A?; }} keep entity E{i};",
-            _ => "keep entity A;"
+            i => $"create entity E{i} {{ id: Int @primary; a: A? }}; keep entity E{i}",
+            _ => "keep entity A"
         ),
     ];
 
@@ -132,7 +132,7 @@ public sealed class TotalReplayTests
         for (var set = part * 75; set < (part + 1) * 75; set++)
         {
             var random = new RandomMigrations(set);
-            var files = new List<MigrationFile> { File(1, "create module m; create module n;") };
+            var files = new List<MigrationFile> { File(1, "create module m; create module n") };
             var written = new List<string>();
             var model = new SchemaByIdentity();
             model.Apply(files[0]);
@@ -318,7 +318,7 @@ public sealed class TotalReplayTests
     {
         public MigrationFile Migration(int count)
         {
-            var text = new StringBuilder("create module m;\n").AppendLine(Start);
+            var text = new StringBuilder("create module m\n").AppendLine(Start);
 
             for (var i = 0; i < count; i++)
             {

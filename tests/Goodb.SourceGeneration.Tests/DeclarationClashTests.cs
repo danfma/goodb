@@ -11,15 +11,15 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class DeclarationClashTests
 {
     private const string First = """
-        module app;
+        module app
 
-        entity A { id: Int @primary; n: Int; }
+        entity A { id: Int @primary; n: Int }
         """;
 
     private const string Second = """
-        module app;
+        module app
 
-        entity A { id: Int @primary; other: String; }
+        entity A { id: Int @primary; other: String }
         query q() { from a in A select a }
         """;
 
@@ -57,15 +57,15 @@ public sealed class DeclarationClashTests
     public async Task Abstract_base_repeated_by_each_file_that_extends_it_is_not_a_clash()
     {
         const string one = """
-            module app;
-            abstract entity Stamped { at: Int; }
-            entity A extending Stamped { id: Int @primary; }
+            module app
+            abstract entity Stamped { at: Int }
+            entity A extending Stamped { id: Int @primary }
             """;
 
         const string two = """
-            module app;
-            abstract entity Stamped { at: Int; }
-            entity B extending Stamped { id: Int @primary; }
+            module app
+            abstract entity Stamped { at: Int }
+            entity B extending Stamped { id: Int @primary }
             """;
 
         var result = Run(new("schema/one.goql", one), new("schema/two.goql", two));
@@ -206,11 +206,11 @@ public sealed class DeclarationClashTests
         var result = Run(
             new(
                 "schema/one.goql",
-                "module app @schema(\"s\"); @table(\"a\") entity User { id: Int @primary; email: String @unique; }"
+                "module app @schema(\"s\"); @table(\"a\") entity User { id: Int @primary; email: String @unique }"
             ),
             new(
                 "schema/two.goql",
-                "module web @schema(\"s\"); @table(\"b\") entity User { id: Int @primary; email: String @unique(name: \"a_email_key\"); }"
+                "module web @schema(\"s\"); @table(\"b\") entity User { id: Int @primary; email: String @unique(name: \"a_email_key\") }"
             )
         );
 
@@ -226,11 +226,11 @@ public sealed class DeclarationClashTests
         var result = Run(
             new(
                 "schema/one.goql",
-                $"module app @schema(\"s\"); entity A {{ n: Int {constraint}; }}"
+                $"module app @schema(\"s\"); entity A {{ n: Int; {constraint} }}"
             ),
             new(
                 "schema/two.goql",
-                $"module web @schema(\"s\"); entity B {{ n: Int {constraint}; }}"
+                $"module web @schema(\"s\"); entity B {{ n: Int; {constraint} }}"
             )
         );
 
@@ -272,7 +272,7 @@ public sealed class DeclarationClashTests
         var result = Run(
             new TestAdditionalText(
                 "schema/one.goql",
-                $"module app; @table(\"a\", schema: \"{stem}x\") entity A {{ n: Int {first}; }} @table(\"b\", schema: \"{stem}y\") entity B {{ n: Int {second}; }}"
+                $"module app; @table(\"a\", schema: \"{stem}x\") entity A {{ n: Int; {first} }} @table(\"b\", schema: \"{stem}y\") entity B {{ n: Int; {second} }}"
             )
         );
 
@@ -287,7 +287,7 @@ public sealed class DeclarationClashTests
         var result = Run(
             new TestAdditionalText(
                 "schema/one.goql",
-                $"module app; @table(\"{stem}a\", schema: \"{stem}x\") entity A {{ n: Int; }} @table(\"{stem}b\", schema: \"{stem}y\") entity B {{ n: Int; }}"
+                $"module app; @table(\"{stem}a\", schema: \"{stem}x\") entity A {{ n: Int }} @table(\"{stem}b\", schema: \"{stem}y\") entity B {{ n: Int }}"
             )
         );
 

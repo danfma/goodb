@@ -20,10 +20,10 @@ public sealed class MigrationCheckTests
     private const string Folder = "/project/migrations/";
 
     private const string Create = """
-        create module shop;
+        create module shop
 
         create entity Customer {
-          id: Uuid @primary;
+          id: Uuid @primary
         }
         """;
 
@@ -38,7 +38,7 @@ public sealed class MigrationCheckTests
     [Test]
     public async Task Says_what_the_files_and_the_lock_show_and_what_the_replay_finds()
     {
-        const string Again = "module shop;\n\ncreate entity Customer {\n  id: Uuid @primary;\n}\n";
+        const string Again = "module shop\n\ncreate entity Customer {\n  id: Uuid @primary\n}\n";
 
         var said = Said([
             Migration("0001_first", Create),
@@ -63,7 +63,7 @@ public sealed class MigrationCheckTests
     [Test]
     public async Task Says_that_a_module_has_the_schema_of_the_history()
     {
-        const string Taken = "create module goodb;\n\ncreate entity A {\n  id: Uuid @primary;\n}\n";
+        const string Taken = "create module goodb\n\ncreate entity A {\n  id: Uuid @primary\n}\n";
 
         var said = Said([Migration("0001_first", Taken), Lock(("first", Taken))]);
 
@@ -76,7 +76,7 @@ public sealed class MigrationCheckTests
     public async Task Refuses_a_range_that_no_row_can_hold(string member)
     {
         var text =
-            "create module shop;\n\ncreate entity Item { id: Int @primary; " + member + " }\n";
+            "create module shop\n\ncreate entity Item { id: Int @primary; " + member + " }\n";
 
         await Assert
             .That(Said([Migration("0001_first", text), Lock(("first", text))]))
@@ -96,7 +96,7 @@ public sealed class MigrationCheckTests
     public async Task A_struct_of_a_migration_is_refused_and_nothing_else_is_said()
     {
         const string Written =
-            "create module app;\n\ncreate entity A {\n  id: Uuid @primary;\n"
+            "create module app\n\ncreate entity A {\n  id: Uuid @primary\n"
             + "  items: List<struct { name: String; }>(table: \"items\");\n}\n";
 
         var said = Said([Migration("0001_first", Written), Lock(("first", Written))]);

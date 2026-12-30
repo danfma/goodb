@@ -35,11 +35,11 @@ public sealed class ConstraintArgumentTests
 
     [Test]
     [Arguments(
-        "scalar Balance extending Int @min(-3);\nentity B { id: Int @primary; v: Balance; }"
+        "scalar Balance extending Int @min(-3)\nentity B { id: Int @primary; v: Balance }"
     )]
     public async Task Scalar_takes_a_negative_bound(string declarations)
     {
-        var result = Run("module app;\n" + declarations);
+        var result = Run("module app\n" + declarations);
 
         await Assert.That(result.Diagnostics).IsEmpty();
     }
@@ -89,13 +89,13 @@ public sealed class ConstraintArgumentTests
     )
     {
         var goql =
-            $"module app;\nentity A {{ id: Int @primary; n: Int; rules {{ {constraint} }} }}";
+            $"module app\nentity A {{ id: Int @primary; n: Int; rules {{ {constraint} }} }}";
 
         await AssertRefused(goql, id);
     }
 
     private static string Member(string type, string constraint) =>
-        $"module app;\nentity A {{ id: Int @primary; v: {type} @{constraint}; }}";
+        $"module app\nentity A {{ id: Int @primary; v: {type} @{constraint} }}";
 
     private static async Task AssertRefused(string goql, string id)
     {

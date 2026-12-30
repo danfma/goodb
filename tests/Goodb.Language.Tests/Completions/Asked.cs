@@ -10,12 +10,12 @@ internal static class Asked
 
     /// <summary>The file beside the one that is asked about.</summary>
     public const string Shop = """
-        module shop;
+        module shop
 
         /// The people that buy.
         entity Customer {
-            id: Uuid @primary;
-            name: String;
+            id: Uuid @primary
+            name: String
         }
         """;
 

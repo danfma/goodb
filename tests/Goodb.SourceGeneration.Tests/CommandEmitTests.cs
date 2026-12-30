@@ -11,17 +11,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CommandEmitTests
 {
     private const string Schema = """
-        module catalog;
+        module catalog
 
         entity Widget {
-          id: Uuid @primary;
-          name: String;
-          quantity: Int;
+          id: Uuid @primary
+          name: String
+          quantity: Int
         }
         """;
 
     private const string Commands = """
-        module catalog;
+        module catalog
 
         mutation create_widget(id: Uuid, name: String, quantity: Int) {
           insert Widget w {
@@ -102,7 +102,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_entity_emits_entity_result()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning w }"
+            "module catalog\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id; w.name = name; w.quantity = quantity } returning w }"
         );
 
         await Assert
@@ -116,7 +116,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_scalar_emits_scalar_result()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning w.id }"
+            "module catalog\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id; w.name = name; w.quantity = quantity } returning w.id }"
         );
 
         await Assert
@@ -133,7 +133,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_projection_emits_distinct_record()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning { w.id, w.name } }"
+            "module catalog\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id; w.name = name; w.quantity = quantity } returning { w.id; w.name } }"
         );
 
         await Assert
@@ -152,7 +152,7 @@ public sealed class CommandEmitTests
     public async Task Update_returning_entity_emits_update_returning()
     {
         var generated = RunWith(
-            "module catalog;\nmutation bump_widget(id: Uuid, quantity: Int) { update Widget w where w.id == id set { w.quantity = quantity } returning w }"
+            "module catalog\nmutation bump_widget(id: Uuid, quantity: Int) { update Widget w where w.id == id set { w.quantity = quantity } returning w }"
         );
 
         await Assert
@@ -170,7 +170,7 @@ public sealed class CommandEmitTests
     public async Task Delete_returning_scalar_emits_delete_returning()
     {
         var generated = RunWith(
-            "module catalog;\nmutation drop_widget(id: Uuid) { delete Widget w where w.id == id returning w.id }"
+            "module catalog\nmutation drop_widget(id: Uuid) { delete Widget w where w.id == id returning w.id }"
         );
 
         await Assert
@@ -191,14 +191,14 @@ public sealed class CommandEmitTests
     public async Task Insert_assigning_a_ref_writes_the_fk_column()
     {
         const string refSchema = """
-            module app;
+            module app
 
-            entity User { id: Uuid @primary; name: String; }
-            entity Post { id: Uuid @primary; title: String; author: User; }
+            entity User { id: Uuid @primary; name: String }
+            entity Post { id: Uuid @primary; title: String; author: User }
             """;
 
         const string commands =
-            "module app;\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id p.title = title p.author = author } }";
+            "module app\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id; p.title = title; p.author = author } }";
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
@@ -229,14 +229,14 @@ public sealed class CommandEmitTests
     public async Task With_block_flows_bound_id_into_child_fk()
     {
         const string refSchema = """
-            module app;
+            module app
 
-            entity User { id: Uuid @primary; name: String; }
-            entity Post { id: Uuid @primary; title: String; author: User; }
+            entity User { id: Uuid @primary; name: String }
+            entity Post { id: Uuid @primary; title: String; author: User }
             """;
 
         const string commands =
-            "module app;\nmutation create_user_with_post(uid: Uuid, name: String, pid: Uuid, title: String) { with u = (insert User x { x.id = uid x.name = name }) insert Post p { p.id = pid p.title = title p.author = u } returning p.id }";
+            "module app\nmutation create_user_with_post(uid: Uuid, name: String, pid: Uuid, title: String) { with u = (insert User x { x.id = uid; x.name = name }); insert Post p { p.id = pid; p.title = title; p.author = u } returning p.id }";
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),

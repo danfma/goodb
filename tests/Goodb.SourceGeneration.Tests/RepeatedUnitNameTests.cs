@@ -10,16 +10,16 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class RepeatedUnitNameTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity A {
-          id: Int @primary;
-          name: String;
+          id: Int @primary
+          name: String
         }
 
         entity B {
-          id: Int @primary;
-          owner: A;
+          id: Int @primary
+          owner: A
         }
 
         """;
@@ -33,12 +33,12 @@ public sealed class RepeatedUnitNameTests
     [Arguments("query q(x: Int, x: String) { from a in A select a }", "x", "a parameter")]
     [Arguments("mutation m(x: Int, x: Int) { delete A a where a.id == x }", "x", "a parameter")]
     [Arguments(
-        "mutation m(k: String) { with k = (insert A a { a.id = 1 a.name = k }) insert B b { b.id = 1 b.owner = k } }",
+        "mutation m(k: String) { with k = (insert A a { a.id = 1; a.name = k }); insert B b { b.id = 1; b.owner = k } }",
         "k",
         "a parameter"
     )]
     [Arguments(
-        "mutation m() { with k = (insert A a { a.id = 1 a.name = \"a\" }) with k = (insert A a { a.id = 2 a.name = \"b\" }) insert B b { b.id = 1 b.owner = k } }",
+        "mutation m() { with k = (insert A a { a.id = 1; a.name = \"a\" }); with k = (insert A a { a.id = 2; a.name = \"b\" }); insert B b { b.id = 1; b.owner = k } }",
         "k",
         "a binding"
     )]

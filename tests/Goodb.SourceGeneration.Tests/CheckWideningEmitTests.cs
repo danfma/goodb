@@ -107,16 +107,16 @@ public sealed class CheckWideningEmitTests
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Run(string expression)
     {
         var source = $$"""
-            module app;
+            module app
 
             abstract entity Base {
-              id: Int @primary;
-              b: Byte; s: Short; n: Int; big: Long; f: Float; d: Double; price: Decimal;
+              id: Int @primary
+              b: Byte; s: Short; n: Int; big: Long; f: Float; d: Double; price: Decimal
             }
 
             entity Sample extending Base {
               rules {
-                check({{expression}});
+                check({{expression}})
               }
             }
             """;

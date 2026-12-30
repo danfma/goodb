@@ -14,12 +14,12 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class JsonExpressionLiteralTests
 {
     private const string Schema = """
-        module app;
+        module app
 
         entity T {
-          id: Int @primary;
-          doc: Json?;
-          raw: JsonText?;
+          id: Int @primary
+          doc: Json?
+          raw: JsonText?
         }
         """;
 

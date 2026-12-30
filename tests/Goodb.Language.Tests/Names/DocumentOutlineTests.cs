@@ -8,26 +8,26 @@ namespace Goodb.SourceGeneration.Names;
 public sealed class DocumentOutlineTests
 {
     private const string Text = """
-        module app;
+        module app
 
-        scalar Code extending String;
+        scalar Code extending String
 
-        alias Label = String;
+        alias Label = String
 
         trait Owned {
-          owner_name: String;
+          owner_name: String
         }
 
         record Address {
-          city: String;
+          city: String
         }
 
         entity Menu extending Owned {
-          id: Int @primary;
-          dishes: Set<Menu>;
+          id: Int @primary
+          dishes: Set<Menu>
         }
 
-        function slug(value: String): String = "lower";
+        function slug(value: String): String = "lower"
 
         query one() { from m in Menu select m }
 
@@ -95,7 +95,7 @@ public sealed class DocumentOutlineTests
     {
         var symbols = DocumentOutline.Of(
             "/sample/app.goql",
-            "module app;\nentity A { id: Int @primary; }\nentity B {",
+            "module app\nentity A { id: Int @primary }\nentity B {",
             NamingConvention.SnakeCase
         );
 
@@ -107,7 +107,7 @@ public sealed class DocumentOutlineTests
     {
         var symbols = DocumentOutline.Of(
             "/sample/app.goql",
-            "module \n\nquery a() { from u in A select u }",
+            "module \n\nquery; a() { from u in A select u }",
             NamingConvention.SnakeCase
         );
 
@@ -119,36 +119,36 @@ public sealed class DocumentOutlineTests
     public async Task Outline_covers_atomic_blocks_key_parts_and_PostgreSQL_alone_declarations()
     {
         const string combined = """
-            module billing;
+            module billing
 
             entity Enrollment {
-              tenant_id: Int;
-              id: Int;
+              tenant_id: Int
+              id: Int
 
               rules {
-                primary(tenant_id, id);
+                primary(tenant_id, id)
               }
             }
 
             entity Sheet {
-              tenant_id: Int;
-              enrollment: Enrollment by (tenant_id shared, id);
-              day: Int;
-              prefix: String;
-              code: String;
-              price: Decimal?;
+              tenant_id: Int
+              enrollment: Enrollment by (tenant_id shared, id)
+              day: Int
+              prefix: String
+              code: String
+              price: Decimal?
 
               rules {
-                primary(tenant_id, enrollment.id);
-                unique(tenant_id, enrollment.id, day);
-                check((price ?? 0) * 2 <= 100 && prefix + "-" + code != "");
-                unique(day, where: (price ?? 0) >= 0, name: "active_day");
+                primary(tenant_id, enrollment.id)
+                unique(tenant_id, enrollment.id, day)
+                check((price ?? 0) * 2 <= 100 && prefix + "-" + code != "")
+                unique(day, where: (price ?? 0) >= 0, name: "active_day")
               }
             }
 
             mutation record_sheet(tenant_id: Int, enrollment: Enrollment, day: Int, price: Decimal?) {
               with saved = atomic(mode: "checkpoint") {
-                with first = (insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id s.enrollment = enrollment s.day = day s.prefix = "a" s.code = "b" s.price = price }
+                with first = (insert Sheet s matched by s.tenant_id, s.enrollment.id, s.day { s.tenant_id = tenant_id; s.enrollment = enrollment; s.day = day; s.prefix = "a"; s.code = "b"; s.price = price }
                   else update { s.price ??= price } returning s.day)
                 update Sheet s where s.day == first set { s.price ??= price }
               }

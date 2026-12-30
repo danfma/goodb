@@ -65,23 +65,23 @@ public sealed class CheckExpressionTests
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Run(string expression)
     {
         var source = $$"""
-            module app;
+            module app
 
             abstract entity Base {
-              id: Uuid @primary;
-              a: Int;
-              b: Int;
-              big: Long;
-              price: Decimal;
-              name: String;
-              done: Bool;
-              at: DateTime;
-              day: Date;
+              id: Uuid @primary
+              a: Int
+              b: Int
+              big: Long
+              price: Decimal
+              name: String
+              done: Bool
+              at: DateTime
+              day: Date
             }
 
             entity Sample extending Base {
               rules {
-                check({{expression}});
+                check({{expression}})
               }
             }
             """;

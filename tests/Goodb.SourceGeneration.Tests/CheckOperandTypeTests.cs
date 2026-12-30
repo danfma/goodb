@@ -68,7 +68,7 @@ public sealed class CheckOperandTypeTests
                     "schema/app.goql",
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"module app;\nabstract entity Base {{ {Members} }}\nentity A extending Base {{ rules {{ check({check}); }} }}"
+                        $"module app\nabstract entity Base {{ {Members} }}\nentity A extending Base {{ rules {{ check({check}) }} }}"
                     )
                 )
             )

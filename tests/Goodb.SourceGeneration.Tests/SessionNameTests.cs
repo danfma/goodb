@@ -8,10 +8,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class SessionNameTests
 {
     private const string Entity = """
-        module shop;
+        module shop
 
-        entity Widget { id: Int @primary; name: String; }
-        entity Part { id: Int @primary; widget: Widget; }
+        entity Widget { id: Int @primary; name: String }
+        entity Part { id: Int @primary; widget: Widget }
         """;
 
     private const string Query =
@@ -28,10 +28,10 @@ public sealed class SessionNameTests
         "query search_within(@Session: Int, n: optional String) { from w in Widget where w.id == @Session where w.name == n when n select w }";
 
     private const string ShapedQuery =
-        "query card(session: Int) { from p in Part where p.id == session select p { id, widget: { name } } }";
+        "query card(session: Int) { from p in Part where p.id == session select p { id; widget: { name } } }";
 
     private const string Insert =
-        "mutation add(session: Int, name: String) { insert Widget w { w.id = session w.name = name } }";
+        "mutation add(session: Int, name: String) { insert Widget w { w.id = session; w.name = name } }";
 
     private const string Update =
         "mutation rename(session: Int, name: String) { update Widget w where w.id == session set { w.name = name } returning w }";
@@ -41,15 +41,15 @@ public sealed class SessionNameTests
 
     private const string Binding = """
         mutation add_both(id: Int, name: String) {
-          with session = (insert Widget w { w.id = id w.name = name })
-          insert Part p { p.id = id p.widget = session }
+          with session = (insert Widget w { w.id = id; w.name = name })
+          insert Part p { p.id = id; p.widget = session }
         }
         """;
 
     private const string BindingBesideParameter = """
         mutation add_bound(session: Int, name: String) {
-          with first = (insert Widget w { w.id = session w.name = name })
-          insert Part p { p.id = session p.widget = first }
+          with first = (insert Widget w { w.id = session; w.name = name })
+          insert Part p { p.id = session; p.widget = first }
         }
         """;
 

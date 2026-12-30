@@ -11,21 +11,21 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class TypedLiteralTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar Ticket extending Uuid;
+        scalar Ticket extending Uuid
 
         entity Moment {
-          id: Int @primary;
-          key: Uuid;
-          ticket: Ticket;
-          at: DateTime;
-          wall: LocalDateTime;
-          day: Date;
-          hour: Time;
-          seen: DateTime?;
-          title: String;
-          letter: Char;
+          id: Int @primary
+          key: Uuid
+          ticket: Ticket
+          at: DateTime
+          wall: LocalDateTime
+          day: Date
+          hour: Time
+          seen: DateTime?
+          title: String
+          letter: Char
         }
         """;
 
@@ -124,10 +124,10 @@ public sealed class TypedLiteralTests
     public async Task An_insert_takes_a_literal_that_it_computes_with()
     {
         var run = RunOf(
-            "mutation m() { insert Moment m { m.id = 1 m.key = \"0f8fad5b-d9cb-469f-a165-70867728950e\" "
-                + "m.ticket = (\"0f8fad5b-d9cb-469f-a165-70867728950e\") m.at = (\"2024-01-01T00:00:00Z\") "
-                + "m.wall = 1 < 2 ? \"2024-01-01T00:00\" : \"2025-01-01T00:00\" m.day = (\"2024-01-01\") "
-                + "m.hour = (\"10:00\") m.title = \"t\" m.letter = \"l\" } }"
+            "mutation m() { insert Moment m { m.id = 1; m.key = \"0f8fad5b-d9cb-469f-a165-70867728950e\"; "
+                + "m.ticket = (\"0f8fad5b-d9cb-469f-a165-70867728950e\"); m.at = (\"2024-01-01T00:00:00Z\"); "
+                + "m.wall = 1 < 2 ? \"2024-01-01T00:00\" : \"2025-01-01T00:00\"; m.day = (\"2024-01-01\"); "
+                + "m.hour = (\"10:00\"); m.title = \"t\"; m.letter = \"l\" } }"
         );
 
         await Assert.That(run.Diagnostics).IsEmpty();

@@ -12,17 +12,17 @@ public sealed class LocalDateTimeTests
 {
     private const string Schema = """
         entity Event {
-          id: Int @primary;
-          local: LocalDateTime;
-          instant: DateTime;
-          place: Place;
+          id: Int @primary
+          local: LocalDateTime
+          instant: DateTime
+          place: Place
         }
         entity Place {
-          id: Int @primary;
-          opens: LocalDateTime;
+          id: Int @primary
+          opens: LocalDateTime
         }
-        entity Day { starts: LocalDateTime @primary; }
-        entity Slot { id: Int @primary; day: Day; }
+        entity Day { starts: LocalDateTime @primary }
+        entity Slot { id: Int @primary; day: Day }
 
         """;
 
@@ -40,7 +40,7 @@ public sealed class LocalDateTimeTests
     [Arguments(
         "mutation m(at: LocalDateTime, id: Int) { update Event e where e.id == id set { e.instant = at } }"
     )]
-    [Arguments("mutation m(at: DateTime, id: Int) { insert Slot s { s.id = id s.day = at } }")]
+    [Arguments("mutation m(at: DateTime, id: Int) { insert Slot s { s.id = id; s.day = at } }")]
     [Arguments("query q(at: List<DateTime>) { from e in Event where e.local in at select e }")]
     [Arguments(
         "query q(at: List<LocalDateTime>) { from e in Event where e.instant not in at select e }"
@@ -72,7 +72,7 @@ public sealed class LocalDateTimeTests
     public async Task Check_that_bounds_each_type_on_its_own_is_accepted()
     {
         var result = Run(
-            "entity E { id: Int @primary; a: LocalDateTime; b: DateTime; rules { check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\"); } }"
+            "entity E { id: Int @primary; a: LocalDateTime; b: DateTime; rules { check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\") } }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -103,18 +103,18 @@ public sealed class LocalDateTimeTests
             Run(
                 Schema
                     + "mutation m(id: Int, place: Int) { "
-                    + "with a = (update Event e where e.id == id set { e.id = id } returning e.instant) "
-                    + "insert Place p { p.id = place p.opens = a } }"
+                    + "with a = (update Event e where e.id == id set { e.id = id } returning e.instant); "
+                    + "insert Place p { p.id = place; p.opens = a } }"
             ),
             "ORM044"
         );
 
     [Test]
-    [Arguments("mutation m(id: Int) { insert Place p { p.id = id p.opens = std::now() } }")]
+    [Arguments("mutation m(id: Int) { insert Place p { p.id = id; p.opens = std::now() } }")]
     [Arguments(
         "mutation m(id: Int) { update Event e where e.id == id set { e.local = std::now() } }"
     )]
-    [Arguments("mutation m(id: Int) { insert Slot s { s.id = id s.day = std::now() } }")]
+    [Arguments("mutation m(id: Int) { insert Slot s { s.id = id; s.day = std::now() } }")]
     public async Task Now_assigned_to_a_LocalDateTime_reports_ORM049(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM049");
 
@@ -129,7 +129,7 @@ public sealed class LocalDateTimeTests
         await AssertReports(
             Run(
                 Schema
-                    + $"mutation m(id: Int) {{ insert Place p {{ p.id = id p.opens = {literal} }} }}"
+                    + $"mutation m(id: Int) {{ insert Place p {{ p.id = id; p.opens = {literal} }} }}"
             ),
             "ORM050"
         );
@@ -145,7 +145,7 @@ public sealed class LocalDateTimeTests
     public async Task Constraint_literal_is_rendered_without_a_zone_for_each_dialect()
     {
         var result = Run(
-            "entity Event { id: Int @primary; at: LocalDateTime @check(at > \"2024-01-01T09:30\"); }"
+            "entity Event { id: Int @primary; at: LocalDateTime @check(at > \"2024-01-01T09:30\") }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -159,7 +159,7 @@ public sealed class LocalDateTimeTests
     private static GeneratorDriverRunResult RunCheck(string check) =>
         Run(
             "entity E { id: Int @primary; flag: Bool; i: DateTime; j: DateTime; "
-                + $"l: LocalDateTime; m: LocalDateTime; rules {{ check({check}); }} }}"
+                + $"l: LocalDateTime; m: LocalDateTime; rules {{ check({check}) }} }}"
         );
 
     private static async Task AssertReports(GeneratorDriverRunResult result, string id) =>
@@ -176,7 +176,7 @@ public sealed class LocalDateTimeTests
 
     private static GeneratorDriverRunResult Run(string source) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + source))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n" + source))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 }

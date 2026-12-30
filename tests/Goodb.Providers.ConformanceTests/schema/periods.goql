@@ -1,22 +1,22 @@
 # Feature 062: the column types of the parameters and of the result of a function of the database.
-module periods;
+module periods
 
-session window: String;
+session window: String
 
-function open_ended(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf", sqlite::"goodb_open_ended";
-function first_day(period: String @postgres::column_type("daterange")): Date? = postgres::"pg_catalog.lower", sqlite::"goodb_first_day";
-function hull(one: String @postgres::column_type("daterange"), other: String @postgres::column_type("daterange")): String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge", sqlite::"goodb_hull";
+function open_ended(period: String @postgres::column_type("daterange")): Bool = postgres::"pg_catalog.upper_inf", sqlite::"goodb_open_ended"
+function first_day(period: String @postgres::column_type("daterange")): Date? = postgres::"pg_catalog.lower", sqlite::"goodb_first_day"
+function hull(one: String @postgres::column_type("daterange"), other: String @postgres::column_type("daterange")): String @postgres::column_type("daterange") = postgres::"pg_catalog.range_merge", sqlite::"goodb_hull"
 # A Uuid that is kept as text.
-function written_length(value: Uuid @postgres::column_type("varchar(36)")): Int = postgres::"pg_catalog.length";
+function written_length(value: Uuid @postgres::column_type("varchar(36)")): Int = postgres::"pg_catalog.length"
 
 entity Stay {
-  id: Int @primary;
-  period: String @postgres::column_type("daterange");
-  note: String;
+  id: Int @primary
+  period: String @postgres::column_type("daterange")
+  note: String
 }
 
 mutation add_stay(id: Int, period: String, note: String) {
-  insert Stay s { s.id = id, s.period = period, s.note = note } returning s
+  insert Stay s { s.id = id; s.period = period; s.note = note } returning s
 }
 
 # A column of the type of the parameter is passed as it is.
@@ -37,8 +37,8 @@ stream query stays_open_by_note() {
 
 query is_open_period(period: String) {
   select {
-    parameter = open_ended(period),
-    session_value = open_ended(session::window),
+    parameter = open_ended(period)
+    session_value = open_ended(session::window)
     literal = open_ended("[2024-01-01,)")
   }
 }
@@ -47,7 +47,7 @@ stream query stay_hulls(other: String) {
   from s in Stay
   let wide = hull(s.period, other)
   order by s.id
-  select { id = s.id, hull = hull(s.period, other), wide = wide, open = open_ended(wide), first = first_day(hull(wide, s.period)) }
+  select { id = s.id; hull = hull(s.period, other); wide = wide; open = open_ended(wide); first = first_day(hull(wide, s.period)) }
 }
 
 # What the result meets is cast to its type.
@@ -61,7 +61,7 @@ stream query stays_that_cover(other: String) {
 mutation widen_stay(id: Int, other: String) {
   update Stay s
   where s.id == id
-  set { s.period = hull(s.period, other), s.note = hull(s.period, other) }
+  set { s.period = hull(s.period, other); s.note = hull(s.period, other) }
 }
 
 query uuid_length(value: Uuid) {
@@ -86,5 +86,5 @@ stream query stays_with_hull(other: String, hulls: List<String>) {
 }
 
 mutation add_hull_stay(id: Int, one: String, other: String) {
-  insert Stay s { s.id = id, s.period = hull(one, other), s.note = hull(one, other) } returning s
+  insert Stay s { s.id = id; s.period = hull(one, other); s.note = hull(one, other) } returning s
 }

@@ -12,27 +12,27 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class TypedCheckMigrationConformanceTests
 {
     private const string Plain = """
-        module moved;
-        scalar Mail extending String;
+        module moved
+        scalar Mail extending String
         entity Item {
-          id: Int @primary;
+          id: Int @primary
           mail: Mail
             @check("length(mail) > 5", language: "sql", name: "item_mail")
-            @check(mail != "root@example.org", name: "item_not_root");
+            @check(mail != "root@example.org", name: "item_not_root")
         }
         """;
 
     private const string Typed = """
-        module moved;
+        module moved
         entity Item {
-          id: Int @primary;
+          id: Int @primary
           code: String @postgres::column_type("varchar(8)")
-            @check("length(code) = 3", language: "sql", name: "item_code");
+            @check("length(code) = 3", language: "sql", name: "item_code")
           digest: Bytes
             @check("length(digest) = 4", language: "sql", name: "item_digest")
             @postgres::check("octet_length(digest) = 4", language: "sql", name: "item_octets")
-            @sqlite::check("typeof(digest) = 'blob'", language: "sql", name: "item_blob");
-          amount: Int;
+            @sqlite::check("typeof(digest) = 'blob'", language: "sql", name: "item_blob")
+          amount: Int
         }
         """;
 
@@ -40,8 +40,8 @@ public sealed class TypedCheckMigrationConformanceTests
     public async Task A_type_of_the_user_changes_nothing_that_a_check_says()
     {
         var typed = Plain.Replace(
-            "scalar Mail extending String;",
-            "scalar Mail extending String @csharp(\"Domain.Email\", converter: \"App.EmailConverter\");"
+            "scalar Mail extending String",
+            "scalar Mail extending String @csharp(\"Domain.Email\", converter: \"App.EmailConverter\")"
         );
 
         using var project = new AuthoredProject();
@@ -100,18 +100,18 @@ public sealed class TypedCheckMigrationConformanceTests
     public async Task A_column_that_takes_the_type_of_its_value_keeps_the_check_that_names_it()
     {
         const string InText = """
-            create module moved;
+            create module moved
             create entity Item {
-              id: Int @primary;
+              id: Int @primary
               other: Uuid @postgres::column_type("text")
-                @postgres::check("length(other::text) = 36", language: "sql", name: "item_other");
+                @postgres::check("length(other::text) = 36", language: "sql", name: "item_other")
             }
             """;
 
         const string Native = """
-            module moved;
+            module moved
             alter entity Item {
-              alter other: Uuid @postgres::check("length(other::text) = 36", language: "sql", name: "item_other");
+              alter other: Uuid @postgres::check("length(other::text) = 36", language: "sql", name: "item_other")
             }
             """;
 
@@ -138,9 +138,9 @@ public sealed class TypedCheckMigrationConformanceTests
     public async Task A_table_with_a_policy_takes_its_checks()
     {
         const string Schema = """
-            module moved;
-            session tenant_id: Int;
-            entity Item { id: Int @primary; tenant_id: Int @default(session::tenant_id); level: Int; rules { postgres::policy(tenant_id == session::tenant_id); check("level > 0", language: "sql", name: "item_level"); } }
+            module moved
+            session tenant_id: Int
+            entity Item { id: Int @primary; tenant_id: Int @default(session::tenant_id); level: Int; rules { postgres::policy(tenant_id == session::tenant_id); check("level > 0", language: "sql", name: "item_level") } }
             """;
 
         using var project = new AuthoredProject();

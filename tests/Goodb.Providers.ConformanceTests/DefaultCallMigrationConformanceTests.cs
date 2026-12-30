@@ -11,10 +11,10 @@ public sealed class DefaultCallMigrationConformanceTests
 {
     // Functions that both databases have, so that a migration needs none of an application.
     private const string Declarations = """
-        module moved;
+        module moved
 
-        function dice(): Double = postgres::"pg_catalog.random", sqlite::"random";
-        function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+        function dice(): Double = postgres::"pg_catalog.random", sqlite::"random"
+        function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
         """;
 
     private const string Plain =
@@ -22,8 +22,8 @@ public sealed class DefaultCallMigrationConformanceTests
         + """
 
             entity Item {
-              id: Int @primary;
-              code: String;
+              id: Int @primary
+              code: String
             }
             """;
 
@@ -32,8 +32,8 @@ public sealed class DefaultCallMigrationConformanceTests
         + """
 
             entity Item {
-              id: Int @primary;
-              code: String @default(swapped("a-b", "-", "+"));
+              id: Int @primary
+              code: String @default(swapped("a-b", "-", "+"))
             }
             """;
 
@@ -160,13 +160,13 @@ public sealed class DefaultCallMigrationConformanceTests
     public async Task A_block_of_the_same_migration_creates_the_function_before_the_column()
     {
         const string Own = """
-            module moved;
+            module moved
 
-            function stamp(): String = postgres::"public.stamp", sqlite::"upper";
+            function stamp(): String = postgres::"public.stamp", sqlite::"upper"
 
             entity Item {
-              id: Int @primary;
-              code: String @default(stamp());
+              id: Int @primary
+              code: String @default(stamp())
             }
             """;
 
@@ -200,19 +200,19 @@ public sealed class DefaultCallMigrationConformanceTests
     public async Task A_function_of_the_application_cannot_fill_the_rows_that_SQLite_has()
     {
         const string Own = """
-            module moved;
+            module moved
 
-            function app_code(): String = "app_code";
+            function app_code(): String = "app_code"
 
             entity Item {
-              id: Int @primary;
-              code: String @default(app_code());
+              id: Int @primary
+              code: String @default(app_code())
             }
             """;
 
         await using var database = SqliteAppliedDatabase.Create();
         using var project = new AuthoredProject();
-        project.Create("module moved;\n\nentity Item { id: Int @primary; }");
+        project.Create("module moved\n\nentity Item { id: Int @primary }");
         await database.ApplyAsync(project.Directory(SqliteMigrationDatabase.Instance));
         await database.ExecuteAsync("INSERT INTO \"moved.item\" VALUES (1)");
         project.Create(Own);
@@ -231,13 +231,13 @@ public sealed class DefaultCallMigrationConformanceTests
     public async Task A_key_is_a_UUID_of_version_7_of_PostgreSQL_18()
     {
         const string Ordered = """
-            module moved;
+            module moved
 
-            function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7";
+            function uuidv7(): Uuid = postgres::"pg_catalog.uuidv7"
 
             entity Item {
-              id: Uuid @primary @default(uuidv7());
-              code: Int;
+              id: Uuid @primary @default(uuidv7())
+              code: Int
             }
             """;
 
@@ -280,17 +280,17 @@ public sealed class DefaultCallMigrationConformanceTests
     public async Task A_default_calls_a_function_of_another_module(string shared)
     {
         var platform = $$"""
-            module {{shared}};
+            module {{shared}}
 
-            function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace";
+            function swapped(text: String, old: String, by: String): String = postgres::"pg_catalog.replace", sqlite::"replace"
 
-            trait Coded { code: String @default(swapped("a-b", "-", "+")); }
+            trait Coded { code: String @default(swapped("a-b", "-", "+")) }
             """;
 
         var item = $$"""
-            module moved;
+            module moved
 
-            entity Item extending {{shared}}.Coded { id: Int @primary; }
+            entity Item extending {{shared}}.Coded { id: Int @primary }
             """;
 
         using var project = new AuthoredProject();

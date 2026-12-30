@@ -23,34 +23,34 @@ public sealed class CreateEntityRulesTests
     public async Task Altering_an_inherited_member_with_an_entity_check_does_not_duplicate_the_check()
     {
         const string firstSchema = """
-            module shop;
-            trait Priced { price: Int; }
+            module shop
+            trait Priced { price: Int }
             entity Item extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0, name: "pos");
+                check(price > 0, name: "pos")
               }
             }
             """;
 
         const string secondSchema = """
-            module shop;
-            trait Priced { price: Long; }
+            module shop
+            trait Priced { price: Long }
             entity Item extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0, name: "pos");
+                check(price > 0, name: "pos")
               }
             }
             """;
 
         const string thirdSchema = """
-            module shop;
-            trait Priced { price: Long?; }
+            module shop
+            trait Priced { price: Long? }
             entity Item extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0, name: "pos");
+                check(price > 0, name: "pos")
               }
             }
             """;
@@ -77,18 +77,18 @@ public sealed class CreateEntityRulesTests
     [Test]
     public async Task Alter_entity_can_add_members_named_after_contextual_rule_words()
     {
-        const string firstSchema = "module shop;\nentity Doc { id: Int @primary; }\n";
+        const string firstSchema = "module shop\nentity Doc { id: Int @primary }\n";
 
         const string secondSchema = """
-            module shop;
+            module shop
             entity Doc {
-              id: Int @primary;
-              index: Int @default(0);
-              unique: Bool @default(false);
-              check: String @default("");
-              primary: Int @default(0);
-              policy: String @default("");
-              rules: String @default("");
+              id: Int @primary
+              index: Int @default(0)
+              unique: Bool @default(false)
+              check: String @default("")
+              primary: Int @default(0)
+              policy: String @default("")
+              rules: String @default("")
             }
             """;
 
@@ -108,19 +108,19 @@ public sealed class CreateEntityRulesTests
     public async Task Unnamed_check_over_inherited_member_keeps_entity_check_name_in_create_and_adopt()
     {
         const string schema = """
-            module shop;
-            trait Priced { price: Int; }
+            module shop
+            trait Priced { price: Int }
             entity Item extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0);
+                check(price > 0)
               }
             }
             @table("goods")
             entity Parcel extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0);
+                check(price > 0)
               }
             }
             """;
@@ -184,12 +184,12 @@ public sealed class CreateEntityRulesTests
 
         // External entity with inherited unnamed check keeps the entity check in rules with one name.
         const string externalSchema = """
-            module shop;
-            trait Priced { price: Int; }
+            module shop
+            trait Priced { price: Int }
             external entity CatalogItem extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0);
+                check(price > 0)
               }
             }
             """;
@@ -202,12 +202,12 @@ public sealed class CreateEntityRulesTests
 
         // Adopt (existing external entity becoming owned) leaves the unnamed check in rules too.
         const string adoptedSchema = """
-            module shop;
-            trait Priced { price: Int; }
+            module shop
+            trait Priced { price: Int }
             entity CatalogItem extending Priced {
-              id: Int @primary;
+              id: Int @primary
               rules {
-                check(price > 0);
+                check(price > 0)
               }
             }
             """;

@@ -1,84 +1,84 @@
 # Feature 079: each line of the table of column types, written, read, compared and ordered in one entity, and kept in
 # a key and a reference in another.
-module sized_types;
+module sized_types
 
 @table("sized_holders")
 entity Holder {
-  id: Int @primary;
-  rows: Set<Row>;
+  id: Int @primary
+  rows: Set<Row>
 }
 
 @table("sized_rows")
 entity Row {
-  id: Int @primary;
-  holder: Holder;
-  short_smallint: Short @postgres::column_type("smallint");
-  short_integer: Short @postgres::column_type("integer");
-  short_bigint: Short @postgres::column_type("bigint");
-  short_numeric: Short @postgres::column_type("numeric");
-  byte_smallint: Byte @postgres::column_type("smallint");
-  byte_integer: Byte @postgres::column_type("integer");
-  byte_bigint: Byte @postgres::column_type("bigint");
-  byte_numeric: Byte @postgres::column_type("numeric");
-  int_integer: Int @postgres::column_type("integer");
-  int_bigint: Int @postgres::column_type("bigint");
-  int_numeric: Int @postgres::column_type("numeric");
-  long_bigint: Long @postgres::column_type("bigint");
-  long_numeric: Long @postgres::column_type("numeric");
-  decimal_numeric: Decimal @postgres::column_type("numeric");
-  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
-  float_real: Float @postgres::column_type("real");
-  float_float4: Float @postgres::column_type("float4");
-  float_float8: Float @postgres::column_type("float8");
-  double_float8: Double @postgres::column_type("float8");
-  char_text: Char @postgres::column_type("text");
-  char_varchar: Char @postgres::column_type("varchar");
-  char_varchar_1: Char @postgres::column_type("varchar(1)");
-  bool_boolean: Bool @postgres::column_type("boolean");
-  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
-  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
-  date_date: Date @postgres::column_type("date");
-  time_time: Time @postgres::column_type("time");
-  json_jsonb: Json @postgres::column_type("jsonb");
-  jsontext_json: JsonText @postgres::column_type("json");
-  bytes_bytea: Bytes @postgres::column_type("bytea");
+  id: Int @primary
+  holder: Holder
+  short_smallint: Short @postgres::column_type("smallint")
+  short_integer: Short @postgres::column_type("integer")
+  short_bigint: Short @postgres::column_type("bigint")
+  short_numeric: Short @postgres::column_type("numeric")
+  byte_smallint: Byte @postgres::column_type("smallint")
+  byte_integer: Byte @postgres::column_type("integer")
+  byte_bigint: Byte @postgres::column_type("bigint")
+  byte_numeric: Byte @postgres::column_type("numeric")
+  int_integer: Int @postgres::column_type("integer")
+  int_bigint: Int @postgres::column_type("bigint")
+  int_numeric: Int @postgres::column_type("numeric")
+  long_bigint: Long @postgres::column_type("bigint")
+  long_numeric: Long @postgres::column_type("numeric")
+  decimal_numeric: Decimal @postgres::column_type("numeric")
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)")
+  float_real: Float @postgres::column_type("real")
+  float_float4: Float @postgres::column_type("float4")
+  float_float8: Float @postgres::column_type("float8")
+  double_float8: Double @postgres::column_type("float8")
+  char_text: Char @postgres::column_type("text")
+  char_varchar: Char @postgres::column_type("varchar")
+  char_varchar_1: Char @postgres::column_type("varchar(1)")
+  bool_boolean: Bool @postgres::column_type("boolean")
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz")
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp")
+  date_date: Date @postgres::column_type("date")
+  time_time: Time @postgres::column_type("time")
+  json_jsonb: Json @postgres::column_type("jsonb")
+  jsontext_json: JsonText @postgres::column_type("json")
+  bytes_bytea: Bytes @postgres::column_type("bytea")
 }
 
 @table("sized_keyed")
 entity Keyed {
-  short_smallint: Short @postgres::column_type("smallint");
-  short_integer: Short @postgres::column_type("integer");
-  short_bigint: Short @postgres::column_type("bigint");
-  short_numeric: Short @postgres::column_type("numeric");
-  byte_smallint: Byte @postgres::column_type("smallint");
-  byte_integer: Byte @postgres::column_type("integer");
-  byte_bigint: Byte @postgres::column_type("bigint");
-  byte_numeric: Byte @postgres::column_type("numeric");
-  int_integer: Int @postgres::column_type("integer");
-  int_bigint: Int @postgres::column_type("bigint");
-  int_numeric: Int @postgres::column_type("numeric");
-  long_bigint: Long @postgres::column_type("bigint");
-  long_numeric: Long @postgres::column_type("numeric");
-  decimal_numeric: Decimal @postgres::column_type("numeric");
-  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)");
-  char_text: Char @postgres::column_type("text");
-  char_varchar: Char @postgres::column_type("varchar");
-  char_varchar_1: Char @postgres::column_type("varchar(1)");
-  bool_boolean: Bool @postgres::column_type("boolean");
-  datetime_timestamptz: DateTime @postgres::column_type("timestamptz");
-  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp");
-  date_date: Date @postgres::column_type("date");
-  time_time: Time @postgres::column_type("time");
+  short_smallint: Short @postgres::column_type("smallint")
+  short_integer: Short @postgres::column_type("integer")
+  short_bigint: Short @postgres::column_type("bigint")
+  short_numeric: Short @postgres::column_type("numeric")
+  byte_smallint: Byte @postgres::column_type("smallint")
+  byte_integer: Byte @postgres::column_type("integer")
+  byte_bigint: Byte @postgres::column_type("bigint")
+  byte_numeric: Byte @postgres::column_type("numeric")
+  int_integer: Int @postgres::column_type("integer")
+  int_bigint: Int @postgres::column_type("bigint")
+  int_numeric: Int @postgres::column_type("numeric")
+  long_bigint: Long @postgres::column_type("bigint")
+  long_numeric: Long @postgres::column_type("numeric")
+  decimal_numeric: Decimal @postgres::column_type("numeric")
+  decimal_numeric_20_4: Decimal @postgres::column_type("numeric(20,4)")
+  char_text: Char @postgres::column_type("text")
+  char_varchar: Char @postgres::column_type("varchar")
+  char_varchar_1: Char @postgres::column_type("varchar(1)")
+  bool_boolean: Bool @postgres::column_type("boolean")
+  datetime_timestamptz: DateTime @postgres::column_type("timestamptz")
+  localdatetime_timestamp: LocalDateTime @postgres::column_type("timestamp")
+  date_date: Date @postgres::column_type("date")
+  time_time: Time @postgres::column_type("time")
 
   rules {
-    primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time);
+    primary(short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time)
   }
 }
 
 @table("sized_referrers")
 entity Referrer {
-  id: Int @primary;
-  keyed: Keyed;
+  id: Int @primary
+  keyed: Keyed
 }
 
 mutation add_holder(id: Int) {
@@ -128,7 +128,7 @@ query row_of(id: Int) {
 
 query holders_with_rows() {
   from h in Holder
-  select h { id, rows: { id, short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, float_real, float_float4, float_float8, double_float8, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time, json_jsonb, jsontext_json, bytes_bytea } }
+  select h { id; rows: { id; short_smallint; short_integer; short_bigint; short_numeric; byte_smallint; byte_integer; byte_bigint; byte_numeric; int_integer; int_bigint; int_numeric; long_bigint; long_numeric; decimal_numeric; decimal_numeric_20_4; float_real; float_float4; float_float8; double_float8; char_text; char_varchar; char_varchar_1; bool_boolean; datetime_timestamptz; localdatetime_timestamp; date_date; time_time; json_jsonb; jsontext_json; bytes_bytea } }
 }
 
 mutation add_keyed(short_smallint: Short, short_integer: Short, short_bigint: Short, short_numeric: Short, byte_smallint: Byte, byte_integer: Byte, byte_bigint: Byte, byte_numeric: Byte, int_integer: Int, int_bigint: Int, int_numeric: Int, long_bigint: Long, long_numeric: Long, decimal_numeric: Decimal, decimal_numeric_20_4: Decimal, char_text: Char, char_varchar: Char, char_varchar_1: Char, bool_boolean: Bool, datetime_timestamptz: DateTime, localdatetime_timestamp: LocalDateTime, date_date: Date, time_time: Time) {
@@ -160,13 +160,13 @@ mutation add_keyed(short_smallint: Short, short_integer: Short, short_bigint: Sh
 }
 
 mutation add_referrer(id: Int, keyed: Keyed) {
-  insert Referrer r { r.id = id, r.keyed = keyed }
+  insert Referrer r { r.id = id; r.keyed = keyed }
 }
 
 query keyed_of(id: Int) {
   from r in Referrer
   where r.id == id
-  select r { id, keyed: { short_smallint, short_integer, short_bigint, short_numeric, byte_smallint, byte_integer, byte_bigint, byte_numeric, int_integer, int_bigint, int_numeric, long_bigint, long_numeric, decimal_numeric, decimal_numeric_20_4, char_text, char_varchar, char_varchar_1, bool_boolean, datetime_timestamptz, localdatetime_timestamp, date_date, time_time } }
+  select r { id; keyed: { short_smallint; short_integer; short_bigint; short_numeric; byte_smallint; byte_integer; byte_bigint; byte_numeric; int_integer; int_bigint; int_numeric; long_bigint; long_numeric; decimal_numeric; decimal_numeric_20_4; char_text; char_varchar; char_varchar_1; bool_boolean; datetime_timestamptz; localdatetime_timestamp; date_date; time_time } }
 }
 
 query below_short_smallint(value: Short) {

@@ -1,12 +1,12 @@
 # What 'returning' of an 'update' or a 'delete' gives, also when no row matches.
-module tally;
+module tally
 
 entity Tally {
-  id: Int @primary;
-  n: Int;
-  label: String;
-  note: String?;
-  seen: LocalDateTime?;
+  id: Int @primary
+  n: Int
+  label: String
+  note: String?
+  seen: LocalDateTime?
 }
 
 mutation add_tally(id: Int, n: Int) {
@@ -23,7 +23,7 @@ mutation bump_count(id: Int) { update Tally t where t.id == id set { t.n += 1 } 
 
 mutation bump_label(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.label }
 
-mutation bump_shape(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning { t.n, t.note } }
+mutation bump_shape(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning { t.n; t.note } }
 
 mutation drop_row(id: Int) { delete Tally t where t.id == id returning t }
 
@@ -81,7 +81,7 @@ mutation add_and_stamp(created: Int, at: LocalDateTime) {
 group tallies {
   mutation bump(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.n }
 
-  mutation drop(id: Int) { delete Tally t where t.id == id returning { t.id, t.n } }
+  mutation drop(id: Int) { delete Tally t where t.id == id returning { t.id; t.n } }
 }
 
 stream query page_of_tallies(size: Int) {
@@ -100,6 +100,6 @@ stream query tallies_in_order() {
 # Feature 070: a binding that finds no row, sent by itself and outside of a block.
 mutation bump_and_copy(source: Int, copy: Int) {
   with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
-  insert Tally t { t.id = copy t.n = bumped t.label = "copy" }
+  insert Tally t { t.id = copy; t.n = bumped; t.label = "copy" }
   returning t.n
 }

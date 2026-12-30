@@ -10,13 +10,13 @@ public class FunctionColumnTypeTests
     private const string Range = "@postgres::column_type(\"daterange\")";
 
     private const string Schema = $$"""
-        module d;
-        session window: String;
-        function typed(period: String {{Range}}): Bool = postgres::"pg_catalog.upper_inf", sqlite::"open_ended";
-        function plain(period: String): Bool = "pg_catalog.upper_inf";
+        module d
+        session window: String
+        function typed(period: String {{Range}}): Bool = postgres::"pg_catalog.upper_inf", sqlite::"open_ended"
+        function plain(period: String): Bool = "pg_catalog.upper_inf"
         function hull(one: String {{Range}}, other: String {{Range}}): String {{Range}} = "pg_catalog.range_merge";
-        function short_text(value: Uuid @postgres::column_type("varchar(36)")): Int = "pg_catalog.length";
-        entity E { id: Int @primary; period: String {{Range}}; note: String; }
+        function short_text(value: Uuid @postgres::column_type("varchar(36)")): Int = "pg_catalog.length"
+        entity E { id: Int @primary; period: String; {{Range}} note: String }
         """;
 
     [Test]
@@ -87,7 +87,7 @@ public class FunctionColumnTypeTests
     [Arguments("String @column(\"x\")", "ORM036")]
     public async Task A_parameter_takes_a_column_type_as_a_member_does(string type, string id)
     {
-        var diagnostics = Diagnostics($"module d; function f(a: {type}): Bool = \"f\";");
+        var diagnostics = Diagnostics($"module d; function f(a: {type}): Bool = \"f\"");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
     }
@@ -96,7 +96,7 @@ public class FunctionColumnTypeTests
     public async Task The_result_is_judged_too_and_named()
     {
         var diagnostics = Diagnostics(
-            "module d; function f(): Int? @postgres::column_type(\"int4range\") = \"f\";"
+            "module d; function f(): Int? @postgres::column_type(\"int4range\") = \"f\""
         );
 
         await Assert.That(diagnostics.Single().Id).IsEqualTo("ORM393");
@@ -117,7 +117,7 @@ public class FunctionColumnTypeTests
     {
         var diagnostics = Diagnostics(
             $$"""
-            module d;
+            module d
             {{unfinished}}
             entity Operation { tenant: Int; id: Int; rules { primary(tenant, id); } }
             """

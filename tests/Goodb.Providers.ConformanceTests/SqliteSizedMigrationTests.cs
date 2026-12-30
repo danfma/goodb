@@ -10,14 +10,14 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SqliteSizedMigrationTests
 {
     private const string Created = """
-        create module sized;
+        create module sized
         create entity Account {
-          id: String(8) @primary;
-          name: String(20);
-          price: Decimal(10, 2);
-          lines: List<record { sku: String(4); price: Decimal(5, 2); }>(table: "account_lines");
+          id: String(8) @primary
+          name: String(20)
+          price: Decimal(10, 2)
+          lines: List<record { sku: String(4); price: Decimal(5, 2) }>(table: "account_lines")
         }
-        create entity Note { id: Int @primary; account: Account; }
+        create entity Note { id: Int @primary; account: Account }
         """;
 
     private const string Rows = """
@@ -30,12 +30,12 @@ public sealed class SqliteSizedMigrationTests
     public async Task A_larger_size_keeps_the_rows_and_takes_longer_ones()
     {
         const string Larger = """
-            module sized;
+            module sized
             alter entity Account {
-              alter id: String(12) @primary;
-              alter name: String;
-              alter price: Decimal(12, 3);
-              alter lines: List<record { sku: String(6); price: Decimal(5, 2); }>(table: "account_lines");
+              alter id: String(12) @primary
+              alter name: String
+              alter price: Decimal(12, 3)
+              alter lines: List<record { sku: String(6); price: Decimal(5, 2) }>(table: "account_lines")
             }
             """;
 
@@ -94,15 +94,15 @@ public sealed class SqliteSizedMigrationTests
     public async Task A_database_with_varchar_and_numeric_columns_takes_a_baseline_and_widens()
     {
         const string Initial = """
-            create module sized;
-            create entity Account { id: String(8) @primary; name: String(20); price: Decimal(10, 2); }
+            create module sized
+            create entity Account { id: String(8) @primary; name: String(20); price: Decimal(10, 2) }
             """;
 
         const string Wider = """
-            module sized;
+            module sized
             alter entity Account {
-              alter name: String(40);
-              alter price: Decimal(12, 2);
+              alter name: String(40)
+              alter price: Decimal(12, 2)
             }
             """;
 
@@ -157,15 +157,15 @@ public sealed class SqliteSizedMigrationTests
     public async Task Widening_a_sized_key_keeps_when_deleted_rules()
     {
         const string Initial = """
-            create module sized;
-            create entity Account { id: String(8) @primary; }
-            create entity CascadeNote { id: Int @primary; account: Account @when_deleted(delete); }
-            create entity NullNote { id: Int @primary; account: Account? @when_deleted(null); }
+            create module sized
+            create entity Account { id: String(8) @primary }
+            create entity CascadeNote { id: Int @primary; account: Account @when_deleted(delete) }
+            create entity NullNote { id: Int @primary; account: Account? @when_deleted(null) }
             """;
 
         const string Wider = """
-            module sized;
-            alter entity Account { alter id: String(12) @primary; }
+            module sized
+            alter entity Account { alter id: String(12) @primary }
             """;
 
         await using var database = SqliteAppliedDatabase.Create();

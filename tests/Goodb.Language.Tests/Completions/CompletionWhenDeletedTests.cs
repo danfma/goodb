@@ -9,10 +9,10 @@ namespace Goodb.SourceGeneration.Completions;
 public sealed class CompletionWhenDeletedTests
 {
     private const string Header = """
-        module app;
+        module app
 
-        entity Account { id: Int @primary; }
-        entity Lead { id: Int @primary; }
+        entity Account { id: Int @primary }
+        entity Lead { id: Int @primary }
 
         """;
 
@@ -20,13 +20,13 @@ public sealed class CompletionWhenDeletedTests
     public async Task Offers_when_deleted_on_references_and_not_on_values_or_collections()
     {
         var onReference = Asked.At(
-            Header + "entity Contract { id: Int @primary; account: Account @|; }"
+            Header + "entity Contract { id: Int @primary; account: Account @;| }"
         );
 
-        var onValue = Asked.At(Header + "entity Contract { id: Int @primary; title: String @|; }");
+        var onValue = Asked.At(Header + "entity Contract { id: Int @primary; title: String @;| }");
 
         var onCollection = Asked.At(
-            Header + "entity Contract { id: Int @primary; accounts: Set<Account> @|; }"
+            Header + "entity Contract { id: Int @primary; accounts: Set<Account> @;| }"
         );
 
         var item = onReference.Items.FirstOrDefault(x => x.Label == "when_deleted");
@@ -63,7 +63,7 @@ public sealed class CompletionWhenDeletedTests
     public async Task Offers_nothing_after_first_argument_of_when_deleted()
     {
         var list = Asked.At(
-            Header + "entity Contract { id: Int @primary; lead: Lead? @when_deleted(null, |); }"
+            Header + "entity Contract { id: Int @primary; lead: Lead? @when_deleted(null, |) }"
         );
 
         await Assert.That(list.Items).IsEmpty();

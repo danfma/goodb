@@ -6,16 +6,16 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes of the indexes of a schema (063), beside what else changes with them.</summary>
 public class CreateIndexTests
 {
-    private const string Members = "entity Item { id: Int @primary; v: Int; w: Int; }";
+    private const string Members = "entity Item { id: Int @primary; v: Int; w: Int }";
 
     // The table takes its new name before anything else of the block, and a derived name follows it.
     [Test]
-    [Arguments("entity Item { id: Int @primary; v: Int @index; w: Int; }", "thing_v_idx")]
+    [Arguments("entity Item { id: Int @primary; v: Int @index; w: Int }", "thing_v_idx")]
     [Arguments(
-        "entity Item { id: Int @primary; v: Int; w: Int; rules { unique(v, where: w > 0); } }",
+        "entity Item { id: Int @primary; v: Int; w: Int; rules { unique(v, where: w > 0) } }",
         "thing_v_key"
     )]
-    [Arguments("entity Item { id: Int @primary; v: Int @index(name: \"ix\"); w: Int; }", "ix")]
+    [Arguments("entity Item { id: Int @primary; v: Int @index(name: \"ix\"); w: Int }", "ix")]
     public async Task An_index_is_removed_by_the_name_that_the_renamed_table_gives_it(
         string entity,
         string name
@@ -36,19 +36,19 @@ public class CreateIndexTests
         var text = Created(
             [$"create module m; create {Members}"],
             "module m; "
-                + "entity Item { id: Int @primary; v: Int; w: Int; c: String; rules { unique(c, where: w > 0); } }"
+                + "entity Item { id: Int @primary; v: Int; w: Int; c: String; rules { unique(c, where: w > 0) } }"
         );
 
         await Assert
             .That(text)
             .IsEqualTo(
                 """
-                module m;
+                module m
 
                 alter entity Item {
-                  add c: String?;
+                  add c: String?
                   // Rows that exist may not satisfy this; apply fails then (ORM244).
-                  add unique(c, where: w > 0);
+                  add unique(c, where: w > 0)
                 }
 
                 // Give each row that exists its own value before the members below are required.
@@ -69,7 +69,7 @@ public class CreateIndexTests
         var text = Created(
             [$"create module m; create {Members}"],
             "module m; "
-                + "entity Item { id: Int @primary; v: Int; w: Int; c: Int; rules { unique(v, where: c > 0); } }"
+                + "entity Item { id: Int @primary; v: Int; w: Int; c: Int; rules { unique(v, where: c > 0) } }"
         );
 
         await Assert.That(text).Contains("add c: Int = todo;");
@@ -85,8 +85,8 @@ public class CreateIndexTests
     )
     {
         var text = Created(
-            [$"create module m; create entity Item {{ id: Int @primary; v: Int {kept}; w: Int; }}"],
-            $"module m; entity Other {{ id: Int @primary; v: Int {wanted}; }}"
+            [$"create module m; create entity Item {{ id: Int @primary; v: Int; {kept} w: Int }}"],
+            $"module m; entity Other {{ id: Int @primary; v: Int; {wanted} }}"
         );
 
         await Assert.That(text).Contains("\"held\" is the name");
@@ -97,40 +97,40 @@ public class CreateIndexTests
     // What the rename takes with it would be there twice under one name. 'M' is the member, before and after.
     [Test]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @index(name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int @index(name: \"ix\"); }"
+        "entity Item { id: Int @primary; M: Int @index(name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int @index(name: \"ix\") }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\"); } }",
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\"); } }"
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\") } }",
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\") } }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }"
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @index(name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int; rules { index(M desc, name: \"ix\"); } }"
+        "entity Item { id: Int @primary; M: Int @index(name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int; rules { index(M desc, name: \"ix\") } }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\"); } }",
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 1, name: \"ix\"); } }"
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0, name: \"ix\") } }",
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 1, name: \"ix\") } }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int @check(M > 1, name: \"ix\"); }"
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int @check(M > 1, name: \"ix\") }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }"
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }",
-        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\"); }"
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }",
+        "entity Item { id: Int @primary; M: Int @check(M > 0, name: \"ix\") }"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; k: Int; M: Int @check(M > 0, name: \"ix\"); }",
-        "entity Item { id: Int @primary; k: Int @check(k > M, name: \"ix\"); M: Int; }"
+        "entity Item { id: Int @primary; k: Int; M: Int @check(M > 0, name: \"ix\") }",
+        "entity Item { id: Int @primary; k: Int @check(k > M, name: \"ix\"); M: Int }"
     )]
     public async Task A_suggested_rename_works_as_it_is_written(string before, string after)
     {
@@ -147,7 +147,7 @@ public class CreateIndexTests
             );
 
         // The rename alone, and what the next 'create' writes after it, if it has anything to write.
-        const string Renamed = "module m; alter entity Item { rename old to fresh; }";
+        const string Renamed = "module m; alter entity Item { rename old to fresh }";
         var next = Created([created, Renamed], schema);
         var all = next.Length == 0 ? new[] { created, Renamed } : [created, Renamed, next];
 
@@ -158,28 +158,28 @@ public class CreateIndexTests
     // generated `add index(...)` in the same block gives ORM032.
     [Test]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @index; }",
-        "entity Item { id: Int @primary; M: Int; rules { index(M desc); } }",
+        "entity Item { id: Int @primary; M: Int @index }",
+        "entity Item { id: Int @primary; M: Int; rules { index(M desc) } }",
         "index(fresh desc)"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0); } }",
-        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 1); } }",
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 0) } }",
+        "entity Item { id: Int @primary; M: Int; rules { index(id, where: M > 1) } }",
         "index(id, where: fresh > 1)"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int; rules { unique(M, where: M > 0); } }",
-        "entity Item { id: Int @primary; M: Int; rules { unique(M, where: M > 1); } }",
+        "entity Item { id: Int @primary; M: Int; rules { unique(M, where: M > 0) } }",
+        "entity Item { id: Int @primary; M: Int; rules { unique(M, where: M > 1) } }",
         "unique(fresh, where: fresh > 1)"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; k: Int; M: Int; rules { postgres::index(M, include: (k)); } }",
-        "entity Item { id: Int @primary; k: Int; M: Int; rules { postgres::index(M, include: (id)); } }",
+        "entity Item { id: Int @primary; k: Int; M: Int; rules { postgres::index(M, include: (k)) } }",
+        "entity Item { id: Int @primary; k: Int; M: Int; rules { postgres::index(M, include: (id)) } }",
         "postgres::index(fresh, include: (id))"
     )]
     [Arguments(
-        "entity Item { id: Int @primary; M: Int @index; }",
-        "entity Item { id: Int @primary; M: Int @index; }",
+        "entity Item { id: Int @primary; M: Int @index }",
+        "entity Item { id: Int @primary; M: Int @index }",
         "index(fresh)"
     )]
     public async Task A_suggested_rename_tells_to_leave_out_an_unnamed_index_it_takes_along(
@@ -201,7 +201,7 @@ public class CreateIndexTests
             );
 
         // Following the suggestion (rename alone) replays without ORM032, and the next create finishes the change.
-        const string Renamed = "module m; alter entity Item { rename old to fresh; }";
+        const string Renamed = "module m; alter entity Item { rename old to fresh }";
         var next = Created([created, Renamed], schema);
         var all = next.Length == 0 ? new[] { created, Renamed } : [created, Renamed, next];
 
@@ -212,10 +212,10 @@ public class CreateIndexTests
     [Test]
     public async Task An_index_after_a_collection_of_values_is_added_and_replayed()
     {
-        const string Without = "entity Item { id: Int @primary; tags: Set<String>; }";
+        const string Without = "entity Item { id: Int @primary; tags: Set<String> }";
 
         const string With =
-            "entity Item { id: Int @primary; tags: Set<String> @postgres::index(using: \"gin\"); }";
+            "entity Item { id: Int @primary; tags: Set<String> @postgres::index(using: \"gin\") }";
 
         var added = Created([$"create module m; create {Without}"], $"module m; {With}");
         await Assert.That(added).Contains("add postgres::index(tags, using: \"gin\");");
@@ -234,7 +234,7 @@ public class CreateIndexTests
             [
                 $"create module m; external entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First} }} }}",
             ],
-            $"module m; entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First} unique(v, where: w > 0, name: \"k2\"); }} }}"
+            $"module m; entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First}; unique(v, where: w > 0, name: \"k2\") }} }}"
         );
 
         var adopted = text[..text.IndexOf("alter entity", System.StringComparison.Ordinal)];
@@ -251,9 +251,9 @@ public class CreateIndexTests
         var text = Created(
             [
                 $"create module m; create {Members}",
-                "module m; alter entity Item { adopt index(v); adopt unique(w, where: v > 0); }",
+                "module m; alter entity Item { adopt index(v); adopt unique(w, where: v > 0) }",
             ],
-            "module m; entity Item { id: Int @primary; v: Int @index; w: Int; rules { unique(w, where: v > 0); } }"
+            "module m; entity Item { id: Int @primary; v: Int @index; w: Int; rules { unique(w, where: v > 0) } }"
         );
 
         await Assert.That(text).IsEmpty();

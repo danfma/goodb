@@ -1,90 +1,90 @@
 // The first migration: what the schema was before the shop changed its mind about some names.
-module bookshop;
+module bookshop
 
-create module bookshop @schema("bookshop");
+create module bookshop @schema("bookshop")
 
 create @table("authors") entity Author {
-  id: Long @primary @generated;
-  name: String @max_length(120);
-  nationality: String?;
+  id: Long @primary @generated
+  name: String @max_length(120)
+  nationality: String?
 }
 
 create entity Customer {
-  id: Long @primary @generated;
-  name: String @max_length(120);
-  created_at: DateTime @default(std::now());
-  email: String @unique @regex("^[^@]+@[^@]+$");
-  fax: String?;
+  id: Long @primary @generated
+  name: String @max_length(120)
+  created_at: DateTime @default(std::now())
+  email: String @unique @regex("^[^@]+@[^@]+$")
+  fax: String?
 }
 
 create
 entity Book {
-  created_at: DateTime @default(std::now());
-  version: Int @concurrency;
-  id: Uuid @primary;
-  isbn: String @unique;
-  title: String @column("book_title") @min_length(1) @max_length(200);
-  status: String @default("draft") @one_of("draft", "published", "retired");
-  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages");
-  price: Decimal @min(0) @max(100000);
-  author: Author;
-  translator: Author?;
-  shelf: String?;
+  created_at: DateTime @default(std::now())
+  version: Int @concurrency
+  id: Uuid @primary
+  isbn: String @unique
+  title: String @column("book_title") @min_length(1) @max_length(200)
+  status: String @default("draft") @one_of("draft", "published", "retired")
+  pages: Int @range(1, 5000) @check(pages > 0, name: "book_has_pages")
+  price: Decimal @min(0) @max(100000)
+  author: Author
+  translator: Author?
+  shelf: String?
 
   rules {
-    unique(author, title);
+    unique(author, title)
   }
 }
 
 create entity Chapter {
-  book: Book;
-  number: Int;
-  title: String;
+  book: Book
+  number: Int
+  title: String
 
   rules {
-    primary(book, number);
+    primary(book, number)
   }
 }
 
 create entity Review {
-  id: Uuid @primary;
-  book: Book;
-  rating: Int @range(1, 5);
-  body: String?;
+  id: Uuid @primary
+  book: Book
+  rating: Int @range(1, 5)
+  body: String?
 }
 
 create
 entity Edition {
-  id: Uuid @primary;
-  book: Book;
-  language: String;
-  format: Char?;
-  binding: Byte?;
-  printing: Short?;
-  weight: Float?;
-  rating: Double?;
-  in_print: Bool;
-  released: Date?;
-  opens: Time?;
-  announced: LocalDateTime?;
-  details: Json?;
-  source: JsonText?;
+  id: Uuid @primary
+  book: Book
+  language: String
+  format: Char?
+  binding: Byte?
+  printing: Short?
+  weight: Float?
+  rating: Double?
+  in_print: Bool
+  released: Date?
+  opens: Time?
+  announced: LocalDateTime?
+  details: Json?
+  source: JsonText?
 
   rules {
-    unique(book, language);
+    unique(book, language)
   }
 }
 
 create entity Purchase {
-  id: Uuid @primary;
-  customer: Customer;
-  book: Book;
-  quantity: Int @min(1) @max_exclusive(1000);
-  total: Decimal @min(0) @max(100000) @min_exclusive(0);
-  placed_at: DateTime;
+  id: Uuid @primary
+  customer: Customer
+  book: Book
+  quantity: Int @min(1) @max_exclusive(1000)
+  total: Decimal @min(0) @max(100000) @min_exclusive(0)
+  placed_at: DateTime
 }
 
-create entity Coupon { id: Uuid @primary; code: String @unique; }
+create entity Coupon { id: Uuid @primary; code: String @unique }
 
 # A module to try things in, which goes away later.
-create module drafts;
+create module drafts

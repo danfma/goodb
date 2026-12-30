@@ -12,29 +12,29 @@ public sealed class CommandPolicyEmitTests
     private const string Commands = "global::Goodb.Abstractions.Querying.PolicyCommands.";
 
     private const string Schema = """
-        module school;
+        module school
 
-        session tenant_id: Uuid;
+        session tenant_id: Uuid
 
         entity Student {
-            id: Uuid @primary;
-            tenant_id: Uuid @default(session::tenant_id);
-            name: String;
+            id: Uuid @primary
+            tenant_id: Uuid @default(session::tenant_id)
+            name: String
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id);
-              postgres::policy(true, to: "janitor", for: "select");
-              postgres::policy(true, to: "janitor", for: "insert", name: "janitor_insert");
+              postgres::policy(tenant_id == session::tenant_id)
+              postgres::policy(true, to: "janitor", for: "select")
+              postgres::policy(true, to: "janitor", for: "insert", name: "janitor_insert")
             }
         }
 
         entity Course {
-            id: Uuid @primary;
-            tenant_id: Uuid @default(session::tenant_id);
+            id: Uuid @primary
+            tenant_id: Uuid @default(session::tenant_id)
 
             rules {
-              postgres::policy(tenant_id == session::tenant_id);
-              postgres::policy(true, to: "janitor");
+              postgres::policy(tenant_id == session::tenant_id)
+              postgres::policy(true, to: "janitor")
             }
         }
 
@@ -56,14 +56,14 @@ public sealed class CommandPolicyEmitTests
 
         mutation enroll(id: Uuid, name: String) {
             insert Student s {
-                s.id = id,
+                s.id = id
                 s.name = name
             }
         }
 
         mutation enroll_returning(id: Uuid, name: String) {
             insert Student s {
-                s.id = id,
+                s.id = id
                 s.name = name
             }
             returning s
@@ -71,7 +71,7 @@ public sealed class CommandPolicyEmitTests
 
         mutation enroll_again(id: Uuid, name: String) {
             insert Student s matched by s.id {
-                s.id = id,
+                s.id = id
                 s.name = name
             }
             else update { s.name = name }

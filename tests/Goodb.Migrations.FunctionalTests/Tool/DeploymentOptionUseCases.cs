@@ -9,17 +9,17 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class DeploymentOptionUseCases
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Int @primary;
+          id: Int @primary
         }
         """;
 
     // The lock of one migration whose text is 'create module m;' and a line end.
     private static readonly string Locked =
         "goodb-migrations 1 naming=snake_case\n"
-        + $"init sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("create module m;\n")))} 1\n";
+        + $"init sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("create module m\n")))} 1\n";
 
     [Test]
     [Arguments(ToolDatabase.PostgreSql)]
@@ -57,7 +57,7 @@ public sealed class DeploymentOptionUseCases
 
         run.Write(
             "0002_adopted.goml",
-            "module shop;\nalter entity Customer { adopt unique(id, where: id > 0, name: \"live\"); }\n"
+            "module shop\nalter entity Customer { adopt unique(id, where: id > 0, name: \"live\") }\n"
         );
 
         await run.RunAsync("lock");
@@ -339,7 +339,7 @@ public sealed class DeploymentOptionUseCases
         params string[] arguments
     )
     {
-        solution.Write("migrations/0001_init.goml", "create module m;\n");
+        solution.Write("migrations/0001_init.goml", "create module m\n");
         solution.Write("migrations/migrations.lock", Locked);
 
         return await solution.GoodbAsync(".", ["migration", .. arguments]);

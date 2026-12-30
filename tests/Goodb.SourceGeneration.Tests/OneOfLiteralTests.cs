@@ -13,26 +13,26 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class OneOfLiteralTests
 {
     private const string Schema = """
-        module app;
+        module app
 
-        scalar State extending String @one_of("Active", "Closed");
+        scalar State extending String @one_of("Active", "Closed")
 
         entity User {
-          id: Int @primary;
-          role: String @one_of("Admin", "Member");
-          state: State;
-          mood: State?;
-          level: Int @one_of(-1, 1, 5);
-          rate: Decimal @one_of(1.5, 2);
-          day: Date @one_of("2026-01-01");
-          code: String @postgres::column_type("citext") @one_of("abc");
-          free: String;
-          team: Team?;
+          id: Int @primary
+          role: String @one_of("Admin", "Member")
+          state: State
+          mood: State?
+          level: Int @one_of(-1, 1, 5)
+          rate: Decimal @one_of(1.5, 2)
+          day: Date @one_of("2026-01-01")
+          code: String @postgres::column_type("citext") @one_of("abc")
+          free: String
+          team: Team?
         }
 
-        entity Team { id: String @primary @one_of("red", "blue"); }
+        entity Team { id: String @primary @one_of("red", "blue") }
 
-        external entity Order { id: Int @primary; stage: String @one_of("New", "Paid"); }
+        external entity Order { id: Int @primary; stage: String @one_of("New", "Paid") }
         """;
 
     [Test]
@@ -46,7 +46,7 @@ public sealed class OneOfLiteralTests
         "mutation m(id: Int, on: Bool) { update User u where u.id == id set { u.role = on ? \"Admin\" : \"Boss\" } }"
     )]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.role = \"Boss\", u.state = \"Active\", u.level = 1, u.rate = 2, u.day = \"2026-01-01\", u.code = \"abc\", u.free = \"\" } }"
+        "mutation m() { insert User u { u.id = 1; u.role = \"Boss\"; u.state = \"Active\"; u.level = 1; u.rate = 2; u.day = \"2026-01-01\"; u.code = \"abc\"; u.free = \"\" } }"
     )]
     [Arguments("query q() { from u in User where u.state == \"Actve\" select u }")]
     [Arguments("query q() { from u in User where \"Actve\" != u.state select u }")]
@@ -57,7 +57,7 @@ public sealed class OneOfLiteralTests
     [Arguments("query q() { from u in User where u.rate == 3 select u }")]
     [Arguments("query q() { from u in User where u.day == \"2026-01-02\" select u }")]
     [Arguments("query q() { from u in User where u.team.id == \"green\" select u }")]
-    [Arguments("query q() { from u in User let r = u.role where r == \"Boss\" select u }")]
+    [Arguments("query q() { from u in User let r = u.role; where r == \"Boss\" select u }")]
     [Arguments("query q() { from u in User select { boss = u.role == \"Boss\" } }")]
     [Arguments("mutation m() { delete User u where u.role == \"Boss\" }")]
     public async Task A_value_that_is_not_listed_is_an_error(string unit)
@@ -94,7 +94,7 @@ public sealed class OneOfLiteralTests
     )]
     [Arguments("query q() { from u in User where (u.mood ?? \"none\") == \"none\" select u }")]
     [Arguments(
-        "query q() { from u in User let m = u.mood ?? \"none\" where m == \"none\" select u }"
+        "query q() { from u in User let m = u.mood ?? \"none\"; where m == \"none\" select u }"
     )]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.level += 2 } }")]
     // Nobody asks the table of an external entity for its constraints (049), so it may hold another value.

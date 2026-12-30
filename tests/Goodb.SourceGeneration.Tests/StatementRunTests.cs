@@ -8,17 +8,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class StatementRunTests
 {
     private const string Schema =
-        "module app;\n"
-        + "scalar Code extending String;\n"
+        "module app\n"
+        + "scalar Code extending String\n"
         + "entity Owner { id: Uuid @primary; name: String; at: DateTime; code: Code; "
-        + "raw: String @postgres::column_type(\"citext\"); }\n"
-        + "entity Numbered { id: Int @primary @generated; name: String; }\n"
-        + "entity Pair { a: Int; b: Uuid; rules { primary(a, b); } }\n"
-        + "entity Item { id: Uuid @primary; owner: Owner; at: DateTime; text: String; }\n"
-        + "entity Line { id: Uuid @primary; number: Int; }\n"
-        + "entity Slot { id: Uuid @primary; pair: Pair; }\n"
-        + "session who: String;\n"
-        + "entity Entry { id: Uuid @primary; by: String @default(session::who); nick: String?; }\n";
+        + "raw: String @postgres::column_type(\"citext\") }\n"
+        + "entity Numbered { id: Int @primary @generated; name: String }\n"
+        + "entity Pair { a: Int; b: Uuid; rules { primary(a, b) } }\n"
+        + "entity Item { id: Uuid @primary; owner: Owner; at: DateTime; text: String }\n"
+        + "entity Line { id: Uuid @primary; number: Int }\n"
+        + "entity Slot { id: Uuid @primary; pair: Pair }\n"
+        + "session who: String\n"
+        + "entity Entry { id: Uuid @primary; by: String @default(session::who); nick: String? }\n";
 
     private const string Batch = "ExecuteBatchAsync(";
 
@@ -39,7 +39,7 @@ public sealed class StatementRunTests
     {
         var generated = Generated(
             $"mutation m({Parameters}) {{ {Owner}{returning}) "
-                + $"insert Item i {{ i.id = item, {assignments} }} }}"
+                + $"insert Item i {{ i.id = item; {assignments} }} }}"
         );
 
         await Assert.That(generated).Contains(Batch);
@@ -65,7 +65,7 @@ public sealed class StatementRunTests
 
         var generated = Generated(
             $"mutation m({Parameters}) {{ {owner}{clause}) "
-                + $"insert Item i {{ i.id = item, {assignments} }} }}"
+                + $"insert Item i {{ i.id = item; {assignments} }} }}"
         );
 
         await Assert.That(generated).DoesNotContain(Batch);
@@ -75,8 +75,8 @@ public sealed class StatementRunTests
     public async Task A_key_that_the_database_numbers_is_waited_for()
     {
         var generated = Generated(
-            "mutation m(id: Uuid, name: String) { with n = (insert Numbered x { x.name = name }) "
-                + "insert Line l { l.id = id, l.number = n } }"
+            "mutation m(id: Uuid, name: String) { with n = (insert Numbered x { x.name = name }); "
+                + "insert Line l { l.id = id; l.number = n } }"
         );
 
         await Assert.That(generated).DoesNotContain(Batch);
@@ -87,10 +87,10 @@ public sealed class StatementRunTests
     {
         var generated = Generated(
             "mutation m(a: Uuid, b: Uuid, c: Uuid, name: String) { "
-                + "with n = (insert Numbered x { x.name = name }) "
-                + "with first = (insert Line l { l.id = a, l.number = 1 }) "
-                + "with second = (insert Line l { l.id = b, l.number = n }) "
-                + "insert Line l { l.id = c, l.number = 2 } }"
+                + "with n = (insert Numbered x { x.name = name }); "
+                + "with first = (insert Line l { l.id = a; l.number = 1 }); "
+                + "with second = (insert Line l { l.id = b; l.number = n }); "
+                + "insert Line l { l.id = c; l.number = 2 } }"
         );
 
         // [n, first] | [second, the last]
@@ -101,8 +101,8 @@ public sealed class StatementRunTests
     public async Task The_parts_of_a_composite_key_that_the_caller_gave_go_in_one_batch()
     {
         var generated = Generated(
-            "mutation m(a: Int, b: Uuid, id: Uuid) { with p = (insert Pair x { x.a = a, x.b = b }) "
-                + "insert Slot s { s.id = id, s.pair = p } }"
+            "mutation m(a: Int, b: Uuid, id: Uuid) { with p = (insert Pair x { x.a = a; x.b = b }); "
+                + "insert Slot s { s.id = id; s.pair = p } }"
         );
 
         await Assert.That(generated).Contains(Batch);
@@ -113,8 +113,8 @@ public sealed class StatementRunTests
     public async Task A_literal_is_bound_again_and_not_waited_for()
     {
         var generated = Generated(
-            "mutation m(id: Uuid) { with n = (insert Line l { l.id = id, l.number = 7 } returning l.number) "
-                + "insert Line k { k.id = id, k.number = n } }"
+            "mutation m(id: Uuid) { with n = (insert Line l { l.id = id; l.number = 7 } returning l.number); "
+                + "insert Line k { k.id = id; k.number = n } }"
         );
 
         await Assert.That(generated).Contains(Batch);
@@ -125,8 +125,8 @@ public sealed class StatementRunTests
     public async Task A_value_of_the_session_is_bound_again_and_not_waited_for()
     {
         var generated = Generated(
-            "mutation m(id: Uuid, other: Uuid) { with who = (insert Entry e { e.id = id } returning e.by) "
-                + "insert Entry f { f.id = other, f.by = who } }"
+            "mutation m(id: Uuid, other: Uuid) { with who = (insert Entry e { e.id = id } returning e.by); "
+                + "insert Entry f { f.id = other; f.by = who } }"
         );
 
         await Assert.That(generated).Contains(Batch);
@@ -138,8 +138,8 @@ public sealed class StatementRunTests
     {
         var generated = Generated(
             "mutation m(id: Uuid, other: Uuid, nick: String?) { "
-                + "with n = (insert Entry e { e.id = id, e.nick = nick } returning e.nick) "
-                + "insert Entry f { f.id = other, f.nick = n } }"
+                + "with n = (insert Entry e { e.id = id; e.nick = nick } returning e.nick); "
+                + "insert Entry f { f.id = other; f.nick = n } }"
         );
 
         await Assert.That(generated).DoesNotContain(Batch);

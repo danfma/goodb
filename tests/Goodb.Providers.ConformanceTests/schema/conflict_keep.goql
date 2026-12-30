@@ -1,125 +1,125 @@
 # Feature 080 Part 2: `on conflict (…) keep` on PostgreSQL and SQLite.
-module conflict_keep;
+module conflict_keep
 
-session tenant: Int;
-session clearance: Int;
+session tenant: Int
+session clearance: Int
 
 entity Tag {
-  id: Int @primary;
-  name: String @unique;
-  note: String?;
-  code: String? @unique;
-  version: Int @concurrency;
+  id: Int @primary
+  name: String @unique
+  note: String?
+  code: String? @unique
+  version: Int @concurrency
 }
 
 entity LiveTag {
-  id: Int @primary;
-  code: String;
-  active: Bool;
+  id: Int @primary
+  code: String
+  active: Bool
 
   rules {
-    unique(code, where: active);
+    unique(code, where: active)
   }
 }
 
 entity Link {
-  id: Int @primary;
-  tag: Tag;
-  label: String;
+  id: Int @primary
+  tag: Tag
+  label: String
 }
 
 entity SecretTag {
-  id: Int @primary;
-  tenant_id: Int @default(session::tenant);
-  name: String;
-  level: Int;
+  id: Int @primary
+  tenant_id: Int @default(session::tenant)
+  name: String
+  level: Int
 
   rules {
-    postgres::policy(tenant_id == session::tenant);
-    postgres::policy(level <= session::clearance);
-    unique(tenant_id, name);
+    postgres::policy(tenant_id == session::tenant)
+    postgres::policy(level <= session::clearance)
+    unique(tenant_id, name)
   }
 }
 
 entity CaseTag {
-  id: Int @primary;
-  code: String @unique @postgres::column_type("public.citext");
-  label: String;
+  id: Int @primary
+  code: String @unique @postgres::column_type("public.citext")
+  label: String
 }
 
 entity GenTag {
-  id: Long @primary @generated;
-  name: String @unique;
+  id: Long @primary @generated
+  name: String @unique
 }
 
 record NewTag {
-  id: Int;
-  name: String;
-  note: String?;
+  id: Int
+  name: String
+  note: String?
 }
 
 record NewCaseTag {
-  id: Int;
-  code: String;
-  label: String;
+  id: Int
+  code: String
+  label: String
 }
 
 record NewSecretTag {
-  id: Int;
-  name: String;
-  level: Int;
+  id: Int
+  name: String
+  level: Int
 }
 
 record NewGenTag {
-  name: String;
+  name: String
 }
 
 mutation keep_tag(id: Int, name: String, note: String?) {
-  insert Tag t matched by t.name { t.id = id t.name = name t.note = note }
+  insert Tag t matched by t.name { t.id = id; t.name = name; t.note = note }
   else keep
   returning t
 }
 
 mutation keep_tag_note(id: Int, name: String, note: String?) {
-  insert Tag t matched by t.name { t.id = id t.name = name t.note = note }
+  insert Tag t matched by t.name { t.id = id; t.name = name; t.note = note }
   else keep
   returning t.note
 }
 
 mutation keep_tag_by_code(id: Int, name: String, code: String?) {
-  insert Tag t matched by t.code { t.id = id t.name = name t.code = code }
+  insert Tag t matched by t.code { t.id = id; t.name = name; t.code = code }
   else keep
   returning t
 }
 
 mutation keep_live_tag(id: Int, code: String, active: Bool) {
-  insert LiveTag t matched by t.code { t.id = id t.code = code t.active = active }
+  insert LiveTag t matched by t.code { t.id = id; t.code = code; t.active = active }
   else keep
   returning t
 }
 
 mutation ensure_tag_and_link(tag_id: Int, name: String, link_id: Int, label: String) {
-  with tag = (insert Tag t matched by t.name { t.id = tag_id t.name = name } else keep)
-  insert Link l { l.id = link_id l.tag = tag l.label = label }
+  with tag = (insert Tag t matched by t.name { t.id = tag_id; t.name = name } else keep)
+  insert Link l { l.id = link_id; l.tag = tag; l.label = label }
   returning l
 }
 
 mutation ensure_tag_atomic(id: Int, name: String) {
   atomic {
-    insert Tag t matched by t.name { t.id = id t.name = name }
+    insert Tag t matched by t.name { t.id = id; t.name = name }
     else keep
     returning t
   }
 }
 
 mutation keep_tags(tags: List<NewTag>) {
-  insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name t.note = row.note }
+  insert Tag t from row in tags matched by t.name { t.id = row.id; t.name = row.name; t.note = row.note }
   else keep
   returning t
 }
 
 mutation keep_tags_ordered(tags: List<NewTag>) {
-  insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name t.note = row.note }
+  insert Tag t from row in tags matched by t.name { t.id = row.id; t.name = row.name; t.note = row.note }
   else keep
   returning t
   order by row
@@ -127,7 +127,7 @@ mutation keep_tags_ordered(tags: List<NewTag>) {
 
 mutation keep_tags_atomic_ordered(tags: List<NewTag>) {
   atomic {
-    insert Tag t from row in tags matched by t.name { t.id = row.id t.name = row.name t.note = row.note }
+    insert Tag t from row in tags matched by t.name { t.id = row.id; t.name = row.name; t.note = row.note }
     else keep
     returning t
     order by row
@@ -135,20 +135,20 @@ mutation keep_tags_atomic_ordered(tags: List<NewTag>) {
 }
 
 mutation keep_case_tags_ordered(tags: List<NewCaseTag>) {
-  insert CaseTag t from row in tags matched by t.code { t.id = row.id t.code = row.code t.label = row.label }
+  insert CaseTag t from row in tags matched by t.code { t.id = row.id; t.code = row.code; t.label = row.label }
   else keep
   returning t
   order by row
 }
 
 mutation keep_secret_tag(id: Int, name: String, level: Int) {
-  insert SecretTag t matched by t.tenant_id, t.name { t.id = id t.name = name t.level = level }
+  insert SecretTag t matched by t.tenant_id, t.name { t.id = id; t.name = name; t.level = level }
   else keep
   returning t
 }
 
 mutation keep_secret_tags_ordered(tags: List<NewSecretTag>) {
-  insert SecretTag t from row in tags matched by t.tenant_id, t.name { t.id = row.id t.name = row.name t.level = row.level }
+  insert SecretTag t from row in tags matched by t.tenant_id, t.name { t.id = row.id; t.name = row.name; t.level = row.level }
   else keep
   returning t
   order by row

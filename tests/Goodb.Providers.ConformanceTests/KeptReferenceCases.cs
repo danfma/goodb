@@ -18,8 +18,8 @@ public sealed record KeptReferenceCase(
 )
 {
     public string Schema =>
-        $"create module school; create entity Room {{ {Target} }} "
-        + $"create entity Stay {{ id: Int @primary; tenant_id: Int; room: Room? by ({Key}); }}";
+        $"create module school; create entity Room {{ {Target} }}; "
+        + $"create entity Stay {{ id: Int @primary; tenant_id: Int; room: Room? by ({Key}) }}";
 }
 
 /// <summary>Every case, of a member and of its entity.</summary>
@@ -73,8 +73,8 @@ public static class KeptReferenceCases
                     x.TargetColumns,
                     x.TargetRow,
                     x.Held,
-                    "alter entity Stay { keep room; }",
-                    $"alter entity Stay {{ restore room: Room? by ({x.Key}); }}"
+                    "alter entity Stay { keep room }",
+                    $"alter entity Stay {{ restore room: Room? by ({x.Key}) }}"
                 );
 
             yield return () =>
@@ -85,8 +85,8 @@ public static class KeptReferenceCases
                     x.TargetColumns,
                     x.TargetRow,
                     x.Held,
-                    "keep entity Stay;",
-                    "restore entity Stay;"
+                    "keep entity Stay",
+                    "restore entity Stay"
                 );
         }
     }

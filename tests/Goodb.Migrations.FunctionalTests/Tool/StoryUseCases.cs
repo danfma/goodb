@@ -5,70 +5,70 @@ namespace Goodb.Migrations.FunctionalTests.Tool;
 public sealed class StoryUseCases
 {
     private const string Shop = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Int @primary;
-          mail: String @unique;
-          notes: String?;
-          fax: String?;
+          id: Int @primary
+          mail: String @unique
+          notes: String?
+          fax: String?
         }
         """;
 
     private const string Orders = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Int @primary;
-          mail: String @unique;
-          phone: String;
+          id: Int @primary
+          mail: String @unique
+          phone: String
         }
 
         entity Order {
-          id: Int @primary;
-          customer: Customer;
+          id: Int @primary
+          customer: Customer
         }
         """;
 
     private const string Notes = """
-        module shop;
+        module shop
 
         entity Customer {
-          id: Int @primary;
-          email: String @unique;
-          phone: String;
+          id: Int @primary
+          email: String @unique
+          phone: String
         }
 
         entity Order {
-          id: Int @primary;
-          customer: Customer;
+          id: Int @primary
+          customer: Customer
         }
 
         entity Note {
-          id: Int @primary;
-          customer: Customer;
-          text: String;
+          id: Int @primary
+          customer: Customer
+          text: String
         }
         """;
 
     private const string WithCoupons = """
-        module shop;
+        module shop
 
         entity Coupon {
-          id: Int @primary;
+          id: Int @primary
         }
 
         entity Order {
-          id: Int @primary;
-          coupon: Coupon?;
+          id: Int @primary
+          coupon: Coupon?
         }
         """;
 
     private const string WithoutCoupons = """
-        module shop;
+        module shop
 
         entity Order {
-          id: Int @primary;
+          id: Int @primary
         }
         """;
 
@@ -88,8 +88,8 @@ public sealed class StoryUseCases
         ana.Write(
             "0001_create_shop.goml",
             ana.Migration("0001_create_shop.goml").TrimEnd()
-                + "\ninsert Customer c { c.id = 1 c.mail = \"a@shop\" }"
-                + "\ndelete Customer c where c.id == 2;\n"
+                + "\ninsert Customer c { c.id = 1; c.mail = \"a@shop\" }"
+                + "\ndelete Customer c where c.id == 2\n"
         );
 
         await ana.RunAsync("lock");
@@ -172,16 +172,16 @@ public sealed class StoryUseCases
         ana.Write(
             "0003_notes.goml",
             """
-            module shop;
+            module shop
 
             create entity Note {
-              id: Int @primary;
-              customer: Customer;
-              text: String;
+              id: Int @primary
+              customer: Customer
+              text: String
             }
 
             alter entity Customer {
-              rename mail to email;
+              rename mail to email
             }
 
             postgres::sql {
@@ -221,9 +221,9 @@ public sealed class StoryUseCases
 
         await ana.RunAsync("create", "--empty", "--name", "drop_notes");
 
-        await Assert.That(ana.Migration("0004_drop_notes.goml")).IsEqualTo("module shop;\n");
+        await Assert.That(ana.Migration("0004_drop_notes.goml")).IsEqualTo("module shop\n");
 
-        ana.Write("0004_drop_notes.goml", "module shop;\nalter entity Customer { drop notes; }\n");
+        ana.Write("0004_drop_notes.goml", "module shop\nalter entity Customer { drop notes }\n");
         await ana.RunAsync("lock");
         await ana.ApplyAsync("--allow-destructive");
 
@@ -256,7 +256,7 @@ public sealed class StoryUseCases
         await elena.RunAsync("create", "--name", "no_coupons");
 
         var kept = elena.Migration("0002_no_coupons.goml");
-        await Assert.That(kept).Contains("keep coupon;").And.Contains("keep entity Coupon;");
+        await Assert.That(kept).Contains("keep coupon;").And.Contains("keep entity Coupon");
 
         // On SQLite too without a rebuild, so it can be scripted.
         await elena.RunAsync("script", "--provider", provider, "--from", "2");
@@ -269,7 +269,7 @@ public sealed class StoryUseCases
         var back = elena.Migration("0003_coupons_back.goml");
         await Assert
             .That(back)
-            .Contains("restore entity Coupon;")
+            .Contains("restore entity Coupon")
             .And.Contains("restore coupon: Coupon?;");
 
         var refused = await elena.GoodbAsync("apply", "-c", database.ConnectionString);
@@ -292,9 +292,9 @@ public sealed class StoryUseCases
 
         elena.Edit(
             "0003_coupons_back.goml",
-            "restore entity Coupon;",
+            "restore entity Coupon",
             """
-            restore entity Coupon;
+            restore entity Coupon
 
             postgres::sql { UPDATE shop."order" SET coupon_id = NULL WHERE coupon_id = 2; }
             sqlite::sql { UPDATE "shop.order" SET coupon_id = NULL WHERE coupon_id = 2; }

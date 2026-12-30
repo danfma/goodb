@@ -39,7 +39,7 @@ public sealed class ReviewFindingsTests
     public async Task A_type_error_in_a_check_points_at_the_expression()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Price { id: Uuid @primary; label: JsonText @check(label == label); }"
+            "entity Price { id: Uuid @primary; label: JsonText @check(label == label) }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -50,7 +50,7 @@ public sealed class ReviewFindingsTests
     public async Task A_check_that_does_not_parse_is_reported_once()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Price { id: Uuid @primary; a: Int @check(a ^ 1 > 0); }"
+            "entity Price { id: Uuid @primary; a: Int @check(a ^ 1 > 0) }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -83,13 +83,13 @@ public sealed class ReviewFindingsTests
 
     // Every place a check can be written has to reject it with a diagnostic, never take the generator down.
     [Test]
-    [Arguments("scalar Code extending String @check(value > 0);")]
-    [Arguments("scalar Code extending String @check(); entity P { id: Uuid @primary; c: Code; }")]
-    [Arguments("abstract entity Base { a: Int; rules { check(missing > 0); } }")]
+    [Arguments("scalar Code extending String @check(value > 0)")]
+    [Arguments("scalar Code extending String @check(); entity P { id: Uuid @primary; c: Code }")]
+    [Arguments("abstract entity Base { a: Int; rules { check(missing > 0) } }")]
     [Arguments(
-        "abstract entity Base { a: Int @check(a == \"x\"); } entity P extending Base { id: Uuid @primary; }"
+        "abstract entity Base { a: Int @check(a == \"x\") } entity P extending Base { id: Uuid @primary }"
     )]
-    [Arguments("entity P { id: Uuid @primary; a: Int @check(nothing > 0); }")]
+    [Arguments("entity P { id: Uuid @primary; a: Int @check(nothing > 0) }")]
     public async Task A_bad_check_never_crashes_the_generator(string declarations)
     {
         var diagnostics = UnitRun.Diagnostics(declarations);

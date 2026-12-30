@@ -14,9 +14,9 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CompositeKeyReferenceTests
 {
     private const string Key =
-        "entity K { a: Int; b: String; us: Set<U>(owner: k); rules { primary(a, b); } }";
+        "entity K { a: Int; b: String; us: Set<U>(owner: k); rules { primary(a, b) } }";
 
-    private const string Referring = "entity U { id: Int @primary; k: K; other: K?; n: Int; }";
+    private const string Referring = "entity U { id: Int @primary; k: K; other: K?; n: Int }";
 
     [Test]
     [Arguments("", "k: K;")]
@@ -30,7 +30,7 @@ public sealed class CompositeKeyReferenceTests
         var block = string.IsNullOrEmpty(rules) ? "" : $" rules {{ {rules} }}";
 
         var result = Run(
-            $"entity K {{ a: Int; b: String; rules {{ primary(a, b); }} }}\nentity U {{ {key}{members}{block} }}"
+            $"entity K {{ a: Int; b: String; rules {{ primary(a, b) }} }}\nentity U {{ {key}{members}{block} }}"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -38,16 +38,16 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("query q() { from u in U select u { id, k: { a, b } } }")]
+    [Arguments("query q() { from u in U select u { id; k: { a; b } } }")]
     [Arguments("query q(n: Int) { from u in U where u.k.a == n select u }")]
     [Arguments("query q(k: K) { from u in U where u.k == k order by u.k select u }")]
     [Arguments("query q(k: optional K) { from u in U where u.k == k when k select u }")]
     [Arguments("query q() { from u in U where u.other is null || u.k != u.other select u }")]
-    [Arguments("query q() { from k in K select k { a, us: { id } } }")]
-    [Arguments("mutation m(k: K) { insert U u { u.id = 1, u.k = k, u.n = 1 } returning u }")]
-    [Arguments("mutation m(k: K) { update U u where u.id == 1 set { u.k = k, u.other = u.k } }")]
+    [Arguments("query q() { from k in K select k { a; us: { id } } }")]
+    [Arguments("mutation m(k: K) { insert U u { u.id = 1; u.k = k; u.n = 1 } returning u }")]
+    [Arguments("mutation m(k: K) { update U u where u.id == 1 set { u.k = k; u.other = u.k } }")]
     [Arguments(
-        "mutation m() { with k = (insert K x { x.a = 1, x.b = \"x\" }) insert U u { u.id = 1, u.k = k, u.n = 1 } }"
+        "mutation m() { with k = (insert K x { x.a = 1; x.b = \"x\" }); insert U u { u.id = 1; u.k = k; u.n = 1 } }"
     )]
     public async Task A_unit_over_a_composite_reference_is_accepted(string unit)
     {
@@ -77,10 +77,10 @@ public sealed class CompositeKeyReferenceTests
     public async Task A_query_of_calls_types_a_parameter_that_holds_a_key()
     {
         const string Schema = """
-            module app;
-            function f(value: Int): Int = "public.f";
-            entity K { a: Int; b: Int; rules { primary(a, b); } }
-            entity P { id: Int @primary; }
+            module app
+            function f(value: Int): Int = "public.f"
+            entity K { a: Int; b: Int; rules { primary(a, b) } }
+            entity P { id: Int @primary }
             """;
 
         const string Units = "query q(k: K, n: Int) { select f(n) }";
@@ -101,8 +101,8 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("entity K { a: Int; k_key: Int; rules { primary(a, k_key); } }", "ORM115")]
-    [Arguments("entity K { a: Int; b: Int; k_key: Int; rules { primary(a, b); } }", "")]
+    [Arguments("entity K { a: Int; k_key: Int; rules { primary(a, k_key) } }", "ORM115")]
+    [Arguments("entity K { a: Int; b: Int; k_key: Int; rules { primary(a, b) } }", "")]
     public async Task A_part_of_a_key_cannot_have_the_name_of_its_type(string entity, string ids)
     {
         var result = Run(entity);
@@ -138,7 +138,7 @@ public sealed class CompositeKeyReferenceTests
     public async Task A_parameter_is_typed_by_an_entity_with_a_composite_key_only()
     {
         var result = Run(
-            "entity A { id: Int @primary; }\nquery q(a: A) { from x in A where x.id == 1 select x }"
+            "entity A { id: Int @primary }\nquery q(a: A) { from x in A where x.id == 1 select x }"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM553"]);
@@ -185,9 +185,9 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("entity K { a: K; n: Int; rules { primary(a, n); } }")]
+    [Arguments("entity K { a: K; n: Int; rules { primary(a, n) } }")]
     [Arguments(
-        "entity K { a: L; n: Int; rules { primary(a, n); } }\nentity L { k: K; n: Int; rules { primary(k, n); } }"
+        "entity K { a: L; n: Int; rules { primary(a, n) } }\nentity L { k: K; n: Int; rules { primary(k, n) } }"
     )]
     public async Task A_key_that_leads_back_to_itself_is_a_build_error(string entities)
     {
@@ -201,7 +201,7 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("entity Inner { x: Int; }", "without a primary key")]
+    [Arguments("entity Inner { x: Int }", "without a primary key")]
     [Arguments("", "without a primary key")]
     public async Task A_key_with_a_part_that_leads_to_no_key_cannot_be_held(
         string inner,
@@ -209,7 +209,7 @@ public sealed class CompositeKeyReferenceTests
     )
     {
         var result = Run(
-            $"entity K {{ o: Inner; n: Int; rules {{ primary(o, n); }} }} {inner}\nentity U {{ id: Int @primary; k: K; }}"
+            $"entity K {{ o: Inner; n: Int; rules {{ primary(o, n) }} }} {inner}\nentity U {{ id: Int @primary; k: K; }}"
         );
 
         var message = result
@@ -230,7 +230,7 @@ public sealed class CompositeKeyReferenceTests
             " ",
             Enumerable
                 .Range(0, Length)
-                .Select(x => $"entity C{x} {{ n: C{x + 1}; v: Int; rules {{ primary(n, v); }} }}")
+                .Select(x => $"entity C{x} {{ n: C{x + 1}; v: Int; rules {{ primary(n, v) }} }}")
         );
 
         var result = await Task.Run(
@@ -259,7 +259,7 @@ public sealed class CompositeKeyReferenceTests
             Enumerable
                 .Range(0, length)
                 .Select(x =>
-                    $"entity C{x} {{ a: C{x + 1}; b: C{x + 1}; rules {{ primary(a, b); }} }}"
+                    $"entity C{x} {{ a: C{x + 1}; b: C{x + 1}; rules {{ primary(a, b) }} }}"
                 )
         );
 
@@ -287,13 +287,13 @@ public sealed class CompositeKeyReferenceTests
     public async Task A_key_with_date_and_time_parts_compiles()
     {
         const string Schema = """
-            module app;
-            entity K { at: DateTime; local: LocalDateTime; rules { primary(at, local); } }
-            entity U { id: Int @primary; k: K?; other: K?; }
+            module app
+            entity K { at: DateTime; local: LocalDateTime; rules { primary(at, local) } }
+            entity U { id: Int @primary; k: K?; other: K? }
             """;
 
         const string Units =
-            "mutation m(k: K) { update U u where u.id == 1 set { u.k = k, u.other = k } } "
+            "mutation m(k: K) { update U u where u.id == 1 set { u.k = k; u.other = k } } "
             + "query q(k: optional K) { from u in U where u.k == k when k select u }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
@@ -319,11 +319,11 @@ public sealed class CompositeKeyReferenceTests
             .CreateDriver(
                 new TestAdditionalText(
                     "schema/one.goql",
-                    "module one;\nentity K { a: Int; b: Int; rules { primary(a, b); } }\nentity U { id: Int @primary; k: K; }"
+                    "module one\nentity K { a: Int; b: Int; rules { primary(a, b) } }\nentity U { id: Int @primary; k: K }"
                 ),
                 new TestAdditionalText(
                     "schema/two.goql",
-                    "module two;\nentity K { a: Int; b: Int; rules { primary(a, b); } }\n" + unit
+                    "module two\nentity K { a: Int; b: Int; rules { primary(a, b) } }\n" + unit
                 )
             )
             .RunGenerators(CSharpCompilation.Create("Tests"))
@@ -341,7 +341,7 @@ public sealed class CompositeKeyReferenceTests
     public async Task An_entity_cannot_take_the_name_of_a_key_type()
     {
         var result = Run(
-            "entity K { a: Int; b: Int; rules { primary(a, b); } }\nentity KKey { id: Int @primary; }"
+            "entity K { a: Int; b: Int; rules { primary(a, b) } }\nentity KKey { id: Int @primary }"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM343"]);
@@ -352,8 +352,8 @@ public sealed class CompositeKeyReferenceTests
     public async Task A_part_that_refers_to_a_key_of_one_member_is_compared_with_a_value_of_that_key()
     {
         const string Schema =
-            "entity P { id: Int @primary; }\nentity K { p: P; n: Int; rules { primary(p, n); } }\n"
-            + "entity U { id: Int @primary; k: K; }\n";
+            "entity P { id: Int @primary }\nentity K { p: P; n: Int; rules { primary(p, n) } }\n"
+            + "entity U { id: Int @primary; k: K }\n";
 
         var whole = Run(Schema + "query q(p: Int) { from u in U where u.k.p == p select u }");
         var named = Run(Schema + "query q(p: Int) { from u in U where u.k.p.id == p select u }");
@@ -364,7 +364,7 @@ public sealed class CompositeKeyReferenceTests
 
     private static GeneratorDriverRunResult Run(string declarations) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + declarations))
+            .CreateDriver(new TestAdditionalText("schema/app.goql", "module app\n" + declarations))
             .RunGenerators(CSharpCompilation.Create("Tests"))
             .GetRunResult();
 }

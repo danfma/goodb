@@ -8,17 +8,17 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ValueCollectionSearchDiagnosticsTests
 {
     private const string Schema = """
-        module app;
+        module app
         entity Product {
-          id: Long @primary;
-          name: String;
-          nick: String?;
-          tags: Set<String>;
-          images: List<String>;
-          titles: Map<String, String>;
-          sizes: Set<Size>;
+          id: Long @primary
+          name: String
+          nick: String?
+          tags: Set<String>
+          images: List<String>
+          titles: Map<String, String>
+          sizes: Set<Size>
         }
-        entity Size { id: Long @primary; product: Product; }
+        entity Size { id: Long @primary; product: Product }
         """;
 
     [Test]

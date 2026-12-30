@@ -8,26 +8,26 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class MapItemDiagnosticsTests
 {
     private const string Schema = """
-        module app;
-        scalar Code extending String @max_length(3);
+        module app
+        scalar Code extending String @max_length(3)
         entity Product {
-          id: Long @primary;
-          name: String;
-          at: DateTime;
-          tags: Set<String>;
-          rows: List<String>;
-          marks: Bag<Long>;
-          labels: Map<String, String>;
-          numbers: Map<Int, String>;
-          titles: Map<String, Title>(key: locale);
-          lines: List<Line>(order: [id]);
-          notes: Set<Line>(owner: noted);
-          locales: Set<String>(from: Title, value: locale);
-          names: Map<String, String>(from: Title, key: locale, value: text);
-          chosen: List<String>(from: Title, value: text, order: [id]);
+          id: Long @primary
+          name: String
+          at: DateTime
+          tags: Set<String>
+          rows: List<String>
+          marks: Bag<Long>
+          labels: Map<String, String>
+          numbers: Map<Int, String>
+          titles: Map<String, Title>(key: locale)
+          lines: List<Line>(order: [id])
+          notes: Set<Line>(owner: noted)
+          locales: Set<String>(from: Title, value: locale)
+          names: Map<String, String>(from: Title, key: locale, value: text)
+          chosen: List<String>(from: Title, value: text, order: [id])
         }
-        entity Title { id: Long @primary; product: Product; locale: String; text: String; size: Int; note: String?; pinned: DateTime; rules { unique(product, locale); } }
-        entity Line { id: Long @primary; product: Product; noted: Product; text: String; }
+        entity Title { id: Long @primary; product: Product; locale: String; text: String; size: Int; note: String?; pinned: DateTime; rules { unique(product, locale) } }
+        entity Line { id: Long @primary; product: Product; noted: Product; text: String }
         """;
 
     [Test]
@@ -62,9 +62,9 @@ public sealed class MapItemDiagnosticsTests
     [Arguments("from p in Product where p.titles[\"en\"] == p.id select p", "ORM405")]
     [Arguments("from p in Product where p.titles[\"en\"] select p", "ORM405")]
     [Arguments("from p in Product order by p.titles[\"en\"] select p", "ORM405")]
-    [Arguments("from p in Product select p { id, names: { x } }", "ORM409")]
-    [Arguments("from p in Product select p { id, locales: x }", "ORM409")]
-    [Arguments("from p in Product select p { id, all = (from n in p.locales select n) }", "ORM143")]
+    [Arguments("from p in Product select p { id; names: { x } }", "ORM409")]
+    [Arguments("from p in Product select p { id; locales: x }", "ORM409")]
+    [Arguments("from p in Product select p { id; all = (from n in p.locales select n) }", "ORM143")]
     public async Task A_form_that_does_not_exist_is_refused(string query, string id)
     {
         var diagnostics = Filled.Diagnostics(Schema, $"query q() {{ {query} }}");
@@ -79,7 +79,7 @@ public sealed class MapItemDiagnosticsTests
     [Arguments("update Product p where p.id == id set { p.locales -= \"a\" }")]
     [Arguments("update Product p where p.id == id set { p.names[\"a\"] = \"b\" }")]
     [Arguments("update Product p where p.id == id set { p.names -= \"a\" }")]
-    [Arguments("insert Product p { p.id = id p.locales = tags }")]
+    [Arguments("insert Product p { p.id = id; p.locales = tags }")]
     public async Task A_write_to_values_of_an_entity_names_the_entity(string statement)
     {
         var diagnostics = Filled.Diagnostics(
@@ -120,7 +120,7 @@ public sealed class MapItemDiagnosticsTests
                 "locales: Set<String>(from: Title, value: locale);",
                 $"locales: {type};"
             ),
-            "query q() { from p in Product select p { id, locales } }"
+            "query q() { from p in Product select p { id; locales } }"
         );
 
         await Assert.That(diagnostics).IsNotEmpty();
@@ -132,7 +132,7 @@ public sealed class MapItemDiagnosticsTests
     [Arguments("from p in Product where p.names[\"a\"] == \"b\" select p")]
     [Arguments("from p in Product where count(p.names) > 0 select p")]
     [Arguments("from p in Product where any(from x in p.names where x == \"a\") select p")]
-    [Arguments("from p in Product select p { id, names }")]
+    [Arguments("from p in Product select p { id; names }")]
     public async Task A_read_of_a_map_of_values_without_a_key_says_so_and_does_not_crash(
         string query
     )
@@ -161,12 +161,12 @@ public sealed class MapItemDiagnosticsTests
               let t = p.titles[locale]
               where p.numbers[key] == "x" || t?.text == locale
               select p {
-                id,
-                locales,
-                names,
-                chosen,
-                title = t { text },
-                whole = t,
+                id
+                locales
+                names
+                chosen
+                title = t { text }
+                whole = t
                 two = p.titles[locale]?.text ?? p.titles["en"]?.text
               }
             }
@@ -185,7 +185,7 @@ public sealed class MapItemDiagnosticsTests
               from p in Product
               where p.titles[locale]?.text == "x"
               order by p.titles[locale]?.text
-              select { a = p.titles[locale]?.text, b = p.titles[locale]?.size, c = p.titles["en"]?.text }
+              select { a = p.titles[locale]?.text; b = p.titles[locale]?.size; c = p.titles["en"]?.text }
             }
             """;
 

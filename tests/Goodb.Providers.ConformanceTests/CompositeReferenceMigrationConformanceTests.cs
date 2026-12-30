@@ -21,9 +21,9 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class CompositeReferenceMigrationConformanceTests
 {
     private const string Created = """
-        create module hall;
-        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
-        create entity Ticket { id: Int @primary; seat: Seat; }
+        create module hall
+        create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
+        create entity Ticket { id: Int @primary; seat: Seat }
         """;
 
     // The seats share their row or their column, so that a statement that leaves a part out takes another one.
@@ -37,15 +37,15 @@ public sealed class CompositeReferenceMigrationConformanceTests
     private const string Tickets = "SELECT * FROM hall.ticket ORDER BY id";
 
     private const string Exchange =
-        "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }";
+        "alter entity Seat { rename row to aside; rename column to row; rename aside to column }";
 
     // A key of two levels, with a row that holds all of it.
     private const string Deep = """
-        create module hall;
-        create entity Hall { id: Int @primary; }
-        create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
-        create entity Spot { seat: Seat; hall: Hall; rules { primary(seat, hall); } }
-        create entity Pass { id: Int @primary; spot: Spot?; }
+        create module hall
+        create entity Hall { id: Int @primary }
+        create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
+        create entity Spot { seat: Seat; hall: Hall; rules { primary(seat, hall) } }
+        create entity Pass { id: Int @primary; spot: Spot? }
         sql {
           INSERT INTO hall.hall VALUES (9);
           INSERT INTO hall.seat VALUES (1, 2);
@@ -59,12 +59,12 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module app;
-            create entity Hall { id: Int @primary; }
-            create entity Seat { row: Int; column: Int; hall: Hall; rules { primary(row, column); } }
-            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
-            create entity Hold { id: Int @primary; seat: Seat; other: Seat?; day: Int; rules { unique(seat, day); } }
-            create entity CheckIn { id: Int @primary; booking: Booking?; }
+            create module app
+            create entity Hall { id: Int @primary }
+            create entity Seat { row: Int; column: Int; hall: Hall; rules { primary(row, column) } }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day) } }
+            create entity Hold { id: Int @primary; seat: Seat; other: Seat?; day: Int; rules { unique(seat, day) } }
+            create entity CheckIn { id: Int @primary; booking: Booking? }
             """
         );
     }
@@ -73,8 +73,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
     public async Task A_reference_declared_before_its_target_gets_its_columns()
     {
         await using var database = await AppliesAsync(
-            "create module app; create entity Ticket { id: Int @primary; seat: Seat; } "
-                + "sql { SELECT 1 } create entity Seat { row: Int; column: Int; rules { primary(row, column); } }"
+            "create module app; create entity Ticket { id: Int @primary; seat: Seat }; "
+                + "sql { SELECT 1 }; create entity Seat { row: Int; column: Int; rules { primary(row, column) } }"
         );
     }
 
@@ -83,13 +83,13 @@ public sealed class CompositeReferenceMigrationConformanceTests
     public async Task What_create_writes_for_an_entity_that_comes_back_keeps_its_rows()
     {
         const string Seat =
-            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } ";
+            "entity Seat { row: Int; column: Int; rules { primary(row, column) } } ";
 
-        const string Pass = "entity Pass { id: Int @primary; seat: Seat @unique; other: Seat?; }";
+        const string Pass = "entity Pass { id: Int @primary; seat: Seat @unique; other: Seat? }";
 
         var written = Authored(Seat + Pass, Seat, Seat + Pass);
 
-        await Assert.That(written[2]).Contains("restore entity Pass;");
+        await Assert.That(written[2]).Contains("restore entity Pass");
         await Assert.That(written[2]).DoesNotContain("drop");
 
         await using var database = await AppliesAsync(
@@ -123,7 +123,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "alter entity Ticket { rename seat to place; }"
+            "alter entity Ticket { rename seat to place }"
         );
 
         await Assert
@@ -141,7 +141,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "alter entity Seat { rename column to number; }"
+            "alter entity Seat { rename column to number }"
         );
 
         await Assert
@@ -160,7 +160,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "alter entity Seat { rename row to aside; rename column to row; rename aside to column; }"
+            "alter entity Seat { rename row to aside; rename column to row; rename aside to column }"
         );
 
         await Assert
@@ -178,17 +178,17 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module hall;
-            create entity Seat { rowNumber: Int; column: Int; rules { primary(rowNumber, column); } }
-            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
-            create entity CheckIn { id: Int @primary; booking: Booking; }
+            create module hall
+            create entity Seat { rowNumber: Int; column: Int; rules { primary(rowNumber, column) } }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day) } }
+            create entity CheckIn { id: Int @primary; booking: Booking }
             """,
             "sql { INSERT INTO hall.seat (row_number, \"column\") VALUES (1, 2); "
                 + "INSERT INTO hall.booking (seat_row_number, seat_column, day) VALUES (1, 2, 3); "
                 + "INSERT INTO hall.check_in (id, booking_seat_row_number, booking_seat_column, booking_day) "
                 + "VALUES (7, 1, 2, 3) }",
-            "alter entity Seat { rename rowNumber to seatNumber; }",
-            "alter entity Booking { rename seat to place; }"
+            "alter entity Seat { rename rowNumber to seatNumber }",
+            "alter entity Booking { rename seat to place }"
         );
 
         await Assert
@@ -206,9 +206,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "alter entity Ticket { keep seat; }",
+            "alter entity Ticket { keep seat }",
             "sql { INSERT INTO hall.ticket (id) VALUES (12) }",
-            "alter entity Ticket { restore seat: Seat?; }"
+            "alter entity Ticket { restore seat: Seat? }"
         );
 
         await Assert
@@ -222,9 +222,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "keep entity Ticket;",
+            "keep entity Ticket",
             "sql { SELECT 1 }",
-            "restore entity Ticket;"
+            "restore entity Ticket"
         );
 
         await Assert.That(await database.RowsAsync(Tickets)).IsEquivalentTo(["10|1|2", "11|2|1"]);
@@ -236,9 +236,9 @@ public sealed class CompositeReferenceMigrationConformanceTests
         var directory = Directory(
             Created,
             Rows,
-            "alter entity Ticket { keep seat; }",
+            "alter entity Ticket { keep seat }",
             "sql { DELETE FROM hall.seat WHERE \"row\" = 2 }",
-            "alter entity Ticket { restore seat: Seat; }"
+            "alter entity Ticket { restore seat: Seat }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -250,8 +250,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
     // The parts are called as they were when they come back, so that each ticket is of the seat that it was of.
     [Test]
-    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
-    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("alter entity Ticket { keep seat }", "alter entity Ticket { restore seat: Seat }")]
+    [Arguments("keep entity Ticket", "restore entity Ticket")]
     public async Task Parts_that_exchange_their_names_and_back_leave_a_kept_reference_its_seats(
         string keep,
         string restore
@@ -270,8 +270,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
     }
 
     [Test]
-    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
-    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("alter entity Ticket { keep seat }", "alter entity Ticket { restore seat: Seat }")]
+    [Arguments("keep entity Ticket", "restore entity Ticket")]
     public async Task Parts_that_exchanged_their_names_hold_a_kept_reference_back(
         string keep,
         string restore
@@ -297,8 +297,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
 
     // The 'run' says what the columns hold: here, that they are those of the same parts under their new names.
     [Test]
-    [Arguments("alter entity Ticket { keep seat; }", "alter entity Ticket { restore seat: Seat; }")]
-    [Arguments("keep entity Ticket;", "restore entity Ticket;")]
+    [Arguments("alter entity Ticket { keep seat }", "alter entity Ticket { restore seat: Seat }")]
+    [Arguments("keep entity Ticket", "restore entity Ticket")]
     public async Task A_declare_gives_a_kept_reference_the_new_names_of_its_parts(
         string keep,
         string restore
@@ -333,19 +333,19 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module hall;
-            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
+            create module hall
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column) } }
             sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
             """,
             """
             alter entity Seat {
-              alter row: Int @column("aside");
-              alter column: Int @column("row");
-              alter row: Int @column("column");
-              keep beside;
+              alter row: Int @column("aside")
+              alter column: Int @column("row")
+              alter row: Int @column("column")
+              keep beside
             }
             """,
-            "alter entity Seat { restore beside: Seat?; }"
+            "alter entity Seat { restore beside: Seat? }"
         );
 
         // The member 'row' is in "column".
@@ -363,13 +363,13 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module hall;
-            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column); } }
+            create module hall
+            create entity Seat { row: Int; column: Int; beside: Seat?; rules { primary(row, column) } }
             sql { INSERT INTO hall.seat VALUES (1, 2, NULL, NULL), (2, 1, 1, 2); }
             """,
             Exchange.Replace("Seat { ", "Seat { keep beside; "),
             Exchange,
-            "alter entity Seat { restore beside: Seat?; }"
+            "alter entity Seat { restore beside: Seat? }"
         );
 
         await Assert
@@ -387,11 +387,11 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Deep,
             """
-            alter entity Hall { alter id: Long @primary; rename id to code; }
-            alter entity Seat { alter column: Long; rename column to number; }
-            alter entity Spot { rename hall to room; rename seat to chair; }
-            rename entity Hall to Room;
-            alter entity Pass { rename spot to place; }
+            alter entity Hall { alter id: Long @primary; rename id to code }
+            alter entity Seat { alter column: Long; rename column to number }
+            alter entity Spot { rename hall to room; rename seat to chair }
+            rename entity Hall to Room
+            alter entity Pass { rename spot to place }
             """
         );
 
@@ -410,14 +410,14 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             Deep,
-            "create module stage;",
+            "create module stage",
             """
-            rename entity hall.Hall to stage.Hall;
-            module hall;
-            create entity Hall { name: String @primary; }
-            rename entity hall.Seat to stage.Seat;
-            rename entity hall.Spot to stage.Spot;
-            rename entity hall.Pass to stage.Pass;
+            rename entity hall.Hall to stage.Hall
+            module hall
+            create entity Hall { name: String @primary }
+            rename entity hall.Seat to stage.Seat
+            rename entity hall.Spot to stage.Spot
+            rename entity hall.Pass to stage.Pass
             """
         );
 
@@ -432,10 +432,10 @@ public sealed class CompositeReferenceMigrationConformanceTests
         var directory = Directory(
             Created,
             Rows,
-            "alter entity Ticket { alter seat: Seat?; }",
-            "alter entity Ticket { keep seat; }",
+            "alter entity Ticket { alter seat: Seat? }",
+            "alter entity Ticket { keep seat }",
             "sql { UPDATE hall.ticket SET seat_row = NULL }",
-            "alter entity Ticket { restore seat: Seat?; }"
+            "alter entity Ticket { restore seat: Seat? }"
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
@@ -453,7 +453,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
         await using var database = await AppliesAsync(
             Created,
             Rows,
-            "alter entity Ticket { drop seat; }"
+            "alter entity Ticket { drop seat }"
         );
 
         await Assert.That(await database.RowsAsync(Tickets)).IsEquivalentTo(["10", "11"]);
@@ -465,18 +465,18 @@ public sealed class CompositeReferenceMigrationConformanceTests
     {
         await using var database = await AppliesAsync(
             """
-            create module hall;
-            create entity Seat { row: Int; column: Int; rules { primary(row, column); } }
-            create entity Ticket { id: Int @primary; seat: Seat? @unique; }
-            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } }
-            create entity CheckIn { id: Int @primary; booking: Booking; }
+            create module hall
+            create entity Seat { row: Int; column: Int; rules { primary(row, column) } }
+            create entity Ticket { id: Int @primary; seat: Seat? @unique }
+            create entity Booking { seat: Seat; day: Int; rules { primary(seat, day) } }
+            create entity CheckIn { id: Int @primary; booking: Booking }
             """,
             "sql { INSERT INTO hall.seat VALUES (1, 1), (1, 2); INSERT INTO hall.booking (seat_row, seat_column, day) VALUES (1, 2, 3); "
                 + "INSERT INTO hall.check_in (id, booking_seat_row, booking_seat_column, booking_day) VALUES (1, 1, 2, 3) }",
-            "alter entity Ticket { rename seat to place; }",
-            "keep entity CheckIn; keep entity Booking;",
+            "alter entity Ticket { rename seat to place }",
+            "keep entity CheckIn; keep entity Booking",
             "sql { SELECT 1 }",
-            "restore entity Booking; restore entity CheckIn;"
+            "restore entity Booking; restore entity CheckIn"
         );
 
         await Assert
@@ -537,19 +537,19 @@ public sealed class CompositeReferenceMigrationConformanceTests
     public async Task What_create_writes_for_each_change_of_a_project_gives_the_schema()
     {
         const string Seat =
-            "entity Seat { row: Int; column: Int; rules { primary(row, column); } } ";
+            "entity Seat { row: Int; column: Int; rules { primary(row, column) } } ";
 
         await using var database = await AppliesAsync(
             Authored(
-                Seat + "entity Ticket { id: Int @primary; }",
-                Seat + "entity Ticket { id: Int @primary; seat: Seat?; }",
+                Seat + "entity Ticket { id: Int @primary }",
+                Seat + "entity Ticket { id: Int @primary; seat: Seat? }",
                 Seat
-                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; rules { unique(seat, day); } }",
-                Seat + "entity Ticket { id: Int @primary; day: Int?; }",
+                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; rules { unique(seat, day) } }",
+                Seat + "entity Ticket { id: Int @primary; day: Int? }",
                 Seat
-                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int?; } "
-                    + "entity Booking { seat: Seat; day: Int; rules { primary(seat, day); } } "
-                    + "entity CheckIn { id: Int @primary; booking: Booking?; }"
+                    + "entity Ticket { id: Int @primary; seat: Seat?; day: Int? } "
+                    + "entity Booking { seat: Seat; day: Int; rules { primary(seat, day) } } "
+                    + "entity CheckIn { id: Int @primary; booking: Booking? }"
             )
         );
     }
@@ -573,7 +573,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
             migrations.Add(
                 Written(
                     state,
-                    [new SchemaSource("schema/app.goql", "module app; " + project, "snake_case")]
+                    [new SchemaSource("schema/app.goql", "module app " + project, "snake_case")]
                 )
             );
         }
