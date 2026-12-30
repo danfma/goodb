@@ -177,6 +177,40 @@ internal sealed class AggregatePlanner(
             return null;
         }
 
+        if (
+            !TryPrepareLayeredSource(query, innerRows, out var selectedValue, out var distinctItems)
+        )
+        {
+            scope.Leave(innerRows.Outer);
+
+            return null;
+        }
+
+        var element = DeclareLayeredElement(query, innerRows, selectedValue);
+        ApplyLayeredClauses(query, innerRows, element);
+
+        return new AggregateRows(
+            innerRows with
+            {
+                Query = query,
+                Name = query.Alias,
+                ReadsValues = innerRows.ReadsValues,
+            },
+            InnerDistinct: innerRows.IsDistinct,
+            DistinctItems: distinctItems
+        );
+    }
+
+    private bool TryPrepareLayeredSource(
+        QueryBlockModel query,
+        CollectionRows innerRows,
+        out LetSymbol? selectedValue,
+        out List<SqlSelectItem>? distinctItems
+    )
+    {
+        selectedValue = null;
+        distinctItems = null;
+
         if (innerRows.IsDistinct && !innerRows.ReadsValues)
         {
             scope.Report(
@@ -185,25 +219,25 @@ internal sealed class AggregatePlanner(
                 "distinct rows cannot be filtered or transformed again; write 'where' before 'select distinct'"
             );
 
-            scope.Leave(innerRows.Outer);
-
-            return null;
+            return false;
         }
 
-        var distinctItems =
-            innerRows.IsDistinct && innerRows.ReadsValues
-                ? Selected(query.Location, innerRows)
-                : null;
+        if (innerRows.IsDistinct && innerRows.ReadsValues)
+        {
+            distinctItems = Selected(query.Location, innerRows);
+        }
 
         scope.Joins = innerRows.Stages.Current.FilterJoins;
 
-        if (!TrySelectedValue(query.Location, innerRows, out var selectedValue))
-        {
-            scope.Leave(innerRows.Outer);
+        return TrySelectedValue(query.Location, innerRows, out selectedValue);
+    }
 
-            return null;
-        }
-
+    private LetSymbol? DeclareLayeredElement(
+        QueryBlockModel query,
+        CollectionRows innerRows,
+        LetSymbol? selectedValue
+    )
+    {
         // A paged or grouped inner source must be sealed before outer clauses or select distinct run so they
         // operate on the inner result rather than mutating the inner page or GROUP BY.
         var mustSeal =
@@ -240,6 +274,15 @@ internal sealed class AggregatePlanner(
             innerRows.Stages.Close();
         }
 
+        return element;
+    }
+
+    private void ApplyLayeredClauses(
+        QueryBlockModel query,
+        CollectionRows innerRows,
+        LetSymbol? element
+    )
+    {
         var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
 
         new ClausePlanner(scope, context, innerRows.Stages, uses)
@@ -266,17 +309,6 @@ internal sealed class AggregatePlanner(
         }
 
         scope.Joins = innerRows.Stages.Current.FilterJoins;
-
-        return new AggregateRows(
-            innerRows with
-            {
-                Query = query,
-                Name = query.Alias,
-                ReadsValues = innerRows.ReadsValues,
-            },
-            InnerDistinct: innerRows.IsDistinct,
-            DistinctItems: distinctItems
-        );
     }
 
     // What an outer query alias stands for when layered over an inner collection: null when it is a row.
@@ -507,14 +539,6 @@ internal sealed class AggregatePlanner(
 
         if (rows.Stages.Current.IsGrouped)
         {
-            if (
-                rows.Stages.Current.GroupAlias is { } groupAlias
-                && SqlRewriter.HasSubqueryReadingGroupAggregate(operand.Sql, groupAlias)
-            )
-            {
-                return AllMatchProjected(aggregate, operand, joins: [], distinct: false);
-            }
-
             rows.Stages.Current.Having.Add(new NotTrueExpr(operand.Sql));
         }
         else

@@ -215,7 +215,7 @@ internal sealed record GroupClause(
         Rows.Expressions.Concat(Keys.Select(x => x.Value));
 }
 
-/// <summary>What each group holds: one row alias (<c>group o</c>) or named members (<c>group { o.total, c.rate, net }</c>).</summary>
+/// <summary>What each group holds: one row alias (<c>group o</c>) or named members (<c>group { o.total; c.rate; net }</c>).</summary>
 internal sealed record GroupedRows(
     string? Alias,
     LocationInfo? AliasLocation,

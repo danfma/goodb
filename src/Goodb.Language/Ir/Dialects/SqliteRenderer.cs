@@ -795,11 +795,25 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "CASE WHEN " + value + " IS NOT NULL THEN hex(" + value + ") END"
             : value;
 
+    // SQLite isolates Decimal comparisons/IN and EndsWith inside nested subqueries, so group aggregates inside them
+    // must be hoisted to the grouped block first (087).
+    protected override bool WrapsAggregateInSubquery(SqlExpr node) =>
+        node switch
+        {
+            ComparisonExpr c => c.Type == GoodbType.Decimal,
+            InExpr x => x.Type == GoodbType.Decimal,
+            InListExpr x => x.Type == GoodbType.Decimal,
+            TextFunctionExpr t => t.Function == TextFunction.EndsWith,
+            _ => false,
+        };
+
     // SQLite has no lateral subquery, so the rows with the values computed for them are a step of their own, which is
     // materialized so that each value is computed once. What needs no value is applied in that step, which keeps
     // the order of the clauses.
     protected override SelectBlock Lower(SelectBlock block)
     {
+        block = base.Lower(block);
+
         var computed = new HashSet<string>(
             block.Joins.OfType<ComputeJoin>().Select(x => x.Alias),
             System.StringComparer.Ordinal

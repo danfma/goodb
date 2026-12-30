@@ -660,3 +660,46 @@ query grouped_having_subquery_wrappers(rate: Decimal) {
     flat_sum = sum(from x in g select rate)
   }
 }
+
+# Optional when-guarded Decimal aggregate in HAVING (hoisted with NULL guard on SQLite, direct HAVING on PostgreSQL).
+query optional_guarded_having_decimal(status: optional String) {
+  from s in Sale
+  group s by shop = s.shop into g
+  where sum(from x in g where x.status == status select x.total) >= 10.0 when status
+  order by g.shop ascending
+  select {
+    g.shop
+    n = count(g)
+  }
+}
+
+# Optional when-guarded fitted Decimal aggregate in HAVING (hoisted with NULL guard on both PostgreSQL and SQLite).
+query optional_guarded_having_fitted(status: optional String) {
+  from s in Sale
+  group s by shop = s.shop into g
+  where sum(from x in g where x.status == status select x.total) / count(g) >= 10.0 when status
+  order by g.shop ascending
+  select {
+    g.shop
+    n = count(g)
+  }
+}
+
+# Outer-paged grouped query (HAVING wraps group aggregate) combined with a collection member in select.
+query grouped_paged_outer_having_with_collection() {
+  from s in Sale
+  group s by shop = s.shop into g
+  where sum(from x in g select x.total) / count(g) >= 25.0
+  order by g.shop ascending
+  take 2
+  select {
+    g.shop
+    ticket = sum(from x in g select x.total) / count(g)
+    sale_ids = (
+      from s2 in Sale
+      where s2.shop.id == g.shop
+      order by s2.id ascending
+      select s2.id
+    )
+  }
+}

@@ -622,8 +622,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return composer.FixedText();
     }
 
-    /// <summary>Puts a block in the form the dialect writes it in (default: the block as it is).</summary>
-    protected virtual SelectBlock Lower(SelectBlock block) => block;
+    /// <summary>
+    /// Whether this dialect renders <paramref name="node"/> as a nested SQL subquery so any group aggregate inside it
+    /// must be hoisted out to the enclosing <c>GROUP BY</c> block first (087).
+    /// </summary>
+    protected virtual bool WrapsAggregateInSubquery(SqlExpr node) => false;
+
+    /// <summary>Puts a block in the form the dialect writes it in.</summary>
+    protected virtual SelectBlock Lower(SelectBlock block) =>
+        GroupedBlockSealer.SealForDialect(block, WrapsAggregateInSubquery);
 
     /// <summary>
     /// What reads the value of <paramref name="expression"/>, already written, where it leaves the statement; null
@@ -1555,6 +1562,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderOverRows(SqlExpr expr, bool numbered) =>
         expr switch
         {
+            ConditionalExpr cond => _spliced is not null
+                ? Splice([
+                    new SqlFragment(
+                        RenderExpr(cond.Condition, numbered),
+                        [.. cond.Guards],
+                        Otherwise: "NULL"
+                    ),
+                ])
+                : RenderExpr(cond.Condition, numbered),
             ScalarExpr x => "(" + RenderBlock(x.Block, numbered) + ")",
             ExistsBlockExpr x => (x.Negated ? "NOT EXISTS (" : "EXISTS (")
                 + RenderBlock(x.Block, numbered)

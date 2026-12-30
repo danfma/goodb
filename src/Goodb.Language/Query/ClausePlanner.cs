@@ -97,7 +97,7 @@ internal sealed class ClausePlanner(
         if (
             stages.Current.IsGrouped
             && stages.Current.GroupAlias is { } groupAlias
-            && translated.Any(x => SqlRewriter.HasSubqueryReadingGroupAggregate(x, groupAlias))
+            && translated.Any(x => SqlInspect.HasSubqueryReadingGroupAggregate(x, groupAlias))
         )
         {
             scope.Report(
@@ -130,7 +130,7 @@ internal sealed class ClausePlanner(
             stages.Current.IsGrouped
             && stages.Current.GroupAlias is { } groupAlias
             && clause.Terms.Count > 0
-            && translated.Any(x => SqlRewriter.HasSubqueryReadingGroupAggregate(x.Expr, groupAlias))
+            && translated.Any(x => SqlInspect.HasSubqueryReadingGroupAggregate(x.Expr, groupAlias))
         )
         {
             scope.Report(

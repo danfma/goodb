@@ -149,75 +149,87 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             return null;
         }
 
-        var outer = scope.Enter();
-        var savedJoins = scope.Joins;
-        var savedGroupAggregateDepth = scope.GroupAggregateDepth;
+        var callerJoins = scope.Joins;
         var groupJoins = new List<SqlJoin>();
-        scope.Joins = groupJoins;
-        scope.GroupAggregateDepth = group.BlockDepth;
+        var outer = scope.EnterGroupAggregate(group.BlockDepth, groupJoins);
 
         try
         {
-            DeclareGroupElement(query, group.Payload);
-
-            if (!_validator.CheckNoNestedRowAggregates(query, group))
-            {
-                return null;
-            }
-
-            var errorsBefore = context.Errors;
-            var filter = ReadFilter(query);
-
-            if (context.Errors > errorsBefore)
-            {
-                return null;
-            }
-
-            if (
-                filter is not null
-                && _validator.RejectNestedAggregateOrSubquery(filter, query.Location, group.Name)
-            )
-            {
-                return null;
-            }
-
-            var translated = call.Kind switch
-            {
-                AggregateKind.Count => GroupCount(call, query, group, filter),
-                AggregateKind.Any => GroupAny(query, group, filter),
-                AggregateKind.All => GroupAll(call, query, group, filter),
-                _ => GroupSummary(call, query, group, filter),
-            };
-
-            if (translated is null)
-            {
-                return null;
-            }
-
-            var finalized = FinalizeAggregate(translated, groupJoins, group, call.Location);
-
-            if (finalized is null)
-            {
-                return null;
-            }
-
-            // Joins created when evaluating an aggregate from a later stage or nested collection belong to the
-            // grouped stage itself so the hoisted aggregate can read them from the grouped FROM clause.
-            if (group.Stage.IsClosed || scope.BlockDepth != group.BlockDepth)
-            {
-                scope.AddGroupFilterJoins(group.Stage, groupJoins);
-            }
-            else
-            {
-                savedJoins.AddRange(groupJoins);
-            }
-
-            return finalized;
+            return TranslateGroupQuery(call, query, group, groupJoins, callerJoins);
         }
         finally
         {
-            scope.GroupAggregateDepth = savedGroupAggregateDepth;
             scope.Leave(outer);
+        }
+    }
+
+    private Operand? TranslateGroupQuery(
+        AggregateCallExpression call,
+        QueryBlockModel query,
+        GroupSymbol group,
+        List<SqlJoin> groupJoins,
+        List<SqlJoin> callerJoins
+    )
+    {
+        DeclareGroupElement(query, group.Payload!);
+
+        if (!_validator.CheckNoNestedRowAggregates(query, group))
+        {
+            return null;
+        }
+
+        var errorsBefore = context.Errors;
+        var filter = ReadFilter(query);
+
+        if (context.Errors > errorsBefore)
+        {
+            return null;
+        }
+
+        if (
+            filter is not null
+            && _validator.RejectNestedAggregateOrSubquery(filter, query.Location, group.Name)
+        )
+        {
+            return null;
+        }
+
+        var translated = call.Kind switch
+        {
+            AggregateKind.Count => GroupCount(call, query, group, filter),
+            AggregateKind.Any => GroupAny(query, group, filter),
+            AggregateKind.All => GroupAll(call, query, group, filter),
+            _ => GroupSummary(call, query, group, filter),
+        };
+
+        if (
+            translated is null
+            || FinalizeAggregate(translated, groupJoins, group, call.Location) is not { } finalized
+        )
+        {
+            return null;
+        }
+
+        AttachGroupJoins(group, groupJoins, callerJoins);
+
+        return finalized;
+    }
+
+    // Joins created when evaluating an aggregate from a later stage or nested collection belong to the grouped stage
+    // itself so the hoisted aggregate can read them from the grouped FROM clause.
+    private void AttachGroupJoins(
+        GroupSymbol group,
+        List<SqlJoin> groupJoins,
+        List<SqlJoin> callerJoins
+    )
+    {
+        if (group.Stage.IsClosed || scope.BlockDepth != group.BlockDepth)
+        {
+            scope.AddGroupFilterJoins(group.Stage, groupJoins);
+        }
+        else
+        {
+            callerJoins.AddRange(groupJoins);
         }
     }
 
@@ -304,70 +316,17 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
     {
         if (query.Select.Value is { } valueExpr)
         {
-            if (
-                valueExpr.Unwrapped is NameExpression { Segments.Count: 1 } single
-                && single.Segments[0].Text == query.Alias
-            )
-            {
-                scope.Report(
-                    DiagnosticDescriptors.InvalidAggregateArgument,
-                    valueExpr.Location,
-                    "'select distinct' inside 'count' over a group must select a value or reference, not the whole row"
-                );
-
-                return null;
-            }
-
-            if (ReadDistinctOperand(valueExpr, group.Name) is not { } operand)
-            {
-                return null;
-            }
-
-            return BuildDistinctCount([operand], filter, group.Name);
+            return GroupDistinctValue(valueExpr, query.Alias, group.Name, filter);
         }
 
         if (query.Select.Composition is { Members.Count: > 0 } composition)
         {
-            var operands = new List<Operand>(composition.Members.Count);
-
-            foreach (var member in composition.Members)
-            {
-                if (ReadDistinctOperand(member.Value, group.Name) is not { } operand)
-                {
-                    return null;
-                }
-
-                operands.Add(operand);
-            }
-
-            return BuildDistinctCount(operands, filter, group.Name);
+            return GroupDistinctComposition(composition, group.Name, filter);
         }
 
         if (query.Select.Projection.Count > 0)
         {
-            var operands = new List<Operand>(query.Select.Projection.Count);
-
-            foreach (var member in query.Select.Projection)
-            {
-                var location = member.Location ?? query.Location;
-
-                var path = new NameExpression(
-                    [
-                        new NameSegment(query.Alias, location),
-                        new NameSegment(member.Name, location),
-                    ],
-                    location
-                );
-
-                if (ReadDistinctOperand(path, group.Name) is not { } operand)
-                {
-                    return null;
-                }
-
-                operands.Add(operand);
-            }
-
-            return BuildDistinctCount(operands, filter, group.Name);
+            return GroupDistinctProjection(query, group.Name, filter);
         }
 
         scope.Report(
@@ -377,6 +336,81 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         );
 
         return null;
+    }
+
+    private Operand? GroupDistinctValue(
+        Expression valueExpr,
+        string elementAlias,
+        string groupName,
+        SqlExpr? filter
+    )
+    {
+        if (
+            valueExpr.Unwrapped is NameExpression { Segments.Count: 1 } single
+            && single.Segments[0].Text == elementAlias
+        )
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidAggregateArgument,
+                valueExpr.Location,
+                "'select distinct' inside 'count' over a group must select a value or reference, not the whole row"
+            );
+
+            return null;
+        }
+
+        return ReadDistinctOperand(valueExpr, groupName) is { } operand
+            ? BuildDistinctCount([operand], filter, groupName)
+            : null;
+    }
+
+    private Operand? GroupDistinctComposition(
+        FreeComposition composition,
+        string groupName,
+        SqlExpr? filter
+    )
+    {
+        var operands = new List<Operand>(composition.Members.Count);
+
+        foreach (var member in composition.Members)
+        {
+            if (ReadDistinctOperand(member.Value, groupName) is not { } operand)
+            {
+                return null;
+            }
+
+            operands.Add(operand);
+        }
+
+        return BuildDistinctCount(operands, filter, groupName);
+    }
+
+    private Operand? GroupDistinctProjection(
+        QueryBlockModel query,
+        string groupName,
+        SqlExpr? filter
+    )
+    {
+        var operands = new List<Operand>(query.Select.Projection.Count);
+
+        foreach (var member in query.Select.Projection)
+        {
+            var location = member.Location ?? query.Location;
+
+            var path = new NameExpression(
+                [new NameSegment(query.Alias, location), new NameSegment(member.Name, location)],
+                location
+            );
+
+            if (ReadDistinctOperand(path, groupName) is not { } operand)
+            {
+                return null;
+            }
+
+            operands.Add(operand);
+        }
+
+        return BuildDistinctCount(operands, filter, groupName);
     }
 
     private Operand? ReadDistinctOperand(Expression valueExpr, string groupName)
@@ -527,54 +561,8 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         LocationInfo location
     )
     {
-        var requiresHoisting = group.Stage.IsClosed || scope.BlockDepth != group.BlockDepth;
-
-        if (
-            requiresHoisting
-            && scope.BlockDepth != group.BlockDepth
-            && ReadsNestedBlockAlias(operand.Sql, groupJoins, group.BlockDepth)
-        )
+        if (!CheckHoistConstraints(operand, groupJoins, group, location))
         {
-            scope.Report(
-                DiagnosticDescriptors.UnsupportedGroupQueryClause,
-                location,
-                $"cannot reference an alias from an enclosing nested query inside an aggregate over group '{group.Name}'"
-            );
-
-            return null;
-        }
-
-        if (group.BlockDepth > 0 && ReadsOnlyOuterBlockAliases(operand.Sql, group.BlockDepth))
-        {
-            scope.Report(
-                DiagnosticDescriptors.UnsupportedGroupQueryClause,
-                location,
-                $"an aggregate over group '{group.Name}' cannot depend solely on outer-query columns; read a member of the grouped rows or move the expression outside the aggregate"
-            );
-
-            return null;
-        }
-
-        if (
-            requiresHoisting
-            && scope.Guards.Count > 0
-            && SqlRewriter.Any(
-                operand.Sql,
-                x => x is ParamExpr p && scope.IsGuardedBind(p.Index),
-                skipsSubqueries: false
-            )
-        )
-        {
-            var contextText = group.Stage.IsClosed
-                ? "after 'skip' or 'take'"
-                : "inside a nested query";
-
-            scope.Report(
-                DiagnosticDescriptors.UnsupportedGroupQueryClause,
-                location,
-                $"cannot use a 'when'-guarded optional parameter inside an aggregate over group '{group.Name}' {contextText}"
-            );
-
             return null;
         }
 
@@ -583,20 +571,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             return operand;
         }
 
-        var laterAliases = group.Stages.ComputedAliasesAfter(group.Stage);
-
-        var readsLaterOrExported =
-            (laterAliases.Count > 0 && SqlRewriter.Reads(operand.Sql).Any(laterAliases.Contains))
-            || SqlRewriter.Any(
-                operand.Sql,
-                x =>
-                    x is ColumnExpr c
-                    && c.Alias == group.RootAlias
-                    && group.Stage.HasExportedColumn(c.Column),
-                skipsSubqueries: false
-            );
-
-        if (readsLaterOrExported)
+        if (ReadsClosedStageValues(operand.Sql, group))
         {
             scope.Report(
                 DiagnosticDescriptors.UnsupportedGroupQueryClause,
@@ -615,6 +590,82 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         );
 
         return operand.AsColumn(group.RootAlias, exportName);
+    }
+
+    private bool CheckHoistConstraints(
+        Operand operand,
+        IReadOnlyList<SqlJoin> groupJoins,
+        GroupSymbol group,
+        LocationInfo location
+    )
+    {
+        var requiresHoisting = group.Stage.IsClosed || scope.BlockDepth != group.BlockDepth;
+
+        if (
+            requiresHoisting
+            && scope.BlockDepth != group.BlockDepth
+            && ReadsNestedBlockAlias(operand.Sql, groupJoins, group.BlockDepth)
+        )
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                location,
+                $"cannot reference an alias from an enclosing nested query inside an aggregate over group '{group.Name}'"
+            );
+
+            return false;
+        }
+
+        if (group.BlockDepth > 0 && ReadsOnlyOuterBlockAliases(operand.Sql, group.BlockDepth))
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                location,
+                $"an aggregate over group '{group.Name}' cannot depend solely on outer-query columns; read a member of the grouped rows or move the expression outside the aggregate"
+            );
+
+            return false;
+        }
+
+        if (
+            requiresHoisting
+            && scope.Guards.Count > 0
+            && SqlInspect.Any(
+                operand.Sql,
+                x => x is ParamExpr p && scope.IsGuardedBind(p.Index),
+                skipsSubqueries: false
+            )
+        )
+        {
+            var contextText = group.Stage.IsClosed
+                ? "after 'skip' or 'take'"
+                : "inside a nested query";
+
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                location,
+                $"cannot use a 'when'-guarded optional parameter inside an aggregate over group '{group.Name}' {contextText}"
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool ReadsClosedStageValues(SqlExpr expr, GroupSymbol group)
+    {
+        var laterAliases = group.Stages.ComputedAliasesAfter(group.Stage);
+
+        return (laterAliases.Count > 0 && SqlRewriter.Reads(expr).Any(laterAliases.Contains))
+            || SqlInspect.Any(
+                expr,
+                x =>
+                    x is ColumnExpr c
+                    && c.Alias == group.RootAlias
+                    && group.Stage.HasExportedColumn(c.Column),
+                skipsSubqueries: false
+            );
     }
 
     private bool ReadsNestedBlockAlias(

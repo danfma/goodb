@@ -19,16 +19,6 @@ internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string
         new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
 }
 
-/// <summary>Snapshot of the active lexical scope, join target, and nesting depth saved by <see cref="UnitScope.Enter"/>.</summary>
-internal readonly record struct ScopeFrame(
-    VisibleNames Names,
-    HashSet<string> TakenAliases,
-    ImmutableDictionary<string, int> AliasDepths,
-    List<SqlJoin> Joins,
-    int BlockDepth,
-    Stage? OpenGroupedStage
-);
-
 /// <summary>
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
 /// expressions need and every value they bind, in the order of the SQL parameter numbers.
@@ -70,6 +60,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // Active grouped stage of the current query block while still open, so outer-row joins cannot enter GROUP BY (087).
     private Stage? _openGroupedStage;
 
+    // Block depth of the group currently being aggregated by 'from x in g', or null outside a group aggregate (087).
+    private int? _groupAggregateDepth;
+
     public IReadOnlyList<SqlBind> Binds => _binds;
 
     /// <summary>The rows of the items of maps (047) read so far.</summary>
@@ -107,14 +100,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Whether there is a row whose members can be read, as the update of an upsert has one.</summary>
     public bool ReadsRow { get; set; } = unit.ReadsRow;
 
-    /// <summary>
-    /// Block depth of the group currently being aggregated by <c>from x in g</c>, or <see langword="null"/> outside a
-    /// group aggregate query (087).
-    /// </summary>
-    public int? GroupAggregateDepth { get; set; }
-
     /// <summary>Whether translation is currently inside a <c>from x in g</c> group aggregate query (087).</summary>
-    public bool IsInsideGroupAggregate => GroupAggregateDepth is not null;
+    public bool IsInsideGroupAggregate => _groupAggregateDepth is not null;
 
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
@@ -173,7 +160,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// aggregates, or at least the active group's block depth inside <c>from x in g</c> (087).
     /// </summary>
     public int JoinTargetDepth(string ownerAlias) =>
-        GroupAggregateDepth is { } groupDepth
+        _groupAggregateDepth is { } groupDepth
             ? System.Math.Max(groupDepth, AliasDepth(ownerAlias))
             : BlockDepth;
 
@@ -182,7 +169,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// at least the active group's block depth inside <c>from x in g</c> (087).
     /// </summary>
     public int JoinTargetDepth(SqlJoin join) =>
-        GroupAggregateDepth is { } groupDepth
+        _groupAggregateDepth is { } groupDepth
             ? System.Math.Max(groupDepth, JoinDepth(join))
             : BlockDepth;
 
@@ -262,8 +249,20 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     }
 
     /// <summary>Remembers the active lexical scope within the current query block, for <see cref="Leave"/>.</summary>
-    public ScopeFrame Enter() =>
-        new(_names, _takenAliases, _aliasDepths, Joins, BlockDepth, _openGroupedStage);
+    public ScopeFrame Enter() => ScopeFrame.Capture(this);
+
+    /// <summary>
+    /// Enters a <c>from x in g</c> group aggregate scope backed by <paramref name="joins"/> at
+    /// <paramref name="groupBlockDepth"/>, returning the caller's <see cref="ScopeFrame"/> for <see cref="Leave"/> (087).
+    /// </summary>
+    public ScopeFrame EnterGroupAggregate(int groupBlockDepth, List<SqlJoin> joins)
+    {
+        var outer = ScopeFrame.Capture(this);
+        Joins = joins;
+        _groupAggregateDepth = groupBlockDepth;
+
+        return outer;
+    }
 
     /// <summary>
     /// Atomically enters an isolated nested query block backed by <paramref name="joins"/>, returning the caller's
@@ -271,44 +270,48 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// </summary>
     public ScopeFrame EnterNestedBlock(List<SqlJoin> joins)
     {
-        var outer = new ScopeFrame(
-            _names,
-            _takenAliases,
-            _aliasDepths,
-            Joins,
-            BlockDepth,
-            _openGroupedStage
-        );
-
+        var outer = ScopeFrame.Capture(this);
         _takenAliases = new(_takenAliases);
         Joins = joins;
         BlockDepth++;
         _openGroupedStage = null;
+        _groupAggregateDepth = null;
 
         return outer;
     }
 
-    public void Leave(ScopeFrame outer)
+    public void Leave(ScopeFrame outer) => outer.Restore(this);
+
+    private void RestoreFrame(
+        VisibleNames names,
+        HashSet<string> takenAliases,
+        ImmutableDictionary<string, int> aliasDepths,
+        List<SqlJoin> joins,
+        int blockDepth,
+        Stage? openGroupedStage,
+        int? groupAggregateDepth
+    )
     {
-        var leftNestedBlock = BlockDepth != outer.BlockDepth;
-        _names = outer.Names;
-        Joins = outer.Joins;
-        BlockDepth = outer.BlockDepth;
+        var leftNestedBlock = BlockDepth != blockDepth;
+        _names = names;
+        Joins = joins;
+        BlockDepth = blockDepth;
+        _groupAggregateDepth = groupAggregateDepth;
 
         if (!leftNestedBlock)
         {
             return;
         }
 
-        _openGroupedStage = outer.OpenGroupedStage;
-        _takenAliases = outer.TakenAliases;
+        _openGroupedStage = openGroupedStage;
+        _takenAliases = takenAliases;
 
         // Preserve aliases recorded at outer block depths while inside the nested block (e.g. hoisted group joins).
-        var keptDepths = outer.AliasDepths;
+        var keptDepths = aliasDepths;
 
         foreach (var entry in _aliasDepths)
         {
-            if (entry.Value <= outer.BlockDepth && !keptDepths.ContainsKey(entry.Key))
+            if (entry.Value <= blockDepth && !keptDepths.ContainsKey(entry.Key))
             {
                 keptDepths = keptDepths.SetItem(entry.Key, entry.Value);
                 _takenAliases.Add(entry.Key);
@@ -2171,6 +2174,75 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
         internal static ScopeCheckpoint Capture(UnitScope scope) =>
             new(scope, scope._binds.Count, scope._groupMutations.Count);
+    }
+
+    /// <summary>
+    /// Opaque snapshot of the active lexical scope, join target, nesting depth, and group aggregate state saved by
+    /// <see cref="Enter"/>, <see cref="EnterGroupAggregate"/>, or <see cref="EnterNestedBlock"/> (087).
+    /// </summary>
+    internal readonly struct ScopeFrame
+    {
+        private readonly UnitScope? _owner;
+        private readonly VisibleNames _names;
+        private readonly HashSet<string> _takenAliases;
+        private readonly ImmutableDictionary<string, int> _aliasDepths;
+        private readonly List<SqlJoin> _joins;
+        private readonly int _blockDepth;
+        private readonly Stage? _openGroupedStage;
+        private readonly int? _groupAggregateDepth;
+
+        private ScopeFrame(
+            UnitScope owner,
+            VisibleNames names,
+            HashSet<string> takenAliases,
+            ImmutableDictionary<string, int> aliasDepths,
+            List<SqlJoin> joins,
+            int blockDepth,
+            Stage? openGroupedStage,
+            int? groupAggregateDepth
+        )
+        {
+            _owner = owner;
+            _names = names;
+            _takenAliases = takenAliases;
+            _aliasDepths = aliasDepths;
+            _joins = joins;
+            _blockDepth = blockDepth;
+            _openGroupedStage = openGroupedStage;
+            _groupAggregateDepth = groupAggregateDepth;
+        }
+
+        internal void Restore(UnitScope scope)
+        {
+            if (!ReferenceEquals(_owner, scope))
+            {
+                throw new System.InvalidOperationException(
+                    "Scope frame does not belong to this scope."
+                );
+            }
+
+            scope.RestoreFrame(
+                _names,
+                _takenAliases,
+                _aliasDepths,
+                _joins,
+                _blockDepth,
+                _openGroupedStage,
+                _groupAggregateDepth
+            );
+        }
+
+        internal static ScopeFrame Capture(UnitScope scope) =>
+            new(
+                scope,
+                scope._names,
+                scope._takenAliases,
+                scope._aliasDepths,
+                scope.Joins,
+                scope.BlockDepth,
+                scope._openGroupedStage,
+                scope._groupAggregateDepth
+            );
     }
 }
 

@@ -758,6 +758,10 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
             ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
             : base.RenderArithmetic(arithmetic, left, right);
 
+    // PostgreSQL fits computed decimals through a nested subquery ('__value'), so group aggregates inside FitExpr
+    // must be hoisted to the grouped block first (087).
+    protected override bool WrapsAggregateInSubquery(SqlExpr node) => node is FitExpr;
+
     // The driver cannot read a numeric with more digits than a decimal holds, and numeric keeps every one. The
     // subqueries name the value and the places it can keep, so the expression is written once.
     protected override string RenderFit(string sql) =>

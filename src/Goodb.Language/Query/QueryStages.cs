@@ -172,55 +172,7 @@ internal sealed class QueryStages
     /// <param name="selection">What is returned.</param>
     public SelectBlock Assemble(RowSource from, string? alias, Selection selection)
     {
-        SelectBlock? rows = null;
-        List<SqlOrderExpr> keys = [.. SourceOrder];
-
-        foreach (var stage in _closed)
-        {
-            var stageKeys = Order(stage, keys);
-
-            if (
-                alias is not null
-                && NeedsGroupSeal(stage, stage.Exports, stageKeys, distinct: false)
-            )
-            {
-                rows = SealGroupedBlock(
-                    stage,
-                    from,
-                    alias,
-                    stage.Exports,
-                    [],
-                    rows,
-                    stageKeys,
-                    distinct: false,
-                    rowLock: null,
-                    out keys
-                );
-
-                continue;
-            }
-
-            var exported = new List<ExpressionItem>(stage.Exports);
-
-            keys =
-                stage.IsGrouped && alias is not null
-                    ? ExportGroupedOrderKeys(stageKeys, exported, alias)
-                    : stageKeys;
-
-            var part = new SelectBlock(from, [.. exported])
-            {
-                Joins = [.. Join(stage.Steps, stage.FilterJoins, stage.OrderJoins)],
-                Where = [.. stage.Conditions],
-                GroupBy = [.. stage.GroupBy],
-                Having = [.. stage.Having],
-                OrderBy = [.. stageKeys],
-                Take = stage.Take,
-                Skip = stage.Skip,
-            };
-
-            rows = Over(rows, part, alias);
-        }
-
+        var rows = AssembleClosedStages(from, alias, out var keys);
         var order = Order(Current, keys);
 
         if (selection.Distinct)
@@ -229,18 +181,32 @@ internal sealed class QueryStages
         }
 
         if (
-            alias is not null
-            && NeedsGroupSeal(Current, selection.Items, order, selection.Distinct)
+            Current.IsGrouped
+            && alias is not null
+            && GroupedBlockSealer.NeedsSeal(
+                Current.GroupAlias,
+                selection.Items,
+                Current.Having,
+                order,
+                selection.Distinct,
+                sealCollections: true,
+                SqlInspect.IsSubqueryNode
+            )
         )
         {
-            return SealGroupedBlock(
-                Current,
+            return GroupedBlockSealer.SealStage(
                 from,
                 alias,
+                Current.GroupAlias,
                 selection.Items,
-                selection.Joins,
+                Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
+                Current.Where,
+                Current.GroupBy,
+                Current.Having,
                 rows,
                 order,
+                Current.Take,
+                Current.Skip,
                 selection.Distinct,
                 selection.Lock,
                 out _
@@ -260,6 +226,7 @@ internal sealed class QueryStages
             ],
             Where = [.. Current.Conditions],
             GroupBy = [.. Current.GroupBy],
+            GroupAlias = Current.GroupAlias,
             Having = [.. Current.Having],
             OrderBy = [.. order],
             Take = Current.Take,
@@ -271,6 +238,80 @@ internal sealed class QueryStages
         };
 
         return Over(rows, block, alias);
+    }
+
+    private SelectBlock? AssembleClosedStages(
+        RowSource from,
+        string? alias,
+        out List<SqlOrderExpr> keys
+    )
+    {
+        var rows = (SelectBlock?)null;
+        keys = [.. SourceOrder];
+
+        foreach (var stage in _closed)
+        {
+            var stageKeys = Order(stage, keys);
+            var stageJoins = Join(stage.Steps, stage.FilterJoins, stage.OrderJoins);
+
+            if (
+                stage.IsGrouped
+                && alias is not null
+                && GroupedBlockSealer.NeedsSeal(
+                    stage.GroupAlias,
+                    stage.Exports,
+                    stage.Having,
+                    stageKeys,
+                    distinct: false,
+                    sealCollections: true,
+                    SqlInspect.IsSubqueryNode
+                )
+            )
+            {
+                rows = GroupedBlockSealer.SealStage(
+                    from,
+                    alias,
+                    stage.GroupAlias,
+                    stage.Exports,
+                    stageJoins,
+                    stage.Where,
+                    stage.GroupBy,
+                    stage.Having,
+                    rows,
+                    stageKeys,
+                    stage.Take,
+                    stage.Skip,
+                    distinct: false,
+                    rowLock: null,
+                    out keys
+                );
+
+                continue;
+            }
+
+            var exported = new List<ExpressionItem>(stage.Exports);
+
+            keys =
+                stage.IsGrouped && alias is not null
+                    ? GroupedBlockSealer.ExportOrderKeys(stageKeys, exported, alias)
+                    : stageKeys;
+
+            var part = new SelectBlock(from, [.. exported])
+            {
+                Joins = [.. stageJoins],
+                Where = [.. stage.Conditions],
+                GroupBy = [.. stage.GroupBy],
+                GroupAlias = stage.GroupAlias,
+                Having = [.. stage.Having],
+                OrderBy = [.. stageKeys],
+                Take = stage.Take,
+                Skip = stage.Skip,
+            };
+
+            rows = Over(rows, part, alias);
+        }
+
+        return rows;
     }
 
     // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier page
@@ -404,259 +445,6 @@ internal sealed class QueryStages
         return BlockSealer.Seal(Over(rows, page, alias), outer, alias);
     }
 
-    private static bool NeedsGroupSeal(
-        Stage stage,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlOrderExpr> order,
-        bool distinct
-    )
-    {
-        if (!stage.IsGrouped)
-        {
-            return false;
-        }
-
-        if (items.OfType<CollectionItem>().Any() && !distinct)
-        {
-            return true;
-        }
-
-        if (stage.GroupAlias is not { } groupAlias)
-        {
-            return false;
-        }
-
-        return items
-                .OfType<ExpressionItem>()
-                .Any(x => SqlRewriter.NeedsGroupAggregateHoisting(x.Expr, groupAlias))
-            || stage.Having.Any(x => SqlRewriter.NeedsGroupAggregateHoisting(x, groupAlias))
-            || order.Any(x => SqlRewriter.NeedsGroupAggregateHoisting(x.Expr, groupAlias));
-    }
-
-    // A grouped stage whose outputs, HAVING, or ORDER BY place group aggregates inside collections, subqueries, or
-    // subquery-rendered wrappers (FitExpr, Decimal comparison/IN, EndsWith) seals the GROUP BY block first so every
-    // group aggregate runs directly under GROUP BY and outer expressions read hoisted columns (087).
-    private static SelectBlock SealGroupedBlock(
-        Stage stage,
-        RowSource from,
-        string alias,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlJoin> selectionJoins,
-        SelectBlock? rows,
-        List<SqlOrderExpr> order,
-        bool distinct,
-        SqlRowLock? rowLock,
-        out List<SqlOrderExpr> carriedOrder
-    )
-    {
-        var groupAlias = stage.GroupAlias;
-        var (innerItems, outerItems) = PartitionGroupedItems(items, alias, groupAlias);
-        var hoistAggregates = CreateGroupAggregateHoister(groupAlias, alias, innerItems);
-
-        HoistGroupedItems(outerItems, hoistAggregates, groupAlias);
-
-        var (innerHaving, outerWhere) = PartitionGroupedHaving(
-            stage.Having,
-            hoistAggregates,
-            groupAlias
-        );
-
-        var hasOuterOrder =
-            groupAlias is not null
-            && order.Any(x => SqlRewriter.NeedsGroupAggregateHoisting(x.Expr, groupAlias));
-
-        // DISTINCT, outer post-aggregate WHERE, and hoisted outer ORDER BY must run before LIMIT/OFFSET.
-        var pageOnOuter = distinct || outerWhere.Count > 0 || hasOuterOrder;
-
-        carriedOrder = BuildGroupedCarriedOrder(
-            order,
-            innerItems,
-            alias,
-            hoistAggregates,
-            groupAlias
-        );
-
-        var grouped = new SelectBlock(from, [.. innerItems])
-        {
-            Joins = [.. Join(stage.Steps, selectionJoins, stage.FilterJoins, stage.OrderJoins)],
-            Where = [.. stage.Conditions],
-            GroupBy = [.. stage.GroupBy],
-            Having = [.. innerHaving],
-            OrderBy = pageOnOuter ? [] : [.. order],
-            Take = pageOnOuter ? null : stage.Take,
-            Skip = pageOnOuter ? null : stage.Skip,
-            Lock = rowLock,
-        };
-
-        var outer = new SelectBlock(from, [.. outerItems])
-        {
-            Where = [.. outerWhere],
-            OrderBy = [.. carriedOrder],
-            Take = pageOnOuter ? stage.Take : null,
-            Skip = pageOnOuter ? stage.Skip : null,
-            Distinct = distinct,
-        };
-
-        return BlockSealer.Seal(Over(rows, grouped, alias), outer, alias);
-    }
-
-    private static (
-        List<ExpressionItem> InnerItems,
-        List<SqlSelectItem> OuterItems
-    ) PartitionGroupedItems(IReadOnlyList<SqlSelectItem> items, string alias, string? groupAlias)
-    {
-        var innerItems = new List<ExpressionItem>();
-        var outerItems = new List<SqlSelectItem>(items.Count);
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (
-                items[i] is ExpressionItem expr
-                && expr.Expr is not ColumnExpr
-                && (
-                    groupAlias is null
-                    || !SqlRewriter.NeedsGroupAggregateHoisting(expr.Expr, groupAlias)
-                )
-            )
-            {
-                var innerName = expr.Alias ?? $"__gs{i}";
-                innerItems.Add(expr with { Alias = innerName });
-
-                var exported = new ColumnExpr(
-                    alias,
-                    innerName,
-                    StoredColumn.TypeOf(expr.Expr, expr.ValueType ?? GoodbType.String)
-                );
-
-                outerItems.Add(
-                    new ExpressionItem(exported, expr.Alias) { ValueType = expr.ValueType }
-                );
-            }
-            else
-            {
-                outerItems.Add(items[i]);
-            }
-        }
-
-        return (innerItems, outerItems);
-    }
-
-    private static SqlRewriter CreateGroupAggregateHoister(
-        string? groupAlias,
-        string alias,
-        List<ExpressionItem> innerItems
-    ) =>
-        new(
-            x => x,
-            replaceAggregate: aggregate =>
-            {
-                if (groupAlias is null || aggregate.GroupAlias != groupAlias)
-                {
-                    return null;
-                }
-
-                var name = ExportAggregateExpression(aggregate, innerItems);
-
-                return new ColumnExpr(alias, name, StoredColumn.TypeOf(aggregate, aggregate.Type));
-            }
-        );
-
-    private static void HoistGroupedItems(
-        List<SqlSelectItem> outerItems,
-        SqlRewriter hoistAggregates,
-        string? groupAlias
-    )
-    {
-        for (var i = 0; i < outerItems.Count; i++)
-        {
-            if (outerItems[i] is CollectionItem collection)
-            {
-                outerItems[i] = hoistAggregates.Rewrite(collection);
-            }
-            else if (
-                outerItems[i] is ExpressionItem expr
-                && groupAlias is not null
-                && SqlRewriter.NeedsGroupAggregateHoisting(expr.Expr, groupAlias)
-            )
-            {
-                outerItems[i] = hoistAggregates.Rewrite(expr);
-            }
-        }
-    }
-
-    private static (List<SqlExpr> InnerHaving, List<SqlExpr> OuterWhere) PartitionGroupedHaving(
-        List<SqlExpr> having,
-        SqlRewriter hoistAggregates,
-        string? groupAlias
-    )
-    {
-        var innerHaving = new List<SqlExpr>(having.Count);
-        var outerWhere = new List<SqlExpr>();
-
-        foreach (var condition in having)
-        {
-            if (
-                groupAlias is not null
-                && SqlRewriter.NeedsGroupAggregateHoisting(condition, groupAlias)
-            )
-            {
-                outerWhere.Add(hoistAggregates.Rewrite(condition));
-            }
-            else
-            {
-                innerHaving.Add(condition);
-            }
-        }
-
-        return (innerHaving, outerWhere);
-    }
-
-    private static List<SqlOrderExpr> BuildGroupedCarriedOrder(
-        List<SqlOrderExpr> order,
-        List<ExpressionItem> innerItems,
-        string alias,
-        SqlRewriter hoistAggregates,
-        string? groupAlias
-    )
-    {
-        if (groupAlias is null)
-        {
-            return ExportGroupedOrderKeys(order, innerItems, alias);
-        }
-
-        var carried = new List<SqlOrderExpr>(order.Count);
-
-        for (var i = 0; i < order.Count; i++)
-        {
-            var term = order[i];
-
-            if (term.Expr is ColumnExpr)
-            {
-                carried.Add(term);
-
-                continue;
-            }
-
-            if (SqlRewriter.NeedsGroupAggregateHoisting(term.Expr, groupAlias))
-            {
-                carried.Add(hoistAggregates.Rewrite(term));
-
-                continue;
-            }
-
-            var name = ExportOrderExpression(term, i, innerItems);
-
-            carried.Add(
-                term with
-                {
-                    Expr = new ColumnExpr(alias, name, StoredColumn.TypeOf(term.Expr, term.Type)),
-                }
-            );
-        }
-
-        return carried;
-    }
-
     // The values that only the result reads: no condition, key or join of the page depends on them.
     private static List<SqlJoinClause> ResultOnly(Stage stage, IReadOnlyList<SqlOrderExpr> order)
     {
@@ -690,96 +478,6 @@ internal sealed class QueryStages
     // The keys of this stage, then those that ordered the rows it starts from.
     private static List<SqlOrderExpr> Order(Stage stage, IReadOnlyList<SqlOrderExpr> earlier) =>
         [.. stage.OrderBy, .. earlier.Where(x => stage.OrderBy.All(k => !Equals(k.Expr, x.Expr)))];
-
-    // Non-column ORDER BY keys of a grouped stage (such as aggregates) are exported as columns so later non-grouped
-    // stages can preserve the tie-break order without repeating aggregate functions outside GROUP BY (087).
-    private static List<SqlOrderExpr> ExportGroupedOrderKeys(
-        List<SqlOrderExpr> stageKeys,
-        List<ExpressionItem> exported,
-        string alias
-    )
-    {
-        var carried = new List<SqlOrderExpr>(stageKeys.Count);
-
-        for (var i = 0; i < stageKeys.Count; i++)
-        {
-            var term = stageKeys[i];
-
-            if (term.Expr is ColumnExpr)
-            {
-                carried.Add(term);
-
-                continue;
-            }
-
-            var name = ExportOrderExpression(term, i, exported);
-
-            carried.Add(
-                term with
-                {
-                    Expr = new ColumnExpr(alias, name, StoredColumn.TypeOf(term.Expr, term.Type)),
-                }
-            );
-        }
-
-        return carried;
-    }
-
-    private static string ExportAggregateExpression(
-        AggregateExpr aggregate,
-        List<ExpressionItem> exported
-    )
-    {
-        var existing = exported.FirstOrDefault(x => Equals(UnwrapGroup(x.Expr), aggregate));
-
-        if (existing is { Alias: { } existingAlias })
-        {
-            return existingAlias;
-        }
-
-        var index = exported.Count;
-
-        while (exported.Any(x => x.Alias == $"__ga{index}"))
-        {
-            index++;
-        }
-
-        var name = $"__ga{index}";
-        exported.Add(new ExpressionItem(aggregate, name) { ValueType = aggregate.Type });
-
-        return name;
-    }
-
-    private static SqlExpr UnwrapGroup(SqlExpr expr) =>
-        expr is GroupExpr grouped ? UnwrapGroup(grouped.Inner) : expr;
-
-    private static string ExportOrderExpression(
-        SqlOrderExpr term,
-        int index,
-        List<ExpressionItem> exported
-    )
-    {
-        var existing = exported.FirstOrDefault(x =>
-            Equals(x.Expr, term.Expr) || (x.Expr is FitExpr fit && Equals(fit.Operand, term.Expr))
-        );
-
-        if (existing is { Alias: { } existingAlias })
-        {
-            return existingAlias;
-        }
-
-        var candidate = index;
-
-        while (exported.Any(x => x.Alias == $"__go{candidate}"))
-        {
-            candidate++;
-        }
-
-        var name = $"__go{candidate}";
-        exported.Add(new ExpressionItem(term.Expr, name) { ValueType = term.Type });
-
-        return name;
-    }
 
     // Each path is joined once, under its alias.
     private static List<SqlJoinClause> Join(params IEnumerable<SqlJoinClause>[] groups)

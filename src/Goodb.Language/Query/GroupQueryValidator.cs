@@ -181,7 +181,7 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
         string groupName
     )
     {
-        if (SqlRewriter.ContainsAggregate(expr))
+        if (SqlInspect.ContainsAggregate(expr))
         {
             scope.Report(
                 DiagnosticDescriptors.UnsupportedGroupQueryClause,
@@ -192,7 +192,7 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
             return true;
         }
 
-        if (SqlRewriter.ContainsSubquery(expr))
+        if (SqlInspect.ContainsSubquery(expr))
         {
             scope.Report(
                 DiagnosticDescriptors.UnsupportedGroupQueryClause,
@@ -212,19 +212,24 @@ internal sealed class GroupQueryValidator(UnitScope scope, PlanningContext conte
         var joins = scope.Joins;
         scope.Joins = [];
 
-        if (scope.ReadReferenceOrValue(expression) is { } operand)
+        try
         {
-            foreach (var part in operand.Key?.Parts ?? [operand])
+            if (scope.ReadReferenceOrValue(expression) is { } operand)
             {
-                if (RejectNestedAggregateOrSubquery(part.Sql, expression.Location, groupName))
+                foreach (var part in operand.Key?.Parts ?? [operand])
                 {
-                    break;
+                    if (RejectNestedAggregateOrSubquery(part.Sql, expression.Location, groupName))
+                    {
+                        break;
+                    }
                 }
             }
         }
-
-        scope.Forget(checkpoint);
-        scope.Joins = joins;
+        finally
+        {
+            scope.Forget(checkpoint);
+            scope.Joins = joins;
+        }
     }
 
     private static string ClauseName(QueryClause clause) =>

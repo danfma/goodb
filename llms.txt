@@ -439,11 +439,11 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `entity Date`, or an entity of another value type's name | another name, with `@table` for the table | `ORM323` |
 | `room: Room by (year shared with year_id, id)` (`year: Year`, plain `year_id`) | `room: Room by (year.id shared with year_id, id)` | `ORM351` |
 | `where title == title` / bare member | `where b.title == title` | `ORM024`, `ORM070`, `ORM071` |
-| `id: Uuid @primary` / `module m @schema("s")` / `@unique(a, b) entity E` | `id: Uuid @primary` / `module m @schema("s")` / `entity E { ... rules { unique(a, b) } }` | `ORM105` |
+| `@primary id: Uuid;` / `@schema("s") module m;` / `@unique(a, b) entity E` | `id: Uuid @primary` / `module m @schema("s")` / `entity E { ... rules { unique(a, b) } }` | `ORM105` |
 | `rules { unique(code) }` / `code: String @index(where: ...)` | `code: String @unique` / `rules { index(code, where: ...) }` | `ORM623`, `ORM624` |
-| Two items on one line without `;` (`entity E { id: Int; name: String }`) | Separate with a new line or `;` (`id: Int; name: String`) | `ORM655` |
+| Two items on one line without `;` (`entity E { id: Int name: String }`) | Separate with a new line or `;` (`id: Int; name: String`) | `ORM655` |
 | Comma inside `{ … }` (`select a { id, title }`) | New line or `;` (`select a { id; title }`) | `ORM656` |
-| `count(c.orders)`, `sum(from o in c.orders select o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` | `ORM105` |
+| `c.orders.Count()`, `c.orders.Sum(o => o.total)` | `count(c.orders)`, `sum(from o in c.orders select o.total)` | `ORM105` |
 | `group o by o.shop` (missing `into`) / duplicate key name | `group o by o.shop into g` / `by a = …, b = …` | `ORM615` |
 | `group e by e.json_col into g` | group by comparable scalar or reference keys | `ORM616` |
 | Reading pre-group `o.total` after `into g` or `select { g }` | read via `g.<key>` or `sum(from x in g select x.total)` | `ORM617` |
@@ -451,7 +451,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 | `from o in Order select { n = count(o) }` or `sum(g.total)` | `select { n = count(from o in Order) }` or `sum(from x in g select x.total)` | `ORM619` |
 | `@check("length(code) = 11")` | `@check("length(code) = 11", language: "sql", name: "code_length")` | `ORM374` |
 | `entity Book @table("books") { ... }` | `@table("books") entity Book { ... }` | `ORM036` |
-| `@length(8, 8)` | `String(8)` for the size, `@max_length(8)` for up to 8, `@length(8, 8)` for exactly 8 | `ORM118` |
+| `@length(8)` | `String(8)` for the size, `@max_length(8)` for up to 8, `@length(8, 8)` for exactly 8 | `ORM118` |
 | `string`, `int`, `uuid` | `String`, `Int`, `Uuid` | `ORM003` |
 | `where b.title == text` (for `optional text`) | `where b.title == text when text` | `ORM061` |
 | `optional` param in `mutation` / required after `optional` | required params only in mutation; required before optional | `ORM062`, `ORM063` |

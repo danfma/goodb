@@ -64,20 +64,8 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
     /// <summary>Reads a nested key part or sub-key of <paramref name="key"/> along <paramref name="name"/>.</summary>
     public Operand? ReadPart(GroupSymbol group, GroupKeySymbol key, NameExpression name)
     {
-        for (var i = 2; i < name.Segments.Count; i++)
+        if (!ValidateNoConditionalAccess(name))
         {
-            if (!name.Segments[i].IsConditional)
-            {
-                continue;
-            }
-
-            Report(
-                DiagnosticDescriptors.NeedlessConditionalAccess,
-                name.Segments[i].Location,
-                name.Segments[i - 1].Text,
-                name.Segments[i].Text
-            );
-
             return null;
         }
 
@@ -112,9 +100,43 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
             return null;
         }
 
-        for (var i = 0; i < part.Declarations.Count && i + 2 < name.Segments.Count; i++)
+        RecordMemberDeclarations(name, part.Declarations);
+
+        return IsScalarPart(composite.Entity, path, part.Entity, matched)
+            ? matched[0].Operand
+            : BuildSubKeyOperand(key, composite, path, part.Entity, matched);
+    }
+
+    private bool ValidateNoConditionalAccess(NameExpression name)
+    {
+        for (var i = 2; i < name.Segments.Count; i++)
         {
-            if (part.Declarations[i] is { } declared)
+            if (!name.Segments[i].IsConditional)
+            {
+                continue;
+            }
+
+            Report(
+                DiagnosticDescriptors.NeedlessConditionalAccess,
+                name.Segments[i].Location,
+                name.Segments[i - 1].Text,
+                name.Segments[i].Text
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private void RecordMemberDeclarations(
+        NameExpression name,
+        IReadOnlyList<LocationInfo?> declarations
+    )
+    {
+        for (var i = 0; i < declarations.Count && i + 2 < name.Segments.Count; i++)
+        {
+            if (declarations[i] is { } declared)
             {
                 unit.Names?.Add(
                     name.Segments[i + 2].Location,
@@ -124,17 +146,20 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
                 );
             }
         }
+    }
 
-        if (IsScalarPart(composite.Entity, path, part.Entity, matched))
-        {
-            return matched[0].Operand;
-        }
-
-        return new Operand(matched[0].Operand.Sql, GoodbType.From(part.Entity.Model.Name))
+    private Operand BuildSubKeyOperand(
+        GroupKeySymbol key,
+        CompositeValue composite,
+        List<string> path,
+        CatalogEntity partEntity,
+        List<KeyPartEntry> matched
+    ) =>
+        new(matched[0].Operand.Sql, GoodbType.From(partEntity.Model.Name))
         {
             Absence = key.Value.Absence,
             Key = new CompositeValue(
-                part.Entity,
+                partEntity,
                 [.. matched.Select(x => x.Operand)],
                 [
                     .. matched.Select(x =>
@@ -149,20 +174,19 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
                 ]
             )
             {
-                OtherKeyPart = SubKeyOtherPart(composite.Entity, path, part.Entity, matched),
+                OtherKeyPart = SubKeyOtherPart(composite.Entity, path, partEntity, matched),
                 PartPaths =
                 [
                     .. matched.Select(x => (IReadOnlyList<string>)[.. x.Path.Skip(path.Count)]),
                 ],
             },
         };
-    }
 
     private bool IsScalarPart(
         CatalogEntity rootEntity,
         List<string> path,
         CatalogEntity partEntity,
-        List<(IReadOnlyList<string> Path, string Column, Operand Operand)> matched
+        List<KeyPartEntry> matched
     )
     {
         if (matched.Count != 1)
@@ -182,7 +206,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         CatalogEntity rootEntity,
         List<string> path,
         CatalogEntity partEntity,
-        List<(IReadOnlyList<string> Path, string Column, Operand Operand)> matched
+        List<KeyPartEntry> matched
     )
     {
         if (
@@ -248,7 +272,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         return null;
     }
 
-    private List<(IReadOnlyList<string> Path, string Column, Operand Operand)> MatchedParts(
+    private List<KeyPartEntry> MatchedParts(
         CompositeValue composite,
         EquatableArray<NameSegment> segments
     )
@@ -270,22 +294,14 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         ];
     }
 
-    private List<(IReadOnlyList<string> Path, string Column, Operand Operand)> KeyPartEntries(
-        CompositeValue composite
-    ) =>
+    private List<KeyPartEntry> KeyPartEntries(CompositeValue composite) =>
         composite.PartPaths is { } paths && paths.Count == composite.Parts.Count
             ? paths
-                .Select((p, i) => (Path: p, Column: composite.Held[i], Operand: composite.Parts[i]))
+                .Select((p, i) => new KeyPartEntry(p, composite.Held[i], composite.Parts[i]))
                 .ToList()
             : unit
                 .Entities.KeyOf(composite.Entity, unit.Convention)
-                .Columns.Select(x =>
-                    (
-                        Path: (IReadOnlyList<string>)x.Path,
-                        x.Column,
-                        Operand: composite.Part(x.Column)!
-                    )
-                )
+                .Columns.Select(x => new KeyPartEntry(x.Path, x.Column, composite.Part(x.Column)!))
                 .ToList();
 
     // Walks a failing key-part path step by step so nested keys report the exact segment and entity that failed.
@@ -362,4 +378,10 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         diagnostics.Add(
             new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
         );
+
+    private readonly record struct KeyPartEntry(
+        IReadOnlyList<string> Path,
+        string Column,
+        Operand Operand
+    );
 }

@@ -24,15 +24,10 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
     )
     {
         var joins = new List<SqlJoin>();
-        var savedJoins = scope.Joins;
-        scope.Joins = joins;
-
-        var payload = ReadPayload(clause.Rows, outerNames, stages, joins);
-        var keys = ReadKeys(clause.Keys, stages, joins);
+        var (payload, keys) = ReadPayloadAndKeys(clause, outerNames, stages, joins);
 
         stages.Current.Steps.AddRange(joins);
         stages.Current.GroupAlias = clause.Alias;
-        scope.Joins = savedJoins;
 
         // Grouping replaces individual row ordering (such as a List's own order) with group keys.
         stages.SourceOrder = [];
@@ -90,6 +85,29 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
                     Value = value.AsColumn(rootAlias, exportName),
                 }
             );
+        }
+    }
+
+    private (GroupRowPayload? Payload, Dictionary<string, GroupKeySymbol> Keys) ReadPayloadAndKeys(
+        GroupClause clause,
+        VisibleNames outerNames,
+        QueryStages stages,
+        List<SqlJoin> joins
+    )
+    {
+        var savedJoins = scope.Joins;
+        scope.Joins = joins;
+
+        try
+        {
+            var payload = ReadPayload(clause.Rows, outerNames, stages, joins);
+            var keys = ReadKeys(clause.Keys, stages, joins);
+
+            return (payload, keys);
+        }
+        finally
+        {
+            scope.Joins = savedJoins;
         }
     }
 
@@ -155,7 +173,7 @@ internal sealed class GroupPlanner(UnitScope scope, PlanningContext context)
             // A single-use pre-group 'let' that holds a scalar/existence subquery would otherwise inline into
             // aggregate arguments; hoist it before GROUP BY so group aggregates read a plain column.
             var kept =
-                value.Key is null && SqlRewriter.ContainsSubquery(value.Sql)
+                value.Key is null && SqlInspect.ContainsSubquery(value.Sql)
                     ? HoistComputed(value, member.Name, $"__gp{fields.Count}", stages, pendingJoins)
                     : value;
 

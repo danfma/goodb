@@ -14,7 +14,7 @@ internal sealed record GroupKeySymbol(
     LocationInfo Declaration
 );
 
-/// <summary>One member captured by <c>group { o.total, c.rate, net }</c> (087).</summary>
+/// <summary>One member captured by <c>group { o.total; c.rate; net }</c> (087).</summary>
 internal sealed record GroupFieldSymbol(
     string Name,
     Operand Value,
@@ -30,7 +30,7 @@ internal abstract record GroupRowPayload
     /// <summary>Grouped whole rows of an entity (<c>group o by …</c>).</summary>
     internal sealed record OfRow(RowSymbol Row) : GroupRowPayload;
 
-    /// <summary>Grouped explicit shape members (<c>group { o.total, c.rate, net } by …</c>).</summary>
+    /// <summary>Grouped explicit shape members (<c>group { o.total; c.rate; net } by …</c>).</summary>
     internal sealed record OfFields(IReadOnlyDictionary<string, GroupFieldSymbol> Fields)
         : GroupRowPayload;
 }

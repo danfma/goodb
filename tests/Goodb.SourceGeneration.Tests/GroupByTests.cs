@@ -2533,10 +2533,12 @@ public sealed class GroupByTests
         // The navigation join for c.region must live inside the EXISTS subquery over customer_tags,
         // never leaked into the outer GROUP BY block (which would fail PostgreSQL with ungrouped column).
         var groupByIndex = sql.IndexOf("GROUP BY", System.StringComparison.Ordinal);
+
         var fromOrderIndex = sql.IndexOf(
             "FROM \"shop\".\"order\"",
             System.StringComparison.Ordinal
         );
+
         var betweenFromAndGroupBy = sql.Substring(fromOrderIndex, groupByIndex - fromOrderIndex);
 
         await Assert.That(betweenFromAndGroupBy).DoesNotContain("JOIN \"shop\".\"region\"");
@@ -2743,6 +2745,87 @@ public sealed class GroupByTests
         await Assert
             .That(string.Join("\n", Filled.Diagnostics(Schema, MissingSeparatorUnit)))
             .Contains("ORM655");
+    }
+
+    [Test]
+    public async Task Dialect_lowering_seals_grouped_blocks_only_for_the_dialect_that_needs_it()
+    {
+        const string HavingDecimalUnit = """
+            query having_decimal_only() {
+              from o in Order
+              group o by shop = o.shop into g
+              where sum(from x in g select x.total) >= 10.0
+              select { g.shop; n = count(g) }
+            }
+            """;
+
+        const string FittedSelectUnit = """
+            query fitted_select_only() {
+              from o in Order
+              group o by shop = o.shop into g
+              select { g.shop; ticket = sum(from x in g select x.total) / count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, HavingDecimalUnit)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, HavingDecimalUnit)).IsEmpty();
+
+        var havingSql = QueriesPart(Filled.Generated(Schema, HavingDecimalUnit));
+
+        // PostgreSQL keeps a direct HAVING clause with no derived wrapper, whereas SQLite seals for Decimal isolation.
+        var havingSplit = havingSql.IndexOf("DialectId.Sqlite", System.StringComparison.Ordinal);
+
+        var havingPg = havingSql.Substring(0, havingSplit);
+        var havingSqlite = havingSql.Substring(havingSplit);
+
+        await Assert
+            .That(havingPg)
+            .Contains("FROM \"shop\".\"order\" \"o\" GROUP BY \"o\".\"shop_id\" HAVING ");
+
+        await Assert.That(havingPg).DoesNotContain("\"__ga");
+        await Assert.That(havingSqlite).Contains("AS \"__ga");
+
+        await Assert.That(Filled.Diagnostics(Schema, FittedSelectUnit)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, FittedSelectUnit)).IsEmpty();
+
+        var fittedSql = QueriesPart(Filled.Generated(Schema, FittedSelectUnit));
+
+        // PostgreSQL seals for FitExpr (__value), whereas SQLite keeps a direct grouped SELECT with no derived wrapper.
+        var fittedSplit = fittedSql.IndexOf("DialectId.Sqlite", System.StringComparison.Ordinal);
+
+        var fittedPg = fittedSql.Substring(0, fittedSplit);
+        var fittedSqlite = fittedSql.Substring(fittedSplit);
+
+        await Assert.That(fittedPg).Contains("AS \"__ga");
+
+        await Assert
+            .That(fittedSqlite)
+            .Contains("FROM \"shop.order\" \"o\" GROUP BY \"o\".\"shop_id\"");
+
+        await Assert.That(fittedSqlite).DoesNotContain("\"__ga");
+    }
+
+    [Test]
+    public async Task When_guarded_decimal_aggregate_in_having_emits_guarded_hoist_for_sqlite_and_direct_having_for_postgres()
+    {
+        const string Unit = """
+            query guarded_having(status: optional String) {
+              from o in Order
+              group o by shop = o.shop into g
+              where sum(from x in g where x.status == status select x.total) >= 10.0 when status
+              order by g.shop ascending
+              select { g.shop; n = count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(Schema, Unit)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Unit)).IsEmpty();
+
+        var generated = QueriesPart(Filled.Generated(Schema, Unit));
+
+        await Assert.That(generated).Contains("DialectId.PostgreSql");
+        await Assert.That(generated).Contains("DialectId.Sqlite");
+        await Assert.That(generated).Contains("__sql.Append(\"NULL\")");
     }
 
     private static string QueriesPart(string generated) =>

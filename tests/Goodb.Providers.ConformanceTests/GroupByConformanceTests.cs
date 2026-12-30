@@ -787,12 +787,14 @@ public sealed class GroupByConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
 
         await session.AddCabinet(1);
+
         await session.AddDrawer(
             10,
             cabinet: 1,
             label: "top",
             things: new HashSet<string> { "top" }
         );
+
         await session.AddDrawer(
             11,
             cabinet: 1,
@@ -806,11 +808,13 @@ public sealed class GroupByConformanceTests
 
         // Drawer 10 has "top" in its things; Drawer 11 does not.
         await Assert.That(rows[0].Id).IsEqualTo(10);
+
         await Assert
             .That(rows[0].Groups.Select(x => (x.Label, x.HasTop, x.N)).ToArray())
             .IsEquivalentTo([("bottom", true, 1), ("top", true, 1)]);
 
         await Assert.That(rows[1].Id).IsEqualTo(11);
+
         await Assert
             .That(rows[1].Groups.Select(x => (x.Label, x.HasTop, x.N)).ToArray())
             .IsEquivalentTo([("bottom", false, 1), ("top", false, 1)]);
@@ -859,6 +863,60 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(all.Select(x => x.Id).ToArray()).IsEquivalentTo([1, 2]);
         await Assert.That(enOnly.Select(x => x.Id).ToArray()).IsEquivalentTo([1]);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task When_guarded_decimal_aggregate_in_having_works_with_and_without_optional_param(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+
+        var allDecimal = await session.OptionalGuardedHavingDecimal();
+        var paidDecimal = await session.OptionalGuardedHavingDecimal(status: "paid");
+        var draftDecimal = await session.OptionalGuardedHavingDecimal(status: "draft");
+
+        await Assert.That(allDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(paidDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([2, 3]);
+        await Assert.That(draftDecimal.Select(x => x.Shop).ToArray()).IsEquivalentTo([1]);
+
+        var allFitted = await session.OptionalGuardedHavingFitted();
+        var paidFitted = await session.OptionalGuardedHavingFitted(status: "paid");
+        var draftFitted = await session.OptionalGuardedHavingFitted(status: "draft");
+
+        await Assert.That(allFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([1, 2, 3]);
+        await Assert.That(paidFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([2, 3]);
+        await Assert.That(draftFitted.Select(x => x.Shop).ToArray()).IsEquivalentTo([1]);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Outer_paged_grouped_having_with_collection_in_select_succeeds(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+
+        var rows = await session.GroupedPagedOuterHavingWithCollection();
+
+        await Assert.That(rows.Count).IsEqualTo(2);
+
+        await Assert.That(rows[0].Shop).IsEqualTo(1);
+
+        await Assert
+            .That(rows[0].Ticket)
+            .IsEqualTo(Math.Round(82m / 3m, 12, MidpointRounding.AwayFromZero));
+
+        await Assert.That(rows[0].SaleIds.ToArray()).IsEquivalentTo([1, 2, 3]);
+
+        await Assert.That(rows[1].Shop).IsEqualTo(2);
+        await Assert.That(rows[1].Ticket).IsEqualTo(25m);
+        await Assert.That(rows[1].SaleIds.ToArray()).IsEquivalentTo([4, 5]);
     }
 
     private static async Task SeedAsync(ISession session)

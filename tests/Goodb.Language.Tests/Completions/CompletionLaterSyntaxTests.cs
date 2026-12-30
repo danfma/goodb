@@ -274,6 +274,33 @@ public sealed class CompletionLaterSyntaxTests
         await Assert.That(labels).Contains("title").And.DoesNotContain("chapters");
     }
 
+    [Test]
+    public async Task Nullable_parameter_is_offered_on_the_left_of_coalesce_in_required_assignment()
+    {
+        const string Schema = """
+            module pricing
+
+            entity Item {
+                id: Int @primary
+                price: Decimal
+            }
+
+            """;
+
+        var beforeCoalesce = Asked.Labels(
+            Schema
+                + "mutation add(id: Int, amount: Decimal?) { insert Item i { i.id = id; i.price = | ?? 0 } }"
+        );
+
+        var plainAssignment = Asked.Labels(
+            Schema
+                + "mutation add(id: Int, amount: Decimal?) { insert Item i { i.id = id; i.price = | } }"
+        );
+
+        await Assert.That(beforeCoalesce).Contains("amount");
+        await Assert.That(plainAssignment).DoesNotContain("amount");
+    }
+
     private static IReadOnlyList<string> InQuery(string body) =>
         Asked.Labels(Library + "query q() { " + body + " }");
 

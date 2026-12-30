@@ -877,6 +877,9 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
 
     public EquatableArray<SqlGroupExpr> GroupBy { get; init; } = [];
 
+    /// <summary>The GoodbQL group alias of this block's <c>GROUP BY</c>, or <see langword="null"/> when ungrouped (087).</summary>
+    public string? GroupAlias { get; init; }
+
     public EquatableArray<SqlExpr> Having { get; init; } = [];
 
     public EquatableArray<SqlOrderExpr> OrderBy { get; init; } = [];

@@ -1,0 +1,239 @@
+using System;
+
+namespace Goodb.SourceGeneration.Ir;
+
+/// <summary>
+/// Read-only, short-circuiting predicates over SQL IR trees without allocating rewritten nodes (087).
+/// </summary>
+internal static class SqlInspect
+{
+    /// <summary>Whether <paramref name="node"/> is a dialect-neutral SQL subquery expression.</summary>
+    public static bool IsSubqueryNode(SqlExpr node) =>
+        node is ScalarExpr or ExistsBlockExpr or ExistsExpr;
+
+    /// <summary>Whether any node in <paramref name="expr"/> satisfies <paramref name="predicate"/>.</summary>
+    public static bool Any(SqlExpr expr, Func<SqlExpr, bool> predicate, bool skipsSubqueries = true)
+    {
+        if (predicate(expr))
+        {
+            return true;
+        }
+
+        return AnyChild(expr, child => Any(child, predicate, skipsSubqueries), skipsSubqueries);
+    }
+
+    /// <summary>Whether <paramref name="expr"/> contains an <see cref="AggregateExpr"/> outside nested subqueries.</summary>
+    public static bool ContainsAggregate(SqlExpr expr) => Any(expr, static x => x is AggregateExpr);
+
+    /// <summary>Whether <paramref name="expr"/> contains a scalar or existence subquery.</summary>
+    public static bool ContainsSubquery(SqlExpr expr) => Any(expr, IsSubqueryNode);
+
+    /// <summary>
+    /// Whether <paramref name="expr"/> contains a dialect-neutral subquery that reads an aggregate over
+    /// <paramref name="groupAlias"/> (087).
+    /// </summary>
+    public static bool HasSubqueryReadingGroupAggregate(SqlExpr expr, string groupAlias) =>
+        HasWrappedGroupAggregate(expr, groupAlias, IsSubqueryNode);
+
+    /// <summary>
+    /// Whether <paramref name="expr"/> places an <see cref="AggregateExpr"/> targeting <paramref name="groupAlias"/>
+    /// inside any node matched by <paramref name="wrapsInSubquery"/> (087).
+    /// </summary>
+    public static bool HasWrappedGroupAggregate(
+        SqlExpr expr,
+        string groupAlias,
+        Func<SqlExpr, bool> wrapsInSubquery
+    ) => HasWrappedGroupAggregate(expr, groupAlias, wrapsInSubquery, insideWrapper: false);
+
+    private static bool HasWrappedGroupAggregate(
+        SqlExpr expr,
+        string groupAlias,
+        Func<SqlExpr, bool> wrapsInSubquery,
+        bool insideWrapper
+    )
+    {
+        if (insideWrapper && expr is AggregateExpr aggregate && aggregate.GroupAlias == groupAlias)
+        {
+            return true;
+        }
+
+        var nextInside = insideWrapper || wrapsInSubquery(expr);
+
+        return AnyChild(
+            expr,
+            child => HasWrappedGroupAggregate(child, groupAlias, wrapsInSubquery, nextInside),
+            skipsSubqueries: false
+        );
+    }
+
+    private static bool AnyChild(SqlExpr expr, Func<SqlExpr, bool> visit, bool skipsSubqueries) =>
+        expr switch
+        {
+            ComparisonExpr c => visit(c.Left) || visit(c.Right),
+            ComparedWholeExpr c => visit(c.Operand),
+            LogicalExpr l => visit(l.Left) || visit(l.Right),
+            NotExpr n => visit(n.Operand),
+            ConditionalExpr c => visit(c.Condition),
+            InExpr x => visit(x.Operand) || AnyInList(x.Items, visit),
+            InListExpr x => visit(x.Operand) || visit(x.List),
+            ExistsExpr x => !skipsSubqueries && AnyInExists(x, visit),
+            GroupExpr g => visit(g.Inner),
+            IsNullExpr n => visit(n.Operand),
+            ArithmeticExpr a => visit(a.Left) || visit(a.Right),
+            NegateExpr n => visit(n.Operand),
+            BitExpr b => visit(b.Left) || visit(b.Right),
+            ComplementExpr c => visit(c.Operand),
+            CastExpr c => visit(c.Operand),
+            CollectionTextExpr c => visit(c.Operand),
+            MapItemExpr c => visit(c.Map) || visit(c.Key),
+            JsonValueExpr c => visit(c.Document),
+            KeyTextExpr c => visit(c.Value),
+            CollectionQuestionExpr c => visit(c.Column)
+                || (c.Sought is not null && visit(c.Sought)),
+            CollectionChangeExpr c => visit(c.Column)
+                || visit(c.Operand)
+                || (c.Value is not null && visit(c.Value)),
+            FitExpr f => visit(f.Operand),
+            ByteRangeExpr b => visit(b.Operand),
+            ConcatExpr c => visit(c.Left) || visit(c.Right),
+            TextFunctionExpr t => visit(t.Text) || (t.Argument is not null && visit(t.Argument)),
+            LikeExpr l => visit(l.Text),
+            CaseExpr c => visit(c.Condition) || visit(c.Then) || visit(c.Otherwise),
+            CoalesceExpr c => visit(c.Value) || visit(c.Fallback),
+            DatabaseCallExpr c => AnyInList(c.Arguments, visit),
+            GuardedExpr g => AnyInList(g.Guards, visit) || visit(g.Value),
+            ScalarExpr x => !skipsSubqueries && AnyInBlock(x.Block, visit),
+            ExistsBlockExpr x => !skipsSubqueries && AnyInBlock(x.Block, visit),
+            AggregateExpr a => (a.Value is not null && visit(a.Value))
+                || (a.Filter is not null && visit(a.Filter))
+                || AnyInDistinctParts(a.DistinctParts, visit),
+            NotTrueExpr n => visit(n.Condition),
+            RowNumberExpr r => AnyInOrder(r.OrderBy, visit),
+            ColumnExpr
+            or RowValueExpr
+            or ParamExpr
+            or CheckConditionExpr
+            or FilledExpr
+            or NextPositionExpr
+            or LiteralExpr
+            or InstantExpr
+            or WallClockExpr
+            or DateExpr
+            or TimeExpr
+            or NowExpr
+            or SessionExpr
+            or NullExpr
+            or OneExpr => false,
+            _ => throw new NotSupportedException($"Unknown expression: {expr.GetType().Name}"),
+        };
+
+    private static bool AnyInBlock(SelectBlock block, Func<SqlExpr, bool> visit)
+    {
+        if (block.From is BlockSource source && AnyInBlock(source.Block, visit))
+        {
+            return true;
+        }
+
+        foreach (var item in block.Items)
+        {
+            if (AnyInItem(item, visit))
+            {
+                return true;
+            }
+        }
+
+        foreach (var join in block.Joins)
+        {
+            if (AnyInJoin(join, visit))
+            {
+                return true;
+            }
+        }
+
+        if (AnyInList(block.Where, visit) || AnyInList(block.Having, visit))
+        {
+            return true;
+        }
+
+        foreach (var key in block.GroupBy)
+        {
+            if (visit(key.Expr))
+            {
+                return true;
+            }
+        }
+
+        return AnyInOrder(block.OrderBy, visit);
+    }
+
+    private static bool AnyInItem(SqlSelectItem item, Func<SqlExpr, bool> visit) =>
+        item switch
+        {
+            ExpressionItem x => visit(x.Expr),
+            CollectionItem x => AnyInBlock(x.Rows, visit),
+            _ => throw new NotSupportedException($"Unknown select item: {item.GetType().Name}"),
+        };
+
+    private static bool AnyInJoin(SqlJoinClause join, Func<SqlExpr, bool> visit) =>
+        join switch
+        {
+            SqlJoin x => visit(x.On),
+            ComputeJoin x => visit(x.Value) || AnyInList(x.After, visit),
+            _ => throw new NotSupportedException($"Unknown join: {join.GetType().Name}"),
+        };
+
+    private static bool AnyInExists(ExistsExpr exists, Func<SqlExpr, bool> visit)
+    {
+        foreach (var join in exists.Joins)
+        {
+            if (AnyInJoin(join, visit))
+            {
+                return true;
+            }
+        }
+
+        return AnyInList(exists.Conditions, visit);
+    }
+
+    private static bool AnyInList(EquatableArray<SqlExpr> items, Func<SqlExpr, bool> visit)
+    {
+        foreach (var item in items)
+        {
+            if (visit(item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AnyInDistinctParts(
+        EquatableArray<SqlDistinctPart> parts,
+        Func<SqlExpr, bool> visit
+    )
+    {
+        foreach (var part in parts)
+        {
+            if (visit(part.Expr))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AnyInOrder(EquatableArray<SqlOrderExpr> terms, Func<SqlExpr, bool> visit)
+    {
+        foreach (var term in terms)
+        {
+            if (visit(term.Expr))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
