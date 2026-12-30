@@ -521,34 +521,34 @@ PostgreSQL and SQLite.
 
 <!-- example:goql
 entity Shop {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Customer {
-  id: Int @primary;
-  name: String;
+  id: Int @primary
+  name: String
 }
 
 entity Currency {
-  code: String @primary;
-  rate: Decimal;
+  code: String @primary
+  rate: Decimal
 }
 
 entity Order {
-  id: Int @primary;
-  shop: Shop;
-  customer: Customer;
-  currency: Currency;
-  status: String;
-  total: Decimal;
-  day: Date;
+  id: Int @primary
+  shop: Shop
+  customer: Customer
+  currency: Currency
+  status: String
+  total: Decimal
+  day: Date
 }
 
 entity Delivery {
-  id: Int @primary;
-  order: Order;
-  carrier: String?;
+  id: Int @primary
+  order: Order
+  carrier: String?
 }
 -->
 ```goql
