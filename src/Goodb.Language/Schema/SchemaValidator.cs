@@ -538,11 +538,7 @@ internal static class SchemaValidator
                 )
                 {
                     diagnostics.Add(
-                        Ignored(
-                            c,
-                            $"reference '{target}' cannot be in this key of '{entity.Name}': "
-                                + "a key takes required references, along with another member"
-                        )
+                        Ignored(c, ReferenceKeyRefusal.Of(entity, referred, member, c.Targets))
                     );
                 }
                 else if (!AppliesTo(c.Kind, GoodbType.From(member.DslType)))

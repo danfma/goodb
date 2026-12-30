@@ -92,6 +92,11 @@
 - A list in brackets that is not closed yet no longer takes the next assignment for part of itself: completion there
   offers the same names as when the list is closed.
 
+### `ORM036` says how to write a table whose key is its reference
+
+- A reference that is the only member of a key is told the form that works, with the names of the schema: the members to
+  declare as the key, and the reference `shared with` them. An optional reference in a key has a message of its own.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type
