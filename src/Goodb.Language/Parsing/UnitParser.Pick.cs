@@ -8,6 +8,8 @@ namespace Goodb.SourceGeneration.Parsing;
 // 094: 'pick <n> per <key>, …' inside a query block.
 internal sealed partial class UnitParser
 {
+    private const string PickTakesNoWhen = "'pick' takes no 'when'; it always applies";
+
     private static bool IsOfOrderedRows(QueryClause clause) =>
         clause is OrderClause or SkipClause or TakeClause or PickClause;
 
@@ -61,8 +63,6 @@ internal sealed partial class UnitParser
 
         return true;
     }
-
-    private const string PickTakesNoWhen = "'pick' takes no 'when'; it always applies";
 
     private void RefuseWithoutPer(PageBound count)
     {
