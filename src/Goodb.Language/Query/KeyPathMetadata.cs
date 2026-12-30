@@ -72,7 +72,7 @@ internal static class KeyPathMetadata
     /// <paramref name="entity"/>, stands for: several where one member is shared for several parts, and none where a
     /// reference of the path does not hold it.
     /// </summary>
-    public static IReadOnlyList<string> HeldColumns(
+    public static IReadOnlyList<string> ReferredColumns(
         EntityCatalog entities,
         NamingConvention convention,
         CatalogEntity entity,
@@ -81,7 +81,7 @@ internal static class KeyPathMetadata
     )
     {
         var currentEntity = entity;
-        IReadOnlyList<string> currentColumns = [referred];
+        var currentColumns = (IReadOnlyList<string>)[referred];
 
         foreach (var name in path)
         {
@@ -107,8 +107,9 @@ internal static class KeyPathMetadata
     }
 
     /// <summary>
-    /// The first of <see cref="HeldColumns"/>, for a column that is under <paramref name="path"/>, which its references
-    /// hold. Only a schema that is refused has one that they do not, as one with '@primary' on a reference.
+    /// The first of <see cref="ReferredColumns"/>, for a column that is under <paramref name="path"/>, which its references
+    /// hold. Only a schema that is refused has one that they do not, as one with '@primary' on a reference. Where the
+    /// column stands for several parts, this is the first: a group key asks for all of them to add the others.
     /// </summary>
     public static string ReferredColumn(
         EntityCatalog entities,
@@ -117,7 +118,7 @@ internal static class KeyPathMetadata
         string referred,
         IEnumerable<string> path
     ) =>
-        HeldColumns(entities, convention, entity, referred, path) is [var first, ..]
+        ReferredColumns(entities, convention, entity, referred, path) is [var first, ..]
             ? first
             : referred;
 

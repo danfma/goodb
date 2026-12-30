@@ -263,7 +263,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         foreach (var entry in KeyPartEntries(composite))
         {
-            var held = KeyPathMetadata.HeldColumns(
+            var held = KeyPathMetadata.ReferredColumns(
                 unit.Entities,
                 unit.Convention,
                 composite.Entity,

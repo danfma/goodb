@@ -1179,6 +1179,13 @@ public sealed class GroupByConformanceTests
         await session.AddGroupingVoucher(4, new LockerKey(2, 6, 3));
         await session.AddGroupingVoucher(5, null);
 
+        await session.AddGroupingCubby(u: 1, no: 5, pos: 1);
+        await session.AddGroupingCubby(u: 2, no: 5, pos: 1);
+        await session.AddGroupingSlip(1, new CubbyKey(1, 5, 1));
+        await session.AddGroupingSlip(2, new CubbyKey(2, 5, 1));
+        await session.AddGroupingSlip(3, new CubbyKey(2, 5, 1));
+
+        var deeper = await session.SlipsByCubbyVault();
         var projected = await session.VouchersByLockerVault();
         var matched = await session.VouchersOfVault(new VaultByWingAndFloorAndNo(2, 2, 5));
         var unheld = await session.VouchersOfVault(new VaultByWingAndFloorAndNo(1, 2, 5));
@@ -1200,6 +1207,17 @@ public sealed class GroupByConformanceTests
 
         await Assert.That(string.Join("|", matched.Select(x => $"{x.Seq}:{x.N}"))).IsEqualTo("2:2");
         await Assert.That(unheld).IsEmpty();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    deeper.Select(x =>
+                        $"{x.Vault!.Value.Wing},{x.Vault!.Value.Floor},{x.Vault!.Value.No}:{x.N}"
+                    )
+                )
+            )
+            .IsEqualTo("1,1,5:1|2,2,5:2");
     }
 
     private static async Task SeedAsync(ISession session)

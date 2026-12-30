@@ -2593,3 +2593,15 @@ create entity Voucher {
   id: Int @primary
   locker: Locker?
 }
+create entity Cubby {
+  u: Int
+  locker: Locker by (level shared with u, vault.no, seq shared with u)
+  pos: Int
+  rules {
+    primary(u, locker, pos)
+  }
+}
+create entity Slip {
+  id: Int @primary
+  cubby: Cubby?
+}
