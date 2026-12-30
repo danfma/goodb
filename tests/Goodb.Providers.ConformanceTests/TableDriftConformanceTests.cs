@@ -23,10 +23,13 @@ public sealed class TableDriftConformanceTests
 
     private static readonly (string, string)[] Files = [("base", Tables), ("note", More)];
 
-    private static async Task<MigrationStatus> PostgreSqlStatusAsync(string drop)
+    private static async Task<MigrationStatus> PostgreSqlStatusAsync(
+        string drop,
+        params (string, string)[] files
+    )
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var directory = Directory(Files);
+        var directory = Directory(files.Length == 0 ? Files : files);
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
 
         await Assert.That(report.Refusal?.Message).IsNull();
@@ -65,7 +68,7 @@ public sealed class TableDriftConformanceTests
         await Assert.That(status.Standing).IsEqualTo(Standing.Diverged);
     }
 
-    // With a policy, an index, a check and a key, or with none of them; and the key of another table to it.
+    // With an index, a check and a key, or with none of them; and the key of another table to it.
     [Test]
     [Arguments("app.booking")]
     [Arguments("app.plain")]
@@ -132,5 +135,28 @@ public sealed class TableDriftConformanceTests
             status,
             "The table \"app.plain\" lacks the columns \"note\" (made by 0002_note)."
         );
+    }
+
+    // The column is named as the schema of its table; 'day' is read by a check in SQL and is only in the 'include' of an index.
+    [Test]
+    public async Task Only_what_reads_a_dropped_column_of_PostgreSql_is_left_out()
+    {
+        var status = await PostgreSqlStatusAsync(
+            "ALTER TABLE app.plain DROP CONSTRAINT plain_other_key; "
+                + "ALTER TABLE app.plain DROP COLUMN app, DROP COLUMN day CASCADE",
+            (
+                "base",
+                "create module app; create entity app.Plain { id: Int @primary; app: Int; day: Int; "
+                    + "other: String @unique; rules { check(\"day > 0\", language: \"sql\", name: \"ck_day\"); "
+                    + "postgres::index(other, include: (day)) } }"
+            )
+        );
+
+        await Assert
+            .That(status.Divergences.Select(x => x.Code))
+            .IsEquivalentTo(["ORM665", "ORM645"]);
+
+        await Assert.That(status.Divergences[1].Message).Contains("plain_other_key");
+        await Assert.That(status.Divergences[1].Message).DoesNotContain("ck_day");
     }
 }

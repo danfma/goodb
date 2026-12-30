@@ -41,6 +41,9 @@ internal interface IDatabaseTranslation
     /// <summary>Whether the condition of an index may read a column, as such a database writes it.</summary>
     bool ConditionReads(IndexDef index, string column);
 
+    /// <summary>Whether the condition of a <c>check</c> may read the column.</summary>
+    bool ConditionReads(ConstraintDef constraint, string column);
+
     /// <summary>What the database is told of a policy (041); null for one that holds none.</summary>
     string? Written(PolicyDef policy);
 

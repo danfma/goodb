@@ -17,4 +17,19 @@ internal static class IndexConditions
                 .IndexCondition(condition)
                 .Contains($"\"{column}\"", StringComparison.Ordinal),
         };
+
+    /// <summary>Whether the condition of a <c>check</c> may read the column.</summary>
+    public static bool Reads(
+        ConstraintDef constraint,
+        string column,
+        SqlDialectRendererBase renderer
+    ) =>
+        constraint.Condition switch
+        {
+            null => false,
+            SqlCondition sql => sql.Sql.MayName(column),
+            _ => renderer
+                .CheckCondition(constraint)
+                .Contains($"\"{column}\"", StringComparison.Ordinal),
+        };
 }

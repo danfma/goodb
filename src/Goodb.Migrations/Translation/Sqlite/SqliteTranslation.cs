@@ -41,6 +41,9 @@ internal sealed class SqliteTranslation : IDatabaseTranslation
     public bool ConditionReads(IndexDef index, string column) =>
         IndexConditions.Reads(index, column, SqliteRenderer.Instance);
 
+    public bool ConditionReads(ConstraintDef constraint, string column) =>
+        IndexConditions.Reads(constraint, column, SqliteRenderer.Instance);
+
     public string? Written(PolicyDef policy) => null;
 
     public string? SettingOf(string name) => null;

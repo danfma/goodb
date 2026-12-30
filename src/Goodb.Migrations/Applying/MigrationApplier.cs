@@ -112,7 +112,7 @@ internal sealed class MigrationApplier(
             // What was applied is committed, whatever keeps the database from answering now.
             return
             [
-                $"The database could not be asked whether its tables have their policies, indexes and foreign keys, or other constraints: {failure.Message} "
+                $"The database could not be asked whether its tables have their tables, columns, policies, indexes and foreign keys, or other constraints: {failure.Message} "
                     + "'goodb migration status' asks again.",
             ];
         }

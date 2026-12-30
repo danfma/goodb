@@ -33,6 +33,13 @@ internal sealed record TableReview(
         var lacking = new List<string>();
         var gone = new HashSet<TableRef>();
         var goneColumns = new Dictionary<TableRef, HashSet<string>>();
+        // The tables after each prefix of the history: a replay each, so each is made once.
+        var history = new Dictionary<int, IReadOnlyList<PhysicalTable>>();
+
+        IReadOnlyList<PhysicalTable> After(int count) =>
+            history.TryGetValue(count, out var known)
+                ? known
+                : history[count] = source.TablesAfter([.. applied.Take(count)]);
 
         foreach (var table in tables)
         {
@@ -45,7 +52,7 @@ internal sealed record TableReview(
                 gone.Add(table.Table);
 
                 lacking.Add(
-                    $"The table {name} is not there, which {MakerOf(source, applied, table, null)} made."
+                    $"The table {name} is not there, which {MakerOf(source, applied, After, table, null)} made."
                 );
 
                 continue;
@@ -53,7 +60,7 @@ internal sealed record TableReview(
 
             var missing = table
                 .Columns.Select(x => x.Definition.Name)
-                .Where(x => !there.Contains(x) && !kept.Contains((table.Declared.Entity!, x)))
+                .Where(x => !there.Contains(x))
                 .ToList();
 
             if (missing.Count == 0)
@@ -63,8 +70,16 @@ internal sealed record TableReview(
 
             goneColumns.Add(table.Table, missing.ToHashSet(StringComparer.Ordinal));
 
-            var said = missing.Select(x =>
-                $"\"{x}\" (made by {MakerOf(source, applied, table, x)})"
+            // A kept column is not one of the entity: nothing is asked of it, and it is not named.
+            var told = missing.Where(x => !kept.Contains((table.Declared.Entity!, x))).ToList();
+
+            if (told.Count == 0)
+            {
+                continue;
+            }
+
+            var said = told.Select(x =>
+                $"\"{x}\" (made by {MakerOf(source, applied, After, table, x)})"
             );
 
             lacking.Add($"The table {name} lacks the columns {string.Join(", ", said)}.");
@@ -86,6 +101,7 @@ internal sealed record TableReview(
     private static string MakerOf(
         IMigrationSource source,
         IReadOnlyList<MigrationName> applied,
+        Func<int, IReadOnlyList<PhysicalTable>> after,
         PhysicalTable table,
         string? column
     )
@@ -93,8 +109,7 @@ internal sealed record TableReview(
         var count = Enumerable
             .Range(1, applied.Count)
             .First(x =>
-                source
-                    .TablesAfter([.. applied.Take(x)])
+                after(x)
                     .Any(y =>
                         y.Id == table.Id
                         && y.EntityId == table.EntityId
@@ -115,13 +130,10 @@ internal sealed record TableReview(
     {
         var own = goneColumns.GetValueOrDefault(table.Table) ?? [];
 
+        // By what the constraint reads, not by its statement: that names the table and the constraint too.
         bool IsKept(ConstraintDef constraint) =>
             !constraint.Columns.Any(own.Contains)
-            && !own.Any(x =>
-                translation
-                    .Written(table.Table, constraint)
-                    .Contains($"\"{x}\"", StringComparison.Ordinal)
-            );
+            && !own.Any(x => translation.ConditionReads(constraint, x));
 
         // A key to a table that is not there is of the table that has it, which lacks it, and is told.
         bool IsThere(PhysicalForeignKey key) =>
@@ -140,6 +152,7 @@ internal sealed record TableReview(
                 [
                     .. table.Declared.Indexes.Where(x =>
                         !x.Columns.Any(y => own.Contains(y.Column))
+                        && !x.Include.Any(own.Contains)
                         && !own.Any(y => translation.ConditionReads(x, y))
                     ),
                 ],

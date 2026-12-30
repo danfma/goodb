@@ -41,6 +41,9 @@ internal sealed class PostgreSqlTranslation : IDatabaseTranslation
     public bool ConditionReads(IndexDef index, string column) =>
         IndexConditions.Reads(index, column, PostgreSqlRenderer.Instance);
 
+    public bool ConditionReads(ConstraintDef constraint, string column) =>
+        IndexConditions.Reads(constraint, column, PostgreSqlRenderer.Instance);
+
     public string? Written(PolicyDef policy) => PostgreSqlRenderer.PolicyComment(policy);
 
     public string? SettingOf(string name) => name;

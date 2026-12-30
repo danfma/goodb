@@ -798,7 +798,8 @@ constraint is reported as `Diverged` (`ORM645`) with the PostgreSQL `ALTER TABLE
 table-rebuild instructions that restore it; `apply` and `baseline` print the same findings as warnings/notes without
 refusing. A table or a column of the applied migrations that is not in the database is told in one line for each table, with the
 migration that made it (`ORM665`, `Diverged`), and nothing else is said of it: no policy, index, delete rule or
-constraint. A foreign key that another table lost with it is still told, as that table's. No `CREATE TABLE` is
+constraint. What a table that is there lost with it is still told as its own: a foreign key to a table that is gone,
+or a policy that read a column that is gone. No `CREATE TABLE` is
 written: whether the data is gone or the script never ran is for you to know. `mark --applied` records without looking
 for the tables, so `status` tells it after that too. On PostgreSQL, a constraint that exists as `NOT VALID` produces a warning (which fails `--strict`) with the
 `ALTER TABLE … VALIDATE CONSTRAINT` command. Column types, nullability, defaults, check expressions, and extra constraints
