@@ -50,11 +50,15 @@ public sealed class CompletionNewerSyntaxTests
         module app
         scalar Moment extending DateTime
         scalar WallTime extending LocalDateTime
+        session seen: DateTime
+        session opened: WallTime
+        function stamped(): DateTime = "now"
+        function walled(): LocalDateTime = "localtimestamp"
         entity Slot { at: LocalDateTime @primary }
         entity A {
             id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; done: Bool; later: LocalDateTime?; due: Slot
         }
-        mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: WallTime, text: String) {
+        mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: WallTime, text: String, maybe: DateTime?) {
 
         """;
 
@@ -669,6 +673,22 @@ public sealed class CompletionNewerSyntaxTests
         var labels = Asked.Labels(Times + "update A a where a.id == 1 set { a.done = | == a.at }");
 
         await Assert.That(labels).Contains("instant").And.DoesNotContain("wall");
+        await Assert.That(labels).Contains("maybe");
+    }
+
+    [Test]
+    [Arguments("a.at == |", "session::seen,stamped", "session::opened,walled")]
+    [Arguments("a.local == |", "session::opened,walled", "session::seen,stamped")]
+    public async Task A_function_and_a_session_value_of_the_other_time_are_left_out(
+        string written,
+        string offered,
+        string leftOut
+    )
+    {
+        var labels = Asked.Labels(Times + "update A a where " + written);
+
+        await Assert.That(labels.Intersect(offered.Split(','))).Count().IsEqualTo(2);
+        await Assert.That(labels.Intersect(leftOut.Split(','))).IsEmpty();
     }
 
     [Test]

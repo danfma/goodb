@@ -52,9 +52,10 @@ internal static class UnitItems
         var scope = expected.Scope;
         var names = scope.Names.Select(NameOf);
 
-        var isRequired = IsRequired(expected.AssignedTo, scope, subject);
-
         // A side of a comparison is not itself what is assigned.
+        var isRequired =
+            expected.ComparedWith is null && IsRequired(expected.AssignedTo, scope, subject);
+
         var expectedType = expected.ComparedWith is { } compared
             ? new ScopeTypes(scope, subject.Catalog, subject.Module).ValueTypeOf(compared)
             : TypeOf(expected.AssignedTo, scope, subject);

@@ -21,7 +21,7 @@ internal static class SessionItems
             )
             {
                 Detail = "session " + x.Type,
-                ValueType = x.Type,
+                ValueType = Resolved(x, subject)?.DslType ?? x.Type,
                 Documentation = subject.CommentOf(x.Location),
             });
 
@@ -32,7 +32,11 @@ internal static class SessionItems
         CompletionSubject subject
     ) =>
         targetType is null
-        || subject.Names.Sessions.Any(x =>
-            x.Name == session.Name && ValueFit.Holds(targetType, x.DslType)
-        );
+        || Resolved(session, subject) is { } resolved
+            && ValueFit.Holds(targetType, resolved.DslType);
+
+    private static SessionValueModel? Resolved(
+        SessionDeclaration session,
+        CompletionSubject subject
+    ) => subject.Names.Sessions.FirstOrDefault(x => x.Name == session.Name);
 }
