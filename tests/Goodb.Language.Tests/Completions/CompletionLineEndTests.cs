@@ -133,6 +133,7 @@ public sealed class CompletionLineEndTests
     [Arguments("o.total = p in [\n    o.note = |")]
     [Arguments("o.total = p in [p\n    o.note = |")]
     [Arguments("o.total = p in [(1)\n    o.note = |")]
+    [Arguments("o.total = p in [(1,\n    o.note = |")]
     public async Task An_unclosed_list_does_not_reach_into_the_next_assignment(string assignments)
     {
         var open = Asked.Labels(Updating(assignments), Store);
@@ -151,11 +152,26 @@ public sealed class CompletionLineEndTests
     [Arguments("o.total = p in [\n    p,\n    |]")]
     [Arguments("o.total = p in [1,\n    std::now(),\n    |]")]
     [Arguments("o.total = p in [\n    std::now() |]")]
+    [Arguments("o.total = p in [\n    (\n    o.total + |)\n  ]")]
     public async Task A_list_over_several_lines_offers_no_names(string assignments)
     {
         var labels = Asked.Labels(Updating(assignments), Store);
 
         await Assert.That(labels).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("+=", "[1,")]
+    [Arguments("-=", "[")]
+    [Arguments("??=", "[1,")]
+    public async Task An_unclosed_list_stops_at_a_compound_assignment(string assigns, string list)
+    {
+        var open = Asked.Labels(Updating($"o.total = p in {list}\n    o.total {assigns} |"), Store);
+
+        var closed = Asked.Labels(Updating($"o.total = p in [1]\n    o.total {assigns} |"), Store);
+
+        await Assert.That(closed).Contains("p");
+        await Assert.That(open).IsEquivalentTo(closed);
     }
 
     private static string Updating(string assignments) =>

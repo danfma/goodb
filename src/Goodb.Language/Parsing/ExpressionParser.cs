@@ -469,7 +469,7 @@ internal sealed class ExpressionParser(
 
         for (var i = from; i < tokens.Count; i++)
         {
-            if (StartsNextItem(i))
+            if (StartsNextItem(i, parentheses > 0))
             {
                 return false;
             }
@@ -506,9 +506,9 @@ internal sealed class ExpressionParser(
         return false;
     }
 
-    // A list may take several lines, and a new line ends an item (090). The list goes on after its '[' or a ',', unless
-    // the line assigns or declares; after anything else, a line that starts with a name is not of it.
-    private bool StartsNextItem(int index)
+    // A list may take several lines, and a new line ends an item (090). The list goes on after its '[' or a ',', and in
+    // parentheses, unless the line assigns or declares; after anything else, a line that starts with a name is not of it.
+    private bool StartsNextItem(int index, bool inParentheses)
     {
         if (
             index == 0
@@ -520,12 +520,15 @@ internal sealed class ExpressionParser(
             return false;
         }
 
-        return tokens[index - 1].Kind is not (TokenKind.LeftBracket or TokenKind.Comma)
+        var goesOn =
+            inParentheses || tokens[index - 1].Kind is TokenKind.LeftBracket or TokenKind.Comma;
+
+        return !goesOn
             || StartsAssignment(index)
             || SchemaStatementBoundary.Instance.StartsStatement(tokens, index, out _);
     }
 
-    // 'name =' or a path to a member, as 'o.name ='.
+    // 'name =' or a path to a member, as 'o.name =', with any operator of an assignment.
     private bool StartsAssignment(int index)
     {
         var at = index + 1;
@@ -535,7 +538,12 @@ internal sealed class ExpressionParser(
             at += 2;
         }
 
-        return at < tokens.Count && tokens[at].Kind == TokenKind.Equals;
+        return at < tokens.Count
+            && tokens[at].Kind
+                is TokenKind.Equals
+                    or TokenKind.PlusEquals
+                    or TokenKind.MinusEquals
+                    or TokenKind.QuestionQuestionEquals;
     }
 
     private Expression? ReportAfterMembership(Expression expression) =>
@@ -1530,7 +1538,7 @@ internal sealed class ExpressionParser(
             }
 
             // Only for a completion: the next item is left unread, for what reads the body to find its cursor.
-            if (cursor is not null && StartsNextItem(Position))
+            if (cursor is not null && StartsNextItem(Position, inParentheses: false))
             {
                 Fail(Current, $"expected a value or ']', but found '{Describe(Current)}'");
 
