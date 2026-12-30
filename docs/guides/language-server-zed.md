@@ -29,33 +29,8 @@ To install it globally instead (put `~/.dotnet/tools` in your `PATH`):
 dotnet tool install -g Goodb.LanguageServer --prerelease
 ```
 
-**From a clone of the repository** (needs the .NET 11 SDK and what Native AOT needs: clang and zlib on Linux, the Xcode
-command line tools on macOS):
-
-```sh
-dotnet publish src/Goodb.LanguageServer -c Release -r osx-arm64 -o ~/goodb-language-server
-```
-
-Use the identifier of your machine (`linux-x64`, `win-x64`, …; `dotnet --info` says it). Then either put the folder in
-your `PATH`, or name the executable in the settings of Zed, or of the project in `.zed/settings.json`:
-
-```json
-{ "lsp": { "goodbql": { "binary": { "path": "/full/path/to/goodb-language-server" } } } }
-```
-
-To pack and install the local tool from a clone instead of nuget.org:
-
-```sh
-dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages
-dotnet pack src/Goodb.LanguageServer -c Release -o ~/goodb-packages -r osx-arm64
-```
-
-and in the folder of your project:
-
-```sh
-dotnet new tool-manifest
-dotnet tool install Goodb.LanguageServer --prerelease --add-source ~/goodb-packages
-```
+To build or pack the server from a clone of the repository instead, see
+[Contribute](../contributing/index.md#building-and-packing-the-language-server-from-a-clone).
 
 ## 2. The extension
 

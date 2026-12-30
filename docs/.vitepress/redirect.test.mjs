@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import MarkdownIt from 'markdown-it';
 import { githubAnchor } from './markdown-links.mjs';
-import { redirectTarget } from './redirect.mjs';
+import { pageRedirectTarget, redirectTarget } from './redirect.mjs';
+import { REDIRECT_STUBS } from './sidebar.mjs';
 
 const docs = fileURLToPath(new URL('..', import.meta.url));
 const parser = new MarkdownIt({ html: true });
@@ -34,16 +35,21 @@ function headingsOf(pagePath) {
   return anchors;
 }
 
-test('redirects known anchors, supports renamed fragments, and ignores prototype keys and malformed hashes', () => {
+test('redirects known anchors, supports renamed fragments and parent paths, and ignores malformed hashes', () => {
   const anchors = {
     indexes: 'types-and-constraints',
     'names-1': 'advanced-units#unit-names',
     text: 'queries#text-1',
+    'packing-from-sources': '../contributing/index#packing-from-sources',
   };
 
   assert.equal(redirectTarget('#indexes', anchors), './types-and-constraints.html#indexes');
   assert.equal(redirectTarget('#names-1', anchors), './advanced-units.html#unit-names');
   assert.equal(redirectTarget('#text', anchors), './queries.html#text-1');
+  assert.equal(
+    redirectTarget('#packing-from-sources', anchors),
+    '../contributing/index.html#packing-from-sources',
+  );
   assert.equal(redirectTarget('#toString', anchors), null);
   assert.equal(redirectTarget('#constructor', anchors), null);
   assert.equal(redirectTarget('#%E0%A4%A', anchors), null);
@@ -51,35 +57,70 @@ test('redirects known anchors, supports renamed fragments, and ignores prototype
   assert.equal(redirectTarget('#unknown', anchors), null);
 });
 
-for (const stub of ['goodbql-schema.md', 'queries-and-mutations.md']) {
-  test(`${stub}: every redirect entry points at an existing page and heading`, () => {
-    const content = readFileSync(join(docs, 'guides', stub), 'utf8');
+test('pageRedirectTarget preserves valid fragments and falls back cleanly on empty or malformed hashes', () => {
+  assert.equal(pageRedirectTarget('./contributing/architecture.html', ''), './contributing/architecture.html');
+  assert.equal(pageRedirectTarget('./contributing/architecture.html', '#'), './contributing/architecture.html');
+  assert.equal(
+    pageRedirectTarget('./contributing/architecture.html', '#component-map'),
+    './contributing/architecture.html#component-map',
+  );
+  assert.equal(
+    pageRedirectTarget('./contributing/architecture.html', '#%E0%A4%A'),
+    './contributing/architecture.html',
+  );
+});
+
+for (const stub of ['guides/goodbql-schema.md', 'guides/queries-and-mutations.md', 'getting-started.md', 'pt/getting-started.md']) {
+  test(`${stub}: every anchor redirect entry points at an existing page and heading`, () => {
+    const file = join(docs, stub);
+    const content = readFileSync(file, 'utf8');
     const match = content.match(/const anchors = (\{[\s\S]*?\});/);
-    assert.ok(match, `expected anchors map in docs/guides/${stub}`);
+    assert.ok(match, `expected anchors map in docs/${stub}`);
 
     const anchors = JSON.parse(match[1]);
+    const entries = Object.entries(anchors);
+    assert.ok(entries.length > 0, `expected non-empty anchors map in docs/${stub}`);
+
     const headingsByPage = new Map();
     const broken = [];
 
-    for (const [oldAnchor, entry] of Object.entries(anchors)) {
+    for (const [oldAnchor, entry] of entries) {
       const [page, explicitFragment] = entry.split('#');
-      const targetFile = join(docs, 'guides', `${page}.md`);
+      const targetFile = join(dirname(file), `${page}.md`);
       const fragment = explicitFragment ?? oldAnchor;
 
       if (!existsSync(targetFile)) {
-        broken.push(`${oldAnchor} -> missing page guides/${page}.md`);
+        broken.push(`${oldAnchor} -> missing page ${targetFile}`);
         continue;
       }
 
-      if (!headingsByPage.has(page)) {
-        headingsByPage.set(page, headingsOf(targetFile));
+      if (!headingsByPage.has(targetFile)) {
+        headingsByPage.set(targetFile, headingsOf(targetFile));
       }
 
-      if (!headingsByPage.get(page).has(fragment)) {
-        broken.push(`${oldAnchor} -> missing anchor #${fragment} in guides/${page}.md`);
+      if (!headingsByPage.get(targetFile).has(fragment)) {
+        broken.push(`${oldAnchor} -> missing anchor #${fragment} in ${targetFile}`);
       }
     }
 
     assert.deepEqual(broken, []);
   });
 }
+
+for (const stub of REDIRECT_STUBS.filter((page) => !page.startsWith('guides/'))) {
+  test(`${stub}: page redirect stub points at an existing page in docs/contributing/`, () => {
+    const content = readFileSync(join(docs, stub), 'utf8');
+    const match = content.match(/redirectToPage\('([^']+)'\)/);
+    assert.ok(match, `expected redirectToPage(...) in docs/${stub}`);
+
+    const targetMd = join(docs, match[1].replace(/^\.\//, '').replace(/\.html$/, '.md'));
+    assert.ok(existsSync(targetMd), `missing redirect target ${targetMd}`);
+  });
+}
+
+test('every redirect stub opts out of local search', () => {
+  for (const stub of [...REDIRECT_STUBS, 'benchmarks/[version].md']) {
+    const content = readFileSync(join(docs, stub), 'utf8');
+    assert.match(content, /^---\n[\s\S]*?\bsearch:\s*false\b[\s\S]*?\n---/, `expected search: false in docs/${stub}`);
+  }
+});

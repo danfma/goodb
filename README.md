@@ -26,7 +26,7 @@ Its main design bets are:
 
 ## Current Status
 
-Goodb is **alpha** pre-release software: the language and API still change between versions. The repository includes the core abstractions, source generator, PostgreSQL and SQLite providers, migrations engine and command-line tool, sample project, and test projects.
+Goodb is **alpha** pre-release software: the language and API still change between versions.
 
 Status highlights:
 
@@ -57,7 +57,7 @@ Install the `goodb` command-line tool for `.goml` migrations:
 dotnet tool install --global Goodb.Tool --prerelease
 ```
 
-`Goodb.LanguageServer` is there from `0.1.0-alpha.2`; `Goodb.Spatial.PostgreSql` is not published yet. See [Getting started](docs/getting-started.md#install) for full setup (including packing from source) and [Migrations](docs/guides/migrations.md) for the migration workflow.
+`Goodb.LanguageServer` is there from `0.1.0-alpha.2`; `Goodb.Spatial.PostgreSql` is not published yet. Follow [Getting started](docs/getting-started.md) to go from an empty folder to your first query, and see [Migrations](docs/guides/migrations.md) for the migration workflow.
 
 ## A Small Taste
 
@@ -117,78 +117,12 @@ query newest_contacts(since: DateTime, page: Int) {
 
 The generator maps `create_user` to a C# method named `CreateUser`, and `users_by_email` to `UsersByEmail`.
 
-Runnable examples live in two places: the `samples/Goodb.Sample.Quickstart` console (one command, no
-Docker — defaults to in-memory SQLite), and `tests/Goodb.FunctionalTests`, a TUnit project that
-demonstrates each capability (shapes, constraints, custom scalars, inheritance, relationships) as a
-named use-case test against real PostgreSQL and doubles as the regression suite.
-
-## Prerequisites
-
-- .NET 11 SDK. The repository `global.json` currently pins SDK `11.0.100` with `latestFeature` roll-forward. The packages are for .NET 10 and later; the tests run on .NET 11.
-- Docker for the PostgreSQL provider integration tests.
-- A local PostgreSQL connection string only when running the full quickstart sample round-trip.
-
-Common local commands:
-
-```sh
-./build.sh build
-./build.sh test
-./build.sh all
-```
-
-`./build.sh all` runs provider tests that require Docker.
-
 ## Editor Support
 
-GoodbQL has dedicated editor tooling, for `.goql` files and for the Goodb Migration Language (`.goml`):
+GoodbQL has dedicated editor tooling for `.goql` and `.goml` files:
 
-- **Zed**: The editor we support first, via a development extension using the shared Tree-sitter grammar.
-- **GitHub / repository viewers**: Best-effort support via `.gitattributes` language mapping (see the [Editor Integration Guide](tooling/docs/editor-integration.md)).
-
-All grammars and extensions are maintained under `tooling/`. See the [Editor Integration Guide](tooling/docs/editor-integration.md) for installation and usage details.
-
-## Documentation Site
-
-`docs/` builds as a static site with [VitePress](https://vitepress.dev), with search, in English and in Brazilian
-Portuguese (`docs/pt/`). It is published at [https://danfma.github.io/goodb/](https://danfma.github.io/goodb/) by
-`.github/workflows/pages.yml` on pushes to `main` and after a release.
-
-The site has two parts. The root is the documentation of the last published version, built from its tag, and
-`next/` is that of `main`. A correction to the published documentation waits for the next release, unless its
-commit is also on a branch `docs-v<version>`, such as `docs-v0.1.0-alpha.2`: the root is then built from that
-branch, at the next run of the workflow (a push to the branch starts none; run it from `main`).
-
-The tools of the tag build its pages; `docs/.vitepress/frame.mjs` and the theme of the working tree are put over
-them, which add the switch between versions.
-
-Running it locally needs Node.js 22 or later:
-
-```sh
-cd docs
-npm ci
-npm run dev                       # http://localhost:5173/goodb/, the working tree, reloads while you write
-npm run build && npm run preview  # both parts, as CI makes them; needs the release tags
-npm test && npm run check         # keeps the translations with their English pages
-```
-
-The build fails on a link to a page or to an anchor that does not exist. A new page of `docs/` needs one entry in
-`docs/.vitepress/sidebar.mjs`, which the tests ask for.
-
-`npm run check` fails when a translation changes a code block, and only warns when its English page changed after it was
-translated. After translating or updating `docs/pt/<page>`, run `npm run record -- <page>`.
-
-`npm run check` also checks that every `ORM…` diagnostic descriptor in `src/Goodb.Language/Diagnostics/` has an example
-in `docs/diagnostics/examples/` (or is listed in `docs/diagnostics/missing-examples.txt`). Diagnostic pages are generated
-at site build time and are not committed.
-
-Whoever renames, splits or removes a page of `docs/` corrects the paths in `docs/pt/`, without translating anything:
-
-- Renamed: move `docs/pt/<page>` to the new path and rename its key in `docs/pt/translations.json`, so it keeps the
-  version that it was translated from.
-- Split: the translation stays with the page that keeps the name, or follows the part that it translates, as for a rename.
-- Removed: delete `docs/pt/<page>` and run `npm run record`, which drops the records of pages that are gone.
-
-Then correct the links of the other pages of `docs/pt/` to it; the build names the dead ones.
+- **Zed**: syntax highlighting and the language server (`Goodb.LanguageServer`), see the [language server guide](docs/guides/language-server-zed.md).
+- **GitHub / repository viewers**: best-effort syntax highlighting via `.gitattributes` (see the [Editor Integration Guide](tooling/docs/editor-integration.md)).
 
 ## Where To Go Next
 
@@ -196,6 +130,7 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
 - [Documentation index](docs/index.md)
 - [Getting started](docs/getting-started.md)
 - [Capability status](docs/status.md)
+- [Benchmarks](docs/benchmarks/index.md)
 - [Schema basics](docs/guides/schema-basics.md)
 - [Types, constraints, and indexes](docs/guides/types-and-constraints.md)
 - [References and collections](docs/guides/references-and-collections.md)
@@ -204,19 +139,17 @@ Then correct the links of the other pages of `docs/pt/` to it; the build names t
 - [Mutations](docs/guides/mutations.md)
 - [Sessions and transactions](docs/guides/sessions-and-transactions.md)
 - [Multi-tenancy](docs/guides/multi-tenancy.md)
-- [Testing against a real PostgreSQL](docs/guides/testing.md): one database for each test, from a template. Run the
-  application under test as a role that is no superuser, has no `BYPASSRLS` and owns no table: the others pass over
-  every policy.
+- [Testing against a real PostgreSQL](docs/guides/testing.md)
 - [Migrations](docs/guides/migrations.md)
 - [Custom types and database features](docs/guides/custom-types-and-database-features.md)
 - [Groups, collections, functions, and raw SQL](docs/guides/advanced-units.md)
 - [Existing databases](docs/guides/existing-databases.md)
 - [Naming and generated code](docs/guides/naming-and-generated-code.md)
 - [Diagnostics](docs/diagnostics/index.md)
-- [Architecture](docs/architecture.md)
-- [Design decisions](docs/design-decisions.md)
 
-The documentation is derived from the SpecKit artifacts in `specs/` and the project constitution. See [docs/speckit-sources.md](docs/speckit-sources.md) for the source map.
+## Contributing
+
+To build, test, or pack Goodb from source, or to read the architecture, design decisions, and raw benchmark tables, see [Contribute](docs/contributing/index.md).
 
 ## License
 

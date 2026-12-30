@@ -30,7 +30,7 @@ function grammar(file, name, aliases) {
 const config = defineConfig({
   title: 'Goodb',
   base: BASE,
-  srcExclude: ['diagnostics/examples/**', 'benchmarks/results/**'],
+  srcExclude: ['diagnostics/examples/**', 'benchmarks/results/**', 'benchmark-reports/**'],
   markdown: {
     // The blocks of SQL inside `.goql` and `.goml` are coloured by `sql`, which is otherwise loaded only
     // when a page with a block of SQL happens to be rendered first.

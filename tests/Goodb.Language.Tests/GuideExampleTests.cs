@@ -56,8 +56,8 @@ public sealed class GuideExampleTests
             "docs/guides/types-and-constraints.md",
             "docs/guides/references-and-collections.md",
             "docs/guides/custom-types-and-database-features.md",
-            "docs/architecture.md",
-            "docs/design-decisions.md",
+            "docs/contributing/architecture.md",
+            "docs/contributing/design-decisions.md",
         ];
 
     private static IEnumerable<string> ProblemsOf(string guide, int line, string example)

@@ -31,9 +31,10 @@ export function withPart(config, part) {
   return {
     ...framed,
     base: part.base,
+    ...(framed.locales && { locales: withLocaleVersionSwitches(framed.locales) }),
     themeConfig: {
       ...framed.themeConfig,
-      nav: [...(framed.themeConfig?.nav ?? []), { component: 'VersionSwitch' }],
+      nav: withVersionSwitch(framed.themeConfig?.nav),
       versions: {
         current: part.current,
         version: part.version,
@@ -73,6 +74,21 @@ export function publishedHref(relativePath, { publishedBase, publishedPages }) {
   return `${publishedBase}${(target ?? 'index.html').replace(/(^|\/)index\.html$/, '$1')}`;
 }
 
+function withVersionSwitch(nav) {
+  return [...(nav ?? []), { component: 'VersionSwitch' }];
+}
+
+function withLocaleVersionSwitches(locales) {
+  return Object.fromEntries(
+    Object.entries(locales).map(([name, locale]) => [
+      name,
+      locale.themeConfig?.nav
+        ? { ...locale, themeConfig: { ...locale.themeConfig, nav: withVersionSwitch(locale.themeConfig.nav) } }
+        : locale,
+    ]),
+  );
+}
+
 function linkToPublished(transform, part) {
   return async (pageData, context) => ({
     ...(await transform?.(pageData, context)),
@@ -90,23 +106,36 @@ function linkedToRef(config, ref) {
       ...(entry.link && { link: toRef(entry.link) }),
       ...(entry.items && { items: items(entry.items) }),
     }));
+  const rewriteSidebar = (value) =>
+    Array.isArray(value)
+      ? items(value)
+      : Object.fromEntries(
+          Object.entries(value).map(([prefix, entry]) => [
+            prefix,
+            Array.isArray(entry) ? items(entry) : { ...entry, ...(entry.items && { items: items(entry.items) }) },
+          ]),
+        );
 
   const edited = (editLink) =>
     ref.startsWith('docs-v') && editLink ? { ...editLink, pattern: editLink.pattern.replace('/edit/main/', `/edit/${ref}/`) } : editLink;
-  const themeOf = ({ sidebar, editLink, ...theme }) => ({
+  const themeOf = ({ nav, sidebar, editLink, ...theme }) => ({
     ...theme,
+    ...(nav && { nav: items(nav) }),
     ...(editLink && { editLink: edited(editLink) }),
-    ...(sidebar && { sidebar: Array.isArray(sidebar) ? items(sidebar) : sidebar }),
+    ...(sidebar && { sidebar: rewriteSidebar(sidebar) }),
   });
 
   return {
     ...config,
-    locales: Object.fromEntries(
-      Object.entries(config.locales ?? {}).map(([name, locale]) => [
-        name,
-        locale.themeConfig ? { ...locale, themeConfig: themeOf(locale.themeConfig) } : locale,
-      ]),
-    ),
+    ...(config.themeConfig && { themeConfig: themeOf(config.themeConfig) }),
+    ...(config.locales && {
+      locales: Object.fromEntries(
+        Object.entries(config.locales).map(([name, locale]) => [
+          name,
+          locale.themeConfig ? { ...locale, themeConfig: themeOf(locale.themeConfig) } : locale,
+        ]),
+      ),
+    }),
     markdown: {
       ...config.markdown,
       config: (markdown) => {

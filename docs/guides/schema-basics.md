@@ -399,4 +399,4 @@ entity Post {
 }
 ```
 
-These are the entities of `samples/Goodb.Sample.Quickstart/schema/app.goql`.
+Together, these entities show a complete module with references, collections, optional values, and a concurrency token.

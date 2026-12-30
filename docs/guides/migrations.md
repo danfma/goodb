@@ -1,8 +1,7 @@
 # Migrations
 
 This guide goes from an empty folder to the second migration of a PostgreSQL database, and then says how the `goodb` tool
-behaves. The language of the migration files and every rule behind the commands are in
-[the specification](../../specs/031-migration-language/spec.md).
+behaves.
 
 You need the .NET 10 SDK and Docker (for the database of this guide). The `goodb` tool runs on the newest .NET of the
 machine, so it also takes a project for .NET 11. Goodb is **alpha** pre-release software: the language and API still
@@ -18,8 +17,9 @@ Install `Goodb.Tool` from nuget.org as a pre-release:
 dotnet tool install --global Goodb.Tool --prerelease
 ```
 
-The .NET SDK says which folder to add to `PATH` when the folder of global tools is not there yet. (If you are testing
-local changes to Goodb, pack `src/Goodb.Tool` into a local folder and pass `--source`.)
+The .NET SDK says which folder to add to `PATH` when the folder of global tools is not there yet. Keep `Goodb.Tool` on
+the same version as the Goodb packages referenced by your project; contributors testing local changes can pack it from
+source ([Contribute](../contributing/index.md#packing-from-sources)).
 
 ### 2. A Project With A Schema
 
@@ -144,7 +144,7 @@ string to limit it, and interrupt `apply` (Ctrl+C) to stop it.
 
 ```bash
 goodb migration create --project ../Planner
-goodb migration create --project src/App/App.csproj --configuration Release
+goodb migration create --project Planner/Planner.csproj --configuration Release
 goodb migration create --no-build
 ```
 
@@ -175,7 +175,7 @@ that holds `migrations`, or name it. The build of a project checks the files of 
 ## The Files
 
 `migrations/0001_init.goml`, `0002_add_done.goml`, …, numbered without a gap, and `migrations.lock`, with one line per file.
-`create` writes what it can, in the [Goodb Migration Language](../../specs/031-migration-language/spec.md#the-language), and
+`create` writes what it can in the Goodb Migration Language (`.goml`), and
 you edit it as you need:
 
 - `keep` for a member, entity or module that left the schema: the data stays. `drop` deletes it, and `apply` then asks for

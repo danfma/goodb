@@ -93,6 +93,61 @@ test('a build that is no part of the site has the mark, at its own base', () => 
   assert.equal(config.themeConfig.logo.dark, '/brand/logo-dark.svg');
 });
 
+test('withPart appends VersionSwitch to locale navs and rewrites multi-sidebars and top-level themeConfig to the published ref', () => {
+  const framed = withPart(
+    {
+      themeConfig: {
+        nav: [{ text: 'Repo', link: `${repositoryUrl}/blob/main/README.md` }],
+        sidebar: {
+          '/contributing/': {
+            base: '/contributing/',
+            items: [{ text: 'AGENTS', link: `${repositoryUrl}/blob/main/AGENTS.md` }],
+          },
+        },
+      },
+      locales: {
+        root: {
+          themeConfig: {
+            nav: [{ text: 'Use Goodb', link: '/getting-started' }],
+            sidebar: {
+              '/': [{ text: 'Ref', items: [{ text: 'llms', link: `${repositoryUrl}/blob/main/llms.txt` }] }],
+              '/contributing/': {
+                base: '/contributing/',
+                items: [{ text: 'Repo', items: [{ text: 'notes', link: `${repositoryUrl}/tree/main/contributing` }] }],
+              },
+            },
+          },
+        },
+        pt: {
+          themeConfig: {
+            nav: [{ text: 'Usar o Goodb', link: '/pt/getting-started' }],
+          },
+        },
+      },
+    },
+    { current: 'published', ref: 'v0.1.0-alpha.2', base: '/goodb/', publishedBase: '/goodb/', nextBase: '/goodb/next/', version: '0.1.0-alpha.2', tag: 'v0.1.0-alpha.2' },
+  );
+
+  assert.equal(framed.themeConfig.nav[0].link, `${repositoryUrl}/blob/v0.1.0-alpha.2/README.md`);
+  assert.deepEqual(framed.themeConfig.nav.at(-1), { component: 'VersionSwitch' });
+  assert.equal(framed.themeConfig.sidebar['/contributing/'].base, '/contributing/');
+  assert.equal(
+    framed.themeConfig.sidebar['/contributing/'].items[0].link,
+    `${repositoryUrl}/blob/v0.1.0-alpha.2/AGENTS.md`,
+  );
+  assert.deepEqual(framed.locales.root.themeConfig.nav.at(-1), { component: 'VersionSwitch' });
+  assert.deepEqual(framed.locales.pt.themeConfig.nav.at(-1), { component: 'VersionSwitch' });
+  assert.equal(
+    framed.locales.root.themeConfig.sidebar['/'][0].items[0].link,
+    `${repositoryUrl}/blob/v0.1.0-alpha.2/llms.txt`,
+  );
+  assert.equal(framed.locales.root.themeConfig.sidebar['/contributing/'].base, '/contributing/');
+  assert.equal(
+    framed.locales.root.themeConfig.sidebar['/contributing/'].items[0].items[0].link,
+    `${repositoryUrl}/tree/v0.1.0-alpha.2/contributing`,
+  );
+});
+
 test('a page of next leads to the same page of the published version, or to its home page', () => {
   const published = { publishedBase: '/goodb/', publishedPages: ['index.html', 'guides/a.html', 'pt/index.html'] };
 

@@ -1,6 +1,7 @@
 // Statistical aggregation, confidence-interval comparison, and view-model construction for stored
-// benchmark results read by `reader.mjs`. Emits pure structured data; Markdown formatting lives in
-// `render.mjs`.
+// benchmark results read by `reader.mjs`. Emits pure structured data; shared Markdown formatting
+// lives in `markdown.mjs`, with route renderers in `../benchmarks/summary-render.mjs` and
+// `../contributing/benchmarks/full-render.mjs`.
 
 export const PEERS = ['Dapper.AOT', 'EF Core', 'NHibernate'];
 

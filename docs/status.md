@@ -27,7 +27,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | Generated types as `internal` (`GoodbAccessibility`) | **Implemented** | For the whole project; see [naming and generated code](guides/naming-and-generated-code.md#accessibility-of-the-generated-types). |
 | Indexes (`@index`, partial unique indexes, `@postgres::index`) | **Partial** | See [indexes](guides/types-and-constraints.md#indexes). Operator classes, expressions, `nulls first/last` and `CREATE INDEX CONCURRENTLY` do not exist. |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
-| Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is empty and not published yet. |
+| Spatial types | **Planned** | `Goodb.Spatial.PostgreSql` is not published yet. |
 
 ## Queries And Writes
 
@@ -49,7 +49,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| .NET 10 / C# 14, SQL fixed at build time, Native AOT | **Implemented** | `global.json` pins the SDK. `tests/Goodb.Aot.SmokeTests` is published and run by CI. |
+| .NET 10 / C# 14, SQL fixed at build time, Native AOT | **Implemented** | Verified under Native AOT in CI. |
 | Applications for .NET 11 | **Implemented** | With the same packages, built for `net10.0`; CI publishes one with Native AOT and creates its migration. |
 | PostgreSQL provider | **Implemented** | |
 | SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
@@ -67,14 +67,10 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
 | Migrations engine (`Goodb.Migrations`): create, apply, status, script, rebase, lock, baseline, mark | **Implemented** | `.goml` files, on PostgreSQL and SQLite, with data statements (`insert`, `update`, `delete`). Forward only. |
 | `goodb` command-line tool | **Implemented** | `create` and `status` read the schema of the compiled project; the other commands work from the migration files. See [migrations](guides/migrations.md). |
-| Syntax highlighting for Zed | **Implemented** | Under `tooling/`. |
+| Syntax highlighting for Zed | **Implemented** | See [the language server guide](guides/language-server-zed.md). |
 | Language server (`goodb-language-server`) | **Partial** | Diagnostics of the build while a file is written and, in `.goql` files, the colors of the names, go to definition, hover, completion, references, highlights and the outline; no rename, and nothing but diagnostics in migrations. Started by the Zed extension; `Goodb.LanguageServer` is on nuget.org from `0.1.0-alpha.2`. See [the guide](guides/language-server-zed.md). |
-| Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
-| NuGet packages | **Implemented** | Published on nuget.org as alpha pre-releases (`Goodb.Provider.PostgreSql`, `Goodb.Provider.Sqlite`, `Goodb.Core`, `Goodb.Abstractions`, `Goodb.SourceGeneration`, `Goodb.Tool`, `Goodb.Migrations`, `Goodb.Language`). `Goodb.LanguageServer` is there from `0.1.0-alpha.2`, and `Goodb.Spatial.PostgreSql` is not published yet; CI proves all packages (`tooling/packaging/verify.sh`). |
+| Benchmarks against other data access libraries | **Implemented** | See [benchmarks](benchmarks/index.md). |
+| NuGet packages | **Implemented** | Published on nuget.org as alpha pre-releases (`Goodb.Provider.PostgreSql`, `Goodb.Provider.Sqlite`, `Goodb.Core`, `Goodb.Abstractions`, `Goodb.SourceGeneration`, `Goodb.Tool`, `Goodb.Migrations`, `Goodb.Language`). `Goodb.LanguageServer` is there from `0.1.0-alpha.2`, and `Goodb.Spatial.PostgreSql` is not published yet; verified as packages in CI. |
 | NMemory provider | **Not planned** | Considered: it has no SQL, and what imitates PostgreSQL is not PostgreSQL. To test, see [testing](guides/testing.md). |
 
-## Verification
-
-- `./build.sh build` checks the repository build.
-- `dotnet test --solution Goodb.slnx` runs every test project, as CI does. The PostgreSQL tests need Docker.
-- `./build.sh test` runs only part of them.
+For repository build and test commands, see [Contribute](contributing/index.md).

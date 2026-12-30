@@ -1,7 +1,7 @@
 # The Language And Its Parsers
 
 For who changes what GoodbQL reads: syntax, names, annotations, types and their rules, in `src/Goodb.Language`. How the
-front end reaches the generator, the tool and the language server is in [the architecture](../docs/architecture.md).
+front end reaches the generator, the tool and the language server is in [the architecture](../docs/contributing/architecture.md).
 
 ## Two compilations, one source
 

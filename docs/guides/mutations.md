@@ -399,8 +399,7 @@ of work again. Goodb does not retry by itself. `insert … { … } else discard`
 Without `returning`, every form returns `ValueTask<int>`, the number of rows written (`1` for a plain `insert` or `else update`, `1` or `0` for `else discard` or `else update if …`); a row that stayed is not counted. What may be
 `null` is refused in a `with` binding (`ORM092`) and for `returning` of a single optional member (`ORM093`). The previous
 row (`old`) is not available (`ORM093`). The new words (`matched`, `same`, `except`, `keep`, `discard`) are keywords only
-in these clauses and stay usable as names of members, parameters, and aliases. See
-[the specification](../../specs/083-matched-by/spec.md).
+in these clauses and stay usable as names of members, parameters, and aliases.
 
 ## Records As Parameters
 

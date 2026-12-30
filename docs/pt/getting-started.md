@@ -1,245 +1,170 @@
+<script setup>
+import { onMounted } from 'vue';
+import { redirectFromHash } from '../.vitepress/redirect.mjs';
+
+const anchors = {
+  "instalação": "getting-started#1-crie-um-projeto",
+  "empacotando-a-partir-do-código-fonte": "../contributing/index#packing-from-sources",
+  "build-do-repositório": "../contributing/index#build-and-test-the-repository",
+  "use-o-exemplo-existente": "../contributing/index#use-the-existing-sample",
+  "defina-um-schema": "getting-started#2-escreva-um-arquivo-goql",
+  "escreva-uma-mutation": "getting-started#2-escreva-um-arquivo-goql",
+  "escreva-uma-query": "getting-started#2-escreva-um-arquivo-goql",
+  "chame-a-superfície-gerada": "getting-started#4-chame-as-duas-em-programcs"
+};
+
+onMounted(() => redirectFromHash(anchors));
+</script>
+
 # Primeiros passos
 
-Este guia vai da instalação dos pacotes até a primeira query. As seções "Build do repositório" e "Use o exemplo existente" tratam
-de um checkout local, em que os projetos referenciam uns aos outros.
-
-## Pré-requisitos
-
-- .NET 11 SDK, para este repositório. O `global.json` atualmente especifica o SDK `11.0.100` com roll-forward `latestFeature`.
-- Docker, se você quiser executar os testes do provider PostgreSQL.
-- Uma connection string do PostgreSQL, se você quiser que o exemplo quickstart faça o ciclo completo com um banco de dados.
-
-## Instalação
+Este guia leva você de uma pasta vazia até uma linha lida do banco de dados. Ele começa com SQLite, para que nada precise ser instalado além do .NET SDK, e depois mostra as três linhas que mudam para o PostgreSQL.
 
 O Goodb é publicado no nuget.org como pré-lançamento **alpha**: a linguagem e a API ainda mudam entre versões.
 
-Em um projeto para .NET 10 ou .NET 11 (`net10.0`, `net11.0`), adicione o pacote do provider do seu banco de dados:
+## Pré-requisitos
+
+- .NET 10 SDK ou posterior (os pacotes têm como alvo `.NET 10` e também funcionam em `.NET 11`).
+
+## 1. Crie um projeto
+
+Crie um projeto de console e adicione o pacote do provider SQLite:
 
 ```sh
-dotnet add package Goodb.Provider.PostgreSql --prerelease
-# or for SQLite:
+mkdir HelloGoodb
+cd HelloGoodb
+dotnet new console
 dotnet add package Goodb.Provider.Sqlite --prerelease
 ```
 
-Cada provider traz `Goodb.Core`, `Goodb.Abstractions` e `Goodb.SourceGeneration` transitivamente — inclusive para projetos que referenciem o seu. Todo arquivo `.goql` do projeto é compilado automaticamente. Defina `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` para listar os arquivos manualmente em `<AdditionalFiles>`, ou adicione um arquivo a `DefaultItemExcludes` para deixar só aquele de fora.
+Cada provider traz `Goodb.Core`, `Goodb.Abstractions` e `Goodb.SourceGeneration` transitivamente. Todo arquivo `.goql` do projeto é compilado automaticamente em tipos C#, métodos de extensão de sessão e SQL fixo em tempo de build.
 
-Uma biblioteca que tem apenas schemas não precisa de driver de banco de dados: adicione `Goodb.Abstractions` e `Goodb.SourceGeneration` nela, e o provider na aplicação:
+## 2. Escreva um arquivo `.goql`
 
-```sh
-dotnet add package Goodb.Abstractions --prerelease
-dotnet add package Goodb.SourceGeneration --prerelease
-```
+Crie `schema/app.goql` com uma entidade, uma mutation e uma query:
 
-O comando `goodb`, para migrations, é uma .NET tool (`Goodb.Tool`, que inclui `Goodb.Migrations`, `Goodb.Language` e os dois providers):
-
-```sh
-dotnet tool install --global Goodb.Tool --prerelease
-```
-
-A partir de uma pasta de projeto com arquivos `.goql`, crie e aplique a primeira migration:
-
-```sh
-goodb migration create --name init
-goodb migration apply --connection "Data Source=app.db"    # or a PostgreSQL connection string
-goodb migration status --connection "Data Source=app.db"
-```
-
-O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão. O [guia de migrations](../guides/migrations.md) (em inglês) traz o restante.
-
-Um projeto que roda apenas no PostgreSQL pode definir `<GoodbDatabase>PostgreSql</GoodbDatabase>`, o que remove as [regras que existem para o SQLite](../guides/custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone) (em inglês). Os comandos acima que usam `app.db` passam a ser recusados.
-
-O [language server](../guides/language-server-zed.md) (em inglês) para editores, `Goodb.LanguageServer`, está no nuget.org a partir da `0.1.0-alpha.2`. O `Goodb.Spatial.PostgreSql`, um pacote PostGIS ainda vazio, **ainda não foi publicado**.
-
-### Empacotando a partir do código-fonte
-
-Se você estiver trabalhando no próprio Goodb e quiser testar alterações locais como pacotes, empacote em uma pasta local:
-
-```sh
-dotnet pack Goodb.slnx -c Release -o "$PWD/feed"
-```
-
-Coloque um `nuget.config` ao lado de `feed` (acima do projeto de teste) mapeando `Goodb.*` para `feed`:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <packageSources>
-    <clear />
-    <add key="goodb" value="feed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-  <packageSourceMapping>
-    <packageSource key="goodb">
-      <package pattern="Goodb.*" />
-    </packageSource>
-    <packageSource key="nuget.org">
-      <package pattern="*" />
-    </packageSource>
-  </packageSourceMapping>
-</configuration>
-```
-
-Depois de reempacotar código alterado com a mesma versão, apague as pastas `goodb.*` em cache na pasta global de pacotes (`dotnet nuget locals global-packages --list`).
-
-## Build do repositório
-
-Na raiz do repositório:
-
-```sh
-./build.sh build
-```
-
-Se o repositório ainda não foi restaurado e o build informar que falta um `project.assets.json`, execute:
-
-```sh
-./build.sh restore
-./build.sh build
-```
-
-Para a verificação local completa:
-
-```sh
-./build.sh all
-```
-
-A verificação completa executa testes de provider que precisam do Docker.
-
-## Use o exemplo existente
-
-O projeto de exemplo fica em:
-
-```text
-samples/Goodb.Sample.Quickstart/
-```
-
-Seu schema, suas mutations e suas queries estão em um único arquivo GoodbQL:
-
-```text
-samples/Goodb.Sample.Quickstart/schema/app.goql
-```
-
-Execute-o sem nenhum servidor de banco de dados: ele aplica o schema a um SQLite em memória, insere, carrega e consulta.
-
-```sh
-dotnet run --project samples/Goodb.Sample.Quickstart
-```
-
-Defina `GOODB_SAMPLE_DB` com uma connection string do PostgreSQL para executar as mesmas units no PostgreSQL:
-
-```sh
-GOODB_SAMPLE_DB="Host=localhost;Database=goodb;Username=postgres;Password=postgres" dotnet run --project samples/Goodb.Sample.Quickstart
-```
-
-A connection string exata depende da sua instalação local do PostgreSQL.
-
-## Defina um schema
-
-Módulos de schema usam arquivos `.goql`:
-
-<!-- example:name schema -->
 ```goql
 module app
 
 entity User {
   id: Uuid @primary
-  email: String
-  created_at: DateTime
-  bio: String?
-  posts: Set<Post>
-  version: Int @concurrency
+  email: String(254) @unique
 }
 
-entity Post {
-  id: Uuid @primary
-  title: String
-  author: User
-}
-```
-
-Regras importantes para começar:
-
-- `module app;` mapeia o módulo para o schema do banco de dados e para o segmento do namespace gerado.
-- Os membros usam `name: Type`, seguido de `;`, com as annotations antes do `;`: `id: Uuid @primary;`.
-- Os value types são escritos em PascalCase: `Uuid`, `String`, `Int`, `DateTime` e os demais em [fundamentos do schema](../guides/schema-basics.md#value-types) (em inglês).
-- Os membros são obrigatórios por padrão.
-- `?` marca um valor opcional.
-- `author: User` é uma referência única. A entidade em C# guarda a chave tipada dela, `UserKey Author` (`post.Author.Id`), sem `AuthorId` solto.
-- `posts: Set<Post>` é uma coleção de relacionamento. Uma query a lê ao nomeá-la no shape que seleciona.
-
-Mais detalhes: [fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês).
-
-## Escreva uma mutation
-
-As units de escrita ficam em arquivos `.goql` e usam `mutation`:
-
-<!-- example:uses schema -->
-```goql
-module app
-
-mutation create_user(id: Uuid, email: String, created_at: DateTime) {
+mutation create_user(id: Uuid, email: String) {
   insert User u {
     u.id = id
     u.email = email
-    u.created_at = created_at
   }
 }
-```
 
-Essa unit gera um método C# chamado `CreateUser`. A inferência do resultado de um insert e as opções de `returning` estão em [mutations](../guides/mutations.md) (em inglês).
-
-## Escreva uma query
-
-As units de leitura usam `query`:
-
-<!-- example:uses schema -->
-```goql
-query users_by_email(email: String) {
+query user_by_email(email: String) {
   from u in User
   where u.email == email
   select u
 }
 ```
 
-Essa unit gera um método C# chamado `UsersByEmail`. O shape selecionado é uma entidade `User` completa.
+- `module app` nomeia o schema do banco de dados e o segmento do namespace gerado.
+- Cada item termina em quebra de linha (ou `;` entre dois itens na mesma linha); as annotations vêm depois do tipo.
+- `create_user` gera `session.CreateUser(…)` e `user_by_email` gera `session.UserByEmail(…)`.
 
-Queries de projeção selecionam exatamente os campos pedidos:
+## 3. Crie e aplique a primeira migration
 
-<!-- example:uses schema -->
-```goql
-query user_contacts(since: DateTime) {
-  from u in User
-  where u.created_at >= since
-  order by u.email ascending
-  select {
-    u.id
-    u.email
-  }
-}
+Instale a ferramenta de linha de comando `goodb` uma vez:
+
+```sh
+dotnet tool install --global Goodb.Tool --prerelease
 ```
 
-Isso produz um tipo de resultado de projeção distinto, em vez de um `User` parcialmente preenchido.
+Gere a migration inicial a partir do seu schema e aplique-a em um arquivo SQLite local:
 
-## Chame a superfície gerada
+```sh
+goodb migration create --name init
+goodb migration apply --connection "Data Source=app.db"
+```
 
-O exemplo demonstra a entidade gerada e os métodos de extensão de sessão:
+O `create` grava `migrations/0001_init.goml` e `migrations/migrations.lock`; mantenha os dois no controle de versão.
+
+## 4. Chame as duas em `Program.cs`
+
+Substitua `Program.cs` por código que insere um usuário e o lê de volta:
 
 ```csharp
-await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
+using Goodb.Provider.Sqlite;
+using HelloGoodb.Schema.App;
+
+const string connectionString = "Data Source=app.db";
+
+await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);
+
+var id = Guid.CreateVersion7();
 
 await using (var session = await factory.OpenSessionAsync())
 {
-    await session.CreateUser(id, "ada@example.com", DateTime.UtcNow);
+    await session.CreateUser(id, "ada@example.com");
 }
 
 await using (var session = await factory.OpenSessionAsync())
 {
-    foreach (var user in await session.UsersByEmail("ada@example.com"))
+    foreach (var user in await session.UserByEmail("ada@example.com"))
     {
         Console.WriteLine(user.Email);
     }
 }
 ```
 
-Os namespaces gerados usam `PascalCaseEachPart(RootNamespace + schema folders + module)`. No exemplo, o namespace gerado é `Goodb.Sample.Quickstart.Schema.App`.
+Os namespaces gerados seguem `PascalCaseEachPart(RootNamespace + schema folders + module)`, resultando em `HelloGoodb.Schema.App` aqui.
 
-Mais detalhes: [nomes e código gerado](../guides/naming-and-generated-code.md) (em inglês).
+## 5. Execute
+
+```sh
+dotnet run
+```
+
+A saída é:
+
+```text
+ada@example.com
+```
+
+## Mudando para o PostgreSQL
+
+O arquivo `.goql` e as migrations continuam iguais. Troque o pacote do provider:
+
+```sh
+dotnet remove package Goodb.Provider.Sqlite
+dotnet add package Goodb.Provider.PostgreSql --prerelease
+```
+
+Aplique a migration existente no PostgreSQL:
+
+```sh
+goodb migration apply --connection "Host=localhost;Database=hello_goodb;Username=postgres;Password=postgres"
+```
+
+Altere três linhas em `Program.cs`:
+
+```csharp
+using Goodb.Provider.PostgreSql;
+// ...
+const string connectionString = "Host=localhost;Database=hello_goodb;Username=postgres;Password=postgres";
+
+await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
+```
+
+## Opções do projeto
+
+- **Schemas em uma biblioteca de classes**: uma biblioteca que tem apenas arquivos `.goql` não precisa de driver de banco — adicione `Goodb.Abstractions` e `Goodb.SourceGeneration` nela, e o pacote do provider na aplicação. Defina `<EnableDefaultGoodbItems>false</EnableDefaultGoodbItems>` para listar arquivos `.goql` manualmente em `<AdditionalFiles>` ([nomes e código gerado](../guides/naming-and-generated-code.md), em inglês).
+- **Schemas apenas para PostgreSQL**: defina `<GoodbDatabase>PostgreSql</GoodbDatabase>` para remover as validações que existem apenas para SQLite ([um schema que roda apenas no PostgreSQL](../guides/custom-types-and-database-features.md#a-schema-that-runs-on-postgresql-alone), em inglês).
+- **Mantendo o `goodb` na mesma versão**: a versão do `Goodb.Tool` precisa acompanhar a dos pacotes do Goodb referenciados pelo projeto; atualize-o junto com os pacotes usando `dotnet tool update --global Goodb.Tool --prerelease` ([migrations](../guides/migrations.md), em inglês).
+
+## Para onde ir depois
+
+- [Fundamentos do schema](../guides/schema-basics.md), [tipos, constraints e índices](../guides/types-and-constraints.md) e [referências e coleções](../guides/references-and-collections.md) (em inglês)
+- [Queries](../guides/queries.md), [shapes, joins e subqueries](../guides/shapes-joins-and-subqueries.md) e [mutations](../guides/mutations.md) (em inglês)
+- [Sessões e transações](../guides/sessions-and-transactions.md) e [multi-tenancy](../guides/multi-tenancy.md) (em inglês)
+- [Migrations](../guides/migrations.md) e [testes contra um PostgreSQL real](../guides/testing.md) (em inglês)
+- [Nomes e código gerado](../guides/naming-and-generated-code.md) e [diagnósticos](../diagnostics/index.md) (em inglês)
+- [Language server no Zed](../guides/language-server-zed.md) (em inglês)
+- [Status das funcionalidades](../status.md) e [benchmarks](../benchmarks/index.md) (em inglês)

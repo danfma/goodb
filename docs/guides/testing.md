@@ -83,8 +83,8 @@ With the data on disk, what a database costs is what the disk costs, and here it
 
 ## A Database For Each Test
 
-The project of this guide holds a schema and its tests together; in yours the schema is in the application. Take the
-packages of Goodb from your feed, as [getting started](../getting-started.md#install) says, and then:
+The project of this guide holds a schema and its tests together; in yours the schema is in the application. Install the
+Goodb packages as [getting started](../getting-started.md) shows, and then:
 
 ```sh
 dotnet new console -f net10.0 -o MyApp.Tests
@@ -558,7 +558,7 @@ policies hide.
 
 `EnsureCreatedAsync` makes the tables from the schema. A project that has [migrations](migrations.md) should test those
 instead: they are what production runs, with their `sql` blocks. The engine has no public API, so run the tool, which
-needs the `migrations` folder and no build. Install it from your feed (`dotnet tool install --global Goodb.Tool
+needs the `migrations` folder and no build. Install it from nuget.org (`dotnet tool install --global Goodb.Tool
 --prerelease`), write the first migration (`goodb migration create --name init`), and give `StartAsync` this instead of
 `EnsureCreatedAsync`:
 

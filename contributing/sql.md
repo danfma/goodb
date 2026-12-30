@@ -1,7 +1,7 @@
 # SQL And Dialects
 
 For who changes the SQL of a query or of a command. Why the parts are these ones is in
-[the design decisions](../docs/design-decisions.md) and [the architecture](../docs/architecture.md).
+[the design decisions](../docs/contributing/design-decisions.md) and [the architecture](../docs/contributing/architecture.md).
 
 ## The tree and its renderers
 

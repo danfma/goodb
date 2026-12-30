@@ -91,10 +91,10 @@ when both have the same text, the outside path ends with the path of the other i
 elsewhere. It is read once, with the namespace of its place in the project. With `EnableDefaultGoodbItems=false` there is
 only the real path, which is one from outside.
 
-The quickstart sample uses:
+The Getting started project uses:
 
 ```csharp
-using Goodb.Sample.Quickstart.Schema.App;
+using HelloGoodb.Schema.App;
 ```
 
 Two modules whose names come to one C# namespace, such as `app_x` and `appX` in one folder, cannot both declare an entity

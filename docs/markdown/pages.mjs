@@ -18,8 +18,9 @@ export function englishPages(docs) {
       !folder.startsWith('.') &&
       path !== 'diagnostics/examples' &&
       path !== 'benchmarks/results' &&
-      // Files that the site copies as they are.
-      path !== 'public',
+      // Files that the site copies as they are, and shared benchmark report scripts.
+      path !== 'public' &&
+      path !== 'benchmark-reports',
   ).filter((file) => !/\[[^\]]+\]\.md$/.test(file));
 }
 

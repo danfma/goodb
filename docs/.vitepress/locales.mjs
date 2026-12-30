@@ -1,5 +1,5 @@
-// What differs between the two languages of the site: the texts of the interface and the sidebar.
-import { sidebar } from './sidebar.mjs';
+// What differs between the two languages of the site: the texts of the interface, the top bar, and the sidebar.
+import { nav, sidebar } from './sidebar.mjs';
 
 export function english(repository, docs) {
   return {
@@ -7,6 +7,7 @@ export function english(repository, docs) {
     lang: 'en-US',
     description: 'An AOT-first ORM for .NET, with SQL built at compile time',
     themeConfig: {
+      nav: nav('en'),
       outline: { level: [2, 3] },
       editLink: editLink(repository, 'Edit this page on GitHub'),
       sidebar: sidebar({ docs, repositoryUrl: repository.repositoryUrl, locale: 'en', translated: [] }),
@@ -20,6 +21,7 @@ export function portuguese(repository, docs, translated) {
     lang: 'pt-BR',
     description: 'Um ORM para .NET com foco em AOT e SQL gerado durante o build',
     themeConfig: {
+      nav: nav('pt'),
       outline: { level: [2, 3], label: 'Nesta página' },
       editLink: editLink(repository, 'Editar esta página no GitHub'),
       docFooter: { prev: 'Página anterior', next: 'Próxima página' },

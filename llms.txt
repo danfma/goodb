@@ -457,7 +457,7 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 
 ## Guides
 
-- [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): installing from nuget.org, project setup, first schema/query/mutation, initial migration, and packing from source.
+- [Getting started](https://raw.githubusercontent.com/danfma/goodb/main/docs/getting-started.md): empty folder to a queried row on SQLite using published NuGet packages, then switching to PostgreSQL.
 - [Schema basics](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/schema-basics.md): modules, entities, members, value types, primary keys, concurrency tokens, defaults, and comments.
 - [Types, constraints, and indexes](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/types-and-constraints.md): annotations, check constraints, SQL checks, indexes, `DateTime`/`LocalDateTime`/`Decimal`/`Json`/`Bytes`, and `alias`/`scalar`/`trait`/`abstract entity`.
 - [References and collections](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/references-and-collections.md): foreign keys, `@when_deleted`, composite and shared-member keys, entity collections, value collections, and collection tables.
@@ -484,10 +484,11 @@ Migrations are `.goml` files plus `migrations/migrations.lock` (keep both in ver
 
 ## Optional
 
-- [README](https://raw.githubusercontent.com/danfma/goodb/main/README.md): high-level project overview and repository commands.
-- [Documentation index](https://raw.githubusercontent.com/danfma/goodb/main/docs/index.md): reading paths across all documentation pages.
-- [Architecture](https://raw.githubusercontent.com/danfma/goodb/main/docs/architecture.md): package boundaries, generation pipeline, and provider contracts.
-- [Design decisions](https://raw.githubusercontent.com/danfma/goodb/main/docs/design-decisions.md): rationale behind AOT-first, build-time SQL, flat entities, and explicit transactions.
-- [Language server in Zed](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/language-server-zed.md): building and configuring `goodb-language-server` and the Zed dev extension. It diagnoses as the build does, and completes keywords, types, entity members and shapes, annotations (`@table`, `@postgres::column_type`), `rules` blocks (`postgres::policy`, `unique`, `check`, `index`), collection options (`from:`, `value:`), functions and `session::` values.
+- [README](https://raw.githubusercontent.com/danfma/goodb/main/README.md): high-level project overview, install commands, and a small GoodbQL example.
+- [Documentation index](https://raw.githubusercontent.com/danfma/goodb/main/docs/index.md): reading paths across the Use Goodb and Contribute sections of the site.
+- [Contribute](https://raw.githubusercontent.com/danfma/goodb/main/docs/contributing/index.md): building and testing the repository, packing packages and the language server from sources, running the quickstart sample, and maintaining the docs site.
+- [Architecture](https://raw.githubusercontent.com/danfma/goodb/main/docs/contributing/architecture.md): package boundaries, generation pipeline, and provider contracts.
+- [Design decisions](https://raw.githubusercontent.com/danfma/goodb/main/docs/contributing/design-decisions.md): rationale behind AOT-first, build-time SQL, flat entities, and explicit transactions.
+- [Language server in Zed](https://raw.githubusercontent.com/danfma/goodb/main/docs/guides/language-server-zed.md): installing and configuring `goodb-language-server` and the Zed extension. It diagnoses as the build does, and completes keywords, types, entity members and shapes, annotations (`@table`, `@postgres::column_type`), `rules` blocks (`postgres::policy`, `unique`, `check`, `index`), collection options (`from:`, `value:`), functions and `session::` values.
 - [Editor integration](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/editor-integration.md): TextMate/Tree-sitter scopes and GitHub `.gitattributes` highlighting.
 - [Migration guide from earlier predicate syntax](https://raw.githubusercontent.com/danfma/goodb/main/tooling/docs/migration-016-predicates.md): breaking syntax changes from earlier versions.
