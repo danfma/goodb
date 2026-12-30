@@ -411,20 +411,9 @@ internal sealed class SharedReference<TEntity>(
             return UnfitMember(item, $"'{holderName}' is no value member of the owner");
         }
 
-        if (member.IsGenerated || member.IsConcurrency)
+        if (MemberWriteRejection(member, holderName, isAllShared) is { } rejection)
         {
-            return UnfitMember(
-                item,
-                $"'{holderName}' is written by the database or by the schema alone"
-            );
-        }
-
-        if (member.IsNullable && !isAllShared)
-        {
-            return UnfitMember(
-                item,
-                $"'{holderName}' is optional, and a row without it would refer to anything"
-            );
+            return UnfitMember(item, rejection);
         }
 
         var holding = new ReferenceColumn(
@@ -448,10 +437,7 @@ internal sealed class SharedReference<TEntity>(
             return taken;
         }
 
-        if (
-            member.DslType != targetColumn.DslType
-            || !CSharpType.AreSame(member.CSharp, targetColumn.CSharp)
-        )
+        if (!MatchesValueType(member, targetColumn.DslType, targetColumn.CSharp))
         {
             return UnfitMember(
                 item,
@@ -488,7 +474,15 @@ internal sealed class SharedReference<TEntity>(
         {
             return UnfitMember(
                 item,
-                UnfitReferenceHolderReason(owner, referred, part, next, item, holderName)
+                UnfitReferenceHolderReason(
+                    owner,
+                    referred,
+                    part,
+                    next,
+                    item,
+                    isAllShared,
+                    holderName
+                )
             );
         }
 
@@ -569,13 +563,16 @@ internal sealed class SharedReference<TEntity>(
         ReferenceModel part,
         TEntity next,
         ReferenceByPart item,
+        bool isAllShared,
         string holderName
     )
     {
         var baseReason =
             $"'{holderName}' is no reference of the owner to the entity that '{item.Part}' refers to";
 
-        if (!model(owner).Properties.Any(x => x.Name == holderName))
+        if (
+            model(owner).Properties.FirstOrDefault(x => x.Name == holderName) is not { } valueMember
+        )
         {
             return baseReason;
         }
@@ -587,31 +584,14 @@ internal sealed class SharedReference<TEntity>(
             return baseReason;
         }
 
-        if (partColumns.Columns is [{ Part: { } singlePart }])
-        {
-            var dotted = PartName.Of(item.Part, singlePart);
+        var suggestion = DottedPartSuggestion(
+            item.Part,
+            valueMember,
+            partColumns.Columns,
+            isAllShared
+        );
 
-            return $"{baseReason}; write '{dotted} shared with {holderName}' to share its value with a plain member";
-        }
-
-        if (partColumns.Columns.Count > 1)
-        {
-            var singleParts = partColumns
-                .Columns.Where(x => x.Part is not null)
-                .GroupBy(x => x.Part!, StringComparer.Ordinal)
-                .Where(x => x.Count() == 1)
-                .Select(x => PartName.Of(item.Part, x.Key))
-                .ToList();
-
-            if (singleParts.Count == partColumns.Columns.Count)
-            {
-                var namedParts = string.Join(", ", singleParts.Select(x => $"'{x} shared with …'"));
-
-                return $"{baseReason}; to share its parts with plain members, write {namedParts}";
-            }
-        }
-
-        return baseReason;
+        return suggestion is null ? baseReason : $"{baseReason}; {suggestion}";
     }
 
     // The columns of what is referred to, in the target key's order, each held by the owner or else by the reference.
@@ -794,6 +774,62 @@ internal sealed class SharedReference<TEntity>(
             {
                 HoldsColumns = true,
             };
+
+    private static string? MemberWriteRejection(
+        PropertyModel member,
+        string holderName,
+        bool isAllShared
+    ) =>
+        member.IsGenerated || member.IsConcurrency
+            ? $"'{holderName}' is written by the database or by the schema alone"
+        : member.IsNullable && !isAllShared
+            ? $"'{holderName}' is optional, and a row without it would refer to anything"
+        : null;
+
+    private static bool MatchesValueType(
+        PropertyModel member,
+        string dslType,
+        CSharpType? csharp
+    ) => member.DslType == dslType && CSharpType.AreSame(member.CSharp, csharp);
+
+    private static bool CanHoldValue(
+        PropertyModel member,
+        ReferenceColumn column,
+        bool isAllShared
+    ) =>
+        MemberWriteRejection(member, member.Name, isAllShared) is null
+        && GoodbType.From(column.DslType).CanIdentify
+        && MatchesValueType(member, column.DslType, column.CSharp);
+
+    private static string? DottedPartSuggestion(
+        string partName,
+        PropertyModel valueMember,
+        IReadOnlyList<ReferenceColumn> partColumns,
+        bool isAllShared
+    )
+    {
+        var singleParts = PartName.SingleColumnParts(partName, partColumns);
+
+        if (partColumns is [var single] && singleParts is [var dotted])
+        {
+            return CanHoldValue(valueMember, single, isAllShared)
+                ? $"write '{dotted} shared with {valueMember.Name}' to share its value with a plain member"
+                : null;
+        }
+
+        if (
+            partColumns.Count > 1
+            && singleParts.Count == partColumns.Count
+            && partColumns.Any(x => CanHoldValue(valueMember, x, isAllShared))
+        )
+        {
+            var namedParts = string.Join(", ", singleParts.Select(x => $"'{x}'"));
+
+            return $"to share a part with a plain member, name the parts of '{partName}' individually ({namedParts}) and add 'shared with <member>' to those the owner holds";
+        }
+
+        return null;
+    }
 
     private static SharedProblem UnfitMember(ReferenceByPart item, string why) =>
         new(

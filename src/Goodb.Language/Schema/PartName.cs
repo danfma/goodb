@@ -38,4 +38,19 @@ internal static class PartName
         string name,
         IReadOnlyList<ReferenceColumn> columns
     ) => PartOf(name) is { } part ? columns.Where(x => x.Part == part) : columns;
+
+    /// <summary>
+    /// The <c>reference.part</c> names of <paramref name="columns"/> that each identify a single column.
+    /// </summary>
+    public static IReadOnlyList<string> SingleColumnParts(
+        string reference,
+        IReadOnlyList<ReferenceColumn> columns
+    ) =>
+        [
+            .. columns
+                .Where(x => x.Part is not null)
+                .GroupBy(x => x.Part!, StringComparer.Ordinal)
+                .Where(x => x.Count() == 1)
+                .Select(x => Of(reference, x.Key)),
+        ];
 }

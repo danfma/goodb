@@ -267,7 +267,7 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
   Target key parts themselves must be required (`ORM629`).
 - **A target part that is a reference.** When the owner holds a reference part of the target's key in a plain value member
   rather than a reference to the same entity, name the part down to its value with `shared with`
-  (`year.id shared with year_id`). Writing `year shared with year_id` is `ORM351`, and a dotted part always takes
+  (`year.id shared with year_id`). Writing `year shared with year_id` is `ORM351`, and a shared dotted part always takes
   `with <member>` (`ORM628`).
 - **Every part shared.** A reference may share every part of its key with members that exist on the owner for their own
   reason (such as `room: Room by (code shared with room_code)`, or a child whose primary key is shared:
@@ -294,8 +294,10 @@ reference — including `Room by (tenant_id, code)` parameters, `select b { id; 
 by parts (`b.room.code = code`), and `insert` `with` bindings — is in
 [references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
 
-For example, when `Room` keys on a reference `year: Year` and `Mark` holds the year and room ids as plain members (the same
-dotted form works when other parts keep own columns, as in `room: Room by (year.id shared with year_id, id)`):
+#### Sharing A Part That Is A Reference
+
+When `Room` keys on a reference `year: Year` and `Mark` holds the year and room ids as plain members (the same dotted form
+works when other parts keep own columns, as in `room: Room by (year.id shared with year_id, id)`):
 
 ```goql
 entity Year {

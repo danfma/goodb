@@ -17,6 +17,12 @@
   modules whose records come to one name, as `app_x` and `appX` in one folder. A name that differs in case alone is
   accepted.
 
+### Diagnostics & docs — sharing a target reference part with a plain member
+
+- **`ORM351` dotted-part hint:** when a `by (…)` reference tries to share a target reference part with a compatible plain
+  owner member (e.g. `year shared with year_id` where the target has `year: Year`), `ORM351` now suggests writing the dotted
+  part (`year.id shared with year_id`). The references guide and `llms.txt` document this form.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

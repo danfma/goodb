@@ -158,7 +158,7 @@ public sealed class SharedPartReferenceTests
             entity Note {
               id: Uuid @primary
               year_id: Uuid
-              room: Room by (year.id shared with year_id, id)
+              assigned_room: Room by (year.id shared with year_id, id)
             }
             """;
 
@@ -174,6 +174,103 @@ public sealed class SharedPartReferenceTests
             .Contains(
                 "FOREIGN KEY (\"year_id\", \"room_id\") REFERENCES \"app\".\"room\" (\"year_id\", \"id\")"
             );
+
+        await Assert
+            .That(sources)
+            .Contains(
+                "FOREIGN KEY (\"year_id\", \"assigned_room_id\") REFERENCES \"app\".\"room\" (\"year_id\", \"id\")"
+            );
+    }
+
+    [Test]
+    public async Task A_reference_part_shared_with_an_unfit_plain_member_does_not_suggest_a_dotted_part()
+    {
+        const string schema = """
+            entity Year { id: Uuid @primary }
+
+            entity Room {
+              id: Uuid @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity WrongType {
+              id: Uuid @primary
+              year_id: Int
+              room: Room by (year shared with year_id, id)
+            }
+
+            entity OptionalWithOwnColumn {
+              id: Uuid @primary
+              year_id: Uuid?
+              room: Room? by (year shared with year_id, id)
+            }
+
+            entity Tenant { id: Int @primary }
+
+            entity Owned {
+              id: Int @primary
+              owner: Tenant
+
+              rules {
+                unique(owner, id)
+              }
+            }
+
+            entity ConcurrencyHolder {
+              id: Int @primary
+              owner_id: Int @concurrency
+              owned: Owned by (owner shared with owner_id, id)
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+
+        await Assert
+            .That(result.Diagnostics.Select(x => x.Id))
+            .IsEquivalentTo(["ORM351", "ORM351", "ORM351"]);
+
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            var message = diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+            await Assert.That(message).DoesNotContain("shared with");
+        }
+
+        const string allSharedOptional = """
+            entity Year { id: Uuid @primary }
+
+            entity Room {
+              id: Uuid @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity OptionalMark {
+              id: Uuid @primary
+              year_id: Uuid?
+              room_id: Uuid?
+              room: Room? by (year shared with year_id, id shared with room_id)
+            }
+            """;
+
+        var optionalResult = Run(allSharedOptional);
+
+        await Assert.That(optionalResult.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
+
+        var optionalMessage = optionalResult
+            .Diagnostics[0]
+            .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.That(optionalMessage).Contains("'year.id shared with year_id'");
     }
 
     [Test]
@@ -223,7 +320,7 @@ public sealed class SharedPartReferenceTests
     [Test]
     public async Task A_composite_reference_part_shared_with_a_plain_member_suggests_its_parts()
     {
-        const string schema = """
+        const string baseSchema = """
             entity Year {
               tenant_id: Int
               id: Int
@@ -241,15 +338,12 @@ public sealed class SharedPartReferenceTests
                 unique(year, id)
               }
             }
-
-            entity Mark {
-              id: Int @primary
-              year_id: Int
-              room: Room by (year shared with year_id, id)
-            }
             """;
 
-        var result = Run(schema);
+        var result = Run(
+            baseSchema
+                + "\nentity Mark { id: Int @primary; year_id: Int; room: Room by (year shared with year_id, id) }"
+        );
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
@@ -258,8 +352,16 @@ public sealed class SharedPartReferenceTests
             .Diagnostics[0]
             .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
 
-        await Assert.That(message).Contains("'year.tenant_id shared with …'");
-        await Assert.That(message).Contains("'year.id shared with …'");
+        await Assert.That(message).Contains("'year.tenant_id', 'year.id'");
+        await Assert.That(message).Contains("shared with <member>");
+
+        var fixedResult = Run(
+            baseSchema
+                + "\nentity Mark { id: Int @primary; year_id: Int; room: Room by (year.tenant_id, year.id shared with year_id, id) }"
+        );
+
+        await Assert.That(fixedResult.Results[0].Exception).IsNull();
+        await Assert.That(fixedResult.Diagnostics).IsEmpty();
     }
 
     [Test]
