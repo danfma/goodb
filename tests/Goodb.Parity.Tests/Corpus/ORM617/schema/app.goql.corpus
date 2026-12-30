@@ -1,0 +1,13 @@
+module app;
+
+entity Order {
+  id: Int @primary;
+  shop: String;
+  total: Decimal;
+}
+
+query q() {
+  from o in Order
+  group o by o.shop into g
+  select { g.shop, o.total }
+}

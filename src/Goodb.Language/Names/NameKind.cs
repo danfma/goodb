@@ -29,6 +29,12 @@ internal enum NameKind
     Binding,
     RowAlias,
 
+    /// <summary>The alias introduced by <c>group … by … into g</c> (087).</summary>
+    GroupAlias,
+
+    /// <summary>A key declared by <c>by</c> on a group and read as <c>g.key</c> (087).</summary>
+    GroupKey,
+
     /// <summary>A member of the result of a query that the query itself names.</summary>
     ResultMember,
 

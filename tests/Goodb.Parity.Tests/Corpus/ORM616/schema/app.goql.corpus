@@ -1,0 +1,12 @@
+module app;
+
+entity Item {
+  id: Int @primary;
+  payload: Json;
+}
+
+query q() {
+  from i in Item
+  group i by i.payload into g
+  select { n = count(g) }
+}

@@ -47,10 +47,11 @@ internal static class TokenLegend
             NameKind.Let or NameKind.Binding => Of("variable", ReadOnly),
             NameKind.SessionValue when name.Location == name.Declaration => Of("variable"),
             NameKind.SessionValue => Of("variable", ReadOnly),
-            NameKind.RowAlias => Of("variable"),
+            NameKind.RowAlias or NameKind.GroupAlias => Of("variable"),
             NameKind.Member
             or NameKind.BuiltinMember
             or NameKind.ResultMember
+            or NameKind.GroupKey
             or NameKind.Group
             or NameKind.ArgumentName
             or NameKind.CollectionOption => Of("property"),

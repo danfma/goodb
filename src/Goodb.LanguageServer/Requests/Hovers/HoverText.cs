@@ -67,6 +67,8 @@ internal static class HoverText
             NameKind.AtomicBlock => "block of commands that are all or nothing",
             NameKind.JsonCast => "JSON value read",
             NameKind.RowAlias => "alias of a row",
+            NameKind.GroupAlias => "group of rows",
+            NameKind.GroupKey => "group key",
             NameKind.ResultMember => "member of the result",
             NameKind.DatabaseFunction => "function of the database",
             NameKind.AggregateFunction => "aggregate function",

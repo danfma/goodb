@@ -35,3 +35,16 @@ tests/Goodb.Providers.ConformanceTests/schema/roster.goql | sample | variable.sp
 tests/Goodb.Providers.ConformanceTests/schema/roster.goql | shift | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/roster_meetings.goql | venue | variable.special | variable
 tests/Goodb.Providers.ConformanceTests/schema/sized_items.goql | row | variable.special | variable
+
+# A group alias written alone as an aggregate argument or 'from' source, as in 'count(g)' or 'from x in g': by its
+# syntax it is indistinguishable from a 'let' collection.
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | g | variable | variable.special
+tests/Goodb.Providers.ConformanceTests/schema/isolation.goql | g | variable | variable.special
+tooling/grammar/goodbql-tree-sitter/test/highlight/units.goql | g | variable | variable.special
+
+# A 'let' written alone in 'select { ... }' or 'group { ... }': by its syntax it is a member of the row.
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | dcnt | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | doubled | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | max_total | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | net | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | revenue | variable.special | property

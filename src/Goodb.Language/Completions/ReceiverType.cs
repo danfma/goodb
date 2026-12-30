@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Records;
 using Goodb.SourceGeneration.Schema;
 
@@ -7,8 +8,12 @@ namespace Goodb.SourceGeneration.Completions;
 /// <summary>The type of what a member or a method is asked of.</summary>
 internal abstract record ReceiverType
 {
-    /// <summary>One row of an entity.</summary>
-    internal sealed record OfRow(CatalogEntity Entity) : ReceiverType;
+    /// <summary>One row of an entity, optionally reached through a specific reference on its owner (086, 087).</summary>
+    internal sealed record OfRow(
+        CatalogEntity Entity,
+        ReferenceModel? Via = null,
+        CatalogEntity? Owner = null
+    ) : ReceiverType;
 
     /// <summary>The rows of a collection, or of a query in parentheses.</summary>
     internal sealed record OfRows(CatalogEntity? Entity) : ReceiverType
@@ -32,6 +37,25 @@ internal abstract record ReceiverType
         /// <summary>The value type of the keys of a map.</summary>
         public string? Key { get; init; }
     }
+
+    /// <summary>One named member of a group's keys or of <c>group { … }</c> (087).</summary>
+    internal sealed record NamedMember(string Name, ReceiverType? Type, bool IsNullable = false);
+
+    /// <summary>One leaf column path and GoodbQL value type inside a composite key held by a group (086, 087).</summary>
+    internal sealed record KeyPart(IReadOnlyList<string> Path, string DslType);
+
+    /// <summary>
+    /// The composite key of an entity held as a group key (086, 087): only the paths of the referenced key can be read.
+    /// </summary>
+    internal sealed record OfCompositeKey(CatalogEntity Entity, IReadOnlyList<KeyPart> Parts)
+        : ReceiverType;
+
+    /// <summary>The group introduced by <c>group … by … into g</c>: its members are its keys and its elements are its rows (087).</summary>
+    internal sealed record OfGroup(IReadOnlyList<NamedMember> Keys, ReceiverType? Element)
+        : ReceiverType;
+
+    /// <summary>The row shape inside <c>from x in g</c> when <c>g</c> came from <c>group { … }</c> (087).</summary>
+    internal sealed record OfGroupShape(IReadOnlyList<NamedMember> Fields) : ReceiverType;
 
     /// <summary>A <c>record</c> of the caller, or an item of a list of them (055).</summary>
     internal sealed record OfRecord(RecordModel Record) : ReceiverType;

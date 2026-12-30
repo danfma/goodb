@@ -414,6 +414,42 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_group_alias_and_group_keys_show_their_declarations_and_types()
+    {
+        const string units = """
+            module shop;
+            query totals() {
+                from o in Order
+                group o by owner = o.buyer, o.id into g
+                select {
+                    g.owner,
+                    g.id,
+                    n = count(g)
+                }
+            }
+            """;
+
+        var groupHover = HoverOn(units, "count(g)", 0, "g");
+        var namedKeyHover = HoverOn(units, "g.owner", 0, "owner");
+        var pathKeyHover = HoverOn(units, "g.id", 0, "id");
+
+        await Assert.That(groupHover.Kind).IsEqualTo(NameKind.GroupAlias);
+
+        await Assert
+            .That(groupHover.Declaration)
+            .IsEqualTo("group o by owner = o.buyer, o.id into g");
+
+        await Assert.That(groupHover.Type).IsEqualTo("group of Order by (owner: Uuid, id: Uuid)");
+
+        await Assert.That(namedKeyHover.Kind).IsEqualTo(NameKind.GroupKey);
+        await Assert.That(namedKeyHover.Declaration).IsEqualTo("owner = o.buyer");
+        await Assert.That(namedKeyHover.Type).IsEqualTo("Uuid");
+
+        await Assert.That(pathKeyHover.Kind).IsEqualTo(NameKind.Member);
+        await Assert.That(pathKeyHover.Declaration).IsEqualTo("id: Uuid @primary;");
+    }
+
+    [Test]
     public async Task A_file_with_a_syntax_error_answers_for_what_was_read()
     {
         var broken = Units + "\nquery broken( {";

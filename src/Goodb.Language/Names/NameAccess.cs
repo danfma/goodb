@@ -20,7 +20,8 @@ internal static class NameAccesses
             is NameKind.Parameter
                 or NameKind.Let
                 or NameKind.Binding
-                or NameKind.RowAlias;
+                or NameKind.RowAlias
+                or NameKind.GroupAlias;
 
         var isDeclaration = name.Location == name.Declaration;
 
@@ -31,7 +32,11 @@ internal static class NameAccesses
 
         var holdsValue =
             isValue
-            || name.Kind is NameKind.Member or NameKind.ResultMember or NameKind.SessionValue;
+            || name.Kind
+                is NameKind.Member
+                    or NameKind.GroupKey
+                    or NameKind.ResultMember
+                    or NameKind.SessionValue;
 
         return holdsValue && !isDeclaration ? NameAccess.Read : NameAccess.Text;
     }

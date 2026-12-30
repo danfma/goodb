@@ -52,6 +52,21 @@ internal sealed class ScopeTypes(
     /// <summary>What a member of a row is, or of the one that each of the rows before it reaches.</summary>
     public ReceiverType? MemberOf(ReceiverType? receiver, string member)
     {
+        if (receiver is ReceiverType.OfGroup group)
+        {
+            return group.Keys.FirstOrDefault(x => x.Name == member)?.Type;
+        }
+
+        if (receiver is ReceiverType.OfGroupShape shape)
+        {
+            return shape.Fields.FirstOrDefault(x => x.Name == member)?.Type;
+        }
+
+        if (receiver is ReceiverType.OfCompositeKey compositeKey)
+        {
+            return KeyMemberOf(compositeKey, member);
+        }
+
         if (receiver is not ReceiverType.OfRow { Entity: var entity })
         {
             return null;
@@ -93,7 +108,7 @@ internal sealed class ScopeTypes(
             : reference.Kind != ReferenceKind.Ref
                 ? new ReceiverType.OfRows(target) { Key = reference.KeyType }
             : target is null ? null
-            : new ReceiverType.OfRow(target);
+            : new ReceiverType.OfRow(target, reference, entity);
     }
 
     private ReceiverType? OfExpression(Expression expression) =>
@@ -166,7 +181,7 @@ internal sealed class ScopeTypes(
     {
         var source = subquery.Query.SourceSegments;
 
-        if (source.Count == 1 && !subquery.Query.IsLetSource)
+        if (source.Count == 1 && !subquery.Query.IsLetSource && !subquery.Query.IsGroupSource)
         {
             return (entities.Find(source[0].Text, module), null);
         }
@@ -182,16 +197,19 @@ internal sealed class ScopeTypes(
         Expression value
     )
     {
+        var isNamedSource = query.IsLetSource || query.IsGroupSource;
+        var mark = scope.Names.Count;
+
         var innerNames = new List<ScopedName>(scope.Names)
         {
             new(
                 query.Alias,
                 NameOrigin.Row,
-                Entity: source.Count == 1 && !query.IsLetSource ? source[0].Text : null
+                Entity: source.Count == 1 && !isNamedSource ? source[0].Text : null
             )
             {
                 Over =
-                    source.Count > 1 || query.IsLetSource
+                    source.Count > 1 || isNamedSource
                         ? new NameExpression(source, query.Location)
                         : null,
             },
@@ -209,6 +227,19 @@ internal sealed class ScopeTypes(
                     new(join.Alias, NameOrigin.Row, Entity: join.Entity.Text)
                     {
                         MayHaveNoRow = join.IsLeft,
+                    }
+                );
+            }
+            else if (clause is GroupClause group)
+            {
+                var preGroup = new List<ScopedName>(innerNames);
+                innerNames.RemoveRange(mark, innerNames.Count - mark);
+
+                innerNames.Add(
+                    new(group.Alias, NameOrigin.Group, group.AliasLocation)
+                    {
+                        Group = group,
+                        PreGroupNames = preGroup,
                     }
                 );
             }
@@ -269,8 +300,32 @@ internal sealed class ScopeTypes(
             NameOrigin.Row when name.Over is null => RowNamed(name.Entity),
             NameOrigin.Let => OfLet(name),
             NameOrigin.Item => RecordNamed(name.Entity),
+            NameOrigin.Group => OfGroup(name),
             _ => name.Over is { } over ? ElementOf(Of(over)) : null,
         };
+
+    private ReceiverType.OfGroup? OfGroup(ScopedName name)
+    {
+        if (name.Group is not { } clause)
+        {
+            return null;
+        }
+
+        var preScope = scope with { Names = name.PreGroupNames ?? [] };
+        var preTypes = new ScopeTypes(preScope, entities, module, _activeLets, _depth);
+
+        var keys = clause
+            .Keys.Select(x => new ReceiverType.NamedMember(
+                x.Name,
+                KeyTypeOf(preTypes.Of(x.Value), allowCompositeParts: true),
+                preTypes.IsNullable(x.Value)
+            ))
+            .ToList();
+
+        var element = GroupElementOf(clause, preTypes);
+
+        return new ReceiverType.OfGroup(keys, element);
+    }
 
     private ReceiverType? OfLet(ScopedName name)
     {
@@ -325,6 +380,180 @@ internal sealed class ScopeTypes(
             : new ReceiverType.OfValue(parameter.DslType);
     }
 
+    private ReceiverType? KeyMemberOf(ReceiverType.OfCompositeKey key, string member)
+    {
+        var matched = key
+            .Parts.Where(x => x.Path.Count > 0 && x.Path[0] == member)
+            .Select(x => new ReceiverType.KeyPart([.. x.Path.Skip(1)], x.DslType))
+            .ToList();
+
+        if (matched.Count == 0)
+        {
+            return null;
+        }
+
+        if (matched.Count == 1 && matched[0].Path.Count == 0)
+        {
+            return new ReceiverType.OfValue(matched[0].DslType);
+        }
+
+        if (
+            key.Entity.Model.References.FirstOrDefault(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == member
+            )
+                is { } reference
+            && entities.Target(key.Entity, reference) is { } target
+        )
+        {
+            return new ReceiverType.OfCompositeKey(target, matched);
+        }
+
+        return new ReceiverType.OfValue(matched[0].DslType);
+    }
+
+    private bool IsNullable(Expression expression) =>
+        expression switch
+        {
+            GroupedExpression grouped => IsNullable(grouped.Inner),
+            JsonValueExpression => true,
+            NameExpression path => IsNullablePath(path),
+            ArithmeticExpression arithmetic => IsNullable(arithmetic.Left)
+                || IsNullable(arithmetic.Right),
+            CoalesceExpression coalesce => IsNullable(coalesce.Right),
+            ChoiceExpression choice => IsNullable(choice.Then) || IsNullable(choice.Otherwise),
+            AggregateCallExpression call => call.Kind
+                is AggregateKind.Average
+                    or AggregateKind.Min
+                    or AggregateKind.Max,
+            _ => false,
+        };
+
+    private bool IsNullablePath(NameExpression path)
+    {
+        if (path.Segments.Any(x => x.IsConditional))
+        {
+            return true;
+        }
+
+        var root = path.Segments[0].Text;
+        var scoped = scope.Names.LastOrDefault(x => x.Text == root);
+
+        if (scoped is { MayHaveNoRow: true })
+        {
+            return true;
+        }
+
+        if (path.Segments.Count == 1)
+        {
+            if (scoped is { Origin: NameOrigin.Let, Value: { } letValue })
+            {
+                return IsNullable(letValue);
+            }
+
+            return scope.Parameters.FirstOrDefault(x => x.Name == root)?.MayBeMissing == true;
+        }
+
+        var current = scoped is { Text: not null } ? OfName(scoped) : OfParameter(root);
+
+        for (var i = 1; i < path.Segments.Count; i++)
+        {
+            var member = path.Segments[i].Text;
+
+            if (current is ReceiverType.OfRow { Entity: var entity })
+            {
+                if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } prop)
+                {
+                    return prop.IsNullable;
+                }
+
+                if (
+                    entity.Model.References.FirstOrDefault(x => x.Name == member) is { } reference
+                    && !reference.IsRequired
+                )
+                {
+                    return true;
+                }
+            }
+            else if (
+                current is ReceiverType.OfGroup group
+                && group.Keys.FirstOrDefault(x => x.Name == member) is { IsNullable: true }
+            )
+            {
+                return true;
+            }
+            else if (
+                current is ReceiverType.OfGroupShape shape
+                && shape.Fields.FirstOrDefault(x => x.Name == member) is { IsNullable: true }
+            )
+            {
+                return true;
+            }
+
+            current = MemberOf(current, member);
+        }
+
+        return false;
+    }
+
+    // A to-one reference grouped as a key or kept in 'group { … }' holds its key value, not a navigable row (086, 087).
+    private ReceiverType? KeyTypeOf(ReceiverType? type, bool allowCompositeParts)
+    {
+        if (
+            type
+            is not ReceiverType.OfRow { Entity: var target, Via: var reference, Owner: var owner }
+        )
+        {
+            return type;
+        }
+
+        if (reference is not null && owner is not null)
+        {
+            var columns = entities
+                .ColumnsOf(owner, reference, entities.Naming)
+                .GroupKeyColumns(target.Model);
+
+            if (columns.Count > 0)
+            {
+                return KeyShapeOf(
+                    target,
+                    [.. columns.Select(x => new ReceiverType.KeyPart(x.Path, x.DslType))],
+                    allowCompositeParts
+                );
+            }
+        }
+
+        var keyColumns = entities.KeyOf(target, entities.Naming).Columns;
+
+        return keyColumns.Count > 0
+            ? KeyShapeOf(
+                target,
+                [.. keyColumns.Select(x => new ReceiverType.KeyPart(x.Path, x.DslType))],
+                allowCompositeParts
+            )
+            : new ReceiverType.OfValue(target.Model.Name);
+    }
+
+    private static ReceiverType KeyShapeOf(
+        CatalogEntity target,
+        IReadOnlyList<ReceiverType.KeyPart> parts,
+        bool allowCompositeParts
+    ) =>
+        parts.Count == 1 ? new ReceiverType.OfValue(parts[0].DslType)
+        : allowCompositeParts ? new ReceiverType.OfCompositeKey(target, parts)
+        : new ReceiverType.OfValue(target.Model.Name);
+
+    private static ReceiverType? GroupElementOf(GroupClause clause, ScopeTypes preTypes) =>
+        clause.Rows.IsShape
+            ? new ReceiverType.OfGroupShape([
+                .. clause.Rows.Members.Select(x => new ReceiverType.NamedMember(
+                    x.Name,
+                    preTypes.KeyTypeOf(preTypes.Of(x.Value), allowCompositeParts: false),
+                    preTypes.IsNullable(x.Value)
+                )),
+            ])
+        : preTypes.RowOf(clause.Rows.Alias!) is { } entity ? new ReceiverType.OfRow(entity)
+        : null;
+
     private static string? TypeOfMember(CatalogEntity? entity, string? member) =>
         entity?.Model.Properties.FirstOrDefault(x => x.Name == member)?.DslType;
 
@@ -344,6 +573,7 @@ internal sealed class ScopeTypes(
     private static ReceiverType? ElementOf(ReceiverType? over) =>
         over switch
         {
+            ReceiverType.OfGroup { Element: { } element } => element,
             ReceiverType.OfRows { SelectedValue: { } selected } => new ReceiverType.OfValue(
                 selected
             ),

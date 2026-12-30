@@ -125,7 +125,13 @@ internal sealed class ParserNames(NameIndex index, string filePath, string modul
     {
         if (scope?.Find(name) is { } ofQuery)
         {
-            var kind = ofQuery.Origin == NameOrigin.Let ? NameKind.Let : NameKind.RowAlias;
+            var kind = ofQuery.Origin switch
+            {
+                NameOrigin.Let => NameKind.Let,
+                NameOrigin.Group => NameKind.GroupAlias,
+                _ => NameKind.RowAlias,
+            };
+
             index.Add(location, name, kind, ofQuery.Location);
         }
         else if (_declared.TryGetValue(name, out var declared))

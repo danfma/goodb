@@ -13,6 +13,9 @@ internal static class MemberItems
         {
             ReceiverType.OfRow row => Properties(row.Entity, subject)
                 .Concat(References(row.Entity, subject)),
+            ReceiverType.OfGroup group => OfNamedMembers(group.Keys),
+            ReceiverType.OfGroupShape shape => OfNamedMembers(shape.Fields),
+            ReceiverType.OfCompositeKey key => OfCompositeKey(key, subject),
             ReceiverType.OfRows rows => (rows.Methods ?? []).Select(Method),
             ReceiverType.OfReadValues values => MethodCatalog
                 .OfReadValues(values.IsMap)
@@ -114,6 +117,51 @@ internal static class MemberItems
                 Documentation = subject.CommentOf(x.Location),
                 Rank = CompletionRank.Likely,
             });
+
+    private static IEnumerable<Completion> OfCompositeKey(
+        ReceiverType.OfCompositeKey key,
+        CompletionSubject subject
+    )
+    {
+        var keyNames = new HashSet<string>(
+            key.Parts.Where(x => x.Path.Count > 0).Select(x => x.Path[0]),
+            System.StringComparer.Ordinal
+        );
+
+        return OfProperties(
+                key.Entity.Model.Properties.Where(x => keyNames.Contains(x.Name)),
+                subject
+            )
+            .Concat(
+                Of(
+                    key.Entity.Model.References.Where(x =>
+                        x.Kind == ReferenceKind.Ref && keyNames.Contains(x.Name)
+                    ),
+                    subject
+                )
+            );
+    }
+
+    private static IEnumerable<Completion> OfNamedMembers(
+        IEnumerable<ReceiverType.NamedMember> members
+    ) =>
+        members.Select(x =>
+        {
+            var baseType = x.Type switch
+            {
+                ReceiverType.OfValue value => value.Type,
+                ReceiverType.OfCompositeKey key => key.Entity.Model.Name,
+                ReceiverType.OfRow row => row.Entity.Model.Name,
+                ReceiverType.OfRecord record => record.Record.Name,
+                _ => null,
+            };
+
+            return new Completion(x.Name, CompletionKind.Member)
+            {
+                Detail = baseType is not null && x.IsNullable ? baseType + "?" : baseType,
+                Rank = CompletionRank.Likely,
+            };
+        });
 
     private static IEnumerable<Completion> OfValue(string type)
     {

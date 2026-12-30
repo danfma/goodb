@@ -218,6 +218,31 @@ public sealed class SemanticTokensTests
     }
 
     [Test]
+    public async Task Group_alias_is_variable_and_group_keys_are_properties()
+    {
+        await using var session = await Open();
+        session.Project.Save("schema.goql", Schema);
+
+        session.Send(
+            "units.goql",
+            "module shop;\nquery q() {\n  from b in Book\n  group b by owner = b.owner, b.title into g\n  "
+                + "select { g.owner, g.title, n = count(g) }\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .Contains(
+                "owner=property b=variable owner=property b=variable title=property g=variable"
+            );
+
+        await Assert.That(tokens).Contains("g=variable owner=property g=variable title=property");
+
+        await Assert.That(tokens).Contains("count=function.defaultLibrary g=variable");
+    }
+
+    [Test]
     public async Task The_types_that_the_nodes_of_a_shape_build_have_tokens()
     {
         await using var session = await Open();

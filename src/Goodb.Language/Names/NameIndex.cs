@@ -94,6 +94,12 @@ internal sealed class NameIndex(
         _texts[name.Location.FilePath]
             .Substring(name.Location.TextSpan.Start, name.Location.TextSpan.Length);
 
+    /// <summary>The name starting at <paramref name="start"/> in <paramref name="filePath"/>, or <see langword="null"/>.</summary>
+    public Name? StartingAt(string filePath, int start) =>
+        _files.TryGetValue(filePath, out var names) && names.TryGetValue(start, out var name)
+            ? name
+            : null;
+
     /// <summary>The name written at a place of a file: the one that holds it, or else the one that ends there.</summary>
     public Name? At(string filePath, int offset)
     {

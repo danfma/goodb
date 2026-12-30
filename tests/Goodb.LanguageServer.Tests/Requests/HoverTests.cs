@@ -462,6 +462,51 @@ public sealed class HoverTests
         await Assert.That(bindingHover).Contains("Student");
     }
 
+    [Test]
+    public async Task Group_alias_keys_and_shaped_group_rows_show_their_types_on_hover()
+    {
+        await using var session = await Open("plaintext");
+
+        session.Send(
+            "units.goql",
+            """
+            module shop;
+
+            query grouped() {
+              from b in Book
+              group { b.title, owner_name = b.owner.name } by b.owner, title_len = b.title.Length into g
+              select {
+                g.owner,
+                g.title_len,
+                n = count(from x in g where x.owner_name != "" select x.title)
+              }
+            }
+            """
+        );
+
+        var (_, groupHover, _) = await Shown(session, "g\n");
+        var (_, unnamedKeyHover, _) = await Shown(session, "owner,\n");
+        var (_, namedKeyHover, _) = await Shown(session, "title_len,\n");
+        var (_, shapeRowHover, _) = await Shown(session, "x in g");
+        var (_, shapeFieldHover, _) = await Shown(session, "owner_name !=");
+
+        await Assert
+            .That(groupHover)
+            .Contains("group of")
+            .And.Contains("owner: Uuid")
+            .And.Contains("title_len: Int");
+
+        await Assert.That(unnamedKeyHover).Contains("owner");
+        await Assert.That(namedKeyHover).Contains("group key").And.Contains("Type: Int");
+
+        await Assert
+            .That(shapeRowHover)
+            .Contains("title: String")
+            .And.Contains("owner_name: String");
+
+        await Assert.That(shapeFieldHover).Contains("Type: String");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

@@ -138,6 +138,8 @@ internal static class UnitItems
 
         if (shape.AcceptsBareCollection)
         {
+            items.AddRange(GroupsInScope(expected.Scope));
+
             items.AddRange(
                 CollectionsOfRows(expected.Scope, types, subject, includeTablesAndValues: true)
             );
@@ -259,7 +261,10 @@ internal static class UnitItems
             return sources.Concat(rowCollections);
         }
 
-        return sources.Concat(rowCollections).Concat(LetCollections(expected.Scope, types));
+        return sources
+            .Concat(GroupsInScope(expected.Scope))
+            .Concat(rowCollections)
+            .Concat(LetCollections(expected.Scope, types));
     }
 
     public static IEnumerable<Completion> ShapeMembers(
@@ -502,11 +507,15 @@ internal static class UnitItems
             _ => CompletionKind.Row,
         };
 
+    private static IEnumerable<Completion> GroupsInScope(CursorScope scope) =>
+        scope.Names.Where(x => x.Origin == NameOrigin.Group).Select(NameOf);
+
     public static string DetailOf(NameOrigin origin) =>
         origin switch
         {
             NameOrigin.Let => "let",
             NameOrigin.Item => "item",
+            NameOrigin.Group => "group",
             _ => "row",
         };
 }
