@@ -561,7 +561,7 @@ mutation upsert_coupons_if(coupons: List<CouponInput>) {
 mutation upsert_site_pages(site: Int, pages: List<SitePageInput>) {
   insert SitePage sp from row in pages matched by sp.site, sp.path {
     sp.id = row.id
-    sp.site = site
+    sp.site.id = site
     sp.path = row.path
     sp.hits = row.hits
   } else update { sp.hits = row.hits }
@@ -571,7 +571,7 @@ mutation upsert_site_pages(site: Int, pages: List<SitePageInput>) {
 mutation upsert_site_pages_if(site: Int, pages: List<SitePageInput>) {
   insert SitePage sp from row in pages matched by sp.site, sp.path {
     sp.id = row.id
-    sp.site = site
+    sp.site.id = site
     sp.path = row.path
     sp.hits = row.hits
   } else update if sp.hits < row.hits { sp.hits = row.hits }
