@@ -159,6 +159,12 @@ public sealed class EachFormTests
         "write 'sum(from x in c.orders select sum(x.parts.each.cost))'"
     )]
     [Arguments("average(c.orders.each.parts.each.cost)", "ORM642", "no second 'each'")]
+    [Arguments(
+        "sum(c.orders.each.total + c.lines.each.price)",
+        "ORM642",
+        "a query for each collection"
+    )]
+    [Arguments("sum(c.orders?.each.total * 2)", "ORM642", "a query for each collection")]
     [Arguments("sum(c.orders.each)", "ORM643", "'sum(c.orders.each.member)'")]
     [Arguments("count(c.orders.each)", "ORM640", "write 'count(c.orders)'")]
     [Arguments("count(c.orders.each.total)", "ORM640", "write 'count(c.orders)'")]
@@ -178,6 +184,81 @@ public sealed class EachFormTests
         var diagnostics = Filled.Diagnostics(
             Schema,
             $"query q() {{ from c in Customer select {{ c.id; v = {value} }} }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains(id);
+        await Assert.That(diagnostics[0]).Contains(message);
+
+        // What is shown whole builds as it is written.
+        if (
+            diagnostics[0].Split("write '") is [_, var shown]
+            && shown[..shown.LastIndexOf('\'')] is var instead
+            && !instead.Contains('…')
+        )
+        {
+            await Assert
+                .That(
+                    Filled.Diagnostics(
+                        Schema,
+                        $"query q() {{ from c in Customer select {{ c.id; v = {instead} }} }}"
+                    )
+                )
+                .IsEmpty();
+        }
+    }
+
+    // 'h.owner.each' leads through members named 'each'.
+    [Test]
+    [Arguments("sum(h.owner.each.each)", "ORM643", "names no member")]
+    [Arguments(
+        "sum(h.nodes.each.each.points)",
+        "ORM642",
+        "write 'sum(from x in h.nodes select x.each.points)'"
+    )]
+    [Arguments("sum(h.owner.link.each.tags)", "ORM613", "only 'count(…)'")]
+    public async Task A_member_named_each_is_told_from_the_word(
+        string value,
+        string id,
+        string message
+    )
+    {
+        const string NamedEach = """
+            module shop
+
+            entity Holder {
+              id: Int @primary
+              owner: Owner
+              nodes: Set<Node>
+            }
+
+            entity Owner {
+              id: Int @primary
+              link: Node
+              each: Set<Item>
+            }
+
+            entity Node {
+              id: Int @primary
+              holder: Holder
+              each: Leaf
+            }
+
+            entity Leaf {
+              id: Int @primary
+              points: Int
+              tags: Set<String>
+            }
+
+            entity Item {
+              id: Int @primary
+              owner: Owner
+            }
+            """;
+
+        var diagnostics = Filled.Diagnostics(
+            NamedEach,
+            $"query q() {{ from h in Holder select {{ h.id; v = {value} }} }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);

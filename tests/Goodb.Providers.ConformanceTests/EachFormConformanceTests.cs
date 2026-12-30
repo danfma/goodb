@@ -107,6 +107,7 @@ public sealed class EachFormConformanceTests
             day,
             moment
         );
+
         await session.AddGroupingSale(
             2,
             1,
@@ -121,6 +122,7 @@ public sealed class EachFormConformanceTests
             day,
             moment
         );
+
         await session.AddGroupingSale(
             3,
             1,

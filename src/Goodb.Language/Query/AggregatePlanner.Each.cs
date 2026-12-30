@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
@@ -15,25 +16,44 @@ internal sealed partial class AggregatePlanner
     {
         if (call.EachPath is not { } path)
         {
-            return RefusesEachIn(call) ? null : call;
+            return TryRefuseEach(call) ? null : call;
         }
 
         // A member may be named 'each', and lead to a collection of values.
-        if (scope.IsCollection(path) || scope.IsValueCollection(path))
+        if (scope.IsValueCollection(path))
+        {
+            scope.Report(
+                DiagnosticDescriptors.AggregateOnValueCollection,
+                call.Location,
+                $"'{call.Name}' is not supported on a collection of values stored in a column; only 'count(…)' is"
+            );
+
+            return null;
+        }
+
+        if (scope.IsCollection(path))
         {
             return call with { Argument = path, EachPath = null };
         }
 
-        return IsShortForm(call, path) ? call : null;
+        return TryAcceptShortForm(call, path) ? call : null;
     }
 
-    private bool IsShortForm(AggregateCallExpression call, NameExpression path)
+    private bool TryAcceptShortForm(AggregateCallExpression call, NameExpression path)
     {
         var last = path.Segments.Count - 2;
 
         if (scope.EachIn(path) is not { } each)
         {
             ReportNoCollection(call, path, last);
+
+            return false;
+        }
+
+        // The member before a last 'each' has that name too.
+        if (each > last)
+        {
+            ReportNoMember(call, path, each);
 
             return false;
         }
@@ -70,7 +90,7 @@ internal sealed partial class AggregatePlanner
         return true;
     }
 
-    private bool RefusesEachIn(AggregateCallExpression call)
+    private bool TryRefuseEach(AggregateCallExpression call)
     {
         // The parser keeps the text only where the word is written.
         if (call.ArgumentText is not { } text)
@@ -96,43 +116,80 @@ internal sealed partial class AggregatePlanner
         }
 
         var each = scope.EachIn(path)!.Value;
-        var source = path.UpTo(each).Path;
-        var isAlone = each == path.Segments.Count - 1;
 
         if (!EachForm.IsTakenBy(call.Kind))
         {
-            var instead =
-                call.Kind != AggregateKind.All
-                    ? $"{call.Name}({source})"
-                    : $"all(from {ItemName()} in {source} select …)";
-
-            scope.Report(
-                DiagnosticDescriptors.EachOutsideAggregate,
-                path.Segments[each].Location,
-                $"'{call.Name}' does not take 'each'; write '{instead}'"
-            );
+            ReportNotTaken(call, path, each);
         }
-        else if (isAlone)
+        else if (each == path.Segments.Count - 1)
         {
-            scope.Report(
-                DiagnosticDescriptors.EachWithoutMember,
-                path.Segments[each].Location,
-                $"'{path.Path}' names no member; write the one to read after it, as in '{call.Name}({path.Path}.member)'"
-            );
+            ReportNoMember(call, path, each);
         }
         else
         {
-            var item = ItemName();
-            var value = text.Replace($"{source}.{EachForm.Word}.", item + ".");
-
-            scope.Report(
-                DiagnosticDescriptors.EachTakesOneMember,
-                path.Segments[each].Location,
-                $"exactly one member follows 'each', and nothing is computed of it there; write '{call.Name}(from {item} in {source} select {value})'"
-            );
+            ReportCalculation(call, path, each, text);
         }
 
         return true;
+    }
+
+    private void ReportNotTaken(AggregateCallExpression call, NameExpression path, int each)
+    {
+        var source = path.UpTo(each).Path;
+
+        var instead =
+            call.Kind == AggregateKind.All
+                ? $"all(from {ItemName()} in {source} select …)"
+                : $"{call.Name}({source})";
+
+        scope.Report(
+            DiagnosticDescriptors.EachOutsideAggregate,
+            path.Segments[each].Location,
+            $"'{call.Name}' does not take 'each'; write '{instead}'"
+        );
+    }
+
+    private void ReportNoMember(AggregateCallExpression call, NameExpression path, int each) =>
+        scope.Report(
+            DiagnosticDescriptors.EachWithoutMember,
+            path.Segments[each].Location,
+            $"'{path.Path}' names no member; write the one to read after it, as in '{call.Name}({path.Path}.member)'"
+        );
+
+    private void ReportCalculation(
+        AggregateCallExpression call,
+        NameExpression path,
+        int each,
+        string text
+    )
+    {
+        var item = ItemName();
+        var source = path.UpTo(each).Path;
+
+        var value = Regex.Replace(
+            text,
+            $@"(?<![\w.]){Regex.Escape($"{source}.{EachForm.Word}.")}",
+            item + "."
+        );
+
+        // One query reads one collection.
+        var isOfOne = call
+            .Argument.DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .All(x =>
+                scope.EachIn(x) is not { } other
+                || x.UpTo(other).Path == source && !x.Segments[other].IsConditional
+            );
+
+        var instead = isOfOne
+            ? $"write '{call.Name}(from {item} in {source} select {value})'"
+            : "write the long form, with a query for each collection";
+
+        scope.Report(
+            DiagnosticDescriptors.EachTakesOneMember,
+            path.Segments[each].Location,
+            $"exactly one member follows 'each', and nothing is computed of it there; {instead}"
+        );
     }
 
     // 'sum(o.each.total)', where 'o' is a row that has no member of that name.
@@ -151,11 +208,13 @@ internal sealed partial class AggregatePlanner
         var source = path.UpTo(each).Path;
         var rest = string.Join(".", path.Segments.Skip(each + 1).Select(x => x.Text));
 
-        // The average of averages is not that of all the items, so no query is shown for it.
+        // Right after the word, the second one can only be a member. The average of averages is not that of all the
+        // items, so no query is shown for it.
         var instead =
-            call.Kind == AggregateKind.Average
-                ? "read one collection in each aggregate"
-                : $"write '{call.Name}(from {item} in {source} select {call.Name}({item}.{rest}))'";
+            each == path.Segments.Count - 3
+                ? $"write '{call.Name}(from {item} in {source} select {item}.{rest})'"
+            : call.Kind == AggregateKind.Average ? "read one collection in each aggregate"
+            : $"write '{call.Name}(from {item} in {source} select {call.Name}({item}.{rest}))'";
 
         scope.Report(
             DiagnosticDescriptors.EachTakesOneMember,

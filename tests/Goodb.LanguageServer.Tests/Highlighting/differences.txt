@@ -60,7 +60,6 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.s
 # The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | property
-tooling/grammar/fixtures/queries-026.goql | each | variable | property
 
 # A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
 tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable

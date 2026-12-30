@@ -263,12 +263,17 @@ internal sealed class ScopeTypes(
         }
 
         return
-            AggregatableValueOf(Of(call.Argument)) is { } element
+            (AggregatableValueOf(Of(call.Argument)) ?? AggregatableValueOf(MemberNamedEach(call)))
+                is { } element
             && !string.IsNullOrWhiteSpace(element)
             && AggregateFunctions.ResultTypeOf(call.Kind, GoodbType.From(element)) is { } result
             ? new ReceiverType.OfValue(result.Name)
             : null;
     }
+
+    // Where the path of 'sum(o.each.scores)' leads through a member named 'each', it is the collection itself (087).
+    private ReceiverType? MemberNamedEach(AggregateCallExpression call) =>
+        call.EachPath is { } path ? Of(path) : null;
 
     private ReceiverType.OfValue? OfCall(CallExpression call) =>
         MethodCatalog.OfText.FirstOrDefault(x => x.Name == call.Method) is { } text
