@@ -513,6 +513,109 @@ The seven aggregate names are not reserved (members, aliases, parameters, and `l
 schema `function` cannot have one of these names (`ORM614`). Invalid arguments, incompatible value types, and aggregates in
 disallowed places (`@check`, policies, `@index(where:)`, `@default`, mutations) are `ORM610`–`ORM612`.
 
+## Grouping
+
+`group <rows> by <key>, … into <name>` groups rows by one or more keys and binds the grouped rows to `<name>`. It compiles
+into a single SQL statement using `GROUP BY`, `HAVING`, `FILTER (WHERE …)`, and `COUNT(DISTINCT …) FILTER (WHERE …)` on both
+PostgreSQL and SQLite.
+
+<!-- example:goql
+entity Shop {
+  id: Int @primary;
+  name: String;
+}
+
+entity Customer {
+  id: Int @primary;
+  name: String;
+}
+
+entity Currency {
+  code: String @primary;
+  rate: Decimal;
+}
+
+entity Order {
+  id: Int @primary;
+  shop: Shop;
+  customer: Customer;
+  currency: Currency;
+  status: String;
+  total: Decimal;
+  day: Date;
+}
+
+entity Delivery {
+  id: Int @primary;
+  order: Order;
+  carrier: String?;
+}
+-->
+```goql
+query sales_by_shop(since: Date) {
+  from o in Order
+  where o.day >= since
+  group o by shop = o.shop into g
+  let revenue = sum(from x in g select x.total)
+  where count(g) > 10
+  order by revenue descending
+  select {
+    g.shop,
+    revenue,
+    orders = count(g),
+    paid = count(from x in g where x.status == "paid"),
+    buyers = count(from x in g where x.status == "paid" select distinct x.customer)
+  }
+}
+
+query weighted_by_shop() {
+  from o in Order
+  join c in Currency on c.code == o.currency.code
+  let net = o.total * c.rate
+  group { o.total, c.rate, net } by shop = o.shop.name into g
+  order by g.shop
+  select {
+    g.shop,
+    weighted = sum(from x in g select x.net)
+  }
+}
+
+query deliveries_by_shop() {
+  from o in Order
+  left join d in Delivery on d.order.id == o.id
+  group { order_id = o.id, delivery_id = d?.id, carrier = d?.carrier } by o.shop into g
+  order by g.shop
+  select {
+    g.shop,
+    orders = count(from x in g select distinct x.order_id),
+    delivered = count(from x in g where x.delivery_id is not null),
+    carriers = count(from x in g where x.delivery_id is not null && x.carrier is not null select distinct x.carrier)
+  }
+}
+```
+
+- **Placement and keys.** `group` appears at most once in a query, after `from`, `join`/`left join`, and pre-group
+  `where`/`let`, and before `order by`, `skip`, `take`, and `select` (`ORM615`). A key is `name = expr` or a path taking its
+  last member's name (`by o.shop, o.status` gives `g.shop` and `g.status`); duplicate key names are `ORM615`. A to-one
+  reference groups by its key column(s); to group by a member of its target, write `by shop = o.shop.name`. A `null` key forms
+  its own group. `Decimal`, `DateTime`, and text group identically on PostgreSQL and SQLite (including `Decimal` values that
+  differ only in scale). Uncomparable types (`Json`, `JsonText`, collections) cannot be keys (`ORM616`).
+- **Scope and `HAVING`.** `into g` ends the pre-group row aliases and `let` bindings (`ORM617` if read after it). `where`
+  before `group` filters rows (`WHERE`); `where` after `into g` filters groups (`HAVING`) — there is no `having` keyword.
+  After `into g`, `where`, `let`, `order by`, `skip`, `take`, `select { … }`, and `select distinct { … }` apply to groups.
+- **Aggregates over `g`.** `g` holds the grouped rows and exposes its keys as `g.<key>`. Pass `g` to the aggregate functions:
+  `count(g)`, `any(g)`, `sum(from x in g select x.total)`, `all(from x in g select …)`,
+  `count(from x in g where …)`, and `count(from x in g where … select distinct …)`. A query over `g` allows only `where` and
+  `select` (and `select distinct` inside `count`); `join`, `let`, `order by`, `skip`, `take`, and nested queries are refused
+  (`ORM618`), as is selecting `g` or a query over `g` as a result collection (`ORM617`). Aggregating a row without `group` or
+  writing `sum(g.total)` is `ORM619`.
+- **Multiple aliases and pre-group `let`.** `group o` keeps one row alias; `group { o.total, c.rate, net }` names the members
+  kept from joins or pre-group `let` bindings so `from x in g` reads `x.total`, `x.rate`, and `x.net`. With a `left join`,
+  unmatched members are `null` and filtered with `where x.delivery_id is not null`.
+- **Composition.** `group` works inside parenthesized subqueries (such as `count(from o in Order group o by o.shop into g)`
+  or a collection member in `select`), with `stream query`, `into`, optional `when` filters, policies, and session values.
+  `group` and `by` remain unreserved names. Row locks are not allowed with `group` (`ORM491`).
+
 ## Several Results Without `from`
 
 A query that needs several results at once, or a single aggregate over a table, has no main `from`. Everything is evaluated in
@@ -684,6 +787,6 @@ await transaction.CommitAsync();
 not the PostgreSQL one does not build (`ORM494`). The build reads only the references, so a project with both providers, or
 with neither, builds.
 
-**Not with** `select distinct`, an aggregate (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (PostgreSQL would
+**Not with** `select distinct`, `group`, an aggregate (`any`, `all`, `count`, `sum`, `average`, `min`, `max`), `skip` (PostgreSQL would
 also lock the rows that it passes over), a clause after `take` (all `ORM491`), a query in parentheses or a mutation
 (`ORM492`). How many values a [column holds](references-and-collections.md#collections-of-values) (`count(j.tags)`) is no aggregate, and may be asked.

@@ -44,6 +44,21 @@
   that is declared once. The other errors of such a unit are still reported, unless it names the reference itself.
   A unit that goes through a reference to an entity without a key is still told so (`ORM098`).
 
+### Language — grouping with `group … by … into g` (087)
+
+- **`group <rows> by <key>, … into <name>`:** groups rows by one or more keys and binds the grouped rows to `<name>`,
+  compiling `GROUP BY`, `HAVING` (from post-group `where`; no `having` keyword), `FILTER (WHERE …)`, and
+  `COUNT(DISTINCT …) FILTER (WHERE …)` into one statement on both PostgreSQL and SQLite.
+- **Aggregates over groups:** `g` exposes its keys (`g.shop`) and is passed to the aggregate functions (`count(g)`,
+  `any(g)`, `sum(from x in g select x.total)`, `all(from x in g select …)`, `count(from x in g where …)`,
+  `count(from x in g where … select distinct x.customer)`). `group { o.total; c.rate; net }` keeps members from joins,
+  `left join`, or pre-group `let` bindings. Works in parenthesized subqueries, `stream query`, `into`, optional `when`,
+  policies, and session values; `Decimal`, `DateTime`, text, and `null` keys group identically on PostgreSQL and
+  SQLite; `group` and `by` remain unreserved names.
+- **Diagnostics & editors:** adds `ORM615`–`ORM619`, updates `ORM491` for row locks with `group`, and removes grouping
+  from `ORM140`. Tree-sitter (`goodbql`, `goml`), TextMate, Zed highlight queries, completion (`g.` offers only group
+  keys; `from x in g` offers kept members), hover, and semantic tokens support `group … by … into g`.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

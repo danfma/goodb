@@ -54,7 +54,7 @@ query users_by_email(email: String) {
 A query is `from`, then clauses, then `select`:
 
 ```text
-from -> (where | let | join | left join | order by | skip | take)* -> select [distinct]
+from -> (where | let | join | left join | group | order by | skip | take)* -> select [distinct]
 ```
 
 Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their

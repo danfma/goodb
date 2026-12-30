@@ -39,10 +39,10 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | Writing a missing value: `name: Type?` parameters and `null` in an assignment | **Implemented** | See [writing a missing value](guides/mutations.md#writing-a-missing-value). A `Type?` parameter is not compared in a `where`, and no collection parameter is `?`. |
 | Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`insert … matched by … else update \| keep \| discard`, `same`/`except`, `if`, and `update … matched by … else insert`) | **Implemented** | |
-| Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct` or aggregates. See [row locks](guides/shapes-joins-and-subqueries.md#row-locks). |
+| Row locks in a query (`for update`, `for share`, …, `skip locked`, `nowait`) | **Partial** | PostgreSQL only, inside a transaction. Not with `skip`, `distinct`, `group` or aggregates. See [row locks](guides/shapes-joins-and-subqueries.md#row-locks). |
 | `let`, `join`, queries in parentheses and aggregates (`any`, `all`, `count`, `sum`, `average`, `min`, `max`) | **Implemented** | |
 | Queries without `from` (several results or a single value in one round trip) | **Implemented** | Returns `ValueTask<T>` (`ValueTask<{Unit}Result>` or the value) from one SQL statement and one snapshot, with `let`, `into`, optional filters, `group`, `session::` and policies. See [several results without `from`](guides/shapes-joins-and-subqueries.md#several-results-without-from). |
-| Grouping (`group by`) | **Planned** | |
+| Grouping (`group … by … into g`) | **Implemented** | Compiles `GROUP BY`, `HAVING`, `FILTER (WHERE …)`, and `COUNT(DISTINCT …) FILTER (WHERE …)` on PostgreSQL and SQLite, with `group { … }` for joins and pre-group `let`. See [grouping](guides/shapes-joins-and-subqueries.md#grouping). |
 | Records as parameters, and an insert from a list of them (`insert … from row in list`) | **Implemented** | One statement on PostgreSQL and SQLite. See [the guide](guides/mutations.md#an-insert-from-a-list). A record as a member of an entity, and unions of records, do not exist. |
 
 ## Runtime, Providers And Tools
