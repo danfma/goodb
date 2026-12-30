@@ -200,6 +200,35 @@ public sealed class CompletionCollectionTableTests
         await Assert.That(labels.Contains("Mark")).IsEqualTo(isOffered);
     }
 
+    // A member ends at the end of its line (090), so what follows the type may be another declaration.
+    [Test]
+    [Arguments("Set<|>")]
+    [Arguments("List<|>")]
+    [Arguments("Map<String, |>")]
+    public async Task An_entity_is_offered_where_the_annotation_of_the_next_entity_names_a_table(
+        string type
+    )
+    {
+        var labels = Asked.Labels(BeforeAnAnnotatedEntity(type));
+
+        await Assert.That(labels).Contains("Row");
+    }
+
+    [Test]
+    [Arguments("List<|>", false, true)]
+    [Arguments("List<|>(table: \"t\")", true, false)]
+    public async Task What_a_collection_holds_follows_its_own_options(
+        string type,
+        bool offersRecord,
+        bool offersEntity
+    )
+    {
+        var labels = Asked.Labels(BeforeAnAnnotatedEntity(type));
+
+        await Assert.That(labels.Contains("Address")).IsEqualTo(offersRecord);
+        await Assert.That(labels.Contains("Row")).IsEqualTo(offersEntity);
+    }
+
     [Test]
     public async Task A_collection_of_a_table_is_assigned_and_takes_no_null()
     {
@@ -213,4 +242,23 @@ public sealed class CompletionCollectionTableTests
         await Assert.That(assigned).Contains("c.tags");
         await Assert.That(value).DoesNotContain("null");
     }
+
+    private static string BeforeAnAnnotatedEntity(string type) =>
+        $$"""
+            module shop
+
+            record Address {
+                street: String
+            }
+
+            entity Holder {
+                id: Int @primary
+                rows: {{type}}
+            }
+
+            @table("rows")
+            entity Row {
+                id: Int @primary
+            }
+            """;
 }

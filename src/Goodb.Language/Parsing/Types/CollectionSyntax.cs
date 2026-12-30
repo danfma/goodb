@@ -163,7 +163,7 @@ internal sealed record CollectionSyntax(
 
     // The words in the parentheses after the element at the cursor, once its type is closed.
     private static List<string> OptionsAfter(TokenStream tokens) =>
-        tokens.Peek.Kind != TokenKind.RightAngle
+        tokens.Peek.Kind != TokenKind.RightAngle || tokens.PeekAt(2).Kind != TokenKind.LeftParen
             ? []
             : Enumerable
                 .Range(2, int.MaxValue - 2)

@@ -16,6 +16,12 @@
 - An index with `where:` or `include:` over a collection of a `record` is `ORM413`, and no longer `ORM624`, which asked
   for a `rules` block that a record does not have.
 
+### Editors — completion inside the type of a collection
+
+- Completion inside `Set<…>`, `List<…>` or `Map<…>` takes the options only from the parentheses of that collection.
+  Before, a `@table(…)` further down the file hid every entity there, and could offer a `record` to a collection without a
+  table.
+
 ### Break — a new line ends an item (090)
 
 - **Break (line-ended items in `.goql` and `.goml`):** a new line now ends each item — top-level declarations, entity and
