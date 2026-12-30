@@ -66,6 +66,14 @@
 - An index with `where:` or `include:` over a collection of a `record` is `ORM413`, and no longer `ORM624`, which asked
   for a `rules` block that a record does not have.
 
+### Rules of an entity — `ORM501` shows the rule without `@`, and nothing is offered in a removed annotation
+
+- `ORM501`, for SQL that is written without quotes in a rule or in `index(…)`, shows the example as a rule is written
+  today, without `@`: `check("length(code) = 11", language: "sql", name: "code_length")`, and the same for `index`. A
+  missing `)` of a check inside `rules` names `check(`, without the `@`.
+- Completion offers nothing inside a removed annotation in front of an entity, an abstract entity or a trait
+  (`@index(…)`, `@unique(…)`, `@primary(…)`, `@check(…)`, `@policy(…)`): what is written there is `ORM105`.
+
 ### Editors — completion inside the type of a collection
 
 - Completion inside `Set<…>`, `List<…>` or `Map<…>` takes the options only from the parentheses of that collection.
