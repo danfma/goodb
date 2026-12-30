@@ -161,19 +161,46 @@ internal sealed record CollectionSyntax(
         return options.Contains("table") && !options.Contains("value");
     }
 
-    // The words in the parentheses after the element at the cursor, once its type is closed.
-    private static List<string> OptionsAfter(TokenStream tokens) =>
-        tokens.Peek.Kind != TokenKind.RightAngle || tokens.PeekAt(2).Kind != TokenKind.LeftParen
-            ? []
-            : Enumerable
-                .Range(2, int.MaxValue - 2)
-                .Select(tokens.PeekAt)
-                .TakeWhile(x =>
-                    x.Kind
-                        is not (TokenKind.RightParen or TokenKind.Semicolon or TokenKind.EndOfFile)
-                )
-                .Select(x => x.Text)
-                .ToList();
+    // The options in the parentheses after the element at the cursor, once its type is closed: each a name after '(' or
+    // ',' and before ':'. A parenthesis that is still open stops at a brace, before the next declaration.
+    private static List<string> OptionsAfter(TokenStream tokens)
+    {
+        var options = new List<string>();
+
+        if (
+            tokens.Peek.Kind != TokenKind.RightAngle
+            || tokens.PeekAt(2).Kind != TokenKind.LeftParen
+        )
+        {
+            return options;
+        }
+
+        for (var offset = 3; ; offset++)
+        {
+            var token = tokens.PeekAt(offset);
+
+            if (
+                token.Kind
+                is TokenKind.RightParen
+                    or TokenKind.Semicolon
+                    or TokenKind.LeftBrace
+                    or TokenKind.RightBrace
+                    or TokenKind.EndOfFile
+            )
+            {
+                return options;
+            }
+
+            if (
+                token.Kind == TokenKind.Identifier
+                && tokens.PeekAt(offset - 1).Kind is TokenKind.LeftParen or TokenKind.Comma
+                && tokens.PeekAt(offset + 1).Kind == TokenKind.Colon
+            )
+            {
+                options.Add(token.Text);
+            }
+        }
+    }
 
     // A name inside of the angle brackets, or null after reporting that there is none.
     private static (Token Name, bool IsOptional)? ReadName(

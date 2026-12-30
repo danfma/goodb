@@ -40,6 +40,11 @@
   gives the other kind, as `std::now()` does for a `LocalDateTime`, is left out too, also where a value is assigned. After
   `std::` and `session::` all are still offered.
 
+### Editors — completion inside a collection with an open parenthesis (#129)
+
+- In `List<|>(`, with the parenthesis not closed, completion no longer takes what a later declaration says for an option
+  of the collection, so entities are offered again. A table named as an option, as `table: "value"`, is not that option.
+
 ### Language — a clause may follow a `let` on the same line (#132)
 
 - `from e in Item let n = e.id where n > 0 select e` needs no `;` before `where`, as clauses need none after any other

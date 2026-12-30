@@ -41,6 +41,27 @@ public sealed class CompletionCollectionTableTests
     }
 
     [Test]
+    [Arguments("rows: List<|>(\n}\n\n@table(\"rows\")\nentity Row { id: Int @primary }")]
+    [Arguments("rows: List<|>(\n  other: Int\n  table: String\n}\nentity Row { id: Int @primary }")]
+    public async Task Options_are_not_sought_past_an_open_parenthesis(string rest)
+    {
+        var labels = Asked.Labels(Shop + "entity Holder {\n  id: Int @primary\n  " + rest);
+
+        await Assert.That(labels).Contains("Customer");
+        await Assert.That(labels).DoesNotContain("Address");
+    }
+
+    [Test]
+    public async Task A_table_that_has_the_name_of_an_option_is_not_that_option()
+    {
+        var labels = Asked.Labels(
+            Shop + "entity Other { id: Int @primary; notes: List<|>(table: \"value\"); }"
+        );
+
+        await Assert.That(labels).Contains("Address");
+    }
+
+    [Test]
     [Arguments("x.|", "position,customer,street")]
     public async Task The_columns_of_the_table_are_members_of_an_item(
         string written,
