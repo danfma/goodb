@@ -36,6 +36,22 @@ internal static class ExtensionWord
         );
 
     /// <summary>
+    /// Reads a complete top-level extension declaration (<c>postgres::extension name @schema("…")</c>) through its
+    /// item end (043, 090), shared by schema parsing and unit skipping.
+    /// </summary>
+    public static (
+        (DatabaseIdentifier Name, LocationInfo Location)? Named,
+        List<Annotation> Annotations
+    ) ReadDeclaration(TokenStream tokens)
+    {
+        var named = ReadName(tokens);
+        var annotations = AnnotationReader.ReadOnSameLine(tokens);
+        tokens.EndsItem(inBlock: false, startsNext: tokens.StartsItem);
+
+        return (named, annotations);
+    }
+
+    /// <summary>
     /// Reads <c>database::extension name</c> where <see cref="StartsAt"/> holds. One that cannot be used is reported,
     /// and gives no name.
     /// </summary>
@@ -44,7 +60,10 @@ internal static class ExtensionWord
         var database = ReadDatabase(tokens);
         tokens.Advance(); // 'extension'
 
-        if (tokens.Current.Kind is not (TokenKind.Identifier or TokenKind.String))
+        if (
+            tokens.Current.Kind is not (TokenKind.Identifier or TokenKind.String)
+            || (tokens.StartsNewLine && tokens.StartsTopLevelDeclarationWithAnnotations())
+        )
         {
             tokens.Error("expected the name of the extension");
 

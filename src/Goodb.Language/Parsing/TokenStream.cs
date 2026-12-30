@@ -57,9 +57,6 @@ internal sealed class TokenStream
 
     public string FilePath => _filePath;
 
-    /// <summary>Whether these tokens are of a migration (<c>.goml</c>) rather than a schema (<c>.goql</c>).</summary>
-    public bool IsMigration => _isMigration;
-
     /// <summary>The declarations that an <c>ORM105</c> writes anew, to be held to what else is wrong with them.</summary>
     public List<RemovedFormSuggestion> Suggestions { get; } = [];
 
@@ -126,23 +123,21 @@ internal sealed class TokenStream
     public bool StartsNewLine => _pos > 0 && ItemEnd.IsNewLine(Previous, Current);
 
     /// <summary>
-    /// Ends an item (090): consumes an optional <c>;</c>, accepts a new line, closing <c>}</c> or end of file, refuses
-    /// <c>,</c> inside a <c>{ … }</c> block (<c>ORM656</c>), refuses a following item on the same line without <c>;</c>
-    /// (<c>ORM655</c>), and skips unexpected trailing tokens on the same line otherwise.
+    /// Ends an item (090): consumes an optional <c>;</c> (including one alone on the next line), accepts a new line,
+    /// closing <c>}</c> or end of file, refuses <c>,</c> inside a <c>{ … }</c> block (<c>ORM656</c>), refuses a
+    /// following item on the same line without <c>;</c> (<c>ORM655</c>), and skips unexpected trailing tokens on the
+    /// same line otherwise.
     /// </summary>
-    public bool EndsItem(bool inBlock, System.Func<bool> startsNext, bool allowClosingParen = false)
+    public bool EndsItem(bool inBlock, System.Func<bool> startsNext)
     {
-        if (Current.Kind == TokenKind.Semicolon && !StartsNewLine)
+        if (Current.Kind == TokenKind.Semicolon)
         {
             Advance();
 
             return true;
         }
 
-        if (
-            Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile
-            || (allowClosingParen && Current.Kind == TokenKind.RightParen)
-        )
+        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
         {
             return true;
         }
@@ -171,14 +166,6 @@ internal sealed class TokenStream
         SkipRestOfLine();
 
         return false;
-    }
-
-    /// <summary>The place of the first token that passes of those read from <paramref name="start"/>; null for none.</summary>
-    public int? FirstReadSince(int start, System.Predicate<Token> passes)
-    {
-        var found = _tokens.FindIndex(start, _pos - start, passes);
-
-        return found < 0 ? null : found;
     }
 
     public bool IsKeyword(string keyword) =>
@@ -338,46 +325,60 @@ internal sealed class TokenStream
 
     /// <summary>Whether a top-level <c>.goql</c> declaration keyword starts here (without leading annotations).</summary>
     public bool StartsDeclarationWithoutAnnotations() =>
-        DatabaseExtensions.ExtensionWord.StartsAt(this)
-        || (
-            Current.Kind == TokenKind.Identifier
-            && Peek.Kind == TokenKind.Identifier
-            && (
-                Current.Text
-                    is "entity"
-                        or "abstract"
-                        or "external"
-                        or "scalar"
-                        or "trait"
-                        or "alias"
-                        or "function"
-                        or "session"
-                        or "record"
-                        or "query"
-                        or "mutation"
-                        or "group"
-                        or "module"
-                || (Current.Text == "stream" && Peek.Text is "query" or "mutation")
-            )
-        );
+        StartsDeclarationWithoutAnnotationsAt(_pos);
 
     /// <summary>
     /// Whether the current position begins a top-level <c>.goql</c> declaration, possibly preceded by annotations
     /// (such as <c>@table("t") entity B</c>), for recovering when an enclosing <c>}</c> is missing (090).
     /// </summary>
-    public bool StartsTopLevelDeclarationWithAnnotations()
+    public bool StartsTopLevelDeclarationWithAnnotations() => StartsTopLevelDeclarationAt(_pos);
+
+    private bool StartsDeclarationWithoutAnnotationsAt(int index)
     {
-        if (StartsDeclarationWithoutAnnotations())
+        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
+
+        var first = At(0);
+        var second = At(1);
+        var third = At(2);
+
+        return DatabaseExtensions.ExtensionWord.Starts(first, second, third)
+            || (
+                first.Kind == TokenKind.Identifier
+                && second.Kind == TokenKind.Identifier
+                && (
+                    first.Text
+                        is "entity"
+                            or "abstract"
+                            or "external"
+                            or "scalar"
+                            or "trait"
+                            or "alias"
+                            or "function"
+                            or "session"
+                            or "record"
+                            or "struct"
+                            or "query"
+                            or "mutation"
+                            or "group"
+                            or "module"
+                    || (first.Text == "stream" && second.Text is "query" or "mutation")
+                )
+            );
+    }
+
+    private bool StartsTopLevelDeclarationAt(int start)
+    {
+        if (StartsDeclarationWithoutAnnotationsAt(start))
         {
             return true;
         }
 
-        if (!AnnotationReader.StartsAnnotation(Current))
+        if (!AnnotationReader.StartsAnnotation(_tokens[start]))
         {
             return false;
         }
 
-        var index = _pos;
+        var index = start;
 
         while (index < _tokens.Count && AnnotationReader.StartsAnnotation(_tokens[index]))
         {
@@ -411,32 +412,7 @@ internal sealed class TokenStream
             }
         }
 
-        if (index >= _tokens.Count)
-        {
-            return false;
-        }
-
-        var next = _tokens[index];
-        var after = index + 1 < _tokens.Count ? _tokens[index + 1] : next;
-
-        return next.Kind == TokenKind.Identifier
-            && after.Kind == TokenKind.Identifier
-            && (
-                next.Text
-                    is "entity"
-                        or "abstract"
-                        or "external"
-                        or "trait"
-                        or "record"
-                        or "scalar"
-                        or "alias"
-                        or "function"
-                        or "session"
-                        or "query"
-                        or "mutation"
-                        or "group"
-                || (next.Text == "stream" && after.Text is "query" or "mutation")
-            );
+        return index < _tokens.Count && StartsDeclarationWithoutAnnotationsAt(index);
     }
 
     private bool StartsMigrationStatement() =>
@@ -626,6 +602,15 @@ internal sealed class TokenStream
 
         for (; at < _tokens.Count && !EndsStretch(_tokens[at].Kind); at++)
         {
+            if (
+                at > start
+                && ItemEnd.IsNewLine(_tokens[at - 1], _tokens[at])
+                && StartsTopLevelDeclarationAt(at)
+            )
+            {
+                break;
+            }
+
             if (_tokens[at].Kind == TokenKind.LeftParen)
             {
                 open.Push(at);

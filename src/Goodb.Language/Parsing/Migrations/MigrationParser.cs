@@ -254,7 +254,7 @@ internal sealed partial class MigrationParser
                 return null;
             }
 
-            var (after, _) = LineAnnotations.ReadFollowing(_tokens);
+            var after = AnnotationReader.ReadOnSameLine(_tokens);
             var declared = new LineAnnotations(annotations, after);
             var schema = ReadModuleSchema(declared.All, module);
             ExpectEnd();
@@ -394,14 +394,13 @@ internal sealed partial class MigrationParser
     // "session" name ":" Type annotations ";", as a schema writes it.
     private SessionDeclaration? ReadSession()
     {
-        if (SessionSyntax.Read(_tokens) is not { } session)
+        if (SessionSyntax.Read(_tokens, inBlock: _blockDepth > 0) is not { } session)
         {
             return null;
         }
 
         var target = new AnnotationTarget(DeclarationKind.SessionValue, session.Name.Text);
         DeclarationAnnotations.Read(_tokens, session.Annotations, target);
-        RefuseDangling(session.FollowingAnnotations);
 
         return SessionDeclaration.Of(session, _tokens);
     }
@@ -410,8 +409,7 @@ internal sealed partial class MigrationParser
     private DatabaseFunction? ReadFunction()
     {
         var names = new ModuleNames(new([]), new([]), new([]));
-        var (function, following) = FunctionSyntax.Read(_tokens, names);
-        RefuseDangling(following);
+        var function = FunctionSyntax.Read(_tokens, names, inBlock: _blockDepth > 0);
 
         return function is { IsBroken: false } ? function : null;
     }
@@ -525,7 +523,7 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        var (after, _) = LineAnnotations.ReadFollowing(_tokens);
+        var after = AnnotationReader.ReadOnSameLine(_tokens);
         var declared = new LineAnnotations(annotations, after);
         var schema = ReadModuleSchema(declared.All, module);
         declared.ReportOldPlace(_tokens, "'module'", x => $"alter module {module.Name}{x}");
@@ -666,6 +664,14 @@ internal sealed partial class MigrationParser
             || _tokens.StartsNewLine
         )
         {
+            return [];
+        }
+
+        if (_blockDepth > 0 && _tokens.Current.Kind == TokenKind.Comma)
+        {
+            _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
+            _tokens.Advance();
+
             return [];
         }
 
@@ -1049,22 +1055,10 @@ internal sealed partial class MigrationParser
 
     // Ends a migration statement (090): accepts ';', a new line, '}', or EOF; reports ORM655 between two on one line,
     // and ORM656 for ',' inside '{ … }' blocks such as 'declare { … }' and 'run { … }'.
-    private void ExpectEnd()
-    {
-        if (!_tokens.EndsItem(inBlock: _blockDepth > 0, startsNext: StartsNext))
-        {
-            // EndsItem already skipped the rest of the line.
-        }
-    }
+    private void ExpectEnd() => _tokens.EndsItem(inBlock: _blockDepth > 0, startsNext: StartsNext);
 
     // Ends an item inside '{ … }' (members of create/adopt/external entity, changes of alter entity, alter module).
-    private void ExpectEndInBlock()
-    {
-        if (!_tokens.EndsItem(inBlock: true, startsNext: StartsNext))
-        {
-            // EndsItem already skipped the rest of the line.
-        }
-    }
+    private void ExpectEndInBlock() => _tokens.EndsItem(inBlock: true, startsNext: StartsNext);
 
     // A statement that ends in '}' is still an item (090): another statement on the same line requires ';'.
     private void ExpectClosingBrace(string of)

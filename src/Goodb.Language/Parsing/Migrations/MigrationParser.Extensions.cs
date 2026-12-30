@@ -11,7 +11,7 @@ internal sealed partial class MigrationParser
     private ExtensionStatement? ReadExtensionSchema(string verb, LocationInfo location)
     {
         var named = ExtensionWord.ReadName(_tokens);
-        var (after, _) = LineAnnotations.ReadFollowing(_tokens);
+        var after = AnnotationReader.ReadOnSameLine(_tokens);
         var label = named is { } read ? read.Name.Value : "…";
         var schema = ExtensionWord.ReadSchema(_tokens, label, after, out var isRefused);
         ExpectEnd();

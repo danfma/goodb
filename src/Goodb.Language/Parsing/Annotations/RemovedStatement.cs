@@ -91,7 +91,14 @@ internal sealed record RemovedStatement(
 
         var targets = ReadTargets(tokens);
         var sqlName = ReadSqlName(tokens);
-        tokens.Expect(TokenKind.Semicolon, "';'");
+
+        tokens.EndsItem(
+            inBlock: true,
+            startsNext: () =>
+                tokens.Current.Kind == TokenKind.Identifier
+                || AnnotationReader.StartsAnnotation(tokens.Current)
+        );
+
         var span = tokens.SpanFrom(keyword.Start);
 
         var location = tokens.LocationOf(name);

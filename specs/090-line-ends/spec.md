@@ -46,9 +46,10 @@ The generated SQL and C# stay byte-for-byte identical.
    `extension`, `alias`), a member, an entity rule (inside `rules { … }`), an assignment (in `insert`, `set`,
    `else insert`, `else update`, `update matched by`), a field of a `select` shape or of `returning`, a `let` binding,
    a command, and a change or statement of a migration.
-2. **Semicolons**: `;` separates items on one line. At the end of a line or before `}`, `;` is accepted silently (no
-   diagnostic). Two items on one line separated only by horizontal whitespace (e.g. `{ u.id = id u.email = email }`) are
-   an error (`ORM655`) pointing between the two items.
+2. **Semicolons**: `;` separates items on one line. At the end of a line, alone on the next line after an item, or
+   before `}`, `;` is accepted silently (no diagnostic) and closes the item without letting a clause continue after it.
+   Two items on one line separated only by horizontal whitespace (e.g. `{ u.id = id u.email = email }`) are an error
+   (`ORM655`) pointing between the two items.
 3. **Commas**: `,` separates only lists: inside `( … )` and `[ … ]` (parameters, arguments, keys, list literals), and in
    clause lists without delimiters (`order by a, b`, `group by a, b`, `except a.x, a.y`, `matched by a.x, a.y`,
    `for update of a, b`, function targets). Between items inside `{ … }` (entity members, `rules`, `insert`, `set`,

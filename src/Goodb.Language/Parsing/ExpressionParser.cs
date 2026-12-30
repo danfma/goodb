@@ -56,6 +56,9 @@ internal sealed class ExpressionParser(
     // from the parser around it.
     private int _nesting = nesting;
 
+    // Open '(' or '[' inside this expression (Rule 4): while non-zero (or in a check), a new line ends nothing.
+    private int _delimiterDepth;
+
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
@@ -77,6 +80,8 @@ internal sealed class ExpressionParser(
     private Token Current => tokens[Position];
 
     private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
+
+    private bool InDelimiters => inCheck || _delimiterDepth > 0;
 
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? Parse() => Bounded(ParseWhole);
@@ -422,37 +427,12 @@ internal sealed class ExpressionParser(
         }
 
         Position++;
-        var items = new List<LiteralExpression>();
 
-        while (Current.Kind != TokenKind.RightBracket)
+        var items = InsideDelimiters(ReadListItems);
+
+        if (items is null)
         {
-            var start = Current;
-
-            switch (ParsePrimary())
-            {
-                case null:
-                    return null;
-                case LiteralExpression literal:
-                    items.Add(literal);
-                    break;
-                default:
-                    Fail(
-                        start,
-                        "a list in brackets holds literals; pass other values as a list parameter"
-                    );
-
-                    return null;
-            }
-
-            if (Current.Kind == TokenKind.Comma && Next.Kind != TokenKind.RightBracket)
-            {
-                Position++;
-            }
-            else if (Current.Kind != TokenKind.RightBracket)
-            {
-                Fail(Current, $"expected ',' and a value, or ']', but found '{Describe(Current)}'");
-                return null;
-            }
+            return null;
         }
 
         Position++;
@@ -836,7 +816,7 @@ internal sealed class ExpressionParser(
     {
         Position++; // '['
 
-        if (Nested(ParseWhole) is not { } key)
+        if (InsideDelimiters(() => Nested(ParseWhole)) is not { } key)
         {
             return null;
         }
@@ -1048,7 +1028,7 @@ internal sealed class ExpressionParser(
             return Nested(() => ParseQueryInParentheses(open));
         }
 
-        var inner = Nested(ParseWhole);
+        var inner = InsideDelimiters(() => Nested(ParseWhole));
 
         if (inner is null)
         {
@@ -1203,7 +1183,7 @@ internal sealed class ExpressionParser(
 
     private Expression? ParseAggregateExpression(Token nameToken, AggregateKind kind)
     {
-        var argument = Nested(ParseOtherChoice);
+        var argument = InsideDelimiters(() => Nested(ParseOtherChoice));
 
         if (argument is null)
         {
@@ -1380,6 +1360,20 @@ internal sealed class ExpressionParser(
     // What stands between '(' and ')', past the latter; null after reporting why it cannot be read.
     private List<Expression>? ParseArguments()
     {
+        var arguments = InsideDelimiters(ReadArguments);
+
+        if (arguments is null)
+        {
+            return null;
+        }
+
+        Position++;
+
+        return arguments;
+    }
+
+    private List<Expression>? ReadArguments()
+    {
         var arguments = new List<Expression>();
 
         while (Current.Kind != TokenKind.RightParen)
@@ -1400,13 +1394,51 @@ internal sealed class ExpressionParser(
             else if (Current.Kind != TokenKind.RightParen)
             {
                 Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+
                 return null;
             }
         }
 
-        Position++;
-
         return arguments;
+    }
+
+    private List<LiteralExpression>? ReadListItems()
+    {
+        var items = new List<LiteralExpression>();
+
+        while (Current.Kind != TokenKind.RightBracket)
+        {
+            var start = Current;
+
+            switch (ParsePrimary())
+            {
+                case null:
+                    return null;
+                case LiteralExpression literal:
+                    items.Add(literal);
+                    break;
+                default:
+                    Fail(
+                        start,
+                        "a list in brackets holds literals; pass other values as a list parameter"
+                    );
+
+                    return null;
+            }
+
+            if (Current.Kind == TokenKind.Comma && Next.Kind != TokenKind.RightBracket)
+            {
+                Position++;
+            }
+            else if (Current.Kind != TokenKind.RightBracket)
+            {
+                Fail(Current, $"expected ',' and a value, or ']', but found '{Describe(Current)}'");
+
+                return null;
+            }
+        }
+
+        return items;
     }
 
     // A check writes no call of a function of the database.
@@ -1710,6 +1742,20 @@ internal sealed class ExpressionParser(
 
     private bool StartsLike() => !inCheck && IsWord("like") && !StartsNewLineField();
 
+    private T InsideDelimiters<T>(System.Func<T> parse)
+    {
+        _delimiterDepth++;
+
+        try
+        {
+            return parse();
+        }
+        finally
+        {
+            _delimiterDepth--;
+        }
+    }
+
     private bool StartsMembership() =>
         (IsWord("in") && !StartsNewLineField())
         || (
@@ -1717,13 +1763,15 @@ internal sealed class ExpressionParser(
             && !StartsNewLineField()
             && Next.Kind == TokenKind.Identifier
             && Next.Text == "in"
-            && !ItemEnd.IsNewLine(Current, Next)
+            && (InDelimiters || !ItemEnd.IsNewLine(Current, Next))
         );
 
-    // On a new line, a word like 'in', 'is', 'like', 'not', 'as', 'and', or 'or' followed by '=', ':', '.', ';', '}',
-    // or end of line names a member, alias, or shape field rather than continuing the previous expression (090).
+    // On a new line outside '(' / '[', a word like 'in', 'is', 'like', 'not', 'as', 'and', or 'or' followed by '=',
+    // ':', '.', ';', '}', or end of line names a member, alias, or shape field rather than continuing the previous
+    // expression (090). Inside '(' / '[' or a check condition, a new line ends nothing (Rule 4).
     private bool StartsNewLineField() =>
-        Position > 0
+        !InDelimiters
+        && Position > 0
         && ItemEnd.IsNewLine(tokens[Position - 1], Current)
         && (
             Next.Kind

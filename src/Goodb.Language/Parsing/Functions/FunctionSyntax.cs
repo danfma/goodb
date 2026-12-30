@@ -20,38 +20,36 @@ internal sealed class FunctionSyntax
 {
     private readonly TokenStream _tokens;
     private readonly ModuleNames _names;
+    private readonly bool _inBlock;
 
     private string _function = string.Empty;
     private bool _isBroken;
-    private List<Annotation> _following = [];
 
-    private FunctionSyntax(TokenStream tokens, ModuleNames names)
+    private FunctionSyntax(TokenStream tokens, ModuleNames names, bool inBlock)
     {
         _tokens = tokens;
         _names = names;
+        _inBlock = inBlock;
     }
 
     /// <summary>
     /// Reads the declaration at the word <c>function</c>, or returns null after reporting that it has no name. One that
-    /// is refused is still given, marked as broken. Where it is not finished, the annotations read after it that are of
-    /// the next declaration come with it.
+    /// is refused is still given, marked as broken.
     /// </summary>
-    public static (DatabaseFunction? Function, List<Annotation> Following) Read(
+    public static DatabaseFunction? Read(
         TokenStream tokens,
-        ModuleNames names
-    )
-    {
-        var syntax = new FunctionSyntax(tokens, names);
-        var function = syntax.Read();
-
-        return (function, syntax._following);
-    }
+        ModuleNames names,
+        bool inBlock = false
+    ) => new FunctionSyntax(tokens, names, inBlock).Read();
 
     private DatabaseFunction? Read()
     {
         var first = _tokens.Advance(); // 'function'
 
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (
+            _tokens.Current.Kind != TokenKind.Identifier
+            || (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+        )
         {
             _tokens.Error("expected a name after 'function'");
             _tokens.SkipUnfinished();
@@ -131,7 +129,14 @@ internal sealed class FunctionSyntax
 
         while (!_tokens.Accept(TokenKind.RightParen))
         {
-            if (_tokens.Current.Kind != TokenKind.Identifier)
+            if (
+                _tokens.Current.Kind != TokenKind.Identifier
+                || (
+                    _tokens.StartsNewLine
+                    && _tokens.StartsTopLevelDeclarationWithAnnotations()
+                    && _tokens.Peek.Kind != TokenKind.Colon
+                )
+            )
             {
                 _tokens.Error("expected the name of a parameter");
                 return false;
@@ -215,18 +220,9 @@ internal sealed class FunctionSyntax
         bool inParentheses
     )
     {
-        List<Annotation> annotations;
-
-        if (inParentheses)
-        {
-            annotations = AnnotationReader.Read(_tokens);
-        }
-        else
-        {
-            var (own, following) = LineAnnotations.ReadFollowing(_tokens);
-            annotations = own;
-            _following = following;
-        }
+        var annotations = inParentheses
+            ? AnnotationReader.Read(_tokens)
+            : AnnotationReader.ReadOnSameLine(_tokens);
 
         if (annotations.Count == 0)
         {
@@ -439,7 +435,7 @@ internal sealed class FunctionSyntax
             }
         } while (_tokens.Accept(TokenKind.Comma));
 
-        _tokens.EndsItem(inBlock: false, startsNext: _tokens.StartsItem);
+        _tokens.EndsItem(inBlock: _inBlock, startsNext: _tokens.StartsItem);
 
         if (targets.Count > 1 && targets.Any(x => x.Database is null))
         {

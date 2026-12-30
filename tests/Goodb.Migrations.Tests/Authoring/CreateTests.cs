@@ -1371,7 +1371,7 @@ public class CreateTests
         );
 
         await Assert.That(text).Contains("alter module n @schema(\"s\")");
-        await Assert.That(text).DoesNotContain("todo;");
+        await Assert.That(text).DoesNotContain("todo");
     }
 
     // Modules move before any table is renamed, so a table that leaves later is still in the way of a kept one.
@@ -1425,7 +1425,7 @@ public class CreateTests
         var text = Created([first], Tables(count, shift: 1));
 
         await Assert.That(text.Split("alter @table(").Length).IsEqualTo(count + 1);
-        await Assert.That(text).DoesNotContain("todo;");
+        await Assert.That(text).DoesNotContain("todo");
     }
 
     [Test]
@@ -1438,7 +1438,7 @@ public class CreateTests
         var text = Created([first], Modules(count, shift: 1));
 
         await Assert.That(text.Split(" @schema(").Length).IsEqualTo(count + 1);
-        await Assert.That(text).DoesNotContain("todo;");
+        await Assert.That(text).DoesNotContain("todo");
     }
 
     // Entity 'E0' has the table 't0', 'E1' has 't1', and so on, each moved on by the shift.

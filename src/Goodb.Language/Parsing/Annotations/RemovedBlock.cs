@@ -43,6 +43,37 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
     /// <summary>The statements that stay with the member.</summary>
     public RemovedBlock OfTheMember() => new([.. Statements.Where(x => !IsKeyOfTheEntity(x))]);
 
+    /// <summary>Reads a removed <c>{ constraint …; }</c> block (028) starting at its opening <c>{</c>.</summary>
+    public static RemovedBlock Read(TokenStream tokens)
+    {
+        tokens.Advance(); // '{'
+        var statements = new List<RemovedStatement>();
+
+        while (tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            if (RemovedStatement.StartsAt(tokens))
+            {
+                if (RemovedStatement.Read(tokens) is { } statement)
+                {
+                    statements.Add(statement);
+                }
+            }
+            else
+            {
+                tokens.Error(
+                    $"unexpected '{TokenStream.Describe(tokens.Current)}'; a member ends in a new line or ';'"
+                );
+
+                tokens.Advance();
+                tokens.SkipStatement();
+            }
+        }
+
+        tokens.Expect(TokenKind.RightBrace, "'}' to close the block");
+
+        return new RemovedBlock(statements);
+    }
+
     private static bool IsKeyOfTheEntity(RemovedStatement statement) =>
         statement.Constraint
             is { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: > 0 };

@@ -152,6 +152,7 @@ internal sealed partial class MigrationParser
                 "a reference member with 'by (…)' instead"
             );
 
+            _tokens.Advance();
             SkipRestOfBlock();
 
             return null;
@@ -558,6 +559,7 @@ internal sealed partial class MigrationParser
                 "a reference member with 'by (…)' instead"
             );
 
+            _tokens.Advance();
             SkipRestOfBlock();
 
             return null;

@@ -410,7 +410,7 @@ internal static class EntityRulePlacement
                 "a reference member with 'by (…)' instead"
             );
 
-            tokens.SkipStatement();
+            tokens.SkipLine();
 
             return true;
         }

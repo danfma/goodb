@@ -763,17 +763,305 @@ public sealed class LineEndRulesTests
     }
 
     [Test]
-    public async Task Stray_semicolon_on_its_own_line_is_not_consumed_by_previous_declaration()
+    public async Task Semicolon_alone_on_next_line_is_accepted_silently_and_never_lets_a_clause_continue()
+    {
+        const string accepted = """
+            module app
+            ;
+            session tenant_id: Uuid
+            ;
+            scalar Code extending String
+            ;
+            alias Label = String
+            ;
+            function folded(value: String): String = "lower"
+            ;
+            postgres::extension citext
+            ;
+
+            entity Item {
+              id: Int @primary
+              ;
+              code: Code
+              ;
+              a: Int
+              b: Int
+
+              rules {
+                unique(a, b)
+                ;
+              }
+            }
+
+            query read_items() {
+              from i in Item
+              let x = 1
+              ;
+              select i {
+                id
+                ;
+                code
+                ;
+              }
+            }
+
+            mutation write_item(id: Int, code: Code, a: Int, b: Int) {
+              insert Item i {
+                i.id = id
+                ;
+                i.code = code
+                ;
+                i.a = a
+                i.b = b
+              }
+              ;
+            }
+            """;
+
+        var result = Run(accepted);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        const string clauseAfterSemicolon = """
+            module app
+            entity Item { id: Int @primary; x: Int }
+
+            mutation bad(id: Int) {
+              delete Item i where i.id == id
+              ;
+              && i.x == 1
+            }
+            """;
+
+        var badIds = Run(clauseAfterSemicolon).Diagnostics.Select(x => x.Id).ToList();
+
+        await Assert.That(badIds).Contains("ORM001");
+    }
+
+    [Test]
+    public async Task Parentheses_and_brackets_keep_in_and_is_operators_across_lines_including_in_checks()
     {
         const string text = """
             module app
-            ;
-            entity E { id: Int @primary }
+
+            entity Item {
+              id: Int @primary @check(
+                id
+                in
+                [1, 2]
+              )
+              note: String? @check(
+                note
+                is
+                not
+                null
+              )
+              tag: String
+              payload: Json
+
+              rules {
+                check(
+                  id
+                  in
+                  [1, 2]
+                  || note
+                  is
+                  not null,
+                  name: "item_in_or_note"
+                )
+                check(
+                  id
+                  not
+                  in
+                  [3, 4]
+                  && tag
+                  in
+                  [
+                    "a",
+                    "b"
+                  ],
+                  name: "item_not_in_and_tag"
+                )
+              }
+            }
+
+            query filtered() {
+              from e in Item
+              where (e.id
+                in
+                [1, 2])
+              where (e.id
+                not
+                in
+                [3, 4])
+              where (e.note
+                is
+                null)
+              where (e.note
+                is
+                not null)
+              where (e.note
+                is
+                not
+                null)
+              where e.tag in [
+                "a",
+                "b"
+              ]
+              select {
+                id = e.id
+                city = e.payload[
+                  "city"
+                ] as String
+                has_note = (
+                  e.note
+                  is
+                  not
+                  null
+                )
+              }
+            }
             """;
 
-        var diagnostics = Run(text).Diagnostics;
+        var result = Run(text);
 
-        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Multiline_function_target_and_alias_continue_across_double_colon_angle_and_dot()
+    {
+        const string platform = """
+            module platform
+            scalar AccountId extending Int
+            """;
+
+        const string app = """
+            module app
+
+            function f(v: String): String = postgres
+            ::"lower"
+
+            alias Tags = Set
+            <Int>
+
+            alias R = platform
+            .AccountId
+
+            entity Item {
+              id: R @primary
+              name: String
+              tags: Tags
+            }
+
+            query items(name: String) {
+              from i in Item
+              where f(i.name) == name
+              select i { id; tags }
+            }
+            """;
+
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText("schema/platform.goql", platform),
+                new TestAdditionalText("schema/app.goql", app)
+            )
+            .RunGenerators(CSharpCompilation.Create("LineEndMultilineDecls"))
+            .GetRunResult();
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("alias A = Set<Int")]
+    [Arguments("alias A = String(10")]
+    [Arguments("function f(x: Int")]
+    [Arguments("function f(x: Int,")]
+    [Arguments("postgres::extension citext @schema(\"x\"")]
+    [Arguments("scalar A extending Int @min(1")]
+    public async Task Unfinished_declaration_does_not_swallow_following_query(string broken)
+    {
+        var text = $$"""
+            module app
+            entity E { id: Int @primary }
+            {{broken}}
+            query after() {
+              from e in E
+              select e
+            }
+            """;
+
+        var parsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+        );
+
+        await Assert.That(parsed.Queries.Select(x => x.Name)).IsEquivalentTo(["after"]);
+    }
+
+    [Test]
+    public async Task Removed_constraint_statement_ended_by_new_line_reports_only_ORM105()
+    {
+        const string text = """
+            module app
+
+            entity A {
+              id: Int @primary
+              a: Int
+              constraint unique on (a)
+              b: Int
+            }
+            """;
+
+        var ids = Run(text).Diagnostics.Select(x => x.Id).ToList();
+
+        await Assert.That(ids).DoesNotContain("ORM001");
+        await Assert.That(ids).Contains("ORM105");
+    }
+
+    [Test]
+    [Arguments("session t: Int")]
+    [Arguments("record R { id: Int }")]
+    [Arguments("postgres::extension citext")]
+    public async Task Missing_module_name_does_not_name_module_after_following_declaration(
+        string nextDeclaration
+    )
+    {
+        var text = $"module\n{nextDeclaration}\nentity E {{ id: Int @primary }}";
+
+        var unitParsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+        );
+
+        var fileDecls = Goodb.SourceGeneration.Parsing.Types.FileDeclarations.Read(
+            "schema/app.goql",
+            text
+        );
+
+        var schemaParsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            text,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert
+            .That(unitParsed.ModuleName)
+            .IsEqualTo(Goodb.SourceGeneration.Parsing.Types.ModuleNames.UnnamedModule);
+
+        await Assert
+            .That(fileDecls.ModuleName)
+            .IsEqualTo(Goodb.SourceGeneration.Parsing.Types.ModuleNames.UnnamedModule);
+
+        await Assert
+            .That(schemaParsed.ModuleName)
+            .IsEqualTo(Goodb.SourceGeneration.Parsing.Types.ModuleNames.UnnamedModule);
+
+        await Assert.That(unitParsed.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM001");
     }
 
     [Test]
@@ -904,6 +1192,74 @@ public sealed class LineEndRulesTests
 
         // 'e.payload["a"]' without 'as Type' is ORM670, not a JSON cast 'as name' (ORM671) or syntax error.
         await Assert.That(ids).IsEquivalentTo(["ORM670"]);
+    }
+
+    [Test]
+    public async Task Foreign_key_in_rules_block_reports_ORM105_and_finishes_within_time_limit()
+    {
+        const string text = """
+            module app
+
+            entity B {
+              id: Int @primary
+            }
+
+            entity A {
+              id: Int @primary
+              b_id: Int
+
+              rules {
+                foreign key (b_id) references B
+                unique(b_id)
+              }
+            }
+            """;
+
+        var result = await Task.Run(() => Run(text)).WaitAsync(TimeSpan.FromSeconds(5));
+        var ids = result.Diagnostics.Select(x => x.Id).ToList();
+
+        await Assert.That(ids).Contains("ORM105");
+        await Assert.That(ids).DoesNotContain("ORM001");
+    }
+
+    [Test]
+    [Arguments("entity A {\n  id: Int @primary\n  rules {\n    @\n    unique(id)\n  }\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  rules {\n    postgres::\n    unique(id)\n  }\n}")]
+    [Arguments(
+        "entity A {\n  id: Int @primary\n  rules {\n    check(1 ==)\n    unique(id)\n  }\n}"
+    )]
+    [Arguments("entity A {\n  id: Int @primary\n  rules {\n    123\n    unique(id)\n  }\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  123\n  name: String\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  broken\n  name: String\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  broken:\n  name: String\n}")]
+    [Arguments(
+        "alias Broken =\nentity A {\n  id: Int @primary\n  x:\n    Broken\n  name: String\n}"
+    )]
+    [Arguments("entity A {\n  id: Int @primary\n  constraint\n  name: String\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  constraint check(1 ==)\n  name: String\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  items: Set<\n  name: String\n}")]
+    [Arguments("entity A {\n  id: Int @primary\n  items: Map<Int,\n  name: String\n}")]
+    [Arguments(
+        "scalar Code extending String {\n  123\n  constraint max_length(10)\n}\nentity A { id: Int @primary }"
+    )]
+    [Arguments("scalar\nentity A { id: Int @primary }")]
+    [Arguments("scalar Code\nentity A { id: Int @primary }")]
+    [Arguments("scalar Code extending\nentity A { id: Int @primary }")]
+    [Arguments("alias\nentity A { id: Int @primary }")]
+    [Arguments("alias A\nentity A { id: Int @primary }")]
+    [Arguments("alias A =\nentity A { id: Int @primary }")]
+    [Arguments("function\nentity A { id: Int @primary }")]
+    [Arguments("function f(\nentity A { id: Int @primary }")]
+    [Arguments("session\nentity A { id: Int @primary }")]
+    [Arguments("session t:\nentity A { id: Int @primary }")]
+    [Arguments("postgres::extension\nentity A { id: Int @primary }")]
+    public async Task Multiline_skip_recovery_always_terminates_within_time_limit(string body)
+    {
+        var text = $"module app\n\n{body}\n";
+
+        var result = await Task.Run(() => Run(text)).WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
     }
 
     private static GeneratorDriverRunResult Run(string text) =>

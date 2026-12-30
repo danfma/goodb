@@ -522,6 +522,15 @@ internal static class AnnotationReader
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
+            if (
+                !forms.TakesDirection
+                && tokens.StartsNewLine
+                && tokens.StartsTopLevelDeclarationWithAnnotations()
+            )
+            {
+                break;
+            }
+
             var name = ReadArgumentName(tokens);
 
             // Kept, so that what stands after 'for:' or 'force:' can be asked for (069, 082). A build never has it.

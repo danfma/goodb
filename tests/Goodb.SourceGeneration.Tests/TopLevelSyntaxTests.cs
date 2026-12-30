@@ -20,7 +20,7 @@ public sealed class TopLevelSyntaxTests
     [Arguments("module app\n" + Entity + "foo")]
     [Arguments("module app\n{ }\n" + Entity)]
     [Arguments("module app\n" + Entity + "{ }")]
-    [Arguments("module app\n;\n" + Entity)]
+    [Arguments("module app;\n;\n" + Entity)]
     [Arguments("module app\nabstract foo\n" + Entity)]
     public async Task One_mistake_is_one_error(string goql)
     {

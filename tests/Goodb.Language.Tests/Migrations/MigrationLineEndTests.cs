@@ -209,4 +209,150 @@ public sealed class MigrationLineEndTests
         var sql = (SqlBlock)file.Statements.Single();
         await Assert.That(sql.Body).IsEqualTo("\n  CREATE INDEX idx ON a(b);\n  ANALYZE a;\n");
     }
+
+    [Test]
+    public async Task Accepts_semicolon_alone_on_next_line_and_refuses_clause_continuation_after_it()
+    {
+        var file = Parse(
+            """
+            module app
+            ;
+            create entity Item {
+              id: Int @primary
+              ;
+              a: Int
+              b: Int
+              rules {
+                unique(a, b)
+                ;
+              }
+            }
+            ;
+            insert Item i {
+              i.id = 1
+              ;
+              i.a = 1
+              i.b = 2
+            }
+            ;
+            sql { SELECT 1; }
+            ;
+            """
+        );
+
+        await Assert.That(Messages(file)).IsEmpty();
+        await Assert.That(file.Statements.Count).IsEqualTo(4);
+
+        var continued = Parse(
+            """
+            module app
+            delete Item i where i.id == 1
+            ;
+            && i.a == 2
+            """
+        );
+
+        await Assert.That(continued.Diagnostics).IsNotEmpty();
+    }
+
+    [Test]
+    public async Task Comma_after_bodyless_alter_entity_or_session_in_declare_block_reports_ORM656()
+    {
+        var altered = Parse("declare { alter @table(\"t\") entity A, keep entity B } run { todo }");
+
+        await Assert.That(Places(altered)).IsEqualTo("ORM656(1,37)");
+        var declare = (Declare)altered.Statements.Single();
+        await Assert.That(declare.Changes.Count).IsEqualTo(2);
+
+        var session = Parse("declare { create session t: Int, keep entity B } run { todo }");
+
+        await Assert.That(Places(session)).IsEqualTo("ORM656(1,32)");
+    }
+
+    [Test]
+    public async Task Foreign_key_in_migration_rules_and_alter_finishes_within_time_limit()
+    {
+        var inRules = await Task.Run(() =>
+                Parse(
+                    """
+                    module app
+                    create entity A {
+                      id: Int @primary
+                      b_id: Int
+
+                      rules {
+                        foreign key (b_id) references B
+                        unique(b_id)
+                      }
+                    }
+                    """
+                )
+            )
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert.That(inRules.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM105");
+        await Assert
+            .That(inRules.Diagnostics.Select(x => x.Descriptor.Id))
+            .DoesNotContain("ORM230");
+
+        var addFk = await Task.Run(() =>
+                Parse(
+                    """
+                    module app
+                    alter entity A {
+                      add
+                      foreign key (b_id) references B
+                      drop y
+                    }
+                    """
+                )
+            )
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert
+            .That(addFk.Diagnostics.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM105"]);
+        var alteredAdd = addFk.Statements.OfType<AlterEntity>().Single();
+        await Assert.That(alteredAdd.Changes.Count).IsEqualTo(1);
+
+        var removeFk = await Task.Run(() =>
+                Parse(
+                    """
+                    module app
+                    alter entity A {
+                      remove
+                      foreign key (b_id) references B
+                      drop y
+                    }
+                    """
+                )
+            )
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert
+            .That(removeFk.Diagnostics.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM105"]);
+        var alteredRemove = removeFk.Statements.OfType<AlterEntity>().Single();
+        await Assert.That(alteredRemove.Changes.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("create\nbad")]
+    [Arguments("alter\nbad")]
+    [Arguments("without\nbad")]
+    [Arguments("declare\nbad")]
+    [Arguments("sql\nbad")]
+    [Arguments("alter entity A {\n  add\n  @broken\n  drop y\n}")]
+    [Arguments("alter entity A {\n  add\n  123\n  drop y\n}")]
+    [Arguments("alter entity A {\n  add x:\n  drop y\n}")]
+    [Arguments("alter entity A {\n  alter x:\n  drop y\n}")]
+    public async Task Multiline_migration_skip_recovery_always_terminates_within_time_limit(
+        string body
+    )
+    {
+        var parsed = await Task.Run(() => Parse($"module app\n{body}\n"))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert.That(parsed.Diagnostics).IsNotEmpty();
+    }
 }

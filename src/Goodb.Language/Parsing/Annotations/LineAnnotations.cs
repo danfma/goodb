@@ -54,37 +54,4 @@ internal sealed record LineAnnotations(
     /// <summary>The annotations as they follow a type: each after a space.</summary>
     public static string Written(IEnumerable<Annotation> annotations) =>
         string.Concat(annotations.Select(x => " " + x.Text));
-
-    /// <summary>
-    /// Reads the annotations of a top-level declaration without a body (Rule 7): those starting on the line where the
-    /// preceding token ended (arguments inside parentheses may span lines). Outside an entity, an <c>@</c> on a later
-    /// line belongs to the declaration below.
-    /// </summary>
-    public static AnnotationsAfterDeclaration ReadFollowing(TokenStream tokens)
-    {
-        var own = AnnotationReader.ReadOnSameLine(tokens);
-        var afterOwn = tokens.Position;
-
-        return new AnnotationsAfterDeclaration(own, [], afterOwn);
-    }
-}
-
-/// <summary>Those read after a declaration.</summary>
-/// <param name="Own">Those of the declaration.</param>
-/// <param name="Next">Those of the one that follows it, which are read too.</param>
-/// <param name="SemicolonExpectedAt">
-/// Where the <c>;</c> is, or is looked for where there is none: at the first annotation of a later line where there is none after them,
-/// and else after them all.
-/// </param>
-internal readonly record struct AnnotationsAfterDeclaration(
-    List<Annotation> Own,
-    List<Annotation> Next,
-    int SemicolonExpectedAt
-)
-{
-    /// <summary>The last token of the declaration itself, when those of the next one were read after it.</summary>
-    public Token? LastOfOwn { get; init; }
-
-    public void Deconstruct(out List<Annotation> own, out List<Annotation> next) =>
-        (own, next) = (Own, Next);
 }

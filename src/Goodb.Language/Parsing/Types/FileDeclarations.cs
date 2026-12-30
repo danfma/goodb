@@ -135,7 +135,7 @@ internal sealed record FileDeclarations(
                     ReadName(tokens, DeclaredName.Entity, named);
                     break;
                 case "scalar":
-                    inFront = ReadScalar(tokens, annotations, named, scalars);
+                    ReadScalar(tokens, annotations, named, scalars);
                     break;
                 case "session":
                     ReadSession(tokens, sessions);
@@ -206,11 +206,20 @@ internal sealed record FileDeclarations(
         }
 
         tokens.Advance();
+
+        if (
+            tokens.StartsDeclarationWithoutAnnotations()
+            && (tokens.StartsNewLine || !ItemEnd.IsNewLine(tokens.Current, tokens.Peek))
+        )
+        {
+            return (ModuleNames.UnnamedModule, []);
+        }
+
         var name = tokens.Advance().Text;
-        var (_, next) = LineAnnotations.ReadFollowing(tokens);
+        AnnotationReader.ReadOnSameLine(tokens);
         tokens.Accept(TokenKind.Semicolon);
 
-        return (name, next);
+        return (name, []);
     }
 
     private static void ReadAlias(TokenStream tokens, List<AliasDeclaration> aliases)
@@ -229,8 +238,8 @@ internal sealed record FileDeclarations(
     }
 
     // 'scalar Name extending Base …', with its annotations wherever the parser takes them. What is wrong with how it is
-    // written is the parsers' to say. Returns those of the declaration after it, where the ';' between them is missing.
-    private static List<Annotation> ReadScalar(
+    // written is the parsers' to say.
+    private static void ReadScalar(
         TokenStream tokens,
         IReadOnlyList<Annotation> inFront,
         List<NamedDeclaration> named,
@@ -243,7 +252,7 @@ internal sealed record FileDeclarations(
 
         if (!tokens.IsKeyword("extending") || tokens.Peek.Kind != TokenKind.Identifier)
         {
-            return [];
+            return;
         }
 
         tokens.Advance();
@@ -256,7 +265,7 @@ internal sealed record FileDeclarations(
             tokens.SkipPastClosingParenthesis(open);
         }
 
-        var (after, next) = LineAnnotations.ReadFollowing(tokens);
+        var after = AnnotationReader.ReadOnSameLine(tokens);
 
         var written = new LineAnnotations(inFront, [.. beforeBase, .. after])
             .All.Where(x => x.Name == AnnotationCatalog.CSharp)
@@ -273,8 +282,6 @@ internal sealed record FileDeclarations(
                 IsCSharpRefused = written.Count > 0 && csharp is null,
             }
         );
-
-        return next;
     }
 
     private static void ReadSession(TokenStream tokens, List<SessionDeclaration> sessions)
@@ -445,7 +452,8 @@ internal sealed record FileDeclarations(
 
     private static bool ContinuesScalarLine(Token previous, Token current) =>
         previous is { Kind: TokenKind.Identifier, Text: "extending" }
-        || current.Kind is TokenKind.LeftBrace or TokenKind.LeftParen
+        || previous.Kind == TokenKind.Dot
+        || current.Kind is TokenKind.LeftBrace or TokenKind.LeftParen or TokenKind.Dot
         || current is { Kind: TokenKind.Identifier, Text: "extending" };
 
     private static void ReadName(

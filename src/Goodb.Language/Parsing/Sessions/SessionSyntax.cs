@@ -16,14 +16,12 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
     /// <summary>Those after the type.</summary>
     public IReadOnlyList<Annotation> Annotations { get; init; } = [];
 
-    /// <summary>Those read after a declaration without its <c>;</c>, which are of the next one.</summary>
-    public IReadOnlyList<Annotation> FollowingAnnotations { get; init; } = [];
-
-    /// <summary>The last token of the declaration, when it is not the last one read.</summary>
-    public Token? LastToken { get; init; }
-
     /// <summary>Reads at the word <c>session</c>; <see langword="null"/> after reporting that there is no name.</summary>
-    public static SessionSyntax? Read(TokenStream tokens, ExpectedType? asked = null)
+    public static SessionSyntax? Read(
+        TokenStream tokens,
+        ExpectedType? asked = null,
+        bool inBlock = false
+    )
     {
         tokens.Advance(); // 'session'
 
@@ -71,15 +69,9 @@ internal sealed record SessionSyntax(Token Name, Token? Type, bool IsOptional)
         );
 
         var isOptional = tokens.Accept(TokenKind.Question);
-        var read = LineAnnotations.ReadFollowing(tokens);
-        var (annotations, following) = read;
-        tokens.EndsItem(inBlock: false, startsNext: tokens.StartsItem);
+        var annotations = AnnotationReader.ReadOnSameLine(tokens);
+        tokens.EndsItem(inBlock: inBlock, startsNext: tokens.StartsItem);
 
-        return new SessionSyntax(name, type, isOptional)
-        {
-            Annotations = annotations,
-            FollowingAnnotations = following,
-            LastToken = read.LastOfOwn,
-        };
+        return new SessionSyntax(name, type, isOptional) { Annotations = annotations };
     }
 }
