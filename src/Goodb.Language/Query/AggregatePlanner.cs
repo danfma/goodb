@@ -653,6 +653,10 @@ internal sealed class AggregatePlanner(
                 call.Kind is AggregateKind.Min or AggregateKind.Max && !rows.ReadsValues
                     ? value.CSharp
                     : null,
+            Scalar =
+                call.Kind is AggregateKind.Min or AggregateKind.Max && !rows.ReadsValues
+                    ? value.ScalarName
+                    : null,
         };
     }
 

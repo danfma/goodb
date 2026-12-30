@@ -549,6 +549,7 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
             Absence =
                 call.Kind == AggregateKind.Sum ? Absence.None : value.Absence | Absence.Possible,
             Converted = call.Kind is AggregateKind.Min or AggregateKind.Max ? value.CSharp : null,
+            Scalar = call.Kind is AggregateKind.Min or AggregateKind.Max ? value.ScalarName : null,
         };
     }
 

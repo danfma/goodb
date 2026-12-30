@@ -123,6 +123,7 @@ internal sealed class SqlRewriter(
             NegateExpr n => n with { Operand = Next(n.Operand) },
             ComplementExpr c => c with { Operand = Next(c.Operand) },
             CastExpr c => c with { Operand = Next(c.Operand) },
+            TextCastExpr c => c with { Operand = Next(c.Operand) },
             CollectionTextExpr c => c with { Operand = Next(c.Operand) },
             MapItemExpr c => c with { Map = Next(c.Map), Key = Next(c.Key) },
             JsonValueExpr c => c with { Document = Next(c.Document) },

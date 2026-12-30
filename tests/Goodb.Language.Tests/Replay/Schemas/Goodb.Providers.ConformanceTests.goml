@@ -2427,6 +2427,30 @@ entity Source {
   taken: Bool
 }
 
+create module value_casts
+create entity CastNumber {
+  id: Int @primary
+  tiny: Byte
+  small: Short
+  whole: Int
+  big: Long
+  single: Float
+  maybe: Int?
+  key: Uuid
+  price: Decimal
+  email: String
+  note: String
+}
+create entity CastText {
+  id: Int @primary
+  content: String
+}
+create entity CastColumn {
+  id: Int @primary
+  number: Int @postgres::column_type("numeric")
+  key: Uuid @postgres::column_type("varchar(36)")
+  code: String @postgres::column_type("varchar(40)")
+}
 create module json_values
 create entity JsonEvent {
   id: Int @primary

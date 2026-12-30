@@ -4056,6 +4056,7 @@ internal sealed partial class UnitParser
         return new QueryParameter(name, dslType, clrType, isOptional, isList)
         {
             CSharp = converted,
+            Scalar = scalar?.Name,
         };
     }
 
@@ -5753,6 +5754,8 @@ internal sealed partial class UnitParser
             AssignedTo = assignedTo,
             NestedQueryRefusal = nestedQueryRefusal,
             AggregateRefusalPlace = _inQuery ? null : "a 'mutation'",
+            TypeNames = _moduleNames,
+            OnBrokenType = () => _isAbandoned = true,
         };
 
     // 'member ??= value' is read as 'member = member ?? value' (078); the rest of the build asks how it was written only

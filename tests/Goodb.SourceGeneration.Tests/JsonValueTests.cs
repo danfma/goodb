@@ -361,7 +361,6 @@ public sealed class JsonValueTests
     [Arguments(
         "query q() { from e in Event select e { id; v = e.required_city[\"k\"] as String } }"
     )]
-    [Arguments("query q() { from e in Event select e { id; v = e.code as Decimal } }")]
     public async Task Misplaced_as_reports_ORM675(string unit)
     {
         await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM675"]);

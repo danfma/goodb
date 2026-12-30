@@ -446,6 +446,62 @@ On SQLite, an equality or `in` with an integer column still uses the column's in
 | `-0.0` in a `Float` or `Double` | Read back as written. | Read back as `0.0`. |
 | Scale of a `Decimal` | Kept: `1.50` is read back as `1.50`. | Not kept: `1.50` is read back as `1.5`, and `100` as `100.0`. The values are equal. |
 
+## Casts
+
+`value as Type` says another type for a value. What converts by itself, as an `Int` with a `Long` or a `Decimal`, needs none.
+
+```goql
+entity Part {
+  id: Uuid @primary
+  number: Int
+  code: String
+  done: Int
+  total: Int
+}
+
+query part_rates() {
+  from p in Part
+  where p.total != 0
+  select {
+    rate = p.done as Decimal / p.total      # 1 / 3 is 0 with Int, and 0.333… with Decimal
+    label = "A-" + (p.number as String)     # a number does not join a text by itself
+    number = p.code as Int                  # Int?: null when the text is no whole number
+  }
+}
+```
+
+It binds tighter than every operator, and what follows it takes parentheses: `(p.number as String).Length`.
+
+| From | To | Result |
+| --- | --- | --- |
+| a number | a wider number that holds every value of it | the same value |
+| `Short`, `Int`, `Long` | `String` | its digits |
+| `Uuid` | `String` | lower case, with hyphens |
+| `String` | a number, `Uuid`, `Bool`, `Date` | always optional: null when the text is not one |
+| a `scalar` | its base, and back | the same value; the rules of the scalar are not checked |
+
+**No cast fails when the statement runs**, and null stays null. A text is a value only when it is written as Goodb writes it, on both
+databases: `42`, `-1.50`, `true`, `2026-12-30`, a `Uuid` in lower case with hyphens. Spaces, `+`, thousands, zeros in front (`007`),
+exponents (`1e3`), `-0`, a number beyond the range of the type and a day that there is not are null. A text for a `Float` or a `Double`
+has at most 1,100 characters.
+
+A text that is cast to a `Decimal` and stored is a value that the database computes, so PostgreSQL rounds it to the scale of its column.
+
+Everything else is `ORM668`, which says what to write instead:
+
+- **What may lose something**: a `Long` or a `Decimal` to `Int`, and also `Int` to `Float`, and `Long` to `Float` or `Double`, which
+  do not hold every value.
+- **`Decimal`, `Float` and `Double` to `String`**: the two databases do not write the same digits. Select the number, and write it in C#.
+- **`DateTime` to `Date`**: the day depends on the time zone. Write `(s.sold_at in zone tz).date`
+  ([the day of an instant](#the-day-of-an-instant)).
+- **A scalar to a type that is not its base**: go through the base, as in `(p.quantity as Int) as String`.
+
+A cast to the type that the value has already is `ORM669`. `as` is not taken in a `check`, a policy, an index, a `@default` or a
+migration (`ORM674`), and the item of a `Map` is cast in parentheses: `(p.labels["size"]) as Int`.
+
+**A column under a cast does not use its index.** `where p.number as String == text` reads every row; to find a row by a number, compare
+the column with a parameter of its own type.
+
 ## Text
 
 | Form | Meaning |

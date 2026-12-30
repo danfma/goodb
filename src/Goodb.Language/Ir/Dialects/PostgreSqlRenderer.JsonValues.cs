@@ -61,9 +61,14 @@ internal sealed partial class PostgreSqlRenderer
 
     private static string JsonIntegerExtraction(string min, string max, string sqlType) =>
         "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
-        + $"(SELECT CASE WHEN \"__n\" = trunc(\"__n\") AND \"__n\" >= {min} AND \"__n\" <= {max} "
+        + WholeWithin("\"__v\"", min, max, sqlType)
+        + " END";
+
+    // The number that 'source' is, where it is whole and within the range.
+    private static string WholeWithin(string source, string min, string max, string sqlType) =>
+        $"(SELECT CASE WHEN \"__n\" = trunc(\"__n\") AND \"__n\" >= {min} AND \"__n\" <= {max} "
         + $"THEN CAST(\"__n\" AS {sqlType}) END "
-        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+        + $"FROM (SELECT CAST({source} AS numeric) AS \"__n\") AS \"__num\")";
 
     private static string JsonRealExtraction(
         string minSubnormalHalf,
@@ -71,11 +76,21 @@ internal sealed partial class PostgreSqlRenderer
         string sqlType
     ) =>
         "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "
-        + $"(SELECT CASE WHEN \"__n\" = 0 THEN CAST(0 AS {sqlType}) "
+        + RealWithin("\"__v\"", minSubnormalHalf, maxOverflowHalf, sqlType)
+        + " END";
+
+    // The number that 'source' is, where the type has one that is neither infinite nor zero for it.
+    private static string RealWithin(
+        string source,
+        string minSubnormalHalf,
+        string maxOverflowHalf,
+        string sqlType
+    ) =>
+        $"(SELECT CASE WHEN \"__n\" = 0 THEN CAST(0 AS {sqlType}) "
         + $"WHEN abs(\"__n\") > CAST('{minSubnormalHalf}' AS numeric) "
         + $"AND abs(\"__n\") < CAST('{maxOverflowHalf}' AS numeric) "
         + $"THEN CAST(\"__n\" AS {sqlType}) END "
-        + "FROM (SELECT CAST(\"__v\" AS numeric) AS \"__n\") AS \"__num\") END";
+        + $"FROM (SELECT CAST({source} AS numeric) AS \"__n\") AS \"__num\")";
 
     private static string JsonDecimalExtraction() =>
         "CASE WHEN jsonb_typeof(\"__v\") = 'number' THEN "

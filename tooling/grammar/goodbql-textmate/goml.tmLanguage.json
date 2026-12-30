@@ -181,7 +181,7 @@
           "name": "keyword.operator.word.goodbql"
         },
         {
-          "match": "(?<=\\])\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "(?<=[A-Za-z0-9_)\\\"\\]])\\s+(as)\\s+(?:[A-Za-z_][A-Za-z0-9_]*\\.)?([A-Z][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

@@ -764,7 +764,7 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
     protected override bool WrapsAggregateInSubquery(SqlExpr node) =>
         node switch
         {
-            FitExpr or JsonValueExpr => true,
+            FitExpr or JsonValueExpr or TextCastExpr { ReadsText: true } => true,
             CollectionQuestionExpr q => q.Question == CollectionQuestion.Count
                 && ValueCollectionType.Of(q.Type.Name)?.IsMap == true,
             CollectionTextExpr c => ValueCollectionType.Of(c.Type.Name)

@@ -29,18 +29,19 @@ query orders_of(city: String) {
           (binary_expression
             (expression
               (cast_expression
-                (index_expression
-                  (expression
-                    (index_expression
-                      (expression
-                        (member_expression
-                          (expression
-                            (identifier))
-                          (identifier)))
-                      (expression
-                        (string_literal))))
-                  (expression
-                    (string_literal)))
+                (expression
+                  (index_expression
+                    (expression
+                      (index_expression
+                        (expression
+                          (member_expression
+                            (expression
+                              (identifier))
+                            (identifier)))
+                        (expression
+                          (string_literal))))
+                    (expression
+                      (string_literal))))
                 (primitive_type)))
             (binary_operator)
             (expression
@@ -57,12 +58,13 @@ query orders_of(city: String) {
             (identifier)
             (expression
               (cast_expression
-                (index_expression
-                  (expression
-                    (member_expression
-                      (expression
-                        (identifier))
-                      (identifier)))
-                  (expression
-                    (string_literal)))
+                (expression
+                  (index_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (expression
+                      (string_literal))))
                 (primitive_type)))))))))

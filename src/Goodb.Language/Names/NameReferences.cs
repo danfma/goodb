@@ -22,7 +22,11 @@ internal static class NameReferences
     {
         if (
             name.Declaration is null
-            || name.Kind is NameKind.AtomicBlock or NameKind.JsonCast or NameKind.InZone
+            || name.Kind
+                is NameKind.AtomicBlock
+                    or NameKind.JsonCast
+                    or NameKind.InZone
+                    or NameKind.ValueCast
         )
         {
             return [];

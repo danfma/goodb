@@ -277,7 +277,7 @@
       "required": true,
       "types": [
         {
-          "type": "index_expression",
+          "type": "expression",
           "named": true
         }
       ]
@@ -2206,7 +2206,7 @@
     },
     "children": {
       "multiple": false,
-      "required": false,
+      "required": true,
       "types": [
         {
           "type": "identifier",

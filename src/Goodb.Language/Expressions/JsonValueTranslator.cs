@@ -12,18 +12,26 @@ namespace Goodb.SourceGeneration.Expressions;
 /// </summary>
 internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTranslator expressions)
 {
+    /// <summary>What is refused where a definition or a migration reads a <c>Json</c>.</summary>
+    public const string Reading = "Reading a value inside a 'Json'";
+
     public Operand? Read(JsonValueExpression json)
     {
-        if (scope.JsonReadRefusal is { } refusal)
-        {
-            scope.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, json.Location, refusal);
-
-            return null;
-        }
-
         if (json.Keys.Count == 0)
         {
-            return RefuseWithoutKeys(json);
+            return new ValueCastTranslator(scope, expressions).Cast(json);
+        }
+
+        if (scope.JsonReadRefusal is { } refusal)
+        {
+            scope.Report(
+                DiagnosticDescriptors.JsonValueNotAllowedHere,
+                json.Location,
+                Reading,
+                refusal
+            );
+
+            return null;
         }
 
         if (scope.IsCollection(json.Document) || scope.IsValueCollection(json.Document))
@@ -31,7 +39,8 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             scope.Report(
                 DiagnosticDescriptors.JsonValueSourceNotJson,
                 json.Location,
-                "'as' only applies to a keyed 'Json' member, not to a collection"
+                "'as' takes one value, not a collection; write the item of a map in parentheses, as in "
+                    + $"'(map[key]) as {json.TypeName}'"
             );
 
             return null;
@@ -56,7 +65,7 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
             scope.Report(
                 DiagnosticDescriptors.JsonValueSourceNotJson,
                 json.Location,
-                $"'as' only applies to a keyed 'Json' member, not to a value of type '{document.TypeName}'"
+                $"only a 'Json' is read by its keys, not a value of type '{document.TypeName}'"
             );
 
             return null;
@@ -102,7 +111,12 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
 
         if (scope.JsonReadRefusal is { } refusal)
         {
-            scope.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, item.Location, refusal);
+            scope.Report(
+                DiagnosticDescriptors.JsonValueNotAllowedHere,
+                item.Location,
+                Reading,
+                refusal
+            );
 
             return true;
         }
@@ -127,36 +141,6 @@ internal sealed class JsonValueTranslator(PredicateScope scope, PredicateTransla
         scope.Report(DiagnosticDescriptors.JsonValueTypeRequired, item.Location);
 
         return true;
-    }
-
-    private Operand? RefuseWithoutKeys(JsonValueExpression json)
-    {
-        if (scope.IsCollection(json.Document) || scope.IsValueCollection(json.Document))
-        {
-            scope.Report(
-                DiagnosticDescriptors.JsonValueSourceNotJson,
-                json.Location,
-                "'as' only applies to a keyed 'Json' member"
-            );
-
-            return null;
-        }
-
-        var document = expressions.Translate(json.Document, expected: null);
-
-        if (document is null)
-        {
-            return null;
-        }
-
-        var message =
-            document.Type == GoodbType.Json
-                ? $"write at least one key in brackets before 'as {json.TypeName}', such as 'doc[\"key\"] as {json.TypeName}'"
-                : $"'as' only applies to a keyed 'Json' member, not to a value of type '{document.TypeName}'";
-
-        scope.Report(DiagnosticDescriptors.JsonValueSourceNotJson, json.Location, message);
-
-        return null;
     }
 
     private EquatableArray<string>? ReadKeys(EquatableArray<Expression> expressionsOfKeys)

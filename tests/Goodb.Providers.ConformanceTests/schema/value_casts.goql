@@ -1,0 +1,192 @@
+# Feature 092: 'value as Type' outside of a Json.
+module value_casts
+
+scalar CastPrice extending Decimal
+scalar CastEmail extending String @csharp("Goodb.UserTypes.Domain.Email", converter: "Goodb.UserTypes.Persistence.EmailConverter")
+
+entity CastNumber {
+  id: Int @primary
+  tiny: Byte
+  small: Short
+  whole: Int
+  big: Long
+  single: Float
+  maybe: Int?
+  key: Uuid
+  price: CastPrice
+  email: CastEmail
+  note: String
+}
+
+entity CastText {
+  id: Int @primary
+  content: String
+}
+
+entity CastColumn {
+  id: Int @primary
+  number: Int @postgres::column_type("numeric")
+  key: Uuid @postgres::column_type("varchar(36)")
+  code: String @postgres::column_type("varchar(40)")
+}
+
+mutation add_cast_number(id: Int, tiny: Byte, small: Short, whole: Int, big: Long, single: Float, maybe: Int?, key: Uuid, price: Decimal, email: CastEmail) {
+  insert CastNumber n {
+    n.id = id
+    n.tiny = tiny
+    n.small = small
+    n.whole = whole
+    n.big = big
+    n.single = single
+    n.maybe = maybe
+    n.key = key
+    n.price = price
+    n.email = email
+    n.note = ""
+  }
+}
+
+mutation add_cast_text(id: Int, content: String) {
+  insert CastText t {
+    t.id = id
+    t.content = content
+  }
+}
+
+mutation add_cast_column(id: Int, number: Int, key: Uuid, code: String) {
+  insert CastColumn c {
+    c.id = id
+    c.number = number
+    c.key = key
+    c.code = code
+  }
+}
+
+query widened_numbers() {
+  from n in CastNumber
+  order by n.id
+  select n {
+    id
+    tiny_short = n.tiny as Short
+    tiny_decimal = n.tiny as Decimal
+    small_float = n.small as Float
+    whole_long = n.whole as Long
+    whole_double = n.whole as Double
+    whole_decimal = n.whole as Decimal
+    big_decimal = n.big as Decimal
+    single_double = n.single as Double
+    maybe_decimal = n.maybe as Decimal
+    whole_rate = n.whole / 3
+    exact_rate = n.whole as Decimal / 3
+  }
+}
+
+query number_texts() {
+  from n in CastNumber
+  order by n.id
+  select n {
+    id
+    small = n.small as String
+    whole = n.whole as String
+    big = n.big as String
+    maybe = n.maybe as String
+    key = n.key as String
+    label = "A-" + (n.whole as String)
+    back = (n.key as String) as Uuid
+  }
+}
+
+query scalar_casts() {
+  from n in CastNumber
+  let price = n.price
+  order by n.id
+  select n {
+    id
+    plain = n.price as Decimal
+    of_let = price as Decimal
+    priced = (n.whole as Decimal) as CastPrice
+    address = n.email as String
+    email = (n.email as String) as CastEmail
+  }
+}
+
+query read_texts() {
+  from t in CastText
+  order by t.id
+  select t {
+    id
+    content
+    as_byte = t.content as Byte
+    as_short = t.content as Short
+    as_int = t.content as Int
+    as_long = t.content as Long
+    as_float = t.content as Float
+    as_double = t.content as Double
+    as_decimal = t.content as Decimal
+    as_uuid = t.content as Uuid
+    as_bool = t.content as Bool
+    as_date = t.content as Date
+  }
+}
+
+query cast_columns() {
+  from c in CastColumn
+  order by c.id
+  select c {
+    id
+    number = c.number as String
+    next = (c.number + 1) as String
+    total = sum(from x in CastColumn select x.number) as String
+    key = c.key as String
+    code = c.code as Int
+  }
+}
+
+query texts_above(minimum: Decimal) {
+  from t in CastText
+  where t.content as Decimal > minimum
+  order by t.content as Decimal descending, t.id
+  select t { id }
+}
+
+query texts_that_are(id: Uuid, day: Date) {
+  from t in CastText
+  where t.content as Uuid == id || t.content as Date == day
+  order by t.id
+  select t { id }
+}
+
+query distinct_whole_texts() {
+  from t in CastText
+  where t.content as Int is not null
+  order by t.content as Int
+  select distinct { value = t.content as Int }
+}
+
+query sum_of_texts() {
+  select { total = sum(from t in CastText select t.content as Int) }
+}
+
+query numbers_with_text(text: String, number: Int, missing: Int?) {
+  from n in CastNumber
+  where n.whole as String == text || n.whole as String == (number as String)
+  order by n.id
+  select n { id; given = number as Decimal; absent = missing as Decimal }
+}
+
+query numbers_joined_with_texts() {
+  from n in CastNumber
+  join t in CastText on t.content as Int == n.whole
+  order by n.id, t.id
+  select { number = n.id; text = t.id }
+}
+
+mutation note_numbers(id: Int, number: Long) {
+  update CastNumber n
+  where n.id == id && n.whole as Long == number
+  set {
+    n.note = number as String
+    n.price = n.whole as Decimal / 4
+    n.maybe = n.note as Int
+  }
+}

@@ -859,7 +859,12 @@ internal static class AnnotationReader
             : forms.IsOfAnIndex ? "an index"
             : "'@default'";
 
-        tokens.Report(DiagnosticDescriptors.JsonValueNotAllowedHere, location, place);
+        tokens.Report(
+            DiagnosticDescriptors.JsonValueNotAllowedHere,
+            location,
+            JsonValueTranslator.Reading,
+            place
+        );
 
         return true;
     }

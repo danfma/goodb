@@ -255,6 +255,7 @@ internal static class GoodbCompletions
             ExpectedJsonCast jsonCast => UnitItems.JsonCast(jsonCast, subject),
             ExpectedTimeZone zone => UnitItems.TimeZones(zone, subject),
             ExpectedJsonValueType => UnitItems.JsonValueTypes(),
+            ExpectedCastType cast => UnitItems.CastTypes(cast, subject),
             ExpectedValue value => UnitItems.Values(value, subject),
             ExpectedAggregateArgument aggregate => UnitItems.AggregateArguments(aggregate, subject),
             ExpectedRecordList lists => UnitItems.RecordLists(lists),

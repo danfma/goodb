@@ -60,5 +60,9 @@ internal abstract record ReceiverType
     internal sealed record OfRecord(RecordModel Record) : ReceiverType;
 
     /// <summary>A value, or a collection of values.</summary>
-    internal sealed record OfValue(string Type) : ReceiverType;
+    internal sealed record OfValue(string Type) : ReceiverType
+    {
+        /// <summary>The scalar that it is declared or cast with (092), or null where none is known.</summary>
+        public string? Scalar { get; init; }
+    }
 }

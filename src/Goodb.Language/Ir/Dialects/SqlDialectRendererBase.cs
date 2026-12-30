@@ -1517,6 +1517,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NullExpr => "NULL",
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
+            TextCastExpr c => RenderTextCast(c, RenderExpr(c.Operand, numbered)),
             CollectionTextExpr c => RenderCollectionText(RenderExpr(c.Operand, numbered), c.Type),
             MapItemExpr c => RenderMapItem(
                 c,
@@ -1680,6 +1681,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes the value of one key of a map, over operands already written.</summary>
     protected abstract string RenderMapItem(MapItemExpr item, string map, string key);
+
+    /// <summary>Writes a value as its text, or a text as the value that it writes, over an operand already written (092).</summary>
+    protected abstract string RenderTextCast(TextCastExpr cast, string operand);
 
     /// <summary>Writes a typed optional value read along a key path inside a <c>Json</c> document (089).</summary>
     protected abstract string RenderJsonValue(JsonValueExpr json, string document);

@@ -1,0 +1,12 @@
+module app
+
+entity Item {
+  id: Int @primary
+  done: Int
+  price: Decimal
+}
+
+query item_prices() {
+  from i in Item
+  select { whole = i.price as Int }
+}

@@ -308,6 +308,10 @@ internal static class StatementTables
                 VisitExpr(c.Operand, tables);
                 break;
 
+            case TextCastExpr c:
+                VisitExpr(c.Operand, tables);
+                break;
+
             case CollectionTextExpr c:
                 VisitExpr(c.Operand, tables);
                 break;

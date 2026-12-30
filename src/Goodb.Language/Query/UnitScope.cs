@@ -469,7 +469,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
-        return Bind(access.Input, GoodbType.From(access.Declared.DslType));
+        return Bind(access.Input, GoodbType.From(access.Declared.DslType)) with
+        {
+            Scalar = access.Declared.Scalar,
+        };
     }
 
     /// <summary>
@@ -2041,6 +2044,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         ) with
         {
             Input = declared.Name,
+            Scalar = declared.Scalar,
             Absence = AbsenceOf(declared),
         };
     }
@@ -2230,6 +2234,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 return Bind(unit.InputOfBinding(segment.Text), held.Type) with
                 {
                     Input = segment.Text,
+                    Scalar = held.Scalar,
                     Absence = Absence.If(held.IsNullable),
                 };
             }
@@ -2458,6 +2463,9 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>The scalar that it is declared with, with a C# type or without, or null (092).</summary>
+    public string? Scalar { get; init; }
 }
 
 /// <summary>The columns of a reference that a name reads from the row that refers.</summary>

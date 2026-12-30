@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
 
@@ -350,9 +351,15 @@ internal sealed record ItemExpression(Expression Receiver, Expression Key, Locat
         };
 }
 
+/// <summary>The type that <c>as</c> gives a value (092).</summary>
+/// <param name="Type">The value type, which is the base of a scalar.</param>
+/// <param name="Scalar">The scalar, or null for a type of the language.</param>
+/// <param name="CSharp">The C# type of the user that the scalar has, or null.</param>
+internal sealed record CastTarget(GoodbType Type, string? Scalar, CSharpType? CSharp);
+
 /// <summary>
-/// <c>document["k1"]…["kn"] as Type</c>, reading a typed optional value inside a <c>Json</c> document (089); the
-/// location spans from <c>as</c> to the type name.
+/// <c>document["k1"]…["kn"] as Type</c>, reading a typed optional value inside a <c>Json</c> document (089), or without
+/// keys <c>value as Type</c>, another type for a value (092); the location spans from <c>as</c> to the type name.
 /// </summary>
 internal sealed record JsonValueExpression(
     Expression Document,
@@ -362,6 +369,9 @@ internal sealed record JsonValueExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    /// <summary>What the name of the type means where there is no key, or null where it means no type.</summary>
+    public CastTarget? Target { get; init; }
+
     protected override string Detail => TypeName;
 
     public override IEnumerable<Expression> Children => [Document, .. Keys];

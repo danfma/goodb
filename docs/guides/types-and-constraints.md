@@ -454,7 +454,7 @@ query high_value_events(city: String, minimum: Decimal) {
 - **Where it is refused:**
   - `JsonText` cannot be read by key (`ORM673`); declare the member as `Json`.
   - Schema rules and migrations — `check`, `postgres::policy`, `index`, `unique`, `@default`, and `.goml` migrations — do not allow reading inside a `Json` (`ORM674`).
-  - `as Type` only applies to a keyed `Json` member (`ORM675`).
+  - A whole `Json` is not read as another type: `as Type` follows a key (`ORM675`). Outside of a `Json`, `as` is a [cast](queries.md#casts).
 - **Not in this version:**
   - Array positions (`[0]`) and dynamic keys from parameters (`[key]`) (`ORM672`).
   - `Uuid`, `DateTime`, `LocalDateTime`, `Date`, `Time`, `Char`, `Bytes`, or custom scalars as the target of `as` (`ORM671`).

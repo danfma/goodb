@@ -307,6 +307,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             Sql = new ComplementExpr(operand.Sql),
             Type = operand.Type.Promoted(GoodbType.Int)!.Value,
             Member = null,
+            Scalar = null,
             Converted = null,
             Constant = operand.Constant is { } value ? WholeConstant.Complemented(value) : null,
         };
@@ -384,6 +385,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             GroupedExpression group => IsZero(group.Inner),
             PrefixExpression { Operator: PrefixOperator.Plus } plus => IsZero(plus.Operand),
             NegationExpression negation => IsZero(negation.Operand),
+            JsonValueExpression { Keys.Count: 0 } cast => IsZero(cast.Document),
             LiteralExpression { Kind: LiteralKind.Number } literal => decimal.TryParse(
                 literal.Text,
                 NumberStyles.Float,

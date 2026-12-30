@@ -651,6 +651,16 @@ internal sealed record ComplementExpr(SqlExpr Operand) : SqlExpr;
 /// <summary>A number of type <paramref name="From"/> used as one of type <paramref name="To"/>.</summary>
 internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
 
+/// <summary>
+/// A value of type <paramref name="From"/> as its text, or a text as the value of type <paramref name="To"/> that it
+/// writes, NULL where it writes none (092). One of the two types is a <c>String</c>.
+/// </summary>
+internal sealed record TextCastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr
+{
+    /// <summary>Whether it reads a text, which may write no value.</summary>
+    public bool ReadsText => From == GoodbType.String;
+}
+
 /// <summary>What <c>+=</c>, <c>-=</c> and <c>[key] =</c> do to the column of a collection of values (037).</summary>
 internal enum CollectionOperation
 {

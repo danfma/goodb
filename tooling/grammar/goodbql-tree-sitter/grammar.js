@@ -213,7 +213,8 @@ module.exports = grammar({
     extends_clause: $ => seq('extending', $._type_name, repeat(seq(',', $._type_name))),
 
     // A name of a type or of an entity, with the module where the name alone does not say which (049).
-    _type_name: $ => seq(optional(seq(field('module', $.identifier), '.')), $.identifier),
+    // After 'as' a '.' goes on with the name, and is no member of the value (092).
+    _type_name: $ => prec.right(seq(optional(seq(field('module', $.identifier), '.')), $.identifier)),
 
     // `name: TypeExpr[?] [by (…)] @annotation`. `rules`, `by`, `with` stay free as member names (085, 086).
     member_declaration: $ => seq(
@@ -763,11 +764,12 @@ module.exports = grammar({
       ']',
     )),
 
-    // Reading a typed optional value inside a Json document (089): `e.payload["customer"]["city"] as String`.
-    cast_expression: $ => prec(10, seq(
-      $.index_expression,
+    // Another type for a value (092), or a typed optional value inside a Json document (089):
+    // `e.payload["customer"]["city"] as String`.
+    cast_expression: $ => prec.left(10, seq(
+      $.expression,
       'as',
-      field('type', choice($.primitive_type, alias($.identifier, $.type_identifier))),
+      field('type', choice($.primitive_type, $.type_identifier)),
     )),
 
     // What the clocks of a time zone show at an instant (093): `s.sold_at in zone "America/Sao_Paulo"`. A list may be

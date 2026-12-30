@@ -3362,6 +3362,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM668 — <c>value as Type</c> between two types that no cast goes between (092).</summary>
+    public static readonly DiagnosticDescriptor CastNotAllowed = new(
+        id: "ORM668",
+        title: "No cast between the two types",
+        messageFormat: "'as {0}' does not take a value of type '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM669 — <c>value as Type</c> where the value is of that type already (092).</summary>
+    public static readonly DiagnosticDescriptor CastToOwnType = new(
+        id: "ORM669",
+        title: "Cast to the type that the value has",
+        messageFormat: "The value is of type '{0}' already; remove 'as {1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM679 — a <c>pick n per key</c> that cannot be read, or a key that it cannot take (094).</summary>
     public static readonly DiagnosticDescriptor InvalidPick = new(
         id: "ORM679",
@@ -3412,20 +3432,25 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM674 — reading a <c>Json</c> value in a check, policy, index, default or migration (089).</summary>
+    /// <summary>
+    /// ORM674 — reading a <c>Json</c> value (089), or any other <c>as</c> (092), in a check, policy, index, default or
+    /// migration.
+    /// </summary>
     public static readonly DiagnosticDescriptor JsonValueNotAllowedHere = new(
         id: "ORM674",
-        title: "Reading a JSON value is not allowed here",
-        messageFormat: "Reading a value inside a 'Json' is not allowed in {0}",
+        title: "'as' is not allowed here",
+        messageFormat: "{0} is not allowed in {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>ORM675 — <c>as &lt;Type&gt;</c> applied to something other than a keyed <c>Json</c> value (089).</summary>
+    /// <summary>
+    /// ORM675 — <c>as &lt;Type&gt;</c> applied to what is not one value: a whole <c>Json</c>, a collection (089, 092).
+    /// </summary>
     public static readonly DiagnosticDescriptor JsonValueSourceNotJson = new(
         id: "ORM675",
-        title: "'as' only applies to a keyed 'Json' member",
+        title: "'as' takes one value",
         messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

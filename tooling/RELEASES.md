@@ -81,6 +81,16 @@
 - A `declare` that is not applied yet and drops `enrollment_student_id_fkey` for that reason has to drop the key of the
   schema instead, with `IF EXISTS` where the part takes another type.
 
+### Language — `value as Type` says another type for a value (#149)
+
+- `as` was only for a value inside a `Json`. It now takes a number to a wider one, a `Short`, an `Int`, a `Long` or a `Uuid`
+  to `String`, a `String` to a number, a `Uuid`, a `Bool` or a `Date` (null when the text is not one), and a `scalar` to its
+  base and back. No cast fails when the statement runs, and both databases give the same.
+- Any other pair is `ORM668`, which says what to write, and a cast to the type that the value has is `ORM669`. `ORM675` stays
+  for a whole `Json`, a `JsonText` and a collection.
+- The grammars read `as` after any value, with a type of another module too. The pin of the Zed extension is not moved.
+- Completion offers no member of the primary key in the block of `else update`, where it is refused (`ORM592`).
+
 ### Migrations — a shared part that changes on both sides is planned (#162)
 
 - A file that changes a shared part on the target and then on the owner was refused with `ORM243`, "`'student' is held

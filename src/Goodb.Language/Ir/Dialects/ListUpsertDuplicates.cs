@@ -138,6 +138,7 @@ internal static class ListUpsertDuplicates
             BitExpr b => HasCallOrScalar(b.Left) || HasCallOrScalar(b.Right),
             ComplementExpr c => HasCallOrScalar(c.Operand),
             CastExpr c => HasCallOrScalar(c.Operand),
+            TextCastExpr c => HasCallOrScalar(c.Operand),
             CollectionTextExpr c => HasCallOrScalar(c.Operand),
             MapItemExpr c => HasCallOrScalar(c.Map) || HasCallOrScalar(c.Key),
             JsonValueExpr j => HasCallOrScalar(j.Document),

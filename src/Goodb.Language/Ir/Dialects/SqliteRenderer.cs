@@ -345,6 +345,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderMapItem(MapItemExpr item, string map, string key) =>
         $"goodb_map_get({map}, {key})";
 
+    // The driver stores a Uuid in upper case. The provider registers the functions that read a text on every connection.
+    protected override string RenderTextCast(TextCastExpr cast, string operand) =>
+        cast.ReadsText ? "goodb_text_" + cast.To.Name.ToLowerInvariant() + "(" + operand + ")"
+        : cast.From.Name == "Uuid" ? "lower(" + operand + ")"
+        : "CAST(" + operand + " AS TEXT)";
+
     // 089: provider functions parse the stored JSON bytes directly so keys, duplicate keys, and numbers agree with PostgreSQL.
     protected override string RenderJsonValue(JsonValueExpr json, string document)
     {

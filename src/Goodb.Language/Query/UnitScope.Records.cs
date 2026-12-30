@@ -327,6 +327,7 @@ internal sealed partial class UnitScope
 
             return Bind(input, type) with
             {
+                Scalar = member?.Scalar,
                 Absence = AbsenceOfMember(source, mayBeNull),
             };
         }

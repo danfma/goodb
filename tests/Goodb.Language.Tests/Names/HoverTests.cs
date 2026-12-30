@@ -655,6 +655,37 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_cast_tells_its_type_and_leads_to_its_scalar()
+    {
+        const string source = """
+            module shop
+
+            scalar Money extending Decimal
+
+            entity Item {
+                id: Int @primary
+                cost: Decimal
+                code: String
+            }
+
+            query read_items() {
+                from i in Item
+                let number = i.code as Int
+                select i { id; price = i.cost as Money; number = number }
+            }
+            """;
+
+        var cast = HoverOn(source, "as Int");
+
+        await Assert.That(cast.Kind).IsEqualTo(NameKind.ValueCast);
+        await Assert.That(cast.Comment!).Contains("type Int");
+        await Assert.That(HoverOn(source, "let number", inside: "number").Type).IsEqualTo("Int?");
+        await Assert
+            .That(HoverOn(source, "as Money", inside: "Money").Kind)
+            .IsEqualTo(NameKind.Scalar);
+    }
+
+    [Test]
     public async Task When_deleted_restrict_and_all_shared_reference_show_their_rule_and_columns()
     {
         const string schema = """

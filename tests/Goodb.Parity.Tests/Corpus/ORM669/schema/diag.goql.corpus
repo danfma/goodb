@@ -1,0 +1,12 @@
+module app
+
+entity Item {
+  id: Int @primary
+  done: Int
+  price: Decimal
+}
+
+query items_done() {
+  from i in Item
+  select { done = i.done as Int }
+}

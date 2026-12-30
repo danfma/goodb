@@ -44,6 +44,46 @@ internal static class UnitItems
             Detail = "value type",
         });
 
+    /// <summary>
+    /// The types that the value may be cast to (092): for one of a scalar its base alone, and every type for a value that
+    /// is not known.
+    /// </summary>
+    public static IEnumerable<Completion> CastTypes(
+        ExpectedCastType expected,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+        var held = types.Of(expected.Value) as ReceiverType.OfValue;
+
+        if (held is { Scalar: not null })
+        {
+            return [CastType(held.Type)];
+        }
+
+        var values = ValueCasts.Targets.Where(x =>
+            held is null
+            || (
+                x != held.Type
+                && ValueCasts.Refusal(GoodbType.From(held.Type), GoodbType.From(x)) is null
+            )
+        );
+
+        var scalars = subject.Names.Scalars.Where(x => held is null || x.Base == held.Type);
+
+        return values
+            .Select(CastType)
+            .Concat(
+                scalars.Select(x => new Completion(x.Name, CompletionKind.Scalar)
+                {
+                    Detail = "scalar",
+                })
+            );
+    }
+
+    private static Completion CastType(string name) =>
+        new(name, CompletionKind.ValueType) { Detail = "value type" };
+
     public static IEnumerable<Completion> RecordLists(ExpectedRecordList expected) =>
         expected.Lists.Select(x => new Completion(x.Name, CompletionKind.Parameter)
         {

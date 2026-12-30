@@ -349,6 +349,7 @@ internal sealed class MemberParser
                 Size = signature.Size,
                 Alias = signature.Alias?.Alias,
                 CSharp = converted,
+                Scalar = signature.Scalar?.Name,
             };
 
             if (_judgesSizes)

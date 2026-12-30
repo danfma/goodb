@@ -394,6 +394,9 @@ internal sealed record QueryParameter(
     /// </summary>
     public CSharpType? CSharp { get; init; }
 
+    /// <summary>The scalar that it is declared with, with a C# type or without, or null (092).</summary>
+    public string? Scalar { get; init; }
+
     /// <summary>
     /// Whether declared <c>name: Type?</c> (052): the caller always says it, and may say that the value is missing.
     /// </summary>

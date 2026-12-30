@@ -24,6 +24,9 @@ internal sealed record BoundValue(
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 
+    /// <summary>The scalar that it is declared with, with a C# type or without, or null (092).</summary>
+    public string? Scalar { get; init; }
+
     /// <summary>
     /// The value of a binding that runs <paramref name="command"/> on <paramref name="root"/>, or null when it
     /// returns a whole entity or a projection, which is not a value.
@@ -95,6 +98,7 @@ internal sealed record BoundValue(
         )
         {
             CSharp = member.CSharp,
+            Scalar = member.Scalar,
         };
     }
 }

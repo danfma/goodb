@@ -1,0 +1,57 @@
+==================
+Another type for a value (092)
+==================
+
+query rates() {
+  from p in Part
+  select p { rate = p.done as Decimal / p.total; price = -p.cost as billing.Money }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))
+        (shape_expression
+          (shape_field
+            (identifier)
+            (expression
+              (binary_expression
+                (expression
+                  (cast_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (primitive_type)))
+                (binary_operator)
+                (expression
+                  (member_expression
+                    (expression
+                      (identifier))
+                    (identifier))))))
+          (shape_field
+            (identifier)
+            (expression
+              (negation_expression
+                (expression
+                  (cast_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    (type_identifier
+                      (identifier)
+                      (identifier))))))))))))

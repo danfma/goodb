@@ -263,6 +263,11 @@ internal sealed record ExpectedTimeZone(CursorScope Scope) : Expectation;
 /// <summary>One of the supported target types after <c>as</c> when reading a <c>Json</c> value (089).</summary>
 internal sealed record ExpectedJsonValueType : Expectation;
 
+/// <summary>The type that <c>as</c> gives a value that is not read inside a <c>Json</c> (092).</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Value">The value.</param>
+internal sealed record ExpectedCastType(CursorScope Scope, Expression Value) : Expectation;
+
 /// <summary>The list that an insert takes its rows from, after <c>in</c> (055).</summary>
 /// <param name="Lists">The parameters of the unit that are lists of records.</param>
 internal sealed record ExpectedRecordList(IReadOnlyList<QueryParameter> Lists) : Expectation;

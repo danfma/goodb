@@ -108,6 +108,19 @@ internal static class Hovering
             );
         }
 
+        if (name.Kind == NameKind.ValueCast)
+        {
+            return new Hover(
+                name.Kind,
+                written,
+                Declaration: null,
+                JsonCastTelling.OfValue(names.FactOf(declaration)),
+                Type: null,
+                Signature: null,
+                Places: []
+            );
+        }
+
         var declared = WrittenDeclaration.Of(declaration, text, convention);
         var fact = names.FactOf(declaration);
         var isUnit = name.Kind is NameKind.Query or NameKind.Mutation;

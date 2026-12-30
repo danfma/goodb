@@ -155,6 +155,7 @@ internal static class SessionResolution
                     )
                     {
                         CSharp = names.CSharpOf(named),
+                        Scalar = names.ScalarNamed(named)?.Name,
                         IsDisputed = isDisputed,
                     };
 

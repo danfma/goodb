@@ -73,6 +73,9 @@ internal enum NameKind
     /// <summary>The word <c>zone</c> of <c>in zone</c> (093).</summary>
     InZone,
 
+    /// <summary>The word <c>as</c> when it says another type for a value (092).</summary>
+    ValueCast,
+
     /// <summary>A value that a session of a module holds, and its use as <c>session::name</c>.</summary>
     SessionValue,
 

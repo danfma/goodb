@@ -439,7 +439,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     /// <summary>The SQL of a value that the statement stores or returns.</summary>
     public static SqlExpr Output(Operand operand) =>
-        operand.Type == GoodbType.Decimal && IsComputed(operand.Sql)
+        operand.Type == GoodbType.Decimal
+        && IsComputed(operand.Sql)
+        && !AlreadyFitsDecimal(operand.Sql)
             ? new FitExpr(operand.Sql)
             : operand.Sql;
 
@@ -468,6 +470,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         sql is GroupExpr group
             ? new GroupExpr(Converted(group.Inner, from, to, isComputed))
             : new ComparedWholeExpr(sql, from, to, isComputed);
+
+    // A whole number, or a text that is a Decimal, has no more digits than one holds.
+    private static bool AlreadyFitsDecimal(SqlExpr sql) =>
+        sql switch
+        {
+            GroupExpr group => AlreadyFitsDecimal(group.Inner),
+            CastExpr { From.IsInteger: true } or TextCastExpr => true,
+            _ => false,
+        };
 
     private static bool IsComputed(SqlExpr sql) =>
         sql switch
@@ -544,6 +555,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             Absence = then.Absence | otherwise.Absence,
             Converted = Operand.CSharpOfEither(then, otherwise, type),
+            Scalar = Operand.ScalarOfEither(then, otherwise, type),
             IsLiteral = then.IsLiteral && otherwise.IsLiteral,
         };
     }
@@ -666,6 +678,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             Absence = value.CanBeNull ? fallback.Absence : Absence.None,
             Converted = Operand.CSharpOfEither(value, fallback, type),
+            Scalar = Operand.ScalarOfEither(value, fallback, type),
             IsLiteral = value.IsLiteral && fallback.IsLiteral,
         };
     }

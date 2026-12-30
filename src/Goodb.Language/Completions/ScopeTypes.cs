@@ -83,7 +83,7 @@ internal sealed class ScopeTypes(
 
         if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
         {
-            return new ReceiverType.OfValue(property.DslType);
+            return new ReceiverType.OfValue(property.DslType) { Scalar = property.Scalar };
         }
 
         if (entity.Model.References.FirstOrDefault(x => x.Name == member) is not { } reference)
@@ -141,6 +141,9 @@ internal sealed class ScopeTypes(
             FunctionExpression { IsOfTheDatabase: true } call => OfFunction(call),
             ItemExpression item => OfItem(item),
             InZoneExpression => new ReceiverType.OfValue("LocalDateTime"),
+            JsonValueExpression { Keys.Count: 0 } cast => cast.Target is { } target
+                ? new ReceiverType.OfValue(target.Type.Name) { Scalar = target.Scalar }
+                : null,
             JsonValueExpression json => JsonValueTypes.IsSupported(json.TypeName)
                 ? new ReceiverType.OfValue(json.TypeName)
                 : null,
@@ -397,7 +400,7 @@ internal sealed class ScopeTypes(
 
         return parameter.EntityTypeLocation is not null
             ? RowNamed(parameter.DslType)
-            : new ReceiverType.OfValue(parameter.DslType);
+            : new ReceiverType.OfValue(parameter.DslType) { Scalar = parameter.Scalar };
     }
 
     private ReceiverType? KeyMemberOf(ReceiverType.OfKey key, string member)
@@ -445,6 +448,12 @@ internal sealed class ScopeTypes(
             return expression switch
             {
                 GroupedExpression grouped => IsNullable(grouped.Inner),
+                JsonValueExpression { Keys.Count: 0 } cast => IsNullable(cast.Document)
+                    || (
+                        cast.Target is { } target
+                        && ValueTypeOf(cast.Document) is { } held
+                        && ValueCasts.MayGiveNull(GoodbType.From(held), target.Type)
+                    ),
                 JsonValueExpression => true,
                 NameExpression path => IsNullablePath(path),
                 ArithmeticExpression arithmetic => IsNullable(arithmetic.Left)

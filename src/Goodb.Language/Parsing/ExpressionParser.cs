@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -73,6 +76,12 @@ internal sealed class ExpressionParser(
 
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
+
+    /// <summary>What the names of types mean in the module, for the type after <c>as</c> (092).</summary>
+    public ModuleNames TypeNames { get; init; } = ModuleNames.None;
+
+    /// <summary>Told of a type after <c>as</c> that is broken where it is declared, which is said there alone.</summary>
+    public System.Action? OnBrokenType { get; init; }
 
     /// <summary>When set, a subquery in parentheses or inline aggregate query reports this refusal.</summary>
     public NestedQueryRefusal? NestedQueryRefusal { get; init; }
@@ -854,7 +863,11 @@ internal sealed class ExpressionParser(
         {
             if (!inCheck)
             {
-                cursor?.Takes(new ExpectedJsonValueType());
+                cursor?.Takes(
+                    value is ItemExpression
+                        ? new ExpectedJsonValueType()
+                        : new ExpectedCastType(cursor.CurrentScope, value)
+                );
             }
 
             return Fail(Current, "expected a type after 'as'");
@@ -865,10 +878,24 @@ internal sealed class ExpressionParser(
             return Fail(Current, "expected a type after 'as'");
         }
 
+        var firstType = Current;
         var (typeText, typeLocation, lastType) = ParseJsonCastTypeName();
         var wholeLocation = TokenLocation.Between(filePath, asToken, lastType);
 
-        if (!inCheck)
+        if (!inCheck && value is not ItemExpression)
+        {
+            said?.Declare(asToken, NameKind.ValueCast);
+            said?.Describe(asToken, typeText);
+
+            said?.Type(
+                firstType with
+                {
+                    Text = typeText,
+                    Length = lastType.Start + lastType.Length - firstType.Start,
+                }
+            );
+        }
+        else if (!inCheck)
         {
             said?.Declare(asToken, NameKind.JsonCast);
 
@@ -883,9 +910,33 @@ internal sealed class ExpressionParser(
             ? keyed.UnwrapChain()
             : (value, new EquatableArray<Expression>([]));
 
-        var cast = new JsonValueExpression(document, keys, typeText, typeLocation, wholeLocation);
+        var cast = new JsonValueExpression(document, keys, typeText, typeLocation, wholeLocation)
+        {
+            Target = keys.Count == 0 ? CastTargetOf(typeText) : null,
+        };
 
         return Link(cast, ref chain);
+    }
+
+    // The type that the name after 'as' means, through an alias of it; null for a name of none.
+    private CastTarget? CastTargetOf(string written)
+    {
+        var meaning = TypeNames.Resolve(written);
+        var name = meaning is AliasMeaning.OfType alias ? alias.Type : written;
+
+        if (meaning is AliasMeaning.Broken || TypeNames.RefusedScalars.Contains(name))
+        {
+            OnBrokenType?.Invoke();
+        }
+
+        if (TypeNames.ScalarNamed(name) is { } scalar)
+        {
+            return new CastTarget(GoodbType.From(scalar.Base), scalar.Name, scalar.CSharp);
+        }
+
+        return TypeMap.TryMap(name, out _)
+            ? new CastTarget(GoodbType.From(name), Scalar: null, CSharp: null)
+            : null;
     }
 
     // Reads a bare type ('String') or module-qualified type ('billing.Money'); a member after a PascalCase type
@@ -932,6 +983,11 @@ internal sealed class ExpressionParser(
                     && !ClauseWords.Contains(Next.Text)
                     && afterType.Kind is not (TokenKind.Equals or TokenKind.Colon)
                 );
+        }
+
+        if (Next.Kind == TokenKind.Cursor)
+        {
+            return true;
         }
 
         if (

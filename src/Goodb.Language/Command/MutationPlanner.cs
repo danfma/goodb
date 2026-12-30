@@ -787,6 +787,7 @@ internal static class MutationPlanner
             ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
             {
                 CSharp = value.CSharp,
+                Scalar = value.Scalar,
                 KeyOf = value.KeyOf,
                 Alias = command.Alias,
                 Entity = value.KeyOf,

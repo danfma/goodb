@@ -285,6 +285,9 @@ internal sealed record PropertyModel(
     /// <summary>The C# type of the user that the scalar of the member gives it (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 
+    /// <summary>The scalar that the member is declared with, with a C# type or without, or null (092).</summary>
+    public string? Scalar { get; init; }
+
     /// <summary>The type as a message names it.</summary>
     public string TypeName => Alias ?? CSharp?.Scalar ?? DslType;
 

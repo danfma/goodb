@@ -84,6 +84,7 @@ internal static class SqlInspect
             BitExpr b => visit(b.Left) || visit(b.Right),
             ComplementExpr c => visit(c.Operand),
             CastExpr c => visit(c.Operand),
+            TextCastExpr c => visit(c.Operand),
             CollectionTextExpr c => visit(c.Operand),
             MapItemExpr c => visit(c.Map) || visit(c.Key),
             JsonValueExpr c => visit(c.Document),

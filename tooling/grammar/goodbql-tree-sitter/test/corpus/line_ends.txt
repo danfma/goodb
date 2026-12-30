@@ -172,6 +172,8 @@ entity E { id: Int @primary name: String }
 
 ---
 
+
+
 ==================
 Comma between entity members is an error (090)
 :error
@@ -180,6 +182,8 @@ Comma between entity members is an error (090)
 entity E { id: Int @primary, name: String }
 
 ---
+
+
 
 ==================
 let followed by semicolon and clause on same line is valid (090)
@@ -262,6 +266,8 @@ mutation m(id: Int, name: String) {
 
 ---
 
+
+
 ==================
 Two commands on one line without semicolon is an error (090)
 :error
@@ -272,6 +278,8 @@ mutation m() {
 }
 
 ---
+
+
 
 ==================
 Keyword operators continue across a new line while field names start a new item (089, 090)
@@ -306,14 +314,15 @@ query q() {
             name: (identifier)
             (expression
               (cast_expression
-                (index_expression
-                  (expression
-                    (member_expression
-                      (expression
-                        (identifier))
-                      (identifier)))
-                  key: (expression
-                    (string_literal)))
+                (expression
+                  (index_expression
+                    (expression
+                      (member_expression
+                        (expression
+                          (identifier))
+                        (identifier)))
+                    key: (expression
+                      (string_literal))))
                 type: (primitive_type))))
           (shape_field
             name: (identifier)
@@ -410,4 +419,3 @@ query read() {
           (shape_field
             (expression
               (identifier))))))))
-

@@ -19,6 +19,12 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The C# type of the user that the value has, or null for that of the type.</summary>
     public CSharpType? CSharp => Converted ?? Member?.CSharp;
 
+    /// <summary>The scalar that the value is declared or cast with, where no member that it reads says it (092).</summary>
+    public string? Scalar { get; init; }
+
+    /// <summary>The scalar that the value is of, or null for a value of a type of the language.</summary>
+    public string? ScalarName => Scalar ?? Member?.Scalar ?? CSharp?.Scalar;
+
     /// <summary>
     /// Whether it is written in the unit, or is one or the other of two that are, and so is of any C# type over its base.
     /// </summary>
@@ -50,6 +56,7 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
         {
             Sql = new ColumnExpr(alias, columnName, StoredColumn.TypeOf(Sql, Type)),
             Member = null,
+            Scalar = ScalarName,
             Converted = CSharp,
             Input = null,
         };
@@ -60,6 +67,16 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// </summary>
     public static CSharpType? CSharpOfEither(Operand first, Operand second, GoodbType type) =>
         CSharpOfBoth(first, second) is { } common && common.Base == type.Name ? common : null;
+
+    /// <summary>The scalar of a value that is one or the other of two (092), by the rule of its C# type.</summary>
+    public static string? ScalarOfEither(Operand first, Operand second, GoodbType type)
+    {
+        var typed = first.IsLiteral ? second : first;
+
+        var isOfOne = first.IsLiteral || second.IsLiteral || first.ScalarName == second.ScalarName;
+
+        return isOfOne && typed.Type == type ? typed.ScalarName : null;
+    }
 
     private static CSharpType? CSharpOfBoth(Operand first, Operand second) =>
         first.IsLiteral ? second.CSharp
