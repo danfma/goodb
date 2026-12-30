@@ -14,7 +14,7 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// </summary>
 internal static class ClosedPlan
 {
-    // Only the replay of it is read, which does not look at the name of the file.
+    // Only the replay of it is read, in which this name tells the steps of the planned migration from the others.
     private const string Planned = "planned.goml";
 
     /// <param name="history">The migrations there are, which replay without an error.</param>
@@ -39,35 +39,32 @@ internal static class ClosedPlan
             return plan;
         }
 
-        // What a 'declare' retypes is read off the replay of it, and then written over it.
-        if (plan.HasDeclare)
+        var written = plan.HasDeclare ? WithRetypedColumns(plan) : plan;
+
+        if (written.MovedFunctions.Count == 0)
         {
-            var replay = ReplayOf(plan.Text);
+            return written;
+        }
+
+        var after = written.Text.Length == 0 ? given : ReplayOf(written.Text).Final;
+
+        return MovedFunctionClosing.Of(written, after, convention, target);
+
+        // What a 'declare' retypes is read off the replay of the plan, which is then written again with it.
+        MigrationPlan WithRetypedColumns(MigrationPlan planned)
+        {
+            var replay = ReplayOf(planned.Text);
 
             // A plan that does not replay is refused by who asked for it, and has no tables to read.
-            if (!replay.Diagnostics.Any(x => x.IsErrorBesidesTodo))
+            if (replay.Diagnostics.Any(x => x.IsErrorBesidesTodo))
             {
-                var retyped = RetypedColumns.Of(replay.Steps, Planned, convention, target);
-
-                plan = MigrationPlanner.Plan(
-                    given,
-                    project,
-                    convention,
-                    extensions,
-                    target,
-                    retyped
-                );
+                return planned;
             }
+
+            var retyped = RetypedColumns.Of(replay.Steps, Planned, convention, target);
+
+            return MigrationPlanner.Plan(given, project, convention, extensions, target, retyped);
         }
-
-        if (plan.MovedFunctions.Count == 0)
-        {
-            return plan;
-        }
-
-        var after = plan.Text.Length == 0 ? given : ReplayOf(plan.Text).Final;
-
-        return MovedFunctionClosing.Of(plan, after, convention, target);
 
         ReplayResult ReplayOf(string text) =>
             MigrationReplay.Run(

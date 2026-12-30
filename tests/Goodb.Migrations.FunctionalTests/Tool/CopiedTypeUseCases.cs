@@ -146,19 +146,21 @@ public sealed partial class CopiedTypeUseCases
         {
             var written = (
                 await database.RowsAsync(
-                    $"SELECT sql FROM sqlite_master WHERE name = '{table.Key}'"
+                    $"SELECT sql FROM sqlite_master WHERE name = '{table.Key.Trim('"')}'"
                 )
             ).Single();
 
             var checks = table.Select(x =>
                 x.Type[x.Type.IndexOf("CHECK", StringComparison.Ordinal)..]
             );
-            var made = written.Replace($"\"{table.Key}\"", $"\"{table.Key}_new\"").TrimEnd();
+
+            var copy = $"\"{table.Key.Trim('"')}_new\"";
+            var made = written.Replace(table.Key, copy).TrimEnd();
 
             statements.Add($"{made[..^1]}, {string.Join(", ", checks)});");
-            statements.Add($"INSERT INTO \"{table.Key}_new\" SELECT * FROM \"{table.Key}\";");
-            statements.Add($"DROP TABLE \"{table.Key}\";");
-            statements.Add($"ALTER TABLE \"{table.Key}_new\" RENAME TO \"{table.Key}\";");
+            statements.Add($"INSERT INTO {copy} SELECT * FROM {table.Key};");
+            statements.Add($"DROP TABLE {table.Key};");
+            statements.Add($"ALTER TABLE {copy} RENAME TO {table.Key};");
         }
 
         return statements;
@@ -184,7 +186,7 @@ public sealed partial class CopiedTypeUseCases
     }
 
     [GeneratedRegex(
-        @"^#   (?<database>\w+): (?<table>\S+)\.(?<column>\w+) (?<type>.+?)\r?$",
+        @"^#   (?<database>\w+): (?<table>\S+)\.(?<column>""\w+"") (?<type>.+?)\r?$",
         RegexOptions.Multiline
     )]
     private static partial Regex NamedLine();

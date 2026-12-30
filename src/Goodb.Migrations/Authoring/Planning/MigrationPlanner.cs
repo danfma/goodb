@@ -31,15 +31,17 @@ internal sealed class MigrationPlanner
     private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
     private readonly List<MovedFunction> _moved = [];
-    private IReadOnlyList<string> _retyped = [];
+    private readonly IReadOnlyList<string> _retyped;
 
     private MigrationPlanner(
         ReplayedSchema replayed,
         SchemaShape project,
         NamingConvention convention,
-        ExtensionLines extensions
+        ExtensionLines extensions,
+        IReadOnlyList<string> retyped
     )
     {
+        _retyped = retyped;
         _convention = convention;
         _extensions = extensions;
         _replayed = replayed;
@@ -68,11 +70,9 @@ internal sealed class MigrationPlanner
             new ReplayedSchema(state, convention, target),
             project,
             convention,
-            new ExtensionLines(state.Extensions, extensions)
-        )
-        {
-            _retyped = retyped ?? [],
-        };
+            new ExtensionLines(state.Extensions, extensions),
+            retyped ?? []
+        );
 
         planner.WriteAll();
 

@@ -19,7 +19,9 @@ internal static class RetypedColumns
     /// <param name="planned">The path of the planned one.</param>
     /// <param name="convention">The naming convention of the project.</param>
     /// <param name="target">The databases that the project says its schema runs on (077).</param>
-    /// <returns>A line for each column and database, as <c>postgres: app.visit.room_code varchar(8)</c>.</returns>
+    /// <returns>
+    /// A line for each column and database, as <c>postgres: "app"."visit"."room_code" varchar(8)</c>.
+    /// </returns>
     public static IReadOnlyList<string> Of(
         IReadOnlyList<ReplayStep> steps,
         string planned,
@@ -52,7 +54,7 @@ internal static class RetypedColumns
                 before
                     .Where(x => x.Id == table.Id)
                     .SelectMany(
-                        was => ColumnPair.Of(was, table, origins),
+                        was => PairsOf(was, table, origins),
                         (was, pair) => (was, table, pair)
                     )
             )
@@ -61,8 +63,13 @@ internal static class RetypedColumns
         var postgreSql = columns
             .Where(x => PostgreSqlType(x.pair.Before) != PostgreSqlType(x.pair.After))
             .Select(x =>
-                $"postgres: {x.table.Table.Schema}.{x.table.Table.Name}.{x.pair.After.Definition.Name} "
-                + PostgreSqlType(x.pair.After)
+                Line(
+                    "postgres",
+                    PostgreSqlRenderer.Instance,
+                    x.table.Table,
+                    x.pair,
+                    PostgreSqlType(x.pair.After)
+                )
             );
 
         if (target.IsPostgreSqlAlone())
@@ -73,11 +80,54 @@ internal static class RetypedColumns
         var sqlite = columns
             .Where(x => IsAnotherInSqlite(x.was, x.table, x.pair))
             .Select(x =>
-                $"sqlite: {SqliteRenderer.TableName(x.table.Table)}.{x.pair.After.Definition.Name} "
-                + SqliteType(x.table, x.pair.After)
+                Line(
+                    "sqlite",
+                    SqliteRenderer.Instance,
+                    x.table.Table,
+                    x.pair,
+                    SqliteType(x.table, x.pair.After)
+                )
             );
 
         return [.. postgreSql, .. sqlite];
+    }
+
+    // A reference that goes between a key of one column and of several has no pair by the part that it holds, though a
+    // column of it may keep its name and take another type.
+    private static IEnumerable<ColumnPair> PairsOf(
+        PhysicalTable was,
+        PhysicalTable table,
+        MemberOrigins origins
+    )
+    {
+        var pairs = ColumnPair.Of(was, table, origins);
+
+        var named =
+            from after in table.Columns
+            where pairs.All(x => x.After != after)
+            from before in was.Columns
+            where
+                before.Definition.Name == after.Definition.Name
+                && before.Member == origins.Before(new(table.Id, after.Member))
+                && pairs.All(x => x.Before != before)
+            select new ColumnPair(before, after);
+
+        return pairs.Concat(named);
+    }
+
+    // The names are written as SQL writes them, and the one that a column still has beside the one that it gets.
+    private static string Line(
+        string database,
+        ISqlDialectRenderer renderer,
+        TableRef table,
+        ColumnPair pair,
+        string type
+    )
+    {
+        var (before, after) = (pair.Before.Definition.Name, pair.After.Definition.Name);
+        var was = before == after ? string.Empty : $" (was {renderer.Quote(before)})";
+
+        return $"{database}: {renderer.QualifyTable(table)}.{renderer.Quote(after)} {type}{was}";
     }
 
     private static string PostgreSqlType(PhysicalColumn column) =>

@@ -1,5 +1,9 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing.Migrations;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -18,10 +22,10 @@ public class CreateCopiedTypeTests
         await Assert
             .That(named)
             .IsEquivalentTo([
-                "postgres: app.room.code varchar(8)",
-                "postgres: app.visit.room_code varchar(8)",
-                "postgres: app.note.visit_room_code varchar(8)",
-                "sqlite: app.room.code TEXT CHECK (length(\"code\") <= 8)",
+                "postgres: \"app\".\"room\".\"code\" varchar(8)",
+                "postgres: \"app\".\"visit\".\"room_code\" varchar(8)",
+                "postgres: \"app\".\"note\".\"visit_room_code\" varchar(8)",
+                "sqlite: \"app.room\".\"code\" TEXT CHECK (length(\"code\") <= 8)",
             ]);
     }
 
@@ -30,10 +34,15 @@ public class CreateCopiedTypeTests
     {
         var named = Named(Halls("String"), Halls("String(8)"));
 
-        await Assert.That(named).Contains("postgres: app.hall.code varchar(8)");
-        await Assert.That(named).Contains("postgres: app.seat.hall_id varchar(8)");
-        await Assert.That(named).Contains("postgres: app.ticket.seat_hall_id varchar(8)");
-        await Assert.That(named).Contains("postgres: app.hall_tag.hall_id varchar(8)");
+        await Assert
+            .That(named)
+            .IsEquivalentTo([
+                "postgres: \"app\".\"hall\".\"code\" varchar(8)",
+                "postgres: \"app\".\"seat\".\"hall_id\" varchar(8)",
+                "postgres: \"app\".\"ticket\".\"seat_hall_id\" varchar(8)",
+                "postgres: \"app\".\"hall_tag\".\"hall_id\" varchar(8)",
+                "sqlite: \"app.hall\".\"code\" TEXT CHECK (length(\"code\") <= 8)",
+            ]);
     }
 
     [Test]
@@ -45,10 +54,88 @@ public class CreateCopiedTypeTests
 
         var named = Named(Coded(declaration + "String"), Coded(declaration + "String(8)"));
 
-        await Assert.That(named).Contains("postgres: app.room.code varchar(8)");
-        await Assert.That(named).Contains("postgres: app.room.previous varchar(8)");
-        await Assert.That(named).Contains("postgres: app.badge.code varchar(8)");
-        await Assert.That(named).Contains("postgres: app.visit.room_code varchar(8)");
+        await Assert
+            .That(named)
+            .IsEquivalentTo([
+                "postgres: \"app\".\"room\".\"code\" varchar(8)",
+                "postgres: \"app\".\"room\".\"previous\" varchar(8)",
+                "postgres: \"app\".\"badge\".\"code\" varchar(8)",
+                "postgres: \"app\".\"visit\".\"room_code\" varchar(8)",
+                "sqlite: \"app.room\".\"code\" TEXT CHECK (length(\"code\") <= 8)",
+                "sqlite: \"app.room\".\"previous\" TEXT CHECK (length(\"previous\") <= 8)",
+                "sqlite: \"app.badge\".\"code\" TEXT CHECK (length(\"code\") <= 8)",
+            ]);
+    }
+
+    // A name that the database reads is written as SQL writes it, and a renamed column says what it still is.
+    [Test]
+    public async Task A_renamed_column_says_what_it_was()
+    {
+        var named = Named(
+            "module app; entity Item { id: Int @primary; a: String @column(\"order\") }",
+            "module app; entity Item { id: Int @primary; a: String(8) @column(\"group\") }"
+        );
+
+        await Assert
+            .That(named)
+            .Contains("postgres: \"app\".\"item\".\"group\" varchar(8) (was \"order\")");
+    }
+
+    // The reference of one column has the name of a part of the key that there was.
+    [Test]
+    public async Task A_key_of_one_column_that_was_of_several_names_the_column_that_stays()
+    {
+        const string Item = "entity Item { id: Int @primary; room: Room }";
+
+        var named = Named(
+            "module app; entity Room { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } } "
+                + Item,
+            "module app; entity Room { tenant_id: Int; id: String @primary } " + Item
+        );
+
+        await Assert.That(named).Contains("postgres: \"app\".\"item\".\"room_id\" text");
+    }
+
+    [Test]
+    [Arguments("String(20)", "String(8)")]
+    [Arguments("Decimal(10, 2)", "Decimal(10, 3)")]
+    public async Task SQLite_is_told_of_the_CHECK_that_changes(string from, string to)
+    {
+        const string Head = "module app; entity Item { id: Int @primary; a: ";
+
+        var named = Named(Head + from + " }", Head + to + " }");
+
+        await Assert
+            .That(named.Where(x => x.StartsWith("sqlite:", System.StringComparison.Ordinal)))
+            .Count()
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_project_of_PostgreSQL_alone_is_told_nothing_of_SQLite()
+    {
+        const string Head = "module app; entity Item { id: Int @primary; a: String";
+
+        var history = Created([], Head + " }");
+        var project = Project(Head + "(8) }");
+
+        var text = ClosedPlan
+            .Of(
+                [MigrationParser.Parse("migrations/0001_m1.goml", history)],
+                Replayed(history),
+                SchemaShape.Of(
+                    project.Modules,
+                    NamingConvention.SnakeCase,
+                    TargetDatabase.PostgreSql
+                ),
+                NamingConvention.SnakeCase,
+                project.Extensions,
+                TargetDatabase.PostgreSql
+            )
+            .Text;
+
+        await Assert.That(text).Contains("#   postgres: ");
+        await Assert.That(text).DoesNotContain("#   sqlite:");
     }
 
     // What 'create' writes itself takes its copies along, and asks nothing of a person.

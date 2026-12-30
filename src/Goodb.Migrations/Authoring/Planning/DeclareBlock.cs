@@ -84,6 +84,7 @@ internal sealed class DeclareBlock
             lines.Add(
                 "# The SQL gives each of these columns its new type, the copies of a changed one among them:"
             );
+
             lines.AddRange(retyped.Select(x => "#   " + ChangeLine.OneLine(x)));
         }
 
