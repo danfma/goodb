@@ -19,8 +19,8 @@ import { partFromEnvironment, withPart } from './frame.mjs';
 export default withPart(config, partFromEnvironment());
 `;
 
-// Relative to the `.vitepress` folder.
-export const FRAME = ['frame.mjs', 'version-notice.mjs', 'theme', '../public/brand'];
+// Relative to `docs/`.
+export const FRAME = ['.vitepress/frame.mjs', '.vitepress/version-notice.mjs', '.vitepress/theme', 'public/brand'];
 
 /** Puts the files of `ref` in `directory`, without touching the working tree or the git data. */
 export function extractRef(repositoryRoot, ref, directory) {
@@ -31,14 +31,16 @@ export function extractRef(repositoryRoot, ref, directory) {
   rmSync(archive);
 }
 
-/** Puts the frame of `frame`, a `.vitepress` folder, over the `.vitepress` folder of the tag. */
-export function putFrame(frame, vitepress) {
+/** Puts the frame of `source`, a `docs/` folder, over the `docs/` folder of the tag. */
+export function putFrame(source, docs) {
+  const vitepress = join(docs, '.vitepress');
+
   renameSync(join(vitepress, 'config.mjs'), join(vitepress, 'tag-config.mjs'));
   writeFileSync(join(vitepress, 'config.mjs'), WRAPPER);
 
   for (const name of FRAME) {
-    rmSync(join(vitepress, name), { recursive: true, force: true });
-    cpSync(join(frame, name), join(vitepress, name), { recursive: true });
+    rmSync(join(docs, name), { recursive: true, force: true });
+    cpSync(join(source, name), join(docs, name), { recursive: true });
   }
 }
 
@@ -67,7 +69,7 @@ export function buildSite(repositoryRoot, { install = installDependencies } = {}
   try {
     extractRef(repositoryRoot, source.ref, stage);
     install(join(stage, 'docs'));
-    putFrame(join(docs, '.vitepress'), join(stage, 'docs/.vitepress'));
+    putFrame(docs, join(stage, 'docs'));
     vitepressBuild(join(stage, 'docs'), { ...common, current: 'published', base: BASE, ref: source.name });
     cpSync(join(stage, 'docs/.vitepress/dist'), dist, { recursive: true });
   } finally {

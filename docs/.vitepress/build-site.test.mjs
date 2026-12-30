@@ -10,8 +10,8 @@ import { checkBuiltSite } from './built-links.mjs';
 import { publishedHref, withPart } from './frame.mjs';
 import { publishedSource } from './version.mjs';
 
-const tools = fileURLToPath(new URL('.', import.meta.url));
-const dependencies = join(tools, '../node_modules');
+const docs = fileURLToPath(new URL('..', import.meta.url));
+const dependencies = join(docs, 'node_modules');
 const repositoryUrl = 'https://github.com/danfma/goodb';
 
 function git(cwd, ...args) {
@@ -109,7 +109,7 @@ test('the tools of the tag build its pages, with the base, the switch and the no
     // What `main` has after the tag: new pages, and a configuration that applies the frame itself, which the
     // root must not apply twice once a tag has it too.
     for (const name of FRAME) {
-      cpSync(join(tools, name), join(root, 'docs/.vitepress', name), { recursive: true });
+      cpSync(join(docs, name), join(root, 'docs', name), { recursive: true });
     }
 
     const config = TAG_CONFIG.replace('export default {', 'const config = {');
