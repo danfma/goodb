@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ConsoleAppFramework;
 using Goodb.Migrations.Applying;
+using Goodb.Tool.Presentation;
 
 namespace Goodb.Tool.CommandLine;
 
@@ -24,13 +25,13 @@ internal sealed class ReportFailures(ConsoleAppFilter next) : ConsoleAppFilter(n
         }
         catch (CommandFailedException exception)
         {
-            await Console.Error.WriteLineAsync(exception.Message);
+            await Console.Error.WriteLineAsync(ProblemPresenter.Said(exception.Message));
             Environment.ExitCode = exception.ExitCode;
         }
         // It says what ran and stays of a migration without a transaction.
         catch (MigrationCanceledException exception)
         {
-            await Console.Error.WriteLineAsync(exception.Message);
+            await Console.Error.WriteLineAsync(ProblemPresenter.Said(exception.Message));
             Environment.ExitCode = Interrupted;
         }
         catch (OperationCanceledException)
@@ -40,7 +41,7 @@ internal sealed class ReportFailures(ConsoleAppFilter next) : ConsoleAppFilter(n
         }
         catch (Exception exception)
         {
-            await Console.Error.WriteLineAsync(exception.Message);
+            await Console.Error.WriteLineAsync(ProblemPresenter.Said(exception.Message));
             Environment.ExitCode = 1;
         }
     }

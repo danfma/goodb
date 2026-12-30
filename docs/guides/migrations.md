@@ -134,6 +134,7 @@ To throw the database of this guide away: `docker rm -f planner-db`. To remove t
 
 Every command is `goodb migration …` and takes `--migrations-dir`. `apply`, `status`, `script`, `baseline` and `mark` take
 `--history-schema`. A machine that deploys needs the `migrations` folder and the tool, not the sources.
+A command that a message tells to run repeats the two as they were given. It does not repeat `--connection`.
 
 `apply`, `status`, `baseline` and `mark` work on PostgreSQL and on SQLite, told apart by the connection string
 (`Data Source=app.db` is SQLite).

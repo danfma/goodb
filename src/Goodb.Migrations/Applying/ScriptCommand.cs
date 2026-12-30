@@ -42,8 +42,8 @@ internal sealed record ScriptCommand(
         return command.ToString();
     }
 
-    // As a shell takes it for one argument.
-    private static string Quoted(string value)
+    /// <summary>The value as a shell takes it for one argument.</summary>
+    public static string Quoted(string value)
     {
         if (value.All(x => char.IsLetterOrDigit(x) || Plain.Contains(x)))
         {

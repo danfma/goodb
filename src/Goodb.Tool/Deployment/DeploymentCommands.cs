@@ -46,6 +46,7 @@ internal static class DeploymentCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         await using var target = DatabaseTarget.Required(connection);
         var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
         var request = new ProjectRequest(project, noBuild, configuration, framework);
@@ -163,6 +164,7 @@ internal static class DeploymentCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         var database = DatabaseOf(provider);
         var directory = MigrationsFolder.At(migrationsDir).RequireExisting().Read();
 

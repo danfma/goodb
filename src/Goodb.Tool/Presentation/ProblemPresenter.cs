@@ -11,22 +11,30 @@ namespace Goodb.Tool.Presentation;
 /// </summary>
 internal static class ProblemPresenter
 {
+    private static GivenOptions _given = GivenOptions.None;
+
+    /// <summary>Each command says it before anything else: one process runs one command.</summary>
+    public static void CommandsCarry(GivenOptions given) => _given = given;
+
+    /// <summary>A message as it is said, its commands with the options of the command in use.</summary>
+    public static string Said(string message) => _given.CompletedIn(message);
+
     public static void Show(IEnumerable<DiagnosticInfo> diagnostics)
     {
         foreach (var diagnostic in diagnostics)
         {
-            Console.Error.WriteLine(LineOf(diagnostic));
+            Console.Error.WriteLine(Said(LineOf(diagnostic)));
         }
     }
 
     public static void Show(MigrationRefusal refusal) =>
-        Console.Error.WriteLine($"error {refusal.Code}: {refusal.Message}");
+        Console.Error.WriteLine(Said($"error {refusal.Code}: {refusal.Message}"));
 
     public static void Warn(IEnumerable<string> warnings)
     {
         foreach (var warning in warnings)
         {
-            Console.Error.WriteLine($"warning: {warning}");
+            Console.Error.WriteLine(Said($"warning: {warning}"));
         }
     }
 

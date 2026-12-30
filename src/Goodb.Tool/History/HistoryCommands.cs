@@ -52,6 +52,7 @@ internal static class HistoryCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         var request = new ProjectRequest(project, noBuild, configuration, framework);
         var readsSchema = request.IsGiven || ProjectFile.IsInCurrentFolder();
         var folder = MigrationsFolder.At(migrationsDir);
@@ -64,7 +65,7 @@ internal static class HistoryCommands
         }
         else if (!folder.Exists)
         {
-            await Console.Error.WriteLineAsync(folder.Missing);
+            await Console.Error.WriteLineAsync(ProblemPresenter.Said(folder.Missing));
         }
 
         var built = readsSchema
@@ -124,6 +125,7 @@ internal static class HistoryCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
         await using var target = DatabaseTarget.Existing(connection);
 
         var recorder = await RecorderOfAsync(
@@ -162,11 +164,15 @@ internal static class HistoryCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(historySchema, migrationsDir));
+
         // The parser takes what stands first for the argument, an option too.
         if (migration.StartsWith('-'))
         {
             throw new CommandFailedException(
-                "Name the migration before the options: goodb migration mark <number or name> --applied."
+                ProblemPresenter.Said(
+                    "Name the migration before the options: 'goodb migration mark <number or name> --applied'."
+                )
             );
         }
 
@@ -320,7 +326,9 @@ internal static class HistoryCommands
 
         if (status.Drift.Count > 0)
         {
-            Console.WriteLine("Drift: 'goodb migration create' would write:");
+            Console.WriteLine(
+                ProblemPresenter.Said("Drift: 'goodb migration create' would write:")
+            );
             TellLines(status.Drift);
         }
 
@@ -381,7 +389,7 @@ internal static class HistoryCommands
     {
         foreach (var line in lines.Select(x => "  " + x))
         {
-            Console.WriteLine(line);
+            Console.WriteLine(ProblemPresenter.Said(line));
         }
     }
 

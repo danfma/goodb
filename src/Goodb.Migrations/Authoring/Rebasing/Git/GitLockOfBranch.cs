@@ -57,7 +57,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         catch (Win32Exception e)
         {
             return BranchLock.Missing(
-                $"Git could not be run: {e.Message} Without Git, use 'rebase --move <name>'."
+                $"Git could not be run: {e.Message} Without Git, use 'goodb migration rebase --move <name>'."
             );
         }
     }
@@ -75,7 +75,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         {
             return BranchLock.Missing(
                 $"'{_directory}' is not in a Git repository ({prefix.Error.Trim()}). Without Git, use "
-                    + "'rebase --move <name>'."
+                    + "'goodb migration rebase --move <name>'."
             );
         }
 

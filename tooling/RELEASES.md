@@ -48,6 +48,13 @@
 - **Diagnostics & editors:** adds `ORM640`–`ORM644`, which show the form to write. In the four functions, completion offers
   `each` and `each.member` after a collection, with the members that the function takes. Both grammars read it as before.
 
+### Migrations — the commands of a message carry `--history-schema` and `--migrations-dir` (#167)
+
+- A command that a message of `goodb migration` tells to run now repeats the `--history-schema` and `--migrations-dir`
+  of the command in use, where it takes them. Copied without them, `mark --forget` acted on the default history, which
+  in a shared database may be that of another application. `--connection` is not repeated.
+- The refusal of `mark --forget` writes out the `mark` commands to run.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

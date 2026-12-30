@@ -425,9 +425,10 @@ internal sealed class MigrationRecorder(
         var fromTheLast = string.Join(", ", later.Select(x => x.Name.Value).Reverse());
 
         return $"{name.Value} is not forgotten: in the history that would be left, {problem}. To record them again, "
-            + $"when the database has what {name.Value} does: forget first, from the last one back: {fromTheLast}; then "
-            + $"{name.Value}. Then mark applied, in the order they were recorded, those that the database has, and run no "
-            + $"'apply' until then.{AdviceOnMissingFiles(later)}";
+            + $"when the database has what {name.Value} does: forget first ('goodb migration mark <name> --forget'), "
+            + $"from the last one back: {fromTheLast}; then {name.Value}. Then mark applied ('goodb migration mark "
+            + "<name> --applied'), in the order they were recorded, those that the database has, and run no 'apply' "
+            + $"until then.{AdviceOnMissingFiles(later)}";
     }
 
     private string AdviceOnMissingFiles(IReadOnlyList<HistoryRecord> records)

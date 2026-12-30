@@ -38,6 +38,7 @@ internal static class AuthoringCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(null, migrationsDir));
         var request = new ProjectRequest(project, noBuild, configuration, framework);
 
         var built = await ProjectBuild.OfAsync(request, Console.Out, cancellationToken);
@@ -69,6 +70,8 @@ internal static class AuthoringCommands
         CancellationToken cancellationToken = default
     )
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(null, migrationsDir));
+
         if (onto is not null && move is not null)
         {
             throw new CommandFailedException("Give --onto or --move, not both.");
@@ -94,6 +97,7 @@ internal static class AuthoringCommands
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     public static int Lock(string? migrationsDir = null)
     {
+        ProblemPresenter.CommandsCarry(new GivenOptions(null, migrationsDir));
         var folder = MigrationsFolder.At(migrationsDir).RequireExisting();
         var result = new LockRefresh(folder.ForWriting()).Run();
 
@@ -181,8 +185,10 @@ internal static class AuthoringCommands
         var written = result.IsLockWritten ? "migrations.lock was written again. " : string.Empty;
 
         Console.WriteLine(
-            $"{written}{result.Replayed} migrations replay. Run 'goodb migration status' to compare them with the "
-                + "schema."
+            ProblemPresenter.Said(
+                $"{written}{result.Replayed} migrations replay. Run 'goodb migration status' to compare them with "
+                    + "the schema."
+            )
         );
 
         return 0;
