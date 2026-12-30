@@ -69,7 +69,17 @@ internal sealed class ConvertedSqlProof(
         }
 
         var compared = changed.Where(x => !IsUnrun(x)).ToList();
-        var differing = compared.Where(x => x.Sql != migrations[x.Name].Sql).ToList();
+
+        // A constraint that is removed by its name is not in what is written, so the text alone would not show it.
+        var differing = compared
+            .Where(x =>
+                x.Sql != migrations[x.Name].Sql
+                || (
+                    x.How == RecordedBy.Apply
+                    && migrations[x.Name].Statements.Any(y => y.RunsMoreThanItSays)
+                )
+            )
+            .ToList();
 
         if (differing.Count == 0)
         {

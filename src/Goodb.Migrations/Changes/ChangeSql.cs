@@ -17,6 +17,9 @@ internal record ChangeSql(
     /// <summary>Why no script can hold it, or null: what has to be looked for in the database first.</summary>
     public virtual string? Unscriptable => null;
 
+    /// <summary>Whether a run of it may do what <see cref="Sql"/> does not say, which the database decides.</summary>
+    public virtual bool RunsMoreThanItSays => false;
+
     /// <summary>With its <c>;</c>, on a line of its own where a comment would swallow it.</summary>
     public string Terminated => IsAsWritten ? Sql + "\n;" : Sql + ";";
 }

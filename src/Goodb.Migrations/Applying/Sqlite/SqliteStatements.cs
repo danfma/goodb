@@ -10,6 +10,8 @@ internal sealed record SqliteAlterationStatement(
     SqliteAlteration Alteration
 ) : ChangeSql(Sql, Source)
 {
+    public override bool RunsMoreThanItSays => Alteration.Change.RemovedByName.Count > 0;
+
     public override string? Unscriptable =>
         Alteration.MustRebuild
             ? $"{Source} rebuilds \"{Alteration.Table}\", which a script cannot do. Apply this migration with "

@@ -172,7 +172,7 @@ internal static class HistoryCommands
 
         if (new[] { applied, forget, converted }.Count(x => x) != 1)
         {
-            throw new CommandFailedException("Give one of --applied, --forget and --converted.");
+            throw new CommandFailedException("Give one of --applied and --forget, or --converted.");
         }
 
         if (converted != (migration.Length == 0))

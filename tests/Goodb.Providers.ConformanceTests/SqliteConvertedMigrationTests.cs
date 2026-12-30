@@ -114,6 +114,22 @@ public sealed class SqliteConvertedMigrationTests
         await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
     }
 
+    // What a removal by name drops is found in the database, so the statement that is written does not show it.
+    [Test]
+    public async Task A_removal_by_name_that_the_file_gained_is_refused()
+    {
+        await using var database = await AppliedAsync();
+
+        var before = await database.RowsAsync(History);
+        var changed = Converted(Applied);
+        changed[3] = changed[3].Replace("String? }", "String?; remove constraint \"gone\" }");
+
+        var report = await Recorder(database, changed).MarkConvertedAsync([]);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(await database.RowsAsync(History)).IsEquivalentTo(before);
+    }
+
     [Test]
     public async Task A_record_without_sql_is_refused_until_it_is_accepted_by_name()
     {

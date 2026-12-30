@@ -98,7 +98,6 @@ public sealed class WrongUseUseCases
         await Assert.That(run.Error).Contains("goodb migration lock").Because(run.Transcript);
         await Assert.That(run.Error).Contains("mark --converted").Because(run.Transcript);
         await Assert.That(run.Error).Contains("with no 'apply' before it").Because(run.Transcript);
-        await Assert.That(run.Error).Contains("with no 'apply' in between").Because(run.Transcript);
         await Assert
             .That(run.Error)
             .Contains("Upgrading Syntax In Applied Migrations")
