@@ -90,8 +90,9 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     private NamingConvention? _keysConvention;
 
     /// <summary>
-    /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait: what
-    /// would be found wrong with a unit that reaches one follows from that (035).
+    /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait, or a
+    /// session value of a scalar with two bases (131): what would be found wrong with a unit that reaches one follows
+    /// from that (035).
     /// </summary>
     public int LackingEntitiesReached { get; private set; }
 
@@ -140,8 +141,17 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// <summary>Whether the table that holds the member may lack the constraints that the member declares (049).</summary>
     public bool IsOfAnExternalEntity(PropertyModel member) => project.IsOfAnExternalEntity(member);
 
-    public SessionValueAccess? SessionValue(string module, string name) =>
-        project.SessionValue(module, name);
+    public SessionValueAccess? SessionValue(string module, string name)
+    {
+        var access = project.SessionValue(module, name);
+
+        if (access is { Declared.IsDisputed: true })
+        {
+            LackingEntitiesReached++;
+        }
+
+        return access;
+    }
 
     /// <summary>The members of <paramref name="entity"/> that a list keeps the position of its elements in.</summary>
     public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>

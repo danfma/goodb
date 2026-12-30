@@ -157,6 +157,12 @@ internal sealed class SchemaParser
             _scalars[imported.Written] = imported.Scalar;
         }
 
+        // A member of a scalar with two bases has no type to be judged by: its entity lacks it (131).
+        foreach (var disputed in names.DisputedScalars)
+        {
+            _brokenTypes.DeclareBrokenScalar(disputed);
+        }
+
         _values = new ValueCollectionDeclaration(_tokens, _scalars, imports);
         _tables = new TableCollectionDeclaration(_tokens, _scalars, imports);
         _recordReader = new RecordReader(_tokens);

@@ -256,11 +256,12 @@ internal sealed record ProjectDeclarations(
                     file.Declarations.ModuleName,
                     declared.Name,
                     declared.Kind,
-                    disputed.Contains((file.Declarations.ModuleName, declared.Name))
-                        ? string.Empty
-                        : declared.Shape ?? string.Empty,
+                    declared.Shape ?? string.Empty,
                     declared.Extends
                 )
+                {
+                    IsDisputed = disputed.Contains((file.Declarations.ModuleName, declared.Name)),
+                }
         );
 
         var aliases = files.SelectMany(
@@ -356,7 +357,12 @@ internal sealed record ProjectDeclarations(
     {
         var declarations = Resolution.ByName[(module, name)].ToList();
 
-        return declarations.Select(x => x.Shape).Distinct().Count() == 1 ? declarations[0] : null;
+        // A scalar with two bases is told where it is declared (131), so what writes it is not told anything more.
+        return
+            declarations.All(x => x.IsDisputed)
+            || declarations.Select(x => x.Shape).Distinct().Count() == 1
+            ? declarations[0]
+            : null;
     }
 
     // Those that extend themselves through more than what stands before them in their own file.
@@ -455,7 +461,11 @@ internal sealed record ModuleDeclaration(
     DeclaredName? Kind,
     string Shape,
     EquatableArray<string> Extends
-);
+)
+{
+    /// <summary>Whether it is a scalar that its module declares with two bases (131).</summary>
+    public bool IsDisputed { get; init; }
+}
 
 /// <summary>Which declaration each name means, and which of them extend themselves.</summary>
 internal sealed record NameResolution(

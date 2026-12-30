@@ -133,16 +133,29 @@ internal static class SessionResolution
                     continue;
                 }
 
+                // Which of two bases the value has is told at the scalar (131), and nothing is judged by either.
+                var isDisputed = named is not null && names.DisputedScalars.Contains(named);
+
                 var refused =
                     taken.RefusalOfName(file, declared)
-                    ?? RefusalOfType(declared, type)
-                    ?? taken.RefusalOfSetting(file, setting, type!);
+                    ?? (
+                        isDisputed
+                            ? null
+                            : RefusalOfType(declared, type)
+                                ?? taken.RefusalOfSetting(file, setting, type!)
+                    );
 
                 if (refused is null)
                 {
-                    var value = new SessionValueModel(declared.Name, type!, setting, file.FilePath)
+                    var value = new SessionValueModel(
+                        declared.Name,
+                        isDisputed ? "String" : type!,
+                        setting,
+                        file.FilePath
+                    )
                     {
                         CSharp = names.CSharpOf(named),
+                        IsDisputed = isDisputed,
                     };
 
                     values.Add((file.Module, value));

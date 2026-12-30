@@ -118,6 +118,52 @@ public sealed class ScalarBaseDisagreementTests
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM660", "ORM660"]);
     }
 
+    // The files are read in the order of their paths, so each base stands first once.
+    [Test]
+    [MatrixDataSource]
+    public async Task A_use_that_depends_on_the_base_adds_no_error_in_either_order(
+        [Matrix(
+            "entity F { id: Int @primary; value: S }\nquery q(x: String) { from f in F where f.value == x select f }",
+            "entity F { id: Int @primary; value: S }\nquery q(x: Int) { from f in F where f.value == x select f }",
+            "entity F { id: Int @primary; value: S }\nentity G { id: Int @primary; f: F }\nquery q() { from g in G where g.f.value == 1 select g }",
+            "entity F { id: Int @primary; values: Set<S> }\nquery q(x: String) { from f in F where f.values.Contains(x) select f }",
+            "session current: S\nquery q() { from e in E where e.name == session::current select e }",
+            "session current: S\nquery q() { from e in E where e.id == session::current select e }",
+            "session current: S\nentity F {\n  id: Int @primary\n  name: String\n  rules { postgres::policy(name == session::current) }\n}",
+            "session current: S\nentity F {\n  id: Int @primary\n  name: String @default(session::current)\n}"
+        )]
+            string uses,
+        [Matrix(true, false)] bool isTextFirst
+    )
+    {
+        var diagnostics = Diagnostics(
+            isTextFirst ? Text : Number,
+            isTextFirst ? Number : Text,
+            "module a\n\nentity E { id: Int @primary; name: String }\n\n" + uses
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM660", "ORM660"]);
+    }
+
+    [Test]
+    [Arguments("session current: a.S")]
+    [Arguments(
+        "session current: S\nquery q() { from e in E where e.id == session::current select e }"
+    )]
+    [Arguments(
+        "entity F { id: Int @primary; value: a.S }\nquery q(x: Int) { from f in F where f.value == x select f }"
+    )]
+    public async Task Another_module_adds_no_error_where_the_value_is_read(string uses)
+    {
+        var diagnostics = Diagnostics(
+            Text,
+            Number,
+            "module b\n\nentity E { id: Int @primary }\n\n" + uses
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM660", "ORM660"]);
+    }
+
     private static Diagnostic[] Diagnostics(params string[] files) =>
         [
             .. GeneratorTestHarness

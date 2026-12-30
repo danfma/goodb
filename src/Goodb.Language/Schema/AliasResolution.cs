@@ -233,16 +233,16 @@ internal sealed class AliasResolution
         IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
     )
     {
-        var based = declarations
+        var distinctBases = declarations
             .Select(x => (x.File, Base: BaseOf(x.Scalar)))
             .Where(x => x.Base is not null)
             .GroupBy(x => x.Base!)
             .Select(x => (Base: x.Key, x.First().File))
             .ToList();
 
-        if (based.Count > 1)
+        if (distinctBases.Count > 1)
         {
-            ReportBaseDisagreement(files, name, based, declarations);
+            ReportBaseDisagreement(files, name, distinctBases, declarations);
 
             return null;
         }
@@ -252,24 +252,25 @@ internal sealed class AliasResolution
             return null;
         }
 
-        return based is [var only] ? new ModuleScalar(name, only.Base, CSharp: null) : null;
+        return distinctBases is [var only] ? new ModuleScalar(name, only.Base, CSharp: null) : null;
     }
 
     // Said at every declaration, each base with a file that writes it.
     private void ReportBaseDisagreement(
         IReadOnlyList<FileDeclarations> files,
         string name,
-        IReadOnlyList<(string Base, int File)> based,
+        IReadOnlyList<(string Base, int File)> distinctBases,
         IEnumerable<(int File, ScalarDeclaration Scalar)> declarations
     )
     {
         _disputed.Add(name);
 
-        var told = based
+        var described = distinctBases
             .Select(x => $"'{x.Base}' ({System.IO.Path.GetFileName(files[x.File].FilePath)})")
             .ToList();
 
-        var bases = $"{string.Join(", ", told.Take(told.Count - 1))} and {told[told.Count - 1]}";
+        var bases =
+            $"{string.Join(", ", described.Take(described.Count - 1))} and {described[described.Count - 1]}";
 
         foreach (var (file, scalar) in declarations)
         {

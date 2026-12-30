@@ -131,6 +131,7 @@ internal sealed class NamesAcrossModules
         var scalars = names.Module.Scalars.ToList();
         var refused = names.Module.RefusedScalars.ToList();
         var records = names.Module.Records.ToList();
+        var disputed = names.Module.DisputedScalars.ToList();
 
         var mentions = new HashSet<string>(file.Mentions, System.StringComparer.Ordinal);
 
@@ -183,6 +184,11 @@ internal sealed class NamesAcrossModules
             else if (declaring.RefusedScalars.Contains(meant.Name))
             {
                 refused.Add(name);
+
+                if (declaring.DisputedScalars.Contains(meant.Name))
+                {
+                    disputed.Add(name);
+                }
             }
         }
 
@@ -193,6 +199,7 @@ internal sealed class NamesAcrossModules
                 Scalars = new EquatableArray<ModuleScalar>([.. scalars]),
                 RefusedScalars = new EquatableArray<string>([.. refused]),
                 Records = new EquatableArray<string>([.. records]),
+                DisputedScalars = new EquatableArray<string>([.. disputed]),
                 AmbiguousTypes = new EquatableArray<ImportedAmbiguity>([.. ambiguous]),
             },
         };

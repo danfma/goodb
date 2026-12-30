@@ -38,7 +38,8 @@ public interface IDatabaseConverter<TValue, TDatabase>
 - **FR-006** A parameter is declared with the name of the scalar (or an alias of it): `email: Email`,
   `email: optional Email`, `ids: List<Email>`. It then has the type of the user, and what it binds is converted. A scalar
   without `@csharp` is a parameter type too, of the C# type of its base; a parameter checks no constraint of it. Files of a
-  module that declare one scalar over two bases are `ORM660` at each declaration (issue #131). `Set`, `Bag` and `Map` parameters take no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
+  module that declare such a scalar over two bases are `ORM660` at each declaration, and what reads it is not judged
+  (issue #131). `Set`, `Bag` and `Map` parameters take no scalar, as before. A parameter declared with the base stays of the base and binds as it did.
 - **FR-006a** A scalar with the name of a type of the language or of an entity of its module is `ORM323`, and the name keeps
   meaning the other thing in the units: as a parameter type it would be read as the base of the scalar where a member of another file is
   of the type of the language. One whose base is refused is told where it is declared, and gives up the units that use it.

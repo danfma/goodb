@@ -10,7 +10,7 @@
 
 ### A scalar declared with two bases is reported at its declarations (`ORM660`)
 
-- Files of one module that declare a `scalar` over different base types now get `ORM660` at every declaration, also when
+- Files of one module that declare a `scalar` over different base types, none with `@csharp` (that is `ORM397`, as before), now get `ORM660` at every declaration, also when
   nothing uses the scalar. Before, the error was `ORM001` (unknown parameter type) or an ambiguous name at whatever used
   it. A project that built with such a scalar, because nothing used it or because each file used it only in its own
   members, no longer does: give every declaration the same base.

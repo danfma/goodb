@@ -16,4 +16,7 @@ internal sealed record SessionValueModel(
 {
     /// <summary>The C# type of the user that the scalar it is declared with gives it (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>Whether it is of a scalar with two bases (131), so that what reads it is not judged.</summary>
+    public bool IsDisputed { get; init; }
 }

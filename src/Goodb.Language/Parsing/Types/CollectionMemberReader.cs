@@ -175,6 +175,8 @@ internal sealed class CollectionMemberReader(
             brokenTypes.RecordIfBrokenScalar(declaredKey);
         }
 
+        brokenTypes.RecordIfBrokenScalar(type.Name);
+
         // A custom scalar counts as its base, as the type of a member does.
         var keyType =
             type.KeyType is { } key && scalars.TryGetValue(key, out var scalar)
