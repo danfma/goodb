@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -30,6 +31,24 @@ public sealed class TypedEntityKeyTests
     private static readonly JsonSerializerOptions CaseInsensitiveOptions = new()
     {
         PropertyNameCaseInsensitive = true,
+    };
+
+    private static readonly JsonSerializerOptions WriteAsStringOptions = new()
+    {
+        NumberHandling = JsonNumberHandling.WriteAsString,
+    };
+
+    private static readonly JsonSerializerOptions WebWriteAsStringOptions = new(
+        JsonSerializerOptions.Web
+    )
+    {
+        NumberHandling =
+            JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString,
+    };
+
+    private static readonly JsonSerializerOptions NamedFloatingPointOptions = new()
+    {
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     private const string BillingJsonSchema = """
@@ -897,6 +916,293 @@ public sealed class TypedEntityKeyTests
             var back = JsonSerializer.Deserialize(dictJson, dictType)!;
             await Assert.That(dictType.GetProperty("Item")!.GetValue(back, [key])).IsEqualTo("ok");
         }
+    }
+
+    [Test]
+    [Arguments(
+        "primary(room, room_id)",
+        "SeatKey",
+        "room_id",
+        """
+            module app;
+            entity Room { id: Int @primary; }
+            entity Seat { room: Room; room_id: Int @column("other"); rules { primary(room, room_id); } }
+            """
+    )]
+    [Arguments(
+        "unique(room, room_id)",
+        "SeatByRoomAndRoomId",
+        "room_id",
+        """
+            module app;
+            entity Room { id: Int @primary; }
+            entity Seat { id: Int @primary; room: Room; room_id: Int @column("other"); rules { unique(room, room_id); } }
+            """
+    )]
+    [Arguments(
+        "primary(slot, slot_row)",
+        "SeatKey",
+        "slot_row",
+        """
+            module app;
+            entity Slot { row: Int; col: Int; rules { primary(row, col); } }
+            entity Seat { slot: Slot; slot_row: Int @column("other"); rules { primary(slot, slot_row); } }
+            """
+    )]
+    [Arguments(
+        "unique(slot, slot_row)",
+        "SeatBySlotAndSlotRow",
+        "slot_row",
+        """
+            module app;
+            entity Slot { row: Int; col: Int; rules { primary(row, col); } }
+            entity Seat { id: Int @primary; slot: Slot; slot_row: Int @column("other"); rules { unique(slot, slot_row); } }
+            """
+    )]
+    [Arguments(
+        "primary(room, room_id) with shared tenant",
+        "SeatKey",
+        "room_id",
+        """
+            module app;
+            entity Room { id: Int @primary; tenant_id: Uuid; rules { unique(tenant_id, id); } }
+            entity Seat { tenant_id: Uuid; room: Room by (tenant_id shared, id); room_id: Int @column("other"); rules { primary(room, room_id); } }
+            """
+    )]
+    [Arguments(
+        "primary(room, org_id) with shared reference",
+        "SeatKey",
+        "org_id",
+        """
+            module app;
+            entity Org { id: Int @primary; }
+            entity Room { org: Org; code: String; rules { primary(org, code); } }
+            entity Seat { org: Org; org_id: Int @column("other"); room: Room by (org shared, code); rules { primary(room, org_id); } }
+            """
+    )]
+    public async Task Duplicate_key_part_names_report_ORM028_at_member_and_omit_key_type(
+        string _,
+        string omittedKeyType,
+        string offendingMember,
+        string schema
+    )
+    {
+        var result = Run(schema);
+
+        var orm028 = result.Diagnostics.Where(x => x.Id == "ORM028").ToList();
+
+        await Assert.That(orm028.Count).IsEqualTo(1);
+
+        var span = orm028[0].Location.SourceSpan;
+        await Assert.That(schema.Substring(span.Start, span.Length)).IsEqualTo(offendingMember);
+
+        var generated = string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+        await Assert.That(generated).DoesNotContain($"record struct {omittedKeyType}");
+        await Assert.That(GeneratedCodeCompilation.Errors(schema, string.Empty)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Member_matching_reference_key_part_name_outside_a_key_is_allowed()
+    {
+        const string schema = """
+            module app;
+
+            entity Room { id: Int @primary; }
+
+            entity Seat {
+              id: Int @primary;
+              room: Room;
+              room_id: Int @column("other");
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(GeneratedCodeCompilation.Errors(schema, string.Empty)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Generated_json_converter_honors_number_handling_for_single_part_integer_keys()
+    {
+        const string schema = """
+            module nums;
+
+            scalar BigId extending Long @csharp("Domain.BigId", converter: "Domain.BigIdConverter");
+
+            entity Ledger { id: Long @primary; }
+            entity CustomLedger { id: BigId @primary; }
+            """;
+
+        const string domain = """
+            using Goodb.Abstractions.Mapping;
+
+            namespace Domain
+            {
+                public readonly record struct BigId(long Value);
+
+                public sealed class BigIdConverter : IDatabaseConverter<BigId, long>
+                {
+                    public static long ToDatabase(BigId value) => value.Value;
+                    public static BigId FromDatabase(long value) => new(value);
+                }
+            }
+            """;
+
+        var assembly = EmitAndLoad(schema, domain);
+
+        var ledgerKeyType =
+            assembly.GetType("Schema.Nums.LedgerKey", throwOnError: false)
+            ?? assembly.GetType("TypedKeysTest.Schema.Nums.LedgerKey", throwOnError: true)!;
+
+        var ns = ledgerKeyType.Namespace!;
+        var customKeyType = assembly.GetType($"{ns}.CustomLedgerKey", throwOnError: true)!;
+        var bigIdType = assembly.GetType("Domain.BigId", throwOnError: true)!;
+
+        // 2^53 + 1: loses precision in JavaScript unless written as a JSON string.
+        const long beyondSafeInt = 9_007_199_254_740_993L;
+        var ledgerKey = Activator.CreateInstance(ledgerKeyType, beyondSafeInt)!;
+
+        await Assert
+            .That(JsonSerializer.Serialize(ledgerKey, ledgerKeyType, WriteAsStringOptions))
+            .IsEqualTo("\"9007199254740993\"");
+
+        await Assert
+            .That(
+                JsonSerializer.Deserialize(
+                    "\"9007199254740993\"",
+                    ledgerKeyType,
+                    JsonSerializerOptions.Web
+                )
+            )
+            .IsEqualTo(ledgerKey);
+
+        await Assert
+            .That(() => JsonSerializer.Deserialize("\"9007199254740993\"", ledgerKeyType))
+            .Throws<JsonException>();
+
+        var bigId = Activator.CreateInstance(bigIdType, beyondSafeInt)!;
+        var customKey = Activator.CreateInstance(customKeyType, bigId)!;
+
+        await Assert
+            .That(JsonSerializer.Serialize(customKey, customKeyType, WriteAsStringOptions))
+            .IsEqualTo("\"9007199254740993\"");
+
+        await Assert
+            .That(
+                JsonSerializer.Deserialize(
+                    "\"9007199254740993\"",
+                    customKeyType,
+                    JsonSerializerOptions.Web
+                )
+            )
+            .IsEqualTo(customKey);
+    }
+
+    [Test]
+    public async Task Generated_json_converter_honors_named_floating_point_literals_for_double_keys()
+    {
+        const string schema = """
+            module nums;
+
+            entity Measurement { id: Double @primary; }
+            """;
+
+        var assembly = EmitAndLoad(schema, string.Empty);
+
+        var measurementKeyType =
+            assembly.GetType("Schema.Nums.MeasurementKey", throwOnError: false)
+            ?? assembly.GetType("TypedKeysTest.Schema.Nums.MeasurementKey", throwOnError: true)!;
+
+        var nanKey = Activator.CreateInstance(measurementKeyType, double.NaN)!;
+        var infKey = Activator.CreateInstance(measurementKeyType, double.PositiveInfinity)!;
+        var negInfKey = Activator.CreateInstance(measurementKeyType, double.NegativeInfinity)!;
+
+        await Assert
+            .That(JsonSerializer.Serialize(nanKey, measurementKeyType, NamedFloatingPointOptions))
+            .IsEqualTo("\"NaN\"");
+
+        await Assert
+            .That(JsonSerializer.Serialize(infKey, measurementKeyType, NamedFloatingPointOptions))
+            .IsEqualTo("\"Infinity\"");
+
+        await Assert
+            .That(
+                JsonSerializer.Serialize(negInfKey, measurementKeyType, NamedFloatingPointOptions)
+            )
+            .IsEqualTo("\"-Infinity\"");
+
+        await Assert
+            .That(
+                JsonSerializer.Deserialize("\"NaN\"", measurementKeyType, NamedFloatingPointOptions)
+            )
+            .IsEqualTo(nanKey);
+
+        await Assert
+            .That(
+                JsonSerializer.Deserialize(
+                    "\"-Infinity\"",
+                    measurementKeyType,
+                    NamedFloatingPointOptions
+                )
+            )
+            .IsEqualTo(negInfKey);
+
+        // AllowReadingFromString alone must NOT accept named floating-point literals.
+        await Assert
+            .That(() =>
+                JsonSerializer.Deserialize("\"NaN\"", measurementKeyType, JsonSerializerOptions.Web)
+            )
+            .Throws<JsonException>();
+
+        // WriteAsString without AllowNamedFloatingPointLiterals refuses non-finite values.
+        await Assert
+            .That(() => JsonSerializer.Serialize(nanKey, measurementKeyType, WriteAsStringOptions))
+            .Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Generated_json_converter_honors_number_handling_for_multi_part_keys()
+    {
+        const string schema = """
+            module nums;
+
+            entity Entry {
+              tenant: Long;
+              seq: Int;
+              amount: Decimal;
+              score: Double;
+
+              rules {
+                primary(tenant, seq, amount, score);
+              }
+            }
+            """;
+
+        var assembly = EmitAndLoad(schema, string.Empty);
+
+        var entryKeyType =
+            assembly.GetType("Schema.Nums.EntryKey", throwOnError: false)
+            ?? assembly.GetType("TypedKeysTest.Schema.Nums.EntryKey", throwOnError: true)!;
+
+        const long beyondSafeInt = 9_007_199_254_740_993L;
+        var key = Activator.CreateInstance(entryKeyType, beyondSafeInt, 42, 12.5m, 3.25d)!;
+
+        var json = JsonSerializer.Serialize(key, entryKeyType, WebWriteAsStringOptions);
+
+        await Assert
+            .That(json)
+            .IsEqualTo(
+                "{\"tenant\":\"9007199254740993\",\"seq\":\"42\",\"amount\":\"12.5\",\"score\":\"3.25\"}"
+            );
+
+        await Assert
+            .That(JsonSerializer.Deserialize(json, entryKeyType, JsonSerializerOptions.Web))
+            .IsEqualTo(key);
+
+        await Assert
+            .That(() => JsonSerializer.Deserialize(json, entryKeyType, CamelCaseOptions))
+            .Throws<JsonException>();
     }
 
     private static (Assembly Assembly, string Namespace) EmitBillingJsonTypes()

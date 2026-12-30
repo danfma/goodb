@@ -345,7 +345,9 @@ internal static class EntityEmitter
             }
             else
             {
-                partSources.Add(new ColumnSource($"default({part.ClrType})!", false));
+                throw new InvalidOperationException(
+                    $"Missing column source for part '{part.Name}' (column '{part.Column}') of reference '{resolved.Reference.Name}'."
+                );
             }
         }
 

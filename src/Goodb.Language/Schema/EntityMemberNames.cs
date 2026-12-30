@@ -24,8 +24,9 @@ internal static class EntityMemberNames
     ) =>
         InheritedProblems.ToldOnce(
             entities,
-            x => Problems(x, targets, convention, $"a member of entity '{x.Name}'"),
-            x => Problems(x, targets, convention, "a member")
+            x =>
+                Problems(x, targets, convention, $"a member of entity '{x.Name}'", isReason: false),
+            x => Problems(x, targets, convention, "a member", isReason: true)
         );
 
     /// <summary>What is wrong with the members of the C# records that the records become (048).</summary>
@@ -44,7 +45,8 @@ internal static class EntityMemberNames
         EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention,
-        string description
+        string description,
+        bool isReason
     )
     {
         var type = new GeneratedType(entity.Name, description);
@@ -52,29 +54,60 @@ internal static class EntityMemberNames
 
         var references = entity
             .References.Select(x =>
-                Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
+                Declared(
+                    x,
+                    Naming.ToPascalCase(x.Name),
+                    isOneColumn: x.Kind == ReferenceKind.Ref
+                        && targets.ColumnsOf(entity, x, convention).Own().Count == 1,
+                    convention
+                )
             )
             .ToList();
 
         return GeneratedName
             .Check(type, properties.Concat(references))
-            .Concat(NamedAsKeyTypes(entity, targets, convention, properties, description))
+            .Concat(
+                KeyTypePartProblems(
+                    entity,
+                    targets,
+                    convention,
+                    properties,
+                    references,
+                    description,
+                    isReason
+                )
+            )
             .Distinct();
     }
 
-    // A member of a generated key struct cannot share the name of its enclosing key struct (CS0542; 040, 086).
-    private static IEnumerable<DiagnosticInfo> NamedAsKeyTypes(
+    // Checks each generated key struct for duplicate C# part names (ORM028) and parts matching the struct name (CS0542; 040, 086).
+    private static IEnumerable<DiagnosticInfo> KeyTypePartProblems(
         EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention,
         IReadOnlyList<DeclaredMember> properties,
-        string description
+        IReadOnlyList<DeclaredMember> references,
+        string description,
+        bool isReason
     )
     {
         var isComposite = EntityColumns.HasCompositeKey(entity);
 
         foreach (var keyType in ReferenceKeyTypes.AllKeysOf(entity, targets, convention))
         {
+            foreach (
+                var duplicate in DuplicateKeyParts(
+                    entity,
+                    keyType,
+                    properties,
+                    references,
+                    isReason
+                )
+            )
+            {
+                yield return duplicate;
+            }
+
             if (keyType.IsPrimary && isComposite)
             {
                 var key = EntityColumns.KeyMemberNames(entity);
@@ -122,6 +155,46 @@ internal static class EntityMemberNames
                         $"its own member '{part.Name}'",
                     ])
                 );
+            }
+        }
+    }
+
+    private static IEnumerable<DiagnosticInfo> DuplicateKeyParts(
+        EntityModel entity,
+        EntityKeyType keyType,
+        IReadOnlyList<DeclaredMember> properties,
+        IReadOnlyList<DeclaredMember> references,
+        bool isReason
+    )
+    {
+        var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var keyDescription = isReason ? "a key part" : $"a part of key '{keyType.Name}'";
+
+        foreach (var part in keyType.Parts)
+        {
+            var matched =
+                properties.FirstOrDefault(x => x.Authored == part.Member)
+                ?? references.FirstOrDefault(x => x.Authored == part.Member);
+
+            var authored = matched?.Authored ?? part.Member ?? part.Name;
+
+            if (seen.TryGetValue(part.Name, out var first))
+            {
+                yield return new DiagnosticInfo(
+                    DiagnosticDescriptors.DuplicateMemberName,
+                    matched?.Location ?? entity.NameLocation,
+                    new EquatableArray<string>([
+                        keyDescription,
+                        first,
+                        authored,
+                        part.Name,
+                        matched?.Advice ?? "rename it",
+                    ])
+                );
+            }
+            else
+            {
+                seen.Add(part.Name, authored);
             }
         }
     }

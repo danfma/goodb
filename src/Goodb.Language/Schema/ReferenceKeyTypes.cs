@@ -44,7 +44,11 @@ internal static class ReferenceKeyTypes
 {
     /// <summary>Returns the generated <c>{Module}KeyExtensions</c> class name for <paramref name="moduleName"/>.</summary>
     public static string KeyExtensionsTypeName(string moduleName) =>
-        Naming.ToPascalCase(moduleName) + "KeyExtensions";
+        string.Concat(
+            moduleName
+                .Split(['.'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(Naming.ToPascalCase)
+        ) + "KeyExtensions";
 
     /// <summary>Returns the scalar parts of <paramref name="keyType"/> that share the enclosing key struct's name.</summary>
     public static IEnumerable<KeyProperty> SelfNamedParts(EntityKeyType keyType) =>
@@ -52,6 +56,11 @@ internal static class ReferenceKeyTypes
 
     /// <summary>Returns whether any scalar part of <paramref name="keyType"/> shares the enclosing key struct's name.</summary>
     public static bool HasSelfNamedPart(EntityKeyType keyType) => SelfNamedParts(keyType).Any();
+
+    /// <summary>Returns whether two or more scalar parts of <paramref name="keyType"/> share the same C# name.</summary>
+    public static bool HasDuplicatePartNames(EntityKeyType keyType) =>
+        keyType.Parts.Select(x => x.Name).Distinct(StringComparer.Ordinal).Count()
+        < keyType.Parts.Count;
 
     /// <summary>
     /// Computes the alternate key type name for <paramref name="entityName"/> over <paramref name="members"/>

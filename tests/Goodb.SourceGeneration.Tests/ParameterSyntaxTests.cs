@@ -171,7 +171,10 @@ public sealed class ParameterSyntaxTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith($"{id} '{name}':");
-        await Assert.That(UnitRun.Generated(unit)).DoesNotContain("static partial class App");
+        var generated = UnitRun.Generated(unit);
+
+        await Assert.That(generated).DoesNotContain("static partial class AppQueries");
+        await Assert.That(generated).DoesNotContain("static partial class AppCommands");
     }
 
     [Test]

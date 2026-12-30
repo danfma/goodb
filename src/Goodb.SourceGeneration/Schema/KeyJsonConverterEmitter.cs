@@ -16,70 +16,81 @@ internal static class KeyJsonConverterEmitter
     private const string JsonNs = "global::System.Text.Json";
     private const string JsonSer = "global::System.Text.Json.Serialization";
     private const string Invariant = "global::System.Globalization.CultureInfo.InvariantCulture";
+    private const string NumberStyles = "global::System.Globalization.NumberStyles";
 
-    private static readonly Dictionary<string, ScalarJsonCodec> Codecs = new(StringComparer.Ordinal)
+    private const string FloatingStringStyle =
+        $"{NumberStyles}.AllowLeadingSign | {NumberStyles}.AllowDecimalPoint | {NumberStyles}.AllowExponent";
+
+    private static readonly Dictionary<string, NumericCodecSpec> NumericSpecs = new(
+        StringComparer.Ordinal
+    )
     {
-        ["String"] = StringCodec(),
-        ["Json"] = StringCodec(),
-        ["JsonText"] = StringCodec(),
-        ["Char"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.GetString() is {{ Length: 1 }} __ch ? __ch[0] : throw new {JsonNs}.JsonException(\"Expected a single-character string.\"))",
-            WriteValue: v =>
-                $"{{ var __ch = {v}; writer.WriteStringValue(global::System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref __ch, 1)); }}",
-            ParseKey: t =>
-                $"({t}.Length == 1 ? {t}[0] : throw new {JsonNs}.JsonException(\"Expected a single-character property name.\"))",
-            FormatKey: v => $"{v}.ToString()"
+        ["Byte"] = new(
+            "Byte",
+            "TryGetByte",
+            "byte",
+            "byte",
+            $"{NumberStyles}.None",
+            $"{NumberStyles}.Integer",
+            IsFloatingPoint: false
         ),
-        ["Byte"] = IntegerCodec("TryGetByte", "byte", "byte"),
-        ["Short"] = IntegerCodec("TryGetInt16", "short", "16-bit integer"),
-        ["Int"] = IntegerCodec("TryGetInt32", "int", "32-bit integer"),
-        ["Long"] = IntegerCodec("TryGetInt64", "long", "64-bit integer"),
-        ["Float"] = DecimalCodec("TryGetSingle", "float", "number"),
-        ["Double"] = DecimalCodec("TryGetDouble", "double", "number"),
-        ["Decimal"] = DecimalCodec("TryGetDecimal", "decimal", "decimal number"),
-        ["Bool"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.True ? true : reader.TokenType == {JsonNs}.JsonTokenType.False ? false : throw new {JsonNs}.JsonException(\"Expected boolean value.\"))",
-            WriteValue: v => $"writer.WriteBooleanValue({v});",
-            ParseKey: t =>
-                $"(bool.TryParse({t}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected boolean property name.\"))",
-            FormatKey: v => $"({v} ? \"true\" : \"false\")"
+        ["Short"] = new(
+            "Int16",
+            "TryGetInt16",
+            "short",
+            "16-bit integer",
+            $"{NumberStyles}.AllowLeadingSign",
+            $"{NumberStyles}.Integer",
+            IsFloatingPoint: false
         ),
-        ["Uuid"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.TryGetGuid(out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected GUID string.\"))",
-            WriteValue: v => $"writer.WriteStringValue({v});",
-            ParseKey: t =>
-                $"(global::System.Guid.TryParse({t}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected GUID property name.\"))",
-            FormatKey: v => $"{v}.ToString(\"D\")"
+        ["Int"] = new(
+            "Int32",
+            "TryGetInt32",
+            "int",
+            "32-bit integer",
+            $"{NumberStyles}.AllowLeadingSign",
+            $"{NumberStyles}.Integer",
+            IsFloatingPoint: false
         ),
-        ["DateTime"] = DateTimeCodec(),
-        ["LocalDateTime"] = DateTimeCodec(),
-        ["Date"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.String && global::System.DateOnly.TryParseExact(reader.GetString(), \"O\", {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected ISO-8601 date string.\"))",
-            WriteValue: v => $"writer.WriteStringValue({v}.ToString(\"O\", {Invariant}));",
-            ParseKey: t =>
-                $"(global::System.DateOnly.TryParseExact({t}, \"O\", {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected ISO-8601 date property name.\"))",
-            FormatKey: v => $"{v}.ToString(\"O\", {Invariant})"
+        ["Long"] = new(
+            "Int64",
+            "TryGetInt64",
+            "long",
+            "64-bit integer",
+            $"{NumberStyles}.AllowLeadingSign",
+            $"{NumberStyles}.Integer",
+            IsFloatingPoint: false
         ),
-        ["Time"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.String && global::System.TimeOnly.TryParse(reader.GetString(), {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected time string.\"))",
-            WriteValue: v => $"writer.WriteStringValue({v}.ToString(\"O\", {Invariant}));",
-            ParseKey: t =>
-                $"(global::System.TimeOnly.TryParse({t}, {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected time property name.\"))",
-            FormatKey: v => $"{v}.ToString(\"O\", {Invariant})"
+        ["Float"] = new(
+            "Single",
+            "TryGetSingle",
+            "float",
+            "number",
+            FloatingStringStyle,
+            $"{NumberStyles}.Float",
+            IsFloatingPoint: true
         ),
-        ["Bytes"] = new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.TryGetBytesFromBase64(out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected base64 string.\"))",
-            WriteValue: v => $"writer.WriteBase64StringValue({v});",
-            ParseKey: t => $"ParseBase64({t})",
-            FormatKey: v => $"global::System.Convert.ToBase64String({v})"
+        ["Double"] = new(
+            "Double",
+            "TryGetDouble",
+            "double",
+            "number",
+            FloatingStringStyle,
+            $"{NumberStyles}.Float",
+            IsFloatingPoint: true
+        ),
+        ["Decimal"] = new(
+            "Decimal",
+            "TryGetDecimal",
+            "decimal",
+            "decimal number",
+            FloatingStringStyle,
+            $"{NumberStyles}.Float",
+            IsFloatingPoint: false
         ),
     };
+
+    private static readonly Dictionary<string, ScalarJsonCodec> Codecs = BuildCodecs();
 
     /// <summary>Returns a nested converter class name that does not collide with any key part name.</summary>
     public static string ConverterName(EntityKeyType keyType)
@@ -134,6 +145,8 @@ internal static class KeyJsonConverterEmitter
             EmitMultiPartWrite(writer, keyType.Name, keyType.Parts);
         }
 
+        EmitHelpers(writer, keyType.Parts, isSinglePart: keyType.Parts.Count == 1);
+
         writer.Close();
     }
 
@@ -172,11 +185,124 @@ internal static class KeyJsonConverterEmitter
                 $"writer.WritePropertyName({FormatPropertyNameExpression(part, $"value.{part.Name}")});"
             )
             .Close();
+    }
 
-        if (BaseDslType(part) == "Bytes")
+    private static void EmitHelpers(
+        SourceWriter writer,
+        IReadOnlyList<KeyProperty> parts,
+        bool isSinglePart
+    )
+    {
+        var emittedNumeric = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var part in parts)
+        {
+            var baseType = BaseDslType(part);
+
+            if (NumericSpecs.TryGetValue(baseType, out var spec) && emittedNumeric.Add(baseType))
+            {
+                EmitNumericReadHelper(writer, spec);
+                EmitNumericWriteHelper(writer, spec);
+            }
+        }
+
+        if (isSinglePart && BaseDslType(parts[0]) == "Bytes")
         {
             EmitParseBase64(writer);
         }
+    }
+
+    private static void EmitNumericReadHelper(SourceWriter writer, NumericCodecSpec spec)
+    {
+        writer
+            .Line()
+            .Open(
+                $"private static {spec.ClrType} Read{spec.HelperSuffix}(ref {JsonNs}.Utf8JsonReader reader, {JsonNs}.JsonSerializerOptions options)"
+            )
+            .Open(
+                $"if (reader.TokenType == {JsonNs}.JsonTokenType.Number && reader.{spec.TryGet}(out var __number))"
+            )
+            .Line("return __number;")
+            .Close()
+            .Line()
+            .Open($"if (reader.TokenType == {JsonNs}.JsonTokenType.String)");
+
+        if (spec.IsFloatingPoint)
+        {
+            writer
+                .Line("var __text = reader.GetString();")
+                .Line()
+                .Open(
+                    $"if ((options.NumberHandling & {JsonSer}.JsonNumberHandling.AllowNamedFloatingPointLiterals) != 0)"
+                )
+                .Line($"if (__text == \"NaN\") {{ return {spec.ClrType}.NaN; }}")
+                .Line($"if (__text == \"Infinity\") {{ return {spec.ClrType}.PositiveInfinity; }}")
+                .Line($"if (__text == \"-Infinity\") {{ return {spec.ClrType}.NegativeInfinity; }}")
+                .Close()
+                .Line()
+                .Open(
+                    $"if ((options.NumberHandling & {JsonSer}.JsonNumberHandling.AllowReadingFromString) != 0"
+                        + " && __text is { Length: > 0 } && __text[0] != '+'"
+                        + $" && {spec.ClrType}.TryParse(__text, {spec.StringStyle}, {Invariant}, out var __parsed)"
+                        + $" && {spec.ClrType}.IsFinite(__parsed))"
+                )
+                .Line("return __parsed;")
+                .Close();
+        }
+        else
+        {
+            writer
+                .Open(
+                    $"if ((options.NumberHandling & {JsonSer}.JsonNumberHandling.AllowReadingFromString) != 0"
+                        + " && reader.GetString() is { Length: > 0 } __text && __text[0] != '+'"
+                        + $" && {spec.ClrType}.TryParse(__text, {spec.StringStyle}, {Invariant}, out var __parsed))"
+                )
+                .Line("return __parsed;")
+                .Close();
+        }
+
+        writer
+            .Close()
+            .Line()
+            .Line($"throw new {JsonNs}.JsonException(\"Expected {spec.Label}.\");")
+            .Close();
+    }
+
+    private static void EmitNumericWriteHelper(SourceWriter writer, NumericCodecSpec spec)
+    {
+        writer
+            .Line()
+            .Open(
+                $"private static void Write{spec.HelperSuffix}({JsonNs}.Utf8JsonWriter writer, {spec.ClrType} value, {JsonNs}.JsonSerializerOptions options)"
+            );
+
+        if (spec.IsFloatingPoint)
+        {
+            writer
+                .Open($"if (!{spec.ClrType}.IsFinite(value))")
+                .Open(
+                    $"if ((options.NumberHandling & {JsonSer}.JsonNumberHandling.AllowNamedFloatingPointLiterals) != 0)"
+                )
+                .Line($"writer.WriteStringValue(value.ToString({Invariant}));")
+                .Line("return;")
+                .Close()
+                .Line()
+                .Line("writer.WriteNumberValue(value);")
+                .Line("return;")
+                .Close()
+                .Line();
+        }
+
+        writer
+            .Open(
+                $"if ((options.NumberHandling & {JsonSer}.JsonNumberHandling.WriteAsString) != 0)"
+            )
+            .Line($"writer.WriteStringValue(value.ToString({Invariant}));")
+            .Close()
+            .Open("else")
+            .Line("writer.WriteNumberValue(value);")
+            .Close()
+            .Close();
     }
 
     private static void EmitParseBase64(SourceWriter writer) =>
@@ -361,6 +487,73 @@ internal static class KeyJsonConverterEmitter
         return CodecFor(part).FormatKey(value);
     }
 
+    private static Dictionary<string, ScalarJsonCodec> BuildCodecs()
+    {
+        var codecs = new Dictionary<string, ScalarJsonCodec>(StringComparer.Ordinal)
+        {
+            ["String"] = StringCodec(),
+            ["Json"] = StringCodec(),
+            ["JsonText"] = StringCodec(),
+            ["Char"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.GetString() is {{ Length: 1 }} __ch ? __ch[0] : throw new {JsonNs}.JsonException(\"Expected a single-character string.\"))",
+                WriteValue: v =>
+                    $"{{ var __ch = {v}; writer.WriteStringValue(global::System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref __ch, 1)); }}",
+                ParseKey: t =>
+                    $"({t}.Length == 1 ? {t}[0] : throw new {JsonNs}.JsonException(\"Expected a single-character property name.\"))",
+                FormatKey: v => $"{v}.ToString()"
+            ),
+            ["Bool"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.True ? true : reader.TokenType == {JsonNs}.JsonTokenType.False ? false : throw new {JsonNs}.JsonException(\"Expected boolean value.\"))",
+                WriteValue: v => $"writer.WriteBooleanValue({v});",
+                ParseKey: t =>
+                    $"(bool.TryParse({t}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected boolean property name.\"))",
+                FormatKey: v => $"({v} ? \"true\" : \"false\")"
+            ),
+            ["Uuid"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.TryGetGuid(out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected GUID string.\"))",
+                WriteValue: v => $"writer.WriteStringValue({v});",
+                ParseKey: t =>
+                    $"(global::System.Guid.TryParse({t}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected GUID property name.\"))",
+                FormatKey: v => $"{v}.ToString(\"D\")"
+            ),
+            ["DateTime"] = DateTimeCodec(),
+            ["LocalDateTime"] = DateTimeCodec(),
+            ["Date"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.String && global::System.DateOnly.TryParseExact(reader.GetString(), \"O\", {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected ISO-8601 date string.\"))",
+                WriteValue: v => $"writer.WriteStringValue({v}.ToString(\"O\", {Invariant}));",
+                ParseKey: t =>
+                    $"(global::System.DateOnly.TryParseExact({t}, \"O\", {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected ISO-8601 date property name.\"))",
+                FormatKey: v => $"{v}.ToString(\"O\", {Invariant})"
+            ),
+            ["Time"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.String && global::System.TimeOnly.TryParse(reader.GetString(), {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected time string.\"))",
+                WriteValue: v => $"writer.WriteStringValue({v}.ToString(\"O\", {Invariant}));",
+                ParseKey: t =>
+                    $"(global::System.TimeOnly.TryParse({t}, {Invariant}, global::System.Globalization.DateTimeStyles.None, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected time property name.\"))",
+                FormatKey: v => $"{v}.ToString(\"O\", {Invariant})"
+            ),
+            ["Bytes"] = new(
+                ReadToken: () =>
+                    $"(reader.TokenType == {JsonNs}.JsonTokenType.String && reader.TryGetBytesFromBase64(out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected base64 string.\"))",
+                WriteValue: v => $"writer.WriteBase64StringValue({v});",
+                ParseKey: t => $"ParseBase64({t})",
+                FormatKey: v => $"global::System.Convert.ToBase64String({v})"
+            ),
+        };
+
+        foreach (var pair in NumericSpecs)
+        {
+            codecs[pair.Key] = NumberCodec(pair.Value);
+        }
+
+        return codecs;
+    }
+
     private static ScalarJsonCodec StringCodec() =>
         new(
             ReadToken: () =>
@@ -370,24 +563,12 @@ internal static class KeyJsonConverterEmitter
             FormatKey: v => v
         );
 
-    private static ScalarJsonCodec IntegerCodec(string tryGet, string clrType, string label) =>
-        NumberCodec(tryGet, clrType, label, "global::System.Globalization.NumberStyles.Integer");
-
-    private static ScalarJsonCodec DecimalCodec(string tryGet, string clrType, string label) =>
-        NumberCodec(tryGet, clrType, label, "global::System.Globalization.NumberStyles.Float");
-
-    private static ScalarJsonCodec NumberCodec(
-        string tryGet,
-        string clrType,
-        string label,
-        string numberStyle
-    ) =>
+    private static ScalarJsonCodec NumberCodec(NumericCodecSpec spec) =>
         new(
-            ReadToken: () =>
-                $"(reader.TokenType == {JsonNs}.JsonTokenType.Number && reader.{tryGet}(out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected {label}.\"))",
-            WriteValue: v => $"writer.WriteNumberValue({v});",
+            ReadToken: () => $"Read{spec.HelperSuffix}(ref reader, options)",
+            WriteValue: v => $"Write{spec.HelperSuffix}(writer, {v}, options);",
             ParseKey: t =>
-                $"({clrType}.TryParse({t}, {numberStyle}, {Invariant}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected {label} property name.\"))",
+                $"({spec.ClrType}.TryParse({t}, {spec.KeyStyle}, {Invariant}, out var __v) ? __v : throw new {JsonNs}.JsonException(\"Expected {spec.Label} property name.\"))",
             FormatKey: v => $"{v}.ToString({Invariant})"
         );
 
@@ -403,6 +584,16 @@ internal static class KeyJsonConverterEmitter
 
     private static string Quote(string text) =>
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private sealed record NumericCodecSpec(
+        string HelperSuffix,
+        string TryGet,
+        string ClrType,
+        string Label,
+        string StringStyle,
+        string KeyStyle,
+        bool IsFloatingPoint
+    );
 
     private sealed record ScalarJsonCodec(
         Func<string> ReadToken,

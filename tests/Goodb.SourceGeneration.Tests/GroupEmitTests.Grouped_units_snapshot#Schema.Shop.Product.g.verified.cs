@@ -49,12 +49,12 @@ public readonly record struct ProductKey(int Id) : global::Goodb.Abstractions.En
     {
         public override ProductKey Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
         {
-            return new ProductKey((reader.TokenType == global::System.Text.Json.JsonTokenType.Number && reader.TryGetInt32(out var __v) ? __v : throw new global::System.Text.Json.JsonException("Expected 32-bit integer.")));
+            return new ProductKey(ReadInt32(ref reader, options));
         }
 
         public override void Write(global::System.Text.Json.Utf8JsonWriter writer, ProductKey value, global::System.Text.Json.JsonSerializerOptions options)
         {
-            writer.WriteNumberValue(value.Id);
+            WriteInt32(writer, value.Id, options);
         }
 
         public override ProductKey ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
@@ -66,6 +66,36 @@ public readonly record struct ProductKey(int Id) : global::Goodb.Abstractions.En
         public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, ProductKey value, global::System.Text.Json.JsonSerializerOptions options)
         {
             writer.WritePropertyName(value.Id.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        private static int ReadInt32(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            if (reader.TokenType == global::System.Text.Json.JsonTokenType.Number && reader.TryGetInt32(out var __number))
+            {
+                return __number;
+            }
+
+            if (reader.TokenType == global::System.Text.Json.JsonTokenType.String)
+            {
+                if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString) != 0 && reader.GetString() is { Length: > 0 } __text && __text[0] != '+' && int.TryParse(__text, global::System.Globalization.NumberStyles.AllowLeadingSign, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))
+                {
+                    return __parsed;
+                }
+            }
+
+            throw new global::System.Text.Json.JsonException("Expected 32-bit integer.");
+        }
+
+        private static void WriteInt32(global::System.Text.Json.Utf8JsonWriter writer, int value, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.WriteAsString) != 0)
+            {
+                writer.WriteStringValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                writer.WriteNumberValue(value);
+            }
         }
     }
 }

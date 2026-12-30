@@ -230,7 +230,13 @@ internal static class KeyTypeCollisionRules
                 yield return collision;
             }
 
-            if (primary is not null && ReferenceKeyTypes.HasSelfNamedPart(primary))
+            if (
+                primary is not null
+                && (
+                    ReferenceKeyTypes.HasSelfNamedPart(primary)
+                    || ReferenceKeyTypes.HasDuplicatePartNames(primary)
+                )
+            )
             {
                 yield return new KeyTypeCollision(Diagnostic: null, clashing);
             }
@@ -258,7 +264,10 @@ internal static class KeyTypeCollisionRules
                 yield return collision;
             }
 
-            if (ReferenceKeyTypes.HasSelfNamedPart(alternate.KeyType))
+            if (
+                ReferenceKeyTypes.HasSelfNamedPart(alternate.KeyType)
+                || ReferenceKeyTypes.HasDuplicatePartNames(alternate.KeyType)
+            )
             {
                 yield return new KeyTypeCollision(
                     Diagnostic: null,

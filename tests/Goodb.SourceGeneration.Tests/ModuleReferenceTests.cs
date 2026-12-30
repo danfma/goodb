@@ -99,7 +99,13 @@ public sealed class ModuleReferenceTests
 
         var generated = Generated(one, app, uses);
 
-        await Assert.That(generated).Contains("public required global::System.Guid RoomId");
+        await Assert.That(generated).Contains("public required RoomKey Room");
+
+        await Assert
+            .That(generated)
+            .DoesNotContain("public required global::Schema.One.RoomKey Room");
+
+        await Assert.That(generated).Contains("new(\"room_id\", \"Uuid\", true, false)");
     }
 
     [Test]

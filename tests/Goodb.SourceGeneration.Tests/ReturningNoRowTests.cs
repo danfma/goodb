@@ -94,7 +94,14 @@ public sealed class ReturningNoRowTests
     }
 
     private static string Generated(string unit) =>
-        string.Join("\n", Driver(unit).GeneratedTrees.Select(x => x.ToString()));
+        string.Join(
+            "\n",
+            Driver(unit)
+                .GeneratedTrees.Where(x =>
+                    !x.FilePath.EndsWith(".Binding.g.cs", System.StringComparison.Ordinal)
+                )
+                .Select(x => x.ToString())
+        );
 
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Driver(string unit) =>
         GeneratorTestHarness

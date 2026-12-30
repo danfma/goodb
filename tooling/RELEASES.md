@@ -10,11 +10,14 @@
   gets `<Entity>By<Parts>(…)` (PascalCase parts joined with `And` in constraint order, e.g.
   `RoomByTenantIdAndCode(Guid TenantId, string Code)`). When a `by (…)` key holds the whole primary key (such as
   `unique(tenant_id, id)` on a single-PK `Student`), its C# type is `<Entity>Key`.
-- **Break (entity reference properties):** to-one references on generated entities now hold the typed key directly
-  (`public required StudentKey Student { get; init; }`, `public RoomByTenantIdAndCode? OptionalRoom { get; init; }`,
-  including all-shared references). The former `<Ref>Id` and `<Ref><Part>` properties are removed, and there is no
-  implicit conversion from raw values. `booking.Room.Code` compiles on both the entity and a shaped query result, while
-  `booking.Room.Name` compiles only on the shape.
+- **Break (entity reference properties & entity JSON shape):** to-one references on generated entities now hold the
+  typed key directly (`public required StudentKey Student { get; init; }`,
+  `public RoomByTenantIdAndCode? OptionalRoom { get; init; }`, including all-shared references). The former `<Ref>Id`
+  and `<Ref><Part>` properties are removed, and there is no implicit conversion from raw values. `booking.Room.Code`
+  compiles on both the entity and a shaped query result, while `booking.Room.Name` compiles only on the shape.
+  Serializing an entity to JSON changes with the properties: `"studentId": …` becomes `"student": …`, and the separate
+  parts of a composite or alternate reference key (`"roomTenantId"`, `"roomCode"`) become one JSON object
+  (`"room": { "tenantId": …, "code": … }`).
 - **Break (`GetAsync` takes a typed key):** `ISession.GetAsync<TEntity>(object key)` is removed. Call
   `session.GetAsync(new StudentKey(id))` — the entity type is inferred from the key type, using a generated zero-boxing
   extension overload in the entity's namespace (`{Module}KeyExtensions.GetAsync`) and a generic `IEntityKey<TEntity>`
@@ -22,10 +25,14 @@
 - **AOT-clean JSON converters:** every generated key struct carries a nested, reflection-free
   `System.Text.Json.Serialization.JsonConverter<T>`. Single-part keys serialize as their scalar JSON value (and support
   dictionary property names); multi-part keys serialize as JSON objects honoring `PropertyNamingPolicy` and
-  `PropertyNameCaseInsensitive`.
+  `PropertyNameCaseInsensitive`. Numeric key parts honor `JsonSerializerOptions.NumberHandling`
+  (`AllowReadingFromString`, `WriteAsString`, and `AllowNamedFloatingPointLiterals`) for keys of one and several parts.
+  When using `[JsonSerializable]` in a `JsonSerializerContext`, place the `.goql` schema in its own class library
+  project referenced by the app project (or use the underlying scalar value such as `booking.Student.Id` on same-project
+  DTOs), because Roslyn source generators in the same project cannot see each other's generated types.
 - **Diagnostics:** added `ORM632` when a generated key type name (`<Entity>Key` or `<Entity>By<Parts>`) collides with
   another entity, record, key type, or member name in the same namespace (`ORM343` stays for composite-PK entity
-  collisions).
+  collisions; `ORM028` reports two parts of a primary or alternate key sharing one C# name and omits the key type).
 
 ### Runtime — `DuplicateKeyInListException` for duplicate keys in list upserts
 

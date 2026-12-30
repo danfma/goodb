@@ -194,9 +194,16 @@ entity Reservation {
   holds the whole primary key (such as `(tenant_id, id)` on a single-PK `Student`), its C# type is `<Entity>Key`. The
   entity holds `SlotKey Slot` (no `SlotRow`/`SlotColumn` beside it), has no implicit conversion from raw values, and
   carries a generated reflection-free `System.Text.Json.Serialization.JsonConverter<T>` (scalar JSON for 1-part keys,
-  object JSON for multi-part keys). `session.GetAsync(new SlotKey(3, 4))` infers `Slot` from the key without boxing.
-  Name collisions with entities, records, other key types, or key members report `ORM632` (`ORM343` for composite-PK
-  entity collisions).
+  object JSON for multi-part keys; respects `PropertyNamingPolicy`, `PropertyNameCaseInsensitive`, and `NumberHandling`).
+  `session.GetAsync(new SlotKey(3, 4))` infers `Slot` from the key without boxing. Name collisions with entities,
+  records, other key types, or key members report `ORM632` (`ORM343` for composite-PK entity collisions; `ORM028` when
+  two parts of a key share one C# name).
+- **JSON source generation (`JsonSerializerContext`).** Two Roslyn source generators in the same project cannot see each
+  other's generated types: a DTO that holds a generated key inside a `[JsonSerializable]` context in the same project as
+  the `.goql` schema fails to build with `CS0246` inside `System.Text.Json`'s generated code (`CreateValueInfo` helps
+  only for a key alone, not for a DTO holding it). Keep the `.goql` schema in its own class library project referenced by
+  the application project, or put the underlying scalar value (`booking.Student.Id`) on the DTO when both live in the
+  same project.
 
 A query compares, reads and writes the reference as a whole; see
 [references to a composite key](shapes-joins-and-subqueries.md#references-to-a-composite-key).
@@ -295,10 +302,6 @@ other column, shared ones included (`b.room == code`). The rest is refused at bu
 | Comparing it with a reference that holds a different key | `ORM065` or `ORM342` | Compare the parts, `b.room.code == b.other.code` |
 | A `with` binding that holds the primary key, assigned to it or compared with it | `ORM065` | Take the part from the insert, `returning x.code`; where a part is shared, compare `b.room.code` with it |
 | `by (…)` on a member of a `record` | `ORM413` | Leave `by (…)` out, which holds the primary key, or write the parts as value members |
-
-In 0.1.0-alpha.3 the C# members of a reference change. `<Ref>Id` and `<Ref><Part>` (`StudentId: Guid`,
-`RoomCode: string`) become one member of a typed key (`Student: StudentKey`), so C# that uses them has to change again.
-The columns and the SQL stay as they are.
 
 #### A Key Names Every Column It Has
 

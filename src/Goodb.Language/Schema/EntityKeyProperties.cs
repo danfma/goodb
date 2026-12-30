@@ -14,6 +14,9 @@ internal sealed record KeyProperty(string Name, string ClrType, string DslType, 
 {
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
+
+    /// <summary>The declared entity member that produces this key part, or null.</summary>
+    public string? Member { get; init; }
 }
 
 /// <summary>The properties of an entity that are its primary key, in the order of the key (040).</summary>
@@ -44,6 +47,7 @@ internal static class EntityKeyProperties
                 )
                 {
                     CSharp = single.CSharp,
+                    Member = single.Name,
                 },
             ];
         }
@@ -77,6 +81,7 @@ internal static class EntityKeyProperties
             )
             {
                 CSharp = column.CSharp,
+                Member = column.Path.Count > 0 ? column.Path[0] : null,
             };
         }
     }

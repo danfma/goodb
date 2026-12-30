@@ -104,7 +104,7 @@ public sealed class ConstraintDiagnosticsTests
         await Assert.That(ids).Contains("ORM013");
     }
 
-    // The key of the reference is a C# member of that name too, which is what is reported.
+    // The reference is named Owner in C#, so owner_id collides on the database column name (ORM013).
     [Test]
     public async Task A_member_named_like_the_key_of_a_reference_is_refused()
     {
@@ -112,7 +112,7 @@ public sealed class ConstraintDiagnosticsTests
             """module d; entity E { id: Int @primary; owner: E?; owner_id: Int?; }"""
         );
 
-        await Assert.That(ids).IsEquivalentTo(["ORM028"]);
+        await Assert.That(ids).IsEquivalentTo(["ORM013"]);
     }
 
     [Test]

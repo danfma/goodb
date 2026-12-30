@@ -38,7 +38,10 @@ public sealed class ForgottenAliasTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM070 ");
-        await Assert.That(UnitRun.Generated(unit)).DoesNotContain("static partial class App");
+        var generated = UnitRun.Generated(unit);
+
+        await Assert.That(generated).DoesNotContain("static partial class AppQueries");
+        await Assert.That(generated).DoesNotContain("static partial class AppCommands");
     }
 
     [Test]
@@ -75,7 +78,10 @@ public sealed class ForgottenAliasTests
         var diagnostics = UnitRun.Diagnostics(unit);
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(UnitRun.Generated(unit)).DoesNotContain("static partial class App");
+        var generated = UnitRun.Generated(unit);
+
+        await Assert.That(generated).DoesNotContain("static partial class AppQueries");
+        await Assert.That(generated).DoesNotContain("static partial class AppCommands");
 
         if (suggestion is not null)
         {
@@ -108,7 +114,10 @@ public sealed class ForgottenAliasTests
         await Assert
             .That(diagnostics[0])
             .IsEqualTo(unit.Contains("id != id") ? "ORM070" : "ORM071");
-        await Assert.That(UnitRun.Generated(unit)).DoesNotContain("static partial class App");
+        var generated = UnitRun.Generated(unit);
+
+        await Assert.That(generated).DoesNotContain("static partial class AppQueries");
+        await Assert.That(generated).DoesNotContain("static partial class AppCommands");
     }
 
     [Test]
