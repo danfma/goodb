@@ -414,4 +414,75 @@ public sealed class MigrationLineEndTests
 
         await Assert.That(parsed.Diagnostics).IsNotEmpty();
     }
+
+    [Test]
+    public async Task Rules_block_starting_with_database_prefixed_rules_parses_cleanly()
+    {
+        var policyFile = Parse(
+            """
+            module app
+            create entity Venue {
+              id: Int @primary
+              tenant_id: Uuid @default(session::tenant_id)
+              rules {
+                postgres::policy(tenant_id == session::tenant_id, force: true)
+              }
+            }
+            """
+        );
+
+        await Assert.That(Messages(policyFile)).IsEmpty();
+        var venue = policyFile.Statements.OfType<CreateEntity>().Single();
+        await Assert.That(venue.Policies.Count).IsEqualTo(1);
+
+        var otherRulesFile = Parse(
+            """
+            module app
+            create entity Metric {
+              id: Int @primary
+              hits: Int
+              total: Decimal
+              rules {
+                postgres::index(total, include: (hits))
+                postgres::check("hits >= 0")
+                sqlite::check("hits >= 0")
+              }
+            }
+            """
+        );
+
+        await Assert.That(Messages(otherRulesFile)).IsEmpty();
+        var metric = otherRulesFile.Statements.OfType<CreateEntity>().Single();
+        await Assert.That(metric.Indexes.Count).IsEqualTo(1);
+        await Assert.That(metric.Constraints.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    [Arguments(
+        "module app\ncreate entity Venue {\n  id: Int @primary\n  rules {\n    postgres::policy(id > 0)\npostgres::sql { SELECT 1; }",
+        "PostgreSql"
+    )]
+    [Arguments(
+        "module app\ncreate entity Venue {\n  id: Int @primary\nsqlite::sql { SELECT 1; }",
+        "Sqlite"
+    )]
+    [Arguments("module app\ncreate function f(x:\npostgres::sql { SELECT 1; }", "PostgreSql")]
+    [Arguments("module app\ncreate session tenant_id:\nsqlite::sql { SELECT 1; }", "Sqlite")]
+    public async Task Unclosed_declaration_before_database_sql_block_recovers_the_sql_block(
+        string text,
+        string expectedDialects
+    )
+    {
+        var parsed = Parse(text);
+
+        var diagnosticIds = parsed.Diagnostics.Select(x => x.Descriptor.Id).ToList();
+
+        await Assert.That(diagnosticIds).Contains("ORM230");
+        await Assert.That(diagnosticIds).DoesNotContain("ORM622");
+        await Assert.That(diagnosticIds).DoesNotContain("ORM620");
+
+        var sql = parsed.Statements.OfType<SqlBlock>().Single();
+        await Assert.That(sql.Dialects.ToString()).IsEqualTo(expectedDialects);
+        await Assert.That(sql.Body).IsEqualTo(" SELECT 1; ");
+    }
 }

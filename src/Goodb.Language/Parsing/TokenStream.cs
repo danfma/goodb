@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Expectations;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -358,6 +359,12 @@ internal sealed class TokenStream
     /// </summary>
     public bool StartsTopLevelDeclarationWithAnnotations() => StartsTopLevelDeclarationAt(_pos);
 
+    /// <summary>
+    /// Whether a database-qualified <c>sql { … }</c> statement (such as <c>postgres::sql { … }</c>) starts here
+    /// (031, 090).
+    /// </summary>
+    public bool StartsDatabaseSql() => StartsDatabaseSqlAt(_pos);
+
     private bool StartsStatementWithoutAnnotationsAt(int index) =>
         _isMigration
             ? StartsMigrationStatementAt(index)
@@ -385,9 +392,9 @@ internal sealed class TokenStream
             return second.Kind == TokenKind.LeftBrace;
         }
 
-        if (second.Kind == TokenKind.DoubleColon && DatabaseName.Named(first.Text) is not null)
+        if (second.Kind == TokenKind.DoubleColon)
         {
-            return true;
+            return StartsDatabaseSqlAt(index);
         }
 
         return first.Text
@@ -405,6 +412,17 @@ internal sealed class TokenStream
                     or "delete"
                     or "without"
             && second.Kind is TokenKind.Identifier or TokenKind.Parameter;
+    }
+
+    private bool StartsDatabaseSqlAt(int index)
+    {
+        Token At(int offset) => _tokens[System.Math.Min(index + offset, _tokens.Count - 1)];
+
+        return At(0).Kind == TokenKind.Identifier
+            && At(1).Kind == TokenKind.DoubleColon
+            && DatabaseName.Named(At(0).Text) is not null
+            && At(2) is { Kind: TokenKind.Identifier, Text: SqlBlockHeader.Keyword }
+            && At(3).Kind == TokenKind.LeftBrace;
     }
 
     private bool StartsDeclarationWithoutAnnotationsAt(int index)
@@ -510,10 +528,7 @@ internal sealed class TokenStream
                     or "update"
                     or "delete"
                     or "without"
-                || (
-                    Peek.Kind == TokenKind.DoubleColon
-                    && DatabaseName.Named(Current.Text) is not null
-                ),
+                || StartsDatabaseSqlAt(_pos),
             _ => false,
         };
 

@@ -424,6 +424,11 @@ internal sealed partial class MigrationParser
 
         while (true)
         {
+            if (_tokens.StartsNewLine && _tokens.StartsTopLevelDeclarationWithAnnotations())
+            {
+                return (members, rules);
+            }
+
             if (_tokens.Current.Kind == TokenKind.Comma)
             {
                 _tokens.Report(ItemEnd.Comma(_tokens.FilePath, _tokens.Current));
@@ -1080,10 +1085,7 @@ internal sealed partial class MigrationParser
             TokenKind.Parameter => _tokens.StartsNewLine,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
                 || StatementWords.Contains(_tokens.Current.Text)
-                || (
-                    _tokens.Peek.Kind == TokenKind.DoubleColon
-                    && DatabaseName.Named(_tokens.Current.Text) is not null
-                )
+                || _tokens.StartsDatabaseSql()
                 || ChangeWords.Contains(_tokens.Current.Text)
                 || EntityRulePlacement.StartsRulesBlock(_tokens),
             _ => false,
