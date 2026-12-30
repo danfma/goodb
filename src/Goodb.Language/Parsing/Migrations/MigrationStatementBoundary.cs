@@ -21,10 +21,6 @@ internal sealed class MigrationStatementBoundary : IStatementBoundary
         && (IsStatementWord(tokens[index].Text) || StartsDatabaseSql(tokens, index));
 
     /// <inheritdoc />
-    public bool StartsStatement(IReadOnlyList<Token> tokens, int index) =>
-        StartsBoundary(tokens, index, exclusiveOnly: false);
-
-    /// <inheritdoc />
     public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
     {
         if (StartsBoundary(tokens, index, exclusiveOnly: false))

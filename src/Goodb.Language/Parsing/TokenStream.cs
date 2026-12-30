@@ -17,6 +17,8 @@ internal sealed class TokenStream
     private readonly ParenthesisPairs _parentheses;
     private readonly Token? _unclosedComment;
     private int _pos;
+    private int _noStatementFrom;
+    private int _noStatementTo;
 
     public TokenStream(
         string filePath,
@@ -337,7 +339,23 @@ internal sealed class TokenStream
     /// Whether the current position begins a top-level declaration or statement (including any leading annotations
     /// allowed by the configured boundary), for recovering when an enclosing delimiter is missing (090).
     /// </summary>
-    public bool StartsStatement() => _boundary.StartsStatement(_tokens, _pos);
+    public bool StartsStatement()
+    {
+        if (_pos >= _noStatementFrom && _pos < _noStatementTo)
+        {
+            return false;
+        }
+
+        if (_boundary.StartsStatement(_tokens, _pos, out var nextIndex))
+        {
+            return true;
+        }
+
+        _noStatementFrom = _pos;
+        _noStatementTo = nextIndex;
+
+        return false;
+    }
 
     /// <summary>
     /// Skips what is left of a statement that is not finished, stopping at the end of its line, at <c>;</c>, at

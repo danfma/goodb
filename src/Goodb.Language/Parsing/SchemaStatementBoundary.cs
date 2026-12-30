@@ -21,10 +21,6 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
         || StartsDeclarationWithoutAnnotations(tokens, index);
 
     /// <inheritdoc />
-    public bool StartsStatement(IReadOnlyList<Token> tokens, int index) =>
-        StartsStatement(tokens, index, out _);
-
-    /// <inheritdoc />
     public bool StartsStatement(IReadOnlyList<Token> tokens, int index, out int nextIndex)
     {
         if (StartsDeclarationWithoutAnnotations(tokens, index))
@@ -62,31 +58,28 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
     /// Whether the token at <paramref name="index"/> can be read as the name after <c>module</c>, rather than the
     /// start of a declaration following an unfinished <c>module</c> (090).
     /// </summary>
-    public static bool StartsModuleName(IReadOnlyList<Token> tokens, int index)
-    {
-        var current = tokens[index];
-
-        if (current.Kind != TokenKind.Identifier)
-        {
-            return false;
-        }
-
-        var startsNewLine = index > 0 && ItemEnd.IsNewLine(tokens[index - 1], current);
-        var peek = tokens[System.Math.Min(index + 1, tokens.Count - 1)];
-
-        return !(
-            StartsDeclarationWithoutAnnotations(tokens, index)
-            && (startsNewLine || !ItemEnd.IsNewLine(current, peek))
-        );
-    }
+    public static bool StartsModuleName(IReadOnlyList<Token> tokens, int index) =>
+        tokens[index].Kind == TokenKind.Identifier
+        && !StartsDeclarationWithoutAnnotations(tokens, index);
 
     private static bool TrySkipAnnotation(IReadOnlyList<Token> tokens, ref int at)
     {
         at++;
 
-        if (at + 1 < tokens.Count && tokens[at].Kind == TokenKind.DoubleColon)
+        if (at < tokens.Count && tokens[at].Kind == TokenKind.DoubleColon)
         {
-            at += 2;
+            at++;
+
+            if (
+                at >= tokens.Count
+                || tokens[at].Kind != TokenKind.Identifier
+                || ItemEnd.IsNewLine(tokens[at - 1], tokens[at])
+            )
+            {
+                return false;
+            }
+
+            at++;
         }
 
         if (at >= tokens.Count || tokens[at].Kind != TokenKind.LeftParen)
@@ -145,6 +138,11 @@ internal sealed class SchemaStatementBoundary : IStatementBoundary
         var first = At(0);
         var second = At(1);
         var third = At(2);
+
+        if (ItemEnd.IsNewLine(first, second))
+        {
+            return false;
+        }
 
         return ExtensionWord.Starts(first, second, third)
             || (

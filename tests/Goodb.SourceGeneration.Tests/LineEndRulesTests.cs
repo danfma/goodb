@@ -1442,6 +1442,167 @@ public sealed class LineEndRulesTests
         }
     }
 
+    [Test]
+    public async Task Multiline_module_extension_and_scalar_names_matching_keywords_parse_cleanly()
+    {
+        const string moduleSource = "module\nsession\nentity E { id: Int @primary }";
+
+        var unitParsed = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+            "schema/app.goql",
+            moduleSource,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+        );
+
+        var fileDecls = Goodb.SourceGeneration.Parsing.Types.FileDeclarations.Read(
+            "schema/app.goql",
+            moduleSource
+        );
+
+        var schemaParsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            moduleSource,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert.That(unitParsed.ModuleName).IsEqualTo("session");
+        await Assert.That(fileDecls.ModuleName).IsEqualTo("session");
+        await Assert.That(schemaParsed.ModuleName).IsEqualTo("session");
+        await Assert.That(schemaParsed.Diagnostics).IsEmpty();
+        await Assert.That(unitParsed.Diagnostics).IsEmpty();
+
+        const string extensionAndScalarSource = """
+            module app
+            postgres::extension
+              query
+            scalar
+              entity
+              extending Int
+            entity A { id: Int @primary }
+            """;
+
+        var parsed = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            extensionAndScalarSource,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert.That(parsed.Diagnostics).IsEmpty();
+        await Assert.That(parsed.Extensions.Select(x => x.Name.Value)).Contains("query");
+        await Assert.That(parsed.Scalars.Select(x => x.Name)).Contains("entity");
+        await Assert.That(parsed.Entities.Select(x => x.Name)).Contains("A");
+    }
+
+    [Test]
+    public async Task Unfinished_database_annotation_prefix_does_not_swallow_following_declaration()
+    {
+        const string beforeAlias = """
+            module app
+            scalar S extending Int @min(1
+            @postgres::
+            alias A = String(10))
+            scalar T extending Int
+            entity E { id: Int @primary }
+            query after() { from e in E select e }
+            """;
+
+        var parsedAlias = Goodb.SourceGeneration.Parsing.UnitParser.Parse(
+            "schema/app.goql",
+            beforeAlias,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None
+        );
+
+        var schemaAlias = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            beforeAlias,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert.That(parsedAlias.Diagnostics).IsEmpty();
+        await Assert.That(parsedAlias.Queries.Select(x => x.Name)).IsEquivalentTo(["after"]);
+        await Assert.That(schemaAlias.Scalars.Select(x => x.Name)).Contains("T");
+        await Assert.That(schemaAlias.Entities.Select(x => x.Name)).Contains("E");
+
+        // Ensure 'alias A = String(10)' was parsed as its own declaration (reporting the extra ')' on line 4, not swallowed by '@min(1').
+        await Assert
+            .That(
+                schemaAlias.Diagnostics.Any(x =>
+                    x.Location?.LineSpan.Start.Line == 3 && x.Message.Contains(')')
+                )
+            )
+            .IsTrue();
+
+        const string beforeAnnotatedEntity = """
+            module app
+            entity First {
+              id: Int @primary
+              x: Int @min(1
+              @postgres::
+            @table("second")
+            entity Second { id: Int @primary }
+            """;
+
+        var schemaEntity = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+            "schema/app.goql",
+            beforeAnnotatedEntity,
+            Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+            Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+            Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+        );
+
+        await Assert.That(schemaEntity.Entities.Select(x => x.Name)).Contains("Second");
+
+        var second = schemaEntity.Entities.Single(x => x.Name == "Second");
+        await Assert.That(second.NameOverride).IsEqualTo("second");
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task Hostile_many_multiline_annotations_in_schema_parser_grow_linearly()
+    {
+        static TimeSpan Measure(string source)
+        {
+            var started = System.Diagnostics.Stopwatch.StartNew();
+
+            _ = Goodb.SourceGeneration.Parsing.SchemaParser.Parse(
+                "schema/app.goql",
+                source,
+                Goodb.SourceGeneration.Parsing.Types.ModuleNames.None,
+                Goodb.SourceGeneration.Schema.SchemaValidator.Takes,
+                Goodb.SourceGeneration.Schema.SchemaValidator.TakesOverEntity
+            );
+
+            started.Stop();
+
+            return started.Elapsed;
+        }
+
+        static TimeSpan MeasureMedian(string source) =>
+            Enumerable.Range(0, 3).Select(_ => Measure(source)).OrderBy(x => x).ElementAt(1);
+
+        static string MemberAnnotations(int count) =>
+            $"module app\nentity E {{\n  id: Int @primary\n  x: Int\n{string.Concat(Enumerable.Repeat("  @max(2)\n", count))}  y: Int\n}}\n";
+
+        static string UnclosedTypeSize(int count) =>
+            $"module app\nalias A = String(10\n{string.Concat(Enumerable.Repeat("@max(2)\n", count))}foo\nentity E {{ id: Int @primary }}\n";
+
+        foreach (var build in new Func<int, string>[] { MemberAnnotations, UnclosedTypeSize })
+        {
+            _ = Measure(build(100));
+            var small = MeasureMedian(build(1000));
+            var large = MeasureMedian(build(4000));
+
+            var ratio = large.TotalMilliseconds / Math.Max(small.TotalMilliseconds, 0.5);
+
+            await Assert.That(ratio).IsLessThan(12.0);
+        }
+    }
+
     private static GeneratorDriverRunResult Run(string text) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", text))
