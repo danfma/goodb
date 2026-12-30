@@ -7,7 +7,8 @@
 - `from e in Item let n = e.id where n > 0 select e` needs no `;` before `where`, as clauses need none after any other
   clause. Two `let` on one line still take a `;` between them (`ORM655`). Every file that was right stays right.
 - `tooling/convert-annotations` puts a `;` only between two `let` on one line, and leaves those that are there. The
-  Tree-sitter grammars follow; they do not mark the missing `;` between two `let`, which the build reports.
+  Tree-sitter grammars follow; they do not mark the missing `;` between two `let`, which the build reports. The Zed
+  extension pins them, as version 0.33.0.
 
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
