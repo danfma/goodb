@@ -43,7 +43,8 @@
 ### Editors — completion inside a collection with an open parenthesis (#129)
 
 - In `List<|>(`, with the parenthesis not closed, completion no longer takes what a later declaration says for an option
-  of the collection, so entities are offered again. A table named as an option, as `table: "value"`, is not that option.
+  of the collection, so entities are offered again. A table whose name is that of an option, as in `table: "value"`,
+  is no longer read as that option.
 
 ### Language — a clause may follow a `let` on the same line (#132)
 

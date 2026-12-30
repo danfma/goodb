@@ -161,8 +161,9 @@ internal sealed record CollectionSyntax(
         return options.Contains("table") && !options.Contains("value");
     }
 
-    // The options in the parentheses after the element at the cursor, once its type is closed: each a name after '(' or
-    // ',' and before ':'. A parenthesis that is still open stops at a brace, before the next declaration.
+    // The options that are written as a text, in the parentheses after the element at the cursor, once its type is
+    // closed: each a name after '(' or ',' and before ':' and the text, which a member as 'table: String' has not. A
+    // parenthesis that is still open stops at a brace, before the next declaration.
     private static List<string> OptionsAfter(TokenStream tokens)
     {
         var options = new List<string>();
@@ -195,6 +196,7 @@ internal sealed record CollectionSyntax(
                 token.Kind == TokenKind.Identifier
                 && tokens.PeekAt(offset - 1).Kind is TokenKind.LeftParen or TokenKind.Comma
                 && tokens.PeekAt(offset + 1).Kind == TokenKind.Colon
+                && tokens.PeekAt(offset + 2).Kind == TokenKind.String
             )
             {
                 options.Add(token.Text);

@@ -43,6 +43,10 @@ public sealed class CompletionCollectionTableTests
     [Test]
     [Arguments("rows: List<|>(\n}\n\n@table(\"rows\")\nentity Row { id: Int @primary }")]
     [Arguments("rows: List<|>(\n  other: Int\n  table: String\n}\nentity Row { id: Int @primary }")]
+    [Arguments("rows: List<|>(\n  table: String\n}\nentity Row { id: Int @primary }")]
+    [Arguments(
+        "rows: List<|>(\n}\nentity Row { id: Int @primary; tags: Set<String>(table: \"t\") }"
+    )]
     public async Task Options_are_not_sought_past_an_open_parenthesis(string rest)
     {
         var labels = Asked.Labels(Shop + "entity Holder {\n  id: Int @primary\n  " + rest);
