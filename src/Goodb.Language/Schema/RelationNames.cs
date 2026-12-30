@@ -15,7 +15,11 @@ namespace Goodb.SourceGeneration.Schema;
 /// compared as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas are
 /// compared exactly. SQLite has none: an index there shares one set of names with every table and index of the database. What is added under one owner can be taken out again.
 /// </summary>
-internal sealed class RelationNames(TargetDatabase database)
+/// <param name="database">Where the schema has to run (077).</param>
+/// <param name="runsOnPostgreSql">
+/// Whether PostgreSQL may create the tables, which takes one foreign key of a name in a table. SQLite takes two.
+/// </param>
+internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreSql)
 {
     // No database schema has this name, so it stands for the names of a SQLite database.
     private const string SqliteNames = "\0sqlite";
@@ -210,7 +214,12 @@ internal sealed class RelationNames(TargetDatabase database)
         if (first is not null)
         {
             yield return new DiagnosticInfo(
-                DiagnosticDescriptors.RepeatedRelationName,
+                // Keys over other columns whose names merely read alike are told as any two things.
+                runsOnPostgreSql
+                && relation.ForeignKeyColumns is { } over
+                && over == first.ForeignKeyColumns
+                    ? DiagnosticDescriptors.RepeatedForeignKeyName
+                    : DiagnosticDescriptors.RepeatedRelationName,
                 relation.Entity?.NameLocation,
                 new EquatableArray<string>([relation.Name, first.Description, relation.Description])
             );
@@ -218,11 +227,7 @@ internal sealed class RelationNames(TargetDatabase database)
     }
 
     // Tables first, so that a constraint named like a table is the one reported.
-    private static IEnumerable<Relation> Named(
-        int owner,
-        EntityModel entity,
-        CreateTableStatement table
-    )
+    private IEnumerable<Relation> Named(int owner, EntityModel entity, CreateTableStatement table)
     {
         var name = table.Table.Name;
         var constraints = table.TableConstraints ?? [];
@@ -305,8 +310,14 @@ internal sealed class RelationNames(TargetDatabase database)
             };
         }
 
-        foreach (var key in table.ForeignKeys ?? [])
+        var foreignKeys = table.ForeignKeys ?? [];
+
+        // A column that two members hold is ORM013: until it is corrected, the keys of its table are not told apart.
+        var countsEach = runsOnPostgreSql && HasEachColumnOnce(table);
+
+        for (var i = 0; i < foreignKeys.Count; i++)
         {
+            var key = foreignKeys[i];
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
             // Two derived names over the same columns are not told, and one that is written is that of no other key.
@@ -314,17 +325,27 @@ internal sealed class RelationNames(TargetDatabase database)
                 ? $" to {key.References.Schema}.{key.References.Name}"
                 : "";
 
+            // Where PostgreSQL may run, each is a thing of its own, whatever it shares with another.
+            var definition = countsEach
+                ? $"foreign key {ownTable} {i}"
+                : $"foreign key {ownTable} {columns}{target}";
+
             yield return Of(
                 key.Name,
-                $"foreign key {ownTable} {columns}{target}",
-                $"the foreign key of '{entity.Name}' over '{columns}'",
+                definition,
+                $"the foreign key of '{entity.Name}' over '{columns}' to '{key.References.Name}'",
                 RelationScope.Table
             ) with
             {
                 IsWritten = key.IsNameWritten,
+                ForeignKeyColumns = columns,
             };
         }
     }
+
+    private static bool HasEachColumnOnce(CreateTableStatement table) =>
+        table.Columns.Select(x => x.Name).Distinct(SqliteNameComparer.Instance).Count()
+        == table.Columns.Count;
 
     // A key that the column declares has a name of its own, unless a constraint of the table is the key.
     private static bool HasColumnKey(
@@ -378,6 +399,9 @@ internal sealed class RelationNames(TargetDatabase database)
         public DatabaseName? Database { get; init; }
 
         public bool IsIndex { get; init; }
+
+        /// <summary>The columns of a foreign key, and null for anything else.</summary>
+        public string? ForeignKeyColumns { get; init; }
 
         /// <summary>The name in the one set of names of SQLite, for a table and for an index.</summary>
         public string? SqliteName { get; init; }

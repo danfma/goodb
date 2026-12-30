@@ -412,7 +412,12 @@ public sealed class SqlCheckTests
     private static string Clashes(SchemaModel schema) =>
         string.Concat(
             RelationNameRules
-                .Problems([schema], NamingConvention.SnakeCase, TargetDatabase.Every)
+                .Problems(
+                    [schema],
+                    NamingConvention.SnakeCase,
+                    TargetDatabase.Every,
+                    runsOnPostgreSql: true
+                )
                 .Select(x => x.Descriptor.Id)
         );
 

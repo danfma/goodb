@@ -12,10 +12,11 @@ internal static class RelationNameRules
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<SchemaModel> schemas,
         NamingConvention convention,
-        TargetDatabase database
+        TargetDatabase database,
+        bool runsOnPostgreSql
     )
     {
-        var names = new RelationNames(database);
+        var names = new RelationNames(database, runsOnPostgreSql);
 
         // Each file holds what its references reach, so it builds its tables alone.
         var tables = EntityDeclarations

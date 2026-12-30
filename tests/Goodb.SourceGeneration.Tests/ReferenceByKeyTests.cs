@@ -19,6 +19,8 @@ namespace Goodb.SourceGeneration.Tests;
 /// </summary>
 public sealed class ReferenceByKeyTests
 {
+    private static readonly string[] SqliteAlone = ["Goodb.Provider.Sqlite"];
+
     private const string Rooms = """
         entity Room {
           id: Uuid @primary
@@ -807,7 +809,8 @@ public sealed class ReferenceByKeyTests
                 o.venue = venue
               }
             }
-            """
+            """,
+            providers: SqliteAlone
         );
 
         await Assert.That(validResult.Results[0].Exception).IsNull();
@@ -1429,7 +1432,108 @@ public sealed class ReferenceByKeyTests
         await Assert.That(message).Contains(keyType);
     }
 
-    private static GeneratorDriverRunResult Run(string schema, string? database = null)
+    // 040: PostgreSQL takes one constraint of a name in a table, and these two keys derive one.
+    [Test]
+    [Arguments("a: Student by (id shared with n); b: Student by (serial shared with n)", null)]
+    [Arguments(
+        "a: Student by (id shared with n); b: Student by (serial shared with n)",
+        "PostgreSql"
+    )]
+    [Arguments("a: Student by (id shared with n); b: Teacher by (id shared with n)", null)]
+    [Arguments("a: Student by (id shared with n); b: Student by (id shared with n)", null)]
+    public async Task Two_foreign_keys_over_the_same_columns_report_ORM032(
+        string references,
+        string? database
+    )
+    {
+        var result = Run(OneColumnForTwoReferences(references), database);
+
+        var error = ErrorsOf(result).Single();
+        var message = error.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(error.Id).IsEqualTo("ORM032");
+        await Assert.That(message).StartsWith("'booking_n_fkey' would name both ");
+        await Assert.That(message).Contains("PostgreSQL");
+        await Assert.That(message).Contains("@foreign_key(name:");
+    }
+
+    [Test]
+    [Arguments("Goodb.Provider.PostgreSql")]
+    [Arguments("Goodb.Provider.PostgreSql", "Goodb.Provider.Sqlite")]
+    public async Task A_project_that_may_run_on_PostgreSQL_has_one_foreign_key_of_a_name(
+        params string[] providers
+    )
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n); b: Teacher by (id shared with n)"
+            ),
+            providers: providers
+        );
+
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+    }
+
+    [Test]
+    public async Task A_project_of_SQLite_alone_keeps_two_foreign_keys_over_the_same_columns()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n); b: Teacher by (id shared with n)"
+            ),
+            providers: SqliteAlone
+        );
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_written_name_on_one_of_the_two_keys_corrects_it()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n); b: Teacher by (id shared with n) @foreign_key(name: \"booking_teacher\")"
+            )
+        );
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+    }
+
+    // Columns (a, b) and a column a_b derive one name, and are not one set of columns.
+    [Test]
+    public async Task Foreign_keys_over_other_columns_of_one_name_are_told_as_two_things()
+    {
+        var result = Run(
+            """
+            module app
+            entity P { a: Int; b: Int; rules { primary(a, b) } }
+            entity Q { id: Int @primary }
+            entity R { id: Int @primary; p: P; q: Q @column("p_a_p_b") }
+            """
+        );
+
+        var errors = ErrorsOf(result);
+
+        await Assert.That(errors.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+        await Assert
+            .That(errors[0].GetMessage(CultureInfo.InvariantCulture))
+            .DoesNotContain("PostgreSQL");
+    }
+
+    private static string OneColumnForTwoReferences(string references) =>
+        $$"""
+            module app
+
+            entity Student { id: Int @primary; serial: Int @unique }
+            entity Teacher { id: Int @primary }
+            entity Booking { id: Int @primary; n: Int; {{references}} }
+            """;
+
+    private static GeneratorDriverRunResult Run(
+        string schema,
+        string? database = null,
+        params string[] providers
+    )
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1444,7 +1548,12 @@ public sealed class ReferenceByKeyTests
             optionsProvider: new Options(values)
         );
 
-        return driver.RunGenerators(CSharpCompilation.Create("Tests")).GetRunResult();
+        var compilation = CSharpCompilation.Create(
+            "Tests",
+            references: providers.Select(x => CSharpCompilation.Create(x).ToMetadataReference())
+        );
+
+        return driver.RunGenerators(compilation).GetRunResult();
     }
 
     private static IReadOnlyList<Diagnostic> ErrorsOf(GeneratorDriverRunResult result) =>

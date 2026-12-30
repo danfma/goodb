@@ -19,7 +19,7 @@ internal static class EntityDeclarations
         IReadOnlyList<SchemaModel> schemas,
         ProjectSettings settings
     ) =>
-        ClashesInTheDatabase(schemas, settings.Naming, settings.Database)
+        ClashesInTheDatabase(schemas, settings.Naming, settings.Database, settings.RunsOnPostgreSql)
             .Concat(SharingAType(schemas, settings))
             .Concat(RecordsOfSeveralNamespaces(schemas, settings))
             .Concat(RecordsNamedAsAnEntity(schemas, settings))
@@ -28,18 +28,20 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
-    /// them: what a migration has to know.
+    /// them: what a migration has to know. <c>runsOnPostgreSql</c> is
+    /// <see cref="ProjectSettings.RunsOnPostgreSql"/>.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ClashesInTheDatabase(
         IReadOnlyList<SchemaModel> schemas,
         NamingConvention convention,
-        TargetDatabase database
+        TargetDatabase database,
+        bool runsOnPostgreSql
     ) =>
         Repeated(schemas)
             .Concat(DisagreeingOnSchema(schemas))
             .Concat(SharingATable(schemas, convention, database))
             .Concat(DifferingInCaseAlone(schemas, convention, database))
-            .Concat(RelationNameRules.Problems(schemas, convention, database))
+            .Concat(RelationNameRules.Problems(schemas, convention, database, runsOnPostgreSql))
             .Concat(ProjectExtensions.Clashes(schemas));
 
     /// <summary>

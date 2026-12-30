@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -29,7 +30,8 @@ internal sealed class ReplayedSchemaRules
     {
         _database = database;
         _tables = new TableIndex(database.Target);
-        _names = new RelationNames(database.Target);
+        // Unless PostgreSQL is all there is, a history of SQLite may hold two foreign keys of one name, applied.
+        _names = new RelationNames(database.Target, database.Target.IsPostgreSqlAlone());
     }
 
     /// <summary>Applies the rules, once every statement of <paramref name="migration"/> has been applied.</summary>

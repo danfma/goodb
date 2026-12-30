@@ -27,6 +27,9 @@ internal readonly record struct ProjectSettings(
     /// </summary>
     public bool RunsOnSqliteAlone { get; init; }
 
+    /// <summary>Whether PostgreSQL may create the tables: the project says so, or its providers do not deny it.</summary>
+    public bool RunsOnPostgreSql => Database.IsPostgreSqlAlone() || !RunsOnSqliteAlone;
+
     /// <summary>Who sees the generated types (060).</summary>
     public TypeAccessibility Accessibility { get; init; }
 
