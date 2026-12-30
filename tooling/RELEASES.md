@@ -16,6 +16,12 @@
   has nothing to do.
 - Completion offers it on a reference, with `name:`, and hover explains it.
 
+### Fixed — a reference inside a group key that shares a part with another member of the key (#165)
+
+- After `group e by e.project into g`, where the key of `Project` is `(tenant_id, org, no)` and `org` is
+  `Org by (tenant_id shared, code)`, `g.project.org` is the whole key of `Org`, to select, compare and order by. It was
+  refused with `ORM342`, as if `tenant_id` were missing. A key of which a part is really missing still is.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

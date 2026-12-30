@@ -110,6 +110,32 @@ entity Stay {
   berth: Berth
 }
 
+# A reference that shares a part of its key with another member of the outer key.
+entity Office {
+  id: Int @primary
+  tenant_id: Int
+  code: Int
+
+  rules {
+    unique(tenant_id, code)
+  }
+}
+
+entity Assignment {
+  tenant_id: Int
+  office: Office by (tenant_id shared, code)
+  no: Int
+
+  rules {
+    primary(tenant_id, office, no)
+  }
+}
+
+entity Timesheet {
+  id: Int @primary
+  assignment: Assignment?
+}
+
 mutation add_grouping_shop(id: Int, name: String) {
   insert Shop s { s.id = id; s.name = name } returning s
 }
@@ -212,6 +238,18 @@ mutation add_grouping_stay(id: Int, year: Int, no: Int, n: Int) {
   } returning s
 }
 
+mutation add_grouping_office(id: Int, tenant_id: Int, code: Int) {
+  insert Office b { b.id = id; b.tenant_id = tenant_id; b.code = code } returning b
+}
+
+mutation add_grouping_assignment(tenant_id: Int, code: Int, no: Int) {
+  insert Assignment a { a.tenant_id = tenant_id; a.office.code = code; a.no = no } returning a
+}
+
+mutation add_grouping_timesheet(id: Int, assignment: Assignment?) {
+  insert Timesheet t { t.id = id; t.assignment = assignment } returning t
+}
+
 # Headline scenario: WHERE, GROUP BY, post-group let, HAVING, ORDER BY, FILTER, and COUNT(DISTINCT) FILTER.
 query sales_by_shop(since: Date, min_orders: Int) {
   from s in Sale
@@ -229,7 +267,7 @@ query sales_by_shop(since: Date, min_orders: Int) {
   }
 }
 
-# Every aggregate over g, empty filtered branches, 3-valued all, nullable distinct, and composite Decimal distinct.
+# Every aggregate over g, empty filtered officees, 3-valued all, nullable distinct, and composite Decimal distinct.
 query aggregates_by_status() {
   from s in Sale
   group s by s.status into g
@@ -907,5 +945,25 @@ query stays_in_chamber(chamber: Chamber by (year, no)) {
   select {
     g.berth.n
     count = count(g)
+  }
+}
+
+query timesheets_by_assignment_office() {
+  from t in Timesheet
+  group t by t.assignment into g
+  select {
+    g.assignment.office
+    n = count(g)
+  }
+}
+
+query timesheets_of_office(office: Office by (tenant_id, code)) {
+  from t in Timesheet
+  group t by t.assignment into g
+  where g.assignment.office == office
+  order by g.assignment.no ascending
+  select {
+    g.assignment.no
+    n = count(g)
   }
 }

@@ -1101,6 +1101,49 @@ public sealed class GroupByConformanceTests
             .IsEqualTo("1:1");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Reference_inside_a_group_key_takes_the_part_that_it_shares_with_another_member(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        // The same code in two tenants, and tenants and codes that swap: only the pair tells the officees apart.
+        await session.AddGroupingOffice(1, tenant_id: 7, code: 8);
+        await session.AddGroupingOffice(2, tenant_id: 8, code: 8);
+        await session.AddGroupingOffice(3, tenant_id: 8, code: 7);
+        await session.AddGroupingAssignment(tenant_id: 7, code: 8, no: 1);
+        await session.AddGroupingAssignment(tenant_id: 8, code: 8, no: 2);
+        await session.AddGroupingAssignment(tenant_id: 8, code: 7, no: 3);
+        await session.AddGroupingTimesheet(1, new AssignmentKey(7, 8, 1));
+        await session.AddGroupingTimesheet(2, new AssignmentKey(8, 8, 2));
+        await session.AddGroupingTimesheet(3, new AssignmentKey(8, 8, 2));
+        await session.AddGroupingTimesheet(4, new AssignmentKey(8, 7, 3));
+        await session.AddGroupingTimesheet(5, null);
+
+        var projected = await session.TimesheetsByAssignmentOffice();
+        var matched = await session.TimesheetsOfOffice(new OfficeByTenantIdAndCode(8, 7));
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    projected
+                        .Select(x =>
+                            x.Office is { } office
+                                ? $"{office.TenantId},{office.Code}:{x.N}"
+                                : $"null:{x.N}"
+                        )
+                        .Order(StringComparer.Ordinal)
+                )
+            )
+            .IsEqualTo("7,8:1|8,7:1|8,8:2|null:1");
+        await Assert.That(string.Join("|", matched.Select(x => $"{x.No}:{x.N}"))).IsEqualTo("3:1");
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");

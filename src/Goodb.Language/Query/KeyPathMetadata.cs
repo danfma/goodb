@@ -69,9 +69,9 @@ internal static class KeyPathMetadata
 
     /// <summary>
     /// Resolves the target column name referred to by <paramref name="referred"/> along <paramref name="path"/>
-    /// starting at <paramref name="entity"/>.
+    /// starting at <paramref name="entity"/>, or null when a reference of the path does not hold it.
     /// </summary>
-    public static string ReferredColumn(
+    public static string? HeldColumn(
         EntityCatalog entities,
         NamingConvention convention,
         CatalogEntity entity,
@@ -90,10 +90,9 @@ internal static class KeyPathMetadata
                 .ColumnsOf(currentEntity, reference, convention)
                 .FirstOrDefault(x => x.Column == currentColumn);
 
-            // Only a schema that is refused has none, as one with '@primary' on a reference.
             if (part is null)
             {
-                return currentColumn;
+                return null;
             }
 
             currentColumn = part.Referenced;
@@ -103,6 +102,18 @@ internal static class KeyPathMetadata
 
         return currentColumn;
     }
+
+    /// <summary>
+    /// The same as <see cref="HeldColumn"/> for a column that is under <paramref name="path"/>, which its references
+    /// hold. Only a schema that is refused has one that they do not, as one with '@primary' on a reference.
+    /// </summary>
+    public static string ReferredColumn(
+        EntityCatalog entities,
+        NamingConvention convention,
+        CatalogEntity entity,
+        string referred,
+        IEnumerable<string> path
+    ) => HeldColumn(entities, convention, entity, referred, path) ?? referred;
 
     /// <summary>
     /// Resolves the typed entity key for <paramref name="part"/>, preferring the explicit reference key when reached

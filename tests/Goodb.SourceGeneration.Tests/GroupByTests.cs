@@ -1689,6 +1689,108 @@ public sealed class GroupByTests
     }
 
     [Test]
+    public async Task Reference_inside_a_group_key_finds_the_part_that_it_shares_with_another_member()
+    {
+        const string SharedPartSchema = """
+            module sub
+
+            entity Org {
+              id: Int @primary
+              tenant_id: Int
+              code: Int
+
+              rules { unique(tenant_id, code) }
+            }
+
+            entity Project {
+              tenant_id: Int
+              org: Org by (tenant_id shared, code)
+              no: Int
+
+              rules { primary(tenant_id, org, no) }
+            }
+
+            entity Task {
+              project: Project
+              step: Int
+
+              rules { primary(project, step) }
+            }
+
+            entity Entry {
+              id: Int @primary
+              project: Project
+              task: Task?
+            }
+            """;
+
+        const string Units = """
+            query read_org() {
+              from e in Entry
+              group e by e.project into g
+              select { g.project.org; n = count(g) }
+            }
+
+            query match_org(k: Org by (tenant_id, code)) {
+              from e in Entry
+              group e by e.project into g
+              where g.project.org == k
+              select { g.project.no; n = count(g) }
+            }
+
+            query read_nested_org() {
+              from e in Entry
+              group e by e.task into g
+              order by g.task.project.org
+              select { g.task.project.org; n = count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(SharedPartSchema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(SharedPartSchema, Units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Reference_inside_a_group_key_is_refused_without_the_part_that_it_shares()
+    {
+        const string LackingSchema = """
+            module sub
+
+            entity Org {
+              id: Int @primary
+              tenant_id: Int
+              code: Int
+
+              rules { unique(tenant_id, code) }
+            }
+
+            entity Slot {
+              id: Int @primary
+              tenant_id: Int
+              other: Int
+              org: Org by (tenant_id shared, code)
+
+              rules { unique(other, org.code) }
+            }
+
+            entity Entry {
+              id: Int @primary
+              slot: Slot by (other, org.code)
+            }
+            """;
+
+        var diagnostics = Filled.Diagnostics(
+            LackingSchema,
+            "query q() { from e in Entry group e by e.slot into g select { g.slot.org; n = count(g) } }"
+        );
+
+        await Assert
+            .That(string.Join("\n", diagnostics))
+            .Contains("ORM342")
+            .And.Contains("g.slot.org.code");
+    }
+
+    [Test]
     [Arguments("select { x = g.partial.org }")]
     [Arguments("where g.partial.org == k select { g.partial.code }")]
     [Arguments("order by g.partial.org select { g.partial.code }")]

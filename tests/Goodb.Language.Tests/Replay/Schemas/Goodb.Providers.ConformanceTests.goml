@@ -2552,3 +2552,23 @@ create entity Stay {
   id: Int @primary
   berth: Berth
 }
+create entity Office {
+  id: Int @primary
+  tenant_id: Int
+  code: Int
+  rules {
+    unique(tenant_id, code)
+  }
+}
+create entity Assignment {
+  tenant_id: Int
+  office: Office by (tenant_id shared, code)
+  no: Int
+  rules {
+    primary(tenant_id, office, no)
+  }
+}
+create entity Timesheet {
+  id: Int @primary
+  assignment: Assignment?
+}

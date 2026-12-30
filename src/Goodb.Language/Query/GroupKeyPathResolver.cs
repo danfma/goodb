@@ -204,9 +204,12 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         // The outer key can hold more columns than this one, in another order, so each part is found by what it refers to.
         var byReferred = referred
-            .Select((column, index) => (column, index))
-            .GroupBy(x => x.column, System.StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First().index, System.StringComparer.Ordinal);
+            .Select(
+                (column, index) => new KeyPartEntry(subPaths[index], column, matched[index].Operand)
+            )
+            .Concat(HeldParts(composite, part, path))
+            .GroupBy(x => x.Column, System.StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), System.StringComparer.Ordinal);
 
         var held = subKeyType.Parts.Select(x => x.Column).Where(byReferred.ContainsKey).ToList();
 
@@ -224,27 +227,55 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         var extraParts = byReferred
             .Where(x => !held.Contains(x.Key))
-            .Select(x => new CarriedKeyColumn(x.Key, matched[x.Value].Operand))
+            .Select(x => new CarriedKeyColumn(x.Key, x.Value.Operand))
             .ToList();
 
-        return new Operand(
-            matched[byReferred[held[0]]].Operand.Sql,
-            GoodbType.From(part.Entity.Model.Name)
-        )
+        return new Operand(byReferred[held[0]].Operand.Sql, GoodbType.From(part.Entity.Model.Name))
         {
             Absence = key.Value.Absence,
             Key = new CompositeValue(
                 part.Entity,
                 subKeyType,
-                [.. held.Select(x => matched[byReferred[x]].Operand)],
+                [.. held.Select(x => byReferred[x].Operand)],
                 held
             )
             {
                 SuggestedPart = suggestedPath.Count > 0 ? string.Join(".", suggestedPath) : null,
                 ExtraParts = extraParts,
-                PartPaths = [.. held.Select(x => subPaths[byReferred[x]])],
+                PartPaths = [.. held.Select(x => byReferred[x].Path)],
             },
         };
+    }
+
+    // Every part of the nested key that the outer key holds, also under another member, which the reference then shares.
+    private IEnumerable<KeyPartEntry> HeldParts(
+        CompositeValue composite,
+        KeyPart part,
+        List<string> path
+    )
+    {
+        if (part.Owner is null || part.Reference is null)
+        {
+            yield break;
+        }
+
+        var columns = unit.Entities.ColumnsOf(part.Owner, part.Reference, unit.Convention);
+
+        foreach (var entry in KeyPartEntries(composite))
+        {
+            var held = KeyPathMetadata.HeldColumn(
+                unit.Entities,
+                unit.Convention,
+                composite.Entity,
+                entry.Column,
+                path
+            );
+
+            if (columns.FirstOrDefault(x => x.Referenced == held) is { } column)
+            {
+                yield return new KeyPartEntry(column.Path, column.Referenced, entry.Operand);
+            }
+        }
     }
 
     private static bool IsScalarPart(List<string> path, List<KeyPartEntry> matched) =>
