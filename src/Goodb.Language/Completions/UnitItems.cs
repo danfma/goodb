@@ -54,9 +54,10 @@ internal static class UnitItems
 
         var isRequired = IsRequired(expected.AssignedTo, scope, subject);
 
-        var expectedType =
-            TypeOf(expected.AssignedTo, scope, subject)
-            ?? TypeOf(expected.ComparedWith, scope, subject);
+        // A side of a comparison is not itself what is assigned.
+        var expectedType = expected.ComparedWith is { } compared
+            ? new ScopeTypes(scope, subject.Catalog, subject.Module).ValueTypeOf(compared)
+            : TypeOf(expected.AssignedTo, scope, subject);
 
         // One that may be missing is no value of a required member (052), unless '??' supplies a fallback, and an
         // instant and a wall-clock time are no values of each other (ORM048).
@@ -97,12 +98,17 @@ internal static class UnitItems
         }
 
         var functions = !expected.IsNameOnly
-            ? FunctionItems
-                .Functions(subject.Module, subject)
-                .Concat(FunctionItems.QualifiedFunctions(subject))
-                .Append(FunctionItems.LibraryCall())
-                .Concat(expected.AllowsAggregates ? Aggregates() : [])
-                .Concat(SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject))
+            ? WithoutOtherTime(
+                FunctionItems
+                    .Functions(subject.Module, subject)
+                    .Concat(FunctionItems.QualifiedFunctions(subject))
+                    .Append(FunctionItems.LibraryCall())
+                    .Concat(expected.AllowsAggregates ? Aggregates() : [])
+                    .Concat(
+                        SessionItems.Of(new ExpectedSessionValue(IsAfterPrefix: false), subject)
+                    ),
+                expectedType
+            )
             : [];
 
         var words = expected.OpensQuery
@@ -196,17 +202,17 @@ internal static class UnitItems
             )
             : null;
 
-    /// <summary>The value type of the other side of a comparison, where it is known.</summary>
-    public static string? TypeOf(
-        Expression? compared,
-        CursorScope scope,
-        CompletionSubject subject
+    /// <summary>
+    /// Without what is known to be of the other kind of time than the type: an instant and a wall-clock time are no
+    /// values of each other, and are not compared (ORM048).
+    /// </summary>
+    public static IEnumerable<Completion> WithoutOtherTime(
+        IEnumerable<Completion> items,
+        string? type
     ) =>
-        compared is not null
-        && new ScopeTypes(scope, subject.Catalog, subject.Module).Of(compared)
-            is ReceiverType.OfValue value
-            ? value.Type
-            : null;
+        type is null
+            ? items
+            : items.Where(x => x.ValueType is not { } given || !ValueComparison.Mixes(type, given));
 
     // The C# record of the items of the collection that is written, where they are of one.
     private static string? HeldBy(

@@ -283,24 +283,12 @@ internal static class GoodbCompletions
         var receiver = types.Of(expected.Receiver);
 
         // Only what refers to rows leads to a collection of them.
-        return !expected.IsOfSource ? ComparableMembers(expected, receiver, subject)
+        return !expected.IsOfSource
+                ? UnitItems.WithoutOtherTime(
+                    MemberItems.Of(receiver, subject),
+                    types.ValueTypeOf(expected.ComparedWith)
+                )
             : receiver is ReceiverType.OfRow row ? MemberItems.ReferencesToRows(row.Entity, subject)
             : [];
-    }
-
-    // An instant and a wall-clock time are not compared with each other (ORM048).
-    private static IEnumerable<Completion> ComparableMembers(
-        ExpectedMember expected,
-        ReceiverType? receiver,
-        CompletionSubject subject
-    )
-    {
-        var members = MemberItems.Of(receiver, subject);
-
-        return UnitItems.TypeOf(expected.ComparedWith, expected.Scope, subject) is { } compared
-            ? members.Where(x =>
-                x.ValueType is not { } type || !ValueComparison.Mixes(compared, type)
-            )
-            : members;
     }
 }

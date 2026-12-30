@@ -1852,8 +1852,8 @@ internal sealed class ExpressionParser(
         return Fail(Current, "expected a member name after '.'");
     }
 
-    // What the name at the cursor is compared with, where that name is all of its side: the side before it, or the one
-    // after the operator that follows. Nothing is read after the cursor otherwise, so what fails there is of no use.
+    // What the name at the cursor is compared with, where nothing else of its side is before it: the side before it, or
+    // the one after the operator that follows. Nothing is read after the cursor otherwise, so what fails there is of no use.
     private Expression? OtherSide()
     {
         for (var i = _side.Start; i < Position; i++)

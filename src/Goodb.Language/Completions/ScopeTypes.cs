@@ -49,6 +49,10 @@ internal sealed class ScopeTypes(
         return type;
     }
 
+    /// <summary>The type of one value, or null for what is none and for what is not known.</summary>
+    public string? ValueTypeOf(Expression? expression) =>
+        expression is not null && Of(expression) is ReceiverType.OfValue value ? value.Type : null;
+
     /// <summary>What a member of a row is, or of the one that each of the rows before it reaches.</summary>
     public ReceiverType? MemberOf(ReceiverType? receiver, string member)
     {

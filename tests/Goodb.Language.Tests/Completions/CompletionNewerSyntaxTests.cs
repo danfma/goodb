@@ -52,7 +52,7 @@ public sealed class CompletionNewerSyntaxTests
         scalar WallTime extending LocalDateTime
         entity Slot { at: LocalDateTime @primary }
         entity A {
-            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; later: LocalDateTime?; due: Slot
+            id: Int @primary; at: DateTime; local: LocalDateTime; named: Moment; done: Bool; later: LocalDateTime?; due: Slot
         }
         mutation m(instant: DateTime, wall: LocalDateTime, named_instant: Moment, named_wall: WallTime, text: String) {
 
@@ -661,6 +661,26 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(labels).Contains(offered).And.Contains("named_" + offered);
         await Assert.That(labels).Contains("text").And.Contains("a");
         await Assert.That(labels).DoesNotContain(leftOut).And.DoesNotContain("named_" + leftOut);
+    }
+
+    [Test]
+    public async Task A_comparison_that_is_assigned_is_held_to_what_is_compared()
+    {
+        var labels = Asked.Labels(Times + "update A a where a.id == 1 set { a.done = | == a.at }");
+
+        await Assert.That(labels).Contains("instant").And.DoesNotContain("wall");
+    }
+
+    [Test]
+    [Arguments("where a.at == |", true)]
+    [Arguments("where a.local == |", false)]
+    [Arguments("where a.id == 1 set { a.at = |", true)]
+    [Arguments("where a.id == 1 set { a.local = |", false)]
+    public async Task The_clock_is_offered_for_an_instant_alone(string written, bool isOffered)
+    {
+        var labels = Asked.Labels(Times + "update A a " + written);
+
+        await Assert.That(labels.Contains("std::now")).IsEqualTo(isOffered);
     }
 
     [Test]

@@ -23,7 +23,8 @@
 ### Fixed — completion leaves out the other kind of time in a comparison (#99)
 
 - In `a.at == |`, `| == a.at` and `a.at == b.|`, a parameter or a member of the other of `DateTime` and `LocalDateTime`
-  is no longer offered, which the build refuses with `ORM048`. A `scalar` over one of them counts as it.
+  is no longer offered, which the build refuses with `ORM048`. A `scalar` over one of them counts as it. A function that
+  gives the other kind, as `std::now()` does for a `LocalDateTime`, is left out too, also where a value is assigned.
 
 ### Language — a clause may follow a `let` on the same line (#132)
 
