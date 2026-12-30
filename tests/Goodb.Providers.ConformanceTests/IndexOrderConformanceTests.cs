@@ -42,6 +42,11 @@ public sealed class IndexOrderConformanceTests
         await Assert.That(postgres.Refusal?.Code).IsEqualTo("ORM242");
         await Assert.That(sqlite.Refusal?.Code).IsEqualTo("ORM242");
 
+        // A whole command, which can take the options of the command in use.
+        await Assert
+            .That(sqlite.Refusal?.Message)
+            .Contains("then mark applied ('goodb migration mark <name> --applied')");
+
         await databases.ApplyAsync(Directory(merged), SqliteDirectory(merged));
     }
 

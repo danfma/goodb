@@ -88,8 +88,9 @@ internal static class DatabaseOrder
 
     private static string RecordAgain(MigrationName moved, MigrationName missed) =>
         $"If the database has what {missed} does, only its history is wrong: forget the records from the last record back "
-        + $"to {moved} ('goodb migration mark <name> --forget'), then mark applied ('--applied'), in the order of the "
-        + "files, each one that the database has, with what their 'sql' and data statements do. Run no 'apply' until "
+        + $"to {moved} ('goodb migration mark <name> --forget'), then mark applied "
+        + "('goodb migration mark <name> --applied'), in the order of the files, each one that the database has, with "
+        + "what their 'sql' and data statements do. Run no 'apply' until "
         + $"then. If it does not have what {missed} does, that one has to run after those it has: change its file where "
         + $"it has to for that, and put it after the others with 'goodb migration rebase --move {missed}'.";
 

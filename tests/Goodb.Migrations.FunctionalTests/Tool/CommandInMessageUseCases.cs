@@ -119,6 +119,7 @@ public sealed class CommandInMessageUseCases
         await using var database = await ToolDatabase.CreateAsync(provider);
         var run = new ProjectRun(solution, database);
         await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+
         await run.RunAsync(
             "create",
             "--empty",
@@ -156,6 +157,23 @@ public sealed class CommandInMessageUseCases
             .That(forget.Error)
             .Contains($"'goodb migration mark <name> --applied {Given}'")
             .Because(forget.Transcript);
+    }
+
+    // The message passes through more than one hand before it is written: the options go in once.
+    [Test]
+    public async Task A_mark_without_its_migration_gives_the_options_once()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+
+        var mark = await run.GoodbAsync(["mark", "--applied", .. Options()]);
+
+        await Assert
+            .That(mark.Error)
+            .Contains($"'goodb migration mark <number or name> --applied {Given}'")
+            .Because(mark.Transcript);
     }
 
     private static string[] Options() => Given.Split(' ');

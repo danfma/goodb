@@ -170,9 +170,7 @@ internal static class HistoryCommands
         if (migration.StartsWith('-'))
         {
             throw new CommandFailedException(
-                ProblemPresenter.Said(
-                    "Name the migration before the options: 'goodb migration mark <number or name> --applied'."
-                )
+                "Name the migration before the options: 'goodb migration mark <number or name> --applied'."
             );
         }
 
@@ -186,7 +184,7 @@ internal static class HistoryCommands
             throw new CommandFailedException(
                 converted
                     ? "--converted takes no migration: it looks at every applied one."
-                    : "Name the migration: goodb migration mark <number or name> --applied."
+                    : "Name the migration: 'goodb migration mark <number or name> --applied'."
             );
         }
 
@@ -329,6 +327,7 @@ internal static class HistoryCommands
             Console.WriteLine(
                 ProblemPresenter.Said("Drift: 'goodb migration create' would write:")
             );
+
             TellLines(status.Drift);
         }
 
@@ -380,7 +379,7 @@ internal static class HistoryCommands
             Console.WriteLine($"{done}: {string.Join(", ", report.Migrations)}");
         }
 
-        TellLines(report.Notes);
+        TellLines(report.Notes.Select(ProblemPresenter.Said));
 
         return 0;
     }
@@ -389,7 +388,7 @@ internal static class HistoryCommands
     {
         foreach (var line in lines.Select(x => "  " + x))
         {
-            Console.WriteLine(ProblemPresenter.Said(line));
+            Console.WriteLine(line);
         }
     }
 
