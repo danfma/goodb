@@ -52,7 +52,11 @@ internal sealed class DeclareBlock
             new Statement(entity, name => new IndentedBlock(head(name) + " {", changes))
         );
 
-    public void WriteTo(MigrationText migration)
+    public bool IsEmpty => _statements.Count == 0;
+
+    /// <param name="migration">The migration that takes the block.</param>
+    /// <param name="retyped">The columns that the SQL of the person gives another type, one to a line.</param>
+    public void WriteTo(MigrationText migration, IReadOnlyList<string> retyped)
     {
         if (_statements.Count == 0)
         {
@@ -73,6 +77,14 @@ internal sealed class DeclareBlock
                 "# Nothing here runs by itself: the SQL also creates the tables of these new entities, with their"
             );
             lines.Add($"# keys: {string.Join(", ", _created.Select(x => NameIn(module, x)))}.");
+        }
+
+        if (retyped.Count > 0)
+        {
+            lines.Add(
+                "# The SQL gives each of these columns its new type, the copies of a changed one among them:"
+            );
+            lines.AddRange(retyped.Select(x => "#   " + ChangeLine.OneLine(x)));
         }
 
         var statements = _statements.Select(x => x.Written(NameIn(module, x.Entity))).ToList();

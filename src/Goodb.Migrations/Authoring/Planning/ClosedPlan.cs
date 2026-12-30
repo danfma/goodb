@@ -33,22 +33,33 @@ internal static class ClosedPlan
     {
         var plan = MigrationPlanner.Plan(given, project, convention, extensions, target);
 
-        if (plan.Refused.Count > 0 || plan.MovedFunctions.Count == 0)
+        if (plan.Refused.Count > 0)
         {
             return plan;
         }
 
-        var after =
-            plan.Text.Length == 0
-                ? given
-                : MigrationReplay
-                    .Run(
-                        [.. history, MigrationParser.Parse(Planned, plan.Text)],
-                        convention,
-                        target
-                    )
-                    .Final;
+        // What a 'declare' retypes is read off the replay of it, and then written over it.
+        if (plan.HasDeclare)
+        {
+            var retyped = RetypedColumns.Of(ReplayOf(plan.Text).Steps, Planned, convention, target);
+
+            plan = MigrationPlanner.Plan(given, project, convention, extensions, target, retyped);
+        }
+
+        if (plan.MovedFunctions.Count == 0)
+        {
+            return plan;
+        }
+
+        var after = plan.Text.Length == 0 ? given : ReplayOf(plan.Text).Final;
 
         return MovedFunctionClosing.Of(plan, after, convention, target);
+
+        ReplayResult ReplayOf(string text) =>
+            MigrationReplay.Run(
+                [.. history, MigrationParser.Parse(Planned, text)],
+                convention,
+                target
+            );
     }
 }

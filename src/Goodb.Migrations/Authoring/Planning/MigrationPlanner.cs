@@ -31,6 +31,7 @@ internal sealed class MigrationPlanner
     private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
     private readonly List<MovedFunction> _moved = [];
+    private IReadOnlyList<string> _retyped = [];
 
     private MigrationPlanner(
         ReplayedSchema replayed,
@@ -59,7 +60,8 @@ internal sealed class MigrationPlanner
         SchemaShape project,
         NamingConvention convention,
         IReadOnlyList<DatabaseExtension> extensions,
-        TargetDatabase target = TargetDatabase.Every
+        TargetDatabase target = TargetDatabase.Every,
+        IReadOnlyList<string>? retyped = null
     )
     {
         var planner = new MigrationPlanner(
@@ -67,7 +69,10 @@ internal sealed class MigrationPlanner
             project,
             convention,
             new ExtensionLines(state.Extensions, extensions)
-        );
+        )
+        {
+            _retyped = retyped ?? [],
+        };
 
         planner.WriteAll();
 
@@ -79,6 +84,7 @@ internal sealed class MigrationPlanner
         {
             Refused = [.. planner._changed.SelectMany(x => x.Changes.Refused)],
             MovedFunctions = planner._moved,
+            HasDeclare = !planner._declare.IsEmpty,
         };
     }
 
@@ -544,7 +550,7 @@ internal sealed class MigrationPlanner
             _declare.Alter(pair.QualifiedName, changes.Declared);
         }
 
-        _declare.WriteTo(_migration);
+        _declare.WriteTo(_migration, _retyped);
     }
 
     // An external entity is forgotten, and never kept: there is no table of the project to hold on to.

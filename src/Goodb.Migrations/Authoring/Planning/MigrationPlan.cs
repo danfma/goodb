@@ -17,6 +17,9 @@ internal sealed record MigrationPlan(
     /// <summary>What keeps the migration from being written: with any, there is no file.</summary>
     public IReadOnlyList<DiagnosticInfo> Refused { get; init; } = [];
 
+    /// <summary>Whether it has a <c>declare</c>, whose SQL a person writes.</summary>
+    public bool HasDeclare { get; init; }
+
     /// <summary>Those that <see cref="MovedFunctionClosing"/> still has to close.</summary>
     public IReadOnlyList<MovedFunction> MovedFunctions { get; init; } = [];
 }

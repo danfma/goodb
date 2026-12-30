@@ -281,6 +281,9 @@ public class CreateTests
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
+                # The SQL gives each of these columns its new type, the copies of a changed one among them:
+                #   postgres: m.item.note integer
+                #   sqlite: m.item.note INTEGER, with no CHECK of a size
                 declare {
                   alter entity Item {
                     // The column comes back with the data it was kept with, which may be out of date.
@@ -692,6 +695,9 @@ public class CreateTests
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
+                # The SQL gives each of these columns its new type, the copies of a changed one among them:
+                #   postgres: m.k.id text
+                #   sqlite: m.k.id TEXT, with no CHECK of a size
                 declare {
                   alter entity K {
                     alter id: String @primary
@@ -733,6 +739,13 @@ public class CreateTests
 
                 # create cannot write this change. Replace `todo` by `sql`, `postgres::sql` or `sqlite::sql` blocks, or leave `run {}`
                 # if every database already has it (see `migration mark`).
+                # The SQL gives each of these columns its new type, the copies of a changed one among them:
+                #   postgres: m.customer.id uuid
+                #   postgres: m.customer.a integer
+                #   postgres: m.order.customer_id uuid
+                #   sqlite: m.customer.id TEXT, with no CHECK of a size
+                #   sqlite: m.customer.a INTEGER, with no CHECK of a size
+                #   sqlite: m.order.customer_id TEXT, with no CHECK of a size
                 declare {
                   alter entity Customer {
                     alter id: Uuid @primary
