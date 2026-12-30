@@ -919,6 +919,30 @@ public sealed class GroupByConformanceTests
         await Assert.That(rows[1].SaleIds.ToArray()).IsEquivalentTo([4, 5]);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Sealed_grouped_projection_alias_matching_root_column_does_not_shadow_key(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+
+        var rows = await session.GroupedAliasCollidingWithRootColumn();
+
+        await Assert.That(rows.Count).IsEqualTo(2);
+
+        await Assert.That(rows[0].Key).IsEqualTo("draft");
+        await Assert.That(rows[0].Status).IsEqualTo(1);
+        await Assert.That(rows[0].Ticket).IsEqualTo(80m);
+
+        await Assert.That(rows[1].Key).IsEqualTo("paid");
+        await Assert.That(rows[1].Status).IsEqualTo(5);
+        await Assert.That(rows[1].Ticket).IsEqualTo(30.4m);
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");

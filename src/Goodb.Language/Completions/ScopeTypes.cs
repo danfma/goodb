@@ -411,22 +411,55 @@ internal sealed class ScopeTypes(
         return new ReceiverType.OfValue(matched[0].DslType);
     }
 
-    private bool IsNullable(Expression expression) =>
-        expression switch
+    private bool IsNullable(Expression expression)
+    {
+        if (_depth == MaxDepth)
         {
-            GroupedExpression grouped => IsNullable(grouped.Inner),
-            JsonValueExpression => true,
-            NameExpression path => IsNullablePath(path),
-            ArithmeticExpression arithmetic => IsNullable(arithmetic.Left)
-                || IsNullable(arithmetic.Right),
-            CoalesceExpression coalesce => IsNullable(coalesce.Right),
-            ChoiceExpression choice => IsNullable(choice.Then) || IsNullable(choice.Otherwise),
-            AggregateCallExpression call => call.Kind
-                is AggregateKind.Average
-                    or AggregateKind.Min
-                    or AggregateKind.Max,
-            _ => false,
-        };
+            return false;
+        }
+
+        _depth++;
+
+        try
+        {
+            return expression switch
+            {
+                GroupedExpression grouped => IsNullable(grouped.Inner),
+                JsonValueExpression => true,
+                NameExpression path => IsNullablePath(path),
+                ArithmeticExpression arithmetic => IsNullable(arithmetic.Left)
+                    || IsNullable(arithmetic.Right),
+                CoalesceExpression coalesce => IsNullable(coalesce.Right),
+                ChoiceExpression choice => IsNullable(choice.Then) || IsNullable(choice.Otherwise),
+                AggregateCallExpression call => call.Kind
+                    is AggregateKind.Average
+                        or AggregateKind.Min
+                        or AggregateKind.Max,
+                _ => false,
+            };
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
+    private bool IsNullableLet(string name, Expression value)
+    {
+        if (!_activeLets.Add(name))
+        {
+            return false;
+        }
+
+        try
+        {
+            return IsNullable(value);
+        }
+        finally
+        {
+            _activeLets.Remove(name);
+        }
+    }
 
     private bool IsNullablePath(NameExpression path)
     {
@@ -447,7 +480,7 @@ internal sealed class ScopeTypes(
         {
             if (scoped is { Origin: NameOrigin.Let, Value: { } letValue })
             {
-                return IsNullable(letValue);
+                return IsNullableLet(scoped.Text, letValue);
             }
 
             return scope.Parameters.FirstOrDefault(x => x.Name == root)?.MayBeMissing == true;

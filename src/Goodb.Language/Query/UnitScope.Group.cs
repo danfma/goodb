@@ -71,7 +71,7 @@ internal sealed partial class UnitScope
         expression is NameExpression { Segments.Count: >= 2 } name
         && Group(name.Segments[0].Text) is { } group
         && group.Keys.TryGetValue(name.Segments[1].Text, out var groupKey)
-            ? new GroupKeyPathResolver(unit, Diagnostics).ExamplePart(groupKey, name)
+            ? _groupKeyPaths.ExamplePart(groupKey, name)
             : null;
 
     /// <summary>
@@ -181,7 +181,7 @@ internal sealed partial class UnitScope
 
         if (name.Segments.Count > 2)
         {
-            return new GroupKeyPathResolver(unit, Diagnostics).ReadPart(group, key, name);
+            return _groupKeyPaths.ReadPart(group, key, name);
         }
 
         unit.Names?.Add(keySegment.Location, key.Name, key.SymbolKind, key.Declaration);
@@ -192,7 +192,7 @@ internal sealed partial class UnitScope
     private bool IsCompositeGroupKeyPath(
         GroupKeySymbol groupKey,
         EquatableArray<NameSegment> segments
-    ) => new GroupKeyPathResolver(unit, Diagnostics).IsCompositePath(groupKey, segments);
+    ) => _groupKeyPaths.IsCompositePath(groupKey, segments);
 
     private Operand? ReadGroupShapeMember(GroupShapeRow row, NameExpression name)
     {

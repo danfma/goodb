@@ -180,39 +180,6 @@ internal sealed class QueryStages
             order = OrderOfDistinct(order, selection);
         }
 
-        if (
-            Current.IsGrouped
-            && alias is not null
-            && GroupedBlockSealer.NeedsSeal(
-                Current.GroupAlias,
-                selection.Items,
-                Current.Having,
-                order,
-                selection.Distinct,
-                sealCollections: true,
-                SqlInspect.IsSubqueryNode
-            )
-        )
-        {
-            return GroupedBlockSealer.SealStage(
-                from,
-                alias,
-                Current.GroupAlias,
-                selection.Items,
-                Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
-                Current.Where,
-                Current.GroupBy,
-                Current.Having,
-                rows,
-                order,
-                Current.Take,
-                Current.Skip,
-                selection.Distinct,
-                selection.Lock,
-                out _
-            );
-        }
-
         if (Current.IsPaged && selection.ReadsChildren && !selection.Distinct && !Current.IsGrouped)
         {
             return Paged(from, alias!, selection, rows, order);
@@ -237,6 +204,14 @@ internal sealed class QueryStages
             IsOrderTotal = SourceOrder.Count > 0 && !All.Any(x => x.MayRepeatRows),
         };
 
+        if (
+            alias is not null
+            && GroupedBlockSealer.NeedsSeal(block, sealCollections: true, SqlInspect.IsSubqueryNode)
+        )
+        {
+            return GroupedBlockSealer.SealStage(block, alias, rows, out _);
+        }
+
         return Over(rows, block, alias);
     }
 
@@ -254,49 +229,7 @@ internal sealed class QueryStages
             var stageKeys = Order(stage, keys);
             var stageJoins = Join(stage.Steps, stage.FilterJoins, stage.OrderJoins);
 
-            if (
-                stage.IsGrouped
-                && alias is not null
-                && GroupedBlockSealer.NeedsSeal(
-                    stage.GroupAlias,
-                    stage.Exports,
-                    stage.Having,
-                    stageKeys,
-                    distinct: false,
-                    sealCollections: true,
-                    SqlInspect.IsSubqueryNode
-                )
-            )
-            {
-                rows = GroupedBlockSealer.SealStage(
-                    from,
-                    alias,
-                    stage.GroupAlias,
-                    stage.Exports,
-                    stageJoins,
-                    stage.Where,
-                    stage.GroupBy,
-                    stage.Having,
-                    rows,
-                    stageKeys,
-                    stage.Take,
-                    stage.Skip,
-                    distinct: false,
-                    rowLock: null,
-                    out keys
-                );
-
-                continue;
-            }
-
-            var exported = new List<ExpressionItem>(stage.Exports);
-
-            keys =
-                stage.IsGrouped && alias is not null
-                    ? GroupedBlockSealer.ExportOrderKeys(stageKeys, exported, alias)
-                    : stageKeys;
-
-            var part = new SelectBlock(from, [.. exported])
+            var part = new SelectBlock(from, [.. stage.Exports])
             {
                 Joins = [.. stageJoins],
                 Where = [.. stage.Conditions],
@@ -307,6 +240,31 @@ internal sealed class QueryStages
                 Take = stage.Take,
                 Skip = stage.Skip,
             };
+
+            if (
+                alias is not null
+                && GroupedBlockSealer.NeedsSeal(
+                    part,
+                    sealCollections: true,
+                    SqlInspect.IsSubqueryNode
+                )
+            )
+            {
+                rows = GroupedBlockSealer.SealStage(part, alias, rows, out keys);
+
+                continue;
+            }
+
+            if (stage.IsGrouped && alias is not null)
+            {
+                var exported = new List<ExpressionItem>(stage.Exports);
+                keys = GroupedBlockSealer.ExportOrderKeys(stageKeys, exported, alias);
+                part = part with { Items = [.. exported] };
+            }
+            else
+            {
+                keys = stageKeys;
+            }
 
             rows = Over(rows, part, alias);
         }

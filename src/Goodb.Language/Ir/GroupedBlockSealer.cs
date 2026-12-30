@@ -12,34 +12,37 @@ namespace Goodb.SourceGeneration.Ir;
 internal static class GroupedBlockSealer
 {
     /// <summary>
-    /// Whether a grouped block requires sealing for <paramref name="wrapsInSubquery"/> across its items,
-    /// <c>HAVING</c>, or <c>ORDER BY</c>.
+    /// Whether grouped <paramref name="block"/> requires sealing for <paramref name="wrapsInSubquery"/> (or for
+    /// selected collections when <paramref name="sealCollections"/> is true).
     /// </summary>
     public static bool NeedsSeal(
-        string? groupAlias,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlExpr> having,
-        IReadOnlyList<SqlOrderExpr> order,
-        bool distinct,
+        SelectBlock block,
         bool sealCollections,
         Func<SqlExpr, bool> wrapsInSubquery
     )
     {
-        if (sealCollections && items.OfType<CollectionItem>().Any() && !distinct)
-        {
-            return true;
-        }
-
-        if (groupAlias is null)
+        if (block.GroupBy.Count == 0)
         {
             return false;
         }
 
-        return items
-                .OfType<ExpressionItem>()
+        if (sealCollections && block.Items.OfType<CollectionItem>().Any() && !block.Distinct)
+        {
+            return true;
+        }
+
+        if (block.GroupAlias is not { } groupAlias)
+        {
+            return false;
+        }
+
+        return block
+                .Items.OfType<ExpressionItem>()
                 .Any(x => SqlInspect.HasWrappedGroupAggregate(x.Expr, groupAlias, wrapsInSubquery))
-            || having.Any(x => SqlInspect.HasWrappedGroupAggregate(x, groupAlias, wrapsInSubquery))
-            || order.Any(x =>
+            || block.Having.Any(x =>
+                SqlInspect.HasWrappedGroupAggregate(x, groupAlias, wrapsInSubquery)
+            )
+            || block.OrderBy.Any(x =>
                 SqlInspect.HasWrappedGroupAggregate(x.Expr, groupAlias, wrapsInSubquery)
             );
     }
@@ -48,81 +51,38 @@ internal static class GroupedBlockSealer
     /// Seals a grouped query stage during IR assembly for dialect-neutral subqueries and nested collections.
     /// </summary>
     public static SelectBlock SealStage(
-        RowSource from,
+        SelectBlock block,
         string alias,
-        string? groupAlias,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlJoinClause> joins,
-        IReadOnlyList<SqlExpr> where,
-        IReadOnlyList<SqlGroupExpr> groupBy,
-        IReadOnlyList<SqlExpr> having,
         SelectBlock? preceding,
-        IReadOnlyList<SqlOrderExpr> order,
-        SqlLimit? take,
-        SqlLimit? skip,
-        bool distinct,
-        SqlRowLock? rowLock,
         out List<SqlOrderExpr> carriedOrder
     ) =>
         Seal(
-            from,
+            block,
             alias,
-            groupAlias,
-            items,
-            joins,
-            where,
-            groupBy,
-            having,
             preceding,
-            order,
-            take,
-            skip,
-            distinct,
-            rowLock,
             SqlInspect.IsSubqueryNode,
             keepInnerGroupAlias: true,
             out carriedOrder
         );
 
     /// <summary>
-    /// Lowers a grouped <see cref="SelectBlock"/> for a specific dialect when any expression wraps a group aggregate in
-    /// a dialect-rendered subquery (e.g. PostgreSQL <see cref="FitExpr"/> or SQLite Decimal isolation / <c>EndsWith</c>).
+    /// Lowers a grouped <see cref="SelectBlock"/> when any expression places a group aggregate inside a node matched
+    /// by <paramref name="wrapsInSubquery"/>.
     /// </summary>
     public static SelectBlock SealForDialect(SelectBlock block, Func<SqlExpr, bool> wrapsInSubquery)
     {
         if (
-            block.GroupBy.Count == 0
-            || block.GroupAlias is not { } groupAlias
-            || SourceAlias(block.From) is not { } alias
-            || !NeedsSeal(
-                groupAlias,
-                block.Items,
-                block.Having,
-                block.OrderBy,
-                block.Distinct,
-                sealCollections: false,
-                wrapsInSubquery
-            )
+            SourceAlias(block.From) is not { } alias
+            || !NeedsSeal(block, sealCollections: false, wrapsInSubquery)
         )
         {
             return block;
         }
 
         return Seal(
-            block.From,
+            block,
             alias,
-            groupAlias,
-            block.Items,
-            block.Joins,
-            block.Where,
-            block.GroupBy,
-            block.Having,
             preceding: null,
-            block.OrderBy,
-            block.Take,
-            block.Skip,
-            block.Distinct,
-            block.Lock,
             wrapsInSubquery,
             keepInnerGroupAlias: false,
             out _
@@ -166,26 +126,22 @@ internal static class GroupedBlockSealer
     }
 
     private static SelectBlock Seal(
-        RowSource from,
+        SelectBlock block,
         string alias,
-        string? groupAlias,
-        IReadOnlyList<SqlSelectItem> items,
-        IReadOnlyList<SqlJoinClause> joins,
-        IReadOnlyList<SqlExpr> where,
-        IReadOnlyList<SqlGroupExpr> groupBy,
-        IReadOnlyList<SqlExpr> having,
         SelectBlock? preceding,
-        IReadOnlyList<SqlOrderExpr> order,
-        SqlLimit? take,
-        SqlLimit? skip,
-        bool distinct,
-        SqlRowLock? rowLock,
         Func<SqlExpr, bool> wrapsInSubquery,
         bool keepInnerGroupAlias,
         out List<SqlOrderExpr> carriedOrder
     )
     {
-        var (innerItems, outerItems) = PartitionItems(items, alias, groupAlias, wrapsInSubquery);
+        var groupAlias = block.GroupAlias;
+
+        var (innerItems, outerItems) = PartitionItems(
+            block.Items,
+            alias,
+            groupAlias,
+            wrapsInSubquery
+        );
 
         var unguardedHoister = CreateAggregateHoister(
             groupAlias,
@@ -197,7 +153,7 @@ internal static class GroupedBlockSealer
         HoistItems(outerItems, unguardedHoister, groupAlias, wrapsInSubquery);
 
         var (innerHaving, outerWhere) = PartitionHaving(
-            having,
+            block.Having,
             innerItems,
             alias,
             groupAlias,
@@ -206,15 +162,15 @@ internal static class GroupedBlockSealer
 
         var hasOuterOrder =
             groupAlias is not null
-            && order.Any(x =>
+            && block.OrderBy.Any(x =>
                 SqlInspect.HasWrappedGroupAggregate(x.Expr, groupAlias, wrapsInSubquery)
             );
 
         // DISTINCT, outer post-aggregate WHERE, and hoisted outer ORDER BY must run before LIMIT/OFFSET.
-        var pageOnOuter = distinct || outerWhere.Count > 0 || hasOuterOrder;
+        var pageOnOuter = block.Distinct || outerWhere.Count > 0 || hasOuterOrder;
 
         carriedOrder = BuildCarriedOrder(
-            order,
+            block.OrderBy,
             innerItems,
             alias,
             unguardedHoister,
@@ -222,65 +178,78 @@ internal static class GroupedBlockSealer
             wrapsInSubquery
         );
 
-        var grouped = new SelectBlock(from, [.. innerItems])
+        var grouped = block with
         {
-            Joins = [.. joins],
-            Where = [.. where],
-            GroupBy = [.. groupBy],
+            Items = [.. innerItems],
             GroupAlias = keepInnerGroupAlias ? groupAlias : null,
             Having = [.. innerHaving],
-            OrderBy = pageOnOuter ? [] : [.. order],
-            Take = pageOnOuter ? null : take,
-            Skip = pageOnOuter ? null : skip,
-            Lock = rowLock,
+            OrderBy = pageOnOuter ? [] : block.OrderBy,
+            Take = pageOnOuter ? null : block.Take,
+            Skip = pageOnOuter ? null : block.Skip,
+            Distinct = false,
+            IsOrderTotal = false,
         };
 
         var source = preceding is null ? grouped : BlockSealer.Seal(preceding, grouped, alias);
 
-        // When paging moves to the outer layer and collections are selected, seal the page before collections so
-        // lateral/correlated child queries evaluate only for rows inside the page.
         if (
             pageOnOuter
-            && (take is not null || skip is not null)
-            && !distinct
+            && (block.Take is not null || block.Skip is not null)
+            && !block.Distinct
             && outerItems.OfType<CollectionItem>().Any()
         )
         {
-            var page = new SelectBlock(from, [])
-            {
-                Where = [.. outerWhere],
-                OrderBy = [.. carriedOrder],
-                Take = take,
-                Skip = skip,
-            };
-
-            var outerWithChildren = new SelectBlock(from, [.. outerItems])
-            {
-                OrderBy = [.. carriedOrder],
-                Distinct = distinct,
-            };
-
-            return BlockSealer.Seal(
-                BlockSealer.Seal(source, page, alias),
-                outerWithChildren,
-                alias
+            return SealOuterPageWithCollections(
+                source,
+                block,
+                alias,
+                outerItems,
+                outerWhere,
+                carriedOrder
             );
         }
 
-        var outer = new SelectBlock(from, [.. outerItems])
+        var outer = new SelectBlock(block.From, [.. outerItems])
         {
             Where = [.. outerWhere],
             OrderBy = [.. carriedOrder],
-            Take = pageOnOuter ? take : null,
-            Skip = pageOnOuter ? skip : null,
-            Distinct = distinct,
+            Take = pageOnOuter ? block.Take : null,
+            Skip = pageOnOuter ? block.Skip : null,
+            Distinct = block.Distinct,
         };
 
         return BlockSealer.Seal(source, outer, alias);
     }
 
+    // When paging moves to the outer layer and collections are selected, seal the page before collections so
+    // lateral/correlated child queries evaluate only for rows inside the page.
+    private static SelectBlock SealOuterPageWithCollections(
+        SelectBlock source,
+        SelectBlock block,
+        string alias,
+        List<SqlSelectItem> outerItems,
+        List<SqlExpr> outerWhere,
+        List<SqlOrderExpr> carriedOrder
+    )
+    {
+        var page = new SelectBlock(block.From, [])
+        {
+            Where = [.. outerWhere],
+            OrderBy = [.. carriedOrder],
+            Take = block.Take,
+            Skip = block.Skip,
+        };
+
+        var outerWithChildren = new SelectBlock(block.From, [.. outerItems])
+        {
+            OrderBy = [.. carriedOrder],
+        };
+
+        return BlockSealer.Seal(BlockSealer.Seal(source, page, alias), outerWithChildren, alias);
+    }
+
     private static (List<ExpressionItem> InnerItems, List<SqlSelectItem> OuterItems) PartitionItems(
-        IReadOnlyList<SqlSelectItem> items,
+        EquatableArray<SqlSelectItem> items,
         string alias,
         string? groupAlias,
         Func<SqlExpr, bool> wrapsInSubquery
@@ -300,7 +269,9 @@ internal static class GroupedBlockSealer
                 )
             )
             {
-                var innerName = expr.Alias ?? $"__gs{i}";
+                // Always use a synthetic inner alias so a user projection name (e.g. 'status = count(g)') never
+                // shadows a grouped root column exported later by BlockSealer.
+                var innerName = $"__gs{i}";
                 innerItems.Add(expr with { Alias = innerName });
 
                 var exported = new ColumnExpr(
@@ -368,7 +339,7 @@ internal static class GroupedBlockSealer
     }
 
     private static (List<SqlExpr> InnerHaving, List<SqlExpr> OuterWhere) PartitionHaving(
-        IReadOnlyList<SqlExpr> having,
+        EquatableArray<SqlExpr> having,
         List<ExpressionItem> innerItems,
         string alias,
         string? groupAlias,
@@ -424,7 +395,7 @@ internal static class GroupedBlockSealer
     }
 
     private static List<SqlOrderExpr> BuildCarriedOrder(
-        IReadOnlyList<SqlOrderExpr> order,
+        EquatableArray<SqlOrderExpr> order,
         List<ExpressionItem> innerItems,
         string alias,
         SqlRewriter hoistAggregates,

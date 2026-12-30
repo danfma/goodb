@@ -60,26 +60,29 @@ internal static class KeyPathMetadata
         IEnumerable<string> path
     )
     {
+        var currentEntity = entity;
+        var currentColumn = referred;
+
         foreach (var name in path)
         {
-            var reference = entity.Model.References.First(x => x.Name == name);
+            var reference = currentEntity.Model.References.First(x => x.Name == name);
 
             var part = entities
-                .ColumnsOf(entity, reference, convention)
-                .FirstOrDefault(x => x.Column == referred);
+                .ColumnsOf(currentEntity, reference, convention)
+                .FirstOrDefault(x => x.Column == currentColumn);
 
             // Only a schema that is refused has none, as one with '@primary' on a reference.
             if (part is null)
             {
-                return referred;
+                return currentColumn;
             }
 
-            referred = part.Referenced;
+            currentColumn = part.Referenced;
 
-            entity = entities.Target(entity, reference)!;
+            currentEntity = entities.Target(currentEntity, reference)!;
         }
 
-        return referred;
+        return currentColumn;
     }
 
     /// <summary>

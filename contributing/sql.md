@@ -8,8 +8,8 @@ For who changes the SQL of a query or of a command. Why the parts are these ones
 - Everything lowers to the tree of `src/Goodb.Language/Ir/SqlIr.cs`, which says nothing of a dialect. A word of
   PostgreSQL or of SQLite is written only in `PostgreSqlRenderer` and `SqliteRenderer`, over `SqlDialectRendererBase`, in
   `src/Goodb.Language/Ir/Dialects` (`DialectBoundaryTests` looks for it elsewhere).
-- A new `SqlExpr` needs an arm in `SqlRewriter`, which throws for what it does not know, in the renderers, and in
-  `CheckSqlWriter` if a check or a policy may hold it.
+- A new `SqlExpr` needs an arm in `SqlRewriter`, `SqlInspect`, and `StatementTables`, which throw for what they do not
+  know, in the renderers, and in `CheckSqlWriter` if a check or a policy may hold it.
 - The text that `CheckSqlWriter` writes for an expression that already exists cannot change: it is the definition of
   constraints in databases that nobody migrated.
 - Emitters loop over `SourceWriter.Renderers`, never `DialectRenderers.All`. A project of PostgreSQL alone has no SQL of

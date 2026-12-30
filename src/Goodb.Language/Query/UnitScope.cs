@@ -34,6 +34,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     // Transactional log of mutations appended to grouped stages during speculative reads, rolled back by Forget (087).
     private readonly List<GroupStageMutation> _groupMutations = [];
 
+    private readonly GroupKeyPathResolver _groupKeyPaths = new(unit, diagnostics);
+
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
     private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];

@@ -703,3 +703,15 @@ query grouped_paged_outer_having_with_collection() {
     )
   }
 }
+
+# Sealed grouped projection whose computed alias ('status') matches a grouped root column ('s.status').
+query grouped_alias_colliding_with_root_column() {
+  from s in Sale
+  group s by s.status into g
+  order by g.status ascending
+  select {
+    key = g.status
+    status = count(g)
+    ticket = sum(from x in g select x.total) / count(g)
+  }
+}

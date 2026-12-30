@@ -812,31 +812,35 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // the order of the clauses.
     protected override SelectBlock Lower(SelectBlock block)
     {
-        block = base.Lower(block);
+        var current = base.Lower(block);
 
         var computed = new HashSet<string>(
-            block.Joins.OfType<ComputeJoin>().Select(x => x.Alias),
+            current.Joins.OfType<ComputeJoin>().Select(x => x.Alias),
             System.StringComparer.Ordinal
         );
 
         if (computed.Count == 0)
         {
-            return block;
+            return current;
         }
 
-        var (inStep, after, later) = Split(block.Joins, computed);
+        var (inStep, after, later) = Split(current.Joins, computed);
 
-        var applied = block
+        var applied = current
             .Where.Where(x =>
                 !SqlRewriter.Reads(x).Any(a => computed.Contains(a) || later.Contains(a))
             )
             .ToList();
 
-        var step = new SelectBlock(block.From, []) { Joins = [.. inStep], Where = [.. applied] };
+        var step = new SelectBlock(current.From, []) { Joins = [.. inStep], Where = [.. applied] };
 
-        var root = block.From.Alias!;
+        var root = current.From.Alias!;
 
-        var around = block with { Joins = [.. after], Where = [.. block.Where.Except(applied)] };
+        var around = current with
+        {
+            Joins = [.. after],
+            Where = [.. current.Where.Except(applied)],
+        };
 
         var lowered = BlockSealer.Seal(
             step,

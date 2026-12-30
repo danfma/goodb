@@ -920,9 +920,23 @@ internal enum AggregateFunction
 }
 
 /// <summary>
-/// An aggregate of the rows of its block. <paramref name="Value"/> is null for a count of rows;
-/// <paramref name="ValueType"/> is what is aggregated and <paramref name="Type"/> what comes of it.
+/// An aggregate of the rows of its block. <paramref name="Value"/> is null for row-counting functions
+/// (<see cref="AggregateFunction.Count"/> without a distinct expression, <see cref="AggregateFunction.Any"/>, and
+/// <see cref="AggregateFunction.All"/>); <paramref name="ValueType"/> is what is aggregated and <paramref name="Type"/>
+/// what comes of it.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Invariants: <see cref="AggregateFunction.All"/> carries <c>Value = null</c> with <see cref="Filter"/> holding the
+/// negated condition (<c>NotTrueExpr</c>, conjoined with any group query <c>where</c>) so dialect renderers emit
+/// <c>count(*) FILTER (WHERE …) = 0</c>.
+/// </para>
+/// <para>
+/// When <see cref="IsDistinct"/> is true (<see cref="AggregateFunction.Count"/> only), either <paramref name="Value"/>
+/// holds the single distinct expression (with <see cref="DistinctIncludesNull"/> marking nullable expressions) or
+/// <see cref="DistinctParts"/> holds two or more composite/shape parts with <c>Value = null</c>.
+/// </para>
+/// </remarks>
 internal sealed record AggregateExpr(
     AggregateFunction Function,
     SqlExpr? Value,

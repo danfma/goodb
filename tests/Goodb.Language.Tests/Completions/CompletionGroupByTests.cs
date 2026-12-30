@@ -372,4 +372,16 @@ public sealed class CompletionGroupByTests
 
         await Assert.That(wholeNested).Contains("tenant_id").And.Contains("code");
     }
+
+    [Test]
+    public async Task Self_referencing_duplicate_let_in_group_key_completes_without_stack_overflow()
+    {
+        var labels = Asked.Labels(
+            Schema
+                + "query q() { from o in Order let a = 1; let a = a + 1; "
+                + "group o by x = a into g select { g.| } }"
+        );
+
+        await Assert.That(labels).Contains("x");
+    }
 }

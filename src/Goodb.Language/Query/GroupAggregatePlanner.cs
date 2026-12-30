@@ -653,21 +653,6 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
         return true;
     }
 
-    private static bool ReadsClosedStageValues(SqlExpr expr, GroupSymbol group)
-    {
-        var laterAliases = group.Stages.ComputedAliasesAfter(group.Stage);
-
-        return (laterAliases.Count > 0 && SqlRewriter.Reads(expr).Any(laterAliases.Contains))
-            || SqlInspect.Any(
-                expr,
-                x =>
-                    x is ColumnExpr c
-                    && c.Alias == group.RootAlias
-                    && group.Stage.HasExportedColumn(c.Column),
-                skipsSubqueries: false
-            );
-    }
-
     private bool ReadsNestedBlockAlias(
         SqlExpr expr,
         IReadOnlyList<SqlJoin> groupJoins,
@@ -685,6 +670,21 @@ internal sealed class GroupAggregatePlanner(UnitScope scope, PlanningContext con
 
         return reads.Any(x => scope.AliasDepth(x) < groupBlockDepth)
             && !reads.Any(x => scope.AliasDepth(x) == groupBlockDepth);
+    }
+
+    private static bool ReadsClosedStageValues(SqlExpr expr, GroupSymbol group)
+    {
+        var laterAliases = group.Stages.ComputedAliasesAfter(group.Stage);
+
+        return (laterAliases.Count > 0 && SqlRewriter.Reads(expr).Any(laterAliases.Contains))
+            || SqlInspect.Any(
+                expr,
+                x =>
+                    x is ColumnExpr c
+                    && c.Alias == group.RootAlias
+                    && group.Stage.HasExportedColumn(c.Column),
+                skipsSubqueries: false
+            );
     }
 
     private static Operand BuildDistinctCount(
