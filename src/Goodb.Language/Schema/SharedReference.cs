@@ -488,7 +488,7 @@ internal sealed class SharedReference<TEntity>(
         {
             return UnfitMember(
                 item,
-                $"'{holderName}' is no reference of the owner to the entity that '{item.Part}' refers to"
+                UnfitReferenceHolderReason(owner, referred, part, next, item, holderName)
             );
         }
 
@@ -561,6 +561,57 @@ internal sealed class SharedReference<TEntity>(
         }
 
         return columnTypeProblem;
+    }
+
+    private string UnfitReferenceHolderReason(
+        TEntity owner,
+        TEntity referred,
+        ReferenceModel part,
+        TEntity next,
+        ReferenceByPart item,
+        string holderName
+    )
+    {
+        var baseReason =
+            $"'{holderName}' is no reference of the owner to the entity that '{item.Part}' refers to";
+
+        if (!model(owner).Properties.Any(x => x.Name == holderName))
+        {
+            return baseReason;
+        }
+
+        var partColumns = resolution.ColumnsOf(referred, part, next);
+
+        if (partColumns.Problem is { IsCircular: true })
+        {
+            return baseReason;
+        }
+
+        if (partColumns.Columns is [{ Part: { } singlePart }])
+        {
+            var dotted = PartName.Of(item.Part, singlePart);
+
+            return $"{baseReason}; write '{dotted} shared with {holderName}' to share its value with a plain member";
+        }
+
+        if (partColumns.Columns.Count > 1)
+        {
+            var singleParts = partColumns
+                .Columns.Where(x => x.Part is not null)
+                .GroupBy(x => x.Part!, StringComparer.Ordinal)
+                .Where(x => x.Count() == 1)
+                .Select(x => PartName.Of(item.Part, x.Key))
+                .ToList();
+
+            if (singleParts.Count == partColumns.Columns.Count)
+            {
+                var namedParts = string.Join(", ", singleParts.Select(x => $"'{x} shared with …'"));
+
+                return $"{baseReason}; to share its parts with plain members, write {namedParts}";
+            }
+        }
+
+        return baseReason;
     }
 
     // The columns of what is referred to, in the target key's order, each held by the owner or else by the reference.

@@ -84,6 +84,185 @@ public sealed class SharedPartReferenceTests
     }
 
     [Test]
+    public async Task A_reference_part_shared_with_a_plain_member_suggests_the_dotted_part()
+    {
+        const string schema = """
+            entity Year { id: Uuid @primary }
+
+            entity Room {
+              id: Uuid @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity Mark {
+              id: Uuid @primary
+              year_id: Uuid
+              room_id: Uuid
+              room: Room by (year shared with year_id, id shared with room_id)
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
+
+        var message = result
+            .Diagnostics[0]
+            .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert
+            .That(message)
+            .Contains("'year_id' is no reference of the owner to the entity that 'year' refers to");
+
+        await Assert.That(message).Contains("'year.id shared with year_id'");
+
+        var bare = Run(
+            $"{Targets}entity U {{ id: Int @primary; owner: Int; o: Owned by (owner shared, id); }}"
+        );
+
+        await Assert.That(bare.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
+
+        var bareMessage = bare.Diagnostics[0]
+            .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.That(bareMessage).Contains("'owner.id shared with owner'");
+    }
+
+    [Test]
+    public async Task A_reference_part_shared_with_a_dotted_part_and_plain_member_builds_its_foreign_key()
+    {
+        const string schema = """
+            entity Year { id: Uuid @primary }
+
+            entity Room {
+              id: Uuid @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity Mark {
+              id: Uuid @primary
+              year_id: Uuid
+              room_id: Uuid
+              room: Room by (year.id shared with year_id, id shared with room_id)
+            }
+
+            entity Note {
+              id: Uuid @primary
+              year_id: Uuid
+              room: Room by (year.id shared with year_id, id)
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var sources = GeneratedOutput.Sources(result);
+
+        await Assert
+            .That(sources)
+            .Contains(
+                "FOREIGN KEY (\"year_id\", \"room_id\") REFERENCES \"app\".\"room\" (\"year_id\", \"id\")"
+            );
+    }
+
+    [Test]
+    public async Task A_reference_part_shared_with_another_reference_or_missing_member_does_not_suggest_a_dotted_part()
+    {
+        const string schema = """
+            entity Year { id: Uuid @primary }
+            entity Other { id: Uuid @primary }
+
+            entity Room {
+              id: Uuid @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity WrongRef {
+              id: Uuid @primary
+              other: Other
+              room: Room by (year shared with other, id)
+            }
+
+            entity MissingMember {
+              id: Uuid @primary
+              room: Room by (year shared with nothing, id)
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+
+        await Assert
+            .That(result.Diagnostics.Select(x => x.Id))
+            .IsEquivalentTo(["ORM351", "ORM351"]);
+
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            var message = diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+            await Assert.That(message).DoesNotContain("year.id");
+        }
+    }
+
+    [Test]
+    public async Task A_composite_reference_part_shared_with_a_plain_member_suggests_its_parts()
+    {
+        const string schema = """
+            entity Year {
+              tenant_id: Int
+              id: Int
+
+              rules {
+                primary(tenant_id, id)
+              }
+            }
+
+            entity Room {
+              id: Int @primary
+              year: Year
+
+              rules {
+                unique(year, id)
+              }
+            }
+
+            entity Mark {
+              id: Int @primary
+              year_id: Int
+              room: Room by (year shared with year_id, id)
+            }
+            """;
+
+        var result = Run(schema);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM351"]);
+
+        var message = result
+            .Diagnostics[0]
+            .GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("'year.tenant_id shared with …'");
+        await Assert.That(message).Contains("'year.id shared with …'");
+    }
+
+    [Test]
     public async Task The_unique_to_add_is_written()
     {
         var result = Run(

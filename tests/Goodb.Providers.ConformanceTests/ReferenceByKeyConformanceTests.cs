@@ -473,6 +473,77 @@ public sealed class ReferenceByKeyConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(expected);
     }
 
+    [Test]
+    public async Task Dotted_reference_part_shared_with_plain_member_holds_foreign_key_on_both_databases()
+    {
+        var yearOne = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var yearTwo = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var roomOne = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var roomTwo = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var unknownRoom = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var markOne = Guid.Parse("01010101-0101-0101-0101-010101010101");
+        var markCrossYear = Guid.Parse("02020202-0202-0202-0202-020202020202");
+        var markMissingRoom = Guid.Parse("03030303-0303-0303-0303-030303030303");
+
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddYear(yearOne);
+            await session.AddYear(yearTwo);
+            await session.AddClassroom(roomOne, new YearKey(yearOne), "Math");
+            await session.AddClassroom(roomTwo, new YearKey(yearTwo), "History");
+
+            // Valid mark: roomOne belongs to yearOne.
+            await session.AddMark(markOne, yearOne, roomOne);
+
+            // Cross-year mark: roomOne belongs to yearOne, not yearTwo, so the composite FK refuses it.
+            var crossYearRefused = await RefusedAsync(async () =>
+                await session.AddMark(markCrossYear, yearTwo, roomOne)
+            );
+
+            // Unknown classroom id is refused by the composite FK.
+            var missingRoomRefused = await RefusedAsync(async () =>
+                await session.AddMark(markMissingRoom, yearOne, unknownRoom)
+            );
+
+            // Deleting roomOne while Mark references it is refused by the FK.
+            var deleteWhileReferencedRefused = await RefusedAsync(async () =>
+                await session.RemoveClassroom(roomOne)
+            );
+
+            var loaded = (await session.GetAsync(new MarkKey(markOne)))!;
+            var shapes = await session.MarkShapes().ToListAsync();
+
+            await session.RemoveMark(markOne);
+            var removedRoom = await session.RemoveClassroom(roomOne);
+
+            return
+            [
+                $"crossYear:{crossYearRefused}",
+                $"missingRoom:{missingRoomRefused}",
+                $"deleteRefused:{deleteWhileReferencedRefused}",
+                $"key:{loaded.Classroom == new ClassroomKey(roomOne)}",
+                "shapes:"
+                    + string.Join(",", shapes.Select(x => $"{x.Id == markOne}:{x.Classroom.Name}")),
+                $"removedRoom:{removedRoom}",
+            ];
+        });
+
+        var expected = new[]
+        {
+            "crossYear:True",
+            "missingRoom:True",
+            "deleteRefused:True",
+            "key:True",
+            "shapes:True:Math",
+            "removedRoom:1",
+        };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
     private static async Task AssertBookingBehaviorAsync(
         string connectionString,
         bool isPostgres,

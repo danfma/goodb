@@ -2444,3 +2444,21 @@ create entity OptionalPairOwner {
   code: String?
   room: Room? by (tenant_id shared, code shared)
 }
+create entity Year {
+  id: Uuid @primary
+}
+create entity Classroom {
+  id: Uuid @primary
+  year: Year
+  name: String
+
+  rules {
+    unique(year, id)
+  }
+}
+create entity Mark {
+  id: Uuid @primary
+  year_id: Uuid
+  classroom_id: Uuid
+  classroom: Classroom by (year.id shared with year_id, id shared with classroom_id)
+}

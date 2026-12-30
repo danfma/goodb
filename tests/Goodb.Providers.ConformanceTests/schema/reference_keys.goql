@@ -67,6 +67,27 @@ entity OptionalPairOwner {
   room: Room? by (tenant_id shared, code shared)
 }
 
+entity Year {
+  id: Uuid @primary
+}
+
+entity Classroom {
+  id: Uuid @primary
+  year: Year
+  name: String
+
+  rules {
+    unique(year, id)
+  }
+}
+
+entity Mark {
+  id: Uuid @primary
+  year_id: Uuid
+  classroom_id: Uuid
+  classroom: Classroom by (year.id shared with year_id, id shared with classroom_id)
+}
+
 mutation add_room(id: Int, tenant_id: Int, code: String, global_code: String, name: String) {
   insert Room r { r.id = id; r.tenant_id = tenant_id; r.code = code; r.global_code = global_code; r.name = name }
   returning r
@@ -396,4 +417,36 @@ stream query missing_optional_pair_owner_by_id(id: Int) {
   where o.id == id && o.room is null
   order by o.id
   select o { id }
+}
+
+mutation add_year(id: Uuid) {
+  insert Year y { y.id = id }
+  returning y
+}
+
+mutation add_classroom(id: Uuid, year: Year, name: String) {
+  insert Classroom c { c.id = id; c.year = year; c.name = name }
+  returning c
+}
+
+mutation remove_classroom(id: Uuid) {
+  delete Classroom c where c.id == id
+}
+
+mutation add_mark(id: Uuid, year_id: Uuid, classroom_id: Uuid) {
+  insert Mark m { m.id = id; m.year_id = year_id; m.classroom_id = classroom_id }
+  returning m
+}
+
+mutation remove_mark(id: Uuid) {
+  delete Mark m where m.id == id
+}
+
+stream query mark_shapes() {
+  from m in Mark
+  order by m.id
+  select m {
+    id
+    classroom: { name }
+  }
 }

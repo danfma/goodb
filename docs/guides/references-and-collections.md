@@ -265,6 +265,10 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
   not `Bytes`, `Json`, `JsonText`, `@generated`, or `@concurrency` (`ORM351`). It may come from a trait or an `abstract entity`,
   several references may share it, and it may be a reference to the same entity when the target part is a reference.
   Target key parts themselves must be required (`ORM629`).
+- **A target part that is a reference.** When the owner holds a reference part of the target's key in a plain value member
+  rather than a reference to the same entity, name the part down to its value with `shared with`
+  (`year.id shared with year_id`). Writing `year shared with year_id` is `ORM351`, and a dotted part always takes
+  `with <member>` (`ORM628`).
 - **Every part shared.** A reference may share every part of its key with members that exist on the owner for their own
   reason (such as `room: Room by (code shared with room_code)`, or a child whose primary key is shared:
   `parent_id: Uuid @primary; tenant_id: Uuid; parent: Parent by (tenant_id shared, id shared with parent_id) @when_deleted(delete)`).
@@ -289,6 +293,31 @@ Every join, navigation, collection, shape and comparison uses all the pairs. Wha
 reference — including `Room by (tenant_id, code)` parameters, `select b { id; room }`, writing by key (`b.room = room`) or
 by parts (`b.room.code = code`), and `insert` `with` bindings — is in
 [references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
+
+For example, when `Room` keys on a reference `year: Year` and `Mark` holds the year and room ids as plain members (the same
+dotted form works when other parts keep own columns, as in `room: Room by (year.id shared with year_id, id)`):
+
+```goql
+entity Year {
+  id: Uuid @primary
+}
+
+entity Room {
+  id: Uuid @primary
+  year: Year
+
+  rules {
+    unique(year, id)
+  }
+}
+
+entity Mark {
+  id: Uuid @primary
+  year_id: Uuid
+  room_id: Uuid
+  room: Room by (year.id shared with year_id, id shared with room_id)  # FOREIGN KEY (year_id, room_id) REFERENCES room (year_id, id)
+}
+```
 
 #### A Key Names Every Column It Has
 
