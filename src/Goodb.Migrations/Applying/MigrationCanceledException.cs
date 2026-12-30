@@ -13,11 +13,17 @@ internal sealed class MigrationCanceledException : OperationCanceledException
         ChangeSql? running,
         OperationCanceledException cancellation
     )
-        : base(Said(migration, ran, running), cancellation, cancellation.CancellationToken) =>
+        : base(Said(migration, ran, running), cancellation, cancellation.CancellationToken)
+    {
         Ran = ran;
+        Running = running;
+    }
 
     /// <summary>The statements that ran and stay.</summary>
     public IReadOnlyList<ChangeSql> Ran { get; }
+
+    /// <summary>The statement that was running, of which nobody knows whether it took effect; null between two.</summary>
+    public ChangeSql? Running { get; }
 
     private static string Said(
         PreparedMigration migration,

@@ -52,7 +52,9 @@
 
 - A command that a message of `goodb migration` tells to run now repeats the `--history-schema` and `--migrations-dir`
   of the command in use, where it takes them. Copied without them, `mark --forget` acted on the default history, which
-  in a shared database may be that of another application. `--connection` is not repeated.
+  in a shared database may be that of another application. `--connection` is not repeated. SQL that a message cites is
+  left as the migration has it.
+- The `ORM246` that a PostgreSQL script raises carries the two options when the script was made with them.
 - The refusal of `mark --forget` writes out the `mark` commands to run.
 - `ORM246`, `ORM418` and the warning of JSON migrations give their command whole, from `goodb`, and the SQLite note of
   `script` writes out `mark <name> --applied`.

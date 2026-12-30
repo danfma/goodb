@@ -34,7 +34,8 @@ internal sealed class PostgreSqlMigrationDatabase : IMigrationDatabase
     public IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema) =>
         PostgreSqlHistoryTable.Of(session, schema);
 
-    public IScriptText ScriptText(HistorySchema schema) => new PostgreSqlScriptText(schema);
+    public IScriptText ScriptText(HistorySchema schema, string? migrationsDirectory) =>
+        new PostgreSqlScriptText(schema, migrationsDirectory);
 
     public async ValueTask<MigrationRefusal?> RefusalBeforeAsync(
         IDbSession session,

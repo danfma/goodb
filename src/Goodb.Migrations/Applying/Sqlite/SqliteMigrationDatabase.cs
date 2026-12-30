@@ -29,7 +29,8 @@ internal sealed class SqliteMigrationDatabase : IMigrationDatabase
     public IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema) =>
         SqliteHistoryTable.Of(session, schema);
 
-    public IScriptText ScriptText(HistorySchema schema) => new SqliteScriptText(schema);
+    public IScriptText ScriptText(HistorySchema schema, string? migrationsDirectory) =>
+        new SqliteScriptText(schema);
 
     public ITableLookup TablesOf(IDbSession session) => new SqliteTableLookup(session);
 

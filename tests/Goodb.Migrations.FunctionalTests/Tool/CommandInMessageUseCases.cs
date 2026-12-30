@@ -176,13 +176,16 @@ public sealed class CommandInMessageUseCases
             .Because(mark.Transcript);
     }
 
-    // The failed statement is cited as the file has it: a literal of the user is not a command of the message, and
-    // 'script' is written with its options by the message that gives it, never completed afterwards.
+    // The statements are cited as the file has them, the one that failed and those that ran: what a literal of the
+    // user quotes is not a command of the message.
     [Test]
     [Arguments(ToolDatabase.PostgreSql)]
     [Arguments(ToolDatabase.Sqlite)]
     public async Task Cited_SQL_is_left_as_it_is(string provider)
     {
+        const string Kept = "CREATE TABLE kept (note TEXT DEFAULT 'goodb migration apply')";
+        const string Failing = "INSERT INTO nowhere VALUES ('goodb migration apply')";
+
         using var solution = new UserSolution();
         solution.AddProject("App", Shop);
         await using var database = await ToolDatabase.CreateAsync(provider);
@@ -193,7 +196,7 @@ public sealed class CommandInMessageUseCases
 
         solution.Write(
             "App/changes/0002_broken.goml",
-            "sql { INSERT INTO nowhere VALUES ('migration apply failed', 'goodb migration script') }\n"
+            $"without transaction\nsql {{ {Kept} }}\nsql {{ {Failing} }}\n"
         );
 
         await run.RunAsync("lock", "--migrations-dir", "changes");
@@ -206,11 +209,8 @@ public sealed class CommandInMessageUseCases
         ]);
 
         await Assert.That(apply.ExitCode).IsEqualTo(1).Because(apply.Transcript);
-
-        await Assert
-            .That(apply.Error)
-            .Contains("VALUES ('migration apply failed', 'goodb migration script')")
-            .Because(apply.Transcript);
+        await Assert.That(apply.Error).Contains("SQL: " + Failing).Because(apply.Transcript);
+        await Assert.That(apply.Error).Contains("ran and stay: " + Kept).Because(apply.Transcript);
     }
 
     [Test]
@@ -254,10 +254,12 @@ public sealed class CommandInMessageUseCases
     public async Task A_refused_create_gives_the_empty_one_with_the_directory_that_was_given()
     {
         using var solution = new UserSolution();
+
         solution.AddProject(
             "App",
             Shop.Replace("id: Int @primary", "id: Int @primary\n  tags: Set<String>")
         );
+
         await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
         var run = new ProjectRun(solution, database);
         await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
@@ -281,6 +283,97 @@ public sealed class CommandInMessageUseCases
             .That(refused.Error)
             .Contains("'goodb migration create --empty --migrations-dir changes'")
             .Because(refused.Transcript);
+    }
+
+    // The database says this one, so the script has to hold the whole command. The name tries the two places that
+    // read it: a literal of SQL, and the format of RAISE.
+    [Test]
+    public async Task A_script_refuses_an_older_history_with_the_options_it_was_made_with()
+    {
+        const string Command =
+            "'goodb migration baseline --history-schema \"o'th%r\" --migrations-dir changes'";
+
+        using var solution = new UserSolution();
+        solution.AddProject("App", Shop);
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.PostgreSql);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+
+        var script = await run.RunAsync(
+            "script",
+            "--provider",
+            "postgres",
+            "--history-schema",
+            "o'th%r",
+            "--migrations-dir",
+            "changes"
+        );
+
+        await database.ExecuteAsync(
+            "CREATE TABLE public.goodb_migration_history (id INTEGER); "
+                + "INSERT INTO public.goodb_migration_history VALUES (1)"
+        );
+
+        var said = await database.RunWithPsqlAsync(script.Output);
+
+        await Assert.That(said).Contains("ORM246").And.Contains(Command).Because(script.Output);
+    }
+
+    [Test]
+    public async Task A_script_that_cannot_rebuild_gives_mark_with_the_options_that_were_given()
+    {
+        using var solution = new UserSolution();
+
+        solution.AddProject(
+            "App",
+            Shop.Replace("id: Int @primary", "id: Int @primary\n  name: String")
+        );
+
+        await using var database = await ToolDatabase.CreateAsync(ToolDatabase.Sqlite);
+        var run = new ProjectRun(solution, database);
+        await run.RunAsync("create", "--name", "create_shop", "--migrations-dir", "changes");
+
+        await run.RunAsync(
+            "create",
+            "--empty",
+            "--name",
+            "optional_name",
+            "--migrations-dir",
+            "changes"
+        );
+
+        solution.Write(
+            "App/changes/0002_optional_name.goml",
+            "module shop\nalter entity Customer { alter name: String? }\n"
+        );
+
+        await run.RunAsync("lock", "--migrations-dir", "changes");
+
+        var script = await run.GoodbAsync(["script", "--provider", "sqlite", .. Options()]);
+
+        await Assert.That(script.ExitCode).IsEqualTo(1).Because(script.Transcript);
+
+        await Assert
+            .That(script.Error)
+            .Contains($"'goodb migration mark <name> --applied {Given}'")
+            .Because(script.Transcript);
+    }
+
+    [Test]
+    public async Task The_warning_of_JSON_migrations_gives_baseline_with_the_options_that_were_given()
+    {
+        using var solution = new UserSolution();
+        solution.Write("changes/0001_init.json", "{}");
+
+        var script = await solution.GoodbAsync(
+            ".",
+            ["migration", "script", "--provider", "sqlite", .. Options()]
+        );
+
+        await Assert
+            .That(script.Error)
+            .Contains($"'goodb migration baseline {Given}'")
+            .Because(script.Transcript);
     }
 
     private static string[] Options() => Given.Split(' ');

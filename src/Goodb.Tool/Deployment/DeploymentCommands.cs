@@ -198,7 +198,8 @@ internal static class DeploymentCommands
             first,
             last,
             allowDestructive,
-            HistoryLocation.Of(historySchema)
+            HistoryLocation.Of(historySchema),
+            migrationsDir
         );
 
         if (report.Refusal is { } refusal)

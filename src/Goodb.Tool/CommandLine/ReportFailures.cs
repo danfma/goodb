@@ -31,7 +31,7 @@ internal sealed class ReportFailures(ConsoleAppFilter next) : ConsoleAppFilter(n
         // It says what ran and stays of a migration without a transaction.
         catch (MigrationCanceledException exception)
         {
-            await Console.Error.WriteLineAsync(ProblemPresenter.Said(exception.Message));
+            await Console.Error.WriteLineAsync(ProblemPresenter.SaidOf(exception));
             Environment.ExitCode = Interrupted;
         }
         catch (OperationCanceledException)

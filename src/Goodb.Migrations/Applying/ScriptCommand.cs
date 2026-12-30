@@ -29,17 +29,24 @@ internal sealed record ScriptCommand(
             command.Append(" --allow-destructive");
         }
 
-        if (HistorySchema != HistorySchema.Default)
-        {
-            command.Append(" --history-schema ").Append(Quoted(HistorySchema.Name));
-        }
-
-        if (MigrationsDirectory is not null)
-        {
-            command.Append(" --migrations-dir ").Append(Quoted(MigrationsDirectory));
-        }
+        var historySchema = HistorySchema == HistorySchema.Default ? null : HistorySchema.Name;
+        command.Append(Options(historySchema, MigrationsDirectory));
 
         return command.ToString();
+    }
+
+    /// <summary>The two options as a command takes them, after a space each; one that is null is left out.</summary>
+    public static string Options(string? historySchema, string? migrationsDirectory)
+    {
+        var history = historySchema is null
+            ? string.Empty
+            : " --history-schema " + Quoted(historySchema);
+
+        var directory = migrationsDirectory is null
+            ? string.Empty
+            : " --migrations-dir " + Quoted(migrationsDirectory);
+
+        return history + directory;
     }
 
     /// <summary>The value as a shell takes it for one argument.</summary>

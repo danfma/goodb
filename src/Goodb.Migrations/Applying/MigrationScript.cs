@@ -17,13 +17,15 @@ internal static class MigrationScript
     /// <param name="to">The number of the last one.</param>
     /// <param name="allowDestructive">Whether a migration that drops something may be in it.</param>
     /// <param name="historySchema">The schema of the history; the default one when not given.</param>
+    /// <param name="migrationsDirectory">The directory as it was named, or null for the default one.</param>
     public static ScriptReport Write(
         MigrationSequence sequence,
         string toolVersion,
         int from = 1,
         int to = int.MaxValue,
         bool allowDestructive = false,
-        HistorySchema? historySchema = null
+        HistorySchema? historySchema = null,
+        string? migrationsDirectory = null
     )
     {
         var migrations = sequence.Migrations;
@@ -67,7 +69,7 @@ internal static class MigrationScript
             .ToList();
 
         return new ScriptReport(
-            sequence.Database.ScriptText(schema).Write(scripted, toolVersion),
+            sequence.Database.ScriptText(schema, migrationsDirectory).Write(scripted, toolVersion),
             null
         );
     }

@@ -89,29 +89,35 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 
     /// <summary>
     /// What a script refuses with, as <c>apply</c> does: a history of an earlier version that has rows, in any schema,
-    /// whose migrations would otherwise run again.
+    /// whose migrations would otherwise run again. The database says it, so its command carries the options here.
     /// </summary>
-    public static string RefusalOfAnOlderHistory
+    /// <param name="migrationsDirectory">The directory as it was named, or null for the default one.</param>
+    public string RefusalOfAnOlderHistory(string? migrationsDirectory)
     {
-        get
-        {
-            var message = string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                DiagnosticDescriptors.OlderMigrationHistory.MessageFormat.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture
-                ),
-                "%.goodb_migration_history"
-            );
+        const string Command = "'goodb migration baseline";
 
-            return PostgreSqlText.Block(
-                "DECLARE older record; has_rows boolean; BEGIN "
-                    + $"FOR older IN SELECT n.nspname {OlderTables} LOOP "
-                    + "EXECUTE pg_catalog.format("
-                    + $"'SELECT EXISTS (SELECT 1 FROM %I.{OlderName})', older.nspname) INTO has_rows; "
-                    + "IF has_rows THEN RAISE EXCEPTION "
-                    + $"{PostgreSqlText.Literal("ORM246 " + message)}, older.nspname; END IF; END LOOP; END"
-            );
-        }
+        var message = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            DiagnosticDescriptors.OlderMigrationHistory.MessageFormat.ToString(
+                System.Globalization.CultureInfo.InvariantCulture
+            ),
+            "%.goodb_migration_history"
+        );
+
+        // '%' stands for an argument in the format of RAISE.
+        var options = ScriptCommand
+            .Options(_schema == HistorySchema.Default ? null : _schema.Name, migrationsDirectory)
+            .Replace("%", "%%");
+
+        return PostgreSqlText.Block(
+            "DECLARE older record; has_rows boolean; BEGIN "
+                + $"FOR older IN SELECT n.nspname {OlderTables} LOOP "
+                + "EXECUTE pg_catalog.format("
+                + $"'SELECT EXISTS (SELECT 1 FROM %I.{OlderName})', older.nspname) INTO has_rows; "
+                + "IF has_rows THEN RAISE EXCEPTION "
+                + $"{PostgreSqlText.Literal("ORM246 " + message.Replace(Command, Command + options))}, older.nspname; "
+                + "END IF; END LOOP; END"
+        );
     }
 
     /// <exception cref="InvalidOperationException">The session is not of PostgreSQL.</exception>

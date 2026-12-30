@@ -10,7 +10,8 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 /// a session of its own and records its migration first, so that run a second time, or without the one before it, its
 /// transaction is aborted and nothing of it takes effect, also in a tool that goes on after an error.
 /// </summary>
-internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
+internal sealed class PostgreSqlScriptText(HistorySchema schema, string? migrationsDirectory)
+    : IScriptText
 {
     private const string SetStringsAsStandard =
         "SET " + PostgreSqlStatementExecution.ReadStringsAsStandard + ";";
@@ -26,6 +27,7 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     public string Write(IReadOnlyList<ScriptedMigration> migrations, string toolVersion)
     {
         var history = new PostgreSqlHistoryTable(schema);
+        var refusalOfOlder = history.RefusalOfAnOlderHistory(migrationsDirectory) + ";";
         var script = new StringBuilder();
 
         Line(script, "-- Migrations of Goodb, for PostgreSQL.");
@@ -33,12 +35,12 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
         // The wait is one statement, which may take as long as the run that holds the lock.
         Line(script, "SET statement_timeout = 0;");
         Line(script, PostgreSqlRunLock.WaitForIt + ";");
-        Line(script, PostgreSqlHistoryTable.RefusalOfAnOlderHistory + ";");
+        Line(script, refusalOfOlder);
         Line(script, history.Creation + ";");
 
         foreach (var (migration, previous) in migrations)
         {
-            Block(script, history, migration, previous, toolVersion);
+            Block(script, history, refusalOfOlder, migration, previous, toolVersion);
         }
 
         Line(script, string.Empty);
@@ -50,6 +52,7 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
     private static void Block(
         StringBuilder script,
         PostgreSqlHistoryTable history,
+        string refusalOfOlder,
         PreparedMigration migration,
         PreparedMigration? previous,
         string toolVersion
@@ -98,7 +101,7 @@ internal sealed class PostgreSqlScriptText(HistorySchema schema) : IScriptText
             Line(script, "-- run although one before them failed, and the migration is recorded.");
         }
 
-        Line(script, PostgreSqlHistoryTable.RefusalOfAnOlderHistory + ";");
+        Line(script, refusalOfOlder);
         Line(script, LockGuard());
 
         // A transaction is stopped by its record, which goes first. Without one the record goes last, too late.

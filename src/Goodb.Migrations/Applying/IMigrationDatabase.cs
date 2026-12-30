@@ -31,7 +31,7 @@ internal interface IMigrationDatabase
     /// <exception cref="InvalidOperationException">The session is not of this kind of database.</exception>
     IHistoryRecords HistoryOf(IDbSession session, HistorySchema schema);
 
-    IScriptText ScriptText(HistorySchema schema);
+    IScriptText ScriptText(HistorySchema schema, string? migrationsDirectory);
 
     /// <summary>
     /// Why the database cannot be given what the pending migrations ask of it, found before the first of them runs, or
