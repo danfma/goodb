@@ -24,8 +24,8 @@
   strings, and Markdown idempotently (preserving comments and `sql { … }` blocks). A `.goml` file that would only lose
   `;` at the end of a line or before `}` stays byte for byte, so it keeps its hash. Both Tree-sitter grammars (`goodbql`,
   `goml`, with external line-end scanners), TextMate grammars, and `Goodb.LanguageServer` (diagnostics, hover, semantic
-  tokens, completion) support the new rules. For applied `.goml` files that used a removed form, run the converter and
-  `goodb migration lock`, and record the history again: from the last recorded migration back to the first converted
+  tokens, completion) support the new rules. The Zed extension pins the grammars, as version 0.31.0. For applied
+  `.goml` files that used a removed form, run the converter and `goodb migration lock`, and record the history again: from the last recorded migration back to the first converted
   one, `goodb migration mark <name> --forget` every one, then `--applied` each in the order of the files, with no `apply`
   in between ("Upgrading Syntax In Applied Migrations" in the migrations guide). `ORM240`, and the tool on a folder that
   it cannot read for a removed form, say so.
