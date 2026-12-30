@@ -58,10 +58,10 @@ public sealed class MatchedByTests
         "id: Int, code: String, stock: Int, name: String, active: Bool, owner: Int";
 
     private const string Block =
-        "{ i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }";
+        "{ i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 }";
 
     private const string ListBlock =
-        "{ i.id = row.id; i.code = row.code; i.stock = row.stock; i.name = row.name; i.active = row.active; i.owner = row.owner; i.shelf = row.shelf }";
+        "{ i.id = row.id; i.code = row.code; i.stock = row.stock; i.name = row.name; i.active = row.active; i.owner.id = row.owner; i.shelf = row.shelf }";
 
     [Test]
     [Arguments("on conflict ignore", "'else discard'")]
@@ -165,16 +165,16 @@ public sealed class MatchedByTests
 
     [Test]
     [Arguments(
-        "insert Item i matched by i.id { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }"
+        "insert Item i matched by i.id { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 }"
     )]
     [Arguments(
-        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 } else keep returning i"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 } else keep returning i"
     )]
     [Arguments(
-        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 } else update { i.name = name }"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 } else update { i.name = name }"
     )]
     [Arguments(
-        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 } returning i else discard"
+        "insert Item i { i.id = id; i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 } returning i else discard"
     )]
     [Arguments("delete Item i matched by i.id")]
     [Arguments("delete Item i where i.id == id else discard")]
@@ -240,7 +240,7 @@ public sealed class MatchedByTests
             $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update same }}";
 
         var explicitUpdate =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update {{ i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.id {Block} else update {{ i.code = code; i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 }} }}";
 
         await Assert.That(Diagnostics(withSame)).IsEmpty();
         await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
@@ -253,7 +253,7 @@ public sealed class MatchedByTests
             $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update same }}";
 
         var explicitUpdate =
-            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.stock = stock; i.name = name; i.active = active; i.owner = owner; i.shelf = 1 }} }}";
+            $"mutation m({Parameters}) {{ insert Item i matched by i.code {Block} else update {{ i.stock = stock; i.name = name; i.active = active; i.owner.id = owner; i.shelf = 1 }} }}";
 
         await Assert.That(Diagnostics(withSame)).IsEmpty();
         await Assert.That(Generated(withSame)).IsEqualTo(Generated(explicitUpdate));
@@ -325,7 +325,7 @@ public sealed class MatchedByTests
                 i.stock = row.stock
                 i.name = row.name + "!"
                 i.active = row.active
-                i.owner = row.owner
+                i.owner.id = row.owner
                 i.shelf = row.shelf
               } else update same
             }
@@ -707,7 +707,7 @@ public sealed class MatchedByTests
                 i.id = id
                 i.stock = stock
                 i.active = active
-                i.owner = owner
+                i.owner.id = owner
                 i.shelf = 1
               }
               returning i
@@ -735,7 +735,7 @@ public sealed class MatchedByTests
                 i.id = id
                 i.stock = stock
                 i.active = active
-                i.owner = owner
+                i.owner.id = owner
                 i.shelf = 1
               }
             }
@@ -766,7 +766,7 @@ public sealed class MatchedByTests
               } else insert same {
                 i.id = id
                 i.active = active
-                i.owner = owner
+                i.owner.id = owner
                 i.shelf = 1
                 {{extraInsertAssignments}}
               }
@@ -792,7 +792,7 @@ public sealed class MatchedByTests
                 i.id = id
                 i.stock = stock
                 i.active = active
-                i.owner = owner
+                i.owner.id = owner
                 i.shelf = 1
               }
             }
@@ -934,8 +934,8 @@ public sealed class MatchedByTests
     [Arguments("s.ref == row.ref", "write 's.ref.id == row.ref'", 30, 32)]
     [Arguments("row.ref == s.ref", "write 'row.ref == s.ref.id'", 32, 34)]
     [Arguments("s.ref != row.ref", "write 's.ref.id != row.ref'", 30, 32)]
-    [Arguments("s.ref == row.ref + 1", "compare 's.ref.id' instead", 30, 32)]
-    public async Task Shared_reference_compared_in_if_reports_ORM342_with_command_names_and_position(
+    [Arguments("s.ref == row.ref + 1", "compare a part such as 's.ref.id' instead", 30, 32)]
+    public async Task Shared_reference_compared_in_if_reports_ORM634_with_command_names_and_position(
         string condition,
         string expectedAdvice,
         int expectedStartColumn,
@@ -958,7 +958,7 @@ public sealed class MatchedByTests
             + "  insert Slot s from row in rows matched by s.id {\n"
             + "    s.id = row.id\n"
             + "    s.tenant = row.tenant\n"
-            + "    s.ref = row.ref\n"
+            + "    s.ref.id = row.ref\n"
             + "    s.note = row.note\n"
             + $"  }} else update same if {condition}\n"
             + "}\n";
@@ -966,7 +966,7 @@ public sealed class MatchedByTests
         var diagnostic = RunRaw(SharedSchema + unit).Diagnostics.Single();
         var span = diagnostic.Location.GetLineSpan();
 
-        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM634");
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
@@ -991,7 +991,7 @@ public sealed class MatchedByTests
             + "  rules { unique(tenant, ref) }\n"
             + "}\n"
             + "record SlotRow { id: Int; tenant: Int; ref: Int; note: String }\n"
-            + "mutation by_ref(id: Int, tenant: Int, value: Int, note: String) {\n"
+            + "mutation by_ref(id: Int, tenant: Int, value: Target, note: String) {\n"
             + "  update Slot s matched by s.tenant == tenant, s.ref == value {\n"
             + "    s.note = note\n"
             + "  } else insert same { s.id = id }\n"
@@ -1000,7 +1000,7 @@ public sealed class MatchedByTests
             + "  insert Slot s from row in rows matched by s.id {\n"
             + "    s.id = row.id\n"
             + "    s.tenant = row.tenant\n"
-            + "    s.ref = row.ref\n"
+            + "    s.ref.id = row.ref\n"
             + "    s.note = row.note\n"
             + "  } else update same if s.ref.id == row.ref\n"
             + "}\n";
@@ -1009,7 +1009,7 @@ public sealed class MatchedByTests
     }
 
     [Test]
-    public async Task Composite_key_reference_keeps_its_existing_ORM342_message()
+    public async Task Composite_key_reference_compared_with_plain_value_reports_ORM634()
     {
         const string CompositeSchema =
             "module shop\n"
@@ -1019,17 +1019,13 @@ public sealed class MatchedByTests
 
         var diagnostic = RunRaw(CompositeSchema).Diagnostics.Single();
 
-        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM634");
 
-        await Assert
-            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .IsEqualTo(
-                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
-            );
+        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains("PairKey");
     }
 
     [Test]
-    public async Task Let_binding_of_a_shared_reference_keeps_its_existing_ORM342_message()
+    public async Task Let_binding_of_a_shared_reference_compared_with_plain_value_reports_ORM634()
     {
         const string LetSchema =
             "module shop\n"
@@ -1039,13 +1035,11 @@ public sealed class MatchedByTests
 
         var diagnostic = RunRaw(LetSchema).Diagnostics.Single();
 
-        await Assert.That(diagnostic.Id).IsEqualTo("ORM342");
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM634");
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .IsEqualTo(
-                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
-            );
+            .Contains("TargetKey");
     }
 
     private static string[] Diagnostics(string unit) =>

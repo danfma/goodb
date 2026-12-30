@@ -138,7 +138,7 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("street: String @default(\"a\");", "ORM413")]
     [Arguments("tags: Set<String>;", "ORM413")]
     [Arguments("tags: List<String>(table: \"t\");", "ORM413")]
-    [Arguments("owner: Entity;", "ORM413")]
+    [Arguments("owner: Entity;", "ORM414")]
     [Arguments("", "ORM413")]
     [Arguments("position: Int;", "ORM413")]
     [Arguments("street: Address;", "ORM")]
@@ -369,7 +369,7 @@ public sealed class CollectionTableDiagnosticsTests
     {
         const string Units = """
             mutation add(id: Long, name: String, tags: Set<String>, steps: List<String>, at: LocalDateTime) {
-              with first = (insert Product p { p.id = id; p.name = name; p.tags = tags; p.steps = steps })
+              with first = (insert Product p { p.id = id; p.name = name; p.tags = tags; p.steps = steps } returning p.id)
               update Product p where p.id == first set { p.marks += at; p.titles[name] = "a"; p.tags -= "b" }
             }
             mutation replace(id: Long, titles: Map<String, String>, marks: Set<LocalDateTime>, steps: List<String>) {

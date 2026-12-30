@@ -9,7 +9,8 @@ public sealed class RecordDeclarationTests
 {
     private const string Venue =
         "entity Venue { tenant_id: Uuid; id: Uuid; rules { primary(tenant_id, id) } } "
-        + "entity Person { id: Uuid @primary } ";
+        + "entity Person { id: Uuid @primary } "
+        + "entity Bare { label: String } ";
 
     [Test]
     public async Task A_record_takes_the_members_of_a_trait()
@@ -38,23 +39,25 @@ public sealed class RecordDeclarationTests
     }
 
     [Test]
-    public async Task A_member_holds_a_composite_key_as_its_key_type()
+    public async Task A_member_holds_a_single_or_composite_key_as_its_key_type()
     {
         const string Declared =
-            "module app; " + Venue + "record NewShift { venue: Venue; other: Venue? }";
+            "module app; "
+            + Venue
+            + "record NewShift { venue: Venue; other: Venue?; person: Person }";
 
         await Assert.That(Filled.Diagnostics(Declared)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Declared, "")).IsEmpty();
         await Assert
             .That(Filled.Generated(Declared, ""))
-            .Contains("record NewShift(VenueKey Venue, VenueKey? Other)");
+            .Contains("record NewShift(VenueKey Venue, VenueKey? Other, PersonKey Person)");
     }
 
     [Test]
-    [Arguments("owner: Person;", "ORM413")]
+    [Arguments("owner: Bare;", "ORM633")]
     [Arguments("venues: Set<Venue>(owner: x);", "ORM413")]
     [Arguments("owner: Missing;", "ORM")]
-    public async Task A_member_is_a_value_or_a_composite_key(string member, string id)
+    public async Task A_member_is_a_value_or_an_entity_key(string member, string id)
     {
         var diagnostics = Filled.Diagnostics($"module app; {Venue} record R {{ {member} }}");
 
@@ -340,15 +343,11 @@ public sealed class RecordDeclarationTests
         await Assert.That(resolved).IsEmpty();
     }
 
-    // An entity with one key member in another file (same or other module) is ORM413, not ORM002.
+    // A keyless entity, record, trait or abstract entity in another file gets its own diagnostic, not ORM002.
     [Test]
-    [Arguments("module app; entity Person { id: Uuid @primary }", "owner: Person;", "ORM413")]
-    [Arguments(
-        "module other; entity Person { id: Uuid @primary }",
-        "owner: other.Person;",
-        "ORM413"
-    )]
-    [Arguments("module other; entity Person { id: Uuid @primary }", "owner: Person;", "ORM413")]
+    [Arguments("module app; entity Bare { label: String }", "owner: Bare;", "ORM633")]
+    [Arguments("module other; entity Bare { label: String }", "owner: other.Bare;", "ORM633")]
+    [Arguments("module other; entity Bare { label: String }", "owner: Bare;", "ORM633")]
     [Arguments("module app; record Inner { x: Int }", "inner: Inner;", "ORM413")]
     [Arguments("module other; record Inner { x: Int }", "inner: other.Inner;", "ORM413")]
     [Arguments("module other; record Inner { x: Int }", "inner: Inner;", "ORM413")]

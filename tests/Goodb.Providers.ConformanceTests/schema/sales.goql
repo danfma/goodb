@@ -69,5 +69,5 @@ mutation delete_sales_orders_of(name: String) {
 mutation move_sales_orders_of(name: String, to: Int) {
   update Order o
   where o.customer.name == name
-  set { o.customer = to }
+  set { o.customer.id = to }
 }

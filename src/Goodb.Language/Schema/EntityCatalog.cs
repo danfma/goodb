@@ -205,6 +205,23 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     }
 
     /// <summary>
+    /// Resolves the C# key type for an entity parameter or record member (with optional <c>by (…)</c> parts) (086).
+    /// </summary>
+    public EntityKeyType? KeyTypeOf(
+        CatalogEntity target,
+        EquatableArray<ReferenceByPart> keyParts,
+        NamingConvention convention,
+        out string? error
+    ) =>
+        ReferenceKeyTypes.ForKeyParts(
+            target.Model,
+            keyParts,
+            project.Targets,
+            convention,
+            out error
+        );
+
+    /// <summary>
     /// What the column is in the primary key of the table of <paramref name="entity"/>. It is asked of the column, which
     /// more than one member may hold (040).
     /// </summary>

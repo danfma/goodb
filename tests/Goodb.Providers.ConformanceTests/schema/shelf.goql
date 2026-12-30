@@ -18,7 +18,7 @@ entity Work {
 mutation add_writer(id: Int, name: String) { insert Writer w { w.id = id; w.name = name } returning w }
 
 mutation add_work(id: Int, title: String, owner: Int) {
-  insert Work x { x.id = id; x.title = title; x.writer = owner } returning x
+  insert Work x { x.id = id; x.title = title; x.writer.id = owner } returning x
 }
 
 mutation retitle_work(id: Int, title: String) {

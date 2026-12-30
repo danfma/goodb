@@ -387,6 +387,7 @@ module.exports = grammar({
       $.type_expression,
       // The value may be missing, as a member is written (052).
       optional('?'),
+      optional($.reference_by_clause),
     ),
 
     query_statement: $ => choice(

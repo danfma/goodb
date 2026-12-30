@@ -37,7 +37,7 @@ public sealed class TypedKeyFeatureTests
     public async Task The_value_is_cast_to_the_type_of_the_column_and_converted_once()
     {
         var source = Source(
-            "query q(account: AccountId) { from f in Folder where f.account == account select f }"
+            "query q(account: Account) { from f in Folder where; f.account == account select f }"
         );
 
         await Assert.That(source).Contains("\"account_id\" = $1::varchar(36)");
@@ -51,7 +51,7 @@ public sealed class TypedKeyFeatureTests
     public async Task The_reference_of_an_item_that_is_named_is_compared(string condition)
     {
         var source = Source(
-            "query q(t: Title, owner: UserId) { from f in Folder let d = f.documents[t]; "
+            "query q(t: Title, owner: User) { from f in Folder let d = f.documents[t] "
                 + $"where {condition} select f }}"
         );
 
@@ -62,13 +62,13 @@ public sealed class TypedKeyFeatureTests
 
     [Test]
     [Arguments(
-        "query q(owner: UserId) { from f in Folder where any(from d in f.documents where d.owner == owner) select f }"
+        "query q(owner: User) { from f in Folder where any(from d in f.documents where; d.owner == owner) select f }"
     )]
     [Arguments(
-        "query q(owner: UserId) { from f in Folder join d in Document on d.folder.id == f.id && d.owner == owner select f }"
+        "query q(owner: User) { from f in Folder join d in Document on; d.folder.id == f.id && d.owner == owner select f }"
     )]
     [Arguments(
-        "query q(owner: UserId) { from f in Folder left join d in Document on d.owner == owner select { id = f.id; title = d?.title } }"
+        "query q(owner: User) { from f in Folder left join d in Document on d.owner == owner select { id = f.id; title = d?.title } }"
     )]
     public async Task The_reference_of_a_joined_row_is_compared(string unit)
     {
@@ -76,16 +76,19 @@ public sealed class TypedKeyFeatureTests
         await Assert.That(Source(unit)).Contains("\"d\".\"owner_id\" = $1");
     }
 
-    // An item is read through its members, as with a key of several columns, and a session value is no value of a
-    // caller: a policy compares it with a reference, and a unit names the member.
+    // An item is read through its members, and a session scalar is compared with the part rather than the key.
     [Test]
     [Arguments(
-        "query q(t: Title, owner: UserId) { from f in Folder where f.documents[t]?.owner == owner select f }"
+        "query q(t: Title, owner: User) { from f in Folder where f.documents[t]?.owner == owner select f }",
+        "ORM342"
     )]
-    [Arguments("query q() { from f in Folder where f.owner == session::viewer select f }")]
-    public async Task Anything_else_still_asks_for_a_member(string unit)
+    [Arguments(
+        "query q() { from f in Folder where; f.owner == session::viewer select f }",
+        "ORM634"
+    )]
+    public async Task Anything_else_still_asks_for_a_member(string unit, string expectedId)
     {
-        await Assert.That(Diagnostics(unit).SequenceEqual(["ORM065"])).IsTrue();
+        await Assert.That(Diagnostics(unit).SequenceEqual([expectedId])).IsTrue();
     }
 
     private static int Count(string source, string text) => source.Split(text).Length - 1;

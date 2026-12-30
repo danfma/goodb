@@ -125,7 +125,7 @@ mutation add_product_without_a_block(id: Int, name: String, steps: List<String>)
 # Two commands, each all or nothing by itself, and not the two.
 mutation add_two_products(first: Int, first_steps: List<String>, second: Int, second_steps: List<String>) {
   insert Product p { p.id = first; p.name = "first"; p.steps = first_steps }
-  with other = (insert Product q { q.id = second; q.name = "second"; q.steps = second_steps })
+  with other = (insert Product q { q.id = second; q.name = "second"; q.steps = second_steps } returning q.id)
   update Product r where r.id == other set { r.tags += "both" }
 }
 

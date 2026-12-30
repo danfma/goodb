@@ -34,18 +34,23 @@ public sealed class WriteCompletenessTests
     )]
     [Arguments("update T t where t.id == id set { }", "ORM059", "'set'")]
     [Arguments("insert T t { }", "ORM059", "'insert'")]
-    [Arguments("insert T t { t.id = id; t.owner = id }", "ORM026", "'name'")]
+    [Arguments("insert T t { t.id = id; t.owner.id = id }", "ORM026", "'name'")]
     [Arguments("insert T t { t.id = id; t.name = \"a\" }", "ORM026", "'owner'")]
-    [Arguments("insert T t { t.name = \"a\"; t.owner = id }", "ORM026", "'id'")]
+    [Arguments("insert T t { t.name = \"a\"; t.owner.id = id }", "ORM026", "'id'")]
     [Arguments(
-        "insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner = id }",
+        "insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner.id = id }",
         "ORM028",
         "'id'"
     )]
     [Arguments(
-        "update T t where t.id == id set { t.owner = id; t.owner = id }",
+        "insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner.id = id }",
         "ORM028",
-        "'owner'"
+        "'id'"
+    )]
+    [Arguments(
+        "update T t where t.id == id set { t.owner.id = id; t.owner.id = id }",
+        "ORM028",
+        "'owner.id'"
     )]
     [Arguments("update T t where t.id == id set { t.name = std::nope() }", "ORM065", "std::nope")]
     [Arguments(
@@ -66,7 +71,7 @@ public sealed class WriteCompletenessTests
     public async Task Insert_may_leave_out_optional_members_and_the_concurrency_token()
     {
         var diagnostics = Diagnostics(
-            "mutation m(id: Int) { insert T t { t.id = id; t.name = \"a\"; t.owner = id } }"
+            "mutation m(id: Int) { insert T t { t.id = id; t.name = \"a\"; t.owner.id = id } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();

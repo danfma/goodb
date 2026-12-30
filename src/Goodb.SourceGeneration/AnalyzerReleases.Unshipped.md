@@ -249,7 +249,6 @@ ORM543  | GoodbQL | Error    | Atomic block without a command to end it
 ORM548  | GoodbQL | Error    | Two generated names that are one
 ORM551  | GoodbQL | Error    | Index on an external entity
 ORM552  | GoodbQL | Error    | Collection with a table under a policy of one command
-ORM553  | GoodbQL | Error    | Parameter of an entity without a composite key
 ORM554  | GoodbQL | Error    | Table without the policy of its entity
 ORM555  | GoodbQL | Error    | List parameter of an entity
 ORM564  | GoodbQL | Error    | Unknown value of GoodbDatabase
@@ -290,6 +289,11 @@ ORM629  | GoodbQL | Error    | Member cannot be part of a referenced key
 ORM630  | GoodbQL | Error    | All-shared reference optionality mismatch
 ORM631  | GoodbQL | Error    | '@column' on a reference with no column of its own
 ORM632  | GoodbQL | Error    | Generated key type name collides
+ORM633  | GoodbQL | Error    | Invalid key clause on a parameter or record
+ORM634  | GoodbQL | Error    | Reference compared directly with a plain value
+ORM635  | GoodbQL | Error    | Incompatible key types
+ORM636  | GoodbQL | Error    | Invalid reference or reference-part assignment
+ORM637  | GoodbQL | Error    | Insert binding holds primary key, not alternate key
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'
 ORM652  | GoodbQL | Error    | 'update' with 'take' cannot write a collection table

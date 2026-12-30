@@ -14,7 +14,8 @@ entity Use {
   pair: Pair;
 }
 
-query q() {
+query q(target: Pair) {
   from u in Use
-  select { pair = u.pair }
+  where u.pair > target
+  select u
 }

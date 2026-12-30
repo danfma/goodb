@@ -96,7 +96,7 @@ stream query shelf_crates(id: Long) {
 
 mutation add_shelf(id: Long) { insert Shelf s { s.id = id } returning s }
 
-mutation add_crate(id: Long, shelf: Long) { insert Crate c { c.id = id; c.shelf = shelf } returning c }
+mutation add_crate(id: Long, shelf: Long) { insert Crate c { c.id = id; c.shelf.id = shelf } returning c }
 
 mutation add_full_crate(
   id: Long, shelf: Long, tags: Set<String>, images: List<String>, marks: Bag<Int>, titles: Map<String, String>,
@@ -105,7 +105,7 @@ mutation add_full_crate(
   days: List<Date>, times: List<Time>, prices: Map<Int, Decimal>, log: Map<DateTime, LocalDateTime>
 ) {
   insert Crate c {
-    c.id = id; c.shelf = shelf; c.tags = tags; c.images = images; c.marks = marks; c.titles = titles; c.flags = flags
+    c.id = id c.shelf.id = shelf c.tags = tags c.images = images c.marks = marks c.titles = titles c.flags = flags
     c.letters = letters; c.bytes = bytes; c.shorts = shorts; c.longs = longs; c.amounts = amounts; c.ids = ids
     c.instants = instants; c.clocks = clocks; c.days = days; c.times = times; c.prices = prices; c.log = log
   } returning c
@@ -214,7 +214,7 @@ mutation tag_and_time(id: Long, tag: String, instant: DateTime, clock: LocalDate
 }
 
 mutation stock_crate(id: Long, shelf: Long, tags: Set<String>, tag: String) {
-  insert Crate c matched by c.id { c.id = id; c.shelf = shelf; c.tags = tags }
+  insert Crate c matched by c.id { c.id = id; c.shelf.id = shelf; c.tags = tags }
   else update { c.tags += tag }
   returning c.tags
 }

@@ -32,13 +32,13 @@ mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id; 
 mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id; d.label = label } returning d }
 
 mutation add_post(id: Int, title: String, by: Int) {
-  insert Post p { p.id = id; p.title = title; p.writer = by } returning p
+  insert Post p { p.id = id; p.title = title; p.writer.id = by } returning p
 }
 
 mutation assign_post(id: Int, by: Int, desk: Int) {
   update Post p
   where p.id == id
-  set { p.writer = by; p.desk = desk }
+  set { p.writer.id = by; p.desk.id = desk }
   returning p
 }
 

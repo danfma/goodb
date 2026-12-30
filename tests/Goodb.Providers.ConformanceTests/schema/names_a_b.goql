@@ -20,7 +20,7 @@ entity Dotted {
 
 mutation add_c(id: Int, label: String) { insert C c { c.id = id; c.label = label } returning c }
 
-mutation add_holder(id: Int, item: Int) { insert Holder h { h.id = id; h.item = item } returning h }
+mutation add_holder(id: Int, item: Int) { insert Holder h { h.id = id; h.item.id = item } returning h }
 
 stream query c_labels() { from c in C order by c.id ascending select c }
 

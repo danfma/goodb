@@ -36,7 +36,7 @@ internal static class TypeItems
 
         var aliases = subject
             .Names.Aliases.Where(x =>
-                x.Type is not null && Takes(place, x, expected.Member, accepted, declared, subject)
+                x.Type is not null && Takes(place, x, expected, accepted, declared, subject)
             )
             .Select(x => Named(x.Name, CompletionKind.Alias, "alias", subject));
 
@@ -45,7 +45,7 @@ internal static class TypeItems
                 ? subject
                     .Entities.VisibleFrom(subject.Module)
                     .Where(x =>
-                        MayType(place, x, expected.Member, subject)
+                        MayType(place, x, expected.Member, expected.NamesItsKey, subject)
                         && !index.Meant(x.Model.Name, subject.Module).IsAmbiguous
                     )
                     .Select(x => Of(x, subject))
@@ -196,25 +196,30 @@ internal static class TypeItems
             _ => true,
         };
 
-    // A member refers to an entity of any file (049). A parameter that an entity types holds its key, which has a
-    // type of its own only when it is composite (040).
+    // A member refers to an entity of any file (049). A parameter or record member holds a key of any entity with a
+    // primary key, or an unconditional unique when 'by (…)' follows (040, 086).
     internal static bool MayType(
         TypePlace place,
         ProjectEntity entity,
         WrittenMember? member,
+        bool namesItsKey,
         CompletionSubject subject
     ) =>
         place switch
         {
-            // A record holds the composite key of an entity (049, 055).
+            // A record holds an entity key: primary, or one that 'by (…)' names (049, 055, 086).
             TypePlace.Member when member is not null && subject.IsRecordOfFile(member.Entity) =>
-                EntityColumns.HasCompositeKey(entity.Model),
+                EntityColumns.KeyMemberNames(entity.Model).Count > 0
+                    || (namesItsKey || member.NamesItsKey)
+                        && UniqueKeys.UniquesOf(entity.Model).Any(),
             // What is held by one member refers to a key: the primary one, or one that 'by (…)' names (086).
             TypePlace.Member => (
                 EntityColumns.KeyMemberNames(entity.Model).Count > 0
-                || member is { NamesItsKey: true } && UniqueKeys.UniquesOf(entity.Model).Any()
+                || (namesItsKey || member is { NamesItsKey: true })
+                    && UniqueKeys.UniquesOf(entity.Model).Any()
             ) && !ClosesACircle(member, entity, subject),
-            TypePlace.Parameter => EntityColumns.HasCompositeKey(entity.Model),
+            TypePlace.Parameter => EntityColumns.KeyMemberNames(entity.Model).Count > 0
+                || namesItsKey && UniqueKeys.UniquesOf(entity.Model).Any(),
             _ => true,
         };
 
@@ -260,7 +265,7 @@ internal static class TypeItems
     private static bool Takes(
         TypePlace place,
         ModuleAlias alias,
-        WrittenMember? member,
+        ExpectedType expected,
         IEnumerable<string> accepted,
         IReadOnlyList<string> scalars,
         CompletionSubject subject
@@ -277,7 +282,7 @@ internal static class TypeItems
         {
             return taken.TakesEntities
                 && subject.Entities.Meant(alias.Type.Name, subject.Module) is { } named
-                && MayType(place, named, member, subject);
+                && MayType(place, named, expected.Member, expected.NamesItsKey, subject);
         }
 
         return accepted.Contains(alias.Type.Name) || scalars.Contains(alias.Type.Name);

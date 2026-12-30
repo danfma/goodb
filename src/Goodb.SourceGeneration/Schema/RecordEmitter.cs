@@ -49,7 +49,7 @@ internal static class RecordEmitter
 
         var reference = member.Reference!;
         var target = targets.Target(reference);
-        var keyType = KeyTypeOf(reference, target, @namespace, settings, module);
+        var keyType = KeyTypeOf(reference, target, @namespace, targets, settings, module);
 
         return keyType + (reference.IsRequired ? string.Empty : "?");
     }
@@ -59,11 +59,23 @@ internal static class RecordEmitter
         ReferenceModel reference,
         EntityModel? target,
         string @namespace,
+        ReferenceTargets targets,
         ProjectSettings settings,
         string module
     )
     {
-        var name = EntityKeyProperties.TypeName(target?.Name ?? reference.TargetEntity);
+        var name =
+            target is not null
+            && ReferenceKeyTypes.ForKeyParts(
+                target,
+                reference.KeyParts,
+                targets,
+                settings.Naming,
+                out _
+            )
+                is { } resolved
+                ? resolved.Name
+                : EntityKeyProperties.TypeName(target?.Name ?? reference.TargetEntity);
 
         return ReferenceKeyTypes.QualifiedTypeName(target, name, @namespace, settings, module);
     }

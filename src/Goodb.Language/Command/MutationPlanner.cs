@@ -147,7 +147,7 @@ internal static class MutationPlanner
     // Without 'returning', every command returns the count of rows that it wrote (081).
     private static ReturningShape? TerminalResult(CommandModel command) => command.Returning;
 
-    // A binding's default shape is the inserted PK (a scalar), so that it can be written as a key.
+    // A binding's default shape is the inserted PK (`<Entity>Key`), so that it can be written as a key (086).
     private static ReturningShape? BoundResult(CommandModel command, CatalogEntity root)
     {
         if (
@@ -159,18 +159,8 @@ internal static class MutationPlanner
             return command.Returning;
         }
 
-        if (root.HasCompositeKey)
-        {
-            return new ReturningShape(ReturningKind.Key, new EquatableArray<SelectedMember>([]));
-        }
-
         // The check of the bindings refused one without a key.
-        var key = root.Key!;
-
-        return new ReturningShape(
-            ReturningKind.Scalar,
-            new EquatableArray<SelectedMember>([new(key.Name, key.NameLocation)])
-        );
+        return new ReturningShape(ReturningKind.Key, new EquatableArray<SelectedMember>([]));
     }
 
     // What each command of the unit writes and filters by, or null after reporting why the unit cannot be written:
@@ -799,11 +789,7 @@ internal static class MutationPlanner
                 CSharp = value.CSharp,
                 KeyOf = value.KeyOf,
                 Alias = command.Alias,
-                Entity =
-                    value.KeyOf is { HasCompositeKey: true } keyed
-                    && value.DslType == keyed.Model.Name
-                        ? keyed
-                        : null,
+                Entity = value.KeyOf,
             }
             : null;
 

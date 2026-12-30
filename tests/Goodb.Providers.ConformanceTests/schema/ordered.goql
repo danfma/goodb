@@ -26,18 +26,18 @@ entity Mark {
 mutation add_maker(id: Int, name: String) { insert Maker m { m.id = id; m.name = name } returning m }
 
 mutation add_mark(id: Int, label: String, piece: Int) {
-  insert Mark m { m.id = id; m.label = label; m.piece = piece } returning m
+  insert Mark m { m.id = id; m.label = label; m.piece.id = piece } returning m
 }
 
 mutation add_piece(id: Int, title: String, code: String, pages: Int, maker: Int, editor: Int) {
   insert Piece p {
-    p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker = maker; p.editor = editor
+    p.id = id p.title = title p.code = code p.pages = pages p.maker.id = maker p.editor.id = editor
   }
   returning p
 }
 
 mutation add_piece_quietly(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker = maker } returning p
+  insert Piece p { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker.id = maker } returning p
 }
 
 mutation retitle_piece(id: Int, title: String) {
@@ -50,13 +50,13 @@ mutation retitle_piece(id: Int, title: String) {
 mutation remove_piece(id: Int) { delete Piece p where p.id == id returning p }
 
 mutation put_piece(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p matched by p.code { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker = maker }
+  insert Piece p matched by p.code { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker.id = maker }
   else update { p.title = title }
   returning p
 }
 
 mutation keep_piece(id: Int, title: String, code: String, pages: Int, maker: Int) {
-  insert Piece p matched by p.code { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker = maker }
+  insert Piece p matched by p.code { p.id = id; p.title = title; p.code = code; p.pages = pages; p.maker.id = maker }
   else discard
   returning p
 }

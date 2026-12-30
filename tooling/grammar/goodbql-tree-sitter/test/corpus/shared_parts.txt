@@ -119,3 +119,116 @@ entity Sheet {}
                 (identifier))
               (identifier))))))
     (identifier)))
+
+==================
+Key parameter with by clause and writing a reference by part (086)
+==================
+
+query by_room(room: Room by (tenant_id, code), backup: Room? by (tenant_id, code)) {
+  from b in Booking
+  where b.room == room
+  select b { id, room }
+}
+
+mutation set_code(id: Uuid, code: String) {
+  update Booking b
+  where b.id == id
+  set {
+    b.room.code = code
+  }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier)))
+        (reference_by_clause
+          (reference_by_part
+            (reference_by_name
+              (identifier)))
+          (reference_by_part
+            (reference_by_name
+              (identifier)))))
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier
+            (identifier)))
+        (reference_by_clause
+          (reference_by_part
+            (reference_by_name
+              (identifier)))
+          (reference_by_part
+            (reference_by_name
+              (identifier))))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (identifier))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))
+        (shape_expression
+          (shape_field
+            (expression
+              (identifier)))
+          (shape_field
+            (expression
+              (identifier)))))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (assignment
+          (member_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (identifier))
+          (expression
+            (identifier)))))))

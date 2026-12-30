@@ -410,7 +410,13 @@ public sealed class ParityTests
         "module app; entity Person { id: Int @primary }",
         "module other; entity Ignored { id: Int @primary }",
         "module app; record R { p: Person }",
-        "ORM413"
+        ""
+    )]
+    [Arguments(
+        "module app; entity Keyless { name: String }",
+        "module other; entity Ignored { id: Int @primary }",
+        "module app; record R { k: Keyless }",
+        "ORM633"
     )]
     [Arguments(
         "module app; record Inner { x: Int }",

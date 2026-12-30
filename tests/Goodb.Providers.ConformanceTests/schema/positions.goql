@@ -63,17 +63,17 @@ mutation touch_invoice(id: Int) {
 }
 
 mutation add_line(invoice: Int, text: String) {
-  insert InvoiceLine l { l.invoice = invoice; l.text = text }
+  insert InvoiceLine l { l.invoice.id = invoice; l.text = text }
   returning l.position
 }
 
 mutation add_line_at(invoice: Int, position: Int, text: String) {
-  insert InvoiceLine l { l.invoice = invoice; l.position = position; l.text = text }
+  insert InvoiceLine l { l.invoice.id = invoice; l.position = position; l.text = text }
   returning l.id
 }
 
 mutation add_line_after(before: Int, text: String) {
-  insert InvoiceLine l { l.invoice = before + 1; l.text = text }
+  insert InvoiceLine l { l.invoice.id = before + 1; l.text = text }
   returning { l.id; l.position }
 }
 
@@ -87,7 +87,7 @@ mutation add_invoice_with_lines(id: Int) {
 }
 
 mutation add_note(id: Int, invoice: Int, text: String) {
-  insert Note n { n.id = id; n.invoice = invoice; n.text = text }
+  insert Note n { n.id = id; n.invoice.id = invoice; n.text = text }
   returning n.seq
 }
 
@@ -95,7 +95,7 @@ mutation add_note(id: Int, invoice: Int, text: String) {
 mutation add_note_of_draft(id: Int, text: String) {
   atomic {
     with invoice = (insert Draft d { d.id = id } returning d.invoice_number)
-    insert Note n { n.id = id; n.invoice = invoice; n.text = text }
+    insert Note n { n.id = id; n.invoice.id = invoice; n.text = text }
     returning n.seq
   }
 }
@@ -116,7 +116,7 @@ mutation move_line(id: Long, position: Int) {
 mutation add_plan(id: Uuid) { insert Plan p { p.id = id } returning p }
 
 mutation put_step(id: Int, plan: Uuid, name: String, note: String) {
-  insert Step s matched by s.plan, s.name { s.id = id; s.plan = plan; s.name = name; s.note = note }
+  insert Step s matched by s.plan; s.name { s.id = id; s.plan.id = plan; s.name = name; s.note = note }
   else update { s.note = note }
   returning s.position
 }

@@ -184,7 +184,7 @@ mutation create_site(id: Int, name: String) {
 mutation record_site_page_insert(id: Int, site: Int, path: String, hits: Int) {
   insert SitePage sp matched by sp.site, sp.path {
     sp.id = id
-    sp.site = site
+    sp.site.id = site
     sp.path = path
     sp.hits = hits
   } else update {
@@ -193,7 +193,7 @@ mutation record_site_page_insert(id: Int, site: Int, path: String, hits: Int) {
   returning sp
 }
 
-mutation record_site_page_update(id: Int, site: Int, path: String, hits: Int) {
+mutation record_site_page_update(id: Int, site: Site, path: String, hits: Int) {
   update SitePage sp matched by sp.site == site, sp.path == path {
     sp.hits += hits
   } else insert {
@@ -354,7 +354,7 @@ mutation touch_page_and_note(page_id: Int, path: String, at: Int, note_id: Int, 
   )
   insert PageNote n {
     n.id = note_id
-    n.page = p
+    n.page.id = p
     n.text = text
   }
   returning n

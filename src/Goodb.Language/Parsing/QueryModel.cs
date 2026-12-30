@@ -325,6 +325,21 @@ internal sealed record QueryParameter(
     /// <summary>The module whose entity of that name the parameter holds a key of; null for any other parameter.</summary>
     public string? KeyModule { get; init; }
 
+    /// <summary>The explicit target key parts written in <c>by (…)</c>, if any (086).</summary>
+    public EquatableArray<ReferenceByPart> KeyParts { get; init; }
+
+    /// <summary>Where <c>by</c> was written on this parameter, or null without <c>by (…)</c> (086).</summary>
+    public LocationInfo? ByLocation { get; init; }
+
+    /// <summary>Whether the parser already reported <c>ORM633</c> on this parameter's <c>by (…)</c> clause (086).</summary>
+    public bool HasInvalidKeyClause { get; init; }
+
+    /// <summary>Whether this parameter specifies an explicit <c>by (…)</c> key clause (086).</summary>
+    public bool HasExplicitKey => KeyParts.Count > 0;
+
+    /// <summary>The resolved C# key struct name (<c>&lt;Entity&gt;Key</c> or <c>&lt;Entity&gt;By&lt;Parts&gt;</c>), if keyed (086).</summary>
+    public string? KeyTypeName { get; init; }
+
     /// <summary>
     /// The C# type of the user that the scalar it is declared with gives it (045), or null. <see cref="DslType"/> is
     /// then the base of the scalar.
@@ -340,7 +355,12 @@ internal sealed record QueryParameter(
     public string TypeAsWritten =>
         (IsOptional ? "optional " : string.Empty)
         + (IsList ? $"List<{DslType}>" : DslType)
-        + (MayBeMissing ? "?" : string.Empty);
+        + (MayBeMissing ? "?" : string.Empty)
+        + (
+            KeyParts.Count > 0
+                ? $" by ({string.Join(", ", KeyParts.Select(x => x.Part))})"
+                : string.Empty
+        );
 
     /// <summary>The <c>record</c> of the values, where it is of one (048).</summary>
     public string? Record { get; init; }

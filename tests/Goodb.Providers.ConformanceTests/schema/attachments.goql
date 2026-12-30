@@ -49,7 +49,7 @@ mutation seal_folder(id: Int, seal: Bytes) { update Folder f where f.id == id se
 mutation add_attachment(id: Int, folder: Int, content: Content, digest: Bytes) {
   insert Attachment a {
     a.id = id
-    a.folder = folder
+    a.folder.id = folder
     a.content = content
     a.digest = digest
   } returning a
@@ -58,7 +58,7 @@ mutation add_attachment(id: Int, folder: Int, content: Content, digest: Bytes) {
 mutation add_page(id: Int, folder: Int, number: Int, image: Bytes) {
   insert Page p {
     p.id = id
-    p.folder = folder
+    p.folder.id = folder
     p.number = number
     p.image = image
   } returning p
@@ -66,7 +66,7 @@ mutation add_page(id: Int, folder: Int, number: Int, image: Bytes) {
 
 mutation add_scan(page: Int, code: String, image: Bytes) {
   insert Scan s {
-    s.page = page
+    s.page.id = page
     s.code = code
     s.image = image
   } returning s
@@ -91,7 +91,7 @@ mutation returned_preview(id: Int, preview: Bytes) {
 }
 
 mutation put_attachment(id: Int, folder: Int, content: Bytes, digest: Bytes) {
-  insert Attachment a matched by a.digest { a.id = id; a.folder = folder; a.content = content; a.digest = digest }
+  insert Attachment a matched by a.digest { a.id = id; a.folder.id = folder; a.content = content; a.digest = digest }
   else update { a.content = content } returning a
 }
 

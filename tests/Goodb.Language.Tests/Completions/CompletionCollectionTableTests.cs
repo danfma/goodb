@@ -183,9 +183,9 @@ public sealed class CompletionCollectionTableTests
         await Assert.That(Asked.Labels(Shop + unit)).Contains("Address");
     }
 
-    // The name means the entity of this module, whose key is of one member and so types no parameter (040).
+    // The name means the keyless entity of this module, which cannot type a bare parameter (086).
     [Test]
-    [Arguments("entity Mark { id: Int @primary }", false)]
+    [Arguments("entity Mark { label: String }", false)]
     [Arguments("", true)]
     public async Task A_record_of_another_module_is_offered_where_its_name_means_it(
         string declared,

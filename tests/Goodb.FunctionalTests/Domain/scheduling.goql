@@ -67,7 +67,7 @@ mutation create_booking(
   updated_at: DateTime) {
   insert Booking b {
     b.id = id
-    b.resource = resource
+    b.resource.id = resource
     b.day = day
     b.slot = slot
     b.start_at = start_at
@@ -80,7 +80,7 @@ mutation create_booking(
 mutation add_participant(id: Uuid, booking: Uuid, name: String) {
   insert Participant p {
     p.id = id
-    p.booking = booking
+    p.booking.id = booking
     p.name = name
   } returning p
 }
@@ -102,7 +102,7 @@ mutation book_with_participant(
   atomic {
     with b = (insert Booking x {
       x.id = bid
-      x.resource = resource
+      x.resource.id = resource
       x.day = day
       x.slot = slot
       x.start_at = start_at

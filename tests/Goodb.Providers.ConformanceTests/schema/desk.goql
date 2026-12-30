@@ -116,7 +116,7 @@ mutation keep_ticket_of_new_owner(person: Int, id: Int, venue: String, name: Str
     t.name = name
     t.email = "a@example.com"
     t.code = code
-    t.owner = who
+    t.owner.id = who
   } else discard returning t
 }
 

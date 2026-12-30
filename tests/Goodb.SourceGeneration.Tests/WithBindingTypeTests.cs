@@ -23,16 +23,41 @@ public sealed class WithBindingTypeTests
 
     // The value of the binding `a`, and the assignment that uses it.
     [Test]
-    [Arguments("returning x.name", "r.writer = a", "String", "a reference to 'Author' (Int)")]
-    [Arguments("returning x.name", "r.hits = a", "String", "Int")]
-    [Arguments("", "r.title = a", "the key of 'Author' (Int)", "String")]
-    [Arguments("returning x.age", "r.writer = a", "Long", "a reference to 'Author' (Int)")]
-    [Arguments("returning x.nickname", "r.title = a", "String?", "String")]
-    public async Task Binding_of_another_type_reports_ORM044(
+    [Arguments(
+        "returning x.name",
+        "r.writer = a",
+        "ORM635",
+        "'writer' expects a key of type 'AuthorKey'",
+        "plain 'String' binding 'a'"
+    )]
+    [Arguments("returning x.name", "r.hits = a", "ORM044", "binds 'a', String, to '", "', Int")]
+    [Arguments(
+        "",
+        "r.title = a",
+        "ORM044",
+        "binds 'a', the primary key of 'Author' ('AuthorKey'), to '",
+        "', String"
+    )]
+    [Arguments(
+        "returning x.age",
+        "r.writer = a",
+        "ORM635",
+        "'writer' expects a key of type 'AuthorKey'",
+        "plain 'Long' binding 'a'"
+    )]
+    [Arguments(
+        "returning x.nickname",
+        "r.title = a",
+        "ORM044",
+        "binds 'a', String?, to '",
+        "', String"
+    )]
+    public async Task Binding_of_another_type_reports_mismatch(
         string returning,
         string assignment,
-        string bound,
-        string member
+        string id,
+        string firstPart,
+        string secondPart
     )
     {
         var result = Run(
@@ -44,11 +69,11 @@ public sealed class WithBindingTypeTests
             """
         );
 
-        await AssertRefused(result, "ORM044", $"binds 'a', {bound}, to '", $"', {member}");
+        await AssertRefused(result, id, firstPart, secondPart);
     }
 
     [Test]
-    public async Task Key_of_another_entity_reports_ORM044()
+    public async Task Key_of_another_entity_reports_ORM635()
     {
         var result = Run(
             """
@@ -59,12 +84,7 @@ public sealed class WithBindingTypeTests
             """
         );
 
-        await AssertRefused(
-            result,
-            "ORM044",
-            "the key of 'Editor' (Int)",
-            "a reference to 'Author'"
-        );
+        await AssertRefused(result, "ORM635", "EditorKey", "AuthorKey");
     }
 
     [Test]
@@ -100,7 +120,7 @@ public sealed class WithBindingTypeTests
             """
         );
 
-        await AssertRefused(result, "ORM044", "binds 'a', String, to 'writer'", "a reference");
+        await AssertRefused(result, "ORM635", "'writer' expects a key of type 'AuthorKey'", "'a'");
     }
 
     [Test]
@@ -122,9 +142,9 @@ public sealed class WithBindingTypeTests
 
     [Test]
     [Arguments("", "r.writer = a; r.title = name; r.hits = id")]
-    [Arguments("returning x.id", "r.writer = a; r.title = name; r.hits = id")]
-    [Arguments("returning x.id", "r.writer = id; r.title = name; r.hits = a")]
-    [Arguments("returning x.name", "r.writer = id; r.title = a; r.hits = id")]
+    [Arguments("returning x.id", "r.writer.id = a r.title = name r.hits = id")]
+    [Arguments("returning x.id", "r.writer.id = id r.title = name r.hits = a")]
+    [Arguments("returning x.name", "r.writer.id = id r.title = a r.hits = id")]
     public async Task Binding_of_the_type_of_the_member_is_accepted(
         string returning,
         string assignments

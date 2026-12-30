@@ -15,7 +15,7 @@ namespace Goodb.SourceGeneration.Expressions;
 internal sealed class PredicateTranslator(PredicateScope scope)
 {
     private const string KeyComparisonExpectation =
-        "a key of several columns is compared with a key of the same entity, by '==' or '!='";
+        "a key is compared with a key of the same type, by '==' or '!='";
 
     private ArithmeticTranslator Numbers => new(scope, this);
 
@@ -201,13 +201,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         scope.Report(
             DiagnosticDescriptors.SeveralColumnsForOneValue,
             expression.Location,
-            $"'{written}' is a key of several columns, and one value is expected here; {advice}"
+            $"'{written}' is an entity key, and one value is expected here; {advice}"
         );
 
         return null;
     }
 
-    /// <summary>A value that may be a composite key, as 'order by' and 'let' take one.</summary>
+    /// <summary>A value that may be an entity key, as 'order by', 'let', and key projections take one.</summary>
     public Operand? ReadWhole(Expression expression) =>
         scope.IsKey(expression.Unwrapped) ? Whole(expression.Unwrapped) : Read(expression);
 
@@ -216,7 +216,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ? scope.Parameter(parameter)
             : scope.Name((NameExpression)expression);
 
-    // Two keys of one entity are equal when every column is.
+    // Two keys of one type are equal when every column is (040, 086).
     private Operand? Keys(ComparisonExpression comparison)
     {
         var left = ReadWhole(comparison.Left);
@@ -234,34 +234,37 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var isEquality = comparison.Operator == ComparisonOperator.Equal;
 
-        if (
-            left.Key is not { } first
-            || right.Key is not { } second
-            || first.Entity != second.Entity
-            || !isEquality && comparison.Operator != ComparisonOperator.NotEqual
-        )
+        if (!isEquality && comparison.Operator != ComparisonOperator.NotEqual)
         {
             scope.Report(
                 DiagnosticDescriptors.SeveralColumnsForOneValue,
                 comparison.Location,
-                KeyComparisonProblem(comparison, left, right)
+                KeyComparisonExpectation
             );
 
             return null;
         }
 
-        // A reference may refer to more than the key, which a key alone does not hold.
-        var missing = first
-            .Held.Except(second.Held)
-            .Concat(second.Held.Except(first.Held))
-            .FirstOrDefault();
-
-        if (missing is not null)
+        if ((left.Key is null) != (right.Key is null))
         {
             scope.Report(
-                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                DiagnosticDescriptors.ReferenceComparedWithPlainValue,
                 comparison.Location,
-                $"'{missing}' is compared on one side alone: compare two references that refer by the same members"
+                PlainValueComparisonProblem(comparison, left, right)
+            );
+
+            return null;
+        }
+
+        var first = left.Key!;
+        var second = right.Key!;
+
+        if (first.Entity != second.Entity || first.KeyType.Name != second.KeyType.Name)
+        {
+            scope.Report(
+                DiagnosticDescriptors.IncompatibleKeyTypes,
+                comparison.Location,
+                $"Cannot compare key of type '{first.KeyType.Name}' with key of type '{second.KeyType.Name}'"
             );
 
             return null;
@@ -720,9 +723,30 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 : scope.Presence(missing),
         };
 
-        return operand is null
-            ? null
-            : new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (operand.Key is { PresenceGuards.Count: > 0 } key)
+        {
+            var combinator = test.Negated ? LogicalOperator.And : LogicalOperator.Or;
+
+            var combined = key
+                .PresenceGuards.Skip(1)
+                .Aggregate<SqlExpr, SqlExpr>(
+                    new IsNullExpr(key.PresenceGuards[0], test.Negated),
+                    (acc, guard) =>
+                        new LogicalExpr(combinator, acc, new IsNullExpr(guard, test.Negated))
+                );
+
+            return new Operand(
+                key.PresenceGuards.Count > 1 ? new GroupExpr(combined) : combined,
+                GoodbType.Bool
+            );
+        }
+
+        return new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
     }
 
     private Operand? Membership(MembershipExpression membership)
@@ -744,6 +768,29 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 membership.Negated ? new NotExpression(contains, membership.Location) : contains,
                 expected: null
             );
+        }
+
+        if (scope.IsKey(membership.Operand.Unwrapped))
+        {
+            var keyOperand = ReadWhole(membership.Operand);
+
+            if (keyOperand?.Key is { } key)
+            {
+                var written = WrittenOperand(membership.Operand.Unwrapped) ?? "the reference";
+                var part = key.SuggestedPart ?? key.KeyType.UniqueMembers[0];
+
+                var advice = membership.Operand.Unwrapped is NameExpression { Segments.Count: > 1 }
+                    ? $"name the part instead, as '{written}.{part} {(membership.Negated ? "not in" : "in")} …'"
+                    : "compare a value part instead";
+
+                scope.Report(
+                    DiagnosticDescriptors.ReferenceComparedWithPlainValue,
+                    membership.Location,
+                    $"'{written}' holds a key of '{key.Entity.Model.Name}' ('{key.KeyType.Name}'), not a plain value; {advice}"
+                );
+            }
+
+            return null;
         }
 
         var operand = Sought(membership.Operand, expected: null);
@@ -879,17 +926,6 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var isEquality =
             comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
 
-        if (isEquality && scope.ReportsPrimaryKeyForOtherKey(comparison.Left, comparison.Right))
-        {
-            return null;
-        }
-
-        var leftIsReference =
-            isEquality && scope.IsComparedReference(comparison.Left, comparison.Right);
-
-        var rightIsReference =
-            isEquality && scope.IsComparedReference(comparison.Right, comparison.Left);
-
         if (scope.IsKey(comparison.Left.Unwrapped) || scope.IsKey(comparison.Right.Unwrapped))
         {
             return Keys(comparison);
@@ -900,12 +936,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var first = literalOnTheLeft ? comparison.Right : comparison.Left;
         var second = literalOnTheLeft ? comparison.Left : comparison.Right;
 
-        var firstIsReference = literalOnTheLeft ? rightIsReference : leftIsReference;
-        var secondIsReference = literalOnTheLeft ? leftIsReference : rightIsReference;
-
-        var firstOperand = firstIsReference
-            ? scope.ComparedReference(first)
-            : Translate(first, expected: null);
+        var firstOperand = Translate(first, expected: null);
 
         // No written value makes right a comparison that the type does not have, so that is said before its form.
         if (
@@ -926,10 +957,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         // Two literals each keep their own type: typing one by the other would make the order they are written matter.
         var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
-
-        var secondOperand = secondIsReference
-            ? scope.ComparedReference(second)
-            : Translate(second, expected, firstOperand?.Member);
+        var secondOperand = Translate(second, expected, firstOperand?.Member);
 
         if (firstOperand is null || secondOperand is null)
         {
@@ -1098,56 +1126,47 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         expression is LiteralExpression
         || (expression is GroupedExpression group && IsLiteral(group.Inner));
 
-    private static string KeyComparisonProblem(
+    private static string PlainValueComparisonProblem(
         ComparisonExpression comparison,
         Operand left,
         Operand right
     )
     {
-        if (
-            comparison.Operator is not (ComparisonOperator.Equal or ComparisonOperator.NotEqual)
-            || (left.Key is null) == (right.Key is null)
-        )
-        {
-            return KeyComparisonExpectation;
-        }
-
         var leftIsKey = left.Key is not null;
         var key = leftIsKey ? left.Key! : right.Key!;
         var keySide = leftIsKey ? comparison.Left.Unwrapped : comparison.Right.Unwrapped;
         var otherSide = leftIsKey ? comparison.Right.Unwrapped : comparison.Left.Unwrapped;
         var otherOperand = leftIsKey ? right : left;
+        var keyWritten = WrittenOperand(keySide) ?? "this expression";
+        var keyName = key.KeyType.Name;
+        var entityName = key.Entity.Model.Name;
 
-        // The primary key is not what such a reference holds, so that advice to compare it would compare other values.
-        if (
-            keySide is NameExpression { Segments.Count: > 1 } byOtherKey
-            && key.OtherKeyPart is { } part
-        )
+        if (keySide is NameExpression { Segments.Count: > 1 } reference)
         {
-            return $"'{byOtherKey.Path}' refers by another key than the primary key of '{key.Entity.Model.Name}', and is "
-                + $"held by several columns; compare a member that it refers by, as '{byOtherKey.Path}.{part}'";
+            var part = key.SuggestedPart ?? key.KeyType.UniqueMembers[0];
+            var keyMember = $"{reference.Path}.{part}";
+            var symbol = comparison.Operator.Symbol();
+
+            if (WrittenOperand(otherSide) is { } other)
+            {
+                var suggestion = leftIsKey
+                    ? $"{keyMember} {symbol} {other}"
+                    : $"{other} {symbol} {keyMember}";
+
+                var paramHint =
+                    otherSide is ParameterExpression
+                        ? key.KeyType.IsPrimary
+                            ? $", or declare '{other}' as '{entityName}'"
+                            : $", or declare '{other}' as '{entityName} by ({string.Join(", ", key.KeyType.UniqueMembers)})'"
+                        : string.Empty;
+
+                return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; write '{suggestion}'{paramHint}";
+            }
+
+            return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare a part such as '{keyMember}' instead, or pass a key parameter";
         }
 
-        if (
-            keySide is not NameExpression { Segments.Count: > 1 } reference
-            || EntityColumns.SingleKey(key.Entity.Model) is not { } singleKey
-            || !GoodbType.From(singleKey.DslType).IsCompatibleWith(otherOperand.Type)
-        )
-        {
-            return KeyComparisonExpectation;
-        }
-
-        var keyMember = $"{reference.Path}.{singleKey.Name}";
-
-        if (WrittenOperand(otherSide) is not { } other)
-        {
-            return $"'{reference.Path}' shares members with its owner, so it is held by several columns; compare '{keyMember}' instead";
-        }
-
-        var symbol = comparison.Operator.Symbol();
-        var written = leftIsKey ? $"{keyMember} {symbol} {other}" : $"{other} {symbol} {keyMember}";
-
-        return $"'{reference.Path}' shares members with its owner, so it is held by several columns; write '{written}'";
+        return $"'{keyWritten}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare it with a key of the same type";
     }
 
     private static string? WrittenOperand(Expression expression) =>

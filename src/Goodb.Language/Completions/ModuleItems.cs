@@ -101,7 +101,13 @@ internal static class ModuleItems
         || (
             subject.Entities.Meant(QualifiedTypeName.Join(module, name), subject.Module)
                 is { } entity
-            && TypeItems.MayType(typeExpected.Place, entity, typeExpected.Member, subject)
+            && TypeItems.MayType(
+                typeExpected.Place,
+                entity,
+                typeExpected.Member,
+                typeExpected.NamesItsKey,
+                subject
+            )
         );
 
     private static CompletionKind KindOf(DeclaredName declared) =>

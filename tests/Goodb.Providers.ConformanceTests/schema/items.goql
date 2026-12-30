@@ -56,7 +56,7 @@ entity WareTitle {
 mutation add_maker(id: Int) { insert Maker m { m.id = id } returning m }
 
 mutation add_contact(id: Int, maker: Int, address: String) {
-  insert Contact c { c.id = id; c.maker = maker; c.address = address } returning c
+  insert Contact c { c.id = id; c.maker.id = maker; c.address = address } returning c
 }
 
 mutation add_ware(
@@ -82,15 +82,15 @@ mutation add_ware(
 }
 
 mutation give_maker(id: Int, maker: Int) {
-  update Ware w where w.id == id set { w.maker = maker }
+  update Ware w where w.id == id set { w.maker.id = maker }
 }
 
 mutation add_ware_title(id: Int, ware: Int, locale: String, text: String) {
-  insert WareTitle t { t.id = id; t.ware = ware; t.locale = locale; t.text = text } returning t
+  insert WareTitle t { t.id = id; t.ware.id = ware; t.locale = locale; t.text = text } returning t
 }
 
 mutation add_maker_title(id: Int, maker: Int, locale: String, text: String) {
-  insert MakerTitle t { t.id = id; t.maker = maker; t.locale = locale; t.text = text } returning t
+  insert MakerTitle t { t.id = id; t.maker.id = maker; t.locale = locale; t.text = text } returning t
 }
 
 mutation relabel(id: Int, key: String, value: String) {

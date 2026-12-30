@@ -65,5 +65,5 @@ mutation delete_crm_orders_of(name: String) {
 mutation move_crm_orders_of(name: String, to: Uuid) {
   update Order o
   where o.customer.name == name
-  set { o.customer = to }
+  set { o.customer.id = to }
 }

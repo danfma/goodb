@@ -33,7 +33,7 @@ public sealed class UpsertTests
     private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";
 
     private const string InsertBlock =
-        "{ i.id = id; i.code = code; i.stock = stock; i.name = name; i.owner = owner; i.shelf = 1 }";
+        "{ i.id = id; i.code = code; i.stock = stock; i.name = name; i.owner.id = owner; i.shelf = 1 }";
 
     private static string Insert(string matchedBy = "") =>
         matchedBy.Length == 0
@@ -69,7 +69,7 @@ public sealed class UpsertTests
 
     [Test]
     [Arguments("i.id", "else update { i.id = id }", "ORM091")]
-    [Arguments("i.owner, i.shelf", "else update { i.owner = owner }", "ORM091")]
+    [Arguments("i.owner, i.shelf", "else update { i.owner.id = owner }", "ORM091")]
     [Arguments("i.owner, i.shelf", "else update { i.shelf += 1 }", "ORM091")]
     [Arguments("i.id", "else update { }", "ORM059")]
     [Arguments("i.id", "else update { i.name = name; i.name = name }", "ORM028")]
@@ -309,7 +309,7 @@ public sealed class UpsertTests
             mutation direct({{Parameters}}, {{name}}: Int) { {{Insert(
                 "i.id"
             )}} else update { i.stock = i.stock + {{name}} } returning i }
-            mutation ignored({{Parameters}}, {{name}}: Int) { insert Item i matched by i.id { i.id = id; i.code = code; i.stock = {{name}}; i.name = name; i.owner = owner; i.shelf = 1 } else discard returning i.stock }
+            mutation ignored({{Parameters}}, {{name}}: Int) { insert Item i matched by i.id { i.id = id i.code = code i.stock = {{name}} i.name = name i.owner.id = owner i.shelf = 1 } else discard returning i.stock }
             group items {
               mutation bound({{Parameters}}, {{name}}: Int) { with w = (insert Owner o matched by o.id { o.id = {{name}}; o.name = name } else update { o.name = name }); {{Insert(
                 "i.id"
@@ -331,7 +331,7 @@ public sealed class UpsertTests
     public async Task A_name_of_the_generator_is_a_binding_before_an_upsert(string name)
     {
         var source = $$"""
-            mutation m({{Parameters}}) { atomic { with {{name}} = (insert Owner o matched by o.id { o.id = owner; o.name = name } else update { o.name = name }); insert Item i matched by i.id { i.id = id; i.code = code; i.stock = stock; i.name = name; i.owner = {{name}}; i.shelf = 1 } else update { i.stock += {{name}} } returning i.stock } }
+            mutation m({{Parameters}}) { atomic { with {{name}} = (insert Owner o matched by o.id { o.id = owner; o.name = name } else update { o.name = name } returning o.id) insert Item i matched by i.id { i.id = id i.code = code i.stock = stock i.name = name i.owner.id = {{name}} i.shelf = 1 } else update { i.stock += {{name}} } returning i.stock } }
             """;
 
         await Assert.That(Run(source)).IsEmpty();

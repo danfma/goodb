@@ -131,7 +131,7 @@ mutation add_warehouse(id: Int, city: String) {
 mutation stock_shelf(id: Int, warehouse: Int, code: String, quantity: Int) {
   insert Shelf s matched by s.code, s.warehouse {
     s.id = id
-    s.warehouse = warehouse
+    s.warehouse.id = warehouse
     s.code = code
     s.quantity = quantity
   }
@@ -265,10 +265,10 @@ mutation shelve_in_excluded_warehouse(warehouse: Int, id: Int, code: String, qua
       x.city = "first"
     } else update {
       x.city = "again"
-    })
+    } returning x.id)
     insert Shelf s matched by s.warehouse, s.code {
       s.id = id
-      s.warehouse = excluded
+      s.warehouse.id = excluded
       s.code = code
       s.quantity = quantity
     }

@@ -80,7 +80,7 @@ mutation add_product(id: Int, price: Decimal) {
 mutation add_item(id: Int, product: Int, cost: Decimal) {
   insert Item i {
     i.id = id
-    i.product = product
+    i.product.id = product
     i.cost = cost
   } returning i
 }
@@ -184,7 +184,7 @@ mutation add_tariff(id: Decimal, label: String) {
 mutation add_rate(id: Int, tariff: Decimal) {
   insert Rate r {
     r.id = id
-    r.tariff = tariff
+    r.tariff.id = tariff
   } returning r
 }
 

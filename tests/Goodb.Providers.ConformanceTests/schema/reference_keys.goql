@@ -7,6 +7,7 @@ entity Room {
   code: String
   global_code: String @unique
   name: String
+  bookings: Set<Booking>(owner: room)
 
   rules {
     unique(tenant_id, code)
@@ -51,6 +52,7 @@ entity Child {
 entity KeylessRoom {
   code: String @unique
   name: String
+  notes: Set<KeylessNote>
 }
 
 entity KeylessNote {
@@ -114,7 +116,7 @@ mutation add_keyless_room(code: String, name: String) {
 }
 
 mutation add_keyless_note(id: Int, room_code: String?) {
-  insert KeylessNote n { n.id = id; n.room = room_code }
+  insert KeylessNote n { n.id = id; n.room.code = room_code }
 }
 
 stream query keyless_notes() {
@@ -153,4 +155,188 @@ stream query booking_shapes() {
     id
     room: { code; name }
   }
+}
+
+record BookingInput {
+  id: Int
+  tenant_id: Int
+  org_id: Int
+  room: Room by (tenant_id, code)
+  aliased_room: Room by (tenant_id, code)
+  optional_room: Room? by (tenant_id, code)
+  global_room: Room by (global_code)
+}
+
+mutation add_booking_by_keys(
+  id: Int
+  tenant_id: Int
+  org_id: Int
+  room: Room by (tenant_id, code),
+  aliased_room: Room by (tenant_id, code),
+  optional_room: Room? by (tenant_id, code),
+  global_room: Room by (global_code)
+) {
+  insert Booking b {
+    b.id = id
+    b.tenant_id = tenant_id
+    b.org_id = org_id
+    b.room = room
+    b.aliased_room = aliased_room
+    b.optional_room = optional_room
+    b.global_room = global_room
+  }
+  returning b
+}
+
+mutation add_booking_by_parts(
+  id: Int
+  tenant_id: Int
+  org_id: Int
+  room_code: String
+  aliased_code: String,
+  optional_code: String?,
+  global_code: String
+) {
+  insert Booking b {
+    b.id = id
+    b.tenant_id = tenant_id
+    b.org_id = org_id
+    b.room.code = room_code
+    b.aliased_room.code = aliased_code
+    b.optional_room.code = optional_code
+    b.global_room.global_code = global_code
+  }
+  returning b
+}
+
+mutation move_booking_room(id: Int, room: Room by (tenant_id, code)) {
+  update Booking b
+  where b.id == id
+  set { b.room = room }
+  returning b
+}
+
+mutation clear_booking_optional_room(id: Int) {
+  update Booking b
+  where b.id == id
+  set { b.optional_room = null }
+  returning b
+}
+
+mutation add_bookings_batch(rows: List<BookingInput>) {
+  insert Booking b from row in rows {
+    b.id = row.id
+    b.tenant_id = row.tenant_id
+    b.org_id = row.org_id
+    b.room = row.room
+    b.aliased_room = row.aliased_room
+    b.optional_room = row.optional_room
+    b.global_room = row.global_room
+  }
+}
+
+mutation add_room_and_booking_by_returning(
+  room_id: Int,
+  booking_id: Int,
+  tenant_id: Int
+  code: String
+  global_code: String,
+  name: String
+) {
+  atomic {
+    with rcode = (insert Room r {
+      r.id = room_id
+      r.tenant_id = tenant_id
+      r.code = code
+      r.global_code = global_code
+      r.name = name
+    } returning r.code)
+    insert Booking b {
+      b.id = booking_id
+      b.tenant_id = tenant_id
+      b.org_id = tenant_id
+      b.room.code = rcode
+      b.aliased_room.code = rcode
+      b.global_room.global_code = global_code
+    }
+    returning b
+  }
+}
+
+stream query bookings_by_room(room: Room by (tenant_id, code)) {
+  from b in Booking
+  where b.room == room
+  order by b.id
+  select b {
+    id
+    room
+    optional_room
+    global_room
+  }
+}
+
+stream query bookings_by_optional_room(room: optional Room by (tenant_id, code)) {
+  from b in Booking
+  where b.room == room when room
+  order by b.id
+  select {
+    b.id
+    b.room
+    b.optional_room
+    room_code = b.room.code
+    room_name = b.room.name
+  }
+}
+
+stream query bookings_without_optional_room() {
+  from b in Booking
+  where b.optional_room is null
+  order by b.id
+  select { b.id }
+}
+
+stream query rooms_with_bookings() {
+  from r in Room
+  order by r.id
+  select r {
+    id
+    code
+    bookings: { id }
+  }
+}
+
+mutation add_keyless_note_by_key(id: Int, room: KeylessRoom? by (code)) {
+  insert KeylessNote n { n.id = id; n.room = room }
+  returning n
+}
+
+stream query keyless_notes_by_room(room: KeylessRoom by (code)) {
+  from n in KeylessNote
+  where n.room == room
+  order by n.id
+  select n { id; room }
+}
+
+stream query keyless_rooms_with_notes() {
+  from r in KeylessRoom
+  order by r.code
+  select r {
+    code
+    name
+    notes: { id }
+  }
+}
+
+stream query present_optional_pair_owners() {
+  from o in OptionalPairOwner
+  where o.room is not null
+  order by o.id
+  select o { id; room }
+}
+
+stream query missing_optional_pair_owner_by_id(id: Int) {
+  from o in OptionalPairOwner
+  where o.id == id && o.room is null
+  order by o.id
+  select o { id }
 }

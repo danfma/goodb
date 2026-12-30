@@ -62,7 +62,7 @@ public sealed class CompletionModuleTests
     // The file that is asked about has no alias, so nothing of it says that one may stand there.
     [Test]
     [Arguments("entity Line { id: Int @primary; at: platform.| }", "Day, Days, Mark, Boss", "")]
-    [Arguments("query q(at: platform.|) { from l in Line select l }", "Day, Days", "Boss")]
+    [Arguments("query q(at: platform.|) { from l in Line select l }", "Day, Days, Boss", "")]
     [Arguments("query q() { from o in platform.| }", "Boss", "Day, Days, Mark")]
     public async Task After_a_module_an_alias_is_offered_where_what_it_names_may_stand(
         string declaration,

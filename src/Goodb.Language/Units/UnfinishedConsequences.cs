@@ -42,6 +42,10 @@ internal static class UnfinishedConsequences
             || rule == DiagnosticDescriptors.InvalidCollectionUse
             // A record alone may be what a member is read of.
             || rule == DiagnosticDescriptors.MisplacedRecord
+            // An entity key alone may be one side of a comparison, or the receiver of '.part' (086).
+            || rule == DiagnosticDescriptors.SeveralColumnsForOneValue
+            || rule == DiagnosticDescriptors.ReferenceComparedWithPlainValue
+            || rule == DiagnosticDescriptors.IncompatibleKeyTypes
         )
         {
             return at >= end.OperandFrom;

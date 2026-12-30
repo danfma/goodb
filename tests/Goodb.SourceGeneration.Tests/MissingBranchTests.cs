@@ -33,7 +33,7 @@ public sealed class MissingBranchTests
             + "else update { a.nick = keep ? alias : null } }"
     )]
     [Arguments(
-        "mutation m(id: Uuid, keep: Bool, writer: Uuid) { update Article a where a.id == id set { a.editor = keep ? writer : null } }"
+        "mutation m(id: Uuid, keep: Bool, writer: Uuid) { update Article a where a.id == id set { a.editor.id = keep ? writer : null } }"
     )]
     [Arguments(
         "mutation m(id: Uuid, keep: Bool, score: Int) { update Article a where a.id == id set { a.rating = keep ? score : null } }"
@@ -49,7 +49,7 @@ public sealed class MissingBranchTests
         "name"
     )]
     [Arguments(
-        "mutation m(id: Uuid, keep: Bool, writer: Uuid) { update Article a where a.id == id set { a.writer = keep ? null : writer } }",
+        "mutation m(id: Uuid, keep: Bool, writer: Uuid) { update Article a where a.id == id set { a.writer.id = keep ? null : writer } }",
         "writer"
     )]
     public async Task A_required_member_takes_no_null_branch(string unit, string member)

@@ -1767,6 +1767,7 @@ internal sealed class ExpressionParser(
                     && tokens[Position - 1] is { Kind: TokenKind.Identifier, Text: "in" },
                 SoughtIn = _searched,
                 AssignedTo = Position == _start ? AssignedTo : null,
+                IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
             }
         );

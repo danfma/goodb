@@ -38,8 +38,8 @@ mutation add_json_event(id: Int, label: String, payload: Json?, required_city: S
 mutation add_json_child(id: Int, ev: Int, optional_ev: Int?) {
   insert JsonChild c {
     c.id = id
-    c.ev = ev
-    c.optional_ev = optional_ev
+    c.ev.id = ev
+    c.optional_ev.id = optional_ev
   }
 }
 

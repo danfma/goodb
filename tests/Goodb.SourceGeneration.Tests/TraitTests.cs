@@ -10,7 +10,7 @@ public sealed class TraitTests
     private const string Units = """
         query all() { from p in Person select p }
         mutation add(id: Uuid, name: String, birth: Date, at: DateTime, owner: Uuid) {
-          insert Person p { p.id = id; p.name = name; p.birth = birth; p.created_at = at; p.owner = owner }
+          insert Person p { p.id = id; p.name = name; p.birth = birth; p.created_at = at; p.owner.id = owner }
         }
         """;
 

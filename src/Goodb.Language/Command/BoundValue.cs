@@ -5,10 +5,10 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>The one value a <c>with</c> binding holds, and what a member needs to know to take it.</summary>
-/// <param name="DslType">The GoodbQL value type.</param>
+/// <param name="DslType">The GoodbQL value type (or entity name when holding a primary key).</param>
 /// <param name="TypeName">The type as a message names it: the alias the member was declared with, if any.</param>
 /// <param name="IsNullable">Whether the value can be null.</param>
-/// <param name="KeyOf">The entity whose primary key the value is, if it is one.</param>
+/// <param name="KeyOf">The entity whose primary key (<c>&lt;Entity&gt;Key</c>) the value is, if it is one (086).</param>
 /// <param name="IsRowCount">Whether it is the affected-row count of an update or delete.</param>
 internal sealed record BoundValue(
     string DslType,
@@ -42,31 +42,33 @@ internal sealed record BoundValue(
             return new BoundValue("Int", "Int", IsNullable: false, KeyOf: null, IsRowCount: true);
         }
 
-        // An insert without `returning` yields the primary key of the new row, a composite one as its own type.
-        if (root.HasCompositeKey)
+        // An insert without `returning` yields the primary key (`<Entity>Key`) of the new row (086).
+        if (EntityColumns.HasIdentity(root.Model))
         {
             var name = root.Model.Name;
 
             return new BoundValue(name, name, IsNullable: false, KeyOf: root, IsRowCount: false);
         }
 
-        return root.Key is { } key ? OfMember(root, key.Name) : null;
+        return null;
     }
 
-    /// <summary>Whether a value member can take it.</summary>
+    /// <summary>Whether a plain value member (or own scalar reference part) can take it.</summary>
     public bool Fits(PropertyModel member) =>
-        DslType == member.DslType && (!IsNullable || member.IsNullable);
+        KeyOf is null && DslType == member.DslType && (!IsNullable || member.IsNullable);
+
+    /// <summary>Whether an own scalar column of a reference part assignment can take it (086).</summary>
+    public bool FitsColumn(ReferenceColumn column, bool isOptionalReference) =>
+        KeyOf is null && DslType == column.DslType && (!IsNullable || isOptionalReference);
 
     /// <summary>
-    /// Whether a reference to <paramref name="target"/> can take it: the reference holds a key of that entity.
+    /// Whether a reference whose resolved key type is <paramref name="keyType"/> on <paramref name="target"/> can take
+    /// it: an <c>insert</c> binding holds the target's primary key (<c>&lt;Entity&gt;Key</c>) (086).
     /// </summary>
-    /// <param name="reference">The reference that is assigned.</param>
-    /// <param name="target">The entity that it refers to.</param>
-    /// <param name="type">What the reference is assigned: its key, or the one part of another key (086).</param>
-    public bool Fits(ReferenceModel reference, CatalogEntity target, string type) =>
+    public bool Fits(ReferenceModel reference, CatalogEntity target, EntityKeyType keyType) =>
         !IsRowCount
-        && (KeyOf is null || KeyOf == target)
-        && DslType == type
+        && KeyOf == target
+        && keyType.IsPrimary
         && (!IsNullable || !reference.IsRequired);
 
     /// <summary>The value as a diagnostic names it.</summary>
@@ -75,7 +77,8 @@ internal sealed record BoundValue(
         var type = IsNullable ? TypeName + "?" : TypeName;
 
         return IsRowCount ? $"an affected-row count ({type})"
-            : KeyOf is not null ? $"the key of '{KeyOf.Model.Name}' ({type})"
+            : KeyOf is not null
+                ? $"the primary key of '{KeyOf.Model.Name}' ('{EntityKeyProperties.TypeName(KeyOf.Model.Name)}')"
             : type;
     }
 
@@ -87,7 +90,7 @@ internal sealed record BoundValue(
             member.DslType,
             member.TypeName,
             member.IsNullable,
-            member.Name == root.Key?.Name || member.IsPrimary ? root : null,
+            KeyOf: null,
             IsRowCount: false
         )
         {

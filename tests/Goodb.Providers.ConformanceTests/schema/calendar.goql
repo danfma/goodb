@@ -34,7 +34,7 @@ mutation add_meeting(id: Int, at: DateTime, host: Int) {
   insert Meeting m {
     m.id = id
     m.at = at
-    m.host = host
+    m.host.id = host
   } returning m
 }
 
@@ -42,7 +42,7 @@ mutation add_meeting_now(id: Int, host: Int) {
   insert Meeting m {
     m.id = id
     m.at = std::now()
-    m.host = host
+    m.host.id = host
   } returning m
 }
 
@@ -50,7 +50,7 @@ mutation add_meeting_literal(id: Int, host: Int) {
   insert Meeting m {
     m.id = id
     m.at = "2024-01-01T10:00:00.1234567-03:00"
-    m.host = host
+    m.host.id = host
   } returning m
 }
 

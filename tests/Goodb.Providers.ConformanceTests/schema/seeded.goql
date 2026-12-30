@@ -87,7 +87,7 @@ mutation fill_sample_first() {
 }
 
 mutation write_stamp() {
-  insert Stamp s { s.sample = 1; s.said = std::now(); s.label = "by hand" } returning s
+  insert Stamp s { s.sample.id = 1; s.said = std::now(); s.label = "by hand" } returning s
 }
 
 stream query sample_matching(

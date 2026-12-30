@@ -118,7 +118,7 @@ public sealed class ModuleReferenceFeatureTests
         {
             Platform,
             "module app\nentity Seat { id: Int @primary; tag: platform.Label?; own: platform.Code36 }\n"
-                + "query q(c: platform.Code36) { from s in Seat where s.tag == c && s.own == c select s }",
+                + "query q(c: platform.Code36) { from s in Seat where; s.tag.code == c && s.own == c select s }",
         };
 
         await Assert.That(Problems(files)).IsEmpty();
@@ -127,7 +127,10 @@ public sealed class ModuleReferenceFeatureTests
 
         await Assert.That(generated).Contains("\"own\" varchar(36) NOT NULL");
         await Assert.That(generated).Contains("\"tag_id\" varchar(36)");
-        await Assert.That(generated).Contains("\"tag_id\" = $1::varchar AND \"own\" = $1::varchar");
+        await Assert
+            .That(generated)
+            .Contains("\"s\".\"tag_id\" = $1::varchar AND \"s\".\"own\" = $1::varchar")
+            .And.DoesNotContain("JOIN");
     }
 
     // 047 and 054: the values that an entity of another module holds, and one item of a map of its entities.

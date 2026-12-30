@@ -70,6 +70,21 @@ internal sealed class RecordReader(TokenStream tokens)
             Invalid(location, $"'{name}' declares no member");
         }
 
+        foreach (var reference in members.References)
+        {
+            foreach (var part in reference.KeyParts)
+            {
+                if (part.IsShared)
+                {
+                    tokens.Report(
+                        DiagnosticDescriptors.InvalidKeyParameterClause,
+                        part.SharedLocation ?? part.Location,
+                        $"'{reference.Name}' of record '{name}': 'shared' is not allowed in a record key; list the target key parts alone"
+                    );
+                }
+            }
+        }
+
         return new RecordModel(name, new EquatableArray<PropertyModel>([.. values]), location)
         {
             References = new EquatableArray<ReferenceModel>([.. members.References]),

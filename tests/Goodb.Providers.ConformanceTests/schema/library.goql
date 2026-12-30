@@ -38,7 +38,7 @@ mutation add_book(id: Int, title: String, initial: Char, pages: Int, price: Deci
     b.initial = initial
     b.pages = pages
     b.price = price
-    b.author = author
+    b.author.id = author
   } returning b
 }
 
@@ -48,7 +48,7 @@ mutation describe_book(id: Int, subtitle: String, extra: Int, editor: Int) {
   set {
     b.subtitle = subtitle
     b.extra = extra
-    b.editor = editor
+    b.editor.id = editor
   }
 }
 
@@ -56,7 +56,7 @@ mutation add_note(id: Int, body: String, book: Int) {
   insert Note n {
     n.id = id
     n.body = body
-    n.book = book
+    n.book.id = book
   } returning n
 }
 
@@ -313,7 +313,7 @@ mutation shout_edited_by(name: String) {
 mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
   atomic {
     with a = (insert Author x { x.name = title.Trim(); x.id = writer })
-    insert Book b { b.id = id; b.title = title; b.author = a; b.editor = writer; b.subtitle = title.ToUpper(); b.extra = count - 1; b.price = count * 2; b.pages = big ? count * 10 : count; b.initial = "x" } returning b
+    insert Book b { b.id = id; b.title = title; b.author = a; b.editor.id = writer; b.subtitle = title.ToUpper(); b.extra = count - 1; b.price = count * 2; b.pages = big ? count * 10 : count; b.initial = "x" } returning b
   }
 }
 
@@ -328,8 +328,8 @@ mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, w
       b.id = id
       b.title = title
       b.initial = "x"
-      b.author = a
-      b.editor = a
+      b.author.id = a
+      b.editor.id = a
       b.subtitle = fallback ?? title
       b.extra = count
       b.price = count + 0
@@ -342,7 +342,7 @@ mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, w
 mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
   update Book b
   where b.id == id
-  set { b.author = writer; b.pages = pages + b.pages; b.subtitle = title.Trim(); b.extra = pages > 1 ? pages : 0; b.title = title }
+  set { b.author.id = writer; b.pages = pages + b.pages; b.subtitle = title.Trim(); b.extra = pages > 1 ? pages : 0; b.title = title }
   returning b.pages
 }
 

@@ -56,10 +56,10 @@ internal static class UnitItems
 
         var assignedType = TypeOf(expected.AssignedTo, scope, subject);
 
-        // One that may be missing is no value of a required member (052), and an instant and a wall-clock time are no
-        // values of each other (ORM048).
+        // One that may be missing is no value of a required member (052), unless '??' supplies a fallback, and an
+        // instant and a wall-clock time are no values of each other (ORM048).
         var given = scope.Parameters.Where(x =>
-            (!isRequired || !x.MayBeMissing)
+            (!isRequired || expected.IsCoalesced || !x.MayBeMissing)
             && (assignedType is null || !ValueComparison.Mixes(assignedType, x.DslType))
         );
 
@@ -184,7 +184,12 @@ internal static class UnitItems
     ) =>
         assigned is not null
         && new ScopeTypes(scope, subject.Catalog, subject.Module).RowOf(assigned.Alias) is { } row
-            ? AssignedValueValidator.TypeOf(assigned.Member, row, subject.Catalog)
+            ? AssignedValueValidator.TypeOf(
+                assigned.Member,
+                assigned.PartPath,
+                row,
+                subject.Catalog
+            )
             : null;
 
     // The C# record of the items of the collection that is written, where they are of one.

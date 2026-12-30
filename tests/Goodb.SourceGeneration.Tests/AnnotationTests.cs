@@ -383,7 +383,7 @@ public sealed class AnnotationTests
 
             query pets() { from p in Pet order by p.id select p }
 
-            mutation add_pet(id: Int, owner: Int) { insert Pet p { p.id = id; p.owner = owner } }
+            mutation add_pet(id: Int, owner: Int) { insert Pet p { p.id = id; p.owner.id = owner } }
             """
         ).Diagnostics;
 

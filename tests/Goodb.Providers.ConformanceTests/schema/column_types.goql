@@ -61,11 +61,11 @@ mutation add_account(id: Uuid, email: String, address: String, feeling: String, 
 }
 
 mutation add_note(id: Uuid, account: Uuid, label: String) {
-  insert Note n { n.id = id; n.account = account; n.label = label } returning n.id
+  insert Note n { n.id = id; n.account.id = account; n.label = label } returning n.id
 }
 
 mutation add_membership(tenant: Uuid, account: Uuid, role: String) {
-  insert Membership m { m.tenant = tenant; m.account = account; m.role = role } returning m
+  insert Membership m { m.tenant = tenant; m.account.id = account; m.role = role } returning m
 }
 
 mutation add_grant(id: Int, membership: Membership, email: String) {
@@ -442,11 +442,11 @@ entity Mail {
 mutation add_catalog(id: Int) { insert Catalog c { c.id = id } returning c }
 
 mutation add_price(id: Uuid, catalog: Int, code: Uuid, replacement: Uuid, maker: Uuid) {
-  insert Price p { p.id = id; p.catalog = catalog; p.code = code; p.replacement = replacement; p.maker = maker } returning p
+  insert Price p { p.id = id; p.catalog.id = catalog; p.code = code; p.replacement = replacement; p.maker.id = maker } returning p
 }
 
 mutation add_mail(id: Uuid, catalog: Int, address: String) {
-  insert Mail m { m.id = id; m.catalog = catalog; m.address = address } returning m
+  insert Mail m { m.id = id; m.catalog.id = catalog; m.address = address } returning m
 }
 
 stream query price_of(id: Int, code: Uuid, address: String) {

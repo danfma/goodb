@@ -198,7 +198,7 @@ public sealed class CommandEmitTests
             """;
 
         const string commands =
-            "module app\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id; p.title = title; p.author = author } }";
+            "module app\nmutation create_post(id: Uuid, title: String, author: User) { insert Post p { p.id = id; p.title = title; p.author = author } }";
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
@@ -263,9 +263,7 @@ public sealed class CommandEmitTests
             .Contains(
                 "INSERT INTO \"app\".\"user\" (\"id\", \"name\") VALUES ($1, $2) RETURNING \"id\""
             );
-        await Assert
-            .That(generated)
-            .Contains("__batch_u.AddRow<global::System.Guid>(__statement_u, ");
+        await Assert.That(generated).Contains("__batch_u.AddRow<UserKey>(__statement_u, ");
 
         // Terminal writes the FK column; the `p.author = u` value binds what the insert of `u` was given (053).
         await Assert

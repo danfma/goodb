@@ -619,7 +619,7 @@ public sealed class CompletionNewerSyntaxTests
     [Arguments("insert A a { a.named = |", "instant", "wall")]
     [Arguments("update A a where a.id == 1 set { a.local = |", "wall", "instant")]
     [Arguments("update A a where a.id == 1 set { a.later ??= |", "wall", "instant")]
-    [Arguments("insert A a { a.due = |", "wall", "instant")]
+    [Arguments("insert A a { a.due.at = |", "wall", "instant")]
     [Arguments(
         "insert A a matched by a.id { a.at = instant } else update { a.local = |",
         "wall",

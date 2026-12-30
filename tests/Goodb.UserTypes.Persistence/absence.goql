@@ -168,15 +168,15 @@ stream query sheets_of(email: Email?, visit: Visit?, raw: Bytes?) {
 
 mutation add_person(id: TokenId) { insert Person p { p.id = id } returning p }
 
-mutation add_visitor(id: Int, person: TokenId?) { insert Visitor v { v.id = id; v.person = person } returning v }
+mutation add_visitor(id: Int, person: TokenId?) { insert Visitor v { v.id = id; v.person.id = person } returning v }
 
 mutation set_visitor(id: Int, person: TokenId?) {
-  update Visitor v where v.id == id set { v.person = person } returning v
+  update Visitor v where v.id == id set { v.person.id = person } returning v
 }
 
 mutation upsert_visitor(id: Int, person: TokenId?) {
   insert Visitor v matched by v.id { v.id = id }
-  else update { v.person = person } returning v
+  else update { v.person.id = person } returning v
 }
 
 mutation add_slot(owner: MemberId, at: Visit, number: Int) {

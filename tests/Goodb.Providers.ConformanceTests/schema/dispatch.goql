@@ -38,31 +38,31 @@ mutation add_addressee(id: Int, name: String, aliases: Set<String>) {
 mutation add_crate(id: Int) { insert Crate c { c.id = id } returning c }
 
 mutation add_dispatch(id: Int, code: String, addressee: Int) {
-  insert Dispatch d { d.id = id; d.code = code; d.addressee = addressee } returning d
+  insert Dispatch d { d.id = id; d.code = code; d.addressee.id = addressee } returning d
 }
 
 mutation refer_dispatch(id: Int, referrer: Int) {
-  update Dispatch d where d.id == id set { d.referrer = referrer }
+  update Dispatch d where d.id == id set { d.referrer.id = referrer }
 }
 
 mutation add_dispatch_line(id: Int, dispatch: Int, quantity: Int) {
-  insert DispatchLine l { l.id = id; l.dispatch = dispatch; l.quantity = quantity } returning l
+  insert DispatchLine l { l.id = id; l.dispatch.id = dispatch; l.quantity = quantity } returning l
 }
 
 mutation add_dispatch_stop(id: Int, dispatch: Int, position: Int) {
-  insert DispatchStop s { s.id = id; s.dispatch = dispatch; s.position = position } returning s
+  insert DispatchStop s { s.id = id; s.dispatch.id = dispatch; s.position = position } returning s
 }
 
 mutation add_dispatch_remark(id: Int, dispatch: Int, text: String) {
-  insert DispatchRemark r { r.id = id; r.dispatch = dispatch; r.text = text } returning r
+  insert DispatchRemark r { r.id = id; r.dispatch.id = dispatch; r.text = text } returning r
 }
 
 mutation add_dispatch_mark(id: Int, dispatch: Int, name: String) {
-  insert DispatchMark m { m.id = id; m.dispatch = dispatch; m.name = name } returning m
+  insert DispatchMark m { m.id = id; m.dispatch.id = dispatch; m.name = name } returning m
 }
 
 mutation add_dispatch_slot(dispatch: Int, crate: Int, number: Int) {
-  insert DispatchSlot s { s.dispatch = dispatch; s.crate = crate; s.number = number } returning s
+  insert DispatchSlot s { s.dispatch.id = dispatch; s.crate.id = crate; s.number = number } returning s
 }
 
 stream query dispatch_plain(id: Int) {

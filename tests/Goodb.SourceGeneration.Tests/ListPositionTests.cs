@@ -10,7 +10,7 @@ public sealed class ListPositionTests
     private const string Read = "query read() { from o in Owner select o { lines: { text } } }";
 
     private const string Add =
-        "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } }";
+        "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner.id = owner; l.text = \"a\"; l.small = 1 } }";
 
     [Test]
     public async Task A_list_is_ordered_by_its_index_and_then_by_the_key()
@@ -46,7 +46,7 @@ public sealed class ListPositionTests
     public async Task An_insert_that_assigns_the_position_computes_nothing()
     {
         const string Assigning =
-            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1; l.position = 3 } }";
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner.id = owner; l.text = \"a\"; l.small = 1; l.position = 3 } }";
 
         var schema = Schema("lines: List<Line>(index: position);");
 
@@ -68,7 +68,7 @@ public sealed class ListPositionTests
             """;
 
         const string Units =
-            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } }";
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id; l.owner.id = owner; l.text = \"a\"; l.small = 1 } }";
 
         await Assert.That(Filled.Diagnostics(schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();
@@ -241,7 +241,7 @@ public sealed class ListPositionTests
     public async Task A_conflict_on_a_position_left_out_is_refused(string action)
     {
         var units =
-            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } "
+            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner; l.position { l.id = id; l.owner.id = owner; l.text = \"a\"; l.small = 1 } "
             + $"{action} }}";
 
         var diagnostics = Filled.Diagnostics(
@@ -313,7 +313,7 @@ public sealed class ListPositionTests
             """;
 
         const string Units =
-            "mutation add(id: Long) { insert Line l { l.id = id; l.day = std::now() } }";
+            "mutation add(id: Long) { insert Line l { l.id = id; l.day.at = std::now() } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();

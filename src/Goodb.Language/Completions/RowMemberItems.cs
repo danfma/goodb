@@ -53,6 +53,61 @@ internal static class RowMemberItems
             : written;
     }
 
+    /// <summary>Own key parts of a to-one reference in a dotted assignment, as <c>b.room.|</c> (086).</summary>
+    public static IEnumerable<Completion> ReferenceParts(
+        ExpectedReferenceAssignmentPart expected,
+        CompletionSubject subject
+    )
+    {
+        var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
+
+        if (types.RowOf(expected.Alias) is not { } entity)
+        {
+            return [];
+        }
+
+        var reference = EntityColumns
+            .ToOne(entity.Model)
+            .FirstOrDefault(x => x.Name == expected.Reference);
+
+        if (reference is null)
+        {
+            return [];
+        }
+
+        var naming = subject.Catalog.Naming;
+
+        if (subject.Catalog.Target(entity, reference) is not { } target)
+        {
+            return [];
+        }
+
+        var ownParts = subject
+            .Catalog.ColumnsOf(entity, reference, naming)
+            .Own()
+            .Select(x => x.Part)
+            .OfType<string>()
+            .Distinct(System.StringComparer.Ordinal)
+            .Where(part => !expected.Written.Contains($"{reference.Name}.{part}"))
+            .ToList();
+
+        if (ownParts.Count == 0)
+        {
+            return [];
+        }
+
+        var targetItems = MemberItems
+            .Properties(target, subject)
+            .Concat(MemberItems.References(target, subject))
+            .ToDictionary(x => x.Label, x => x, System.StringComparer.Ordinal);
+
+        return ownParts.Select(part =>
+            targetItems.TryGetValue(part, out var item)
+                ? item
+                : new Completion(part, CompletionKind.Member)
+        );
+    }
+
     private static IEnumerable<Completion> OtherNames(ExpectedRowMember expected) =>
         expected
             .Scope.Names.Where(x =>
@@ -139,13 +194,18 @@ internal static class RowMemberItems
             .Properties(entity, subject)
             .Where(x => !entity.Model.Properties.First(p => p.Name == x.Label).IsFilledByOthers);
 
+        var naming = subject.Catalog.Naming;
+
         var references = MemberItems
             .References(entity, subject)
             .Where(x =>
                 entity.Model.References.Any(r =>
                     r.Name == x.Label
                     && (
-                        AssignmentTargetValidator.IsSingle(r)
+                        (
+                            AssignmentTargetValidator.IsSingle(r)
+                            && subject.Catalog.ColumnsOf(entity, r, naming).Own().Count > 0
+                        )
                         // A command writes a collection that has a table (048), and no conflict does.
                         || r.CollectionTable is not null && use != RowMemberUse.ConflictUpdate
                     )

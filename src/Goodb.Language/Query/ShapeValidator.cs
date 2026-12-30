@@ -79,7 +79,8 @@ internal sealed class ShapeValidator(
             isValid &=
                 node.IsRef || IsReadValues(node, entity.Model)
                     ? ValidateReference(node, entity, recordType, isElement)
-                    : IsProperty(node.Name, entity.Model) || ReportUnknown(node, entity.Model);
+                : IsProperty(node.Name, entity.Model) ? true
+                : ValidateReferenceKey(node, entity);
         }
 
         return isValid;
@@ -195,13 +196,22 @@ internal sealed class ShapeValidator(
             return false;
         }
 
-        // The elements refer to their owner by its key.
-        if (!EntityColumns.HasIdentity(entity.Model))
+        var backlinks = Backlinks.Of(target.Model, entity.Model, reference);
+
+        // The elements refer to their owner by its primary key, or by an explicit unique key (086).
+        if (
+            backlinks.Count == 1
+            && !backlinks[0].HasExplicitKey
+            && !EntityColumns.HasIdentity(entity.Model)
+        )
         {
             return ReportMissingKey(node, entity.Model);
         }
 
-        var backlinks = Backlinks.Of(target.Model, entity.Model, reference);
+        if (backlinks.Count == 0 && !EntityColumns.HasIdentity(entity.Model))
+        {
+            return reference.Owner is not null ? false : ReportMissingKey(node, entity.Model);
+        }
 
         return backlinks.Count switch
         {
@@ -311,6 +321,26 @@ internal sealed class ShapeValidator(
         );
 
         return false;
+    }
+
+    // A to-one reference projected by name alone (e.g. `select b { id, student }`) yields its typed key (086).
+    private bool ValidateReferenceKey(ShapeNode node, CatalogEntity entity)
+    {
+        var reference = entity.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == node.Name
+        );
+
+        if (reference is null || entities.Target(entity, reference) is not { } target)
+        {
+            return ReportUnknown(node, entity.Model);
+        }
+
+        if (!reference.HasExplicitKey && !EntityColumns.HasIdentity(target.Model))
+        {
+            return ReportMissingKey(node, target.Model);
+        }
+
+        return entities.ReferenceKeyOf(entity, reference, entities.Naming) is not null;
     }
 
     private static bool IsProperty(string name, EntityModel entity) =>

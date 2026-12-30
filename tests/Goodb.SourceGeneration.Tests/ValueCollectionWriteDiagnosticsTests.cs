@@ -82,7 +82,7 @@ public sealed class ValueCollectionWriteDiagnosticsTests
               update Product p where p.id == id set { p.tags = labels; p.images += "a"; p.marks += mark }
             }
             mutation copy(id: Long, other: Long) {
-              with first = (insert Product p { p.id = id; p.name = "n" })
+              with first = (insert Product p { p.id = id; p.name = "n" } returning p.id)
               update Product p where p.id == other set { p.marks += first }
             }
             """;

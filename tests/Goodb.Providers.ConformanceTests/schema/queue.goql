@@ -25,11 +25,11 @@ mutation add_worker(id: Int, name: String) {
 }
 
 mutation add_chore(id: Int, weight: Int, worker: Int) {
-  insert Chore c { c.id = id; c.weight = weight; c.worker = worker } returning c
+  insert Chore c { c.id = id; c.weight = weight; c.worker.id = worker } returning c
 }
 
 mutation add_step(id: Int, chore: Int, note: String) {
-  insert Step s { s.id = id; s.chore = chore; s.note = note } returning s
+  insert Step s { s.id = id; s.chore.id = chore; s.note = note } returning s
 }
 
 mutation take_chore(id: Int, by: String) {

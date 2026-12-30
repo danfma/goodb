@@ -149,7 +149,7 @@ public sealed class AliasReviewTests
     {
         var result = GeneratedOutput.Run(
             "module app; entity A { id: Int @primary } alias P = A; entity B { id: Int @primary; owner: P } "
-                + "mutation m() { with w = (insert B x { x.id = 1; x.owner = 2 }); insert B b { b.id = 2; b.owner = w } }"
+                + "mutation m() { with w = (delete B x where x.id == 1) insert B b { b.id = 2; b.owner = w } }"
         );
 
         var messages = string.Join(" ", GeneratedOutput.Messages(result));

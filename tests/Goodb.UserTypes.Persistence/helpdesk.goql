@@ -61,7 +61,7 @@ mutation add_member(id: MemberId, email: Email, priority: Priority, seen: Visit,
     m.email = email
     m.priority = priority
     m.seen = seen
-    m.boss = boss
+    m.boss.id = boss
   } returning m
 }
 
@@ -80,7 +80,7 @@ mutation add_ticket(code: Code, number: Number, owner: MemberId, state: State) {
   insert Ticket t {
     t.code = code
     t.number = number
-    t.owner = owner
+    t.owner.id = owner
     t.state = state
     t.title = "ticket"
   } returning t
@@ -89,7 +89,7 @@ mutation add_ticket(code: Code, number: Number, owner: MemberId, state: State) {
 mutation open_account(id: MemberId, email: Email, code: Code, number: Number) {
   atomic {
     with member = (insert Member m { m.id = id; m.email = email } returning m.id)
-    insert Ticket t { t.code = code; t.number = number; t.owner = member; t.state = "open"; t.title = "first" } returning t
+    insert Ticket t { t.code = code; t.number = number; t.owner.id = member; t.state = "open"; t.title = "first" } returning t
   }
 }
 
@@ -214,23 +214,23 @@ mutation pass_on(from: MemberId, to: MemberId, email: Email) {
 mutation report_to(boss: MemberId, email: Email, id: MemberId) {
   atomic {
     with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
-    update Member m where m.id == id set { m.boss = renamed } returning m
+    update Member m where m.id == id set { m.boss.id = renamed } returning m
   }
 }
 
 mutation promote_all(boss: MemberId, email: Email, among: List<Email>, priority: Priority) {
   atomic {
     with renamed = (update Member m where m.id == boss set { m.email = email } returning m.id)
-    update Member m where m.email in among set { m.boss = renamed; m.priority = priority }
+    update Member m where m.email in among set { m.boss.id = renamed; m.priority = priority }
   }
 }
 
 mutation add_badge(id: BadgeId, member: MemberId, state: State, mail: Email, replaces: BadgeId) {
-  insert Badge b { b.id = id; b.member = member; b.state = state; b.mail = mail; b.replaces = replaces } returning b
+  insert Badge b { b.id = id; b.member.id = member; b.state = state; b.mail = mail; b.replaces.id = replaces } returning b
 }
 
 mutation add_first_badge(id: BadgeId, member: MemberId, state: State, mail: Email) {
-  insert Badge b { b.id = id; b.member = member; b.state = state; b.mail = mail } returning b
+  insert Badge b { b.id = id; b.member.id = member; b.state = state; b.mail = mail } returning b
 }
 
 stream query badges_in(ids: List<BadgeId>) { from b in Badge where b.id in ids order by b.mail select b }

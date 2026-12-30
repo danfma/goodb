@@ -42,7 +42,7 @@ mutation rank_customer(id: Int, rank: Int) {
 mutation add_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date, code: String) {
   insert Order o {
     o.id = id
-    o.customer = customer
+    o.customer.id = customer
     o.total = total
     o.quantity = quantity
     o.day = day
@@ -53,7 +53,7 @@ mutation add_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: D
 mutation add_uncoded_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date) {
   insert Order o {
     o.id = id
-    o.customer = customer
+    o.customer.id = customer
     o.total = total
     o.quantity = quantity
     o.day = day
@@ -650,14 +650,14 @@ mutation add_zone(id: Int, code: String, top: Decimal) {
 mutation add_account(id: Int, zone: Int) {
   insert Account a {
     a.id = id
-    a.zone = zone
+    a.zone.id = zone
   } returning a
 }
 
 mutation add_ticket(id: Int, account: Int, total: Decimal, quantity: Int) {
   insert Ticket t {
     t.id = id
-    t.account = account
+    t.account.id = account
     t.total = total
     t.quantity = quantity
   } returning t

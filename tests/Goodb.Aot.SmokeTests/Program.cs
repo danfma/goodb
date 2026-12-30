@@ -937,7 +937,7 @@ static async Task<bool> HasParcels(ISession session, ParcelId[] ids)
 // A key that the database fills, of a type of the user (045), returned, read by its reference and given back.
 static async Task<string> Receipts(ISession session)
 {
-    var parcel = ParcelId.From(1);
+    var parcel = new ParcelKey(ParcelId.From(1));
     var key = await session.AddReceipt(parcel);
     var found = new System.Collections.Generic.List<ReceiptId>();
 

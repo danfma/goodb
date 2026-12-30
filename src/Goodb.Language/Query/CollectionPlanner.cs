@@ -732,8 +732,40 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
-        if (!EntityColumns.HasIdentity(owner.Model))
+        var backlinks = Backlinks.Of(target.Model, owner.Model, collection);
+
+        if (backlinks.Count == 1)
         {
+            if (!backlinks[0].HasExplicitKey && !EntityColumns.HasIdentity(owner.Model))
+            {
+                context.Report(
+                    DiagnosticDescriptors.JoinWithoutSingleKey,
+                    segment.Location,
+                    segment.Text,
+                    owner.Model.Name
+                );
+
+                return null;
+            }
+
+            return new OwnedCollection(
+                target,
+                collection,
+                backlinks[0],
+                ownerAlias,
+                context.Entities.ColumnsOf(target, backlinks[0], context.Convention)
+            );
+        }
+
+        if (backlinks.Count == 0 && !EntityColumns.HasIdentity(owner.Model))
+        {
+            if (collection.Owner is not null)
+            {
+                context.IsUnreadable = true;
+
+                return null;
+            }
+
             context.Report(
                 DiagnosticDescriptors.JoinWithoutSingleKey,
                 segment.Location,
@@ -742,19 +774,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             );
 
             return null;
-        }
-
-        var backlinks = Backlinks.Of(target.Model, owner.Model, collection);
-
-        if (backlinks.Count == 1)
-        {
-            return new OwnedCollection(
-                target,
-                collection,
-                backlinks[0],
-                ownerAlias,
-                context.Entities.ColumnsOf(target, backlinks[0], context.Convention)
-            );
         }
 
         // An 'owner:' that names nothing, or was not read, is reported with the schema.

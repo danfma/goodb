@@ -2117,6 +2117,18 @@
               "type": "BLANK"
             }
           ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "reference_by_clause"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },

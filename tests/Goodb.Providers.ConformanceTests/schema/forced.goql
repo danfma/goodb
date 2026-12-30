@@ -63,7 +63,7 @@ mutation forced_add_venue(id: Int, name: String, tags: Set<String>) {
 }
 
 mutation forced_add_booking(id: Int, venue_id: Int) {
-  insert Booking b { b.id = id; b.venue = venue_id } returning b
+  insert Booking b { b.id = id; b.venue.id = venue_id } returning b
 }
 
 stream query forced_bookings() {

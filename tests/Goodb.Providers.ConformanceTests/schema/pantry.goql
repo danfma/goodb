@@ -56,7 +56,7 @@ entity Pin {
 }
 
 mutation pantry_add_slot(buffet: Int, shelf: Shelf, note: String) {
-  insert Slot s { s.buffet = buffet; s.shelf = shelf; s.note = note } returning s
+  insert Slot s { s.buffet.id = buffet; s.shelf = shelf; s.note = note } returning s
 }
 
 mutation pantry_add_pin(id: Int, slot: Slot) {
@@ -91,7 +91,7 @@ stream query pantry_shelves_of_tins() {
 }
 
 mutation pantry_add_tin(id: Int, buffet: Int, shelf: Shelf?) {
-  insert Tin t { t.id = id; t.buffet = buffet; t.shelf = shelf } returning t
+  insert Tin t { t.id = id; t.buffet.id = buffet; t.shelf = shelf } returning t
 }
 
 stream query pantry_tins() {
@@ -118,11 +118,11 @@ mutation pantry_add_buffet(id: Int, name: String) {
 }
 
 mutation pantry_add_line(id: Int, buffet: Int, spare: Int?, servings: Int) {
-  insert Line l { l.id = id; l.buffet = buffet; l.spare = spare; l.servings = servings } returning l
+  insert Line l { l.id = id; l.buffet.id = buffet; l.spare.id = spare; l.servings = servings } returning l
 }
 
 mutation pantry_add_shelf(buffet: Int, number: Int, label: String) {
-  insert Shelf s { s.buffet = buffet; s.number = number; s.label = label } returning s
+  insert Shelf s { s.buffet.id = buffet; s.number = number; s.label = label } returning s
 }
 
 mutation pantry_add_jar(id: Int, shelf: Shelf, spare: Shelf?) {

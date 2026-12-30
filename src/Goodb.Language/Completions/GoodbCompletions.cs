@@ -259,6 +259,7 @@ internal static class GoodbCompletions
             ExpectedFunction function => FunctionItems.Functions(function, subject),
             ExpectedShapeMember shape => UnitItems.ShapeMembers(shape, subject),
             ExpectedRowMember row => RowMemberItems.RowMembers(row, subject),
+            ExpectedReferenceAssignmentPart part => RowMemberItems.ReferenceParts(part, subject),
             ExpectedInsertBody body => RowMemberItems.InsertBody(body, subject),
             _ => [],
         };

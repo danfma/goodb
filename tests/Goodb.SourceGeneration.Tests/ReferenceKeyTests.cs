@@ -63,7 +63,7 @@ public sealed class ReferenceKeyTests
             $$"""
             entity Target { id: {{keyType}} @primary }
             entity Owner { id: Int @primary; target: Target }
-            mutation link(id: Int) { insert Owner o { o.id = id; o.target = {{literal}} } }
+            mutation link(id: Int) { insert Owner o { o.id = id o.target.id = {{literal}} } }
             """
         );
 

@@ -67,7 +67,7 @@ public sealed class TextDiagnosticsTests
     [Arguments("order by 1", "takes a value of the row")]
     [Arguments("order by words", "takes a value of the row")]
     [Arguments("order by a.title + extra", "has no 'when'")]
-    [Arguments("order by a.writer", "relationship")]
+    [Arguments("order by a.tags", "collection")]
     public async Task A_key_that_cannot_sort_is_refused(string clause, string message)
     {
         var diagnostics = UnitRun.Diagnostics(

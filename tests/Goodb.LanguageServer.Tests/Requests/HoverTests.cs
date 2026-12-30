@@ -392,6 +392,76 @@ public sealed class HoverTests
         await Assert.That(resultHover).Contains("member of the result");
     }
 
+    [Test]
+    public async Task Hover_shows_key_parameter_by_clause_signature_and_insert_binding_key()
+    {
+        await using var session = await Open("markdown");
+
+        session.Send(
+            "relations.goql",
+            """
+            module campus
+
+            entity Student { id: Int @primary; name: String }
+
+            entity Room {
+                id: Int @primary
+                tenant_id: Int
+                code: String
+
+                rules {
+                    unique(tenant_id, code)
+                }
+            }
+
+            entity Booking {
+                id: Int @primary
+                tenant_id: Int
+                student: Student
+                room: Room by (tenant_id shared, code)
+            }
+
+            query by_room(student: Student, room: Room by (tenant_id, code)) {
+                from b in Booking
+                where b.student == student && b.room == room
+                select b { id; student; room }
+            }
+
+            mutation book(id: Int, sid: Int, tenant_id: Int, code: String) {
+                atomic {
+                    with created = (insert Student s { s.id = sid; s.name = "Ana" })
+                    insert Booking b {
+                        b.id = id
+                        b.tenant_id = tenant_id
+                        b.student = created
+                        b.room.code = code
+                    }
+                }
+            }
+            """
+        );
+
+        var queryHover = (await session.At(Hover, "relations.goql", "by_room("))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        var roomParamHover = (
+            await session.At(Hover, "relations.goql", "room: Room by (tenant_id, code)")
+        )["result"]!["contents"]!["value"]!.GetValue<string>();
+
+        var bindingHover = (await session.At(Hover, "relations.goql", "created ="))["result"]![
+            "contents"
+        ]!["value"]!.GetValue<string>();
+
+        await Assert
+            .That(queryHover)
+            .Contains("StudentKey student")
+            .And.Contains("RoomByTenantIdAndCode room");
+
+        await Assert.That(roomParamHover).Contains("Room by (tenant_id, code)");
+        await Assert.That(bindingHover).Contains("Student");
+    }
+
     // The range is of the name under the cursor.
     private static async Task<(string Kind, string Value, string Range)> Shown(
         EditorSession session,

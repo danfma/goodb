@@ -264,36 +264,45 @@ internal sealed partial class UnitScope
             return null;
         }
 
-        var columns = unit.Entities.KeyOf(target, unit.Convention).Columns;
-        var held = Naming.ToPascalCase(reference.Name) + (reference.IsRequired ? "." : "?.");
-        var parts = new List<Operand>();
+        var keyType = unit.Entities.KeyTypeOf(target, reference.KeyParts, unit.Convention, out _);
 
-        foreach (var column in columns)
+        if (keyType is null || keyType.Parts.Count == 0)
         {
-            var part = RecordValue(
+            return null;
+        }
+
+        var held = Naming.ToPascalCase(reference.Name) + (reference.IsRequired ? "." : "?.");
+        var parts = new List<Operand>(keyType.Parts.Count);
+
+        foreach (var part in keyType.Parts)
+        {
+            var operand = RecordValue(
                 source,
-                held + column.Property,
-                column.Stored,
-                ConvertedValue.Of(column.CSharp, !reference.IsRequired),
+                held + part.Name,
+                part.Stored,
+                ConvertedValue.Of(part.CSharp, !reference.IsRequired),
                 !reference.IsRequired,
                 member: null
             );
 
-            if (part is null)
+            if (operand is null)
             {
                 return null;
             }
 
-            parts.Add(part);
+            parts.Add(operand);
         }
 
-        return parts.Count == 0
-            ? null
-            : new Operand(parts[0].Sql, GoodbType.From(target.Model.Name))
-            {
-                Absence = AbsenceOfMember(source, !reference.IsRequired),
-                Key = new CompositeValue(target, parts, [.. columns.Select(x => x.Column)]),
-            };
+        return new Operand(parts[0].Sql, GoodbType.From(target.Model.Name))
+        {
+            Absence = AbsenceOfMember(source, !reference.IsRequired),
+            Key = new CompositeValue(
+                target,
+                keyType,
+                parts,
+                [.. keyType.Parts.Select(x => x.Column)]
+            ),
+        };
     }
 
     private Operand? RecordValue(

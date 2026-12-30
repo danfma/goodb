@@ -3171,42 +3171,408 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (Current.Kind != TokenKind.Question)
+        if (Current.Kind == TokenKind.Question)
         {
-            return parameter;
-        }
-
-        if (parameter.IsOptional)
-        {
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.SyntaxError, Current, BothSpellings(parameter))
-            );
-        }
-
-        // No collection of values is optional (037), and no function takes one that is missing.
-        if (
-            parameter.IsList
-            || parameter.RecordCollection is not null
-            || ValueCollectionType.Of(parameter.DslType) is not null
-        )
-        {
-            // One without a C# type was refused where its type was read, but for a collection of a 'record' (048).
-            if (parameter.ClrType.Length > 0 || parameter.Record is not null)
+            if (parameter.IsOptional)
             {
-                Report(LocationOf(Current), DiagnosticDescriptors.OptionalValueCollection, name);
+                _diagnostics.Add(
+                    Located(DiagnosticDescriptors.SyntaxError, Current, BothSpellings(parameter))
+                );
             }
 
-            _pos++;
+            // No collection of values is optional (037), and no function takes one that is missing.
+            if (
+                parameter.IsList
+                || parameter.RecordCollection is not null
+                || ValueCollectionType.Of(parameter.DslType) is not null
+            )
+            {
+                // One without a C# type was refused where its type was read, but for a collection of a 'record' (048).
+                if (parameter.ClrType.Length > 0 || parameter.Record is not null)
+                {
+                    Report(
+                        LocationOf(Current),
+                        DiagnosticDescriptors.OptionalValueCollection,
+                        name
+                    );
+                }
 
-            return parameter;
+                _pos++;
+            }
+            else
+            {
+                _pos++;
+
+                parameter = parameter with { MayBeMissing = true };
+            }
         }
 
-        _pos++;
+        if (
+            IsAtCursor
+            && parameter.EntityTypeLocation is not null
+            && parameter.Record is null
+            && !parameter.IsList
+        )
+        {
+            ExpectAtCursor("by");
+        }
+
+        return IsKeyword("by") ? ParseParameterByClause(name, parameter) : parameter;
+    }
+
+    // Reads `by (part1, part2, …)` on a unit parameter (086). Refuses `shared`, missing parens, empty lists,
+    // trailing `?`, and `by` on non-entity types with ORM633.
+    private QueryParameter ParseParameterByClause(string name, QueryParameter parameter)
+    {
+        var byLocation = LocationOf(Current);
+        _pos++; // 'by'
+
+        if (
+            parameter.EntityTypeLocation is null
+            || parameter.IsList
+            || parameter.RecordCollection is not null
+            || parameter.Record is not null
+        )
+        {
+            return RejectNonEntityParameterByClause(name, parameter, byLocation);
+        }
+
+        if (Current.Kind != TokenKind.LeftParen)
+        {
+            SkipParameterByWithoutParens();
+
+            Report(
+                byLocation,
+                DiagnosticDescriptors.InvalidKeyParameterClause,
+                $"Parameter '{name}' has an invalid 'by' clause: parentheses are required after 'by', as in '{parameter.DslType} by (code)'"
+            );
+
+            return ConsumeTrailingParameterQuestion(name, parameter, byLocation, default, true);
+        }
+
+        _pos++; // '('
+        var opened = _pos;
+
+        if (IsAtCursor)
+        {
+            OfferParameterKeyPart(name, parameter.DslType, []);
+        }
+
+        if (Current.Kind == TokenKind.RightParen)
+        {
+            _pos++;
+
+            if (!HasCursorSince(opened))
+            {
+                Report(
+                    byLocation,
+                    DiagnosticDescriptors.InvalidKeyParameterClause,
+                    $"Parameter '{name}' has an empty 'by ()' clause; list the target key parts inside the parentheses"
+                );
+            }
+
+            return ConsumeTrailingParameterQuestion(name, parameter, byLocation, default, true);
+        }
+
+        var (parts, invalid) = ParseParameterKeyParts(name, parameter.DslType, opened);
+
+        return ConsumeTrailingParameterQuestion(name, parameter, byLocation, parts, invalid);
+    }
+
+    private QueryParameter RejectNonEntityParameterByClause(
+        string name,
+        QueryParameter parameter,
+        LocationInfo byLocation
+    )
+    {
+        SkipParameterByClause();
+
+        var kind = parameter.Record is not null ? "a record" : "a non-entity type";
+
+        Report(
+            byLocation,
+            DiagnosticDescriptors.InvalidKeyParameterClause,
+            $"Parameter '{name}' cannot use 'by (…)' on {kind}; 'by (…)' is only valid on an entity key parameter"
+        );
 
         return parameter with
         {
-            MayBeMissing = true,
+            ByLocation = byLocation,
+            HasInvalidKeyClause = true,
         };
+    }
+
+    private void OfferParameterKeyPart(
+        string parameterName,
+        string targetType,
+        IReadOnlyList<ReferenceByPart> written
+    ) =>
+        _cursor?.Takes(
+            new ExpectedReferenceKeyPart(
+                new WrittenMember(string.Empty, parameterName),
+                targetType,
+                written,
+                ReferenceKeyPartPosition.TargetPart
+            )
+        );
+
+    private (EquatableArray<ReferenceByPart> Parts, bool Invalid) ParseParameterKeyParts(
+        string name,
+        string targetType,
+        int opened
+    )
+    {
+        var parts = new List<ReferenceByPart>();
+        var invalid = false;
+
+        while (true)
+        {
+            if (IsAtCursor)
+            {
+                OfferParameterKeyPart(name, targetType, parts);
+                _pos++;
+
+                break;
+            }
+
+            var (part, partInvalid, stop) = ParseParameterKeyPart(name, targetType);
+            invalid |= partInvalid;
+
+            if (stop)
+            {
+                break;
+            }
+
+            if (part is not null)
+            {
+                parts.Add(part);
+            }
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                _pos++;
+
+                continue;
+            }
+
+            if (Current.Kind == TokenKind.RightParen)
+            {
+                _pos++;
+
+                break;
+            }
+
+            if (!HasCursorSince(opened))
+            {
+                Report(
+                    LocationOf(Current),
+                    DiagnosticDescriptors.InvalidKeyParameterClause,
+                    $"Parameter '{name}': expected ')' to close 'by (' but found '{Describe(Current)}'"
+                );
+
+                invalid = true;
+            }
+
+            SkipPastParameterCloseParen();
+
+            break;
+        }
+
+        return (new EquatableArray<ReferenceByPart>([.. parts]), invalid);
+    }
+
+    private (ReferenceByPart? Part, bool Invalid, bool Stop) ParseParameterKeyPart(
+        string name,
+        string targetType
+    )
+    {
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Report(
+                LocationOf(Current),
+                DiagnosticDescriptors.InvalidKeyParameterClause,
+                $"Parameter '{name}': expected a member of '{targetType}' in 'by (…)'"
+            );
+
+            SkipPastParameterCloseParen();
+
+            return (null, true, true);
+        }
+
+        var partToken = Current;
+        var partLocation = LocationOf(partToken);
+        var partText = partToken.Text;
+
+        _said?.MemberOf(targetType, partLocation, partText);
+        _pos++;
+
+        if (Current.Kind == TokenKind.Dot)
+        {
+            _pos++;
+
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                Report(
+                    LocationOf(Current),
+                    DiagnosticDescriptors.InvalidKeyParameterClause,
+                    $"Parameter '{name}': expected a part name after '{partText}.' in 'by (…)'"
+                );
+
+                SkipPastParameterCloseParen();
+
+                return (null, true, true);
+            }
+
+            var subToken = Current;
+
+            _said?.ReferencePartOf(targetType, partText, LocationOf(subToken), subToken.Text);
+
+            partText = $"{partText}.{subToken.Text}";
+            _pos++;
+        }
+
+        var invalid = RejectDisallowedParameterKeyword(name, targetType, partText);
+
+        var part = new ReferenceByPart(
+            partText,
+            SharedWith: null,
+            partLocation,
+            SharedLocation: null
+        );
+
+        return (part, invalid, false);
+    }
+
+    private bool RejectDisallowedParameterKeyword(string name, string targetType, string partText)
+    {
+        if (!IsKeyword("shared") && !IsKeyword("with"))
+        {
+            return false;
+        }
+
+        var badLoc = LocationOf(Current);
+        var keyword = Current.Text;
+        _pos++;
+
+        if (keyword == "shared" && IsKeyword("with"))
+        {
+            _pos++;
+
+            if (Current.Kind == TokenKind.Identifier)
+            {
+                _pos++;
+            }
+        }
+        else if (keyword == "with" && Current.Kind == TokenKind.Identifier)
+        {
+            _pos++;
+        }
+
+        Report(
+            badLoc,
+            DiagnosticDescriptors.InvalidKeyParameterClause,
+            $"Parameter '{name}': '{keyword}' is not allowed in a parameter key; list the target key parts alone, as in '{targetType} by ({partText})'"
+        );
+
+        return true;
+    }
+
+    private QueryParameter ConsumeTrailingParameterQuestion(
+        string name,
+        QueryParameter parameter,
+        LocationInfo byLocation,
+        EquatableArray<ReferenceByPart> parts,
+        bool invalid
+    )
+    {
+        var hasTrailingQuestion = Current.Kind == TokenKind.Question;
+
+        if (hasTrailingQuestion)
+        {
+            var questionLoc = LocationOf(Current);
+            _pos++;
+
+            Report(
+                questionLoc,
+                DiagnosticDescriptors.InvalidKeyParameterClause,
+                $"Parameter '{name}': '?' stands on the type before 'by', as in '{parameter.DslType}? by (…)'"
+            );
+        }
+
+        return parameter with
+        {
+            MayBeMissing = parameter.MayBeMissing || hasTrailingQuestion,
+            KeyParts = parts,
+            ByLocation = byLocation,
+            HasInvalidKeyClause = invalid || hasTrailingQuestion,
+        };
+    }
+
+    private void SkipParameterByClause()
+    {
+        if (Current.Kind == TokenKind.LeftParen)
+        {
+            _pos++;
+            SkipPastParameterCloseParen();
+        }
+        else
+        {
+            SkipParameterByWithoutParens();
+        }
+
+        if (Current.Kind == TokenKind.Question)
+        {
+            _pos++;
+        }
+    }
+
+    private void SkipPastParameterCloseParen()
+    {
+        var depth = 1;
+
+        while (Current.Kind != TokenKind.EndOfFile && depth > 0)
+        {
+            if (Current.Kind == TokenKind.LeftParen)
+            {
+                depth++;
+            }
+            else if (Current.Kind == TokenKind.RightParen)
+            {
+                depth--;
+            }
+
+            _pos++;
+        }
+    }
+
+    private void SkipParameterByWithoutParens()
+    {
+        while (
+            Current.Kind
+                is not (
+                    TokenKind.Comma
+                    or TokenKind.RightParen
+                    or TokenKind.LeftBrace
+                    or TokenKind.Question
+                    or TokenKind.EndOfFile
+                )
+        )
+        {
+            _pos++;
+        }
+    }
+
+    private bool HasCursorSince(int position)
+    {
+        for (var i = position; i < _pos && i < _tokens.Count; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.Cursor)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // 'optional' and '?' say two things of a value that is not there.
@@ -3227,7 +3593,7 @@ internal sealed partial class UnitParser
             ExpectAtCursor("optional");
         }
 
-        TakeTypeAtCursor(TypePlace.Parameter);
+        TakeTypeAtCursor(TypePlace.Parameter, IsFollowedByBy());
 
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -3342,8 +3708,16 @@ internal sealed partial class UnitParser
         _pos += Current.Kind == TokenKind.RightParen ? 1 : 0;
     }
 
-    private void TakeTypeAtCursor(TypePlace place) =>
-        CursorHere?.Takes(new ExpectedType(place, []));
+    private void TakeTypeAtCursor(TypePlace place, bool namesItsKey = false) =>
+        CursorHere?.Takes(new ExpectedType(place, []) { NamesItsKey = namesItsKey });
+
+    // Whether 'by', with or without '?' in front, follows the word at the cursor (086).
+    private bool IsFollowedByBy()
+    {
+        var next = Peek().Kind == TokenKind.Question ? PeekAt(2) : Peek();
+
+        return next is { Kind: TokenKind.Identifier, Text: "by" };
+    }
 
     // 'Set<', 'Bag<' or 'Map<'; a 'List<' is read with the lists of 'in'.
     private ReferenceKind? CollectionKindHere() =>
@@ -3610,7 +3984,7 @@ internal sealed partial class UnitParser
         {
             return new QueryParameter(name, dslType, clrType, isOptional, isList)
             {
-                EntityTypeLocation = LocationOf(Current),
+                EntityTypeLocation = typeLocation,
                 Record = isRecord ? dslType : null,
             };
         }
@@ -5020,9 +5394,26 @@ internal sealed partial class UnitParser
             }
 
             var aliasLocation = LocationOf(aliasToken);
-            written?.Add(column);
             _said?.Assigns(_tokens[_pos - 1]);
             var columnLocation = LocationOf(_tokens[_pos - 1]);
+
+            var (partRead, partPath, partLocation, partIsWhole) = ParseAssignmentPartPath(
+                alias,
+                column,
+                written
+            );
+
+            if (!partRead)
+            {
+                return false;
+            }
+
+            isWhole &= partIsWhole;
+
+            var writtenTarget =
+                partPath.Count == 0 ? column : $"{column}.{string.Join(".", partPath)}";
+
+            written?.Add(writtenTarget);
 
             if (Current.Kind == TokenKind.Assign)
             {
@@ -5052,6 +5443,7 @@ internal sealed partial class UnitParser
             var assignedTo = new AssignedMember(alias, column)
             {
                 IsTakenAway = operation == AssignmentOperator.Subtract,
+                PartPath = partPath,
             };
 
             var value = coalesces
@@ -5085,6 +5477,8 @@ internal sealed partial class UnitParser
                         HasChainedKeys = hasChainedKeys,
                         Overwrite = overwrite,
                         ColumnLocation = columnLocation,
+                        PartPath = partPath,
+                        PartLocation = partLocation,
                     }
                 );
             }
@@ -5093,6 +5487,67 @@ internal sealed partial class UnitParser
         }
 
         return Expect(TokenKind.RightBrace, "'}' to close the assignment block") && isWhole;
+    }
+
+    // The dotted key part segments after 'alias.ref', as in 'b.room.code = code' (086).
+    private (
+        bool IsRead,
+        EquatableArray<string> Path,
+        LocationInfo? Location,
+        bool IsWhole
+    ) ParseAssignmentPartPath(string alias, string column, ICollection<string>? written)
+    {
+        var segments = new List<string>();
+        var locations = new List<LocationInfo>();
+        var isWhole = true;
+
+        while (Current.Kind == TokenKind.Dot)
+        {
+            _pos++;
+
+            if (IsAtCursor)
+            {
+                if (segments.Count == 0)
+                {
+                    _cursor?.Takes(
+                        new ExpectedReferenceAssignmentPart(
+                            _cursor.CurrentScope,
+                            alias,
+                            column,
+                            written ?? []
+                        )
+                    );
+                }
+
+                _pos++;
+                isWhole = false;
+
+                break;
+            }
+
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                Error(
+                    $"expected a key part name after '{alias}.{column}.' but found '{Describe(Current)}'"
+                );
+
+                return (false, default, null, false);
+            }
+
+            if (segments.Count == 0)
+            {
+                _said?.ReferencePartAfter(alias, column, Current, _names);
+                _said?.Assigns(Current);
+            }
+
+            locations.Add(LocationOf(Current));
+            segments.Add(Current.Text);
+            _pos++;
+        }
+
+        var firstLocation = locations.Count > 0 ? locations[0] : null;
+
+        return (true, new EquatableArray<string>([.. segments]), firstLocation, isWhole);
     }
 
     // The '[key]' of 'alias.map[key] = value': read when there is none, and not when it is written wrong.

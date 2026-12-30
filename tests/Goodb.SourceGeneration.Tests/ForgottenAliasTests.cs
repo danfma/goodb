@@ -195,7 +195,7 @@ public sealed class ForgottenAliasTests
     public async Task An_insert_only_asks_for_another_name()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article = key; t.label = label + \"!\" } }"
+            "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article.id = key; t.label = label + \"!\" } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);

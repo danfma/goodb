@@ -131,7 +131,7 @@ mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
     p.id = id
     p.amount = amount
     p.at = at
-    p.order = order
+    p.order.id = order
   } returning p
 }
 
@@ -176,7 +176,7 @@ mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
   insert Appointment a {
     a.id = id
     a.starts = starts
-    a.agenda = agenda
+    a.agenda.id = agenda
   } returning a
 }
 
@@ -355,7 +355,7 @@ mutation create_basket(id: Int) {
 mutation create_basket_line(id: Int, basket: Int, code: String, position: Int, due: Date, price: Decimal) {
   insert BasketLine l {
     l.id = id
-    l.basket = basket
+    l.basket.id = basket
     l.code = code
     l.position = position
     l.due = due
@@ -394,7 +394,7 @@ stream query order_totals(id: Int, factor: Decimal) {
 mutation add_basket_line(id: Int, basket: Int, code: String, due: Date, price: Decimal) {
   insert BasketLine l {
     l.id = id
-    l.basket = basket
+    l.basket.id = basket
     l.code = code
     l.due = due
     l.price = price
@@ -420,7 +420,7 @@ entity Sticker {
 mutation create_drawer(id: Int) { insert Drawer d { d.id = id } returning d }
 
 mutation create_sticker(id: Int, drawer: Int, tags: Set<String>, amounts: List<Decimal>, alarms: Set<Time>) {
-  insert Sticker s { s.id = id; s.drawer = drawer; s.tags = tags; s.amounts = amounts; s.alarms = alarms } returning s
+  insert Sticker s { s.id = id; s.drawer.id = drawer; s.tags = tags; s.amounts = amounts; s.alarms = alarms } returning s
 }
 
 mutation change_sticker(id: Int, tag: String, at: DateTime) {
@@ -579,7 +579,7 @@ mutation create_file(id: Int, content: Bytes, folder: Int) {
   insert File f {
     f.id = id
     f.content = content
-    f.folder = folder
+    f.folder.id = folder
   } returning f
 }
 
@@ -613,9 +613,9 @@ entity Receipt {
   parcel: Parcel
 }
 
-mutation add_receipt(parcel: ParcelId) { insert Receipt r { r.parcel = parcel } returning r.id }
+mutation add_receipt(parcel: Parcel) { insert Receipt r { r.parcel = parcel } returning r.id }
 
-stream query receipts_of(parcel: ParcelId) { from r in Receipt where r.parcel == parcel order by r.id select r }
+stream query receipts_of(parcel: Parcel) { from r in Receipt where; r.parcel == parcel order by r.id select r }
 
 mutation drop_receipt(id: ReceiptId) { delete Receipt r where r.id == id }
 

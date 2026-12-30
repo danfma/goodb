@@ -9,7 +9,7 @@ mutation add_author(name: String, country: String) {
   returning a
 }
 
-mutation add_book(id: Uuid, isbn: String, title: String, pages: Int, price: Decimal, author: Long) {
+mutation add_book(id: Uuid, isbn: String, title: String, pages: Int, price: Decimal, author: Author) {
   insert Book b {
     b.id = id
     b.isbn = isbn
@@ -30,7 +30,7 @@ mutation import_customer(id: Long, email: String, name: String) {
   } returning c
 }
 
-mutation place_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+mutation place_order(id: Uuid, customer: Customer, book: Book, total: Decimal, placed: DateTime) {
   insert Order o {
     o.id = id
     o.customer = customer
@@ -57,24 +57,24 @@ mutation register(email: String, name: String) {
   returning c.id
 }
 
-mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
+mutation remember_review(id: Uuid, book: Book, rating: Int) {
   insert Review r matched by r.id { r.id = id; r.book = book; r.rating = rating }
   else discard returning r
 }
 
 # One statement for every item of the list.
-mutation add_reviews(book: Uuid, reviews: List<NewReview>) {
+mutation add_reviews(book: Book, reviews: List<NewReview>) {
   insert Review r from row in reviews { r.id = row.id; r.book = book; r.rating = row.rating }
 }
 
 # Two writes in one transaction: the second reads what the first returned.
-mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+mutation order_and_retire(id: Uuid, customer: Customer, book: Uuid, total: Decimal, placed: DateTime) {
   atomic {
     with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
     insert Order o {
       o.id = id
       o.customer = customer
-      o.book = retired
+      o.book.id = retired
       o.quantity = 1
       o.total = total
       o.placed_at = placed
@@ -84,7 +84,7 @@ mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, 
 }
 
 # The position of the illustration is the next one of its book.
-mutation illustrate(id: Uuid, book: Uuid, caption: String) {
+mutation illustrate(id: Uuid, book: Book, caption: String) {
   insert Illustration i { i.id = id; i.book = book; i.caption = caption }
   returning i.position
 }

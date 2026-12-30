@@ -207,8 +207,8 @@ mutation isolated_add_pupil_of(id: Int, tenant: Uuid, name: String) {
 mutation isolated_add_mark(id: Int, pupil: Int, lesson: Int, grade: Int) {
   insert Mark m {
     m.id = id
-    m.pupil = pupil
-    m.lesson = lesson
+    m.pupil.id = pupil
+    m.lesson.id = lesson
     m.grade = grade
   } returning m
 }

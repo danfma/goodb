@@ -137,7 +137,7 @@ public sealed class AssignedValueTests
     [Arguments("u", "String")]
     [Arguments("d", "DateTime")]
     [Arguments("doc", "String")]
-    [Arguments("owner", "Int")]
+    [Arguments("owner.id", "Int")]
     public async Task Parameter_of_another_type_is_refused(string member, string type)
     {
         var diagnostics = Diagnostics(
@@ -152,7 +152,7 @@ public sealed class AssignedValueTests
     [Arguments("hour")]
     [Arguments("n")]
     [Arguments("u")]
-    [Arguments("owner")]
+    [Arguments("owner.id")]
     public async Task Now_assigned_to_a_member_that_is_not_an_instant_is_refused(string member)
     {
         var diagnostics = Diagnostics(
@@ -178,7 +178,7 @@ public sealed class AssignedValueTests
     public async Task Values_of_the_type_compile()
     {
         const string unit = """
-            mutation m(id: Int, owner: Uuid, code: Uuid, l: Int, g: Float, h: Byte) {
+            mutation m(id: Int, owner: Owner, code: Uuid, l: Int, g: Float, h: Byte) {
               update T t where t.id == id set {
                 t.owner = owner
                 t.code = code

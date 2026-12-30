@@ -22,7 +22,7 @@ mutation add_upload(id: Int, digest: Digest, shelf: Int) {
   insert Upload u {
     u.id = id
     u.digest = digest
-    u.shelf = shelf
+    u.shelf.id = shelf
   } returning u
 }
 
@@ -39,7 +39,7 @@ mutation succeed(id: Int, next: Int, digest: Digest) {
 }
 
 mutation replace_upload(id: Int, replaced: Int) {
-  update Upload u where u.id == id set { u.replaced = replaced }
+  update Upload u where u.id == id set { u.replaced.id = replaced }
 }
 
 stream query upload_by_digest(digest: Digest) { from u in Upload where u.digest == digest select u }

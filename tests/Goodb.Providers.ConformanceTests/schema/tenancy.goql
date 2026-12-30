@@ -141,11 +141,11 @@ entity Membership {
 mutation add_tenant(id: Int) { insert Tenant t { t.id = id } returning t }
 
 mutation add_club(id: Int, holder: Int, name: String) {
-  insert Club c { c.id = id; c.holder = holder; c.name = name } returning c
+  insert Club c { c.id = id; c.holder.id = holder; c.name = name } returning c
 }
 
 mutation join_club(id: Int, holder: Int, club: Int) {
-  insert Membership m { m.id = id; m.holder = holder; m.club = club } returning m
+  insert Membership m { m.id = id; m.holder.id = holder; m.club.id = club } returning m
 }
 
 stream query clubs() {
@@ -163,7 +163,7 @@ mutation add_course(id: Int, tenant: Int, title: String) {
 }
 
 mutation enroll(id: Int, tenant: Int, student: Student, course: Int) {
-  insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = student; e.course = course } returning e
+  insert Enrollment e { e.id = id; e.tenant_id = tenant; e.student = student; e.course.id = course } returning e
 }
 
 mutation enroll_alone(id: Int, tenant: Int, student: Student) {
@@ -207,7 +207,7 @@ mutation self_advise(id: Int) {
 mutation move_course(id: Int, course: Int) {
   update Enrollment e
   where e.id == id
-  set { e.course = course }
+  set { e.course.id = course }
 }
 
 mutation drop_enrollments_of(student: Student) { delete Enrollment e where e.student == student }
@@ -397,7 +397,7 @@ mutation set_origin(id: Int, origin: Student) {
 mutation set_origin_course(id: Int, course: Int) {
   update Transfer t
   where t.id == id
-  set { t.origin_course = course }
+  set { t.origin_course.id = course }
 }
 
 mutation take_origin() {
@@ -582,9 +582,9 @@ entity Keyring {
   locker: Locker? by (holder shared, id)
 }
 
-mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder = holder; l.id = id } returning l }
+mutation add_locker(holder: Int, id: Int) { insert Locker l { l.holder.id = holder; l.id = id } returning l }
 
-mutation add_keyring(id: Int, holder: Int) { insert Keyring k { k.id = id; k.holder = holder } returning k }
+mutation add_keyring(id: Int, holder: Int) { insert Keyring k { k.id = id; k.holder.id = holder } returning k }
 
 mutation take_locker(id: Int, holder: Int, locker: Locker) {
   update Keyring k

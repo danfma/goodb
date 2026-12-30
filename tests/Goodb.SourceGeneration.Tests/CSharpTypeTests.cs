@@ -119,11 +119,11 @@ public sealed class CSharpTypeTests
         }
 
         mutation add_ticket(owner: UserId, code: Code) {
-          insert Ticket t { t.code = code; t.number = 1; t.owner = owner; t.title = "a" } returning t
+          insert Ticket t { t.code = code; t.number = 1; t.owner.id = owner; t.title = "a" } returning t
         }
 
         mutation chain(id: UserId, email: Email, status: Status, code: Code) {
-          with user = (insert User u { u.id = id; u.email = email; u.status = status } returning u.id)
+          with user = (insert User u { u.id = id; u.email = email; u.status = status })
           insert Ticket t { t.code = code; t.number = 2; t.owner = user; t.title = "b" } returning t
         }
 
@@ -730,7 +730,7 @@ public sealed class CSharpTypeTests
         }
 
         mutation add(id: UserId, email: Email, boss: UserId) {
-          insert User u { u.id = id; u.email = email; u.boss = boss } returning u
+          insert User u { u.id = id; u.email = email; u.boss.id = boss } returning u
         }
         """;
 
@@ -768,7 +768,7 @@ public sealed class CSharpTypeTests
                 mutation pass_on(from: UserId, to: UserId, email: Email) {
                   with old = (update User u where u.id == from set { u.email = email } returning u.{{member}})
                   update User u where u.id == to set { u.{{(
-                    member == "id" ? "boss" : member
+                    member == "id" ? "boss.id" : member
                 )}} = old } returning u
                 }
                 """;
@@ -1185,7 +1185,7 @@ public sealed class CSharpTypeTests
                 mutation relink(id: UserId, code: Code, {{parameter}}) {
                   atomic {
                     with old = (update User u where u.id == id set { u.code = code } returning u.id)
-                    update User u where {{condition}} set { u.boss = old }
+                    update User u where {{condition}} set { u.boss.id = old }
                   }
                 }
                 """;

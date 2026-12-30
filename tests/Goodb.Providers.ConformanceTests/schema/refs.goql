@@ -40,29 +40,29 @@ entity Store {
 
 mutation add_team(id: Int) { insert Team t { t.id = id } returning t }
 
-mutation add_player(id: Int, team: Int) { insert Player p { p.id = id; p.team = team } returning p }
+mutation add_player(id: Int, team: Int) { insert Player p { p.id = id; p.team.id = team } returning p }
 
 mutation set_captain(id: Int, captain: Int) {
   update Team t
   where t.id == id
-  set { t.captain = captain }
+  set { t.captain.id = captain }
 }
 
 mutation remove_player(id: Int) { delete Player p where p.id == id }
 
 mutation add_root(id: Int) { insert Node n { n.id = id } returning n }
 
-mutation add_node(id: Int, parent: Int) { insert Node n { n.id = id; n.parent = parent } returning n }
+mutation add_node(id: Int, parent: Int) { insert Node n { n.id = id; n.parent.id = parent } returning n }
 
 mutation remove_node(id: Int) { delete Node n where n.id == id }
 
 mutation add_country(code: Int) { insert Country c { c.code = code } returning c }
 
-mutation add_city(id: Int, country: Int) { insert City c { c.id = id; c.country = country } returning c }
+mutation add_city(id: Int, country: Int) { insert City c { c.id = id; c.country.code = country } returning c }
 
 mutation add_region(id: Int) { insert Region r { r.id = id } returning r }
 
-mutation add_store(id: Int, region: Int) { insert Store s { s.id = id; s.region = region } returning s }
+mutation add_store(id: Int, region: Int) { insert Store s { s.id = id; s.region.id = region } returning s }
 
 mutation name_country(code: Int, name: String) {
   update Country c

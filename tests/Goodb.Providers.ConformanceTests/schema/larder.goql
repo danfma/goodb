@@ -22,7 +22,7 @@ mutation larder_add_crock(id: Int, name: String) {
 }
 
 mutation larder_add_label(id: Int, crock: Int) {
-  insert Label l { l.id = id; l.crock = crock } returning l
+  insert Label l { l.id = id; l.crock.id = crock } returning l
 }
 
 stream query larder_labels_of_session() {

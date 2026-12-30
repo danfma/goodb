@@ -40,7 +40,7 @@ mutation create_todo(id: Uuid, title: String, position: Int, done: Bool, list: U
     t.title = title
     t.position = position
     t.done = done
-    t.list = list
+    t.list.id = list
   } returning t
 }
 

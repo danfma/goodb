@@ -124,7 +124,7 @@ mutation create_tag(id: Uuid, label: String, article: Uuid) {
   insert Tag t {
     t.id = id
     t.label = label
-    t.article = article
+    t.article.id = article
   } returning t
 }
 
@@ -254,15 +254,15 @@ mutation create_inspector(id: Uuid, name: String, level: Int, company: Uuid) {
     i.id = id
     i.name = name
     i.level = level
-    i.company = company
+    i.company.id = company
   } returning i
 }
 
 mutation create_full_sample(id: Uuid, batch: Uuid, inspector: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json, maybeText: String, maybeWhole: Int, maybeAmount: Decimal, maybeFlag: Bool, maybeMoment: DateTime, maybeLetter: Char, maybeTiny: Byte, maybeSmall: Short, maybeLarge: Long, maybeSingle: Float, maybeRatio: Double, maybeCode: Uuid, maybeDay: Date, maybeHour: Time, maybeDocument: Json) {
   insert Sample s {
     s.id = id
-    s.batch = batch
-    s.inspector = inspector
+    s.batch.id = batch
+    s.inspector.id = inspector
     s.text = text
     s.letter = letter
     s.tiny = tiny
@@ -300,7 +300,7 @@ mutation create_full_sample(id: Uuid, batch: Uuid, inspector: Uuid, text: String
 mutation create_bare_sample(id: Uuid, batch: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json) {
   insert Sample s {
     s.id = id
-    s.batch = batch
+    s.batch.id = batch
     s.text = text
     s.letter = letter
     s.tiny = tiny
@@ -366,7 +366,7 @@ stream query sample_company(whole: Int) {
 mutation create_label(id: Uuid, batch: Uuid, text: String) {
   insert Label l {
     l.id = id
-    l.batch = batch
+    l.batch.id = batch
     l.text = text
   } returning l
 }
@@ -403,7 +403,7 @@ mutation create_section(id: Uuid, title: String, parent: Uuid) {
   insert Section s {
     s.id = id
     s.title = title
-    s.parent = parent
+    s.parent.id = parent
   } returning s
 }
 
@@ -442,7 +442,7 @@ stream query sample_origin(whole: Int) {
 mutation assign_company(whole: Int, company: Uuid) {
   update Sample s
   where s.whole == whole
-  set { s.inspector_company = company }
+  set { s.inspector_company.id = company }
 }
 
 # A reference called like a path with underscores is not that path.
@@ -468,7 +468,7 @@ stream query sample_origin_dto(whole: Int) {
 mutation create_memo(id: Uuid, batch: Uuid, data: Json, raw: JsonText) {
   insert Memo m {
     m.id = id
-    m.batch = batch
+    m.batch.id = batch
     m.data = data
     m.raw = raw
   } returning m
@@ -551,7 +551,7 @@ mutation create_ticket(id: Uuid, title: String, status: String, priority: Int, d
 mutation assign_ticket(id: Uuid, owner: Uuid, note: String) {
   update Ticket t
   where t.id == id
-  set { t.owner = owner; t.note = note }
+  set { t.owner.id = owner; t.note = note }
 }
 
 # Grouping, a relationship that may be absent on one side of '||', and a missing value.
@@ -973,7 +973,7 @@ mutation create_crate_item(id: Uuid, label: String, crate: Uuid) {
   insert CrateItem i {
     i.id = id
     i.label = label
-    i.crate = crate
+    i.crate.id = crate
   } returning i
 }
 

@@ -296,13 +296,33 @@ internal sealed class ConflictClauseValidator(
             }
         }
 
-        foreach (var repeated in assigned.GroupBy(x => x).Where(x => x.Count() > 1))
+        foreach (
+            var repeated in conflict
+                .Assignments.GroupBy(x => x.WrittenTarget, System.StringComparer.Ordinal)
+                .Where(x => x.Count() > 1)
+        )
         {
             yield return Report(
                 DiagnosticDescriptors.DuplicateAssignment,
                 command.Name,
                 repeated.Key
             );
+        }
+
+        if (!conflict.LeavesAssignmentsOut)
+        {
+            foreach (
+                var problem in AssignmentListValidator.ReferencePartProblems(
+                    conflict.Assignments,
+                    command.Alias,
+                    root,
+                    entities,
+                    convention
+                )
+            )
+            {
+                yield return problem;
+            }
         }
     }
 

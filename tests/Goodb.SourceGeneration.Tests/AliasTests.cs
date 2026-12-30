@@ -40,7 +40,7 @@ public sealed class AliasTests
         query pages() { from p in Page select p { id; titles: { id; price } } }
         query priced(price: optional Decimal) { from t in Title where t.price == price when price select t }
         mutation add(id: Uuid, page: Uuid, locale: String, text: String, price: Decimal) {
-          insert Title t { t.id = id; t.page = page; t.locale = locale; t.text = text; t.price = price }
+          insert Title t { t.id = id; t.page.id = page; t.locale = locale; t.text = text; t.price = price }
         }
         mutation reprice(id: Uuid, price: Decimal) { update Title t where t.id == id set { t.price = price } }
         mutation drop(id: Uuid) { delete Title t where t.id == id }
@@ -77,7 +77,7 @@ public sealed class AliasTests
         query pages() { from p in Sheet select p { id; titles: { id; price } } }
         query priced(price: optional Money) { from t in Title where t.price == price when price select t }
         mutation add(id: Key, page: Key, locale: Text, text: Text, price: Money) {
-          insert Entry t { t.id = id; t.page = page; t.locale = locale; t.text = text; t.price = price }
+          insert Entry t { t.id = id; t.page.id = page; t.locale = locale; t.text = text; t.price = price }
         }
         mutation reprice(id: Key, price: Money) { update Entry t where t.id == id set { t.price = price } }
         mutation drop(id: Key) { delete Entry t where t.id == id }

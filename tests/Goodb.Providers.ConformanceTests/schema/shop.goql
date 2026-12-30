@@ -59,7 +59,7 @@ group reviews {
   mutation create(id: Int, product: Int, stars: Int) {
     insert Review r {
       r.id = id
-      r.product = product
+      r.product.id = product
       r.stars = stars
     } returning r
   }

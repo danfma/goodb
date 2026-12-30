@@ -31,7 +31,7 @@ mutation claim_handle(handle: Handle, name: String) {
   returning u.id
 }
 
-mutation add_badge(owner: UserId) { insert Badge b { b.owner = owner } returning b }
+mutation add_badge(owner: UserId) { insert Badge b { b.owner.id = owner } returning b }
 
 mutation join_with_badge(name: String) {
   atomic {
@@ -43,18 +43,18 @@ mutation join_with_badge(name: String) {
 mutation join_returning(name: String) {
   atomic {
     with user = (insert User u { u.name = name } returning u.id)
-    insert Badge b { b.owner = user } returning b
+    insert Badge b { b.owner.id = user } returning b
   }
 }
 
 mutation leave(id: UserId) {
   atomic {
     with user = (update User u where u.id == id set { u.name = "gone" } returning u.id)
-    delete Badge b where b.owner == user
+    delete Badge b where b.owner.id == user
   }
 }
 
-stream query badges_of(owner: UserId) { from b in Badge where b.owner == owner select b }
+stream query badges_of(owner: UserId) { from b in Badge where; b.owner.id == owner select b }
 
 stream query users_of(ids: List<UserId>) { from u in User where u.id in ids order by u.id select u }
 

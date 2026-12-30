@@ -192,7 +192,7 @@ mutation create_post_with_comment(
       x.id = post_id
       x.title = title
       x.category = "written"
-      x.author = author_id
+      x.author.id = author_id
     })
     insert Comment c {
       c.id = comment_id
@@ -200,7 +200,7 @@ mutation create_post_with_comment(
       c.score = 1
       c.created_at = created_at
       c.post = p
-      c.author = author_id
+      c.author.id = author_id
     }
     returning c.id
   }
@@ -221,7 +221,7 @@ mutation create_post_with_comments(
       x.id = post_id
       x.title = title
       x.category = "written"
-      x.author = author_id
+      x.author.id = author_id
     })
     with first = (insert Comment a {
       a.id = first_id
@@ -229,7 +229,7 @@ mutation create_post_with_comments(
       a.score = 1
       a.created_at = created_at
       a.post = p
-      a.author = author_id
+      a.author.id = author_id
     })
     insert Comment c {
       c.id = second_id
@@ -237,7 +237,7 @@ mutation create_post_with_comments(
       c.score = 2
       c.created_at = created_at
       c.post = p
-      c.author = author_id
+      c.author.id = author_id
     }
     returning c.id
   }

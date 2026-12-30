@@ -35,7 +35,7 @@ mutation add_label(code: upstream.Code36, locale: String, content: Bytes, page: 
     l.code = code
     l.locale = locale
     l.content = content
-    l.page = page
+    l.page.id = page
   } returning l
 }
 

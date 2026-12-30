@@ -8,7 +8,8 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
-/// Checks, one assignment at a time, the member it writes and that what it takes a parameter from holds one value.
+/// Checks, one assignment at a time, the member (or reference key part) it writes and that what it takes a parameter
+/// from holds one value (003, 086).
 /// </summary>
 internal sealed class AssignmentTargetValidator(
     CommandModel command,
@@ -28,15 +29,29 @@ internal sealed class AssignmentTargetValidator(
     public bool WritesAReferenceWithoutKey() =>
         command.Assignments.Any(x =>
             IsSingleReference(x.Column)
-            && AssignedValueValidator.TypeOf(x.Column, root, entities) is null
+            && entities.Target(
+                root,
+                _entity.References.First(r => r.Kind == ReferenceKind.Ref && r.Name == x.Column)
+            )
+                is null
         );
 
     /// <summary>Whether an assignment may write the key of <paramref name="reference"/>.</summary>
     public static bool IsSingle(ReferenceModel reference) => reference.Kind == ReferenceKind.Ref;
 
-    // FR-020/021: the target may be a value member or a single reference ('alias.ref = expr' writes its key).
+    // FR-020/021/086: the target may be a value member, a to-one reference, or an own part of a to-one reference.
     private IEnumerable<DiagnosticInfo> OfAssignment(Assignment assignment)
     {
+        if (assignment.IsPartAssignment)
+        {
+            foreach (var problem in OfPartAssignment(assignment))
+            {
+                yield return problem;
+            }
+
+            yield break;
+        }
+
         // Values that another entity holds are written there.
         if (
             _entity.References.FirstOrDefault(x => x.Name == assignment.Column) is
@@ -54,17 +69,18 @@ internal sealed class AssignmentTargetValidator(
         }
 
         if (
-            ReferenceAssignmentShape.UnwritableProblem(
+            ReferenceAssignmentShape.UnwritableWholeProblem(
                 root,
                 entities,
                 entities.Naming,
-                assignment.Column
+                assignment,
+                command.Alias
             ) is
             { } unwritableProblem
         )
         {
             yield return Report(
-                DiagnosticDescriptors.InvalidOperand,
+                DiagnosticDescriptors.InvalidReferencePartAssignment,
                 assignment.ColumnLocation ?? assignment.Location,
                 unwritableProblem
             );
@@ -94,6 +110,88 @@ internal sealed class AssignmentTargetValidator(
             // A collection takes a list, wherever it is stored.
             && _entity.PlaceOf(assignment.Column)
                 is not (CollectionStorage.Column or CollectionStorage.Table)
+        )
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidOperand,
+                assignment.Value.Location,
+                $"'{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
+            );
+        }
+    }
+
+    private IEnumerable<DiagnosticInfo> OfPartAssignment(Assignment assignment)
+    {
+        var reference = _entity.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column
+        );
+
+        if (reference is null)
+        {
+            var isKnownMember =
+                _entity.Properties.Any(x => x.Name == assignment.Column)
+                || _entity.References.Any(x => x.Name == assignment.Column);
+
+            if (isKnownMember)
+            {
+                yield return Report(
+                    DiagnosticDescriptors.InvalidReferencePartAssignment,
+                    assignment.PartLocation ?? assignment.ColumnLocation ?? assignment.Location,
+                    $"'{assignment.Column}' is not a to-one reference; only a reference can be assigned by parts"
+                );
+            }
+            else
+            {
+                yield return Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    assignment.ColumnLocation!,
+                    command.Name,
+                    assignment.Column,
+                    _entity.Name
+                );
+            }
+
+            yield break;
+        }
+
+        if (
+            assignment.Key is not null
+            || assignment.Operator != AssignmentOperator.Replace
+            || assignment.IsCoalescing
+        )
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidReferencePartAssignment,
+                assignment.Location,
+                $"'{assignment.WrittenTarget}' is part of a reference; it can only be replaced with '='"
+            );
+
+            yield break;
+        }
+
+        var resolved = ReferenceAssignmentShape.ResolvePart(
+            root,
+            reference,
+            assignment.PartPath,
+            entities,
+            entities.Naming,
+            command.Alias
+        );
+
+        if (resolved.Problem is { } problem)
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidReferencePartAssignment,
+                assignment.PartLocation ?? assignment.ColumnLocation ?? assignment.Location,
+                problem
+            );
+
+            yield break;
+        }
+
+        if (
+            assignment.Value.Kind == CommandValueKind.Parameter
+            && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
         )
         {
             yield return Report(

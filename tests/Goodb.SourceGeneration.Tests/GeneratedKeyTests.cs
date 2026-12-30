@@ -159,7 +159,11 @@ public sealed class GeneratedKeyTests
         "ORM159",
         "only in an 'insert'"
     )]
-    [Arguments("insert Line l { overwrite l.order = 1; l.qty = 1 }", "ORM159", "plain assignment")]
+    [Arguments(
+        "insert Line l { overwrite; l.order.id = 1; l.qty = 1 }",
+        "ORM159",
+        "plain assignment"
+    )]
     [Arguments(
         "insert Order o matched by o.code { o.total = 1 } else update { o.id = 2 }",
         "ORM158",

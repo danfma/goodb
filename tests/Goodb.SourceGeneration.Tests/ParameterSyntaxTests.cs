@@ -77,7 +77,7 @@ public sealed class ParameterSyntaxTests
         "did you mean 'size'?"
     )]
     [Arguments(
-        "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article = key; t.label = lable } }",
+        "mutation m(key: Uuid, label: String) { insert Tag t { t.id = key; t.article.id = key; t.label = lable } }",
         "'lable'",
         "did you mean 'label'?"
     )]

@@ -1,14 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Records;
 
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// What a reference of a record can be (049, 055 FR-004): the composite key of an entity in its module or project,
-/// resolved as any other reference.
+/// What a reference of a record can be (049, 055 FR-004, 086): any entity key (single-part primary key, composite
+/// primary key, or explicit <c>by (…)</c> alternate key without <c>shared</c>).
 /// </summary>
 internal static class RecordReferenceRules
 {
@@ -16,6 +17,7 @@ internal static class RecordReferenceRules
         IEnumerable<RecordModel> records,
         IReadOnlyList<EntityModel> entities,
         IReadOnlyList<string> traits,
+        NamingConvention convention,
         System.Func<ReferenceModel, bool> isRecord
     )
     {
@@ -24,7 +26,7 @@ internal static class RecordReferenceRules
         return records.SelectMany(record =>
             record
                 .References.Select(reference =>
-                    Problem(record, reference, entities, targets, traits, isRecord)
+                    Problem(record, reference, entities, targets, traits, convention, isRecord)
                 )
                 .OfType<DiagnosticInfo>()
         );
@@ -36,6 +38,7 @@ internal static class RecordReferenceRules
         IReadOnlyList<EntityModel> entities,
         ReferenceTargets targets,
         IReadOnlyList<string> traits,
+        NamingConvention convention,
         System.Func<ReferenceModel, bool> isRecord
     )
     {
@@ -50,7 +53,7 @@ internal static class RecordReferenceRules
                 DiagnosticDescriptors.InvalidRecord,
                 reference.NameLocation ?? record.Location,
                 new EquatableArray<string>([
-                    $"'{reference.Name}' of '{record.Name}' is a record; a record holds values and composite keys only",
+                    $"'{reference.Name}' of '{record.Name}' is a record; a record holds values and entity keys only",
                 ])
             );
         }
@@ -74,34 +77,42 @@ internal static class RecordReferenceRules
             );
         }
 
-        // Another key than the primary one is not held yet (086), and 'by (…)' is not to be left unread.
-        if (reference.Kind == ReferenceKind.Ref && reference.HasExplicitKey)
+        if (reference.Kind != ReferenceKind.Ref)
         {
             return new DiagnosticInfo(
                 DiagnosticDescriptors.InvalidRecord,
-                reference.ByLocation ?? reference.TargetLocation,
+                reference.NameLocation ?? record.Location,
                 new EquatableArray<string>([
-                    $"'{reference.Name}' of '{record.Name}' takes no 'by (…)': a record member holds the primary key "
-                        + $"of '{reference.TargetEntity}'; leave 'by (…)' out, or write the parts as value members",
+                    $"'{reference.Name}' of '{record.Name}' is a collection; a record has values and entity keys only",
                 ])
             );
         }
 
-        if (reference.Kind == ReferenceKind.Ref && EntityColumns.HasCompositeKey(target))
+        // 'shared' on a record reference was already reported as ORM633 by RecordReader.
+        if (reference.KeyParts.Any(x => x.IsShared))
         {
             return null;
         }
 
-        var written =
-            reference.Kind == ReferenceKind.Ref
-                ? $"write its key as a value member, such as '{reference.Name}_id: Uuid'"
-                : "a record has values only";
+        if (
+            ReferenceKeyTypes.ForKeyParts(
+                target,
+                reference.KeyParts,
+                targets,
+                convention,
+                out var error
+            )
+            is not null
+        )
+        {
+            return null;
+        }
 
         return new DiagnosticInfo(
-            DiagnosticDescriptors.InvalidRecord,
-            reference.NameLocation ?? record.Location,
+            DiagnosticDescriptors.InvalidKeyParameterClause,
+            reference.ByLocation ?? reference.NameLocation ?? record.Location,
             new EquatableArray<string>([
-                $"'{reference.Name}' of '{record.Name}' is no reference to an entity with a composite key; {written}",
+                $"'{reference.Name}' of record '{record.Name}': {error ?? $"'{target.Name}' has no matching key"}",
             ])
         );
     }

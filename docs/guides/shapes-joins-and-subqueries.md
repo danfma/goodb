@@ -287,31 +287,36 @@ query by_slot(slot: Slot) {
 | `r.slot.label` | one join, on every column |
 | shapes, `join`, `let`, `order by` (in the order of the key), `matched by`, collections | every column |
 
-**A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
-`optional Slot` is one that may be missing. An entity with a key of one member is no type of a parameter (`ORM553`, which
-names the type to write): `visit: Int`, not `visit: Visit`. A name that several other modules declare takes its module,
-`venue: hall.Venue` (`ORM043`). A list of entities is refused (`ORM555`): a `List` parameter holds only value types and
-scalars, or [records](mutations.md#an-insert-from-a-list) in a mutation. Anywhere one value is expected, such as `<`, `+` or a
-member of a `select`, the reference is `ORM342`: name its parts.
+**A parameter** whose type is an entity holds a key of it: `student: Student` is `StudentKey` in C#, `slot: Slot` is
+`SlotKey`, and `room: Room by (tenant_id, code)` is `RoomByTenantIdAndCode` (both `optional` and `?` work; `shared` is
+refused on parameter and `record` keys with `ORM633`, as is `by (…)` on a non-entity or non-matching key). A name that
+several other modules declare takes its module, `venue: hall.Venue` (`ORM043`). A list of entities is refused (`ORM555`):
+a `List` parameter holds only value types and scalars, or [records](mutations.md#an-insert-from-a-list) in a mutation
+(records may themselves declare single-PK, composite-PK, and `by (…)` entity key members). Anywhere a single scalar value
+is expected, such as `<` or `+`, a reference is `ORM342`: name one of its parts.
 
 ## A Reference Compared With Its Key
 
-A reference to an entity with a key of one member is compared, with `==` and `!=`, with a parameter or a `with` binding of
-the type of that key, or of a scalar over it. It reads the foreign key column of the row, without a join. A reference declared
-with [members that it shares](references-and-collections.md#references-that-share-members-of-the-owner) is not compared so: name its key.
+A reference holds a typed key, and `==` / `!=` compares keys of the same type (`b.owner == owner`, `b.room == room`),
+reading the row's columns without a join. Comparing a reference directly with a plain scalar value is `ORM634` (name the
+part `b.owner.id == owner_id`, or declare the parameter as the entity key `owner: User`); comparing incompatible key types
+(such as `RoomKey` vs `RoomByTenantIdAndCode`) is `ORM635`.
 
 <!-- example:uses badge -->
 ```goql
-query badges_of(owner: Long) { from b in Badge where b.owner == owner select b }
+query badges_of(owner: User) { from b in Badge where; b.owner == owner select b }
 ```
 
-Everything else names the member: a literal, another reference, `<`, `in`, `order by` and `select` take `b.owner.id`
-(`ORM065`).
+Selecting a reference in a shape (`select b { id; owner }`) or composition (`select { b.id; b.owner }`) projects the typed
+key (`UserKey`, `RoomByTenantIdAndCode`, nullable when optional). Reading a held part (`b.room.code`) reads the row with
+no join; reading another member (`b.room.name`) joins `Room` over every pair of the key. Backlink collections
+(`bookings: Set<Booking>` on `Room`) likewise correlate over every pair of the reference's key.
 
 ## References That Share Members
 
 A [reference that shares members of its owner](references-and-collections.md#references-that-share-members-of-the-owner) is read,
-compared and followed with every pair of columns. It is written with its own columns only:
+compared and followed with every pair of columns. It can be written either as a whole key (`e.student = student`, which
+writes the reference's own columns and checks shared parts) or by its own parts (`e.student.id = student_id`):
 
 <!-- example:goql
 entity Student {
@@ -330,20 +335,24 @@ entity Enrollment {
 }
 -->
 ```goql
-mutation move(id: Uuid, tenant: Uuid, student: Uuid) {
+mutation move(id: Uuid, tenant: Uuid, student: Student) {
   update Enrollment e where e.id == id && e.tenant_id == tenant set { e.student = student }
 }
 ```
 
-- `e.student = …` writes `student_id` alone. The shared member is assigned by its own member (`e.tenant_id = …`), and an
-  `insert` that leaves it out is the same error as for any required member.
-- When the key of the target is composite, the parameter or `with` binding that is assigned holds a whole key, and **its
-  shared parts have to be those of the row**: the values that the row holds once it is written. Otherwise the call throws
-  [`SharedPartMismatchException`](#a-key-of-another-owner). The same holds for a key copied from another reference
-  (`e.mentor = e.other`), and for the `update` of a conflict. An optional reference that is given none is not compared.
-- When the key of the target does not hold the shared member (a key of one member, or a member that is only in the
-  `@unique` beside the key), there is nothing to compare: the foreign key alone refuses a row of another owner.
-- `r.a == r.b` between two such references compares every pair.
+- **Writing by key:** `e.student = student` writes `student_id` alone (assigning a plain value or a mismatched key type is
+  `ORM635`). The shared member is assigned by its own member (`e.tenant_id = …`), and an `insert` that leaves it out is
+  the same error as for any required member. When the target key carries a shared part (e.g. `RoomByTenantIdAndCode`),
+  **its shared parts have to match those of the row**, or the call throws [`SharedPartMismatchException`](#a-key-of-another-owner).
+  The same holds for copying another reference (`e.mentor = e.other`) and for the `update` of a conflict. An optional
+  reference set to `null` is not compared.
+- **Writing by parts:** `b.room.code = code` writes the reference's own column(s) directly from plain values. Every own
+  part must be assigned; assigning a shared part (`b.room.tenant_id = …`), omitting an own part, mixing whole and part
+  assignment, or assigning directly to an all-shared reference (`b.room = …`) is `ORM636`.
+- **`with` bindings:** a `with` binding of an `insert` without `returning` holds the entity's primary key (`<Entity>Key`).
+  Assigning that binding to a reference that points by another key (`by (code)`) is `ORM637`: take the referenced part
+  from the `insert` (`returning r.code`) and assign by parts (`b.room.code = code`).
+- `r.a == r.b` between two references of the same key type compares every pair.
 - A `Set` of them in a shape selects every member of the key of the element, the shared one included.
 
 ### A Key Of Another Owner

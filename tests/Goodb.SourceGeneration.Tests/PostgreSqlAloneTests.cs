@@ -308,7 +308,7 @@ public sealed class PostgreSqlAloneTests
             external entity A { id: Int @primary }
             entity B { id: Int @primary; s: String; a: A }
             query all_b(s: String) { from b in B where b.s == s select b }
-            mutation add_b(id: Int, s: String, a: Int) { insert B b { b.id = id; b.s = s; b.a = a } }
+            mutation add_b(id: Int, s: String, a: Int) { insert B b { b.id = id; b.s = s; b.a.id = a } }
             """;
 
         await Assert.That(string.Join('|', Diagnostics("PostgreSql", schema))).IsEqualTo("");

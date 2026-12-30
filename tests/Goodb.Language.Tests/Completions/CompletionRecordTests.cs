@@ -204,6 +204,8 @@ public sealed class CompletionRecordTests
 
             entity Hall { id: Int @primary }
 
+            entity Bare { label: String }
+
             record Booking { at: |
             """;
 
@@ -215,17 +217,19 @@ public sealed class CompletionRecordTests
             "module two\nentity Bay { tenant: Int; id: Int; rules { primary(tenant, id) } }"
         );
 
-        await Assert.That(labels).Contains("Venue").And.Contains("Room").And.Contains("Wing");
-
         await Assert
             .That(labels)
-            .DoesNotContain("Hall")
-            .And.DoesNotContain("Desk")
-            .And.DoesNotContain("Bay");
+            .Contains("Venue")
+            .And.Contains("Room")
+            .And.Contains("Wing")
+            .And.Contains("Hall")
+            .And.Contains("Desk");
+
+        await Assert.That(labels).DoesNotContain("Bare").And.DoesNotContain("Bay");
     }
 
     [Test]
-    public async Task After_a_module_a_record_member_is_offered_composite_key_entities_and_scalars_alone()
+    public async Task After_a_module_a_record_member_is_offered_keyed_entities_and_scalars_alone()
     {
         const string File = "module shop\nrecord Booking { at: one.| }";
 
@@ -234,16 +238,17 @@ public sealed class CompletionRecordTests
             "module one\nscalar Code extending String\n"
                 + "entity Bay { t: Int; id: Int; rules { primary(t, id) } }\n"
                 + "entity Hall { id: Int @primary }\n"
+                + "entity Bare { label: String }\n"
                 + "record Note { text: String }\n"
                 + "trait Named { name: String }",
             "module two\nscalar Code extending String\nentity Bay { t: Int; id: Int; rules { primary(t, id) } }"
         );
 
-        await Assert.That(labels).IsEquivalentTo(["Bay", "Code"]);
+        await Assert.That(labels).IsEquivalentTo(["Bay", "Code", "Hall"]);
 
         var none = Asked.Labels(
             File,
-            "module one\nentity Hall { id: Int @primary }\nfunction slug(v: String): String = \"lower\""
+            "module one\nentity Bare { label: String }\nfunction slug(v: String): String = \"lower\""
         );
 
         await Assert.That(none).IsEmpty();
@@ -282,12 +287,12 @@ public sealed class CompletionRecordTests
         await Assert.That(labels.Contains("Leg")).IsEqualTo(isOffered);
     }
 
-    // The name means the entity of this module, so the record of the other is not written by it.
+    // The name means the keyless entity of this module, so the record of the other is not written by it.
     [Test]
     public async Task A_record_of_another_module_is_not_offered_under_a_name_that_means_something_here()
     {
         var labels = Asked.Labels(
-            "module shop\nentity Note { id: Int @primary }\nmutation m(note: |",
+            "module shop\nentity Note { text: String }\nmutation m(note: |",
             "module rack\nrecord Note { text: String }\nrecord Label { text: String }"
         );
 

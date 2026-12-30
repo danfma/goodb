@@ -1,1 +1,1 @@
-module app; entity A { id: Int @primary; } alias P = A; entity B { id: Int @primary; owner: P; } mutation m() { with w = (insert B x { x.id = 1 x.owner = 2 }) insert B b { b.id = 2 b.owner = w } }
+module app; entity A { id: Int @primary; name: String } alias P = A; entity B { id: Int @primary; owner: P } mutation m() { with w = (insert A x { x.id = 1; x.name = "a" } returning x.name) insert B b { b.id = 2; b.owner.id = w } }

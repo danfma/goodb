@@ -143,7 +143,7 @@ public sealed class ModuleScopeTests
             entity Customer { id: {{ownKey}} @primary; name: String }
 
             mutation q(id: Int, key: {{ownKey}}, name: String) {
-              with c = (insert Customer x { x.id = key; x.name = name })
+              with c = (insert Customer x { x.id = key; x.name = name } returning x.id)
               insert Ticket t { t.id = id; t.note = c }
             }
             """;

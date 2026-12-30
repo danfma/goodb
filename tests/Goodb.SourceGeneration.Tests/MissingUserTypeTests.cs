@@ -151,11 +151,11 @@ public sealed class MissingUserTypeTests
         }
 
         mutation add_visitor(id: Int, person: TokenId?) {
-          insert Visitor v { v.id = id; v.person = person } returning v
+          insert Visitor v { v.id = id; v.person.id = person } returning v
         }
 
         mutation set_visitor(id: Int, person: TokenId?) {
-          update Visitor v where v.id == id set { v.person = person }
+          update Visitor v where v.id == id set { v.person.id = person }
         }
         """;
 

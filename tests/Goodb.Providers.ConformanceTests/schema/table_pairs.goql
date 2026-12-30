@@ -114,7 +114,7 @@ stream query callers_at(at: Visit, mail: Email) {
 }
 
 mutation add_visitor(id: Int, badge: Uuid) {
-  insert Visitor v { v.id = id; v.badge = badge } returning v
+  insert Visitor v { v.id = id; v.badge.id = badge } returning v
 }
 
 mutation add_visitor_alone(id: Int) { insert Visitor v { v.id = id } returning v }
@@ -128,7 +128,7 @@ stream query visitors() {
 mutation add_cabinet(id: Int) { insert Cabinet c { c.id = id } returning c }
 
 mutation add_drawer(id: Int, cabinet: Int, label: String, things: Set<String>) {
-  insert Drawer d { d.id = id; d.cabinet = cabinet; d.label = label; d.things = things } returning d
+  insert Drawer d { d.id = id; d.cabinet.id = cabinet; d.label = label; d.things = things } returning d
 }
 
 stream query drawer_of(label: String) {
@@ -150,7 +150,7 @@ mutation add_binder(name: String, tags: Set<String>, steps: List<String>) {
 }
 
 mutation add_tagged_binder(name: String, tag: String) {
-  with made = (insert Binder b { b.name = name })
+  with made = (insert Binder b { b.name = name } returning b.id)
   update Binder b
   where b.id == made
   set { b.tags += tag; b.steps += tag }

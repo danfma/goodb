@@ -181,12 +181,12 @@ query orders_over_ranked(min_qty: optional Int, size: optional Int, code: option
 # Feature 070: what a query of several results reads after a block, and after the batch beside it.
 mutation add_two_orders(customer: Int, first: Int, second: Int, total: Decimal, day: Date) {
   atomic {
-    insert Order a { a.id = first; a.customer = customer; a.total = total; a.quantity = 1; a.day = day }
-    insert Order b { b.id = second; b.customer = customer; b.total = total; b.quantity = 1; b.day = day } returning b
+    insert Order a { a.id = first; a.customer.id = customer; a.total = total; a.quantity = 1; a.day = day }
+    insert Order b { b.id = second; b.customer.id = customer; b.total = total; b.quantity = 1; b.day = day } returning b
   }
 }
 
 mutation add_two_orders_without_a_block(customer: Int, first: Int, second: Int, total: Decimal, day: Date) {
-  insert Order a { a.id = first; a.customer = customer; a.total = total; a.quantity = 1; a.day = day }
-  insert Order b { b.id = second; b.customer = customer; b.total = total; b.quantity = 1; b.day = day } returning b
+  insert Order a { a.id = first; a.customer.id = customer; a.total = total; a.quantity = 1; a.day = day }
+  insert Order b { b.id = second; b.customer.id = customer; b.total = total; b.quantity = 1; b.day = day } returning b
 }

@@ -61,6 +61,9 @@ internal sealed record ExpectedType(TypePlace Place, IReadOnlyList<ScalarTypeMod
 
     /// <summary>The member whose type it is, at <see cref="TypePlace.Member"/>.</summary>
     public WrittenMember? Member { get; init; }
+
+    /// <summary>Whether <c>by (…)</c> follows, allowing a keyless entity with an alternate key (086).</summary>
+    public bool NamesItsKey { get; init; }
 }
 
 /// <summary>A member of an entity, by the names that are written.</summary>
@@ -271,6 +274,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>Whether built-in aggregate functions (<c>count</c>, <c>sum</c>, …) may be called here (087).</summary>
     public bool AllowsAggregates { get; init; }
+
+    /// <summary>Whether <c>??</c> follows the value, so a nullable parameter may stand for a required member.</summary>
+    public bool IsCoalesced { get; init; }
 }
 
 /// <summary>What stands inside the parentheses of an aggregate function (087): <c>from</c> or a collection.</summary>
@@ -290,6 +296,9 @@ internal sealed record AssignedMember(string Alias, string Member)
 {
     /// <summary>Whether the operator is <c>-=</c>, which takes the key of an item of a <c>Map</c>.</summary>
     public bool IsTakenAway { get; init; }
+
+    /// <summary>Key part path when assigning a part of a to-one reference, as <c>b.room.code = …</c> (086).</summary>
+    public EquatableArray<string> PartPath { get; init; }
 }
 
 /// <summary>A collection that a value or a key is looked for in.</summary>
@@ -402,3 +411,15 @@ internal sealed record ExpectedRowMember(
 
 /// <summary>The block of an <c>insert</c>, where its <c>{</c> is not written yet.</summary>
 internal sealed record ExpectedInsertBody(CursorScope Scope, string Alias) : Expectation;
+
+/// <summary>An own key part of a to-one reference in an assignment, as <c>b.room.| = code</c> (086).</summary>
+/// <param name="Scope">The names in scope.</param>
+/// <param name="Alias">The alias of the row being written.</param>
+/// <param name="Reference">The to-one reference name.</param>
+/// <param name="Written">Targets already written in the assignment block.</param>
+internal sealed record ExpectedReferenceAssignmentPart(
+    CursorScope Scope,
+    string Alias,
+    string Reference,
+    ICollection<string> Written
+) : Expectation;

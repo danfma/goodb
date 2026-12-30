@@ -120,9 +120,9 @@ entity Printout {
 
 mutation add_round(id: Int) { insert Round r { r.id = id } returning r }
 
-mutation add_stop(round: Int, seat: Seat, rank: Int) { insert Stop s { s.round = round; s.seat = seat; s.rank = rank } returning s }
+mutation add_stop(round: Int, seat: Seat, rank: Int) { insert Stop s { s.round.id = round; s.seat = seat; s.rank = rank } returning s }
 
-mutation add_visit(round: Int, seat: Seat) { insert Visit v { v.round = round; v.seat = seat } returning v }
+mutation add_visit(round: Int, seat: Seat) { insert Visit v { v.round.id = round; v.seat = seat } returning v }
 
 mutation add_tag(id: Int, seat: Seat, code: String) { insert Tag t { t.id = id; t.seat = seat; t.code = code } returning t }
 
@@ -157,7 +157,7 @@ stream query printouts() {
 mutation add_hall(id: Int) { insert Hall h { h.id = id } returning h }
 
 mutation add_seat(row: Int, column: Int, hall: Int, label: String) {
-  insert Seat s { s.row = row; s.column = column; s.hall = hall; s.label = label } returning s
+  insert Seat s { s.row = row; s.column = column; s.hall.id = hall; s.label = label } returning s
 }
 
 mutation add_ticket(id: Int, seat: Seat) { insert Ticket t { t.id = id; t.seat = seat } returning t }
@@ -179,7 +179,7 @@ mutation remove_tickets_of(seat: Seat) { delete Ticket t where t.seat == seat }
 # The binding holds every part of the key of the new seat.
 mutation add_seat_with_ticket(id: Int, row: Int, column: Int, hall: Int, label: String) {
   atomic {
-    with seat = (insert Seat s { s.row = row; s.column = column; s.hall = hall; s.label = label })
+    with seat = (insert Seat s { s.row = row; s.column = column; s.hall.id = hall; s.label = label })
     insert Ticket t { t.id = id; t.seat = seat } returning t
   }
 }

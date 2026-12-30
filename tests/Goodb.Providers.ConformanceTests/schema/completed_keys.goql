@@ -49,7 +49,7 @@ mutation put_shift_of_venue(id: Int, venue: Venue, buffet: Uuid, name: String, n
 }
 
 mutation add_booking(id: Int, buffet: Uuid, venue: Venue, shift: Int) {
-  insert Booking b { b.id = id; b.buffet = buffet; b.venue = venue; b.shift = shift } returning b
+  insert Booking b { b.id = id; b.buffet = buffet; b.venue = venue; b.shift.id = shift } returning b
 }
 
 stream query venues() {

@@ -631,7 +631,7 @@ mutation place_order(id: Uuid, item: Uuid, note: String) {
 mutation try_reserve(id: Uuid) {
   atomic(mode: "checkpoint") {       # needs a transaction of the caller; undoes the block alone
     update Seat s where s.id == id set { s.taken = true }
-    insert Reservation r { r.seat = id }
+    insert Reservation r { r.seat.id = id }
   }
 }
 ```

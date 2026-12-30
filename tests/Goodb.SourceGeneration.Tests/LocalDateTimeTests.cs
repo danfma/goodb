@@ -40,7 +40,9 @@ public sealed class LocalDateTimeTests
     [Arguments(
         "mutation m(at: LocalDateTime, id: Int) { update Event e where e.id == id set { e.instant = at } }"
     )]
-    [Arguments("mutation m(at: DateTime, id: Int) { insert Slot s { s.id = id; s.day = at } }")]
+    [Arguments(
+        "mutation m(at: DateTime, id: Int) { insert Slot s { s.id = id; s.day.starts = at } }"
+    )]
     [Arguments("query q(at: List<DateTime>) { from e in Event where e.local in at select e }")]
     [Arguments(
         "query q(at: List<LocalDateTime>) { from e in Event where e.instant not in at select e }"
@@ -114,7 +116,7 @@ public sealed class LocalDateTimeTests
     [Arguments(
         "mutation m(id: Int) { update Event e where e.id == id set { e.local = std::now() } }"
     )]
-    [Arguments("mutation m(id: Int) { insert Slot s { s.id = id; s.day = std::now() } }")]
+    [Arguments("mutation m(id: Int) { insert Slot s { s.id = id; s.day.starts = std::now() } }")]
     public async Task Now_assigned_to_a_LocalDateTime_reports_ORM049(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM049");
 

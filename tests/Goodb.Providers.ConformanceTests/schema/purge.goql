@@ -75,7 +75,7 @@ mutation purge_add(id: Int, tenant: Uuid, body: String) {
   insert Note n {
     n.id = id
     n.tenant_id = tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = body
   } returning n
 }
@@ -91,7 +91,7 @@ mutation purge_add_all(notes: List<NewNote>) {
   insert Note n from row in notes {
     n.id = row.id
     n.tenant_id = row.tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = row.body
   }
 }
@@ -100,7 +100,7 @@ mutation purge_add_all_returning(notes: List<NewNote>) {
   insert Note n from row in notes {
     n.id = row.id
     n.tenant_id = row.tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = row.body
   }
   returning n.id
@@ -110,7 +110,7 @@ mutation purge_save_all(notes: List<NewNote>) {
   insert Note n from row in notes matched by n.id {
     n.id = row.id
     n.tenant_id = row.tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = row.body
   }
   else update { n.body = row.body }
@@ -120,7 +120,7 @@ mutation purge_add_or_ignore(id: Int, tenant: Uuid) {
   insert Note n matched by n.id {
     n.id = id
     n.tenant_id = tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = "added"
   }
   else discard
@@ -131,7 +131,7 @@ mutation purge_add_or_change(id: Int, tenant: Uuid) {
   insert Note n matched by n.id {
     n.id = id
     n.tenant_id = tenant
-    n.folder = 1
+    n.folder.id = 1
     n.body = "added"
   }
   else update { n.body = "changed" }

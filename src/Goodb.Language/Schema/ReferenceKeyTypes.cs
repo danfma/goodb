@@ -220,26 +220,256 @@ internal static class ReferenceKeyTypes
             );
         }
 
-        var alternates = AlternateKeysOf(target, targets, convention);
-
-        var writtenParts = new HashSet<string>(
+        var matched = MatchAlternateKey(
+            target,
             reference.KeyParts.Select(x => x.Part),
-            StringComparer.Ordinal
+            referencedColumns,
+            targets,
+            convention
         );
 
-        var matched =
-            alternates.FirstOrDefault(x =>
+        return matched is not null
+            ? new ReferenceKeyResolution(target, matched, columns, PairParts(matched, columns))
+            : null;
+    }
+
+    /// <summary>
+    /// Resolves the C# key type for an explicit (or omitted) <c>by (…)</c> key clause on a unit parameter or record
+    /// member pointing at <paramref name="target"/> (086). Reports a human-readable reason in <paramref name="error"/>
+    /// when the clause is invalid.
+    /// </summary>
+    public static EntityKeyType? ForKeyParts(
+        EntityModel target,
+        EquatableArray<ReferenceByPart> keyParts,
+        ReferenceTargets targets,
+        NamingConvention convention,
+        out string? error
+    )
+    {
+        error = null;
+        var primary = PrimaryKeyOf(target, targets, convention);
+
+        if (keyParts.Count == 0)
+        {
+            return ResolveOmittedKeyParts(target, primary, targets, convention, out error);
+        }
+
+        if (!TryCollectWrittenMembers(keyParts, out var members, out error))
+        {
+            return null;
+        }
+
+        var resolution = new KeyResolution<EntityModel>(
+            x => x,
+            (_, reference) => targets.Target(reference),
+            convention
+        );
+
+        if (FindUnusableKeyMember(target, members, resolution, targets) is { } unusable)
+        {
+            error = $"'{unusable}' is not a key-usable member of '{target.Name}'";
+
+            return null;
+        }
+
+        var referencedColumns = ResolveMemberColumnSet(target, members, resolution, out error);
+
+        if (referencedColumns is null)
+        {
+            return null;
+        }
+
+        return MatchTargetKey(
+            target,
+            members,
+            referencedColumns,
+            primary,
+            resolution,
+            targets,
+            convention,
+            out error
+        );
+    }
+
+    private static EntityKeyType? ResolveOmittedKeyParts(
+        EntityModel target,
+        EntityKeyType? primary,
+        ReferenceTargets targets,
+        NamingConvention convention,
+        out string? error
+    )
+    {
+        error = null;
+
+        if (primary is not null)
+        {
+            return primary;
+        }
+
+        var alternates = AlternateKeysOf(target, targets, convention);
+
+        var suggestion =
+            alternates.Count > 0
+                ? $"; write 'by ({string.Join(", ", alternates[0].UniqueMembers)})' to pass an alternate key"
+                : string.Empty;
+
+        error = $"'{target.Name}' has no primary key{suggestion}";
+
+        return null;
+    }
+
+    private static bool TryCollectWrittenMembers(
+        EquatableArray<ReferenceByPart> keyParts,
+        out List<string> members,
+        out string? error
+    )
+    {
+        error = null;
+        members = new List<string>(keyParts.Count);
+
+        if (keyParts.Any(x => x.IsShared))
+        {
+            error =
+                "'shared' is only valid on entity references, not on parameters or records; list the target key parts alone";
+
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var part in keyParts)
+        {
+            if (!seen.Add(part.Part))
+            {
+                error = $"'{part.Part}' is listed more than once in 'by (…)'";
+
+                return false;
+            }
+
+            members.Add(part.Part);
+        }
+
+        return true;
+    }
+
+    private static string? FindUnusableKeyMember(
+        EntityModel target,
+        IReadOnlyList<string> members,
+        KeyResolution<EntityModel> resolution,
+        ReferenceTargets targets
+    ) => members.FirstOrDefault(m => !AllPartsKeyUsable(target, [m], resolution, targets));
+
+    private static HashSet<string>? ResolveMemberColumnSet(
+        EntityModel target,
+        IReadOnlyList<string> members,
+        KeyResolution<EntityModel> resolution,
+        out string? error
+    )
+    {
+        error = null;
+        var resolvedKey = resolution.KeyOfMembers(target, members);
+
+        if (resolvedKey.Problem != KeyProblem.None || resolvedKey.Columns.Count == 0)
+        {
+            error =
+                $"'{string.Join(", ", members)}' could not be resolved as a key of '{target.Name}'";
+
+            return null;
+        }
+
+        if (resolvedKey.Columns.Count > KeyColumns.MaxColumns)
+        {
+            error = $"key exceeds the maximum of {KeyColumns.MaxColumns} columns";
+
+            return null;
+        }
+
+        return new HashSet<string>(
+            resolvedKey.Columns.Select(x => x.Column),
+            StringComparer.Ordinal
+        );
+    }
+
+    private static EntityKeyType? MatchTargetKey(
+        EntityModel target,
+        IReadOnlyList<string> members,
+        HashSet<string> referencedColumns,
+        EntityKeyType? primary,
+        KeyResolution<EntityModel> resolution,
+        ReferenceTargets targets,
+        NamingConvention convention,
+        out string? error
+    )
+    {
+        error = null;
+
+        if (primary is not null && referencedColumns.SetEquals(primary.Parts.Select(x => x.Column)))
+        {
+            return primary;
+        }
+
+        var hasMatchingUnique = DeclaredUniques(target)
+            .Any(u =>
+            {
+                var key = resolution.KeyOfMembers(target, u.Members);
+
+                return key.Problem == KeyProblem.None
+                    && key.Columns.Count > 0
+                    && referencedColumns.SetEquals(key.Columns.Select(c => c.Column));
+            });
+
+        if (!hasMatchingUnique)
+        {
+            error = MissingUniqueError(target.Name, members);
+
+            return null;
+        }
+
+        if (primary is not null && primary.Parts.All(x => referencedColumns.Contains(x.Column)))
+        {
+            return primary;
+        }
+
+        var matchedAlternate = MatchAlternateKey(
+            target,
+            members,
+            referencedColumns,
+            targets,
+            convention
+        );
+
+        if (matchedAlternate is null)
+        {
+            error = MissingUniqueError(target.Name, members);
+
+            return null;
+        }
+
+        return matchedAlternate;
+    }
+
+    private static EntityKeyType? MatchAlternateKey(
+        EntityModel target,
+        IEnumerable<string> writtenPartNames,
+        HashSet<string> referencedColumns,
+        ReferenceTargets targets,
+        NamingConvention convention
+    )
+    {
+        var writtenParts = new HashSet<string>(writtenPartNames, StringComparer.Ordinal);
+        var alternates = AlternateKeysOf(target, targets, convention);
+
+        return alternates.FirstOrDefault(x =>
                 writtenParts.SetEquals(x.UniqueMembers)
                 && referencedColumns.SetEquals(x.Parts.Select(p => p.Column))
             )
             ?? alternates.FirstOrDefault(x =>
                 referencedColumns.SetEquals(x.Parts.Select(p => p.Column))
             );
-
-        return matched is not null
-            ? new ReferenceKeyResolution(target, matched, columns, PairParts(matched, columns))
-            : null;
     }
+
+    private static string MissingUniqueError(string entityName, IReadOnlyList<string> members) =>
+        $"'{entityName}' has no primary key or unconditional unique constraint over ({string.Join(", ", members)})";
 
     private static List<BoundKeyPart> PairParts(
         EntityKeyType keyType,

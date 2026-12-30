@@ -120,16 +120,19 @@ internal sealed class QueryPlanner(PlanningContext context)
         var planner = new ShapePlanner(scope, context);
 
         return query.IsShaped ? planner.Shape(ResultType(), query, root)
-            : ProjectsReadValues ? planner.Projection(ResultType(), query, root)
+            : ProjectsShape ? planner.Projection(ResultType(), query, root)
             : query.IsComposed ? planner.Composition(ResultType(), query)
             : null;
     }
 
-    // A projection that names a collection of values that the entity holds (047) reads it as a shape does.
-    private bool ProjectsReadValues =>
-        query.ProjectionFields.Any(x => root.Model.StorageOf(x.Name) is { IsReadByRows: true });
+    // A projection that names a collection of values (047) or a to-one reference key (086) reads it as a shape does.
+    private bool ProjectsShape =>
+        query.ProjectionFields.Any(x =>
+            root.Model.StorageOf(x.Name) is { IsReadByRows: true }
+            || root.Model.References.Any(r => r.Kind == ReferenceKind.Ref && r.Name == x.Name)
+        );
 
-    private bool IsRelational => query.IsRelational || ProjectsReadValues;
+    private bool IsRelational => query.IsRelational || ProjectsShape;
 
     private static bool ComputesChildren(QueryStages stages) =>
         stages.Current.Steps.OfType<ComputeJoin>().Any(x => x.Value is not ColumnExpr);
@@ -144,6 +147,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             if (
                 entity.Properties.All(x => x.Name != field.Name)
                 && entity.StorageOf(field.Name) is not { IsReadByRows: true }
+                && entity.References.All(r => r.Kind != ReferenceKind.Ref || r.Name != field.Name)
             )
             {
                 context.Report(
@@ -178,7 +182,7 @@ internal sealed class QueryPlanner(PlanningContext context)
 
     // What the result reads, as the nodes of a shape; null where it has none.
     private EquatableArray<ShapeNode>? ReadNodes() =>
-        ProjectsReadValues ? ShapePlanner.NodesOf(query) : query.Shape?.Nodes;
+        ProjectsShape ? ShapePlanner.NodesOf(query) : query.Shape?.Nodes;
 
     private string ResultType() =>
         GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));

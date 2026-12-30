@@ -12,6 +12,12 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="Column">The column.</param>
 internal sealed record KeyProperty(string Name, string ClrType, string DslType, string Column)
 {
+    /// <summary>The PostgreSQL column type of the key column, or null (044).</summary>
+    public DatabaseColumnType? ColumnType { get; init; }
+
+    /// <summary>The stored SQL type of this key part.</summary>
+    public StoredType Stored => StoredType.Of(DslType, ColumnType);
+
     /// <summary>The C# type of the user that the value has (045), or null.</summary>
     public CSharpType? CSharp { get; init; }
 
@@ -46,6 +52,7 @@ internal static class EntityKeyProperties
                     EntityColumns.ValueColumn(single, convention)
                 )
                 {
+                    ColumnType = single.ColumnType,
                     CSharp = single.CSharp,
                     Member = single.Name,
                 },
@@ -80,6 +87,7 @@ internal static class EntityKeyProperties
                 column.Column
             )
             {
+                ColumnType = column.ColumnType,
                 CSharp = column.CSharp,
                 Member = column.Path.Count > 0 ? column.Path[0] : null,
             };

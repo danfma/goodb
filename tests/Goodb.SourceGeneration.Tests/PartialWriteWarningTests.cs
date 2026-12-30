@@ -59,7 +59,7 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation create_pair(name: String, entry_id: Uuid, note: String) {
-              with p = (insert GeneratedParent x { x.name = name })
+              with p = (insert GeneratedParent x { x.name = name } returning x.id)
               insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
             }
             """;
@@ -150,7 +150,7 @@ public sealed class PartialWriteWarningTests
     {
         const string Unit = """
             mutation create_with_default(name: String, child_id: Uuid, label: String) {
-              with p = (insert FunctionParent x { x.name = name })
+              with p = (insert FunctionParent x { x.name = name } returning x.id)
               insert CallerParent c { c.id = p; c.name = label }
             }
             """;
@@ -310,7 +310,7 @@ public sealed class PartialWriteWarningTests
         var unit = $$"""
             mutation create_pair(name: String, entry_id: Uuid, note: String) {
               {{opening}} {
-                with p = (insert GeneratedParent x { x.name = name })
+                with p = (insert GeneratedParent x { x.name = name } returning x.id)
                 insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
               }
             }
@@ -342,7 +342,7 @@ public sealed class PartialWriteWarningTests
 
             mutation checkpoint_then_generated(name: String, entry_id: Uuid, note: String) {
               atomic(mode: "checkpoint") {
-                with p = (insert GeneratedParent x { x.name = name })
+                with p = (insert GeneratedParent x { x.name = name } returning x.id)
                 insert Entry e { e.id = entry_id; e.parent_id = p; e.note = note }
               }
               insert GeneratedParent y { y.name = name }

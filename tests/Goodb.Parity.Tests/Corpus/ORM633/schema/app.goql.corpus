@@ -1,0 +1,23 @@
+module app
+
+entity Room {
+  id: Uuid @primary
+  tenant_id: Uuid
+  code: String
+
+  rules {
+    unique(tenant_id, code)
+  }
+}
+
+entity Booking {
+  id: Uuid @primary
+  tenant_id: Uuid
+  room: Room by (tenant_id shared, code)
+}
+
+query bookings_of(room: Room by (tenant_id shared, code)) {
+  from b in Booking
+  where b.room == room
+  select b
+}

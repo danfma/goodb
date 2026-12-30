@@ -155,6 +155,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         RefuseOptionalParameters(value);
 
+        if (scope.IsKey(value.Unwrapped))
+        {
+            return PlanKeyExpression(value, columns);
+        }
+
         if (new PredicateTranslator(scope).Read(value) is not { } operand)
         {
             return null;
@@ -261,8 +266,92 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
+    // Projects a key expression (reference, key parameter, or `let`) as its typed key struct (086).
+    private (ResultType Type, ResultValue Read)? PlanKeyExpression(
+        Expression value,
+        IShapeColumns columns
+    )
+    {
+        if (
+            new PredicateTranslator(scope).ReadWhole(value) is not { Key: { } key } operand
+            || key.Parts.Count == 0
+            || key.Parts.Count != key.KeyType.Parts.Count
+        )
+        {
+            return null;
+        }
+
+        var clrKeyType = key.Entity.Qualify(key.KeyType.Name);
+
+        var partPresence = operand.CanBeNull ? ColumnPresence.WithItsOwner : ColumnPresence.Always;
+
+        var arguments = new List<ConstructionArgument>(key.Parts.Count);
+
+        for (var i = 0; i < key.Parts.Count; i++)
+        {
+            var part = key.KeyType.Parts[i];
+            var partOperand = key.Parts[i];
+
+            var read = columns.ReadValue(
+                PredicateTranslator.Output(partOperand),
+                partOperand.Type,
+                part.CSharp?.DatabaseTypeName ?? EntityKeyProperties.ClrType(part.DslType),
+                partPresence,
+                part.CSharp
+            );
+
+            arguments.Add(new ConstructionArgument(null, read));
+        }
+
+        var construct = new Construction(clrKeyType, IsUserType: false, arguments);
+
+        if (!operand.CanBeNull)
+        {
+            return (new NamedResultType(clrKeyType, IsNullable: false), construct);
+        }
+
+        var absences =
+            key.PresenceGuards.Count > 0
+                ? key
+                    .PresenceGuards.Select(g =>
+                        columns.IsAbsent(
+                            g,
+                            g.Stored.Value,
+                            EntityKeyProperties.ClrType(g.Stored.Value.Name)
+                        )
+                    )
+                    .ToList()
+                :
+                [
+                    columns.IsAbsent(
+                        PredicateTranslator.Output(key.Parts[0]),
+                        key.Parts[0].Type,
+                        key.KeyType.Parts[0].CSharp?.DatabaseTypeName
+                            ?? EntityKeyProperties.ClrType(key.KeyType.Parts[0].DslType)
+                    ),
+                ];
+
+        var guarded = Enumerable
+            .Reverse(absences)
+            .Aggregate(
+                (ResultValue)construct,
+                (current, isAbsent) => new PresentValue(isAbsent, current, NullableType: clrKeyType)
+            );
+
+        return (new NamedResultType(clrKeyType, IsNullable: true), guarded);
+    }
+
     // The typed key that a row holds of a to-one reference, assembled into the entity's key property (086).
     private ConstructionArgument? HeldKey(
+        Owner element,
+        ReferenceModel reference,
+        IShapeColumns columns
+    ) =>
+        PlanReferenceKey(element, reference, columns) is { } planned
+            ? new ConstructionArgument(reference.Name, planned.Read)
+            : null;
+
+    private (ResultType Type, ResultValue Read)? PlanReferenceKey(
         Owner element,
         ReferenceModel reference,
         IShapeColumns columns
@@ -301,21 +390,21 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (reference.IsRequired)
         {
-            return new ConstructionArgument(reference.Name, construct);
+            return (new NamedResultType(resolved.ClrKeyType, IsNullable: false), construct);
         }
 
         var held = HeldBy(element, reference);
         var absences = AbsencesInRow(held, element.Alias, columns);
 
-        var guarded = absences
-            .Reverse()
+        var guarded = Enumerable
+            .Reverse(absences)
             .Aggregate(
                 (ResultValue)construct,
                 (value, isAbsent) =>
                     new PresentValue(isAbsent, value, NullableType: resolved.ClrKeyType)
             );
 
-        return new ConstructionArgument(reference.Name, guarded);
+        return (new NamedResultType(resolved.ClrKeyType, IsNullable: true), guarded);
     }
 
     private ResultValue? PresenceOf(RowSymbol row, LocationInfo location, IShapeColumns columns)
@@ -648,6 +737,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 : node.Value is { } value ? Member(recordType, node.Name, value, columns, joins)
                 : node.IsRef || IsReadValues(node, owner)
                     ? PlanReference(recordType, node, owner, columns, joins)
+                : owner.Entity.Model.References.FirstOrDefault(x =>
+                    x.Kind == ReferenceKind.Ref && x.Name == node.Name
+                )
+                    is { } keyRef
+                    ? PlanReferenceKey(owner, keyRef, columns)
                 : PlanScalar(node, owner, columns);
 
             if (planned is not var (type, read))

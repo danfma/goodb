@@ -348,7 +348,7 @@ public sealed class SharedPartComparisonTests
         var generated = Generated(
             "entity Line { id: Int @primary; box: Box; tenant_id: Int; p: Pair by (tenant_id shared, id) }\n"
                 + "entity Box { id: Int @primary; lines: List<Line>(index: tenant_id) }\n"
-                + "mutation m(p: Pair) { insert Line l { l.id = 1; l.box = 1; l.p = p } }"
+                + "mutation m(p: Pair) { insert Line l { l.id = 1; l.box.id = 1; l.p = p } }"
         );
 
         await Assert.That(generated).Contains("goodb-shared-part|app.Line|p|tenant_id|");

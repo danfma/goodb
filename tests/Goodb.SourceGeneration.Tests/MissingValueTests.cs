@@ -77,7 +77,7 @@ public sealed class MissingValueTests
         "ORM065 'name': 'name' is required, and 'name' may be missing"
     )]
     [Arguments(
-        "mutation m(id: Uuid, writer: Uuid?) { update Article a where a.id == id set { a.writer = writer } }",
+        "mutation m(id: Uuid, writer: Uuid?) { update Article a where a.id == id set { a.writer.id = writer } }",
         "ORM065 'writer': 'writer' is required, and 'writer' may be missing"
     )]
     [Arguments(

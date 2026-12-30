@@ -19,10 +19,10 @@ internal static class StepResults
                 : OfShape(shape, step.Root, projectionName)
             : new("int", null, null);
 
-    // The composite key of the new row, from its columns in the order of the key.
+    // The primary key (`<Entity>Key`) of the new row, from its columns in the order of the key (086).
     private static StepResult KeyResult(PlannedCommand step)
     {
-        var type = EntityKeyProperties.TypeName(step.Root.ClrName);
+        var type = step.Root.Qualify(EntityKeyProperties.TypeName(step.Root.Model.Name));
 
         var parts = step.Key!.Select(
             (x, i) => ColumnRead.FromRow(x.DslType, x.ClrType, i, x.CSharp)

@@ -57,29 +57,29 @@ mutation add_locker(id: Slot, label: String) { insert Locker l { l.id = id; l.la
 
 mutation add_entry(account: AccountId, mailbox: Address, locker: Slot, print: Print) {
   insert Entry e {
-    e.account = account
-    e.mailbox = mailbox
-    e.locker = locker
+    e.account.id = account
+    e.mailbox.id = mailbox
+    e.locker.id = locker
     e.print = print
   } returning e
 }
 
-mutation add_bare_entry(account: AccountId) { insert Entry e { e.account = account } returning e }
+mutation add_bare_entry(account: AccountId) { insert Entry e { e.account.id = account } returning e }
 
 mutation file_entry(id: FolderId, mailbox: Address) {
-  update Entry e where e.id == id set { e.mailbox = mailbox } returning e
+  update Entry e where e.id == id set { e.mailbox.id = mailbox } returning e
 }
 
-stream query entries_of(account: AccountId) { from e in Entry where e.account == account order by e.id select e }
+stream query entries_of(account: AccountId) { from e in Entry where; e.account.id == account order by e.id select e }
 
-stream query entries_of_base(account: Uuid) { from e in Entry where e.account == account order by e.id select e }
+stream query entries_of_base(account: Uuid) { from e in Entry where; e.account.id == account order by e.id select e }
 
-stream query entries_outside(account: AccountId) { from e in Entry where e.account != account order by e.id select e }
+stream query entries_outside(account: AccountId) { from e in Entry where e.account.id != account order by e.id select e }
 
 # The lock (059) is of the entry alone: the comparison joins nothing.
 stream query entries_to_file(account: AccountId) {
   from e in Entry
-  where e.account == account
+  where e.account.id == account
   order by e.id
   for update nowait
   select e
@@ -87,12 +87,12 @@ stream query entries_to_file(account: AccountId) {
 
 stream query entries_in_mailbox(mailbox: optional Address) {
   from e in Entry
-  where e.mailbox == mailbox when mailbox
+  where e.mailbox.id == mailbox when mailbox
   order by e.id
   select e
 }
 
-stream query entries_in_locker(locker: Slot) { from e in Entry where e.locker == locker order by e.id select e }
+stream query entries_in_locker(locker: Slot) { from e in Entry where; e.locker.id == locker order by e.id select e }
 
 stream query entries_printed(print: Print) { from e in Entry where e.print == print order by e.id select e }
 
@@ -101,32 +101,32 @@ stream query entries_printed_in(prints: List<Print>) { from e in Entry where e.p
 mutation close_account(id: AccountId, label: String) {
   atomic {
     with account = (update Account a where a.id == id set { a.label = label } returning a.id)
-    delete Entry e where e.account == account
+    delete Entry e where e.account.id == account
   }
 }
 
 mutation add_folder(name: String) { insert Folder f { f.name = name } returning f }
 
 mutation assign_folder(id: FolderId, account: AccountId) {
-  update Folder f where f.id == id set { f.account = account } returning f
+  update Folder f where f.id == id set { f.account.id = account } returning f
 }
 
-stream query folders_of(account: AccountId) { from f in Folder where f.account == account order by f.id select f }
+stream query folders_of(account: AccountId) { from f in Folder where; f.account.id == account order by f.id select f }
 
 mutation open_folder(name: String, title: Title) {
   atomic {
     with folder = (insert Folder f { f.name = name } returning f.id)
-    insert Document d { d.folder = folder; d.title = title } returning d
+    insert Document d { d.folder.id = folder; d.title = title } returning d
   }
 }
 
 mutation add_document(folder: FolderId, title: Title) {
-  insert Document d { d.folder = folder; d.title = title } returning d
+  insert Document d { d.folder.id = folder; d.title = title } returning d
 }
 
-mutation empty_folder(folder: FolderId) { delete Document d where d.folder == folder }
+mutation empty_folder(folder: FolderId) { delete Document d where; d.folder.id == folder }
 
-stream query documents_of(folder: FolderId) { from d in Document where d.folder == folder order by d.id select d }
+stream query documents_of(folder: FolderId) { from d in Document where; d.folder.id == folder order by d.id select d }
 
 stream query folder_contents(id: FolderId) {
   from f in Folder
@@ -144,7 +144,7 @@ stream query folder_document(id: FolderId, title: Title) {
 stream query folders_holding(title: Title, folder: FolderId) {
   from f in Folder
   let d = f.documents[title]
-  where d?.folder == folder
+  where d?.folder.id == folder
   select f
 }
 

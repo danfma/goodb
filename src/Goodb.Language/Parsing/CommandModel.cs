@@ -246,6 +246,21 @@ internal sealed record Assignment(
     /// <summary>Where the member it writes is named.</summary>
     public LocationInfo? ColumnLocation { get; init; }
 
+    /// <summary>
+    /// The dotted reference key part path in <c>alias.ref.part = value</c> (086); empty for direct member assignment.
+    /// </summary>
+    public EquatableArray<string> PartPath { get; init; }
+
+    /// <summary>Where the dotted part path starts in <c>alias.ref.part = value</c>, or null (086).</summary>
+    public LocationInfo? PartLocation { get; init; }
+
+    /// <summary>Whether this assignment writes one part of a reference (<c>alias.ref.part = value</c>) (086).</summary>
+    public bool IsPartAssignment => PartPath.Count > 0;
+
+    /// <summary>The authored assignment target (<c>member</c> or <c>ref.part</c>) (086).</summary>
+    public string WrittenTarget =>
+        PartPath.Count == 0 ? Column : $"{Column}.{string.Join(".", PartPath)}";
+
     /// <summary>Whether this assignment was copied from the other branch by <c>same</c> (083).</summary>
     public bool IsCopied { get; init; }
 }

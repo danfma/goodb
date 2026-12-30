@@ -704,6 +704,9 @@
           "name": "keyword.control.goodbql"
         },
         {
+          "include": "#reference-by"
+        },
+        {
           "include": "#type"
         },
         {

@@ -45,26 +45,17 @@ public sealed class EntityParameterTests
     }
 
     [Test]
-    [Arguments("entity Visit { id: Int @primary }", "'Int'")]
-    [Arguments("entity Visit { id: Uuid @primary }", "'Uuid'")]
-    [Arguments("alias Number = Long; entity Visit { id: Number @primary }", "'Number'")]
+    [Arguments("entity Visit { id: Int @primary }")]
+    [Arguments("entity Visit { id: Uuid @primary }")]
+    [Arguments("alias Number = Long; entity Visit { id: Number @primary }")]
     [Arguments(
-        "scalar Number extending Long @csharp(\"Domain.Number\", converter: \"Domain.Conversion\"); entity Visit { id: Number @primary }",
-        "'Number'"
+        "scalar Number extending Long @csharp(\"Domain.Number\", converter: \"Domain.Conversion\"); entity Visit { id: Number @primary }"
     )]
-    public async Task An_entity_with_a_key_of_one_member_names_the_type_of_its_key(
-        string entity,
-        string type
-    )
+    public async Task An_entity_with_a_key_of_one_member_types_a_parameter(string entity)
     {
         var told = Told($"module a; {entity} query q(visit: Visit) {{ from v in Visit select v }}");
 
-        await Assert.That(string.Join('\n', told.Skip(1))).IsEmpty();
-        await Assert.That(told[0]).StartsWith("ORM553 Parameter 'visit'");
-        await Assert
-            .That(told[0])
-            .Contains("composite key")
-            .And.Contains("write its type, " + type);
+        await Assert.That(told).IsEmpty();
     }
 
     // The type that is told is taken.
@@ -85,7 +76,7 @@ public sealed class EntityParameterTests
         );
 
         await Assert.That(told.Count).IsEqualTo(1);
-        await Assert.That(told[0]).StartsWith("ORM553").And.Contains("'Log' has no key");
+        await Assert.That(told[0]).StartsWith("ORM633").And.Contains("'Log' has no primary key");
     }
 
     [Test]

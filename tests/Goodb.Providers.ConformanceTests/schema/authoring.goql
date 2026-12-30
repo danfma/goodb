@@ -76,19 +76,19 @@ entity Slot {
 mutation add_user(id: Int, name: String) { insert User u { u.id = id; u.name = name } returning u }
 
 mutation add_post(id: Int, writer: Int, editor: Int, title: String) {
-  insert Post p { p.id = id; p.writer = writer; p.editor = editor; p.title = title } returning p
+  insert Post p { p.id = id; p.writer.id = writer; p.editor.id = editor; p.title = title } returning p
 }
 
 mutation add_team(id: Int) { insert Team t { t.id = id } returning t }
 
 mutation add_job(id: Int, assignee: Int, reviewer: Int) {
-  insert Job j { j.id = id; j.assignee = assignee; j.reviewer = reviewer } returning j
+  insert Job j { j.id = id; j.assignee.id = assignee; j.reviewer.id = reviewer } returning j
 }
 
 mutation add_root(id: Int, name: String) { insert Folder f { f.id = id; f.name = name } returning f }
 
 mutation add_folder(id: Int, name: String, parent: Int, previous: Int) {
-  insert Folder f { f.id = id; f.name = name; f.parent = parent; f.previous = previous } returning f
+  insert Folder f { f.id = id; f.name = name; f.parent.id = parent; f.previous.id = previous } returning f
 }
 
 stream query authors() {
@@ -104,7 +104,7 @@ stream query folders() {
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }
 
 mutation add_label(id: Int, shelf: Int, code: String, text: String) {
-  insert Label l { l.id = id; l.shelf = shelf; l.code = code; l.text = text } returning l
+  insert Label l { l.id = id; l.shelf.id = shelf; l.code = code; l.text = text } returning l
 }
 
 mutation note_label(id: Int, note: String) {
@@ -114,7 +114,7 @@ mutation note_label(id: Int, note: String) {
 }
 
 mutation add_slot(shelf: Int, number: Int, text: String) {
-  insert Slot s { s.shelf = shelf; s.number = number; s.text = text } returning s
+  insert Slot s { s.shelf.id = shelf; s.number = number; s.text = text } returning s
 }
 
 stream query shelves() {

@@ -8,10 +8,10 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class AtomicBlockTests
 {
     private const string Insert =
-        "insert Tag t { t.id = id; t.label = label; t.article = article }";
+        "insert Tag t { t.id = id; t.label = label; t.article.id = article }";
 
     private const string Other =
-        "insert Tag u { u.id = other; u.label = label; u.article = article }";
+        "insert Tag u { u.id = other; u.label = label; u.article.id = article }";
 
     private const string Signature =
         "mutation m(id: Uuid, other: Uuid, article: Uuid, label: String)";
@@ -64,11 +64,11 @@ public sealed class AtomicBlockTests
     // Outside of a block nothing is opened, also when the statements take more than one round trip.
     [Test]
     [Arguments(
-        "with n = (delete Tag t where t.id == id); insert Article a { a.id = other; a.words = n; a.title = label; a.price = 0; a.done = false; a.created = std::now(); a.order = 1; a.writer = article }"
+        "with n = (delete Tag t where t.id == id) insert Article a { a.id = other; a.words = n; a.title = label; a.price = 0; a.done = false; a.created = std::now(); a.order = 1; a.writer.id = article }"
     )]
     [Arguments("delete Tag t where t.id == id; delete Tag u where u.id == other")]
     [Arguments(
-        "insert Tag t { t.id = id; t.label = label; t.article = article }; insert Tag u { u.id = other; u.label = label; u.article = article }"
+        "insert Tag t { t.id = id; t.label = label; t.article.id = article } insert Tag u { u.id = other; u.label = label; u.article.id = article }"
     )]
     public async Task Outside_of_a_block_nothing_is_opened(string body)
     {

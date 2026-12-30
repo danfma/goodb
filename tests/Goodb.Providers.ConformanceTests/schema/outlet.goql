@@ -23,7 +23,7 @@ entity Jotting {
 mutation add_buyer(id: Int, name: String) { insert Buyer b { b.id = id; b.name = name } returning b }
 
 mutation add_purchase(id: Int, label: String, owner: Int) {
-  insert Purchase p { p.id = id; p.label = label; p.buyer = owner } returning p
+  insert Purchase p { p.id = id; p.label = label; p.buyer.id = owner } returning p
 }
 
 mutation relabel_purchase(id: Int, label: String) {

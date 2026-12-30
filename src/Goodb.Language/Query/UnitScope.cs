@@ -200,7 +200,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ),
             NameExpression { Segments.Count: 1 } x => IsKeyName(x.Segments[0].Text),
             NameExpression x => Row(x.Segments[0].Text) is { } row
-                ? ColumnsAlong(row, x.Segments) is { IsOneValue: false }
+                ? ColumnsAlong(row, x.Segments) is { IsReference: true }
                 : IsKeyOfRecord(x),
             _ => false,
         };
@@ -329,92 +329,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         };
     }
 
-    // Only a value that the caller or a binding gives is compared with a reference, and only one of the base of the key:
-    // two rows compare the members that they mean.
-    public override bool IsComparedReference(Expression side, Expression other) =>
-        side.Unwrapped is NameExpression { Segments.Count: > 1 } name
-        && Row(name.Segments[0].Text) is { } row
-        && ColumnsAlong(row, name.Segments, takesKeyOfOne: true)
-            is { IsReference: true, IsOneValue: true } held
-        && IsGivenValueOf(other.Unwrapped, held.Columns[0].DslType);
-
-    public override Operand? ComparedReference(Expression side)
-    {
-        var name = (NameExpression)side.Unwrapped;
-        var row = Row(name.Segments[0].Text)!;
-        Say(name.Segments[0], row);
-
-        if (!CheckConditionalAccess(name.Segments, row))
-        {
-            return null;
-        }
-
-        var held = ColumnsAlong(row, name.Segments, takesKeyOfOne: true)!;
-        SayMembers(name.Segments, held.Declarations);
-
-        return Read(held, row);
-    }
-
-    public override bool ReportsPrimaryKeyForOtherKey(Expression left, Expression right) =>
-        ReportsPrimaryKeyComparedWith(left, right) || ReportsPrimaryKeyComparedWith(right, left);
-
-    // A binding that holds a primary key is not what a reference by another key is compared with (086).
-    private bool ReportsPrimaryKeyComparedWith(Expression side, Expression other)
-    {
-        if (
-            side.Unwrapped is not NameExpression { Segments.Count: > 1 } name
-            || Row(name.Segments[0].Text) is not { } row
-            || ColumnsAlong(row, name.Segments, takesKeyOfOne: true)
-                is not { IsReference: true } held
-        )
-        {
-            return false;
-        }
-
-        var (owner, reference) = LastReferenceOf(held);
-
-        foreach (var given in ReferredKey.NamesGiven(other))
-        {
-            if (
-                unit.Bindings.TryGetValue(given.Path, out var binding)
-                && binding is not null
-                && ReferredKey.PrimaryKeyRefusal(
-                    owner,
-                    reference,
-                    given.Path,
-                    binding.KeyOf,
-                    binding.Alias,
-                    unit.Entities,
-                    unit.Convention,
-                    name.Path
-                )
-                    is { } refusal
-            )
-            {
-                Invalid(given.Location, refusal);
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private bool IsGivenValueOf(Expression expression, string dslType) =>
-        expression switch
-        {
-            ParameterExpression x => unit.Parameters.Any(p =>
-                p.Name == x.Name && !p.IsList && p.DslType == dslType
-            ),
-            NameExpression { Segments.Count: 1 } x => unit.Bindings.TryGetValue(
-                x.Segments[0].Text,
-                out var binding
-            )
-                && binding is { Entity: null }
-                && binding.Type == GoodbType.From(dslType),
-            _ => false,
-        };
-
     /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>
     public void Say(NameSegment segment, RowSymbol row)
     {
@@ -468,15 +382,10 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
     }
 
-    // What a name reads from the columns of a reference, which the row that refers holds itself: all of a composite key
-    // (040), those of a part that is a reference, or one member of the key. Null for any other name, which is read
-    // from the joined row. With 'takesKeyOfOne', a name that ends in a reference to a key of one column reads that
-    // column (045).
-    private HeldColumns? ColumnsAlong(
-        RowSymbol row,
-        EquatableArray<NameSegment> segments,
-        bool takesKeyOfOne = false
-    )
+    // What a name reads from the columns of a reference, which the row that refers holds itself: a reference key
+    // (single-part, composite, or alternate `by (…)`), a nested reference part of a key, or one value member of the
+    // key (no join). Null for any other name, which is read from the joined row (040, 086).
+    private HeldColumns? ColumnsAlong(RowSymbol row, EquatableArray<NameSegment> segments)
     {
         var owner = row.Entity;
         var hops = new List<NavigationHop>();
@@ -495,19 +404,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             var columns = unit.Entities.ColumnsOf(owner, reference, unit.Convention);
             var rest = segments.Skip(i + 1).Select(x => x.Text).ToList();
 
-            // A reference to a key of one column is that column only where a value of the key is compared with it (045).
-            if (columns.Count > 1 || takesKeyOfOne || rest.Count > 0)
-            {
-                var under = columns
-                    .Where(x =>
-                        x.Path.Count >= rest.Count && x.Path.Take(rest.Count).SequenceEqual(rest)
-                    )
-                    .ToList();
+            var under = columns
+                .Where(x =>
+                    x.Path.Count >= rest.Count && x.Path.Take(rest.Count).SequenceEqual(rest)
+                )
+                .ToList();
 
-                if (under.Count > 0 && HoldsWhole(target, rest, under))
-                {
-                    return Held(hops, owner, reference, target, rest, under, takesKeyOfOne);
-                }
+            if (under.Count > 0 && HoldsWhole(target, rest, under))
+            {
+                return Held(hops, owner, reference, target, rest, under);
             }
 
             hops.Add(new NavigationHop(reference, target.Model, target.DefaultSchema, columns));
@@ -524,18 +429,17 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         ReferenceModel reference,
         CatalogEntity target,
         List<string> path,
-        List<ReferenceColumn> columns,
-        bool takesKeyOfOne
+        List<ReferenceColumn> columns
     )
     {
-        if (PartAt(target, path, declarations: []) is not { } part)
+        if (PartAt(owner, reference, target, path, declarations: []) is not { } part)
         {
             return null;
         }
 
-        // A part that refers to an entity with a key of one member is no key of several: only a value of that key is
-        // compared with it as a whole.
-        if (!takesKeyOfOne && path.Count > 0 && part.Member is null && !part.Entity.HasCompositeKey)
+        var keyType = part.Member is null ? ResolveKeyType(part) : null;
+
+        if (part.Member is null && keyType is null)
         {
             return null;
         }
@@ -553,11 +457,16 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ],
             owner,
             path
-        );
+        )
+        {
+            KeyType = keyType,
+        };
     }
 
     // Follows the path into the key of an entity, to the value or the entity at its end.
     private KeyPart? PartAt(
+        CatalogEntity owner,
+        ReferenceModel currentRef,
         CatalogEntity entity,
         IEnumerable<string> path,
         IReadOnlyList<LocationInfo?> declarations
@@ -565,18 +474,30 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     {
         if (path.FirstOrDefault() is not { } name)
         {
-            return new KeyPart(entity, Member: null, declarations);
+            return new KeyPart(owner, currentRef, entity, Member: null, declarations);
         }
 
         if (entity.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
         {
-            return new KeyPart(entity, property, [.. declarations, property.DeclaredAt]);
+            return new KeyPart(
+                owner,
+                currentRef,
+                entity,
+                property,
+                [.. declarations, property.DeclaredAt]
+            );
         }
 
         return
             entity.Model.References.FirstOrDefault(x => x.Name == name) is { } reference
             && unit.Entities.Target(entity, reference) is { } target
-            ? PartAt(target, path.Skip(1), [.. declarations, reference.DeclaredAt])
+            ? PartAt(
+                entity,
+                reference,
+                target,
+                path.Skip(1),
+                [.. declarations, reference.DeclaredAt]
+            )
             : null;
     }
 
@@ -620,7 +541,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             ? unit.Entities.Find(declared.DslType, module)
             : null;
 
-    private Operand Read(HeldColumns held, RowSymbol row)
+    private EntityKeyType? ResolveKeyType(KeyPart part) =>
+        unit.Entities.ReferenceKeyOf(part.Owner, part.Reference, unit.Convention)?.KeyType
+        ?? unit.Entities.KeyTypeOf(part.Entity, default, unit.Convention, out _);
+
+    private Operand? Read(HeldColumns held, RowSymbol row)
     {
         var alias =
             held.Hops.Count == 0
@@ -634,49 +559,79 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             || !held.Reference.IsRequired
             || held.Hops.Any(x => !x.Reference.IsRequired);
 
-        // A shared column holds a value whether the reference is there or not, which the guard columns say.
-        var guards =
-            !held.Reference.IsRequired && held.Columns.Any(x => x.IsShared)
-                ? GuardColumnsOf(held, qualifier)
-                : new EquatableArray<SqlExpr>([]);
+        // A shared column (or a non-nullable shared column on an all-shared optional reference) holds a value even
+        // when the reference is absent, which the guard columns say.
+        var guards = !held.Reference.IsRequired
+            ? GuardColumnsOf(held, qualifier)
+            : new EquatableArray<ColumnExpr>([]);
 
-        var parts = held
-            .Columns.Select(x =>
-            {
-                var column = (SqlExpr)
-                    unit.Entities.ColumnOf(
-                        held.Owner,
-                        x.Column,
-                        x.Stored,
-                        qualifier,
-                        unit.Convention
-                    );
+        var guardExprs = new EquatableArray<SqlExpr>([.. guards]);
 
-                return new Operand(
-                    x.IsShared && guards.Count > 0 ? new GuardedExpr(guards, column) : column,
-                    x.Stored.Value,
-                    held.Member
-                )
-                {
-                    Absence = Absence.If(mayBeAbsent),
-                };
-            })
-            .ToList();
+        var guardNames = new HashSet<string>(
+            guards.Select(x => x.Column),
+            System.StringComparer.Ordinal
+        );
 
-        return held.IsOneValue
-            ? parts[0]
-            : new Operand(parts[0].Sql, GoodbType.From(held.Entity.Model.Name))
+        Operand ColumnOperand(ReferenceColumn x)
+        {
+            var column = (SqlExpr)
+                unit.Entities.ColumnOf(held.Owner, x.Column, x.Stored, qualifier, unit.Convention);
+
+            var needsGuard =
+                guards.Count > 0
+                && (x.IsShared || guardNames.Count > 1 || !guardNames.Contains(x.Column));
+
+            return new Operand(
+                needsGuard ? new GuardedExpr(guardExprs, column) : column,
+                x.Stored.Value,
+                held.Member
+            )
             {
                 Absence = Absence.If(mayBeAbsent),
-                Key = new CompositeValue(
-                    held.Entity,
-                    parts,
-                    [.. held.Columns.Select(x => ReferredColumn(held, x))]
-                )
-                {
-                    OtherKeyPart = OtherKeyPartOf(held),
-                },
             };
+        }
+
+        if (!held.IsReference)
+        {
+            return ColumnOperand(held.Columns[0]);
+        }
+
+        var keyType = held.KeyType!;
+
+        var byReferred = held
+            .Columns.GroupBy(x => ReferredColumn(held, x), System.StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), System.StringComparer.Ordinal);
+
+        var keyParts = new List<Operand>(keyType.Parts.Count);
+        var heldNames = new List<string>(keyType.Parts.Count);
+
+        foreach (var part in keyType.Parts)
+        {
+            if (byReferred.TryGetValue(part.Column, out var matched))
+            {
+                keyParts.Add(ColumnOperand(matched));
+                heldNames.Add(part.Column);
+            }
+        }
+
+        if (keyParts.Count == 0 || keyParts.Count != keyType.Parts.Count)
+        {
+            return null;
+        }
+
+        var suggestedPart = held
+            .Columns.FirstOrDefault(x => !x.IsShared && x.Part is not null)
+            ?.Part;
+
+        return new Operand(keyParts[0].Sql, GoodbType.From(held.Entity.Model.Name))
+        {
+            Absence = Absence.If(mayBeAbsent),
+            Key = new CompositeValue(held.Entity, keyType, keyParts, heldNames)
+            {
+                PresenceGuards = guards.Count > 0 ? [.. guards] : [],
+                SuggestedPart = suggestedPart,
+            },
+        };
     }
 
     // The column, in the table of the entity that is compared, that one of these holds: what two keys pair their parts by,
@@ -701,78 +656,44 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         return referred;
     }
 
-    // The member that a reference by another key refers by, or null for one that holds the primary key.
-    private string? OtherKeyPartOf(HeldColumns held)
-    {
-        if (!held.IsReference)
-        {
-            return null;
-        }
-
-        var (owner, reference) = LastReferenceOf(held);
-
-        if (
-            unit.Entities.Target(owner, reference) is not { } target
-            || ReferredKey.IsPrimary(
-                reference,
-                target,
-                unit.Entities.ColumnsOf(owner, reference, unit.Convention),
-                unit.Entities,
-                unit.Convention
-            )
-        )
-        {
-            return null;
-        }
-
-        return (reference.KeyParts.FirstOrDefault(x => !x.IsShared) ?? reference.KeyParts[0]).Part;
-    }
-
-    // The reference that a name ends at, and the entity that declares it: the path goes on into the key it holds.
-    private (CatalogEntity Owner, ReferenceModel Reference) LastReferenceOf(HeldColumns held)
-    {
-        var (owner, reference) = (held.Owner, held.Reference);
-
-        foreach (var name in held.Path)
-        {
-            owner = unit.Entities.Target(owner, reference)!;
-            reference = owner.Model.References.First(x => x.Name == name);
-        }
-
-        return (owner, reference);
-    }
-
-    private EquatableArray<SqlExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>
+    private EquatableArray<ColumnExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>
         new([
             .. unit
                 .Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention)
                 .GuardColumns()
-                .Select(x => (SqlExpr)new ColumnExpr(qualifier, x.Column, x.Stored)),
+                .Select(x => new ColumnExpr(qualifier, x.Column, x.Stored)),
         ]);
 
     // The parts of a key that a parameter or a binding holds, each bound by itself. None for a key without a column,
     // which names no member of the entity: the schema has that error.
-    private Operand? Held(CatalogEntity entity, System.Func<ReferenceKeyPart, SqlInput> input)
+    private Operand? Held(
+        CatalogEntity entity,
+        EntityKeyType? keyType,
+        System.Func<ReferenceKeyPart, SqlInput> input
+    )
     {
-        var columns = unit.Entities.KeyOf(entity, unit.Convention).Columns;
-
-        if (columns.Count == 0)
+        if (keyType is null || keyType.Parts.Count == 0)
         {
             return null;
         }
 
-        var parts = columns.Select(x => PartOf(x, input)).ToList();
+        var parts = keyType.Parts.Select(x => PartOf(x, input)).ToList();
 
         return new Operand(parts[0].Sql, GoodbType.From(entity.Model.Name))
         {
-            Key = new CompositeValue(entity, parts, [.. columns.Select(x => x.Column)]),
+            Key = new CompositeValue(
+                entity,
+                keyType,
+                parts,
+                [.. keyType.Parts.Select(x => x.Column)]
+            ),
         };
     }
 
-    private Operand PartOf(KeyColumn column, System.Func<ReferenceKeyPart, SqlInput> input) =>
+    private Operand PartOf(KeyProperty part, System.Func<ReferenceKeyPart, SqlInput> input) =>
         Bind(
-            input(new ReferenceKeyPart(column.Property) { CSharp = column.CSharp }),
-            GoodbType.From(column.DslType)
+            input(new ReferenceKeyPart(part.Name) { CSharp = part.CSharp }),
+            GoodbType.From(part.DslType)
         );
 
     private void ReportNoRow(NameSegment first)
@@ -1288,7 +1209,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             Report(
                 DiagnosticDescriptors.SeveralColumnsForOneValue,
                 location,
-                $"'{path[path.Count - 1].Text}' is a key of several columns, and one value is expected here; name one of its parts"
+                $"'{path[path.Count - 1].Text}' is an entity key, and one value is expected here; name one of its parts"
             );
 
             return null;
@@ -1476,7 +1397,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 // part of it is compared by (045); written anywhere else, such a part is refused.
                 && !(
                     Row(x.Segments[0].Text) is { IsRoot: true } row
-                    && ColumnsAlong(row, x.Segments, takesKeyOfOne: true) is { Hops.Count: 0 }
+                    && ColumnsAlong(row, x.Segments) is { Hops.Count: 0 }
                 )
             );
 
@@ -1525,23 +1446,32 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return Parameter(parameter);
         }
 
-        var columns = unit.Entities.KeyOf(KeyEntityOf(declared.Name)!, unit.Convention).Columns;
+        var entity = KeyEntityOf(declared.Name)!;
 
-        return columns.Count > 0 ? PartOf(columns[0], PartInput(declared)) : null;
+        var keyType = unit.Entities.KeyTypeOf(entity, declared.KeyParts, unit.Convention, out _);
+
+        return keyType is { Parts.Count: > 0 }
+            ? PartOf(keyType.Parts[0], PartInput(declared))
+            : null;
     }
 
     private System.Func<ReferenceKeyPart, SqlInput> PartInput(QueryParameter declared) =>
         part => unit.InputOfParameter(declared.Name, readsValue: declared.IsOptional, part);
 
     // The name was found when the parameters of the unit were typed.
-    private Operand? KeyOf(QueryParameter declared) =>
-        Held(KeyEntityOf(declared.Name)!, PartInput(declared)) is { } held
+    private Operand? KeyOf(QueryParameter declared)
+    {
+        var entity = KeyEntityOf(declared.Name)!;
+        var keyType = unit.Entities.KeyTypeOf(entity, declared.KeyParts, unit.Convention, out _);
+
+        return Held(entity, keyType, PartInput(declared)) is { } held
             ? held with
             {
                 Input = declared.Name,
                 Absence = AbsenceOf(declared),
             }
             : null;
+    }
 
     private static string NotAList(QueryParameter declared) =>
         ValueCollectionType.Of(declared.DslType) is { } collection
@@ -1827,7 +1757,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
             if (binding is { Entity: { } keyed })
             {
-                return Held(keyed, part => unit.InputOfBinding(segment.Text, part)) is { } parts
+                var keyType = unit.Entities.KeyTypeOf(keyed, default, unit.Convention, out _);
+
+                return
+                    Held(keyed, keyType, part => unit.InputOfBinding(segment.Text, part))
+                        is { } parts
                     ? parts with
                     {
                         Input = segment.Text,
@@ -1986,18 +1920,22 @@ internal sealed record HeldColumns(
     IReadOnlyList<string> Path
 )
 {
-    /// <summary>Whether it is one value, and no key of several columns.</summary>
-    public bool IsOneValue => Columns.Count == 1;
+    /// <summary>The C# key type of the referenced entity when <see cref="IsReference"/> is true (086).</summary>
+    public EntityKeyType? KeyType { get; init; }
 
     /// <summary>Whether the path ends in a reference, or at a key, and not in a value member.</summary>
     public bool IsReference => Member is null;
 }
 
 /// <summary>Where a path into the key of an entity ends.</summary>
+/// <param name="Owner">The entity that declares <paramref name="Reference"/>.</param>
+/// <param name="Reference">The reference leading to <paramref name="Entity"/>.</param>
 /// <param name="Entity">The entity that declares the value, or whose key it is.</param>
 /// <param name="Member">The value member, when the path ends at one.</param>
 /// <param name="Declarations">Where each member of the path is declared.</param>
 internal sealed record KeyPart(
+    CatalogEntity Owner,
+    ReferenceModel Reference,
     CatalogEntity Entity,
     PropertyModel? Member,
     IReadOnlyList<LocationInfo?> Declarations

@@ -43,14 +43,14 @@ mutation add_invoice(id: Long, number: Int, issued: Date, due: Date, customer: L
     i.number = number
     i.issued_at = issued
     i.due_at = due
-    i.customer = customer
+    i.customer.id = customer
     i.total = total
   } returning i
 }
 
 mutation add_invoice_line(invoice: Long, position: Int, description: String) {
   insert InvoiceLine l {
-    l.invoice = invoice
+    l.invoice.id = invoice
     l.position = position
     l.description = description
   } returning l

@@ -52,6 +52,11 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
+        if (assignment.IsPartAssignment)
+        {
+            return TranslatePart(assignment);
+        }
+
         if (ReportsUnwritableReference(assignment))
         {
             return [];
@@ -72,18 +77,117 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        var composite = root.Model.References.FirstOrDefault(x =>
-            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column && TakesAKey(assignment, x)
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column
         );
 
-        if (composite is not null)
+        if (reference is not null)
         {
-            return Keys(assignment, composite);
+            return Keys(assignment, reference);
         }
 
         RequireHeld(assignment);
 
         return One(assignment) is { } written ? [written] : [];
+    }
+
+    // Translates a dotted own-part assignment such as `b.room.code = code` (086).
+    private IReadOnlyList<SqlAssignment> TranslatePart(Assignment assignment)
+    {
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == assignment.Column
+        );
+
+        if (reference is null)
+        {
+            return [];
+        }
+
+        var resolved = ReferenceAssignmentShape.ResolvePart(
+            root,
+            reference,
+            assignment.PartPath,
+            entities,
+            convention,
+            alias
+        );
+
+        if (resolved.OwnColumn is not { } column)
+        {
+            return [];
+        }
+
+        if (ReportsMissingWhereNoneIsTaken(assignment))
+        {
+            return [];
+        }
+
+        if (assignment.Value.Kind == CommandValueKind.Null)
+        {
+            return [new SqlAssignment(column.Column, new ComputedValue(new NullExpr()))];
+        }
+
+        var keyType = GoodbType.From(column.DslType);
+
+        var target = new Target(
+            column.Column,
+            keyType.Name,
+            new StoredType(keyType, column.ColumnType),
+            CastType: null,
+            !reference.IsRequired,
+            IsReference: false
+        )
+        {
+            Limit = DecimalLimit.Of(
+                $"{root.Model.Name}.{assignment.WrittenTarget}",
+                column.Stored,
+                size: null
+            ),
+        };
+
+        if (
+            !assignment.IsCopied
+            && IsWrittenWhole(assignment)
+            && AssignedPartMember(reference, column) is { } member
+        )
+        {
+            var value = assignment.Value.Tree ?? Tree(assignment);
+
+            scope.RequireListed(member, value);
+            scope.RequireFitting(member, value);
+        }
+
+        return OneOf(assignment, target) is { } written ? [written] : [];
+    }
+
+    private PropertyModel? AssignedPartMember(ReferenceModel reference, ReferenceColumn column)
+    {
+        if (entities.Target(root, reference) is not { } current)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < column.Path.Count - 1; i++)
+        {
+            var nextRef = EntityColumns
+                .ToOne(current.Model)
+                .FirstOrDefault(x => x.Name == column.Path[i]);
+
+            if (nextRef is null || entities.Target(current, nextRef) is not { } next)
+            {
+                return null;
+            }
+
+            current = next;
+        }
+
+        var leafName = column.Path.Count > 0 ? column.Path[column.Path.Count - 1] : null;
+
+        return leafName is not null
+            ? current.Model.Properties.FirstOrDefault(x => x.Name == leafName)
+            : current.Model.Properties.FirstOrDefault(x =>
+                EntityColumns.ValueColumn(x, convention) == column.Referenced
+            );
     }
 
     // What is written whole is one of the listed values and fits the size; what '+=' computes from the stored one is for
@@ -160,11 +264,12 @@ internal sealed class AssignmentTranslator(
     private bool ReportsUnwritableReference(Assignment assignment)
     {
         if (
-            ReferenceAssignmentShape.UnwritableProblem(
+            ReferenceAssignmentShape.UnwritableWholeProblem(
                 root,
                 entities,
                 convention,
-                assignment.Column
+                assignment,
+                alias
             )
             is not { } problem
         )
@@ -172,7 +277,11 @@ internal sealed class AssignmentTranslator(
             return false;
         }
 
-        scope.Invalid(assignment.Location, problem);
+        scope.Report(
+            DiagnosticDescriptors.InvalidReferencePartAssignment,
+            assignment.ColumnLocation ?? assignment.Location,
+            problem
+        );
 
         return true;
     }
@@ -258,37 +367,7 @@ internal sealed class AssignmentTranslator(
             : entities.ColumnsOf(root, reference, convention).Own().Select(x => x.Column);
     }
 
-    // A reference to a composite key takes a whole key. One to a key of one member takes its value, unless it shares
-    // parts and is given another reference, whose key has those parts too.
-    private bool TakesAKey(Assignment assignment, ReferenceModel reference)
-    {
-        if (entities.Target(root, reference) is not { } target)
-        {
-            return false;
-        }
-
-        var all = entities.ColumnsOf(root, reference, convention);
-
-        if (
-            ReferenceAssignmentShape.MatchesCompositePrimaryKey(
-                reference,
-                target,
-                all,
-                entities,
-                convention
-            )
-        )
-        {
-            return true;
-        }
-
-        return reference.HasSharedParts
-            && assignment.Value.Tree?.Unwrapped is { } value
-            && scope.IsKey(value)
-            && assignment.Value.Kind == CommandValueKind.Computed;
-    }
-
-    // A composite reference takes a whole key: of a parameter, of a binding, or of another reference of the row.
+    // Every to-one reference takes a typed key: of a parameter, of a binding, or of another reference/record (040, 086).
     private IReadOnlyList<SqlAssignment> Keys(Assignment assignment, ReferenceModel reference)
     {
         if (assignment.Key is not null || assignment.Operator != AssignmentOperator.Replace)
@@ -301,8 +380,13 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
+        if (entities.ReferenceKeyOf(root, reference, convention) is not { } resolved)
+        {
+            return [];
+        }
+
         // The columns that it shares are assigned by their own members.
-        var all = entities.ColumnsOf(root, reference, convention);
+        var all = resolved.Columns;
         var columns = all.Own();
 
         if (columns.Count == 0)
@@ -312,33 +396,22 @@ internal sealed class AssignmentTranslator(
 
         var shared = all.Where(x => x.IsShared).ToList();
 
-        // A name is not an entity: another module may have one of the same name, with a key of its own.
-        if (
-            assignment.Value.Kind == CommandValueKind.Parameter
-            && entities.Target(root, reference) is { } referred
-            && scope.KeyEntityOf(assignment.Value.Text) is var held
-            && held != referred
-        )
-        {
-            scope.Invalid(
-                assignment.Location,
-                $"'{assignment.Column}' takes a key of '{referred.Model.Name}' of its module, which "
-                    + $"'{assignment.Value.Text}' does not hold"
-            );
-
-            return [];
-        }
-
         var keyPart = KeyPartOf(assignment.Value);
 
         if (keyPart is null)
         {
-            return Copied(assignment, reference, columns, shared);
+            return Copied(assignment, reference, resolved, columns, shared);
         }
 
-        ClaimHeld(reference, columns, shared, keyPart);
+        var boundByColumn = resolved.BoundParts.ToDictionary(
+            x => x.Column.Column,
+            x => x.Part,
+            System.StringComparer.Ordinal
+        );
 
-        return Bound(reference, columns, keyPart);
+        ClaimHeld(reference, columns, shared, boundByColumn, keyPart);
+
+        return Bound(reference, columns, boundByColumn, keyPart);
     }
 
     // The input that binds one property of the key a parameter or a binding holds; null for any other value.
@@ -351,22 +424,22 @@ internal sealed class AssignmentTranslator(
             _ => null,
         };
 
-    // A shared column is named as the owner names it, so the property of the key is that of the column it holds. A part
-    // beside the primary key is not in the key: nothing is claimed, and the foreign key holds it.
+    // A shared column carried by the assigned key type (e.g. TenantId in RoomByTenantIdAndCode) is checked against the
+    // owner's shared member (SharedPartMismatchException). A shared part beside a collapsed primary key is not in the
+    // key struct and is enforced by the foreign key (040, 086).
     private void ClaimHeld(
         ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns,
         IReadOnlyList<ReferenceColumn> shared,
+        Dictionary<string, KeyProperty> boundByColumn,
         System.Func<ReferenceKeyPart, SqlInput> keyPart
     )
     {
-        var key = entities.KeyOf(entities.Target(root, reference)!, convention).Columns;
-
         foreach (var column in shared)
         {
-            if (key.FirstOrDefault(x => x.Column == column.Referenced) is { } part)
+            if (boundByColumn.TryGetValue(column.Column, out var part))
             {
-                var input = keyPart(new ReferenceKeyPart(part.Property) { CSharp = part.CSharp });
+                var input = keyPart(new ReferenceKeyPart(part.Name) { CSharp = part.CSharp });
 
                 Claim(
                     reference,
@@ -409,25 +482,31 @@ internal sealed class AssignmentTranslator(
     private IReadOnlyList<SqlAssignment> Bound(
         ReferenceModel reference,
         IReadOnlyList<ReferenceColumn> columns,
+        Dictionary<string, KeyProperty> boundByColumn,
         System.Func<ReferenceKeyPart, SqlInput> input
     ) =>
         [
-            .. columns.Select(x => new SqlAssignment(
-                x.Column,
-                new ParamValue(
-                    scope.Add(
-                        Limited(
-                            input(new ReferenceKeyPart(x.KeyProperty) { CSharp = x.CSharp }),
-                            LimitOf(reference, x)
+            .. columns.Select(x =>
+            {
+                var part = boundByColumn[x.Column];
+
+                return new SqlAssignment(
+                    x.Column,
+                    new ParamValue(
+                        scope.Add(
+                            Limited(
+                                input(new ReferenceKeyPart(part.Name) { CSharp = part.CSharp }),
+                                LimitOf(reference, x)
+                            ),
+                            GoodbType.From(x.DslType)
                         ),
-                        GoodbType.From(x.DslType)
-                    ),
-                    null
-                )
-                {
-                    Cast = ColumnCast.Of(x.Stored),
-                }
-            )),
+                        null
+                    )
+                    {
+                        Cast = ColumnCast.Of(x.Stored),
+                    }
+                );
+            }),
         ];
 
     // SQLite has the foreign key, which holds a part to a key that is there.
@@ -441,18 +520,33 @@ internal sealed class AssignmentTranslator(
     private IReadOnlyList<SqlAssignment> Copied(
         Assignment assignment,
         ReferenceModel reference,
+        ResolvedCatalogReferenceKey resolved,
         IReadOnlyList<ReferenceColumn> columns,
         IReadOnlyList<ReferenceColumn> shared
     )
     {
-        var target = entities.Target(root, reference)!;
+        var target = resolved.Target;
 
         if (assignment.Value.Tree?.Unwrapped is not { } value || !scope.IsKey(value))
         {
+            if (assignment.Value.Tree?.Unwrapped is { } nonKey)
+            {
+                var before = scope.Errors;
+                _ = new PredicateTranslator(scope).Read(nonKey);
+
+                if (scope.Errors > before)
+                {
+                    return [];
+                }
+            }
+
+            var partHint = ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities);
+
             scope.Report(
-                DiagnosticDescriptors.SeveralColumnsForOneValue,
-                assignment.Location,
-                $"'{assignment.Column}' is held by several columns, and takes a key of '{target.Model.Name}'"
+                DiagnosticDescriptors.IncompatibleKeyTypes,
+                assignment.Value.Location,
+                $"'{assignment.Column}' expects a key of type '{resolved.KeyType.Name}'; "
+                    + $"pass a key or assign by parts as '{alias}.{reference.Name}.{partHint} = …'"
             );
 
             return [];
@@ -471,28 +565,47 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        var problem =
-            scope.Joins.Count > joinsBefore
-                ? "a computed value reads members of the row being changed, not through a reference"
-            : operand.Key is not { } key || key.Entity != target
-                ? $"'{assignment.Column}' takes a key of '{target.Model.Name}'"
-            : columns.Any(x => key.Part(x.Referenced) is null)
-                ? $"'{assignment.Column}' uses a different key of '{target.Model.Name}' than this value holds"
-            : operand.CanBeNull && reference.IsRequired
-                ? $"'{assignment.Column}' is required and this value can be null"
-            : null;
-
-        if (problem is not null)
+        if (scope.Joins.Count > joinsBefore)
         {
-            scope.Invalid(assignment.Location, problem);
+            scope.Invalid(
+                assignment.Location,
+                "a computed value reads members of the row being changed, not through a reference"
+            );
 
             return [];
         }
 
-        // A key read from another reference or a parameter may not carry a part that is beside the primary key.
+        if (
+            operand.Key is not { } key
+            || key.Entity != target
+            || key.KeyType.Name != resolved.KeyType.Name
+        )
+        {
+            var actual = operand.Key?.KeyType.Name ?? operand.TypeName;
+
+            scope.Report(
+                DiagnosticDescriptors.IncompatibleKeyTypes,
+                assignment.Value.Location,
+                $"Cannot assign key of type '{actual}' to '{assignment.Column}' (expects '{resolved.KeyType.Name}')"
+            );
+
+            return [];
+        }
+
+        if (operand.CanBeNull && reference.IsRequired)
+        {
+            scope.Invalid(
+                assignment.Location,
+                $"'{assignment.Column}' is required and this value can be null"
+            );
+
+            return [];
+        }
+
+        // A key read from another reference or a parameter may not carry a part that is beside a collapsed primary key.
         foreach (var column in shared)
         {
-            if (operand.Key!.Part(column.Referenced) is { } part)
+            if (key.Part(column.Referenced) is { } part)
             {
                 Claim(reference, column, columns, input: null, part.Sql, operand.CanBeNull);
             }
@@ -502,9 +615,7 @@ internal sealed class AssignmentTranslator(
         [
             .. columns.Select(x => new SqlAssignment(
                 x.Column,
-                new ComputedValue(
-                    scope.Limited(operand.Key!.Part(x.Referenced)!.Sql, LimitOf(reference, x))
-                )
+                new ComputedValue(scope.Limited(key.Part(x.Referenced)!.Sql, LimitOf(reference, x)))
                 {
                     Cast = ColumnCast.Of(x.Stored),
                 }
@@ -512,13 +623,11 @@ internal sealed class AssignmentTranslator(
         ];
     }
 
-    private SqlAssignment? One(Assignment assignment)
-    {
-        if (TargetOf(assignment.Column) is not { } target)
-        {
-            return null;
-        }
+    private SqlAssignment? One(Assignment assignment) =>
+        TargetOf(assignment.Column) is { } target ? OneOf(assignment, target) : null;
 
+    private SqlAssignment? OneOf(Assignment assignment, Target target)
+    {
         if (ValueCollectionType.Of(target.Type.Name) is { } collection)
         {
             return new CollectionAssignmentTranslator(
@@ -555,7 +664,7 @@ internal sealed class AssignmentTranslator(
     // 'p.total = total + amount' would silently take a parameter or a binding named as the member for it.
     private bool ReportsNameTakenForMember(Assignment assignment, Target target)
     {
-        if (CalculationOf(assignment) is not { } calculation)
+        if (assignment.IsPartAssignment || CalculationOf(assignment) is not { } calculation)
         {
             return false;
         }
@@ -613,51 +722,21 @@ internal sealed class AssignmentTranslator(
     {
         var property = root.Model.Properties.FirstOrDefault(x => x.Name == name);
 
-        if (property is not null)
-        {
-            return new Target(
-                EntityColumns.ValueColumn(property, convention),
-                property.TypeName,
-                property.Stored,
-                property.Stored.Value,
-                property.IsNullable,
-                IsReference: false
-            )
-            {
-                Limit = DecimalLimit.Of(
-                    $"{root.Model.Name}.{name}",
-                    property.Stored,
-                    property.Size
-                ),
-            };
-        }
-
-        // `alias.author = value` writes the own column of the reference.
-        var reference = root.Model.References.First(x =>
-            x.Kind == ReferenceKind.Ref && x.Name == name
-        );
-
-        var own = entities.ColumnsOf(root, reference, convention).Own();
-
-        if (own.Count != 1)
+        if (property is null)
         {
             return null;
         }
 
-        var column = own[0];
-        var keyType = GoodbType.From(column.DslType);
-
         return new Target(
-            column.Column,
-            keyType.Name,
-            new StoredType(keyType, column.ColumnType),
-            CastType: null,
-            !reference.IsRequired,
-            IsReference: true
+            EntityColumns.ValueColumn(property, convention),
+            property.TypeName,
+            property.Stored,
+            property.Stored.Value,
+            property.IsNullable,
+            IsReference: false
         )
         {
-            // SQLite has the foreign key, which holds it to a key that is there.
-            Limit = DecimalLimit.Of($"{root.Model.Name}.{name}", column.Stored, size: null),
+            Limit = DecimalLimit.Of($"{root.Model.Name}.{name}", property.Stored, property.Size),
         };
     }
 

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
+
+- **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type
+  a unit parameter or a `record` member: `student: Student` → `StudentKey`, `room: Room by (tenant_id, code)` →
+  `RoomByTenantIdAndCode` (both `optional` and `?` work). Writing `shared`, malformed `by (…)` syntax, or `by (…)` on
+  a non-entity or non-matching key reports `ORM633`.
+- **Break (typed key comparisons & projections):** `==` and `!=` compare keys of the same type (`b.student == student`,
+  `b.room == room`). Comparing a reference directly with a plain scalar value is now `ORM634` (name the key part,
+  `b.student.id == id`, or declare the parameter as `Student`); comparing incompatible key types is `ORM635`.
+  `select b { id; student }` and `select { b.id; b.room }` project typed keys directly (`StudentKey`,
+  `RoomByTenantIdAndCode`, nullable when optional). Reading a held key part (`b.room.code`) reads the row with no join;
+  reading another member (`b.room.name`) joins over every pair of the key; backlink collections (`bookings: Set<Booking>`)
+  correlate over every pair of the reference's key, including on keyless entities with an unconditional `unique`.
+- **Break (writing references by key or by parts):** assigning a plain scalar value or a mismatched key type directly to
+  a reference (`b.student = student_id`) is now `ORM635`. Pass a typed key (`b.student = student`, `b.room = room`,
+  writing own columns and checking shared parts via `SharedPartMismatchException`), or assign explicitly by own parts
+  (`b.room.code = code`). Assigning a shared part (`b.room.tenant_id = …`), omitting an own part, mixing whole and part
+  assignment, or assigning directly to an all-shared reference (`b.room = r`) is `ORM636`.
+- **Break (`insert` `with` bindings hold `<Entity>Key`):** a `with` binding of an `insert` without `returning` now holds
+  `<Entity>Key` (primary key) for single-column PKs as well as composite PKs. Assigning that binding to a reference that
+  points `by (…)` another key is `ORM637` (take the referenced part with `returning r.code` and assign
+  `b.room.code = code`); comparing or assigning it to a plain scalar column requires an explicit `returning x.id`.
+- **Grammars & editors:** Tree-sitter (`goodbql`), TextMate (`goodbql`), completion (single-PK and alternate-key entity
+  parameters/records, `by (…)` key parts without `shared`, dotted assignment `b.room.<part>`), hover, and go-to-definition
+  support the new parameter and part-assignment syntax.
+
 ### Break — typed entity keys in C#, `<Entity>Key`, `<Entity>By<Parts>`, and `GetAsync` (086, part 2)
 
 - **Break (typed key structs on every entity):** every entity with a primary key now gets a generated

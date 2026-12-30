@@ -67,7 +67,11 @@ front end reaches the generator, the tool and the language server is in [the arc
   `KeyMemberNames` the members ([040](../specs/040-composite-references/spec.md)).
 - A reference may name any primary key or unconditional `unique` of its target with `by (part [shared [with member]], …)`,
   including sharing every part (`ReferenceKeyClauseReader`, `TargetKeyMatcher`, `SharedReference`, `ORM628`–`ORM631`;
-  removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`
+  removed `Target(a: b)` and `foreign key` are `ORM105`). `@when_deleted` takes `delete`, `null`, and `restrict`.
+  In units and records, every reference is a typed key: parameters and records accept `Entity` or `Entity by (parts)`
+  (`KeyParameters`, `RecordReferenceRules`, `ORM633`), comparisons require matching key types (`ORM634`/`ORM635`),
+  mutations write whole keys or own parts via `alias.ref.part = value` (`ReferenceAssignmentShape`, `ORM636`), and
+  an `insert` `with` binding holds the primary key (`BoundValue`, `WithBindingValidator`, `ORM637`)
   ([086](../specs/086-relations/spec.md)).
 - Ask `GoodbType` what a type can do (`CanIdentify`, `IsComparable`, `IsSortable`, `IsSmall`), and never compare its
   name. `Json`, `JsonText`, `Bytes` and the collections of values each lack some of it.

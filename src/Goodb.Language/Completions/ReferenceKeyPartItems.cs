@@ -18,20 +18,32 @@ internal static class ReferenceKeyPartItems
         CompletionSubject subject
     )
     {
+        if (subject.Entities.Referred(subject.Module, expected.Target) is not { } referred)
+        {
+            return [];
+        }
+
+        var target = referred.SeenFrom(string.Empty);
+
+        if (expected.Position == ReferenceKeyPartPosition.TargetPart)
+        {
+            return TargetParts(expected, target, subject);
+        }
+
+        // Parameters and records have no owner entity, so `shared` / `with` are never offered there (086).
         if (
-            subject.Entities.Referred(subject.Module, expected.Reference.Entity) is not { } holder
-            || subject.Entities.Referred(subject.Module, expected.Target) is not { } referred
+            expected.Reference.Entity.Length == 0
+            || subject.Entities.Referred(subject.Module, expected.Reference.Entity)
+                is not { } holder
         )
         {
             return [];
         }
 
         var owner = holder.SeenFrom(string.Empty);
-        var target = referred.SeenFrom(string.Empty);
 
         return expected.Position switch
         {
-            ReferenceKeyPartPosition.TargetPart => TargetParts(expected, target, subject),
             ReferenceKeyPartPosition.AfterPart => AfterPart(expected, owner, target, subject),
             ReferenceKeyPartPosition.AfterShared =>
             [

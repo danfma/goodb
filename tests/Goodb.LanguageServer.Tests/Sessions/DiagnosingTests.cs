@@ -197,7 +197,7 @@ public sealed class DiagnosingTests
             + "  insert Slot s from row in rows matched by s.id {\n"
             + "    s.id = row.id\n"
             + "    s.tenant = row.tenant\n"
-            + "    s.ref = row.ref\n"
+            + "    s.ref.id = row.ref\n"
             + "    s.note = row.note\n"
             + "  } else update same if s.ref == row.ref\n"
             + "}\n";
@@ -205,7 +205,7 @@ public sealed class DiagnosingTests
         var found = await session.OpenDocument("shop.goql", text);
 
         var diagnostic = found.Single()!;
-        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM342");
+        await Assert.That(diagnostic["code"]!.GetValue<string>()).IsEqualTo("ORM634");
 
         await Assert
             .That(diagnostic["message"]!.GetValue<string>())

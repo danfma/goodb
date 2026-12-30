@@ -124,11 +124,11 @@ stream query seen_is() { from m in Moment where m.seen == "2024-05-05" order by 
 stream query seen_or_day() { from m in Moment where (m.seen ?? "2023-12-31") == "2023-12-31" order by m.id select m }
 stream query seen_between() { from m in Moment where m.seen >= "2024-01-01" && m.seen <= "2024-12-31" order by m.id select m }
 stream query notes_of_day() { from n in Note where n.moment.day == "2024-02-29" order by n.id select n }
-mutation add_note(id: Int, moment: Int) { insert Note n { n.id = id; n.moment = moment } returning n }
+mutation add_note(id: Int, moment: Int) { insert Note n { n.id = id; n.moment.id = moment } returning n }
 
 mutation add_owner(id: Uuid) { insert Owner o { o.id = id } returning o }
-mutation add_pet(id: Int, owner: Uuid) { insert Pet p { p.id = id; p.owner = owner } returning p }
-mutation write_pet() { insert Pet p { p.id = 2; p.owner = "ABCDEF01-0000-0000-0000-00000000000A" } returning p }
+mutation add_pet(id: Int, owner: Uuid) { insert Pet p { p.id = id; p.owner.id = owner } returning p }
+mutation write_pet() { insert Pet p { p.id = 2; p.owner.id = "ABCDEF01-0000-0000-0000-00000000000A" } returning p }
 stream query pets_of(owner: Uuid) { from p in Pet where p.owner.id == owner order by p.id select p }
 stream query pets_of_literal() { from p in Pet where p.owner.id == "ABCDEF01-0000-0000-0000-00000000000A" order by p.id select p }
 

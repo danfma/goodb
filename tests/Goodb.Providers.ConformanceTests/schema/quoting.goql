@@ -121,7 +121,7 @@ mutation create_line(
 ) {
   insert QuoteLine l {
     l.id = id
-    l.quote = quote
+    l.quote.id = quote
     l.position = position
     l.rank = rank
     l.weight = weight
@@ -132,7 +132,7 @@ mutation create_line(
 mutation set_product(id: Long, product: Long) {
   update QuoteLine l
   where l.id == id
-  set { l.product = product }
+  set { l.product.id = product }
 }
 
 mutation set_remark(id: Long, remark: String) {
@@ -142,7 +142,7 @@ mutation set_remark(id: Long, remark: String) {
 }
 
 mutation create_step(quote: Long, number: Int, label: String) {
-  insert QuoteStep s { s.quote = quote; s.number = number; s.label = label } returning s
+  insert QuoteStep s { s.quote.id = quote; s.number = number; s.label = label } returning s
 }
 
 mutation create_discount(
@@ -159,7 +159,7 @@ mutation create_discount(
 ) {
   insert Discount d {
     d.id = id
-    d.quote = quote
+    d.quote.id = quote
     d.code = code
     d.tier = tier
     d.day = day
@@ -172,11 +172,11 @@ mutation create_discount(
 }
 
 mutation create_switch(id: Long, quote: Long, on: Bool, label: String) {
-  insert Switch s { s.id = id; s.quote = quote; s.on = on; s.label = label } returning s
+  insert Switch s { s.id = id; s.quote.id = quote; s.on = on; s.label = label } returning s
 }
 
 mutation create_note(id: Long, quote: Long, text: String) {
-  insert QuoteNote n { n.id = id; n.quote = quote; n.text = text } returning n
+  insert QuoteNote n { n.id = id; n.quote.id = quote; n.text = text } returning n
 }
 
 mutation create_root_topic(id: Long, title: String) {
@@ -184,7 +184,7 @@ mutation create_root_topic(id: Long, title: String) {
 }
 
 mutation create_topic(id: Long, parent: Long, position: Int, title: String) {
-  insert Topic t { t.id = id; t.parent = parent; t.position = position; t.title = title } returning t
+  insert Topic t { t.id = id; t.parent.id = parent; t.position = position; t.title = title } returning t
 }
 
 stream query quote_lines(id: Long) {

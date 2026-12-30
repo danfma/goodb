@@ -2640,15 +2640,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A parameter typed by an entity whose key is of one member (040), so that it has no type of its own.</summary>
-    public static readonly DiagnosticDescriptor ParameterOfEntityWithoutCompositeKey = new(
-        id: "ORM553",
-        title: "Parameter of an entity without a composite key",
-        messageFormat: "Parameter '{0}' has the entity '{1}' for its type, and only an entity with a composite key is the type of a parameter; {2}",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+    // ORM553 retired — single-part entity keys are valid parameter types (086). Do not reuse.
 
     // ORM513 retired — do not reuse.
 
@@ -3057,6 +3049,56 @@ internal static class DiagnosticDescriptors
         id: "ORM632",
         title: "Generated key type name collides",
         messageFormat: "Key type '{0}' generated for '{1}' collides with {2}; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM633 — invalid <c>by (…)</c> key clause on a parameter or record, or keyless entity parameter without <c>by (…)</c> (086).</summary>
+    public static readonly DiagnosticDescriptor InvalidKeyParameterClause = new(
+        id: "ORM633",
+        title: "Invalid key clause on a parameter or record",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM634 — reference or key compared directly with a plain value instead of naming a key part or passing a key (086).</summary>
+    public static readonly DiagnosticDescriptor ReferenceComparedWithPlainValue = new(
+        id: "ORM634",
+        title: "Reference compared directly with a plain value",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM635 — comparison or assignment between incompatible key types, or plain value assigned directly to a reference (086).</summary>
+    public static readonly DiagnosticDescriptor IncompatibleKeyTypes = new(
+        id: "ORM635",
+        title: "Incompatible key types",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM636 — invalid assignment to an all-shared reference, shared reference part, incomplete parts, or mixed whole and part assignment (086).</summary>
+    public static readonly DiagnosticDescriptor InvalidReferencePartAssignment = new(
+        id: "ORM636",
+        title: "Invalid reference or reference-part assignment",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM637 — <c>insert</c> <c>with</c> binding (primary key) assigned to a reference by an alternate key (086).</summary>
+    public static readonly DiagnosticDescriptor InsertBindingKeyMismatch = new(
+        id: "ORM637",
+        title: "Insert binding holds primary key, not alternate key",
+        messageFormat: "Binding '{0}' holds the primary key of '{1}' ('{2}'), which cannot be assigned to '{3}' ('{4}'); add 'returning' to the insert and assign by parts",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

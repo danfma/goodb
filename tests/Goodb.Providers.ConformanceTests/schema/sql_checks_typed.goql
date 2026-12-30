@@ -39,7 +39,7 @@ mutation add_box(id: Int) {
 mutation add_letter(id: Uuid, box: Int, number: Int, sender: Mail, note: String, digest: Bytes) {
   insert Letter l {
     l.id = id
-    l.box = box
+    l.box.id = box
     l.number = number
     l.sender = sender
     l.note = note

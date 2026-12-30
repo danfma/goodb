@@ -33,7 +33,7 @@ entity Reservation {
 mutation add_shelf(id: Int) { insert Shelf s { s.id = id } returning s }
 
 mutation add_slot(row: Int, column: Int, shelf: Int, label: String) {
-  insert Slot s { s.row = row; s.column = column; s.shelf = shelf; s.label = label } returning s
+  insert Slot s { s.row = row; s.column = column; s.shelf.id = shelf; s.label = label } returning s
 }
 
 mutation reserve(id: Int, row: Int, column: Int) {

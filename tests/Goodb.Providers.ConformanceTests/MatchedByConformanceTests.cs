@@ -103,8 +103,8 @@ public sealed class MatchedByConformanceTests
 
         var sp1 = await session.RecordSitePageInsert(10, site.Id, "/news", 3);
         var sp2 = await session.RecordSitePageInsert(11, site.Id, "/news", 4);
-        var sp3 = await session.RecordSitePageUpdate(12, site.Id, "/news", 5);
-        var sp4 = await session.RecordSitePageUpdate(13, site.Id, "/blog", 2);
+        var sp3 = await session.RecordSitePageUpdate(12, new SiteKey(site.Id), "/news", 5);
+        var sp4 = await session.RecordSitePageUpdate(13, new SiteKey(site.Id), "/blog", 2);
 
         await Assert.That(sp1.Id).IsEqualTo(10);
         await Assert.That(sp1.Hits).IsEqualTo(3);

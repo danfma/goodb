@@ -103,6 +103,103 @@ public sealed class KeyPartCompletionTests
         await Assert.That(labels).DoesNotContain("keyless.id");
     }
 
+    [Test]
+    public async Task Parameter_and_record_by_clause_offer_target_parts_without_shared_or_with()
+    {
+        const string Schema = """
+            module school
+
+            entity Room {
+            id: Uuid @primary;
+            tenant_id: Uuid;
+              code: String
+
+              rules {
+                unique(tenant_id, code)
+              }
+            }
+
+            entity KeylessRoom {
+              code: String @unique
+            }
+
+            """;
+
+        var bareParam = Asked.Labels(Schema + "query q(r: |) { from x in Room select x }");
+        var byParam = Asked.Labels(Schema + "query q(r: | by (code)) { from x in Room select x }");
+        var paramParts = Asked.Labels(
+            Schema + "query q(r: Room by (|)) { from x in Room select x }"
+        );
+        var afterParamPart = Asked.Labels(
+            Schema + "query q(r: Room by (tenant_id |)) { from x in Room select x }"
+        );
+        var recordParts = Asked.Labels(Schema + "record BookingInput { room: Room by (|) }");
+        var afterRecordPart = Asked.Labels(
+            Schema + "record BookingInput { room: Room by (tenant_id |) }"
+        );
+
+        await Assert.That(bareParam).Contains("Room").And.DoesNotContain("KeylessRoom");
+        await Assert.That(byParam).Contains("Room").And.Contains("KeylessRoom");
+        await Assert.That(paramParts).Contains("tenant_id").And.Contains("code");
+        await Assert.That(afterParamPart).DoesNotContain("shared").And.DoesNotContain("with");
+        await Assert.That(recordParts).Contains("tenant_id").And.Contains("code");
+        await Assert.That(afterRecordPart).DoesNotContain("shared").And.DoesNotContain("with");
+    }
+
+    [Test]
+    public async Task Dotted_assignment_offers_only_unwritten_own_parts_and_omits_all_shared_references()
+    {
+        const string Schema = """
+            module school
+
+            entity Room {
+            id: Uuid @primary;
+            tenant_id: Uuid;
+              code: String
+              global_code: String @unique
+
+              rules {
+                unique(tenant_id, code)
+              }
+            }
+
+            entity Seat {
+              row: Int
+              col: Int
+
+              rules {
+                primary(row, col)
+              }
+            }
+
+            entity Booking {
+            id: Uuid @primary;
+            tenant_id: Uuid;
+              room_code: String
+              room: Room by (tenant_id shared, code)
+              all_shared: Room by (global_code shared with room_code)
+              seat: Seat
+            }
+
+            """;
+
+        var roomParts = Asked.Labels(
+            Schema
+                + "mutation m(id: Uuid) { update Booking b where b.id == id set { b.room.| = \"A\" } }"
+        );
+
+        var secondSeatPart = Asked.Labels(
+            Schema
+                + "mutation m(id: Uuid) { update Booking b where b.id == id set { b.seat.row = 1; b.seat.| = 2 } }"
+        );
+
+        var insertLhs = Asked.Labels(Schema + "mutation m() { insert Booking b { | } }");
+
+        await Assert.That(roomParts).Contains("code").And.DoesNotContain("tenant_id");
+        await Assert.That(secondSeatPart).Contains("col").And.DoesNotContain("row");
+        await Assert.That(insertLhs).Contains("b.room").And.DoesNotContain("b.all_shared");
+    }
+
     private static string SheetWithRule(string rule) =>
         $$"""
             {{School}}

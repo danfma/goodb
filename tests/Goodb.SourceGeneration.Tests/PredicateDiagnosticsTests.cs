@@ -42,7 +42,7 @@ public sealed class PredicateDiagnosticsTests
     [Arguments("a.writr.name == title", "ORM011 'writr':")]
     [Arguments("a.writer.nam == title", "ORM011 'nam':")]
     [Arguments("a.nothing is null", "ORM011 'nothing':")]
-    [Arguments("a.writer == title", "ORM065 'writer':")]
+    [Arguments("a.writer == title", "ORM634 '==':")]
     [Arguments("a.tags.label == title", "ORM065 'tags':")]
     [Arguments("x.words == words", "ORM022 'x':")]
     [Arguments("id == words", "ORM024 'id':")]

@@ -56,19 +56,25 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
 }
 
 /// <summary>
-/// A key of several columns as an expression reads it: the entity whose key it is, each column of it, and what each one
-/// holds, as the column of the table of the entity that it matches.
+/// A key as an expression reads it (single-part primary key, composite primary key, or alternate <c>by (…)</c> key):
+/// the entity whose key it is, its generated key type, each column operand of it, and what column of the target table
+/// each one matches (040, 086).
 /// </summary>
 internal sealed record CompositeValue(
     CatalogEntity Entity,
+    EntityKeyType KeyType,
     IReadOnlyList<Operand> Parts,
     IReadOnlyList<string> Held
 )
 {
     /// <summary>
-    /// For a reference by another key than the primary, a member that it refers by; null for any other value (086).
+    /// Guard columns that determine whether an optional reference holding this key is present (non-empty for optional
+    /// references whose key columns include required shared members or multiple nullable shared members).
     /// </summary>
-    public string? OtherKeyPart { get; init; }
+    public IReadOnlyList<ColumnExpr> PresenceGuards { get; init; } = [];
+
+    /// <summary>First own (unshared) key part name to suggest in diagnostics when compared with a plain value (086).</summary>
+    public string? SuggestedPart { get; init; }
 
     /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
     public Operand? Part(string held)
@@ -228,24 +234,6 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
         return null;
     }
-
-    /// <summary>
-    /// Whether one side is a reference by another key and the other a binding that holds a primary key, which has
-    /// then been reported (086).
-    /// </summary>
-    public virtual bool ReportsPrimaryKeyForOtherKey(Expression left, Expression right) => false;
-
-    /// <summary>
-    /// Whether <paramref name="side"/> names a reference to an entity with a key of one column that
-    /// <paramref name="other"/>, a value of that key, is compared with (045).
-    /// </summary>
-    public virtual bool IsComparedReference(Expression side, Expression other) => false;
-
-    /// <summary>
-    /// The foreign key of a reference that <see cref="IsComparedReference"/> took, or null after reporting why it is
-    /// not read.
-    /// </summary>
-    public virtual Operand? ComparedReference(Expression side) => null;
 
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);

@@ -38,7 +38,7 @@ mutation copy_bumped(created: Int, source: Int, copy: Int) {
       t.id = created
       t.n = 0
       t.label = "first"
-    })
+    } returning t.id)
     with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
     insert Tally t {
       t.id = copy
@@ -56,7 +56,7 @@ mutation add_and_bump(created: Int, target: Int) {
       t.id = created
       t.n = 0
       t.label = "first"
-    })
+    } returning t.id)
     update Tally t
     where t.id == target
     set { t.n += 1 }
@@ -71,7 +71,7 @@ mutation add_and_stamp(created: Int, at: LocalDateTime) {
       t.id = created
       t.n = 0
       t.label = "first"
-    })
+    } returning t.id)
     update Tally t
     where t.id == first
     set { t.seen = at }

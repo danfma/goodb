@@ -164,6 +164,7 @@ internal sealed class SchemaLinker
                     file.Records,
                     file.Reachable,
                     pending.Traits,
+                    convention,
                     isRecordReference
                 )
             );

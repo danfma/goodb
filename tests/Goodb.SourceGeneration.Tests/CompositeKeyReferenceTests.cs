@@ -38,6 +38,7 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
+    [Arguments("query q() { from u in U select { x = u.k } }")]
     [Arguments("query q() { from u in U select u { id; k: { a; b } } }")]
     [Arguments("query q(n: Int) { from u in U where u.k.a == n select u }")]
     [Arguments("query q(k: K) { from u in U where u.k == k order by u.k select u }")]
@@ -58,18 +59,17 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    [Arguments("query q() { from u in U select { x = u.k } }")]
-    [Arguments("query q(n: Int) { from u in U where u.k == n select u }")]
-    [Arguments("query q(k: K) { from u in U where u.k < k select u }")]
-    [Arguments("query q(k: K) { from u in U where u.n == k select u }")]
-    [Arguments("query q() { from u in U where u.k == u.k.a select u }")]
-    [Arguments("query q() { from u in U where u.k + 1 == 2 select u }")]
-    public async Task A_key_where_one_value_is_expected_is_a_build_error(string unit)
+    [Arguments("query q(n: Int) { from u in U where; u.k == n select u }", "ORM634")]
+    [Arguments("query q(k: K) { from u in U where u.k < k select u }", "ORM342")]
+    [Arguments("query q(k: K) { from u in U where; u.n == k select u }", "ORM634")]
+    [Arguments("query q() { from u in U where; u.k == u.k.a select u }", "ORM634")]
+    [Arguments("query q() { from u in U where u.k + 1 == 2 select u }", "ORM342")]
+    public async Task A_key_where_one_value_is_expected_is_a_build_error(string unit, string id)
     {
         var result = Run($"{Key}\n{Referring}\n{unit}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM342");
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains(id);
     }
 
     // A query without 'from' has no entity of its own, and its parameters are typed all the same.
@@ -81,9 +81,10 @@ public sealed class CompositeKeyReferenceTests
             function f(value: Int): Int = "public.f"
             entity K { a: Int; b: Int; rules { primary(a, b) } }
             entity P { id: Int @primary }
+            entity Bare { label: String }
             """;
 
-        const string Units = "query q(k: K, n: Int) { select f(n) }";
+        const string Units = "query q(k: K, p: P, n: Int) { select f(n) }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
@@ -91,13 +92,10 @@ public sealed class CompositeKeyReferenceTests
         await Assert
             .That(
                 Filled
-                    .Diagnostics(Schema, "query q(p: P, n: Int) { select f(n) }")
+                    .Diagnostics(Schema, "query q(b: Bare, n: Int) { select f(n) }")
                     .Select(x => x.ToString())
             )
-            .IsEquivalentTo([
-                "ORM553 Parameter 'p' has the entity 'P' for its type, and only an entity with a composite key is the "
-                    + "type of a parameter; the key of 'P' is 'id' alone, so write its type, 'Int'",
-            ]);
+            .IsEquivalentTo(["ORM633 Parameter 'b': 'Bare' has no primary key"]);
     }
 
     [Test]
@@ -135,13 +133,13 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
-    public async Task A_parameter_is_typed_by_an_entity_with_a_composite_key_only()
+    public async Task A_parameter_is_typed_by_any_entity_with_a_primary_key()
     {
         var result = Run(
             "entity A { id: Int @primary }\nquery q(a: A) { from x in A where x.id == 1 select x }"
         );
 
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM553"]);
+        await Assert.That(result.Diagnostics).IsEmpty();
     }
 
     [Test]
@@ -304,12 +302,9 @@ public sealed class CompositeKeyReferenceTests
     [Test]
     [Arguments(
         "mutation m(k: K) { update U u where u.id == 1 set { u.k = k } }",
-        "takes a key of 'K'"
+        "Cannot assign key 'k'"
     )]
-    [Arguments(
-        "query q(k: K) { from u in U where u.k == k select u }",
-        "with a key of the same entity"
-    )]
+    [Arguments("query q(k: K) { from u in U where; u.k == k select u }", "Cannot compare key")]
     public async Task A_key_of_the_entity_of_that_name_in_another_module_is_not_taken(
         string unit,
         string expected
@@ -347,19 +342,21 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM343"]);
     }
 
-    // As 'u.k' is not, of an entity with a key of one member.
+    // A reference inside a composite key is itself a typed key: compare by key with 'p: P', or by part with '.id'.
     [Test]
-    public async Task A_part_that_refers_to_a_key_of_one_member_is_compared_with_a_value_of_that_key()
+    public async Task A_part_that_refers_to_a_key_of_one_member_is_compared_by_key_or_by_part()
     {
         const string Schema =
             "entity P { id: Int @primary }\nentity K { p: P; n: Int; rules { primary(p, n) } }\n"
             + "entity U { id: Int @primary; k: K }\n";
 
-        var whole = Run(Schema + "query q(p: Int) { from u in U where u.k.p == p select u }");
+        var byKey = Run(Schema + "query q(p: P) { from u in U where; u.k.p == p select u }");
         var named = Run(Schema + "query q(p: Int) { from u in U where u.k.p.id == p select u }");
+        var plain = Run(Schema + "query q(p: Int) { from u in U where; u.k.p == p select u }");
 
-        await Assert.That(whole.Diagnostics).IsEmpty();
+        await Assert.That(byKey.Diagnostics).IsEmpty();
         await Assert.That(named.Diagnostics).IsEmpty();
+        await Assert.That(plain.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM634"]);
     }
 
     private static GeneratorDriverRunResult Run(string declarations) =>

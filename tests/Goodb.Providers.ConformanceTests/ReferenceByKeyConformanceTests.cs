@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.ReferenceKeys;
 using Microsoft.Data.Sqlite;
 using Npgsql;
@@ -261,6 +262,209 @@ public sealed class ReferenceByKeyConformanceTests
             "stays:1:G1/G2,2:G1/-",
             "owners:1:10/A1,2:-,3:-",
             "json:1/True|{\"tenantId\":10,\"code\":\"A1\"}/True",
+        ];
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task Part3_queries_key_parameters_projections_backlinks_and_writes_hold_on_both_databases()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddRoom(1, 10, "A1", "G1", "Alpha");
+            await session.AddRoom(2, 10, "A2", "G2", "Beta");
+            await session.AddRoom(3, 20, "B1", "G3", "Gamma");
+
+            var roomA1 = new RoomByTenantIdAndCode(10, "A1");
+            var roomA2 = new RoomByTenantIdAndCode(10, "A2");
+            var roomB1 = new RoomByTenantIdAndCode(20, "B1");
+            var global1 = new RoomByGlobalCode("G1");
+            var global2 = new RoomByGlobalCode("G2");
+
+            // Write by typed alternate keys (including optional key).
+            var b1 = await session.AddBookingByKeys(1, 10, 20, roomA1, roomB1, roomA2, global1);
+
+            // Write by parts (including nullable part null).
+            var b2 = await session.AddBookingByParts(2, 10, 20, "A1", "B1", null, "G2");
+
+            // Write from a record holding alternate keys in a batch.
+            await session.AddBookingsBatch([
+                new BookingInput(3, 10, 20, roomA2, roomB1, null, global2),
+            ]);
+
+            // Write via `with` binding (`returning r.code` -> `b.room.code = rcode`).
+            var b4 = await session.AddRoomAndBookingByReturning(4, 4, 30, "C1", "G4", "Delta");
+
+            // Query by alternate key parameter + key projections.
+            var forA1 = await session.BookingsByRoom(roomA1).ToListAsync();
+
+            // Optional key parameter: omitted returns all; provided filters.
+            var allBookings = await session.BookingsByOptionalRoom().ToListAsync();
+            var filteredA2 = await session.BookingsByOptionalRoom(roomA2).ToListAsync();
+
+            // Null test on optional reference + clearing optional reference with `= null`.
+            var withoutOptBefore = await session.BookingsWithoutOptionalRoom().ToListAsync();
+            var cleared = await session.ClearBookingOptionalRoom(1);
+            var withoutOptAfter = await session.BookingsWithoutOptionalRoom().ToListAsync();
+
+            // Update by key within the same tenant succeeds.
+            var moved = await session.MoveBookingRoom(2, roomA2);
+
+            // Backlink collection on Room correlates on both tenant_id and code.
+            var roomsWithBookings = await session.RoomsWithBookings().ToListAsync();
+
+            // Keyless entity: write by key, query by key, and backlink collection.
+            await session.AddKeylessRoom("K1", "Keyless One");
+            await session.AddKeylessRoom("K2", "Keyless Two");
+            await session.AddKeylessNoteByKey(1, new KeylessRoomByCode("K1"));
+            await session.AddKeylessNoteByKey(2, null);
+            var notesForK1 = await session
+                .KeylessNotesByRoom(new KeylessRoomByCode("K1"))
+                .ToListAsync();
+            var keylessRooms = await session.KeylessRoomsWithNotes().ToListAsync();
+
+            // All-shared optional `is not null` + key projection + grouped `&& o.room is null`.
+            await session.AddOptionalPairOwner(1, 10, "A1");
+            await session.AddOptionalPairOwner(2, 10, null);
+            await session.AddOptionalPairOwner(3, null, "A1");
+            var presentOwners = await session.PresentOptionalPairOwners().ToListAsync();
+            var missingForId1 = await session.MissingOptionalPairOwnerById(1).ToListAsync();
+            var missingForId2 = await session.MissingOptionalPairOwnerById(2).ToListAsync();
+
+            return
+            [
+                $"b1:{b1.Room.TenantId}/{b1.Room.Code}|{b1.OptionalRoom?.Code ?? "-"}",
+                $"b2:{b2.Room.Code}|{b2.OptionalRoom?.Code ?? "-"}",
+                $"b4:{b4.Room.TenantId}/{b4.Room.Code}",
+                "forA1:"
+                    + string.Join(
+                        ",",
+                        forA1.Select(x =>
+                            $"{x.Id}:{x.Room.Code}/{x.OptionalRoom?.Code ?? "-"}/{x.GlobalRoom.GlobalCode}"
+                        )
+                    ),
+                $"allCount:{allBookings.Count}",
+                "filteredA2:"
+                    + string.Join(",", filteredA2.Select(x => $"{x.Id}:{x.RoomCode}/{x.RoomName}")),
+                "withoutBefore:" + string.Join(",", withoutOptBefore.Select(x => x.Id)),
+                $"clearedOpt:{cleared!.OptionalRoom?.Code ?? "-"}",
+                "withoutAfter:" + string.Join(",", withoutOptAfter.Select(x => x.Id)),
+                $"moved:{moved!.Room.TenantId}/{moved.Room.Code}",
+                "backlinks:"
+                    + string.Join(
+                        ",",
+                        roomsWithBookings.Select(r =>
+                            $"{r.Code}:[{string.Join(";", r.Bookings.Select(b => b.Id).OrderBy(x => x))}]"
+                        )
+                    ),
+                "keylessNotes:"
+                    + string.Join(",", notesForK1.Select(x => $"{x.Id}:{x.Room?.Code ?? "-"}")),
+                "keylessBacklinks:"
+                    + string.Join(
+                        ",",
+                        keylessRooms.Select(r =>
+                            $"{r.Code}:[{string.Join(";", r.Notes.Select(n => n.Id).OrderBy(x => x))}]"
+                        )
+                    ),
+                "presentOwners:"
+                    + string.Join(
+                        ",",
+                        presentOwners.Select(o =>
+                            $"{o.Id}:{o.Room!.Value.TenantId}/{o.Room.Value.Code}"
+                        )
+                    ),
+                $"missingForId1:{missingForId1.Count}",
+                "missingForId2:" + string.Join(",", missingForId2.Select(o => o.Id)),
+            ];
+        });
+
+        string[] expected =
+        [
+            "b1:10/A1|A2",
+            "b2:A1|-",
+            "b4:30/C1",
+            "forA1:1:A1/A2/G1,2:A1/-/G2",
+            "allCount:4",
+            "filteredA2:3:A2/Beta",
+            "withoutBefore:2,3,4",
+            "clearedOpt:-",
+            "withoutAfter:1,2,3,4",
+            "moved:10/A2",
+            "backlinks:A1:[1],A2:[2;3],B1:[],C1:[4]",
+            "keylessNotes:1:K1",
+            "keylessBacklinks:K1:[1],K2:[]",
+            "presentOwners:1:10/A1",
+            "missingForId1:0",
+            "missingForId2:2",
+        ];
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task Part3_shared_part_mismatch_throws_and_writes_nothing_on_insert_and_update_on_both_databases()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddRoom(1, 10, "A1", "G1", "Alpha");
+            await session.AddRoom(2, 20, "B1", "G2", "Beta");
+
+            var roomA1 = new RoomByTenantIdAndCode(10, "A1");
+            var roomB1 = new RoomByTenantIdAndCode(20, "B1");
+            var global1 = new RoomByGlobalCode("G1");
+
+            // Insert mismatch: tenant_id is 10, but room is (20, "B1") -> C# guard throws SharedPartMismatchException.
+            var insertThrew = false;
+
+            try
+            {
+                await session.AddBookingByKeys(1, 10, 20, roomB1, roomB1, null, global1);
+            }
+            catch (SharedPartMismatchException ex)
+            {
+                insertThrew = ex.Member == "tenant_id" && ex.Reference == "room";
+            }
+
+            var afterInsert = await session.BookingsByOptionalRoom().ToListAsync();
+
+            // Seed a valid booking in tenant 10, then try to update its room to tenant 20's room -> SQL guard throws.
+            await session.AddBookingByKeys(1, 10, 20, roomA1, roomB1, null, global1);
+
+            var updateThrew = false;
+
+            try
+            {
+                await session.MoveBookingRoom(1, roomB1);
+            }
+            catch (SharedPartMismatchException ex)
+            {
+                updateThrew = ex.Member == "tenant_id" && ex.Reference == "room";
+            }
+
+            var loaded = await session.GetAsync(new BookingKey(1));
+
+            return
+            [
+                $"insertThrew:{insertThrew}",
+                $"countAfterFailedInsert:{afterInsert.Count}",
+                $"updateThrew:{updateThrew}",
+                $"roomAfterFailedUpdate:{loaded!.Room.TenantId}/{loaded.Room.Code}",
+            ];
+        });
+
+        string[] expected =
+        [
+            "insertThrew:True",
+            "countAfterFailedInsert:0",
+            "updateThrew:True",
+            "roomAfterFailedUpdate:10/A1",
         ];
 
         await Assert.That(postgres).IsEquivalentTo(expected);

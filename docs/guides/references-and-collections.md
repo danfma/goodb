@@ -285,23 +285,9 @@ a foreign key, so including `tenant_id` in the referenced key prevents cross-ten
   nothing: see [a key of another owner](shapes-joins-and-subqueries.md#a-key-of-another-owner).
 
 Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
-reference is in [references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
-
-#### What A Reference By Another Key Does Not Do Yet
-
-Reading works: joins, navigation, shapes, backlinks and naming a part (`b.room.code`). So does writing a reference with
-one column of its own by the value of its part (`b.room = code`), and comparing by that value a reference that has no
-other column, shared ones included (`b.room == code`). The rest is refused at build time:
-
-| Not yet | Error | Instead |
-| --- | --- | --- |
-| Assigning a reference with two or more columns of its own, `null` included | `ORM065` | Nothing writes it in a mutation: such a reference can only be left out of an `insert`, which an optional one allows. Use the primary key or a key of one column where Goodb has to write it |
-| Writing it by parts, `b.room.code = code` | `ORM001` | `b.room = code`, with one column of its own |
-| A parameter that is that key: `room: Room` is the primary key | `ORM553`, or `ORM065`/`ORM342` for a composite primary key | A parameter of the type of the part, `code: String` |
-| Comparing one that also shares a part with a value, `b.room == code` | `ORM342` | Compare the part, `b.room.code == code` |
-| Comparing it with a reference that holds a different key | `ORM065` or `ORM342` | Compare the parts, `b.room.code == b.other.code` |
-| A `with` binding that holds the primary key, assigned to it or compared with it | `ORM065` | Take the part from the insert, `returning x.code`; where a part is shared, compare `b.room.code` with it |
-| `by (…)` on a member of a `record` | `ORM413` | Leave `by (…)` out, which holds the primary key, or write the parts as value members |
+reference — including `Room by (tenant_id, code)` parameters, `select b { id; room }`, writing by key (`b.room = room`) or
+by parts (`b.room.code = code`), and `insert` `with` bindings — is in
+[references that share members](shapes-joins-and-subqueries.md#references-that-share-members).
 
 #### A Key Names Every Column It Has
 
@@ -510,7 +496,7 @@ VALUES ($1, $2, COALESCE((SELECT max("position") + 1 FROM "billing"."invoice_lin
 
 <!-- example:uses indexed_invoice -->
 ```goql
-mutation add_line(invoice: Long, description: String) {
+mutation add_line(invoice: Invoice, description: String) {
   insert InvoiceLine l { l.invoice = invoice; l.description = description }
   returning l.position
 }

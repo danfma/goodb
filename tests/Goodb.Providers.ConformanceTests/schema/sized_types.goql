@@ -88,7 +88,7 @@ mutation add_holder(id: Int) {
 mutation add_row(id: Int, holder: Int, short_smallint: Short, short_integer: Short, short_bigint: Short, short_numeric: Short, byte_smallint: Byte, byte_integer: Byte, byte_bigint: Byte, byte_numeric: Byte, int_integer: Int, int_bigint: Int, int_numeric: Int, long_bigint: Long, long_numeric: Long, decimal_numeric: Decimal, decimal_numeric_20_4: Decimal, float_real: Float, float_float4: Float, float_float8: Float, double_float8: Double, char_text: Char, char_varchar: Char, char_varchar_1: Char, bool_boolean: Bool, datetime_timestamptz: DateTime, localdatetime_timestamp: LocalDateTime, date_date: Date, time_time: Time, json_jsonb: Json, jsontext_json: JsonText, bytes_bytea: Bytes) {
   insert Row r {
     r.id = id
-    r.holder = holder
+    r.holder.id = holder
     r.short_smallint = short_smallint
     r.short_integer = short_integer
     r.short_bigint = short_bigint

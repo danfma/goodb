@@ -16,7 +16,7 @@ entity Book {
 mutation add_lib_author(id: Int, name: String) { insert Author a { a.id = id; a.name = name } returning a }
 
 mutation add_lib_book(id: Int, title: String, author: Int) {
-  insert Book b { b.id = id; b.title = title; b.author = author } returning b
+  insert Book b { b.id = id; b.title = title; b.author.id = author } returning b
 }
 
 mutation retitle_lib_book(id: Int, title: String) {

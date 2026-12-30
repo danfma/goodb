@@ -41,7 +41,9 @@ public sealed class OneOfLiteralTests
         "mutation m(id: Int) { update User u where u.id == id set { u.state = \"Actve\" } }"
     )]
     [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.level = 2 } }")]
-    [Arguments("mutation m(id: Int) { update User u where u.id == id set { u.team = \"green\" } }")]
+    [Arguments(
+        "mutation m(id: Int) { update User u where u.id == id set { u.team.id = \"green\" } }"
+    )]
     [Arguments(
         "mutation m(id: Int, on: Bool) { update User u where u.id == id set { u.role = on ? \"Admin\" : \"Boss\" } }"
     )]

@@ -470,7 +470,7 @@ public sealed class ReferenceByKeyTests
 
         var errors = ErrorsOf(result);
 
-        await Assert.That(errors.Select(x => x.Id)).Contains("ORM065");
+        await Assert.That(errors.Select(x => x.Id)).Contains("ORM636");
 
         await Assert
             .That(
@@ -722,7 +722,7 @@ public sealed class ReferenceByKeyTests
             mutation book(id: Int, code: String) {
               insert Booking b {
                 b.id = id
-                b.room = code
+                b.room.code = code
               }
             }
             """
@@ -765,7 +765,7 @@ public sealed class ReferenceByKeyTests
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(ErrorsOf(result).Select(x => x.Id)).Contains("ORM065");
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).Contains("ORM635");
     }
 
     [Test]
@@ -854,7 +854,7 @@ public sealed class ReferenceByKeyTests
         );
 
         await Assert.That(directWriteResult.Results[0].Exception).IsNull();
-        await Assert.That(ErrorsOf(directWriteResult).Select(x => x.Id)).Contains("ORM065");
+        await Assert.That(ErrorsOf(directWriteResult).Select(x => x.Id)).Contains("ORM636");
     }
 
     [Test]
@@ -882,7 +882,7 @@ public sealed class ReferenceByKeyTests
             mutation book(id: Int) {
               insert Booking b {
                 b.id = id
-                b.room = "TOO_LONG"
+                b.room.code = "TOO_LONG"
               }
             }
             """
@@ -926,7 +926,7 @@ public sealed class ReferenceByKeyTests
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(ErrorsOf(result).Select(x => x.Id)).Contains("ORM065");
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).Contains("ORM635");
     }
 
     [Test]
@@ -1167,109 +1167,123 @@ public sealed class ReferenceByKeyTests
     [Arguments(
         NewRoom,
         "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = r }",
-        "number"
+        "ORM637",
+        "RoomByNumber"
     )]
     [Arguments(
         NewRoom,
         "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = (r) }",
-        "number"
+        "ORM637",
+        "RoomByNumber"
     )]
-    [Arguments(NewRoom, "update Booking k where k.id == id set { k.ext = r }", "number")]
+    [Arguments(
+        NewRoom,
+        "update Booking k where k.id == id set { k.ext = r }",
+        "ORM637",
+        "RoomByNumber"
+    )]
     [Arguments(
         NewRoom,
         "update Booking k where k.id == id set { k.ext = tenant == 1 ? r : number }",
-        "number"
+        "ORM637",
+        "RoomByNumber"
     )]
     [Arguments(
         NewRoom,
         "insert Booking k matched by k.id { k.id = id; k.tenant_id = tenant } else update { k.ext = r }",
-        "number"
+        "ORM637",
+        "RoomByNumber"
     )]
     [Arguments(
         NewRoom,
         "insert Booking k { k.id = id; k.tenant_id = tenant; k.scoped = r }",
-        "tenant_id, number"
+        "ORM637",
+        "RoomByTenantIdAndNumber"
     )]
     [Arguments(
         NewSuite,
         "insert Booking k { k.id = id; k.tenant_id = tenant; k.suite = r }",
-        "number"
+        "ORM637",
+        "SuiteByNumber"
     )]
     [Arguments(
         "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.id",
         "update Booking k where k.id == id set { k.ext = r }",
-        "number"
+        "ORM635",
+        "RoomByNumber"
     )]
     [Arguments(
         NewRoom,
         "update Booking k matched by k.id == id { k.tenant_id = tenant; k.ext = r } else insert same",
-        "number"
+        "ORM637",
+        "RoomByNumber"
     )]
     public async Task The_primary_key_of_a_binding_is_not_assigned_to_a_reference_by_another_key(
         string bound,
         string terminal,
-        string by
+        string expectedId,
+        string keyType
     )
     {
         var result = RunBound(bound, terminal);
 
-        await AssertPrimaryKeyRefused(result, by);
+        await Assert.That(result.Results[0].Exception).IsNull();
+
+        var error = ErrorsOf(result).Single();
+        var message = error.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(error.Id).IsEqualTo(expectedId);
+        await Assert.That(message).Contains(keyType);
     }
 
     [Test]
-    [Arguments(NewRoom, "delete Booking k where k.ext == r", "number")]
-    [Arguments(NewRoom, "delete Booking k where r == k.ext", "number")]
-    [Arguments(NewRoom, "delete Booking k where k.ext != r", "number")]
-    [Arguments(NewRoom, "delete Booking k where r != k.ext", "number")]
-    [Arguments(NewRoom, "delete Booking k where k.ext == (r)", "number")]
+    [Arguments(NewRoom, "delete Booking k where k.ext == r", "RoomByNumber")]
+    [Arguments(NewRoom, "delete Booking k where r == k.ext", "RoomByNumber")]
+    [Arguments(NewRoom, "delete Booking k where k.ext != r", "RoomByNumber")]
+    [Arguments(NewRoom, "delete Booking k where r != k.ext", "RoomByNumber")]
+    [Arguments(NewRoom, "delete Booking k where k.ext == (r)", "RoomByNumber")]
     [Arguments(
         NewRoom,
         "update Booking k where k.id == id && k.ext == r set { k.tenant_id = tenant }",
-        "number"
+        "RoomByNumber"
     )]
     [Arguments(
         NewRoom,
         "insert Booking k matched by k.id { k.id = id; k.tenant_id = tenant } else update if k.ext != r { k.tenant_id = tenant }",
-        "number"
+        "RoomByNumber"
     )]
-    [Arguments(NewRoom, "delete Booking k where k.scoped == r", "tenant_id, number")]
-    [Arguments(NewSuite, "delete Booking k where k.suite == r", "number")]
+    [Arguments(NewRoom, "delete Booking k where k.scoped == r", "RoomByTenantIdAndNumber")]
+    [Arguments(NewSuite, "delete Booking k where k.suite == r", "SuiteByNumber")]
     public async Task The_primary_key_of_a_binding_is_not_compared_with_a_reference_by_another_key(
         string bound,
         string terminal,
-        string by
+        string keyType
     )
     {
         var result = RunBound(bound, terminal);
 
-        await AssertPrimaryKeyRefused(result, by);
+        await AssertKeyComparisonRefused(result, keyType);
     }
 
-    // A reference of several columns takes no value of one part, so the member of it is what is compared.
     [Test]
-    [Arguments("delete Booking k where k.scoped == r", true)]
-    [Arguments("delete Booking k where k.ext == r", false)]
-    public async Task The_advice_for_a_compared_binding_names_the_member_of_a_reference_of_several_columns(
+    [Arguments("delete Booking k where k.scoped == r", "RoomByTenantIdAndNumber")]
+    [Arguments("delete Booking k where k.ext == r", "RoomByNumber")]
+    public async Task Comparing_a_binding_with_an_alternate_key_reference_names_both_key_types(
         string terminal,
-        bool namesTheMember
+        string keyType
     )
     {
         var result = RunBound(NewRoom, terminal);
 
-        var message = ErrorsOf(result).Single().GetMessage(CultureInfo.InvariantCulture);
-
-        await Assert
-            .That(
-                message.Contains("and compare 'k.scoped.number' with it", StringComparison.Ordinal)
-            )
-            .IsEqualTo(namesTheMember);
+        await AssertKeyComparisonRefused(result, keyType);
     }
 
     [Test]
-    [Arguments("delete Booking k where k.scoped == number")]
-    [Arguments("delete Booking k where number != k.scoped")]
+    [Arguments("delete Booking k where k.scoped == number", "k.scoped.number == number")]
+    [Arguments("delete Booking k where number != k.scoped", "number != k.scoped.number")]
     public async Task A_value_compared_with_a_shared_reference_by_another_key_is_not_sent_to_the_primary_key(
-        string terminal
+        string terminal,
+        string suggestion
     )
     {
         var result = Run(
@@ -1279,8 +1293,8 @@ public sealed class ReferenceByKeyTests
         var error = ErrorsOf(result).Single();
         var message = error.GetMessage(CultureInfo.InvariantCulture);
 
-        await Assert.That(error.Id).IsEqualTo("ORM342");
-        await Assert.That(message).Contains("as 'k.scoped.number'");
+        await Assert.That(error.Id).IsEqualTo("ORM634");
+        await Assert.That(message).Contains(suggestion);
         await Assert.That(message).DoesNotContain("k.scoped.id");
     }
 
@@ -1313,7 +1327,7 @@ public sealed class ReferenceByKeyTests
             """
         );
 
-        await AssertPrimaryKeyRefused(result, "number");
+        await AssertKeyComparisonRefused(result, "RoomByNumber");
     }
 
     [Test]
@@ -1322,19 +1336,19 @@ public sealed class ReferenceByKeyTests
     [Arguments(NewRoom, "insert Booking k { k.id = id; k.tenant_id = tenant; k.plain = r }")]
     [Arguments(NewRoom, "delete Booking k where k.plain == r")]
     [Arguments(NewRoom, "delete Booking k where r != k.plain")]
-    [Arguments(NewRoom, "delete Booking k where k.whole.id == r")]
+    [Arguments(NewRoom, "delete Booking k where k.whole == r")]
     [Arguments(NewSuite, "insert Booking k { k.id = id; k.tenant_id = tenant; k.home = r }")]
     [Arguments(
         "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
-        "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = r }"
+        "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext.number = r }"
     )]
     [Arguments(
         "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
-        "update Booking k where k.id == id set { k.scoped = r }"
+        "update Booking k where k.id == id set { k.scoped.number = r }"
     )]
     [Arguments(
         "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
-        "delete Booking k where k.ext == r"
+        "delete Booking k where k.ext.number == r"
     )]
     public async Task A_binding_stays_accepted_where_it_holds_what_the_reference_refers_by(
         string bound,
@@ -1348,8 +1362,8 @@ public sealed class ReferenceByKeyTests
     }
 
     [Test]
-    [Arguments("insert Booking b { b.id = id; b.room = r }")]
-    [Arguments("delete Booking b where b.room == r")]
+    [Arguments("insert Booking b { b.id = id; b.room.code = r }")]
+    [Arguments("delete Booking b where b.room.code == r")]
     public async Task A_part_of_another_type_than_the_primary_key_is_taken_from_returning(
         string terminal
     )
@@ -1383,42 +1397,36 @@ public sealed class ReferenceByKeyTests
     [Test]
     [Arguments("id: Int @primary; number: Int @unique;")]
     [Arguments("tenant_id: Int; id: Int; number: Int @unique; rules { primary(tenant_id, id); }")]
-    public async Task A_record_member_takes_no_by(string room)
+    public async Task A_record_member_accepts_by_alternate_key_and_refuses_shared(string room)
     {
-        var schema =
-            $"module app\nentity Room {{ {room} }}\nrecord Item {{ e: Room by (number) }}\n";
+        var ok = Run(
+            $"module app\nentity Room {{ {room} }}\nrecord Item {{ e: Room by (number) }}\n"
+        );
 
-        var result = Run(schema);
+        await Assert.That(ok.Results[0].Exception).IsNull();
+        await Assert.That(ErrorsOf(ok)).IsEmpty();
+        await Assert.That(AllSources(ok)).Contains("RoomByNumber E");
 
-        await Assert.That(result.Results[0].Exception).IsNull();
+        var bad = Run(
+            $"module app\nentity Room {{ {room} }}\nrecord Item {{ e: Room by (number shared) }}\n"
+        );
 
-        var error = ErrorsOf(result).Single();
-
-        await Assert.That(error.Id).IsEqualTo("ORM413");
-
-        await Assert
-            .That(error.GetMessage(CultureInfo.InvariantCulture))
-            .IsEqualTo(
-                "'e' of 'Item' takes no 'by (…)': a record member holds the primary key of 'Room'; "
-                    + "leave 'by (…)' out, or write the parts as value members"
-            );
-
-        await Assert
-            .That(error.Location.GetLineSpan().StartLinePosition.Character)
-            .IsEqualTo("record Item { e: Room ".Length);
+        await Assert.That(bad.Results[0].Exception).IsNull();
+        await Assert.That(ErrorsOf(bad).Select(x => x.Id)).IsEquivalentTo(["ORM633"]);
     }
 
-    private static async Task AssertPrimaryKeyRefused(GeneratorDriverRunResult result, string by)
+    private static async Task AssertKeyComparisonRefused(
+        GeneratorDriverRunResult result,
+        string keyType
+    )
     {
         await Assert.That(result.Results[0].Exception).IsNull();
 
         var error = ErrorsOf(result).Single();
         var message = error.GetMessage(CultureInfo.InvariantCulture);
 
-        await Assert.That(error.Id).IsEqualTo("ORM065");
-        await Assert.That(message).Contains("'r' holds the primary key of '");
-        await Assert.That(message).Contains($"refers by '{by}'");
-        await Assert.That(message).Contains("'returning x.number'");
+        await Assert.That(error.Id).IsEqualTo("ORM635");
+        await Assert.That(message).Contains(keyType);
     }
 
     private static GeneratorDriverRunResult Run(string schema, string? database = null)

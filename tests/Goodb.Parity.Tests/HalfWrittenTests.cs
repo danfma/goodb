@@ -105,8 +105,8 @@ public sealed partial class HalfWrittenTests
         "query q(id: Int) { from p in Post where p.writer.id == id select p { id; writer: { id } } }"
     )]
     [Arguments("query q(ids: List<Int>) { from p in Post where p.writer.id in ids select p }")]
-    [Arguments("mutation m(id: Int) { insert Post p { p.id = 1; p.writer = id } }")]
-    [Arguments("mutation m(id: Int) { update Post p where p.id == 1 set { p.writer = id } }")]
+    [Arguments("mutation m(id: Int) { insert Post p { p.id = 1; p.writer.id = id } }")]
+    [Arguments("mutation m(id: Int) { update Post p where p.id == 1 set { p.writer.id = id } }")]
     public async Task An_entity_declared_again_with_another_key_is_told_once(string unit)
     {
         var files = new List<(string, string)>

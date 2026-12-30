@@ -44,7 +44,7 @@ mutation add_publisher(id: Key, name: String, label: String, balance: Money) {
 }
 
 mutation add_title(id: Key, publisher: Key, locale: String, label: String) {
-  insert Title t { t.id = id; t.publisher = publisher; t.locale = locale; t.label = label } returning t
+  insert Title t { t.id = id; t.publisher.id = publisher; t.locale = locale; t.label = label } returning t
 }
 
 mutation rename_publisher(id: Key, version: Int, name: String) {

@@ -75,8 +75,18 @@ internal static class SameAssignmentExpander
         var primaryKey = PrimaryKeyColumns(root, entities, convention);
         var target = ColumnsOf(conflict.Key, root, entities, convention);
 
-        var blockAssigned = new HashSet<string>(
+        var blockAssignedTargets = new HashSet<string>(
+            conflict.Assignments.Select(x => x.WrittenTarget),
+            StringComparer.Ordinal
+        );
+
+        var blockAssignedColumns = new HashSet<string>(
             conflict.Assignments.Select(x => x.Column),
+            StringComparer.Ordinal
+        );
+
+        var blockAssignedWhole = new HashSet<string>(
+            conflict.Assignments.Where(x => !x.IsPartAssignment).Select(x => x.Column),
             StringComparer.Ordinal
         );
 
@@ -87,7 +97,7 @@ internal static class SameAssignmentExpander
 
         foreach (var assignment in command.Assignments)
         {
-            if (!seenInInsert.Add(assignment.Column))
+            if (!seenInInsert.Add(assignment.WrittenTarget))
             {
                 continue;
             }
@@ -128,7 +138,7 @@ internal static class SameAssignmentExpander
                 continue;
             }
 
-            if (blockAssigned.Contains(item.Name))
+            if (blockAssignedColumns.Contains(item.Name))
             {
                 ReportExcept(
                     diagnostics,
@@ -161,7 +171,12 @@ internal static class SameAssignmentExpander
 
         foreach (var assignment in copyable)
         {
-            if (!excluded.Contains(assignment.Column) && !blockAssigned.Contains(assignment.Column))
+            var overridden = assignment.IsPartAssignment
+                ? blockAssignedWhole.Contains(assignment.Column)
+                    || blockAssignedTargets.Contains(assignment.WrittenTarget)
+                : blockAssignedColumns.Contains(assignment.Column);
+
+            if (!excluded.Contains(assignment.Column) && !overridden)
             {
                 expanded.Add(assignment with { IsCopied = true });
             }
@@ -197,8 +212,18 @@ internal static class SameAssignmentExpander
         var matchedBy = command.Assignments.Take(matchedCount).ToList();
         var insertBlock = command.Assignments.Skip(matchedCount).ToList();
 
-        var insertBlockAssigned = new HashSet<string>(
+        var insertBlockTargets = new HashSet<string>(
+            insertBlock.Select(x => x.WrittenTarget),
+            StringComparer.Ordinal
+        );
+
+        var insertBlockColumns = new HashSet<string>(
             insertBlock.Select(x => x.Column),
+            StringComparer.Ordinal
+        );
+
+        var insertBlockWhole = new HashSet<string>(
+            insertBlock.Where(x => !x.IsPartAssignment).Select(x => x.Column),
             StringComparer.Ordinal
         );
 
@@ -212,7 +237,7 @@ internal static class SameAssignmentExpander
 
         foreach (var assignment in conflict.Assignments)
         {
-            if (!seenInUpdate.Add(assignment.Column))
+            if (!seenInUpdate.Add(assignment.WrittenTarget))
             {
                 continue;
             }
@@ -247,7 +272,7 @@ internal static class SameAssignmentExpander
                 continue;
             }
 
-            if (insertBlockAssigned.Contains(item.Name))
+            if (insertBlockColumns.Contains(item.Name))
             {
                 ReportExcept(
                     diagnostics,
@@ -274,10 +299,12 @@ internal static class SameAssignmentExpander
 
         foreach (var assignment in updateCandidates)
         {
-            if (
-                excluded.Contains(assignment.Column)
-                || insertBlockAssigned.Contains(assignment.Column)
-            )
+            var overridden = assignment.IsPartAssignment
+                ? insertBlockWhole.Contains(assignment.Column)
+                    || insertBlockTargets.Contains(assignment.WrittenTarget)
+                : insertBlockColumns.Contains(assignment.Column);
+
+            if (excluded.Contains(assignment.Column) || overridden)
             {
                 continue;
             }

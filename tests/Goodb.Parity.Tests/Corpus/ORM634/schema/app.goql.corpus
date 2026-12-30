@@ -1,0 +1,17 @@
+module app
+
+entity Student {
+  id: Uuid @primary
+  name: String
+}
+
+entity Booking {
+  id: Uuid @primary
+  student: Student
+}
+
+query bookings_of(student_id: Uuid) {
+  from b in Booking
+  where b.student == student_id
+  select b
+}

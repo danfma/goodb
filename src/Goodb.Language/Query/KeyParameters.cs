@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -7,14 +6,17 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
-/// <summary>The parameters whose type is the name of an entity: they hold its composite key (040).</summary>
+/// <summary>
+/// Types unit parameters whose type names an entity (with optional <c>by (…)</c> key clause) or a <c>record</c> (040,
+/// 048, 086).
+/// </summary>
 internal static class KeyParameters
 {
     private const string Collections = "global::System.Collections.Generic";
 
     /// <summary>
-    /// The parameters with the C# type of those that hold a key, or <see langword="null"/> after reporting the names
-    /// that are no entity with a composite key.
+    /// Returns the parameters with C# key/record types resolved, or <see langword="null"/> after reporting any
+    /// unresolved entity or invalid key clause (<c>ORM633</c>).
     /// </summary>
     public static EquatableArray<QueryParameter>? Typed(
         EquatableArray<QueryParameter> parameters,
@@ -27,6 +29,11 @@ internal static class KeyParameters
 
         foreach (var parameter in parameters)
         {
+            if (parameter.HasInvalidKeyClause)
+            {
+                continue;
+            }
+
             if (parameter.EntityTypeLocation is not { } location)
             {
                 typed.Add(parameter);
@@ -41,20 +48,44 @@ internal static class KeyParameters
 
             var entity = entities.Find(parameter.DslType, module);
 
-            if (entity is { HasCompositeKey: true })
+            if (entity is null)
             {
-                var type = EntityKeyProperties.TypeName(entity.ClrName);
+                diagnostics.Add(Unresolved(parameter, location, entities));
+                continue;
+            }
 
-                // The one place that says which entity of that name it is: that of the module of the unit.
-                typed.Add(parameter with { ClrType = type, KeyModule = module });
+            var keyType = entities.KeyTypeOf(
+                entity,
+                parameter.KeyParts,
+                entities.Naming,
+                out var error
+            );
+
+            if (keyType is null)
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.InvalidKeyParameterClause,
+                        parameter.ByLocation ?? location,
+                        new EquatableArray<string>([
+                            $"Parameter '{parameter.Name}': {error ?? $"'{entity.Model.Name}' has no matching key"}",
+                        ])
+                    )
+                );
 
                 continue;
             }
 
-            diagnostics.Add(
-                entity is null
-                    ? Unresolved(parameter, location, entities)
-                    : WithoutCompositeKey(parameter, entity, location)
+            var clrType = entity.Qualify(keyType.Name);
+
+            // The one place that says which entity of that name it is: that of the module of the unit.
+            typed.Add(
+                parameter with
+                {
+                    ClrType = clrType,
+                    KeyModule = module,
+                    KeyTypeName = keyType.Name,
+                }
             );
         }
 
@@ -78,25 +109,6 @@ internal static class KeyParameters
                     $"unknown parameter type '{parameter.DslType}'; the value types are {TypeMap.ValueTypes}",
                 ])
             );
-
-    private static DiagnosticInfo WithoutCompositeKey(
-        QueryParameter parameter,
-        CatalogEntity entity,
-        LocationInfo location
-    )
-    {
-        var name = entity.Model.Name;
-
-        var remedy = EntityColumns.SingleKey(entity.Model) is { } key
-            ? $"the key of '{name}' is '{key.Name}' alone, so write its type, '{key.TypeName}'"
-            : $"'{name}' has no key that a parameter could hold";
-
-        return new DiagnosticInfo(
-            DiagnosticDescriptors.ParameterOfEntityWithoutCompositeKey,
-            location,
-            new EquatableArray<string>([parameter.Name, parameter.DslType, remedy])
-        );
-    }
 
     // A record, or a collection of one, as the C# record of it.
     private static QueryParameter? RecordTyped(

@@ -27,7 +27,7 @@ public sealed class HeldParameterTypeTests
         """;
 
     private const string Insert =
-        "insert A a matched by a.id { a.id = 1; a.n = 1; a.s = \"a\"; a.price = 1.5; a.ratio = 1.5; a.data = \"1\"; a.owner = 1 }";
+        "insert A a matched by a.id { a.id = 1; a.n = 1; a.s = \"a\"; a.price = 1.5; a.ratio = 1.5; a.data = \"1\"; a.owner.id = 1 }";
 
     [Test]
     // order by
@@ -60,7 +60,8 @@ public sealed class HeldParameterTypeTests
     [Arguments("mutation m(x: String) { # else update { a.n = x } }", "ORM058")]
     [Arguments("mutation m(x: Long) { # else update { a.n = x } }", "ORM058")]
     [Arguments("mutation m(x: Int) { # else update { a.s = x } }", "ORM058")]
-    [Arguments("mutation m(x: String) { # else update { a.owner = x } }", "ORM058")]
+    [Arguments("mutation m(x: String) { # else update { a.owner.id = x } }", "ORM058")]
+    [Arguments("mutation m(x: String) { # else update { a.owner = x } }", "ORM635")]
     [Arguments("mutation m(x: Long) { # else update { a.n += x } }", "ORM065")]
     [Arguments("mutation m(x: Long) { # else update { a.n = a.n + x } }", "ORM065")]
     [Arguments("mutation m(x: String) { # else update { a.n = a.n == x ? 1 : 2 } }", "ORM058")]

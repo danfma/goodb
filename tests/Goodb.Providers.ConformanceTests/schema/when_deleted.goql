@@ -105,24 +105,24 @@ mutation add_lead(id: Int, name: String) { insert Lead l { l.id = id; l.name = n
 mutation remove_lead(id: Int) { delete Lead l where l.id == id }
 
 mutation add_contract(id: Int, account: Int, lead: Int?) {
-  insert Contract c { c.id = id; c.account = account; c.lead = lead } returning c
+  insert Contract c { c.id = id; c.account.id = account; c.lead.id = lead } returning c
 }
 
 mutation add_invoice(id: Int, contract: Int, amount: Int) {
-  insert Invoice i { i.id = id; i.contract = contract; i.amount = amount } returning i
+  insert Invoice i { i.id = id; i.contract.id = contract; i.amount = amount } returning i
 }
 
 mutation add_note(id: Int, contract: Int?, body: String) {
-  insert Note n { n.id = id; n.contract = contract; n.body = body } returning n
+  insert Note n { n.id = id; n.contract.id = contract; n.body = body } returning n
 }
 
 mutation add_branch(id: Int, parent: Int?) {
-  insert Branch b { b.id = id; b.parent = parent } returning b
+  insert Branch b { b.id = id; b.parent.id = parent } returning b
 }
 mutation remove_branch(id: Int) { delete Branch b where b.id == id }
 
 mutation add_folder(id: Int, parent: Int?) {
-  insert Folder f { f.id = id; f.parent = parent } returning f
+  insert Folder f { f.id = id; f.parent.id = parent } returning f
 }
 mutation remove_folder(id: Int) { delete Folder f where f.id == id }
 
@@ -139,19 +139,19 @@ mutation add_tenant_owner(id: Int, tenant: Int) {
 mutation remove_tenant_owner(id: Int) { delete TenantOwner o where o.id == id }
 
 mutation add_tenant_item(id: Int, tenant: Int, owner: Int) {
-  insert TenantItem i { i.id = id; i.tenant_id = tenant; i.owner = owner } returning i
+  insert TenantItem i { i.id = id; i.tenant_id = tenant; i.owner.id = owner } returning i
 }
 
 mutation add_tagged_deal(id: Int, account: Int, lead: Int?, tag: String) {
-  insert TaggedDeal d { d.id = id; d.account = account; d.lead = lead; d.tag = tag } returning d
+  insert TaggedDeal d { d.id = id; d.account.id = account; d.lead.id = lead; d.tag = tag } returning d
 }
 
 mutation add_indexed_contract(id: Int, account: Int) {
-  insert IndexedContract c { c.id = id; c.account = account } returning c
+  insert IndexedContract c { c.id = id; c.account.id = account } returning c
 }
 
 mutation add_ledger_entry(id: Int, account: Int, lead: Int?) {
-  insert LedgerEntry e { e.id = id; e.account = account; e.lead = lead } returning e
+  insert LedgerEntry e { e.id = id; e.account.id = account; e.lead.id = lead } returning e
 }
 
 stream query all_contracts() { from c in Contract order by c.id select c }

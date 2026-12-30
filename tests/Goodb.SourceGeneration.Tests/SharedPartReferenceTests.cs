@@ -119,8 +119,9 @@ public sealed class SharedPartReferenceTests
     )]
     [Arguments("query q() { from u in U where u.s == u.t select u }")]
     [Arguments("query q() { from u in U order by u.p, u.s select u }")]
+    [Arguments("query q() { from u in U select { x = u.p } }")]
     [Arguments(
-        "mutation m(p: Pair, s: Int) { insert U u { u.id = 1; u.tenant_id = 2; u.p = p; u.s = s } returning u }"
+        "mutation m(p: Pair, s: Single) { insert U u { u.id = 1; u.tenant_id = 2; u.p = p; u.s = s } returning u }"
     )]
     [Arguments("mutation m() { update U u where u.id == 1 set { u.q = u.p; u.t = u.s } }")]
     public async Task A_unit_over_a_shared_reference_is_accepted(string unit)
@@ -133,7 +134,6 @@ public sealed class SharedPartReferenceTests
 
     [Test]
     [Arguments("query q(n: Int) { from u in U where u.s == n select u }")]
-    [Arguments("query q() { from u in U select { x = u.p } }")]
     [Arguments("query q(s: Int) { from u in U where u.p == u.s select u }")]
     public async Task A_shared_reference_where_one_value_is_expected_is_a_build_error(string unit)
     {
