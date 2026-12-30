@@ -321,6 +321,20 @@ internal sealed partial class UnitParser
                 return null;
             }
 
+            // 'g.each' is an item of the group, and 'g.' gives the keys too.
+            if (name == EachForm.Word)
+            {
+                _diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.GroupKeyNamedEach,
+                        nameLocation,
+                        new EquatableArray<string>([])
+                    )
+                );
+
+                return null;
+            }
+
             if (!seen.Add(name))
             {
                 ReportInvalidGroup(

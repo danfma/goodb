@@ -3202,6 +3202,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM640 — a use of <c>each</c> outside the argument of <c>sum</c>, <c>average</c>, <c>min</c> or <c>max</c> (087).</summary>
+    public static readonly DiagnosticDescriptor EachOutsideAggregate = new(
+        id: "ORM640",
+        title: "'each' used where it is not taken",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM641 — <c>each</c> after what is no collection (087).</summary>
+    public static readonly DiagnosticDescriptor EachOfNoCollection = new(
+        id: "ORM641",
+        title: "'each' after what is not a collection",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM642 — something other than exactly one member after <c>each</c> (087).</summary>
+    public static readonly DiagnosticDescriptor EachTakesOneMember = new(
+        id: "ORM642",
+        title: "More than one member after 'each'",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM643 — <c>each</c> with no member after it (087).</summary>
+    public static readonly DiagnosticDescriptor EachWithoutMember = new(
+        id: "ORM643",
+        title: "'each' without a member",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM644 — a key of a group named <c>each</c> (087).</summary>
+    public static readonly DiagnosticDescriptor GroupKeyNamedEach = new(
+        id: "ORM644",
+        title: "Group key named 'each'",
+        messageFormat: "a key of a group cannot be named 'each', which stands for each row of the group; give the key another name, as in 'by key = …'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM645 — a constraint declared by the applied migrations is missing from the database.</summary>
     public static readonly DiagnosticDescriptor ConstraintLacking = new(
         id: "ORM645",

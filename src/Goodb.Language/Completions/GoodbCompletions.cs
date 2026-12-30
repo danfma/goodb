@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Expectations;
 using Goodb.SourceGeneration.Parsing.Types;
@@ -281,6 +282,14 @@ internal static class GoodbCompletions
     {
         var types = new ScopeTypes(expected.Scope, subject.Catalog, subject.Module);
         var receiver = types.Of(expected.Receiver);
+
+        if (
+            expected is { ArgumentOf: { } kind, Receiver: NameExpression path }
+            && EachForm.IsTakenBy(kind)
+        )
+        {
+            return EachItems.After(path, receiver, kind, types, subject);
+        }
 
         // Only what refers to rows leads to a collection of them.
         return !expected.IsOfSource

@@ -263,7 +263,8 @@ internal static class RemovedAggregateSuggestion
         return result.ToString();
     }
 
-    private static string JoinTokens(IReadOnlyList<Token> tokens, int start, int end)
+    /// <summary>The tokens as one line of text, with the spaces that the language is written with.</summary>
+    internal static string JoinTokens(IReadOnlyList<Token> tokens, int start, int end)
     {
         var result = new StringBuilder();
 

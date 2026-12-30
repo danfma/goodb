@@ -247,6 +247,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 
     /// <summary>The other side of the comparison that the member is one side of, as far as it is written.</summary>
     public Expression? ComparedWith { get; init; }
+
+    /// <summary>The aggregate function whose whole argument is the path being written, or null (087).</summary>
+    public AggregateKind? ArgumentOf { get; init; }
 }
 
 /// <summary>

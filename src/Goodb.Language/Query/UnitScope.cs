@@ -505,6 +505,13 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return Bare(first);
         }
 
+        if (EachIn(name) is { } each)
+        {
+            ReportEachOutsideAggregate(name, each);
+
+            return null;
+        }
+
         if (Group(first.Text) is { } group)
         {
             return ReadGroupKey(group, name);
@@ -570,6 +577,39 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             Absence = Absence.If(path.Member.IsNullable || path.MayBeAbsent || row.IsOptional),
         };
+    }
+
+    /// <summary>
+    /// Where <c>each</c> follows a collection or a group in <paramref name="path"/> (087), or null: it is any other name
+    /// everywhere else.
+    /// </summary>
+    public int? EachIn(NameExpression path)
+    {
+        for (var i = 1; i < path.Segments.Count; i++)
+        {
+            if (path.Segments[i].Text == EachForm.Word && HoldsItems(path.UpTo(i)))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private bool HoldsItems(NameExpression path) =>
+        path.Segments.Count == 1 && Group(path.Segments[0].Text) is not null
+        || IsCollection(path)
+        || IsValueCollection(path);
+
+    private void ReportEachOutsideAggregate(NameExpression path, int each)
+    {
+        var member = each == path.Segments.Count - 1 ? "member" : path.Segments[each + 1].Text;
+
+        Report(
+            DiagnosticDescriptors.EachOutsideAggregate,
+            path.Segments[each].Location,
+            $"'each' stands only in the argument of 'sum', 'average', 'min' or 'max', as in 'sum({path.UpTo(each + 1).Path}.{member})'"
+        );
     }
 
     /// <summary>Says that <paramref name="segment"/> is the name of that row.</summary>

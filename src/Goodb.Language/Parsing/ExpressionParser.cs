@@ -59,6 +59,9 @@ internal sealed class ExpressionParser(
     // Open '(' or '[' inside this expression (Rule 4): while non-zero (or in a check), a new line ends nothing.
     private int _delimiterDepth;
 
+    // The aggregate function whose argument starts at a token, for the one who asks after a '.' of it.
+    private (AggregateKind Kind, int Start)? _aggregate;
+
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
@@ -1284,21 +1287,26 @@ internal sealed class ExpressionParser(
     {
         if (parseSubquery is null)
         {
-            return NestedQueryRefusal is { } refusal
-                ? Report(refusal.Descriptor, nameToken, refusal.AggregateMessage)
-                : Report(
-                    DiagnosticDescriptors.AggregateNotAllowedHere,
-                    nameToken,
-                    nameToken.Text,
-                    AggregateRefusalPlace ?? checkedBy
-                );
+            return RefuseAggregateQuery(nameToken);
         }
 
         return Nested(() => ParseAggregateQuery(nameToken, kind, open));
     }
 
+    private Expression? RefuseAggregateQuery(Token nameToken) =>
+        NestedQueryRefusal is { } refusal
+            ? Report(refusal.Descriptor, nameToken, refusal.AggregateMessage)
+            : Report(
+                DiagnosticDescriptors.AggregateNotAllowedHere,
+                nameToken,
+                nameToken.Text,
+                AggregateRefusalPlace ?? checkedBy
+            );
+
     private Expression? ParseAggregateExpression(Token nameToken, AggregateKind kind)
     {
+        var start = Position;
+        _aggregate = (kind, start);
         var argument = InsideDelimiters(() => Nested(ParseOtherChoice));
 
         if (argument is null)
@@ -1338,11 +1346,53 @@ internal sealed class ExpressionParser(
             return null;
         }
 
-        return new AggregateCallExpression(
-            kind,
-            argument,
-            TokenLocation.Between(filePath, nameToken, close)
-        );
+        var location = TokenLocation.Between(filePath, nameToken, close);
+
+        if (
+            EachForm.IsTakenBy(kind)
+            && argument.Unwrapped is NameExpression path
+            && EachForm.QueryOf(path, names, parameterNames) is { } query
+        )
+        {
+            return ParsedEach(nameToken, path, query, kind, location);
+        }
+
+        return new AggregateCallExpression(kind, argument, location)
+        {
+            ArgumentText = TextWithEach(start, Position - 1),
+        };
+    }
+
+    // 087: 'sum(c.orders.each.total)', which is refused where its query is.
+    private Expression? ParsedEach(
+        Token nameToken,
+        NameExpression path,
+        SubqueryExpression query,
+        AggregateKind kind,
+        LocationInfo location
+    )
+    {
+        if (parseSubquery is null)
+        {
+            return RefuseAggregateQuery(nameToken);
+        }
+
+        said?.Use(path.Segments[0].Text, path.Segments[0].Location, names);
+
+        return new AggregateCallExpression(kind, query, location) { EachPath = path };
+    }
+
+    private string? TextWithEach(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (tokens[i] is { Kind: TokenKind.Identifier, Text: EachForm.Word })
+            {
+                return RemovedAggregateSuggestion.JoinTokens(tokens, start, end);
+            }
+        }
+
+        return null;
     }
 
     private Expression? ParseAggregateQuery(Token nameToken, AggregateKind kind, Token open)
@@ -1764,6 +1814,7 @@ internal sealed class ExpressionParser(
             said?.Use(first, names);
         }
 
+        var start = Position;
         var segments = new List<NameSegment> { new(first.Text, Take()) };
         var last = first;
 
@@ -1778,7 +1829,8 @@ internal sealed class ExpressionParser(
                     new NameExpression(
                         new EquatableArray<NameSegment>([.. segments]),
                         TokenLocation.Between(filePath, first, last)
-                    )
+                    ),
+                    _aggregate is { } aggregate && aggregate.Start == start ? aggregate.Kind : null
                 );
             }
 
@@ -1841,12 +1893,16 @@ internal sealed class ExpressionParser(
         return Fail(Current, "expected a member, a parameter or a literal");
     }
 
-    private Expression? ExpectMember(Expression receiver)
+    private Expression? ExpectMember(Expression receiver, AggregateKind? argumentOf = null)
     {
         cursor?.Takes(
             inCheck
                 ? new ExpectedWords([])
-                : new ExpectedMember(cursor.CurrentScope, receiver) { ComparedWith = OtherSide() }
+                : new ExpectedMember(cursor.CurrentScope, receiver)
+                {
+                    ComparedWith = OtherSide(),
+                    ArgumentOf = parseSubquery is null ? null : argumentOf,
+                }
         );
 
         return Fail(Current, "expected a member name after '.'");

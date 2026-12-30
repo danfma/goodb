@@ -302,6 +302,11 @@ ORM634  | GoodbQL | Error    | Reference compared directly with a plain value
 ORM635  | GoodbQL | Error    | Incompatible key types
 ORM636  | GoodbQL | Error    | Invalid reference or reference-part assignment
 ORM637  | GoodbQL | Error    | Insert binding holds primary key, not alternate key
+ORM640  | GoodbQL | Error    | 'each' used where it is not taken
+ORM641  | GoodbQL | Error    | 'each' after what is not a collection
+ORM642  | GoodbQL | Error    | More than one member after 'each'
+ORM643  | GoodbQL | Error    | 'each' without a member
+ORM644  | GoodbQL | Error    | Group key named 'each'
 ORM645  | GoodbQL | Error    | Constraint that the database lacks
 ORM650  | GoodbQL | Error    | Invalid 'order by', 'take', or 'skip locked' on a command
 ORM651  | GoodbQL | Error    | 'take' cannot be combined with 'matched by'

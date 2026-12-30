@@ -373,7 +373,7 @@ query grouped_sales() {
 #                             ^ property
 #                                    ^ keyword
 #                                         ^ variable
-  select { g.shop; g.status; n = count(g); total = sum(from x in g select x.total) }
+  select { g.shop; g.status; n = count(g); total = sum(from x in g select x.total); most = max(g.each.total) }
 #          ^ variable
 #            ^ property
 #                  ^ variable
@@ -384,4 +384,8 @@ query grouped_sales() {
 #                                                      ^ keyword
 #                                                           ^ variable
 #                                                             ^ keyword
+#                                                                                          ^ function.builtin
+#                                                                                              ^ variable
+#                                                                                                ^ property
+#                                                                                                     ^ property
 }

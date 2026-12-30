@@ -11,6 +11,7 @@ stream query spent(take: Int) {
   select distinct {
     name = c.name
     total = sum(from x in c.orders select x.total)
+    each_total = sum(c.orders.each.total) * 2
     recent = (from r in c.orders order by r.day descending take 2 select { r.id; r.day })
     archived = (from r in next?.orders order by r.id select r.id)
   }

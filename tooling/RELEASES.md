@@ -29,6 +29,17 @@
   `Org by (tenant_id shared, code)`, `g.project.org` is the whole key of `Org`, to select, compare and order by. It was
   refused with `ORM342`, as if `tenant_id` were missing. A key of which a part is really missing still is.
 
+### Language — a short form for an aggregate of one member (087, #125)
+
+- `sum(c.orders.each.total)` is `sum(from o in c.orders select o.total)`, and so are `average`, `min` and `max`. The
+  collection is one of a row, a `let` that names one, or a group (`sum(g.each.total)`). The SQL, the types and the values
+  are those of the long form, which stays as it is; `tooling/convert-annotations` changes neither.
+- Use the short form for one member of every item, and the long form for a `where`, a calculation for each item, a path, a
+  method or `distinct`.
+- **A key of a group cannot be named `each`** (`ORM644`); write `by other = o.each`. `each` is free as any other name.
+- **Diagnostics & editors:** adds `ORM640`–`ORM644`, which show the form to write. In the four functions, completion offers
+  `each` and `each.member` after a collection, with the members that the function takes. Both grammars read it as before.
+
 ### Migrations — a `declare` names the columns that take a new type (#130)
 
 - The comment that `migration create` writes over a `declare` lists each column whose type or size it changes, with its

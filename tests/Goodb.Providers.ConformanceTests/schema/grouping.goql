@@ -291,6 +291,23 @@ query aggregates_by_status() {
   }
 }
 
+# The short form of an aggregate of one member of the group (#125).
+query each_by_status(least: Decimal) {
+  from s in Sale
+  group s by s.status into g
+  let total = sum(g.each.total)
+  where max(g.each.total) >= least
+  order by min(g.each.total), g.status
+  select {
+    g.status
+    total
+    long_total = sum(from x in g select x.total)
+    mean = average(g.each.total)
+    units = sum(g.each.quantity)
+    last_tag = max(g.each.tag)
+  }
+}
+
 # Null key forms its own group.
 query groups_by_nullable_tag() {
   from s in Sale

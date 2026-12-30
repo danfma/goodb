@@ -626,8 +626,10 @@ internal sealed class ScopeTypes(
             _ => null,
         };
 
-    // The element type of a collection of rows or values, as read by an item access or an aggregate query.
-    private static ReceiverType? ElementOf(ReceiverType? over) =>
+    /// <summary>
+    /// The element type of a collection of rows or values, as read by an item access or an aggregate query.
+    /// </summary>
+    public static ReceiverType? ElementOf(ReceiverType? over) =>
         over switch
         {
             ReceiverType.OfGroup { Element: { } element } => element,

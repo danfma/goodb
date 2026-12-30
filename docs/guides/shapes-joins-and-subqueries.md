@@ -516,6 +516,28 @@ The seven aggregate names are not reserved (members, aliases, parameters, and `l
 schema `function` cannot have one of these names (`ORM614`). Invalid arguments, incompatible value types, and aggregates in
 disallowed places (`@check`, policies, `@index(where:)`, `@default`, mutations) are `ORM610`–`ORM612`.
 
+### One Member Of Each Item
+
+`sum`, `average`, `min`, and `max` of one member have a short form, `<collection>.each.<member>`. It is the long form written
+with fewer words: the SQL, the type, and what it gives for no rows and for null are the same.
+
+| Short form | Long form |
+|---|---|
+| `sum(c.orders.each.total)` | `sum(from o in c.orders select o.total)` |
+| `max(p.reviews.each.score)` | `max(from r in p.reviews select r.score)` |
+| `sum(g.each.total)`, after `group … into g` | `sum(from o in g select o.total)` |
+
+Use the short form to read one member of every item. Write the long form for everything else: a condition (`where`), a
+calculation for each item (`o.price * o.quantity`), a path (`o.product.price`), a method, or `distinct`. A calculation over the
+result needs no long form: `sum(c.orders.each.total) * 2`.
+
+- The collection is one of a row (`c.orders`, also of records in a table of its own), a `let` that names one, or a group; not
+  an entity (`ORM641`).
+- Exactly one member follows `each` (`ORM642`); `each` alone never means all of them (`ORM643`).
+- It stands only in those four functions (`ORM640`): `count(c.orders)` and `any(c.orders)` are short already.
+- `each` stays free as the name of a member, an alias, a `let`, a parameter, or a unit. Only a key of a group cannot have it
+  (`ORM644`), because `g.` gives the keys too.
+
 ## Grouping
 
 `group <rows> by <key>, … into <name>` groups rows by one or more keys and binds the grouped rows to `<name>`. It compiles
@@ -608,7 +630,7 @@ query deliveries_by_shop() {
   before `group` filters rows (`WHERE`); `where` after `into g` filters groups (`HAVING`) — there is no `having` keyword.
   After `into g`, `where`, `let`, `order by`, `skip`, `take`, `select { … }`, and `select distinct { … }` apply to groups.
 - **Aggregates over `g`.** `g` holds the grouped rows and exposes its keys as `g.<key>`. Pass `g` to the aggregate functions:
-  `count(g)`, `any(g)`, `sum(from x in g select x.total)`, `all(from x in g select …)`,
+  `count(g)`, `any(g)`, `sum(from x in g select x.total)` (or `sum(g.each.total)`), `all(from x in g select …)`,
   `count(from x in g where …)`, and `count(from x in g where … select distinct …)`. A query over `g` allows only `where` and
   `select` (and `select distinct` inside `count`); `join`, `let`, `order by`, `skip`, `take`, and nested queries are refused
   (`ORM618`), as is selecting `g` or a query over `g` as a result collection (`ORM617`). Aggregating a row without `group` or

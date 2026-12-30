@@ -486,3 +486,48 @@ query unreserved_group_and_by() {
                 function: (identifier)
                 (expression
                   (identifier))))))))))
+
+==================
+The short form of an aggregate of one member (087)
+==================
+
+query each_member() {
+  from c in Customer
+  select { spent = sum(c.orders.each.total) * 2 }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (select_clause
+        (shape_expression
+          (shape_field
+            name: (identifier)
+            (expression
+              (binary_expression
+                (expression
+                  (function_call
+                    function: (identifier)
+                    (expression
+                      (member_expression
+                        (expression
+                          (member_expression
+                            (expression
+                              (member_expression
+                                (expression
+                                  (identifier))
+                                (identifier)))
+                            (identifier)))
+                        (identifier)))))
+                (binary_operator)
+                (expression
+                  (number_literal))))))))))

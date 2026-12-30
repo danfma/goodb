@@ -1,0 +1,225 @@
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Query;
+
+// 087: the short form 'sum(c.orders.each.total)', whose query the parser made. What it may be is asked here, where the
+// schema is known.
+internal sealed partial class AggregatePlanner
+{
+    // The call to plan, or null after reporting why its 'each' is refused.
+    private AggregateCallExpression? WithEachRead(AggregateCallExpression call)
+    {
+        if (call.EachPath is not { } path)
+        {
+            return RefusesEachIn(call) ? null : call;
+        }
+
+        // A member may be named 'each', and lead to a collection of values.
+        if (scope.IsCollection(path) || scope.IsValueCollection(path))
+        {
+            return call with { Argument = path, EachPath = null };
+        }
+
+        return IsShortForm(call, path) ? call : null;
+    }
+
+    private bool IsShortForm(AggregateCallExpression call, NameExpression path)
+    {
+        var last = path.Segments.Count - 2;
+
+        if (scope.EachIn(path) is not { } each)
+        {
+            ReportNoCollection(call, path, last);
+
+            return false;
+        }
+
+        if (each < last)
+        {
+            ReportSeveralMembers(call, path, each);
+
+            return false;
+        }
+
+        foreach (var index in new[] { each, each + 1 })
+        {
+            if (path.Segments[index].IsConditional)
+            {
+                scope.Report(
+                    DiagnosticDescriptors.NeedlessConditionalAccess,
+                    path.Segments[index].Location,
+                    path.Segments[index - 1].Text,
+                    path.Segments[index].Text
+                );
+
+                return false;
+            }
+        }
+
+        // The word stands where the alias of the long form does, and tells the same.
+        context.Names?.Declare(
+            path.Segments[each].Location,
+            path.Segments[each].Text,
+            NameKind.RowAlias
+        );
+
+        return true;
+    }
+
+    private bool RefusesEachIn(AggregateCallExpression call)
+    {
+        // The parser keeps the text only where the word is written.
+        if (call.ArgumentText is not { } text)
+        {
+            return false;
+        }
+
+        if (EachOfRow(call.Argument.Unwrapped) is { } ofRow)
+        {
+            ReportNoCollection(call, ofRow, each: 1);
+
+            return true;
+        }
+
+        var path = call
+            .Argument.DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .FirstOrDefault(x => scope.EachIn(x) is not null);
+
+        if (path is null)
+        {
+            return false;
+        }
+
+        var each = scope.EachIn(path)!.Value;
+        var source = path.UpTo(each).Path;
+        var isAlone = each == path.Segments.Count - 1;
+
+        if (!EachForm.IsTakenBy(call.Kind))
+        {
+            var instead =
+                call.Kind != AggregateKind.All
+                    ? $"{call.Name}({source})"
+                    : $"all(from {ItemName()} in {source} select …)";
+
+            scope.Report(
+                DiagnosticDescriptors.EachOutsideAggregate,
+                path.Segments[each].Location,
+                $"'{call.Name}' does not take 'each'; write '{instead}'"
+            );
+        }
+        else if (isAlone)
+        {
+            scope.Report(
+                DiagnosticDescriptors.EachWithoutMember,
+                path.Segments[each].Location,
+                $"'{path.Path}' names no member; write the one to read after it, as in '{call.Name}({path.Path}.member)'"
+            );
+        }
+        else
+        {
+            var item = ItemName();
+            var value = text.Replace($"{source}.{EachForm.Word}.", item + ".");
+
+            scope.Report(
+                DiagnosticDescriptors.EachTakesOneMember,
+                path.Segments[each].Location,
+                $"exactly one member follows 'each', and nothing is computed of it there; write '{call.Name}(from {item} in {source} select {value})'"
+            );
+        }
+
+        return true;
+    }
+
+    // 'sum(o.each.total)', where 'o' is a row that has no member of that name.
+    private NameExpression? EachOfRow(Expression argument) =>
+        argument is NameExpression { Segments.Count: 3 } path
+        && path.Segments[1].Text == EachForm.Word
+        && scope.Row(path.Segments[0].Text) is { } row
+        && !row.Entity.Model.Properties.Any(x => x.Name == EachForm.Word)
+        && !row.Entity.Model.References.Any(x => x.Name == EachForm.Word)
+            ? path
+            : null;
+
+    private void ReportSeveralMembers(AggregateCallExpression call, NameExpression path, int each)
+    {
+        var item = ItemName();
+        var source = path.UpTo(each).Path;
+        var rest = string.Join(".", path.Segments.Skip(each + 1).Select(x => x.Text));
+
+        // The average of averages is not that of all the items, so no query is shown for it.
+        var instead =
+            call.Kind == AggregateKind.Average
+                ? "read one collection in each aggregate"
+                : $"write '{call.Name}(from {item} in {source} select {call.Name}({item}.{rest}))'";
+
+        scope.Report(
+            DiagnosticDescriptors.EachTakesOneMember,
+            path.Segments[each].Location,
+            $"exactly one member follows 'each', and no second 'each'; {instead}"
+        );
+    }
+
+    private void ReportNoCollection(AggregateCallExpression call, NameExpression path, int each)
+    {
+        var source = path.UpTo(each);
+        var root = source.Segments[0];
+
+        if (scope.ReportIfPreGroup(root))
+        {
+            return;
+        }
+
+        if (
+            scope.Row(root.Text) is { } row
+            && (
+                !scope.CheckConditionalAccess(source.Segments, row)
+                || ReportUnknownSegment(row.Entity, source.Segments)
+            )
+        )
+        {
+            return;
+        }
+
+        var item = ItemName();
+        var member = path.Segments[path.Segments.Count - 1].Text;
+
+        var isEntity =
+            source.Segments.Count == 1
+            && context.Entities.Find(root.Text, context.Module) is not null;
+
+        var problem = isEntity
+            ? $"'{root.Text}' is an entity; write '{call.Name}(from {item} in {root.Text} select {item}.{member})'"
+            : $"'{source.Path}' is not a collection; 'each' follows a collection of a row, a 'let' that names one, or a group";
+
+        scope.Report(
+            DiagnosticDescriptors.EachOfNoCollection,
+            path.Segments[each].Location,
+            problem
+        );
+    }
+
+    // A name for the row of a query that a message shows, which the query around it does not have.
+    private string ItemName()
+    {
+        var name = "x";
+
+        for (
+            var i = 2;
+            scope.Row(name) is not null
+                || scope.Let(name) is not null
+                || scope.Group(name) is not null
+                || context.Query.Parameters.Any(x => x.Name == name);
+            i++
+        )
+        {
+            name = "x" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return name;
+    }
+}

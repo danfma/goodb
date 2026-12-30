@@ -1,0 +1,25 @@
+module app
+
+entity Customer {
+    id: Int @primary
+    name: String
+    orders: Set<Order>
+}
+
+entity Order {
+    id: Int @primary
+    customer: Customer
+    product: Product
+    total: Decimal
+}
+
+entity Product {
+    id: Int @primary
+    price: Decimal
+}
+
+query q() {
+    from o in Order
+    group o by each = o.customer into g
+    select { g.each; total = sum(g.each.total) }
+}

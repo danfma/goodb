@@ -243,6 +243,31 @@ public sealed class SemanticTokensTests
     }
 
     [Test]
+    public async Task The_member_after_each_is_a_property_as_in_the_long_form()
+    {
+        await using var session = await Open();
+
+        session.Project.Save(
+            "schema.goql",
+            "module shop\nentity User { id: Uuid @primary; books: Set<Book> }\n"
+                + "entity Book { id: Uuid @primary; pages: Int; owner: User }\n"
+        );
+
+        session.Send(
+            "units.goql",
+            "module shop\nquery q() {\n  from u in User\n  select { s = sum(u.books.each.pages) }\n}\n"
+        );
+
+        var tokens = await Tokens(session, "units.goql");
+
+        await Assert
+            .That(tokens)
+            .Contains(
+                "sum=function.defaultLibrary u=variable books=property each=variable pages=property"
+            );
+    }
+
+    [Test]
     public async Task The_types_that_the_nodes_of_a_shape_build_have_tokens()
     {
         await using var session = await Open();

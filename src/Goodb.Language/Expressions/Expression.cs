@@ -541,6 +541,15 @@ internal sealed record AggregateCallExpression(
 {
     public string Name => AggregateFunctions.NameOf(Kind);
 
+    /// <summary>
+    /// The path written as <c>collection.each.member</c>, of which <see cref="Argument"/> is the query; null for any other
+    /// argument.
+    /// </summary>
+    public NameExpression? EachPath { get; init; }
+
+    /// <summary>The text of an argument that has the word <c>each</c> and is no short form, for what is said of it.</summary>
+    public string? ArgumentText { get; init; }
+
     public override IEnumerable<Expression> Children => [Argument];
 
     protected override string Detail => Name;
@@ -568,6 +577,13 @@ internal sealed record NameExpression(EquatableArray<NameSegment> Segments, Loca
         );
 
     protected override string Detail => Path;
+
+    /// <summary>The path of the first <paramref name="count"/> names of this one.</summary>
+    public NameExpression UpTo(int count) =>
+        this with
+        {
+            Segments = new EquatableArray<NameSegment>([.. Segments.Take(count)]),
+        };
 
     /// <summary>Whether it reads a member of the row of that alias; a name alone never does.</summary>
     public bool ReadsMemberOf(string alias) => Segments.Count > 1 && Segments[0].Text == alias;

@@ -26,6 +26,7 @@ tooling/grammar/fixtures/edge-cases.goql | group | variable | variable.special
 
 # A 'let' written alone as a member of a select list, as above.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | label | variable.special | property
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | spent | variable.special | property
 
 # A 'let' that names the item of a map of entities is a row, written alone as in 'where title is not null'.
 tests/Goodb.Providers.ConformanceTests/schema/items.goql | title | variable | variable.special
@@ -55,3 +56,11 @@ tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | net | variable.spe
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | revenue | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | ticket | variable.special | property
 tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | total | variable.special | property
+
+# The word 'each' of 'sum(c.orders.each.total)' (#125) stands for each row; by its syntax it is a member.
+tests/Goodb.Providers.ConformanceTests/schema/grouping.goql | each | variable | property
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | each | variable | property
+tooling/grammar/fixtures/queries-026.goql | each | variable | property
+
+# A 'let' that names a collection, before '.each': by its syntax it is the alias of a row.
+tests/Goodb.Providers.ConformanceTests/schema/store.goql | coded | variable.special | variable

@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-29
 
-**Status**: Approved syntax (Part 1: #23 aggregates as functions; Part 2: #30 `group … by … into g`)
+**Status**: Approved syntax (Part 1: #23 aggregates as functions; Part 2: #30 `group … by … into g`; Part 3: #125 the
+short form `collection.each.member`)
 
 **Replaces**: the method-with-lambda aggregate forms of [026](../026-let-and-subqueries/spec.md) (FR-030) and
 [037](../037-value-collections/spec.md) (`Count()`). Result types, empty-collection semantics, null handling,
@@ -196,7 +197,8 @@ one statement on PostgreSQL and SQLite.
   `sum(from o in g select o.total)`, `all(from o in g select o.paid)`,
   `count(from o in g where o.status == "paid")`,
   `count(from o in g where o.status == "paid" select distinct o.customer)`. There is no special shorthand form for
-  a group (no `count(o where …)`, no `count(distinct …)`, and no `sum(g.total)`). A key hides nothing: a member of
+  a group (no `count(o where …)`, no `count(distinct …)`, and no `sum(g.total)`; the short form of Part 3
+  serves a group as any other collection). A key hides nothing: a member of
   a grouped row is read only through `from o in g`.
 - **FR-024**: A query over `g` inside an aggregate function takes `where` and `select`, and `select distinct`
   inside `count`. `join`, `let`, `order by`, `skip`, `take`, and another `group` inside a query over `g` are
@@ -223,6 +225,32 @@ one statement on PostgreSQL and SQLite.
 - **FR-030**: `group` and `by` are NOT reserved keywords: they remain free as names (members, aliases, parameters,
   `let`, entities, units).
 
+## Part 3: the short form of an aggregate of one member (#125)
+
+| Long form | Short form |
+| --- | --- |
+| `sum(from o in c.orders select o.total)` | `sum(c.orders.each.total)` |
+| `max(from r in p.reviews select r.score)` | `max(p.reviews.each.score)` |
+| `sum(from o in g select o.total)` | `sum(g.each.total)` |
+
+- **FR-031**: `<collection>.each.<member>` is the argument of `sum`, `average`, `min` or `max`, and stands nowhere else
+  (`ORM640`). `count`, `any` and `all` do not take it.
+- **FR-032**: The collection is what `from x in …` takes there by a name or a path: a collection of an entity, one of records
+  in a table, a `let` that names a collection, or a group. Anything else, an entity included, is `ORM641`.
+- **FR-033**: Exactly one member of the item follows: no path, no method, no second `each`, no calculation (`ORM642`, which
+  shows the long form with the names of the query). `each` alone never means all the members (`ORM643`). A path through a
+  reference may be taken later without a break.
+- **FR-034**: The parser reads the short form as the query of the long one, so the SQL, the type, null, the empty
+  collection and the rounding are the same. A calculation over the result is free.
+- **FR-035**: `each` is not reserved. Where a path through a member of that name is a collection itself, it is read as such.
+  A key of a group cannot have the name (`ORM644`), because `g.` gives the keys too.
+- **FR-036**: In the four functions, completion offers `each` and `each.<member>` after a collection, a `let` of one and a
+  group, with the members that the function takes, and only those after `each.`.
+
+Ruled out: `orders..total` (a range in C#), `orders[*].total` (an editor goes back over the dot), `orders.*.total` (all the
+columns in SQL), `sum(total of orders)` (the member comes before its collection), `@orders.total` (an annotation),
+`orders$total`, and `item_of(orders).total` (it reads as one item).
+
 ## Diagnostics
 
 ### Part 1 (#23)
@@ -245,6 +273,16 @@ one statement on PostgreSQL and SQLite.
 | ORM617 | Pre-group alias/`let` read after `into g`, `g` or query over `g` selected as a result collection, or entity collection selected after `group` |
 | ORM618 | Unsupported clause inside a query over `g` (`join`, `let`, `order by`, `skip`, `take`, nested `group`, or `select distinct` outside `count`) |
 | ORM619 | Row-level aggregate written without `group` (suggests rowless query form) or invalid group-level use |
+
+### Part 3 (#125)
+
+| Id | When |
+| --- | --- |
+| ORM640 | `each` outside the argument of `sum`, `average`, `min` or `max` |
+| ORM641 | What stands before `each` is not a collection |
+| ORM642 | Something other than exactly one member after `each` |
+| ORM643 | `each` with no member after it |
+| ORM644 | A key of a group named `each` |
 
 ## Tooling and documentation
 

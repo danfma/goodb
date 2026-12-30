@@ -12,7 +12,7 @@ namespace Goodb.SourceGeneration.Query;
 /// Translates aggregate function calls (<c>count</c>, <c>any</c>, <c>all</c>, <c>sum</c>, <c>average</c>, <c>min</c>,
 /// <c>max</c>) over collections and inline queries into SQL expressions (087).
 /// </summary>
-internal sealed class AggregatePlanner(
+internal sealed partial class AggregatePlanner(
     UnitScope scope,
     PlanningContext context,
     CollectionPlanner collections
@@ -24,7 +24,10 @@ internal sealed class AggregatePlanner(
     private readonly GroupAggregatePlanner _groupAggregates = new(scope, context);
 
     /// <summary>Plans <paramref name="call"/>, or returns <see langword="null"/> after reporting why it fails.</summary>
-    public Operand? Read(AggregateCallExpression call)
+    public Operand? Read(AggregateCallExpression call) =>
+        WithEachRead(call) is { } read ? ReadArgument(read) : null;
+
+    private Operand? ReadArgument(AggregateCallExpression call)
     {
         if (_groupAggregates.TryRead(call) is { Handled: true } grouped)
         {
