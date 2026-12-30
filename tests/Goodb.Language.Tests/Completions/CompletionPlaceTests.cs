@@ -61,8 +61,8 @@ public sealed class CompletionPlaceTests
         yield return ("~", "entity", "entity,query,mutation,scalar,trait,alias", "from");
         yield return ("entity A { id: Uuid @primary }\n~", "scalar", "scalar,entity", "where");
         yield return ("entity A { m: ~; }", "String", "String,Code,Local,Set,Customer", "Named");
-        yield return ("entity A { m: Set<;~> }", "Local", "Local,String,Customer", "Set");
-        yield return ("entity A { m: Map<String,; ~> }", "Local", "Local,Int,Customer", "Set");
+        yield return ("entity A { m: Set<~> }", "Local", "Local,String,Customer", "Set");
+        yield return ("entity A { m: Map<String, ~> }", "Local", "Local,Int,Customer", "Set");
         yield return (
             "query q(p: ~) { from c in Customer select c }",
             "Uuid",
@@ -74,14 +74,14 @@ public sealed class CompletionPlaceTests
         yield return ("entity A extending ~ { }", "Named", "Named,Stamped", "Customer,String");
         yield return ("scalar S extending ~;", "String", "String,Int", "Named,Customer");
         yield return (
-            "entity A { m: String @;~ }",
+            "entity A { m: String @~ }",
             "unique",
             "unique,max_length",
             "table,max,concurrency"
         );
-        yield return ("entity A { m: Int @;~ }", "max", "max,concurrency", "max_length,regex");
+        yield return ("entity A { m: Int @~ }", "max", "max,concurrency", "max_length,regex");
         yield return ("@~\nentity A { id: Uuid @primary }", "table", "table", "max_length");
-        yield return ("entity A { m: String @unique @;~ }", "max_length", "max_length", "unique");
+        yield return ("entity A { m: String @unique @~ }", "max_length", "max_length", "unique");
         yield return (
             "query q() { from c in ~ select c }",
             "Order",
@@ -114,9 +114,9 @@ public sealed class CompletionPlaceTests
             "from"
         );
         yield return ("mutation m() { atomic(~) { delete Order o } }", "mode", "mode", "insert");
-        yield return ("mutation m() { insert; ~ x { } }", "Order", "Order", "Named");
-        yield return ("mutation m() { update; ~ x set { } }", "Order", "Order", "Named");
-        yield return ("mutation m() { delete; ~ x }", "Order", "Order", "Named");
+        yield return ("mutation m() { insert ~ x { } }", "Order", "Order", "Named");
+        yield return ("mutation m() { update ~ x set { } }", "Order", "Order", "Named");
+        yield return ("mutation m() { delete ~ x }", "Order", "Order", "Named");
         yield return (
             "query q() { from o in Order where o.~ select o }",
             "total",
@@ -178,7 +178,7 @@ public sealed class CompletionPlaceTests
             "total"
         );
         yield return (
-            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id; o;.~ } }",
+            "mutation m() { update Order o where o.id == 1 set { o.total = 1 } returning { o.id; o.~ } }",
             "note",
             "note",
             "id"
@@ -250,7 +250,7 @@ public sealed class CompletionPlaceTests
     {
         var bare = Asked.At("module shop\nquery q() { from o in Order select o { | } }", Store);
         var opened = Asked.At(
-            "module shop\nquery q() { from o in Order select o { buy;|: { name; } } }",
+            "module shop\nquery q() { from o in Order select o { buy|: { name } } }",
             Store
         );
 
@@ -283,7 +283,7 @@ public sealed class CompletionPlaceTests
     }
 
     [Test]
-    [Arguments("mutation m(wanted: Int) { delete Order o where o.total == wanted returning; | }")]
+    [Arguments("mutation m(wanted: Int) { delete Order o where o.total == wanted returning | }")]
     [Arguments("query q(wanted: Int) { from o in Order select { o.id; | } }")]
     public async Task Where_only_a_name_is_taken_no_value_that_needs_one_is_offered(string text)
     {

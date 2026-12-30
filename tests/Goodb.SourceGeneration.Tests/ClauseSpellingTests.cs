@@ -39,7 +39,7 @@ public sealed class ClauseSpellingTests
     [Arguments("query q() { from a in Article select a { title } orderby a.words }")]
     [Arguments("query q() { from a in Article select { a.title } orderby a.words }")]
     [Arguments("mutation m() { orderby delete Article a where a.words == 1 }")]
-    [Arguments("mutation m() { delete Article a; orderby a.words }")]
+    [Arguments("mutation m() { delete Article a orderby a.words }")]
     [Arguments("mutation m() { delete Article a where a.words == 1 orderby a.words }")]
     [Arguments(
         "mutation m() { delete Article a where a.words == 1 returning a.title; orderby a.words }"
@@ -93,7 +93,7 @@ public sealed class ClauseSpellingTests
     public async Task A_joined_conflict_clause_is_refused_with_the_words_apart(string clause)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"mutation m(title: String) {{ insert Article a; {clause} {{ a.title = title, a.words = 1 }} else discard }}"
+            $"mutation m(title: String) {{ insert Article a {clause} {{ a.title = title, a.words = 1 }} else discard }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -109,7 +109,7 @@ public sealed class ClauseSpellingTests
         "not in"
     )]
     [Arguments(
-        "query q() { from a in Article select { x = a.title; isnull; y = a.words } }",
+        "query q() { from a in Article select { x = a.title isnull; y = a.words } }",
         "is null"
     )]
     [Arguments(

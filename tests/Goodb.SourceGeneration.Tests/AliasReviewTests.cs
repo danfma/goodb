@@ -16,10 +16,7 @@ public sealed class AliasReviewTests
     public async Task Units_over_what_a_broken_alias_left_out_say_nothing_more(string unit)
     {
         var result = GeneratedOutput.Run(
-            (
-                "schema/app.goql",
-                "module app; alias K = Nope; entity E { id: Uuid @primary; x: K }"
-            ),
+            ("schema/app.goql", "module app; alias K = Nope; entity E { id: Uuid @primary; x: K }"),
             ("schema/units.goql", $"module app; {unit}")
         );
 
@@ -210,9 +207,9 @@ public sealed class AliasReviewTests
     [Test]
     [Arguments("alias A = ;", "x: A;", "from e in E where e.x == 1 select e")]
     [Arguments("alias A Int;", "x: A;", "from e in E where e.x == 1 select e")]
-    [Arguments("alias A = List<>", "x: A;", "from e in E where e.x == 1 select e")]
+    [Arguments("alias A = List<>;", "x: A;", "from e in E where e.x == 1 select e")]
     [Arguments("alias A = ;", "", "from e in A select e")]
-    [Arguments("alias A = ; scalar S extending A", "x: S;", "from e in E where e.x == 1 select e")]
+    [Arguments("alias A = ; scalar S extending A;", "x: S;", "from e in E where e.x == 1 select e")]
     public async Task What_uses_a_half_written_alias_says_nothing_more(
         string declarations,
         string member,
@@ -272,7 +269,7 @@ public sealed class AliasReviewTests
     )
     {
         var result = GeneratedOutput.Run(
-            $"module app; {declarations} entity E {{ id: Int @primary; x: {type}; }} query q() {{ from e in E select e }}"
+            $"module app; {declarations}; entity E {{ id: Int @primary; x: {type}; }} query q() {{ from e in E select e }}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEmpty();

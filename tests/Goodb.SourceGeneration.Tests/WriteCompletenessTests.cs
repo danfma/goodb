@@ -37,7 +37,11 @@ public sealed class WriteCompletenessTests
     [Arguments("insert T t { t.id = id; t.owner = id }", "ORM026", "'name'")]
     [Arguments("insert T t { t.id = id; t.name = \"a\" }", "ORM026", "'owner'")]
     [Arguments("insert T t { t.name = \"a\"; t.owner = id }", "ORM026", "'id'")]
-    [Arguments("insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner = id }", "ORM028", "'id'")]
+    [Arguments(
+        "insert T t { t.id = id; t.id = id; t.name = \"a\"; t.owner = id }",
+        "ORM028",
+        "'id'"
+    )]
     [Arguments(
         "update T t where t.id == id set { t.owner = id; t.owner = id }",
         "ORM028",
@@ -45,7 +49,7 @@ public sealed class WriteCompletenessTests
     )]
     [Arguments("update T t where t.id == id set { t.name = std::nope() }", "ORM065", "std::nope")]
     [Arguments(
-        "with n = (insert Owner o { } returning o.id) delete T t where t.id == id",
+        "with n = (insert Owner o { } returning o.id); delete T t where t.id == id",
         "ORM059",
         "'insert'"
     )]

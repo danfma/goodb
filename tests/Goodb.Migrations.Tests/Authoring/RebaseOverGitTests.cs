@@ -237,10 +237,10 @@ public class RebaseOverGitTests
     }
 
     private static string With(string first, string second) =>
-        Base.Replace("name: String;", $"name: String; {first}: String?; {second}: String?;");
+        Base.Replace("name: String", $"name: String; {first}: String?; {second}: String?");
 
     private static string Adding(string member) =>
-        Base.Replace("name: String;", $"name: String; {member}: String?;");
+        Base.Replace("name: String", $"name: String; {member}: String?");
 
     // 'main' with what Carla created, and Davi's branch, checked out, with what Davi did.
     private static GitRepository Branches(string project, string carla, string davi)

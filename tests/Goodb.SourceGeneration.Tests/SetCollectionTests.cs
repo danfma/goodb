@@ -22,10 +22,10 @@ public sealed class SetCollectionTests
     public async Task A_set_is_a_read_only_set_that_compares_the_key_of_its_elements()
     {
         var schema = Schema("notes: Set<Note>;");
-        var generated = Filled.Generated(schema, Read("id, code"));
+        var generated = Filled.Generated(schema, Read("id; code"));
 
-        await Assert.That(Filled.Diagnostics(schema, Read("id, code"))).IsEmpty();
-        await Assert.That(Filled.CompileErrors(schema, Read("id, code"))).IsEmpty();
+        await Assert.That(Filled.Diagnostics(schema, Read("id; code"))).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, Read("id; code"))).IsEmpty();
         await Assert
             .That(generated)
             .Contains("global::System.Collections.Generic.IReadOnlySet<ReadResultNotes> Notes");
@@ -93,7 +93,7 @@ public sealed class SetCollectionTests
     [Arguments("owner", "ORM178 ", "is a reference")]
     [Arguments("optional_code", "ORM178 ", "optional")]
     [Arguments("data", "ORM180 ", "Json")]
-    [Arguments("position", "ORM179 ", "unique(owner, position);")]
+    [Arguments("position", "ORM179 ", "unique(owner, position)")]
     public async Task A_member_that_cannot_be_the_key_is_refused(
         string key,
         string number,
@@ -102,7 +102,7 @@ public sealed class SetCollectionTests
     {
         var diagnostics = Filled.Diagnostics(
             Schema($"notes: Set<Note>(key: {key});"),
-            Read("id, position")
+            Read("id; position")
         );
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
@@ -219,7 +219,7 @@ public sealed class SetCollectionTests
         + (
             string.IsNullOrEmpty(rules)
                 ? Others
-                : Others.Replace("  data: Json;\n}", $"  data: Json;\n  rules {{ {rules} }}\n}}")
+                : Others.Replace("  data: Json\n}", $"  data: Json\n  rules {{ {rules} }}\n}}")
         );
 
     private static string Read(string members) =>

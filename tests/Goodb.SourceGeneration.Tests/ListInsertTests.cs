@@ -233,8 +233,8 @@ public sealed class ListInsertTests
 
     // A column of another type holds another value, so the one of its own type is read, wherever it is assigned.
     [Test]
-    [Arguments("l.wide = row.n l.ratio = row.n", "excluded\".\"wide")]
-    [Arguments("l.ratio = row.n l.wide = row.n", "excluded\".\"wide")]
+    [Arguments("l.wide = row.n; l.ratio = row.n", "excluded\".\"wide")]
+    [Arguments("l.ratio = row.n; l.wide = row.n", "excluded\".\"wide")]
     [Arguments("l.ratio = row.n", "ORM445")]
     public async Task The_update_of_a_conflict_reads_a_column_of_the_type_of_the_member(
         string assigned,
@@ -246,7 +246,7 @@ public sealed class ListInsertTests
             + "record NewLine { id: Int; n: Long }";
 
         var unit =
-            $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines matched by l.id {{ l.id = row.id {assigned} }} "
+            $"mutation m(lines: List<NewLine>) {{ insert Line l from row in lines matched by l.id {{ l.id = row.id; {assigned} }} "
             + "else update { l.kept = row.n } }";
 
         var said = string.Join('\n', Filled.Diagnostics(Declared, unit));
@@ -268,7 +268,7 @@ public sealed class ListInsertTests
     [Arguments("insert Step s { s.label = one.missing }", "ORM444")]
     [Arguments("insert Step s from row in steps { s.label = row.label.more }", "ORM441")]
     [Arguments(
-        "with a = (insert Step s from row in steps { s.label = row.label }) insert Step t { t.label = \"a\" }",
+        "with a = (insert Step s from row in steps { s.label = row.label }); insert Step t { t.label = \"a\" }",
         "ORM443"
     )]
     [Arguments(
@@ -306,9 +306,9 @@ public sealed class ListInsertTests
     // A member that may be null is not written where a value is required (052).
     [Test]
     [Arguments(
-        "m(list: List<R>) { insert E x from row in list { x.id = row.id x.name = row.name } }"
+        "m(list: List<R>) { insert E x from row in list { x.id = row.id; x.name = row.name } }"
     )]
-    [Arguments("m(one: R) { insert E x { x.id = one.id x.name = one.name } }")]
+    [Arguments("m(one: R) { insert E x { x.id = one.id; x.name = one.name } }")]
     public async Task A_member_that_may_be_null_is_not_written_to_a_required_column(string mutation)
     {
         var diagnostics = Filled.Diagnostics(
@@ -393,7 +393,7 @@ public sealed class ListInsertTests
         var numbers = Enumerable.Range(0, members).ToList();
         var declared = string.Concat(numbers.Select(x => $"m{x}: Int; "));
         var columns = string.Concat(numbers.Select(x => $"c{x}: Int; "));
-        var assigned = string.Join(' ', numbers.Select(x => $"e.c{x} = row.m{x}"));
+        var assigned = string.Join("; ", numbers.Select(x => $"e.c{x} = row.m{x}"));
         var schema =
             $"module app; record R {{ {declared}}} entity E {{ id: Long @primary @generated; {columns}}}";
 

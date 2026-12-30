@@ -66,7 +66,7 @@ public sealed class TotalReplayTests
         new(
             "entity renames",
             PerStatement,
-            A + " create entity R0 { id: Int @primary; a: A }",
+            A + "; create entity R0 { id: Int @primary; a: A }",
             i => $"rename entity R{i} to R{i + 1}"
         ),
         new(
@@ -79,8 +79,7 @@ public sealed class TotalReplayTests
             "kept columns",
             PerStatement,
             A,
-            i =>
-                $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }}"
+            i => $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }}"
         ),
         new(
             "referrers",
@@ -98,12 +97,12 @@ public sealed class TotalReplayTests
                 + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1}"
         ),
         new(
-            "module renames; with kept columns",
+            "module renames, with kept columns",
             PerTouched,
             A,
             i =>
-                $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }} "
-                + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10}" : "")
+                $"create entity E{i} {{ id: Int @primary; a: A? }}; alter entity E{i} {{ keep a }}"
+                + (i % 10 == 0 ? $"; rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10}" : "")
         ),
         new(
             "kept entities",

@@ -407,7 +407,7 @@ public sealed class CSharpTypeTests
     [Arguments("@csharp(\"A\") @csharp(\"B\")", "ORM107")]
     public async Task Annotation_that_says_no_type_is_refused(string annotation, string id)
     {
-        var ids = Ids($"module app\n\nscalar Email extending String; {annotation};\n");
+        var ids = Ids($"module app\n\nscalar Email extending String {annotation};\n");
 
         await Assert.That(ids).Contains(id);
     }
@@ -958,7 +958,7 @@ public sealed class CSharpTypeTests
     public async Task Value_of_a_binding_goes_into_an_entry_of_a_map(string assignment)
     {
         var schema =
-            Schema.Replace("boss: User?;", "boss: User?; meta: Map<String, String>;")
+            Schema.Replace("boss: User?", "boss: User?\n  meta: Map<String, String>")
             + $$"""
 
                 mutation note(from: UserId, to: UserId, code: Code) {
@@ -1023,8 +1023,7 @@ public sealed class CSharpTypeTests
     [Arguments("Tags @csharp(\"Domain.Email\")", "ORM033")]
     public async Task Declaration_that_is_refused_names_no_type(string declared, string id)
     {
-        var refused =
-            $"module app\nalias Tags = List<String>\nscalar Email extending {declared}";
+        var refused = $"module app\nalias Tags = List<String>\nscalar Email extending {declared}";
         const string units = """
             module app
             entity User { id: Int @primary; email: String }
@@ -1066,7 +1065,7 @@ public sealed class CSharpTypeTests
             stream query q(email: Email) { from u in User where u.email == email select u }
             """;
 
-        const string agreed = $"scalar Email extending String; {Email};";
+        const string agreed = $"scalar Email extending String {Email};";
 
         string[] files = [module + declared, module + units, module + agreed];
 

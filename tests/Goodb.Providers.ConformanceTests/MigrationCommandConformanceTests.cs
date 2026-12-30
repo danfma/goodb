@@ -242,9 +242,7 @@ public sealed class MigrationCommandConformanceTests
     [Test]
     public async Task Status_tells_drift_where_create_would_write_and_no_table_changes()
     {
-        var project = ProjectOf(
-            "module app; @table(\"c\") entity C { id: Int @primary; x: Int? }"
-        );
+        var project = ProjectOf("module app; @table(\"c\") entity C { id: Int @primary; x: Int? }");
 
         var status = await new MigrationStatusReader(
             Directory(("base", Base)).Directory,

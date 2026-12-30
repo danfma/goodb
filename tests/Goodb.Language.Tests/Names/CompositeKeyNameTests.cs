@@ -144,12 +144,12 @@ public sealed class CompositeKeyNameTests
     public async Task A_shared_part_written_short_is_a_reference_of_the_member_of_the_owner_too()
     {
         var owner = Schema.IndexOf(
-            "tenant_id: Int;",
+            "tenant_id: Int",
             Schema.IndexOf("entity Enrollment", StringComparison.Ordinal),
             StringComparison.Ordinal
         );
         var shared = Schema.IndexOf("tenant_id shared,", StringComparison.Ordinal);
-        var target = Schema.IndexOf("tenant_id: Int;", StringComparison.Ordinal);
+        var target = Schema.IndexOf("tenant_id: Int", StringComparison.Ordinal);
 
         await Assert.That(ReferencesAt(owner)).Contains(shared);
         await Assert.That(ReferencesAt(owner)).DoesNotContain(target);

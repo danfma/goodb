@@ -32,7 +32,7 @@ internal static class Agreement
     {
         foreach (var module in model.Modules)
         {
-            yield return $"module {module.Name}; {module.Schema} {(module.IsKept ? "kept" : "")}";
+            yield return $"module {module.Name} {module.Schema} {(module.IsKept ? "kept" : "")}";
         }
 
         foreach (var entity in model.Entities)
@@ -121,12 +121,12 @@ internal static class Agreement
 
         foreach (var module in state.Modules)
         {
-            yield return $"module {module.ModuleName}; {module.ModuleSchema} ";
+            yield return $"module {module.ModuleName} {module.ModuleSchema} ";
         }
 
         foreach (var module in state.KeptModules)
         {
-            yield return $"module {module.Name}; {module.Schema} kept";
+            yield return $"module {module.Name} {module.Schema} kept";
         }
 
         string Table(string module, EntityModel entity)

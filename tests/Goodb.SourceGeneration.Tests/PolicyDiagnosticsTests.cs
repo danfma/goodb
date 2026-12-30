@@ -242,7 +242,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy}; unique(tenant_id, id) }} }}\n"
+                + $"entity Course {{ id: Uuid @primary; tenant_id: Uuid; rules {{ {Policy} unique(tenant_id, id) }} }}\n"
                 + "entity Student { id: Uuid @primary; tenant_id: Uuid; "
                 + $"course: Course by (tenant_id shared, id); rules {{ {Policy} }} }}"
         );
@@ -267,7 +267,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String @index; n: Int; rules {{ {Policy}; unique(tenant_id, email, where: n > 0) }} }}"
+                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String @index; n: Int; rules {{ {Policy} unique(tenant_id, email, where: n > 0) }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -278,7 +278,7 @@ public sealed class PolicyDiagnosticsTests
     {
         var ids = Ids(
             Tenant
-                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String; rules {{ {Policy}; unique(tenant_id, email) }} }}"
+                + $"entity E {{ id: Uuid @primary; tenant_id: Uuid; email: String; rules {{ {Policy} unique(tenant_id, email) }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -303,7 +303,7 @@ public sealed class PolicyDiagnosticsTests
     private const string ShopPolicy = "postgres::policy(shop == session::tenant_id);";
 
     private const string Shelf =
-        $"entity Shelf {{ shop: Shop; id: Uuid; rules {{ {ShopPolicy}; primary(shop, id) }} }}\n";
+        $"entity Shelf {{ shop: Shop; id: Uuid; rules {{ {ShopPolicy} primary(shop, id) }} }}\n";
 
     [Test]
     public async Task A_reference_that_is_the_compared_member_is_not_warned_of()
@@ -320,7 +320,7 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + Shop
                 + Shelf
-                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf by (shop shared, id); rules {{ {ShopPolicy}; primary(shop, id) }} }}"
+                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf by (shop shared, id); rules {{ {ShopPolicy} primary(shop, id) }} }}"
         );
 
         await Assert.That(ids).IsEmpty();
@@ -333,7 +333,7 @@ public sealed class PolicyDiagnosticsTests
             Tenant
                 + Shop
                 + Shelf
-                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf; rules {{ {ShopPolicy}; primary(shop, id) }} }}"
+                + $"entity Box {{ shop: Shop; id: Uuid; shelf: Shelf; rules {{ {ShopPolicy} primary(shop, id) }} }}"
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM360"]);

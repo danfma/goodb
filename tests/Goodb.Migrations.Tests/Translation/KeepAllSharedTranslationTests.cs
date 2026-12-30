@@ -129,7 +129,7 @@ public sealed class KeepAllSharedTranslationTests
     {
         var migration = PrepareLast(
             PostgreSqlMigrationDatabase.Instance,
-            "create module app " + created,
+            "create module app; " + created,
             Keep
         );
 
@@ -163,7 +163,7 @@ public sealed class KeepAllSharedTranslationTests
     [Arguments("entity Stay { id: Int @primary; tenant: Int; number: Int }")]
     public async Task Create_and_status_read_a_kept_entity_whose_target_was_dropped(string schema)
     {
-        var texts = new[] { Initial, Keep + "\ndrop entity Room" };
+        var texts = new[] { Initial, Keep + "\ndrop entity Room;" };
         var sources = Schemas.Sources("module app\n" + schema);
 
         var proposal = MigrationProposal.Of(

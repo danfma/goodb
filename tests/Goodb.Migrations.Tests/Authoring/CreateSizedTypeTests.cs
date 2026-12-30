@@ -26,7 +26,7 @@ public class CreateSizedTypeTests
     {
         var written = Created([], Head + member + " }");
 
-        await Assert.That(written).Contains(member);
+        await Assert.That(written).Contains(member.TrimEnd(';'));
     }
 
     [Test]
@@ -37,7 +37,7 @@ public class CreateSizedTypeTests
             "module m; scalar Code extending String(8); entity Item { id: Int @primary; a: Code }"
         );
 
-        await Assert.That(written).Contains("a: String(8);");
+        await Assert.That(written).Contains("a: String(8)");
     }
 
     // Without the size, the member that is suggested would need a 'declare' to take it.
@@ -59,7 +59,7 @@ public class CreateSizedTypeTests
     {
         await Assert
             .That(Created(From(from), Head + to + " }"))
-            .IsEqualTo($"module m\n\nalter entity Item {{\n  alter {to}\n}}\n");
+            .IsEqualTo($"module m\n\nalter entity Item {{\n  alter {to.TrimEnd(';')}\n}}\n");
     }
 
     [Test]
@@ -74,7 +74,7 @@ public class CreateSizedTypeTests
         var written = Created(From(from), Head + to + " }");
 
         await Assert.That(written).Contains("declare {");
-        await Assert.That(written).Contains("todo;");
+        await Assert.That(written).Contains("todo");
     }
 
     // The column type hides the size from PostgreSQL, and SQLite gets its CHECK all the same.
@@ -196,10 +196,10 @@ public class CreateSizedTypeTests
     [Arguments("a: Int @postgres::column_type(\"smallint\", force: true);", "a: Int;")]
     public async Task A_larger_size_of_a_member_of_a_record_is_altered(string from, string to)
     {
-        var written = Created(FromLines(from), "module m " + Lines(to));
+        var written = Created(FromLines(from), "module m; " + Lines(to));
 
-        await Assert.That(written).Contains($"alter lines: List<record {{ {to} }}>");
-        await Assert.That(written).DoesNotContain("todo;");
+        await Assert.That(written).Contains($"alter lines: List<record {{ {to.TrimEnd(';')} }}>");
+        await Assert.That(written).DoesNotContain("todo");
         await Assert.That(() => Replayed([.. FromLines(from), written])).ThrowsNothing();
     }
 
@@ -217,9 +217,9 @@ public class CreateSizedTypeTests
         string to
     )
     {
-        var written = Created(FromLines(from), "module m " + Lines(to));
+        var written = Created(FromLines(from), "module m; " + Lines(to));
 
-        await Assert.That(written).Contains("todo;");
+        await Assert.That(written).Contains("todo");
         await Assert.That(written).Contains("does not hold every value of 'a'");
 
         await Assert

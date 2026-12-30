@@ -327,7 +327,7 @@ public sealed class InsertCountTests
         foreach (var last in new[] { Last, $"atomic {{ {Last} }}" })
         {
             var result = UnitRun.Of(
-                $"mutation add_two(first: Uuid, second: Uuid, a: String, b: String) {{ {dropped} {last} }}"
+                $"mutation add_two(first: Uuid, second: Uuid, a: String, b: String) {{ {dropped}; {last} }}"
             );
 
             await Assert.That(result.Diagnostics.Where(x => x.Id != "ORM585")).IsEmpty();

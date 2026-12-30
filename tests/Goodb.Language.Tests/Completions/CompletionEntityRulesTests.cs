@@ -46,10 +46,10 @@ public sealed class CompletionEntityRulesTests
     public async Task Inside_rules_database_prefixes_offer_their_rules()
     {
         var pg = Asked.Labels(
-            "module shop\nentity Product { id: Int @primary; code: String; rules { postgres;::| } }"
+            "module shop\nentity Product { id: Int @primary; code: String; rules { postgres::| } }"
         );
         var sqlite = Asked.Labels(
-            "module shop\nentity Product { id: Int @primary; code: String; rules { sqlite;::| } }"
+            "module shop\nentity Product { id: Int @primary; code: String; rules { sqlite::| } }"
         );
 
         await Assert.That(pg).IsEquivalentTo(["policy", "check", "index"]);
@@ -72,7 +72,7 @@ public sealed class CompletionEntityRulesTests
     public async Task To_one_reference_offers_unique_and_index_annotations()
     {
         var labels = Asked.Labels(
-            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @;| }"
+            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @| }"
         );
 
         await Assert.That(labels).Contains("unique");
@@ -124,7 +124,7 @@ public sealed class CompletionEntityRulesTests
         await Assert.That(onUnique.Name).Contains("unique");
         await Assert.That(onMember).IsNotNull();
         await Assert.That(onMember!.Kind).IsEqualTo(NameKind.Member);
-        await Assert.That(onMember.Declaration).IsEqualTo("room_code: String;");
+        await Assert.That(onMember.Declaration).IsEqualTo("room_code: String");
     }
 
     [Test]

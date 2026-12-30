@@ -25,7 +25,9 @@ public sealed class SubquerySchemaTests
     )]
     [Arguments("from o in Order join t in Tag on t.id == o.id select { o.id; tag = t.id }")]
     [Arguments("from o in Order left join t in Tag on t.id == o.id select { o.id; tag = t?.id }")]
-    [Arguments("from o in Order let n = (from t in Tag select t.id); select { o.id; n = count(n) }")]
+    [Arguments(
+        "from o in Order let n = (from t in Tag select t.id); select { o.id; n = count(n) }"
+    )]
     public async Task An_alias_is_the_entity_wherever_a_query_reads_one(string query)
     {
         var aliased = query.Replace("in Order", "in Sale").Replace("in Tag", "in Label");
@@ -67,7 +69,7 @@ public sealed class SubquerySchemaTests
         string expected
     )
     {
-        var schema = $"{Schema}\n{Aliases} alias Many = Tag;";
+        var schema = $"{Schema}\n{Aliases}; alias Many = Tag";
         var units =
             $"query read(Sale: Long, Tag: Long, Many: List<Long>) {{ from o in Order {clauses} }}";
 
@@ -206,7 +208,7 @@ public sealed class SubquerySchemaTests
     {
         var schema = $$"""
             module app
-            entity User { id: Long @primary; written: Set<Post>;{{options}} }
+            entity User { id: Long @primary; written: Set<Post>{{options}} }
             entity Post { id: Long @primary; writer: User; editor: User }
             """;
 

@@ -10,7 +10,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes for forced policies (<c>force: true</c>, 082).</summary>
 public sealed class CreateForcePolicyTests
 {
-    private const string Session = "module app; session tenant_id: Uuid";
+    private const string Session = "module app; session tenant_id: Uuid;";
 
     private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
 
@@ -23,7 +23,7 @@ public sealed class CreateForcePolicyTests
     {
         var text = First(Forced);
 
-        await Assert.That(text).Contains($"{Forced};");
+        await Assert.That(text).Contains($"{Forced}");
     }
 
     [Test]
@@ -31,8 +31,8 @@ public sealed class CreateForcePolicyTests
     {
         var text = Schemas.Created([First(Unforced)], Schema(Forced));
 
-        await Assert.That(Running(text)).Contains($"remove {Unforced};");
-        await Assert.That(Running(text)).Contains($"add {Forced};");
+        await Assert.That(Running(text)).Contains($"remove {Unforced}");
+        await Assert.That(Running(text)).Contains($"add {Forced}");
     }
 
     [Test]
@@ -40,8 +40,8 @@ public sealed class CreateForcePolicyTests
     {
         var text = Schemas.Created([First(Forced)], Schema(Unforced));
 
-        await Assert.That(Lines(text)).Contains($"// remove {Forced};");
-        await Assert.That(Lines(text)).Contains($"// add {Unforced};");
+        await Assert.That(Lines(text)).Contains($"// remove {Forced}");
+        await Assert.That(Lines(text)).Contains($"// add {Unforced}");
 
         await Assert
             .That(Running(text).Any(x => x.Contains("remove") || x.Contains("add")))
@@ -70,7 +70,7 @@ public sealed class CreateForcePolicyTests
 
         var text = Schemas.Created([], schema);
 
-        await Assert.That(text).Contains($"{Forced};");
+        await Assert.That(text).Contains($"{Forced}");
     }
 
     private static string Schema(string rule) =>

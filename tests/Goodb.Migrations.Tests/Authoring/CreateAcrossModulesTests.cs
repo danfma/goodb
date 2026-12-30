@@ -67,7 +67,7 @@ public sealed class CreateAcrossModulesTests(string of)
             "module m; entity Item { id: Int @primary; other: String? @column(\"old\") }"
         );
 
-        await Assert.That(text).Contains("rename old to other;");
+        await Assert.That(text).Contains("rename old to other");
         await Assert.That(text).DoesNotContain("\nkeep entity Person");
     }
 
@@ -136,8 +136,8 @@ public sealed class CreateAcrossModulesTests(string of)
             "module m; entity Person { id: Int @primary } entity Item { id: Int @primary; owner: Person? }"
         );
 
-        await Assert.That(text).Contains("restore owner: Person?;");
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("restore owner: Person?");
+        await Assert.That(text).Contains("todo");
     }
 
     // A migration may write the module of the entity itself, and that is no other target.
@@ -205,8 +205,7 @@ public sealed class CreateAcrossModulesTests(string of)
     [Test]
     public async Task A_record_referring_to_entities_of_other_files_creates_and_replays_cleanly()
     {
-        var remote =
-            $"module {of}; entity Venue {{ t: Int; id: Int; rules {{ primary(t, id) }} }}";
+        var remote = $"module {of}; entity Venue {{ t: Int; id: Int; rules {{ primary(t, id) }} }}";
         var local = "module m; entity Room { t: Int; id: Int; rules { primary(t, id) } }";
         var records = $"module m; record Booking {{ room: Room; venue: {of}.Venue? }}";
 
@@ -215,7 +214,7 @@ public sealed class CreateAcrossModulesTests(string of)
         await Assert.That(created).Contains($"create module {of}");
         await Assert.That(created).Contains("create entity Venue {");
         await Assert.That(created).Contains("create entity Room {");
-        await Assert.That(created).Contains("primary(t, id);");
+        await Assert.That(created).Contains("primary(t, id)");
 
         // Replaying the created migration against the same three files produces no further changes.
         var after = Created([created], remote, local, records);

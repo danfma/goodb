@@ -55,7 +55,9 @@ public class CreateCollectionTableTests
     [Arguments("titles: Map<String, String>(table: \"titles\", value: \"text\");")]
     public async Task A_changed_option_restates_the_collection(string after)
     {
-        await Assert.That(Created(From(Titles), Head + after + " }")).Contains("alter " + after);
+        await Assert
+            .That(Created(From(Titles), Head + after + " }"))
+            .Contains("alter " + after.TrimEnd(';'));
     }
 
     [Test]
@@ -63,8 +65,8 @@ public class CreateCollectionTableTests
     {
         var text = Created(From(Titles), Head + "}");
 
-        await Assert.That(text).Contains("todo;");
-        await Assert.That(text).Contains("`alter entity Item { drop titles; }`");
+        await Assert.That(text).Contains("todo");
+        await Assert.That(text).Contains("`alter entity Item { drop titles }`");
         await Assert
             .That(
                 text.Split('\n')
@@ -80,7 +82,7 @@ public class CreateCollectionTableTests
     {
         var text = Created(From(Titles), Head + after + " }");
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).Contains(problem);
     }
 
@@ -92,7 +94,7 @@ public class CreateCollectionTableTests
             "module m; record A { street: String; number: Int } entity Item { id: Int @primary; a: List<A>(table: \"a\") }"
         );
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).Contains("takes 'number'");
     }
 
@@ -101,8 +103,8 @@ public class CreateCollectionTableTests
     {
         var text = Created(From(Titles), Head + "names: Map<String, String>(table: \"titles\"); }");
 
-        await Assert.That(text).Contains("todo;");
-        await Assert.That(text).Contains("`alter entity Item { rename titles to names; }`");
+        await Assert.That(text).Contains("todo");
+        await Assert.That(text).Contains("`alter entity Item { rename titles to names }`");
         await Assert.That(text).DoesNotContain("add names");
     }
 
@@ -113,7 +115,7 @@ public class CreateCollectionTableTests
 
         var text = Created(From(Titles), project);
 
-        await Assert.That(text).Contains("// rename entity Item to Thing;");
+        await Assert.That(text).Contains("// rename entity Item to Thing");
         await Assert.That(text).DoesNotContain("create entity Thing");
         await Assert.That(text).DoesNotContain("keep entity Item");
     }
@@ -159,7 +161,7 @@ public class CreateCollectionTableTests
     {
         var text = Created([before], project);
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).DoesNotContain(refused);
     }
 
@@ -174,7 +176,7 @@ public class CreateCollectionTableTests
             "module a @schema(\"y\"); entity Item { id: Int @primary; titles: Set<String>(table: \"t\") }"
         );
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).DoesNotContain("\nalter module a @schema(\"y\")");
     }
 
@@ -186,7 +188,7 @@ public class CreateCollectionTableTests
             "module m; record A { street: String } entity Item { id: Int @primary; a: List<A>(table: \"a\") }"
         );
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).Contains("'old'");
         await Assert
             .That(
@@ -216,12 +218,12 @@ public class CreateCollectionTableTests
         var text = Created(history, project);
 
         var suggested =
-            $"declare {{ alter entity Item {{ alter a: List<record {{ {after} }}>(table: \"a\") }} }} run {{ sql {{ SELECT 1 }} }}";
+            $"declare {{ alter entity Item {{ alter a: List<record {{ {after.TrimEnd(';')} }}>(table: \"a\") }} }} run {{ sql {{ SELECT 1 }} }}";
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).Contains($"`{suggested}`");
         await Assert.That(text).DoesNotContain("--allow-destructive");
-        await Assert.That(Created([.. history, "module m " + suggested], project)).IsEqualTo("");
+        await Assert.That(Created([.. history, "module m; " + suggested], project)).IsEqualTo("");
     }
 
     [Test]

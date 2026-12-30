@@ -250,8 +250,8 @@ public sealed class ShapeEmitTests
     }
 
     [Test]
-    [Arguments("select a { title, writer: { name } }", "a.title")]
-    [Arguments("select { headline = a.title, author = a.writer.name }", "a.title")]
+    [Arguments("select a { title; writer: { name } }", "a.title")]
+    [Arguments("select { headline = a.title; author = a.writer.name }", "a.title")]
     [Arguments("select a", "a.writer.name")]
     public async Task An_optional_filter_without_when_is_reported_in_a_relational_query(
         string select,
@@ -330,8 +330,8 @@ public sealed class ShapeEmitTests
     }
 
     [Test]
-    [Arguments("select a { title, title }")]
-    [Arguments("select a { writer: { name, name } }")]
+    [Arguments("select a { title; title }")]
+    [Arguments("select a { writer: { name; name } }")]
     public async Task Repeated_member_reports_ORM028(string select)
     {
         var ids = DiagnosticIds(

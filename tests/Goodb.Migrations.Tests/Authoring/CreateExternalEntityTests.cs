@@ -35,7 +35,7 @@ public sealed class CreateExternalEntityTests
         var second = Created([first], changed);
 
         await Assert.That(second).Contains("external entity Operator {");
-        await Assert.That(second).Contains("title: String;");
+        await Assert.That(second).Contains("title: String");
         await Assert.That(second).DoesNotContain("alter entity");
         await Assert.That(Created([first, second], changed)).DoesNotContain("entity");
     }
@@ -103,7 +103,7 @@ public sealed class CreateExternalEntityTests
                   // too, in a statement of its own after this block: postgres::sql { DROP POLICY its_name ON its_table; }
                   add postgres::policy(id == session::operator_id)
                   // This policy gives its roles more rows than they see now; decide, then write:
-                  // add postgres::policy(true, to: "auditor", name: "auditors");
+                  // add postgres::policy(true, to: "auditor", name: "auditors")
                 }
 
                 """
@@ -160,10 +160,10 @@ public sealed class CreateExternalEntityTests
         var first = Created([], Platform + table + "Operator { " + Id + " }");
 
         var second = Created([first], renamed);
-        var answered = Platform + "rename entity Operator to Worker";
+        var answered = Platform + "rename entity Operator to Worker;";
 
         await Assert.That(second).Contains("rename entity Operator to Worker");
-        await Assert.That(second).Contains("todo;");
+        await Assert.That(second).Contains("todo");
         await Assert.That(second).DoesNotContain("drop entity Operator");
         await Assert.That(second).DoesNotContain("entity Worker {");
         await Assert.That(Created([first, answered], renamed)).DoesNotContain("entity");
@@ -246,7 +246,7 @@ public sealed class CreateExternalEntityTests
             Platform + word + "entity Operator { " + Id + " title: String @column(\"name\"); }"
         );
 
-        await Assert.That(second).Contains("title: String @column(\"name\");");
+        await Assert.That(second).Contains("title: String @column(\"name\")");
         await Assert.That(second).DoesNotContain("todo");
     }
 
@@ -259,7 +259,7 @@ public sealed class CreateExternalEntityTests
                     + "create module platform; create entity Item { "
                     + Id
                     + " name: String @unique(name: \"by_name\"); }",
-                Platform + "keep entity Item",
+                Platform + "keep entity Item;",
             ],
             Platform
                 + "external entity Operator { "
@@ -267,7 +267,7 @@ public sealed class CreateExternalEntityTests
                 + " name: String @unique(name: \"by_name\"); }"
         );
 
-        await Assert.That(text).Contains("name: String @unique(name: \"by_name\");");
+        await Assert.That(text).Contains("name: String @unique(name: \"by_name\")");
         await Assert.That(text).DoesNotContain("todo");
     }
 }

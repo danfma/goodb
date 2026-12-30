@@ -367,7 +367,7 @@ public sealed class WhenDeletedTests
 
             entity Contract {
                 id: Int @primary
-                account: Account; {{annotation}}
+                account: Account {{annotation}}
             }
             """;
 

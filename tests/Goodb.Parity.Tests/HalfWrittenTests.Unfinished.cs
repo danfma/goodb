@@ -141,7 +141,10 @@ public sealed partial class HalfWrittenTests
 
     [Test]
     [Arguments("mutation m(id: Int) { insert User u { u.nmae = id; u.name = } }", "ORM011")]
-    [Arguments("mutation m(id: Int) { insert User u { u.id = id; u.id = id; u.name = } }", "ORM028")]
+    [Arguments(
+        "mutation m(id: Int) { insert User u { u.id = id; u.id = id; u.name = } }",
+        "ORM028"
+    )]
     [Arguments("mutation m(id: Int, name:) { delete User u where u.nmae == id }", "ORM011")]
     [Arguments("query q() { from u in User where u.name && u.id", "ORM065")]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id } }", "ORM026")]

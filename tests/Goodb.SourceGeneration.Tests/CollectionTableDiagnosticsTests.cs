@@ -35,7 +35,10 @@ public sealed class CollectionTableDiagnosticsTests
         """;
 
     [Test]
-    [Arguments("insert Product p { p.id = id; p.name = text; p.tags += text }", "insert has no row")]
+    [Arguments(
+        "insert Product p { p.id = id; p.name = text; p.tags += text }",
+        "insert has no row"
+    )]
     [Arguments("update Product p where p.id == id set { p.titles += text }", "set an item with")]
     [Arguments("update Product p where p.id == id set { p.tags[text] = text }", "only a Map")]
     [Arguments("update Product p where p.id == id set { p.tags = text }", "ORM058")]
@@ -44,8 +47,8 @@ public sealed class CollectionTableDiagnosticsTests
         "insert Product p matched by p.id { p.id = id; p.name = text; p.tags = set } else discard",
         "matched by"
     )]
-    [Arguments("update Product p where p.id == id set { p.name = text }; returning p.tags", "tags")]
-    [Arguments("delete Product p where p.id == id; returning p.tags", "tags")]
+    [Arguments("update Product p where p.id == id set { p.name = text } returning p.tags", "tags")]
+    [Arguments("delete Product p where p.id == id returning p.tags", "tags")]
     public async Task A_write_that_cannot_be_is_refused(string statement, string said)
     {
         var diagnostics = Filled.Diagnostics(
@@ -205,8 +208,7 @@ public sealed class CollectionTableDiagnosticsTests
     [Arguments("Value", "Set<String>")]
     public async Task An_owner_named_as_a_member_of_the_table_is_refused(string owner, string type)
     {
-        var schema =
-            $"module app; entity {owner} {{ id: Long @primary; x: {type}(table: \"t\") }}";
+        var schema = $"module app; entity {owner} {{ id: Long @primary; x: {type}(table: \"t\") }}";
         var said = string.Join('\n', Filled.Diagnostics(schema, ""));
 
         await Assert.That(said).Contains("ORM416");

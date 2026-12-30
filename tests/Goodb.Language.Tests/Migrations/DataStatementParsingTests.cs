@@ -43,10 +43,10 @@ public sealed class DataStatementParsingTests
     [Test]
     [Arguments("delete Role r", "ORM230(1,14)")]
     [Arguments("update Role r set { r.name = \"a\" }", "ORM230(1,15)")]
-    [Arguments("delete Role r where r.id == 1; drop entity Role", "ORM655(1,30)")]
+    [Arguments("delete Role r where r.id == 1 drop entity Role", "ORM655(1,30)")]
     [Arguments("insert Role { id = 1 }", "ORM239(1,13)")]
-    [Arguments("insert Role r { r.id = 1 }; returning r;", "ORM239(1,28)")]
-    [Arguments("delete Role r where r.id == 1; returning r.id;", "ORM239(1,31)")]
+    [Arguments("insert Role r { r.id = 1 } returning r", "ORM239(1,28)")]
+    [Arguments("delete Role r where r.id == 1 returning r.id", "ORM239(1,31)")]
     [Arguments("declare { insert Role r { r.id = 1 } } run { }", "ORM230(1,11)")]
     public async Task Says_what_is_wrong_and_where(string text, string places)
     {
@@ -60,9 +60,9 @@ public sealed class DataStatementParsingTests
             """
             module app
             update Role r set { r.name = "a" }
-            delete Role r where r.id == 
-            insert Role r { r.id = 1 }; returning r;
-            create entity A { id: Int @primary; }
+            delete Role r where r.id == ;
+            insert Role r { r.id = 1 } returning r
+            create entity A { id: Int @primary }
             """
         );
 

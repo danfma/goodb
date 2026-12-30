@@ -40,31 +40,31 @@ public sealed class AnnotationPlaceTests
     [Test]
     [Arguments(
         "module d; entity E { @primary @generated id: Long; }",
-        "an annotation before a member was removed; write 'id: Long @primary @generated;'"
+        "an annotation before a member was removed; write 'id: Long @primary @generated'"
     )]
     [Arguments(
         "module d; entity E { id: Int @primary; @max_length(120) @unique @column(\"n\") name: String?; }",
-        "an annotation before a member was removed; write 'name: String? @max_length(120) @unique @column(\"n\");'"
+        "an annotation before a member was removed; write 'name: String? @max_length(120) @unique @column(\"n\")'"
     )]
     [Arguments(
         "module d; entity E { id: Int @primary; @unique name: String @max_length(3); }",
-        "an annotation before a member was removed; write 'name: String @unique @max_length(3);'"
+        "an annotation before a member was removed; write 'name: String @unique @max_length(3)'"
     )]
     [Arguments(
         "module d; @min(0) @max(9) scalar S extending Int; entity E { id: Int @primary; s: S; }",
-        "an annotation before 'scalar' was removed; write 'scalar S extending Int @min(0) @max(9);'"
+        "an annotation before 'scalar' was removed; write 'scalar S extending Int @min(0) @max(9)'"
     )]
     [Arguments(
         "@schema(\"vendas\") module d; entity E { id: Int @primary; }",
-        "an annotation before 'module' was removed; write 'module d @schema(\"vendas\");'"
+        "an annotation before 'module' was removed; write 'module d @schema(\"vendas\")'"
     )]
     [Arguments(
         "module d; entity U { id: Int @primary; } entity E { id: Int @primary; @column(\"c\") owner: U; }",
-        "an annotation before a member was removed; write 'owner: U @column(\"c\");'"
+        "an annotation before a member was removed; write 'owner: U @column(\"c\")'"
     )]
     [Arguments(
         "module d; entity E { id: Int @primary; @column(\"etiquetas\") tags: Set<String>; }",
-        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\");'"
+        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\")'"
     )]
     public async Task Tells_the_old_place_once(string old, string message)
     {
@@ -133,7 +133,7 @@ public sealed class AnnotationPlaceTests
 
         await Assert
             .That(string.Join("\n", diagnostics))
-            .IsEqualTo("ORM036 '@min' goes after the base type: 'scalar S extending Int @min(0);'");
+            .IsEqualTo("ORM036 '@min' goes after the base type: 'scalar S extending Int @min(0)'");
     }
 
     [Test]
@@ -155,21 +155,21 @@ public sealed class AnnotationPlaceTests
 
         await Assert
             .That(string.Join("\n", diagnostics))
-            .IsEqualTo("ORM105 '@order_by' was removed; write 'lines: List<L>(order: at);'");
+            .IsEqualTo("ORM105 '@order_by' was removed; write 'lines: List<L>(order: at)'");
     }
 
     [Test]
     [Arguments(
         "id: Int @primary { constraint unique; }",
-        "'{ … }' was removed; write 'id: Int @primary @unique;'"
+        "'{ … }' was removed; write 'id: Int @primary @unique'"
     )]
     [Arguments(
         "@primary id: Int { constraint unique; }",
-        "'{ … }' was removed; write 'id: Int @primary @unique;'"
+        "'{ … }' was removed; write 'id: Int @primary @unique'"
     )]
     [Arguments(
         "@column(\"k\") id: Int primary;",
-        "'primary' was removed; write 'id: Int @column(\"k\") @primary;'"
+        "'primary' was removed; write 'id: Int @column(\"k\") @primary'"
     )]
     public async Task Puts_every_annotation_after_the_type_in_the_text_of_an_old_form(
         string member,
@@ -200,7 +200,7 @@ public sealed class AnnotationPlaceTests
             "module d; entity L { id: Int @primary; e: E; } entity E { id: Int @primary; lines: Set<L> @column(\"c\") { } }"
         );
 
-        await Assert.That(string.Join("\n", diagnostics)).Contains("'lines: Set<L>;'");
+        await Assert.That(string.Join("\n", diagnostics)).Contains("'lines: Set<L>'");
     }
 
     // A new line ends the module (090): the annotation on the line of the module stays with it.

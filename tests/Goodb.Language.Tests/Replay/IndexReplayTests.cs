@@ -12,7 +12,7 @@ namespace Goodb.Language.Tests.Replay;
 public sealed class IndexReplayTests
 {
     private const string Created =
-        "create module app; " + "create entity E { id: Int @primary; a: Int; b: Int } ";
+        "create module app; " + "create entity E { id: Int @primary; a: Int; b: Int }; ";
 
     [Test]
     [Arguments("add @index(missing);")]
@@ -47,7 +47,7 @@ public sealed class IndexReplayTests
     {
         var file = MigrationParser.Parse(
             "migrations/0001_m.goml",
-            "create module app " + statement
+            "create module app; " + statement
         );
 
         var replay = MigrationReplay.Run([file], NamingConvention.SnakeCase);

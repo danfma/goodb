@@ -19,14 +19,14 @@ public sealed class RemovedFormSuggestionTests
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {member} }}");
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM105 ");
-        await Assert.That(diagnostics.Single()).Contains("'id: Int @primary;'");
+        await Assert.That(diagnostics.Single()).Contains("'id: Int @primary'");
         await Assert.That(diagnostics.Single()).DoesNotContain("@db");
         await Assert.That(diagnostics.Single()).DoesNotContain("no annotation");
     }
 
     [Test]
-    [Arguments("annotation foo(\"bar\");", "'scalar S extending Int;'")]
-    [Arguments("constraint expression(\"bar\");", "'scalar S extending Int;'")]
+    [Arguments("annotation foo(\"bar\");", "'scalar S extending Int'")]
+    [Arguments("constraint expression(\"bar\");", "'scalar S extending Int'")]
     public async Task An_old_statement_of_a_scalar_that_no_annotation_says_is_not_suggested(
         string statement,
         string newText
@@ -104,7 +104,7 @@ public sealed class RemovedFormSuggestionTests
         var diagnostics = Filled.Diagnostics("module d; entity E { id: Int primary primary; }");
         var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
 
-        await Assert.That(removed).Contains("'id: Int @primary;'");
+        await Assert.That(removed).Contains("'id: Int @primary'");
     }
 
     // A scalar is told why as a member is, and names nothing that is not there.
@@ -119,7 +119,7 @@ public sealed class RemovedFormSuggestionTests
         var diagnostics = Filled.Diagnostics($"module d; scalar S extending Int {{ {statement} }}");
         var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
 
-        await Assert.That(removed).Contains("'scalar S extending Int;'");
+        await Assert.That(removed).Contains("'scalar S extending Int'");
         await Assert.That(removed).Contains(reason);
         await Assert.That(removed).DoesNotContain("without ''");
     }
@@ -194,8 +194,8 @@ public sealed class RemovedFormSuggestionTests
 
     // A key is written without arguments, so what stood in them is not judged, whatever the type of the member.
     [Test]
-    [Arguments("id: Uuid { constraint primary(1); }", "'id: Uuid @primary;'")]
-    [Arguments("id: Date { constraint unique(1); }", "'id: Date @unique;'")]
+    [Arguments("id: Uuid { constraint primary(1); }", "'id: Uuid @primary'")]
+    [Arguments("id: Date { constraint unique(1); }", "'id: Date @unique'")]
     public async Task The_arguments_of_an_old_key_do_not_take_its_suggestion_away(
         string member,
         string newText
@@ -230,12 +230,12 @@ public sealed class RemovedFormSuggestionTests
     }
 
     [Test]
-    [Arguments("a: Int; constraint check (a > 1);", "'check(a > 1);' in 'rules' of 'entity E'")]
+    [Arguments("a: Int; constraint check (a > 1);", "'check(a > 1)' in 'rules' of 'entity E'")]
     [Arguments(
         "a: Int; o: F; constraint unique on (a, o);",
-        "'unique(a, o);' in 'rules' of 'entity E'"
+        "'unique(a, o)' in 'rules' of 'entity E'"
     )]
-    [Arguments("a: Int { constraint check (a > 1); }", "'a: Int @check(a > 1);'")]
+    [Arguments("a: Int { constraint check (a > 1); }", "'a: Int @check(a > 1)'")]
     public async Task What_the_entity_takes_is_suggested(string members, string newText)
     {
         var diagnostics = Filled.Diagnostics(
@@ -273,7 +273,7 @@ public sealed class RemovedFormSuggestionTests
             .Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
             .ToList();
 
-        await Assert.That(removed.Count(x => x.Contains("'primary(a);'"))).IsEqualTo(1);
+        await Assert.That(removed.Count(x => x.Contains("'primary(a)'"))).IsEqualTo(1);
         await Assert.That(removed.Count(x => x.Contains("'@primary' does not take"))).IsEqualTo(1);
     }
 
@@ -304,9 +304,9 @@ public sealed class RemovedFormSuggestionTests
 
     // The annotation of a key has no place for the values that the old form took.
     [Test]
-    [Arguments("constraint unique(\"x\") on (a, b);", "unique(a, b);", true)]
-    [Arguments("constraint primary(\"x\") on (a, b);", "primary(a, b);", true)]
-    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "unique(a, b);", true)]
+    [Arguments("constraint unique(\"x\") on (a, b);", "unique(a, b)", true)]
+    [Arguments("constraint primary(\"x\") on (a, b);", "primary(a, b)", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "unique(a, b)", true)]
     [Arguments("c: Int { constraint unique(\"x\") on (a, nope); }", "unique(a, nope)", false)]
     public async Task A_key_is_judged_as_its_annotation_is_written(
         string statement,
@@ -339,7 +339,7 @@ public sealed class RemovedFormSuggestionTests
             diagnostics.Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
         );
 
-        await Assert.That(removed).Contains("primary(a, b);");
+        await Assert.That(removed).Contains("primary(a, b)");
         await Assert.That(removed).DoesNotContain("primary(a, c)");
     }
 
@@ -405,7 +405,7 @@ public sealed class RemovedFormSuggestionTests
 
         await Assert
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
-            .Contains("'a: Int @min(0);'");
+            .Contains("'a: Int @min(0)'");
     }
 
     // What is wrong with an annotation in front of the member is wrong in the new text too, which keeps it.

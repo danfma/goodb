@@ -43,7 +43,7 @@ public sealed class DefinitionTests
         session.Send("units.goql", AskedDocuments.Units);
         session.Send("schema.goql", AskedDocuments.Schema);
 
-        var answer = await session.At(Definition, "units.goql", "next, ", skip: 4);
+        var answer = await session.At(Definition, "units.goql", "next; ", skip: 4);
 
         await Assert.That(EditorSession.RangeOf(answer["result"]!)).IsEqualTo("4:6-4:10");
     }
@@ -51,7 +51,7 @@ public sealed class DefinitionTests
     [Test]
     [Arguments("select")]
     [Arguments("String")]
-    [Arguments("\n\nquery")]
+    [Arguments("\nquery")]
     public async Task Where_nothing_is_declared_the_answer_is_null(string marker)
     {
         await using var session = await Open();

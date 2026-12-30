@@ -150,7 +150,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
-        Create(directory, First.Replace("}", "note: String; }"), "two");
+        Create(directory, First.Replace("}", "; note: String }"), "two");
 
         var result = Create(directory, Second);
 

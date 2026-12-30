@@ -59,7 +59,7 @@ public sealed class CompletionIndexTests
     public async Task A_member_is_offered_the_names_alone(string annotation, string expected)
     {
         var labels = Asked.Labels(
-            $"module shop\nentity P {{ id: Int @primary; n: Int; {annotation} }}"
+            $"module shop\nentity P {{ id: Int @primary; n: Int {annotation} }}"
         );
 
         await Assert.That(labels).IsEquivalentTo(expected.Split(','));
@@ -84,7 +84,7 @@ public sealed class CompletionIndexTests
     )
     {
         var labels = Asked.Labels(
-            $"module shop\nentity P {{ id: Int @primary; n: String; {annotation} }}"
+            $"module shop\nentity P {{ id: Int @primary; n: String {annotation} }}"
         );
 
         await Assert.That(labels).IsEmpty();
@@ -143,7 +143,7 @@ public sealed class CompletionIndexTests
             .At(
                 "module shop\n"
                     + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0) } }\n"
-                    + "mutation put() { insert P t matched by t.id, t;.| { t.id = 1 } else discard }",
+                    + "mutation put() { insert P t matched by t.id, t.| { t.id = 1 } else discard }",
                 RepositoryProjects.Settings with
                 {
                     Database = TargetDatabase.PostgreSql,
@@ -161,7 +161,7 @@ public sealed class CompletionIndexTests
         var labels = Asked.Labels(
             "module shop\n"
                 + "entity P { id: Int @primary; n: Int; venue: String; rules { unique(id, venue, where: n > 0) } }\n"
-                + "mutation put() { insert P t matched by t;.| { t.id = 1 } else discard }"
+                + "mutation put() { insert P t matched by t.| { t.id = 1 } else discard }"
         );
 
         await Assert.That(labels).Contains("id");

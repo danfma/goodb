@@ -483,7 +483,7 @@ public sealed class ExtensionConformanceTests
 
         await ExtensionDatabase.ApplyAsync(
             database.Superuser,
-            Unaccent + "\ncreate postgres::extension pg_trgm"
+            Unaccent + "\ncreate postgres::extension pg_trgm;"
         );
 
         var after = await MissingAsync(database, project);

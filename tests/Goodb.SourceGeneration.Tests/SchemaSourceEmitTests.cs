@@ -16,8 +16,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The snapshot carries the text of the schema files (specs/031, piece E), read from the compiled code.</summary>
 public sealed class SchemaSourceEmitTests
 {
-    private const string Schema =
-        "module app\nentity User { id: Uuid @primary; email: String }\n";
+    private const string Schema = "module app\nentity User { id: Uuid @primary; email: String }\n";
 
     private static readonly string[] Both = ["schema/b.goql", "schema/odd.goql"];
 

@@ -121,11 +121,11 @@ public sealed class AliasTests
             """;
 
         var written = GeneratedOutput.Run(
-            $"{Schema} query q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Page", "Title")} }}"
+            $"{Schema}\nquery q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Page", "Title")} }}"
         );
 
         var aliased = GeneratedOutput.Run(
-            $"{Schema} query q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Sheet", "Entry")} }}"
+            $"{Schema}\nquery q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Sheet", "Entry")} }}"
         );
 
         await Assert.That(written.Diagnostics).IsEmpty();
@@ -201,13 +201,13 @@ public sealed class AliasTests
     }
 
     [Test]
-    [Arguments("alias A = String;?;")]
-    [Arguments("alias A = List<B;?>;")]
-    [Arguments("alias A = Map<String;?, B>;")]
+    [Arguments("alias A = String?")]
+    [Arguments("alias A = List<B?>")]
+    [Arguments("alias A = Map<String?, B>")]
     public async Task An_alias_is_not_optional(string alias)
     {
         var result = GeneratedOutput.Run(
-            $"module app; {alias} entity B {{ id: Int @primary; a: A?; }}"
+            $"module app; {alias}; entity B {{ id: Int @primary; a: A?; }}"
         );
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM322"]);

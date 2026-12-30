@@ -81,10 +81,10 @@ public sealed partial class HalfWrittenTests
 
         var files = new List<(string, string)>
         {
-            ("schema/a.goql", "module app " + User),
+            ("schema/a.goql", "module app; " + User),
             (
                 "schema/b.goql",
-                "module app "
+                "module app; "
                     + User
                     + "entity Post { id: Int @primary; writer: User } "
                     + "query q() { from p in Post select p { id; writer: { name } } }"

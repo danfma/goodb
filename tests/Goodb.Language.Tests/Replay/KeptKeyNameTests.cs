@@ -84,7 +84,7 @@ public sealed class KeptKeyNameTests
             .IsEqualTo(
                 "ORM236 0004(1,29): Ticket.seat was kept with the columns 'seat_row', 'seat_column', and parts of the "
                     + "key of Seat were renamed since; a part that was renamed has to take its name again for the "
-                    + "restore; otherwise write 'alter entity Ticket { drop seat; }' above this line."
+                    + "restore; otherwise write 'alter entity Ticket { drop seat }' above this line."
             );
     }
 
@@ -128,11 +128,7 @@ public sealed class KeptKeyNameTests
     {
         await Assert
             .That(
-                Said(
-                    "keep entity CheckIn; keep entity Booking",
-                    Exchange,
-                    "restore entity Booking"
-                )
+                Said("keep entity CheckIn; keep entity Booking", Exchange, "restore entity Booking")
             )
             .EndsWith("for the restore; otherwise write it with 'declare'.");
     }
@@ -188,7 +184,7 @@ public sealed class KeptKeyNameTests
             "declare { "
             + Exchange
                 .Replace("Seat { ", "Seat { remove primary(row, column); ")
-                .Replace(" }", " add primary(row, column); }")
+                .Replace(" }", "; add primary(row, column) }")
             + " } run { sql { SELECT 1 } }";
 
         await Assert
@@ -367,7 +363,7 @@ public sealed class KeptKeyNameTests
     [Test]
     public async Task A_keep_after_its_parts_is_taken_in_a_declare()
     {
-        var statement = Exchange.Replace(" }", " keep beside; }");
+        var statement = Exchange.Replace(" }", "; keep beside }");
 
         await Assert
             .That(Said($"declare {{ {statement} }} run {{ sql {{ SELECT 1 }} }}"))
@@ -385,5 +381,5 @@ public sealed class KeptKeyNameTests
     }
 
     private static string Said(params string[] changes) =>
-        Replayed.Said([Hall, .. changes.Select(x => "module hall " + x)]);
+        Replayed.Said([Hall, .. changes.Select(x => "module hall; " + x)]);
 }

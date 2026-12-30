@@ -31,32 +31,32 @@ public sealed class MigrationAnnotationPlaceTests
     [Arguments(
         "create @schema(\"public\") module sales;",
         "create module sales @schema(\"public\");",
-        "an annotation before 'module' was removed; write 'create module sales @schema(\"public\");'"
+        "an annotation before 'module' was removed; write 'create module sales @schema(\"public\")'"
     )]
     [Arguments(
         "alter @schema(\"shop\") module sales;",
         "alter module sales @schema(\"shop\");",
-        "an annotation before 'module' was removed; write 'alter module sales @schema(\"shop\");'"
+        "an annotation before 'module' was removed; write 'alter module sales @schema(\"shop\")'"
     )]
     [Arguments(
         "create entity C { @primary @generated id: Int; }",
         "create entity C { id: Int @primary @generated; }",
-        "an annotation before a member was removed; write 'id: Int @primary @generated;'"
+        "an annotation before a member was removed; write 'id: Int @primary @generated'"
     )]
     [Arguments(
         "alter entity C { add @column(\"cel\") mobile: String = \"none\"; }",
         "alter entity C { add mobile: String @column(\"cel\") = \"none\"; }",
-        "an annotation before a member was removed; write 'mobile: String @column(\"cel\") = \"none\";'"
+        "an annotation before a member was removed; write 'mobile: String @column(\"cel\") = \"none\"'"
     )]
     [Arguments(
         "alter entity C { alter @unique @column(\"x\") a: Int? @max(9); }",
         "alter entity C { alter a: Int? @unique @column(\"x\") @max(9); }",
-        "an annotation before a member was removed; write 'a: Int? @unique @column(\"x\") @max(9);'"
+        "an annotation before a member was removed; write 'a: Int? @unique @column(\"x\") @max(9)'"
     )]
     [Arguments(
         "alter entity C { add @column(\"etiquetas\") tags: Set<String>; }",
         "alter entity C { add tags: Set<String> @column(\"etiquetas\"); }",
-        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\");'"
+        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\")'"
     )]
     public async Task Tells_the_old_place_once_and_reads_what_it_says(
         string old,

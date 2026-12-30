@@ -231,14 +231,14 @@ public sealed class DataStatementReplayTests
 
     // A migration has no session, so no value of one is written by its statements.
     [Test]
-    [Arguments("insert Note n { n.id = 1; n.owner = session::user }", 36)]
-    [Arguments("insert Note n { n.id = 1; n.owner = \"u-\" + session::user }", 43)]
+    [Arguments("insert Note n { n.id = 1; n.owner = session::user }", 37)]
+    [Arguments("insert Note n { n.id = 1; n.owner = \"u-\" + session::user }", 44)]
     [Arguments("update Note n where n.owner == session::user set { n.id = 2 }", 32)]
     [Arguments("update Note n where n.id == 1 set { n.owner = session::user }", 47)]
     [Arguments("delete Note n where n.id == 1 && (n.owner == session::user)", 46)]
     [Arguments(
         "insert Note n matched by n.id { n.id = 1; n.owner = \"a\" } else update { n.owner = session::user }",
-        82
+        83
     )]
     public async Task A_session_value_that_is_written_is_ORM239_at_its_place(
         string statement,

@@ -72,24 +72,24 @@ public sealed class SubqueryNestingLimitTests
     [Test]
     public async Task A_value_made_of_another_twenty_thousand_times_is_reported() =>
         await AssertReported(
-            "query q() { from x in A let v0 = x.id + 1 "
-                + Chain(Huge, i => $"let v{i} = v{i - 1} + 1 ")
+            "query q() { from x in A let v0 = x.id + 1; "
+                + Chain(Huge, i => $"let v{i} = v{i - 1} + 1; ")
                 + $"where v{Huge} > 0 select x }}"
         );
 
     [Test]
     public async Task A_value_read_twice_and_made_of_another_twenty_thousand_times_is_reported() =>
         await AssertReported(
-            "query q() { from x in A let v0 = x.id + 1 "
-                + Chain(Huge, i => $"let v{i} = v{i - 1} + v{i - 1} ")
+            "query q() { from x in A let v0 = x.id + 1; "
+                + Chain(Huge, i => $"let v{i} = v{i - 1} + v{i - 1}; ")
                 + $"where v{Huge} > v{Huge} select x }}"
         );
 
     [Test]
     public async Task A_collection_named_after_another_twenty_thousand_times_is_reported() =>
         await AssertReported(
-            "query q() { from x in A let c0 = x.all "
-                + Chain(Huge, i => $"let c{i} = c{i - 1} ")
+            "query q() { from x in A let c0 = x.all; "
+                + Chain(Huge, i => $"let c{i} = c{i - 1}; ")
                 + $"select {{ n = count(c{Huge}) }} }}"
         );
 
@@ -98,11 +98,11 @@ public sealed class SubqueryNestingLimitTests
     public async Task A_named_query_that_reads_the_one_before_it_is_reported()
     {
         await AssertReported(
-            "query q() { from x in A let c0 = (from b in x.all select b.id) "
+            "query q() { from x in A let c0 = (from b in x.all select b.id); "
                 + Chain(
                     40,
                     i =>
-                        $"let c{i} = (from b{i} in x.all where count(c{i - 1}) > 0 && any(c{i - 1}) select b{i}.id) "
+                        $"let c{i} = (from b{i} in x.all where count(c{i - 1}) > 0 && any(c{i - 1}) select b{i}.id); "
                 )
                 + "select { n = count(c40) } }"
         );
@@ -121,11 +121,11 @@ public sealed class SubqueryNestingLimitTests
     {
         var result = Run(
             Schema
-                + "query q() { from x in A let v0 = x.id + 1 "
-                + Chain(30, i => $"let v{i} = v{i - 1} + v{i - 1} - v{i - 1} ")
+                + "query q() { from x in A let v0 = x.id + 1; "
+                + Chain(30, i => $"let v{i} = v{i - 1} + v{i - 1} - v{i - 1}; ")
                 + "where v30 > 0 order by x.id "
                 + Repeated("take 1 where x.id > 0 ", 8)
-                + "select { x.id, n = count(from a in x.all where count(from b in x.all where any(from c in x.all where c.id > 0)) > 0) } }"
+                + "select { x.id; n = count(from a in x.all where count(from b in x.all where any(from c in x.all where c.id > 0)) > 0) } }"
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -138,8 +138,8 @@ public sealed class SubqueryNestingLimitTests
     {
         var result = Run(
             Schema
-                + $"query q() {{ from x in A let v0 = {Balanced(0, 8192)} "
-                + Chain(20, i => $"let v{i} = v{i - 1} && x.id > 0 ")
+                + $"query q() {{ from x in A let v0 = {Balanced(0, 8192)}; "
+                + Chain(20, i => $"let v{i} = v{i - 1} && x.id > 0; ")
                 + "where v20 select x }"
         );
 
@@ -152,7 +152,7 @@ public sealed class SubqueryNestingLimitTests
     public async Task A_value_deep_as_its_uses_and_its_body_together_is_reported()
     {
         var sum = string.Join(" + ", Enumerable.Repeat("1", 480));
-        var inner = $"sum(from d in x.all let v = d.id select v + {sum})";
+        var inner = $"sum(from d in x.all let v = d.id; select v + {sum})";
 
         await AssertReported(
             $"query q() {{ from x in A select {{ n = sum(from b in x.all let w = {inner}; select w + {sum}) }} }}"
@@ -171,7 +171,7 @@ public sealed class SubqueryNestingLimitTests
 
             lets.Append(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"let s{i} = (from b{i} in x.all select {value}) "
+                $"let s{i} = (from b{i} in x.all select {value}); "
             );
 
             value = $"sum(from v{i} in s{i} select {uses})";
@@ -193,7 +193,7 @@ public sealed class SubqueryNestingLimitTests
 
             lets.Append(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"let s{i} = (from b{i} in x.all let u{i} = {value} + b{i}.id; select u{i}) "
+                $"let s{i} = (from b{i} in x.all let u{i} = {value} + b{i}.id; select u{i}); "
             );
 
             value = $"sum(from q{i} in s{i} select {uses})";
@@ -224,11 +224,11 @@ public sealed class SubqueryNestingLimitTests
         var terms = string.Join(" + ", Enumerable.Repeat("p0", 10));
         var result = Run(
             Schema
-                + "query q() { from x in A let p0 = x.id + 1 "
+                + "query q() { from x in A let p0 = x.id + 1; "
                 + Chain(
                     14,
                     i =>
-                        $"let s{i} = {terms.Replace("p0", $"p{i - 1}", System.StringComparison.Ordinal)}; let p{i} = s{i} "
+                        $"let s{i} = {terms.Replace("p0", $"p{i - 1}", System.StringComparison.Ordinal)}; let p{i} = s{i}; "
                 )
                 + "where p14 > 0 && p14 > x.id select x }"
         );

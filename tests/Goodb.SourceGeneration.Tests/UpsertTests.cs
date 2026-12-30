@@ -33,12 +33,12 @@ public sealed class UpsertTests
     private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";
 
     private const string InsertBlock =
-        "{ i.id = id i.code = code i.stock = stock i.name = name i.owner = owner i.shelf = 1 }";
+        "{ i.id = id; i.code = code; i.stock = stock; i.name = name; i.owner = owner; i.shelf = 1 }";
 
     private static string Insert(string matchedBy = "") =>
         matchedBy.Length == 0
             ? $"insert Item i {InsertBlock}"
-            : $"insert Item i matched by {matchedBy}; {InsertBlock}";
+            : $"insert Item i matched by {matchedBy} {InsertBlock}";
 
     [Test]
     [Arguments("i.stock")]
@@ -72,7 +72,7 @@ public sealed class UpsertTests
     [Arguments("i.owner, i.shelf", "else update { i.owner = owner }", "ORM091")]
     [Arguments("i.owner, i.shelf", "else update { i.shelf += 1 }", "ORM091")]
     [Arguments("i.id", "else update { }", "ORM059")]
-    [Arguments("i.id", "else update { i.name = name i.name = name }", "ORM028")]
+    [Arguments("i.id", "else update { i.name = name; i.name = name }", "ORM028")]
     [Arguments("i.id", "else update { i.missing = name }", "ORM011")]
     [Arguments("i.id", "else update { i.name = ghost }", "ORM012")]
     [Arguments("i.id", "else update { i.stock = name }", "ORM058")]
@@ -139,7 +139,7 @@ public sealed class UpsertTests
 
     [Test]
     [Arguments("i.id", "else update { i.name = \"old\" }")]
-    [Arguments("i.id", "else update { i.name = name i.note = \"old\" } returning { i.id }")]
+    [Arguments("i.id", "else update { i.name = name; i.note = \"old\" } returning { i.id }")]
     public async Task A_text_that_says_old_is_a_value(string matchedBy, string tail)
     {
         await Assert.That(Diagnostics(matchedBy, tail)).IsEmpty();
@@ -213,7 +213,7 @@ public sealed class UpsertTests
             mutation key({{Parameters}}) { {{Insert("i.id")}} else discard returning i.id }
             mutation part({{Parameters}}) { {{Insert(
                 "i.id"
-            )}} else discard returning { i.id, i.note } }
+            )}} else discard returning { i.id; i.note } }
             """;
 
         var generated = Generated(source);
@@ -264,7 +264,7 @@ public sealed class UpsertTests
 
     [Test]
     [Arguments("i.stock = stock + 1", "ORM072", "write 'i.stock' for the member")]
-    [Arguments("i.stock += 1 i.note = name == name ? name : code", "ORM070", "")]
+    [Arguments("i.stock += 1; i.note = name == name ? name : code", "ORM070", "")]
     public async Task A_parameter_named_as_a_member_is_not_read_for_it_in_the_update(
         string assignments,
         string id,
@@ -345,7 +345,7 @@ public sealed class UpsertTests
     public async Task Only_a_row_that_is_updated_cannot_be_called_excluded()
     {
         var unit =
-            "mutation m(id: Int) { insert Owner excluded matched by excluded.id { excluded.id = id excluded.name = \"a\" }";
+            "mutation m(id: Int) { insert Owner excluded matched by excluded.id { excluded.id = id; excluded.name = \"a\" }";
 
         await Assert.That(Run($"{unit} else discard }}")).IsEmpty();
 
@@ -358,7 +358,7 @@ public sealed class UpsertTests
     [Arguments("else discard")]
     [Arguments("else discard returning i")]
     [Arguments("else discard returning i.id")]
-    [Arguments("else discard returning { i.id, i.note }")]
+    [Arguments("else discard returning { i.id; i.note }")]
     public async Task Discard_needs_no_target(string clause)
     {
         await Assert.That(Diagnostics("", clause)).IsEmpty();

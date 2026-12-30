@@ -22,16 +22,16 @@ public sealed class RemovedCollectionAnnotationTests
         """;
 
     [Test]
-    [Arguments("@order_by(position) items: List<Line>;", "'items: List<Line>(order: position);'")]
+    [Arguments("@order_by(position) items: List<Line>;", "'items: List<Line>(order: position)'")]
     [Arguments(
         "@order_by(position desc) items: List<Line>;",
-        "'items: List<Line>(order: position desc);'"
+        "'items: List<Line>(order: position desc)'"
     )]
     [Arguments(
         "@order_by(group desc, position) items: List<Line>;",
-        "'items: List<Line>(order: [group desc, position]);'"
+        "'items: List<Line>(order: [group desc, position])'"
     )]
-    [Arguments("@key(code) items: Map<String, Line>;", "'items: Map<String, Line>(key: code);'")]
+    [Arguments("@key(code) items: Map<String, Line>;", "'items: Map<String, Line>(key: code)'")]
     public async Task The_error_shows_the_whole_declaration_and_it_builds(
         string member,
         string written
@@ -46,8 +46,8 @@ public sealed class RemovedCollectionAnnotationTests
     }
 
     [Test]
-    [Arguments("@order_by(position) items: Set<Line>;", "'items: Set<Line>;'")]
-    [Arguments("@key(code) items: Bag<Line>;", "'items: Bag<Line>;'")]
+    [Arguments("@order_by(position) items: Set<Line>;", "'items: Set<Line>'")]
+    [Arguments("@key(code) items: Bag<Line>;", "'items: Bag<Line>'")]
     public async Task On_another_kind_the_declaration_is_shown_without_it(
         string member,
         string written

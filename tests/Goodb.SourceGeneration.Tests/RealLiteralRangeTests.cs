@@ -25,7 +25,7 @@ public sealed class RealLiteralRangeTests
     [Arguments("query q() { from r in Reading where r.single in [1.5, #] select r }", true)]
     [Arguments("mutation q() { delete Reading r where r.single == # }", true)]
     [Arguments(
-        "mutation q() { insert Reading r { r.id = 1 r.single = # r.ratio = 1 } }",
+        "mutation q() { insert Reading r { r.id = 1; r.single = #; r.ratio = 1 } }",
         true,
         "ORM058"
     )]

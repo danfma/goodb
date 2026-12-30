@@ -57,7 +57,7 @@ public sealed class NarrowingTests
     )]
     public async Task A_type_that_does_not_widen_is_refused(string migration, string said)
     {
-        await Assert.That(Replayed.Said(Shop, "module shop" + migration)).Contains(said);
+        await Assert.That(Replayed.Said(Shop, "module shop;" + migration)).Contains(said);
     }
 
     [Test]
@@ -80,7 +80,7 @@ public sealed class NarrowingTests
     [Arguments("declare { alter entity Item { alter x: Int } } run { sql { SELECT 1 } }")]
     public async Task A_widening_and_a_change_in_declare_are_taken(string migration)
     {
-        await Assert.That(Replayed.Said(Shop, "module shop" + migration)).IsEqualTo("");
+        await Assert.That(Replayed.Said(Shop, "module shop;" + migration)).IsEqualTo("");
     }
 
     // The columns of a key stay with the entity whose key it is, whatever the parts of another one are called (040).
@@ -127,7 +127,7 @@ public sealed class NarrowingTests
             "module hall; alter entity Ticket { "
             + changes.Replace(
                 "LATE",
-                "} create entity Late { a: Int; b: Int; rules { primary(a, b); } } alter entity Ticket { add note: String?; "
+                "}; create entity Late { a: Int; b: Int; rules { primary(a, b) } }; alter entity Ticket { add note: String?; "
             )
             + " }";
 
@@ -141,9 +141,7 @@ public sealed class NarrowingTests
     [Test]
     [Arguments("alter entity Ticket { alter seat: Seat? }")]
     [Arguments("alter entity Ticket { alter room: Room? }")]
-    [Arguments(
-        "alter entity Ticket { alter room: Late }; create entity Late { id: Int @primary }"
-    )]
+    [Arguments("alter entity Ticket { alter room: Late }; create entity Late { id: Int @primary }")]
     [Arguments(
         "alter entity Ticket { keep n; restore n: Late?; alter n: Late? }; create entity Late { id: Int @primary }"
     )]
@@ -161,7 +159,7 @@ public sealed class NarrowingTests
         string migration
     )
     {
-        await Assert.That(Replayed.Said(Hall, "module hall" + migration)).IsEqualTo("");
+        await Assert.That(Replayed.Said(Hall, "module hall;" + migration)).IsEqualTo("");
     }
 
     // 049: the entity that comes later has the name of the one referred to, and is another.

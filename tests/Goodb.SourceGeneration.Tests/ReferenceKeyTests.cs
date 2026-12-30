@@ -77,7 +77,9 @@ public sealed class ReferenceKeyTests
     [Test]
     [Arguments("insert Owner o { o.id = id; o.target = key }")]
     [Arguments("insert Owner o { o.id = id; o.target = \"x\" }")]
-    [Arguments("with t = (insert Owner x { x.id = id }) insert Owner o { o.id = id o.target = t }")]
+    [Arguments(
+        "with t = (insert Owner x { x.id = id }); insert Owner o { o.id = id; o.target = t }"
+    )]
     public async Task Assignment_to_a_reference_to_a_missing_entity_keeps_ORM002(string body)
     {
         var result = Run(

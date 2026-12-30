@@ -120,7 +120,7 @@ internal sealed class RandomMigrations(int seed)
     private string Referring() =>
         Pick(_schema.Entities) is { IsKept: false } entity
         && Pick(_schema.Entities.Where(x => x.Module == entity.Module)) is { } target
-            ? $"alter entity {Written(entity)} {{ add {One(Members)}: {target.Name}?;{Column()} }}"
+            ? $"alter entity {Written(entity)} {{ add {One(Members)}: {target.Name}?{Column()} }}"
             : Create();
 
     private string Statement() =>

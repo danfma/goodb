@@ -743,6 +743,40 @@ public sealed class LineEndRulesTests
     }
 
     [Test]
+    public async Task Next_line_members_named_db_primary_or_concurrency_are_not_read_as_removed_modifiers()
+    {
+        const string text = """
+            module app
+
+            entity Purchase {
+              id: Int @primary
+              note: String @column("note_col")
+              db: String
+              primary: Int
+              concurrency: Int
+            }
+            """;
+
+        var result = Run(text);
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Stray_semicolon_on_its_own_line_is_not_consumed_by_previous_declaration()
+    {
+        const string text = """
+            module app
+            ;
+            entity E { id: Int @primary }
+            """;
+
+        var diagnostics = Run(text).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
     public async Task Missing_closing_brace_and_broken_member_recover_to_next_declaration()
     {
         const string text = """

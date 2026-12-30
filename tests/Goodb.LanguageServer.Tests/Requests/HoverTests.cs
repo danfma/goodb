@@ -33,7 +33,7 @@ public sealed class HoverTests
             .IsEqualTo(
                 """
                 ```goodbql
-                name: String @column("full`name");
+                name: String @column("full`name")
                 ```
 
                 member
@@ -93,13 +93,13 @@ public sealed class HoverTests
     {
         await using var session = await Open("plaintext");
 
-        var (kind, value, _) = await Shown(session, "next, ");
+        var (kind, value, _) = await Shown(session, "next; ");
 
         await Assert.That(kind).IsEqualTo("plaintext");
 
         await Assert
             .That(value)
-            .IsEqualTo("let next = b.owner.name\n\nvalue of a; let\n\nType: String");
+            .IsEqualTo("let next = b.owner.name\n\nvalue of a let\n\nType: String");
     }
 
     [Test]

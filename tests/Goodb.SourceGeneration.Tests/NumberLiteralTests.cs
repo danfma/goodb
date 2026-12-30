@@ -116,7 +116,7 @@ public sealed class NumberLiteralTests
     }
 
     private static string Unit(string member, string literal) =>
-        $"{Schema}\nmutation m() {{ insert T t {{ t.id = 1 t.{member} = {literal} }} }}";
+        $"{Schema}\nmutation m() {{ insert T t {{ t.id = 1; t.{member} = {literal} }} }}";
 
     private static List<string> Report(string goql) => [.. Diagnostics(goql).Select(x => x.Id)];
 

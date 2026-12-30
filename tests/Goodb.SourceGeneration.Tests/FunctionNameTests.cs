@@ -30,7 +30,7 @@ public sealed class FunctionNameTests
     public async Task A_function_declared_twice_in_a_file_is_reported()
     {
         var result = Run(
-            new TestAdditionalText("schema/one.goql", $"module app; {Function} {Function}")
+            new TestAdditionalText("schema/one.goql", $"module app; {Function}; {Function}")
         );
 
         await Assert.That(Reported(result)).IsEquivalentTo(["ORM371"]);
@@ -42,7 +42,7 @@ public sealed class FunctionNameTests
     {
         var result = Run(
             new("schema/b.goql", "module app; function fold(value: Int): Int = \"fold\""),
-            new("schema/a.goql", $"module app; {Function} query q() {{ select fold(\"a\") }}")
+            new("schema/a.goql", $"module app; {Function}; query q() {{ select fold(\"a\") }}")
         );
 
         await Assert.That(Reported(result)).IsEquivalentTo(["ORM371"]);

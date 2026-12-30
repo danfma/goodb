@@ -15,11 +15,11 @@ public sealed class SuggestionAcrossModulesTests
 {
     private const string Keep = "entity Keep { id: Int @primary }";
     private const string Visit = "entity Visit { id: Int @primary }";
-    private const string A = "module a @schema(\"public\") ";
-    private const string B = "module b @schema(\"public\") ";
+    private const string A = "module a @schema(\"public\"); ";
+    private const string B = "module b @schema(\"public\"); ";
 
     private const string Both =
-        "create module a @schema(\"public\"); create " + Keep + " create " + Visit;
+        "create module a @schema(\"public\"); create " + Keep + "; create " + Visit;
 
     private const string InB =
         "create module b @schema(\"public\"); rename entity a.Visit to b.Visit";
@@ -29,7 +29,7 @@ public sealed class SuggestionAcrossModulesTests
     {
         var text = Created([Both], A + Keep, B + Visit);
 
-        await Assert.That(text).Contains("// rename entity a.Visit to b.Visit;");
+        await Assert.That(text).Contains("// rename entity a.Visit to b.Visit");
         await NothingIsLeft([Both], A + Keep, B + Visit);
     }
 
@@ -40,17 +40,13 @@ public sealed class SuggestionAcrossModulesTests
 
         var text = Created([Both], A + Keep + renamed);
 
-        await Assert.That(text).Contains("// rename entity Visit to Meeting;");
+        await Assert.That(text).Contains("// rename entity Visit to Meeting");
         await NothingIsLeft([Both], A + Keep + renamed);
     }
 
     [Test]
     public async Task An_entity_that_goes_back_is_named_with_its_first_module() =>
-        await NothingIsLeft(
-            [Both, InB],
-            A + Keep + Visit,
-            B + "entity Other { id: Int @primary }"
-        );
+        await NothingIsLeft([Both, InB], A + Keep + Visit, B + "entity Other { id: Int @primary }");
 
     [Test]
     public async Task An_entity_takes_another_name_and_another_module() =>
@@ -62,9 +58,7 @@ public sealed class SuggestionAcrossModulesTests
 
     // Each entity of it is suggested by itself, whichever refers to the other.
     [Test]
-    [Arguments(
-        "entity Keep { id: Int @primary; visit: Visit } entity Visit { id: Int @primary }"
-    )]
+    [Arguments("entity Keep { id: Int @primary; visit: Visit } entity Visit { id: Int @primary }")]
     [Arguments("entity Keep { id: Int @primary } entity Visit { id: Int @primary; keep: Keep }")]
     [Arguments(
         "entity Keep { id: Int @primary; visit: Visit? } entity Visit { id: Int @primary; keep: Keep? }"
@@ -72,8 +66,10 @@ public sealed class SuggestionAcrossModulesTests
     public async Task A_module_that_takes_another_name_takes_its_entities(string entities)
     {
         var made =
-            "create module a @schema(\"public\") "
-            + entities.Replace("entity", "create entity", StringComparison.Ordinal);
+            "create module a @schema(\"public\"); "
+            + entities
+                .Replace("} entity", "}; create entity", StringComparison.Ordinal)
+                .Replace("entity Keep", "create entity Keep", StringComparison.Ordinal);
 
         await NothingIsLeft([made], B + entities);
     }
@@ -81,7 +77,7 @@ public sealed class SuggestionAcrossModulesTests
     [Test]
     public async Task What_refers_to_an_entity_that_moves_goes_on_referring_to_it() =>
         await NothingIsLeft(
-            [Both + " create module m; create entity Order { id: Int @primary; visit: a.Visit }"],
+            [Both + "; create module m; create entity Order { id: Int @primary; visit: a.Visit }"],
             A + Keep,
             B + Visit,
             "module m; entity Order { id: Int @primary; visit: b.Visit }"
@@ -99,7 +95,7 @@ public sealed class SuggestionAcrossModulesTests
 
         var text = Created(kept, B + Keep + Visit);
 
-        await Assert.That(text.Split("// restore module a;").Length - 1).IsEqualTo(1);
+        await Assert.That(text.Split("// restore module a").Length - 1).IsEqualTo(1);
         await NothingIsLeft(kept, B + Keep + Visit);
     }
 
@@ -111,14 +107,14 @@ public sealed class SuggestionAcrossModulesTests
         var text = Created(kept, A + Keep, B + Visit);
 
         await Assert.That(text).Contains("\nrestore module a");
-        await Assert.That(text).DoesNotContain("// restore module a;");
+        await Assert.That(text).DoesNotContain("// restore module a");
         await NothingIsLeft(kept, A + Keep, B + Visit);
     }
 
     [Test]
     public async Task An_external_entity_goes_to_another_module() =>
         await NothingIsLeft(
-            ["create module a @schema(\"public\"); create " + Keep + " external " + Visit],
+            ["create module a @schema(\"public\"); create " + Keep + "; external " + Visit],
             A + Keep,
             B + "external " + Visit
         );
@@ -129,9 +125,9 @@ public sealed class SuggestionAcrossModulesTests
             [
                 "create module a @schema(\"public\"); create session t: Int; create "
                     + Keep
-                    + " create entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }",
+                    + "; create entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }",
             ],
-            A + "session t: Int " + Keep,
+            A + "session t: Int; " + Keep,
             B
                 + "session t: Int; entity Visit { id: Int @primary; t: Int; rules { postgres::policy(t == session::t) } }"
         );
@@ -152,9 +148,9 @@ public sealed class SuggestionAcrossModulesTests
     )
     {
         var made =
-            $"create module a @schema(\"public\"); create {declared} create {Keep} create {visit}";
+            $"create module a @schema(\"public\"); create {declared}; create {Keep}; create {visit}";
 
-        var text = Created([made], A + Keep, B + declared + visit);
+        var text = Created([made], A + Keep, B + declared + "; " + visit);
         var lines = text.Split('\n').ToList();
         var at = lines.IndexOf("// " + drop);
 
@@ -173,17 +169,17 @@ public sealed class SuggestionAcrossModulesTests
         const string visit = "entity Visit { id: Int @primary; t: String @default(next()) }";
 
         var made =
-            $"create module a @schema(\"public\"); create {function} create {Keep} create {visit}";
+            $"create module a @schema(\"public\"); create {function}; create {Keep}; create {visit}";
 
-        var asked = Created([made], A + Keep, B + function + visit);
+        var asked = Created([made], A + Keep, B + function + "; " + visit);
         var taken = TakenSuggestions.Of(asked);
-        var closing = Created([made, taken], A + Keep, B + function + visit);
+        var closing = Created([made, taken], A + Keep, B + function + "; " + visit);
 
         await Assert.That(asked).DoesNotContain("drop function");
         await Assert.That(closing).Contains("drop function next");
 
         await Assert
-            .That(Created([made, taken, closing], A + Keep, B + function + visit))
+            .That(Created([made, taken, closing], A + Keep, B + function + "; " + visit))
             .IsEqualTo(string.Empty);
     }
 
@@ -193,7 +189,7 @@ public sealed class SuggestionAcrossModulesTests
         var taken = TakenSuggestions.Of(Created(migrations, project));
         var next = Created([.. migrations, taken], project);
 
-        await Assert.That(taken).DoesNotContain("todo;");
+        await Assert.That(taken).DoesNotContain("todo");
 
         await Assert.That(next.Split('\n').Where(x => x.Length > 0 && !IsKeptModule(x))).IsEmpty();
     }

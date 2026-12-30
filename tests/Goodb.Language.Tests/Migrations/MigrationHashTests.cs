@@ -22,8 +22,8 @@ public sealed class MigrationHashTests
 
     [Test]
     [Arguments("module app\r\nkeep entity Coupon\r\n")]
-    [Arguments("\uFEFFmodule app;\nkeep entity Coupon;\n")]
-    [Arguments("\uFEFFmodule app;\r\nkeep entity Coupon;\r\n")]
+    [Arguments("\uFEFFmodule app\nkeep entity Coupon\n")]
+    [Arguments("\uFEFFmodule app\r\nkeep entity Coupon\r\n")]
     public async Task Leaves_out_the_byte_order_mark_and_the_line_ends_of_a_system(string text)
     {
         await Assert.That(MigrationHash.Of(text)).IsEqualTo(MigrationHash.Of(Migration));

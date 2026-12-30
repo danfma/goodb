@@ -110,7 +110,7 @@ public sealed class DiagnosingTests
             + "entity Line { id: Uuid @primary; order: Order; }\n"
             + "mutation place_order(note: String, line_id: Uuid) {\n"
             + "  with o = (insert Order x { x.note = note })\n"
-            + "  insert Line l { l.id = line_id, l.order = o }\n"
+            + "  insert Line l { l.id = line_id; l.order = o }\n"
             + "}\n";
 
         var found = await session.OpenDocument("shop.goql", text);
@@ -141,8 +141,8 @@ public sealed class DiagnosingTests
             + "entity Order { id: Uuid @primary; note: String; }\n"
             + "entity Line { id: Uuid @primary; order: Order; }\n"
             + "mutation place_order(order_id: Uuid, note: String, line_id: Uuid) {\n"
-            + "  with o = (insert Order x { x.id = order_id, x.note = note })\n"
-            + "  insert Line l { l.id = line_id, l.order = o }\n"
+            + "  with o = (insert Order x { x.id = order_id; x.note = note })\n"
+            + "  insert Line l { l.id = line_id; l.order = o }\n"
             + "}\n";
 
         var found = await session.OpenDocument("shop.goql", text);
@@ -162,7 +162,7 @@ public sealed class DiagnosingTests
             "module shop;\n"
             + "entity Item { id: Int @primary; name: String; stock: Int; }\n"
             + "mutation m(id: Int, name: String, stock: Int) {\n"
-            + "  insert Item i matched by i.id { i.id = id i.name = name i.stock = stock }\n"
+            + "  insert Item i matched by i.id { i.id = id; i.name = name; i.stock = stock }\n"
             + "  else update { i.name = name } if i.stock < stock\n"
             + "}\n";
 

@@ -40,8 +40,8 @@ public sealed class CreateWhenDeletedTests
     {
         var text = Schemas.Created([], WithRulesSchema);
 
-        await Assert.That(text).Contains("account: Account @when_deleted(delete);");
-        await Assert.That(text).Contains("lead: Lead? @when_deleted(null);");
+        await Assert.That(text).Contains("account: Account @when_deleted(delete)");
+        await Assert.That(text).Contains("lead: Lead? @when_deleted(null)");
     }
 
     [Test]
@@ -52,15 +52,15 @@ public sealed class CreateWhenDeletedTests
 
         await Assert
             .That(Running(addRules))
-            .Contains("alter account: Account @when_deleted(delete);");
+            .Contains("alter account: Account @when_deleted(delete)");
 
-        await Assert.That(Running(addRules)).Contains("alter lead: Lead? @when_deleted(null);");
+        await Assert.That(Running(addRules)).Contains("alter lead: Lead? @when_deleted(null)");
         await Assert.That(addRules).DoesNotContain("todo").And.DoesNotContain("drop ");
 
         var removeRules = Schemas.Created([initial, addRules], DefaultSchema);
 
-        await Assert.That(Running(removeRules)).Contains("alter account: Account;");
-        await Assert.That(Running(removeRules)).Contains("alter lead: Lead?;");
+        await Assert.That(Running(removeRules)).Contains("alter account: Account");
+        await Assert.That(Running(removeRules)).Contains("alter lead: Lead?");
         await Assert.That(removeRules).DoesNotContain("@when_deleted");
     }
 
@@ -78,8 +78,8 @@ public sealed class CreateWhenDeletedTests
 
         var text = Schemas.Created([], schema);
 
-        await Assert.That(text).Contains("account: Account @when_deleted(delete);");
-        await Assert.That(text).Contains("lead: Lead? @when_deleted(null);");
+        await Assert.That(text).Contains("account: Account @when_deleted(delete)");
+        await Assert.That(text).Contains("lead: Lead? @when_deleted(null)");
     }
 
     [Test]
@@ -107,7 +107,7 @@ public sealed class CreateWhenDeletedTests
 
         await Assert
             .That(first.File!.Text)
-            .Contains("lead: Lead? by (tenant_id shared, id) @when_deleted(null);");
+            .Contains("lead: Lead? by (tenant_id shared, id) @when_deleted(null)");
 
         var lockText =
             $"goodb-migrations 1 naming=snake_case\ninit {MigrationHash.Of(first.File.Text).Value} 1\n";

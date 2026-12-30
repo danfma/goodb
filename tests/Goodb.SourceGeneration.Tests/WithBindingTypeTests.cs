@@ -105,7 +105,7 @@ public sealed class WithBindingTypeTests
 
     [Test]
     [Arguments("returning x")]
-    [Arguments("returning { x.id, x.name }")]
+    [Arguments("returning { x.id; x.name }")]
     public async Task Binding_that_is_not_one_value_reports_ORM045(string returning)
     {
         var result = Run(
@@ -121,10 +121,10 @@ public sealed class WithBindingTypeTests
     }
 
     [Test]
-    [Arguments("", "r.writer = a r.title = name r.hits = id")]
-    [Arguments("returning x.id", "r.writer = a r.title = name r.hits = id")]
-    [Arguments("returning x.id", "r.writer = id r.title = name r.hits = a")]
-    [Arguments("returning x.name", "r.writer = id r.title = a r.hits = id")]
+    [Arguments("", "r.writer = a; r.title = name; r.hits = id")]
+    [Arguments("returning x.id", "r.writer = a; r.title = name; r.hits = id")]
+    [Arguments("returning x.id", "r.writer = id; r.title = name; r.hits = a")]
+    [Arguments("returning x.name", "r.writer = id; r.title = a; r.hits = id")]
     public async Task Binding_of_the_type_of_the_member_is_accepted(
         string returning,
         string assignments
@@ -134,7 +134,7 @@ public sealed class WithBindingTypeTests
             $$"""
             mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              insert Article r { r.id = id {{assignments}} }
+              insert Article r { r.id = id; {{assignments}} }
             }
             """
         );

@@ -69,7 +69,7 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task An_extension_takes_the_schema_annotation_alone()
     {
-        var labels = Asked.Labels("module shop\npostgres::extension unaccent @;|;");
+        var labels = Asked.Labels("module shop\npostgres::extension unaccent @|;");
 
         await Assert.That(labels).IsEquivalentTo(["schema"]);
     }
@@ -77,9 +77,9 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task Into_is_offered_after_a_nested_object()
     {
-        var ofReference = InQuery("from b in Book select b { writer: { name }; | }");
-        var ofCollection = InQuery("from b in Book select b { chapters: { heading }; | title }");
-        var deeper = InQuery("from c in Chapter select c { book: { writer: { name }; | } }");
+        var ofReference = InQuery("from b in Book select b { writer: { name } | }");
+        var ofCollection = InQuery("from b in Book select b { chapters: { heading } | title }");
+        var deeper = InQuery("from c in Chapter select c { book: { writer: { name } | } }");
 
         await Assert.That(ofReference).Contains("into").And.Contains("title");
         await Assert.That(ofCollection).Contains("into");
@@ -90,7 +90,7 @@ public sealed class CompletionLaterSyntaxTests
     [Test]
     public async Task Nothing_is_offered_for_the_type_after_a_nested_into()
     {
-        var labels = InQuery("from b in Book select b { writer: { name }; into; | }");
+        var labels = InQuery("from b in Book select b { writer: { name } into | }");
 
         await Assert.That(labels).IsEmpty();
     }
@@ -113,7 +113,7 @@ public sealed class CompletionLaterSyntaxTests
     public async Task Into_is_not_offered_after_a_nested_object_of_rows_that_no_member_holds()
     {
         var labels = InQuery(
-            "from b in Book let n = (from c in b.chapters select c { book: { title }; | }); select b"
+            "from b in Book let n = (from c in b.chapters select c { book: { title } | }); select b"
         );
 
         await Assert.That(labels).DoesNotContain("into");
@@ -124,7 +124,7 @@ public sealed class CompletionLaterSyntaxTests
     {
         var ofRow = InQuery("from b in Book select b |");
         var ofList = InQuery("from b in Book select { b.id; b.title } |");
-        var ofMember = InQuery("from b in Book select b { headings: chapters.heading; | }");
+        var ofMember = InQuery("from b in Book select b { headings: chapters.heading | }");
         var ofShape = InQuery("from b in Book select b { title } |");
 
         await Assert.That(ofRow).DoesNotContain("into");

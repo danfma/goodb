@@ -22,7 +22,7 @@ public sealed class PositionTests
     public async Task Counts_columns_in_the_negotiated_encoding(string encoding, string newLine)
     {
         await using var session = await EditorSession.Open(new SampleProject(), [encoding]);
-        var text = Samples.Schema.Replace("  name: String;", Line).Replace("\n", newLine);
+        var text = Samples.Schema.Replace("  name: String", Line).Replace("\n", newLine);
         var at = text.IndexOf("Strin", StringComparison.Ordinal);
 
         var found = await session.OpenDocument("shop.goql", text);

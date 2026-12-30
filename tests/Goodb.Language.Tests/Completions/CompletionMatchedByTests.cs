@@ -39,27 +39,27 @@ public sealed class CompletionMatchedByTests
 
     [Test]
     [Arguments("insert Page p |", "matched,{ … }")]
-    [Arguments("insert Page p; matched |", "by")]
-    [Arguments("insert Page p matched by; |", "p.id,p.path")]
-    [Arguments("insert Page p matched by p.path; |", "where,{ … }")]
+    [Arguments("insert Page p matched |", "by")]
+    [Arguments("insert Page p matched by |", "p.id,p.path")]
+    [Arguments("insert Page p matched by p.path |", "where,{ … }")]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 }; |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } |",
         "else"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else; |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else |",
         "update,discard,keep"
     )]
     [Arguments(
-        "insert Page p { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else; |",
+        "insert Page p { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else |",
         "discard"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update; |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update |",
         "same,if"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same; |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same |",
         "except,if"
     )]
     [Arguments(
@@ -67,21 +67,21 @@ public sealed class CompletionMatchedByTests
         "else,returning"
     )]
     [Arguments(
-        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same if p.last_visit <= at; else |",
+        "insert Page p matched by p.path { p.id = id; p.path = path; p.first_visit = at; p.last_visit = at; p.visits = 1 } else update same if p.last_visit <= at else |",
         "keep,discard"
     )]
     [Arguments("update Page p |", "matched,where")]
-    [Arguments("update Page p; matched |", "by")]
+    [Arguments("update Page p matched |", "by")]
     [Arguments("update Page p matched by |", "p.id,p.path")]
     [Arguments("update Page p matched by p.path == path |", "where")]
-    [Arguments("update Page p matched by p.path == path { p.last_visit = at }; |", "else")]
-    [Arguments("update Page p matched by p.path == path { p.last_visit = at }; else |", "insert")]
+    [Arguments("update Page p matched by p.path == path { p.last_visit = at } |", "else")]
+    [Arguments("update Page p matched by p.path == path { p.last_visit = at } else |", "insert")]
     [Arguments(
-        "update Page p matched by p.path == path { p.last_visit = at } else insert; |",
+        "update Page p matched by p.path == path { p.last_visit = at } else insert |",
         "same"
     )]
     [Arguments(
-        "update Page p matched by p.path == path { p.last_visit = at } else insert same; |",
+        "update Page p matched by p.path == path { p.last_visit = at } else insert same |",
         "except"
     )]
     public async Task Matched_by_and_else_words_are_offered_at_each_position(
@@ -104,7 +104,7 @@ public sealed class CompletionMatchedByTests
             Schema
             + """
                 mutation load(rows: List<PageInput>) {
-                    insert Page p from row in rows; |
+                    insert Page p from row in rows |
                 }
                 """;
 
@@ -121,7 +121,7 @@ public sealed class CompletionMatchedByTests
             Schema
             + """
                 mutation save(id: Int, matched: String, same: String, except: String, keep: Int, discard: Int) {
-                    insert KeywordRow k matched by k;.| {
+                    insert KeywordRow k matched by k.| {
                         k.id = id
                         k.matched = matched
                         k.same = same

@@ -45,8 +45,8 @@ public sealed class CreateExtensionTests
     public async Task What_the_migrations_give_is_not_written_again()
     {
         var text = Created(
-            [Unaccent + "\ncreate module app"],
-            Module + "postgres::extension unaccent"
+            [Unaccent + "\ncreate module app;"],
+            Module + "postgres::extension unaccent;"
         );
 
         await Assert.That(text).DoesNotContain("extension");
@@ -55,7 +55,7 @@ public sealed class CreateExtensionTests
     [Test]
     public async Task A_changed_schema_is_altered()
     {
-        var text = Created([Unaccent], Module + "postgres::extension unaccent @schema(\"ext\")");
+        var text = Created([Unaccent], Module + "postgres::extension unaccent @schema(\"ext\");");
 
         await Assert.That(text).Contains("alter postgres::extension unaccent @schema(\"ext\")");
     }
@@ -67,7 +67,7 @@ public sealed class CreateExtensionTests
 
         await Assert
             .That(text)
-            .Contains("keep postgres::extension unaccent // drop postgres::extension unaccent;");
+            .Contains("keep postgres::extension unaccent // drop postgres::extension unaccent");
 
         var replayed = Replayed(Unaccent, text);
 
@@ -80,7 +80,7 @@ public sealed class CreateExtensionTests
     {
         var text = Created(
             [Unaccent, "keep postgres::extension unaccent"],
-            Module + "postgres::extension unaccent"
+            Module + "postgres::extension unaccent;"
         );
 
         await Assert.That(text).Contains("restore postgres::extension unaccent");

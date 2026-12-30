@@ -20,13 +20,13 @@ public sealed class CompletionWhenDeletedTests
     public async Task Offers_when_deleted_on_references_and_not_on_values_or_collections()
     {
         var onReference = Asked.At(
-            Header + "entity Contract { id: Int @primary; account: Account @;| }"
+            Header + "entity Contract { id: Int @primary; account: Account @| }"
         );
 
-        var onValue = Asked.At(Header + "entity Contract { id: Int @primary; title: String @;| }");
+        var onValue = Asked.At(Header + "entity Contract { id: Int @primary; title: String @| }");
 
         var onCollection = Asked.At(
-            Header + "entity Contract { id: Int @primary; accounts: Set<Account> @;| }"
+            Header + "entity Contract { id: Int @primary; accounts: Set<Account> @| }"
         );
 
         var item = onReference.Items.FirstOrDefault(x => x.Label == "when_deleted");

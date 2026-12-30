@@ -139,23 +139,23 @@ public class CreateTests
                 }
 
                 alter entity Item {
-                  keep note           // drop note;
+                  keep note            // drop note
                   // The foreign key of "owner_id" goes; the column and its data stay.
-                  keep owner          // drop owner;
+                  keep owner           // drop owner
                 }
 
-                keep entity Person  // drop entity Person;
+                keep entity Person   // drop entity Person
 
                 // Its foreign keys go; the table and its data stay.
-                keep entity Line    // drop entity Line;
+                keep entity Line     // drop entity Line
 
-                keep entity Tag     // drop entity Tag;
+                keep entity Tag      // drop entity Tag
 
                 module other
 
-                keep entity Gone    // drop entity Gone;
+                keep entity Gone     // drop entity Gone
 
-                keep module other   // drop module other;
+                keep module other    // drop module other
 
                 """
             );
@@ -190,10 +190,7 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    [
-                        .. From("note: String @unique;"),
-                        "module m; alter entity Item { keep note }",
-                    ],
+                    [.. From("note: String @unique;"), "module m; alter entity Item { keep note }"],
                     Head + "note: String; }"
                 )
             )
@@ -233,7 +230,7 @@ public class CreateTests
 
                 alter entity Item {
                   add other: Int?
-                  keep note           // drop note;
+                  keep note            // drop note
                 }
 
                 """
@@ -298,7 +295,7 @@ public class CreateTests
     }
 
     [Test]
-    [Arguments("", "add data: Bytes?;")]
+    [Arguments("", "add data: Bytes?")]
     [Arguments("data: Bytes?;", null)]
     public async Task Bytes_that_become_required_are_filled_between_two_changes(
         string before,
@@ -309,8 +306,8 @@ public class CreateTests
 
         // Bytes have no literal, so no 'todo' of a value could be replaced.
         await Assert.That(written).DoesNotContain("= todo");
-        await Assert.That(written).Contains("\ntodo;\n");
-        await Assert.That(written).Contains("alter data: Bytes;");
+        await Assert.That(written).Contains("\ntodo\n");
+        await Assert.That(written).Contains("alter data: Bytes");
 
         if (optional is not null)
         {
@@ -384,9 +381,9 @@ public class CreateTests
 
                 alter entity Item {
                   // Is `email` the old `mail`? Then write this instead of the `add` and the `keep`:
-                  // rename mail to email;
+                  // rename mail to email
                   add email: String?
-                  keep mail           // drop mail;
+                  keep mail            // drop mail
                 }
 
                 """
@@ -403,8 +400,8 @@ public class CreateTests
                 module m
 
                 // `Item.email` takes the column "mail" of `mail`: decide between a rename and another column.
-                // alter entity Item { rename mail to email; }
-                todo;
+                // alter entity Item { rename mail to email }
+                todo
 
                 """
             );
@@ -542,12 +539,12 @@ public class CreateTests
                 module m
 
                 // `Thing` has the table of `Item`: if it is the same entity, write this instead.
-                // rename entity Item to Thing;
-                // alter @table("item") entity Thing;
-                todo;
+                // rename entity Item to Thing
+                // alter @table("item") entity Thing
+                todo
 
                 // `Line` waits for `Thing`, which is not written yet.
-                todo;
+                todo
 
                 """
             );
@@ -597,8 +594,8 @@ public class CreateTests
                 module m
 
                 // `Item.b` takes the column "a" of `a`: decide between a rename and another column.
-                // alter entity Item { rename a to b; }
-                todo;
+                // alter entity Item { rename a to b }
+                todo
 
                 """
             );
@@ -626,11 +623,11 @@ public class CreateTests
                 }
 
                 // Give each row that exists its own value before the members below are required.
-                todo;
+                todo
 
                 alter entity Item {
-                  alter code: String @unique;
-                  alter owner: Person @unique;
+                  alter code: String @unique
+                  alter owner: Person @unique
                 }
 
                 """
@@ -661,12 +658,12 @@ public class CreateTests
                 }
 
                 // Give each row that exists its own value before the members below are required.
-                todo;
+                todo
 
                 alter entity Item {
-                  alter a: String @default("open") @unique;
-                  alter version: Int @concurrency @unique;
-                  alter note: String? @default("open") @unique;
+                  alter a: String @default("open") @unique
+                  alter version: Int @concurrency @unique
+                  alter note: String? @default("open") @unique
                 }
 
                 """
@@ -790,8 +787,8 @@ public class CreateTests
                 alter entity Customer {
                   // Existing rows need a value, or make it optional: `phone: String?`.
                   add phone: String = todo
-                  keep notes          // drop notes;
-                  keep fax            // drop fax;
+                  keep notes           // drop notes
+                  keep fax             // drop fax
                 }
 
                 """
@@ -808,7 +805,7 @@ public class CreateTests
                     "module m; entity Team { id: Int @primary; lead: User? } entity User { id: Int @primary; team: Team }"
                 )
             )
-            .Contains("lead: User?;");
+            .Contains("lead: User?");
     }
 
     [Test]
@@ -838,7 +835,7 @@ public class CreateTests
                     "module m; @table(\"Things\") entity New { id: Int @primary }"
                 )
             )
-            .Contains("// rename entity Old to New;");
+            .Contains("// rename entity Old to New");
     }
 
     [Test]
@@ -1024,7 +1021,7 @@ public class CreateTests
 
     // The columns of the key stay, and what they are called in the reference is exchanged.
     [Test]
-    [Arguments("alter entity Pass { keep seat }", "restore seat: Seat?;")]
+    [Arguments("alter entity Pass { keep seat }", "restore seat: Seat?")]
     [Arguments("keep entity Pass", "restore entity Pass")]
     public async Task A_kept_reference_whose_parts_exchanged_their_names_comes_back_in_a_declare(
         string keep,
@@ -1043,7 +1040,7 @@ public class CreateTests
             "module m; entity Seat { column: Int @column(\"r\"); row: Int @column(\"c\"); rules { primary(column, row) } } "
             + "entity Pass { id: Int @primary; seat: Seat? }";
 
-        var crossed = Created([First, $"module m; {keep} {Exchange}"], Project);
+        var crossed = Created([First, $"module m; {keep}; {Exchange}"], Project);
 
         await Assert.That(crossed).Contains("declare {");
         await Assert.That(crossed).Contains(restore);
@@ -1052,7 +1049,7 @@ public class CreateTests
             .Contains("\"seat_row\" holds the part that is called column now.");
 
         var kept = Created(
-            [First, $"module m; {keep} {Exchange} {Exchange}"],
+            [First, $"module m; {keep}; {Exchange}; {Exchange}"],
             Project
                 .Replace("primary(column, row)", "primary(row, column)")
                 .Replace(
@@ -1131,10 +1128,13 @@ public class CreateTests
 
         var text = Created(
             [
-                "create module m " + Entities.Replace("entity ", "create entity "),
+                "create module m; "
+                    + Entities
+                        .Replace("} entity ", "}; create entity ")
+                        .Replace("entity Seat", "create entity Seat"),
                 "module m; keep entity Pass; keep entity Spot; drop entity Seat",
             ],
-            "module m " + Entities
+            "module m; " + Entities
         );
 
         await Assert
@@ -1190,8 +1190,8 @@ public class CreateTests
         );
 
         await Assert.That(text).Contains("declare {");
-        await Assert.That(text).Contains("restore owner: Person?;");
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("restore owner: Person?");
+        await Assert.That(text).Contains("todo");
     }
 
     // 035: an alias is gone after the parser, and one file declares it for every file of its module.
@@ -1250,7 +1250,7 @@ public class CreateTests
 
         await Assert.That(second).Contains("alter entity Item {");
         await Assert.That(second).Contains("alter entity Note {");
-        await Assert.That(second.Split("add seen: DateTime? @unique;").Length).IsEqualTo(3);
+        await Assert.That(second.Split("add seen: DateTime? @unique").Length).IsEqualTo(3);
     }
 
     // 034: the options of a collection are of no column.
@@ -1443,7 +1443,7 @@ public class CreateTests
 
     // Entity 'E0' has the table 't0', 'E1' has 't1', and so on, each moved on by the shift.
     private static string Tables(int count, int shift) =>
-        "module m "
+        "module m; "
         + string.Join(
             " ",
             Enumerable
@@ -1503,10 +1503,7 @@ public class CreateTests
         await Assert
             .That(
                 Created(
-                    [
-                        .. From("note: String @unique;"),
-                        "module m; alter entity Item { keep note }",
-                    ],
+                    [.. From("note: String @unique;"), "module m; alter entity Item { keep note }"],
                     Head + "note: String @unique; }"
                 )
             )
@@ -1521,10 +1518,10 @@ public class CreateTests
                 }
 
                 // Give each row that exists its own value before the members below are required.
-                todo;
+                todo
 
                 alter entity Item {
-                  alter note: String @unique;
+                  alter note: String @unique
                 }
 
                 """
@@ -1551,15 +1548,15 @@ public class CreateTests
                 }
 
                 // Give each row that exists its own value before the members below are required.
-                todo;
+                todo
 
                 alter entity Item {
-                  alter a: String @unique;
+                  alter a: String @unique
                 }
 
                 """.Replace(
-                    "  alter a: String? @unique;",
-                    "  " + warning + "alter a: String? @unique;"
+                    "  alter a: String? @unique",
+                    "  " + warning + "alter a: String? @unique"
                 )
             );
     }

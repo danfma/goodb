@@ -26,7 +26,7 @@ public class CreateIndexTests
             $"module m; @table(\"thing\") {Members}"
         );
 
-        await Assert.That(text).Contains($"remove index(name: \"{name}\");");
+        await Assert.That(text).Contains($"remove index(name: \"{name}\")");
     }
 
     // One value would be in two rows of the index.
@@ -52,10 +52,10 @@ public class CreateIndexTests
                 }
 
                 // Give each row that exists its own value before the members below are required.
-                todo;
+                todo
 
                 alter entity Item {
-                  alter c: String;
+                  alter c: String
                 }
 
                 """
@@ -72,7 +72,7 @@ public class CreateIndexTests
                 + "entity Item { id: Int @primary; v: Int; w: Int; c: Int; rules { unique(v, where: c > 0) } }"
         );
 
-        await Assert.That(text).Contains("add c: Int = todo;");
+        await Assert.That(text).Contains("add c: Int = todo");
     }
 
     [Test]
@@ -85,13 +85,13 @@ public class CreateIndexTests
     )
     {
         var text = Created(
-            [$"create module m; create entity Item {{ id: Int @primary; v: Int; {kept} w: Int }}"],
-            $"module m; entity Other {{ id: Int @primary; v: Int; {wanted} }}"
+            [$"create module m; create entity Item {{ id: Int @primary; v: Int {kept}; w: Int }}"],
+            $"module m; entity Other {{ id: Int @primary; v: Int {wanted} }}"
         );
 
         await Assert.That(text).Contains("\"held\" is the name");
         await Assert.That(text).Contains("`m.Item` keeps");
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
     }
 
     // What the rename takes with it would be there twice under one name. 'M' is the member, before and after.
@@ -138,7 +138,7 @@ public class CreateIndexTests
         var schema = $"module m; {after.Replace("M", "fresh")}";
         var text = Created([created], schema);
 
-        await Assert.That(text).Contains("// rename old to fresh;");
+        await Assert.That(text).Contains("// rename old to fresh");
 
         await Assert
             .That(text)
@@ -192,7 +192,7 @@ public class CreateIndexTests
         var schema = $"module m; {after.Replace("M", "fresh")}";
         var text = Created([created], schema);
 
-        await Assert.That(text).Contains("// rename old to fresh;");
+        await Assert.That(text).Contains("// rename old to fresh");
 
         await Assert
             .That(text)
@@ -218,7 +218,7 @@ public class CreateIndexTests
             "entity Item { id: Int @primary; tags: Set<String> @postgres::index(using: \"gin\") }";
 
         var added = Created([$"create module m; create {Without}"], $"module m; {With}");
-        await Assert.That(added).Contains("add postgres::index(tags, using: \"gin\");");
+        await Assert.That(added).Contains("add postgres::index(tags, using: \"gin\")");
 
         await Assert
             .That(Created([$"create module m; create {With}"], $"module m; {With}"))
@@ -234,14 +234,14 @@ public class CreateIndexTests
             [
                 $"create module m; external entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First} }} }}",
             ],
-            $"module m; entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First}; unique(v, where: w > 0, name: \"k2\") }} }}"
+            $"module m; entity Item {{ id: Int @primary; v: Int; w: Int; rules {{ {First} unique(v, where: w > 0, name: \"k2\") }} }}"
         );
 
         var adopted = text[..text.IndexOf("alter entity", System.StringComparison.Ordinal)];
 
         await Assert.That(adopted).Contains("k1");
         await Assert.That(adopted).DoesNotContain("k2");
-        await Assert.That(text).Contains("add unique(v, where: w > 0, name: \"k2\");");
+        await Assert.That(text).Contains("add unique(v, where: w > 0, name: \"k2\")");
     }
 
     // For the replay an adopted index is one that was added: nothing is left to write.

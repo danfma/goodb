@@ -163,7 +163,7 @@ public sealed class TraitTests
     [Test]
     [Arguments("entity T { id: Int @primary }")]
     [Arguments("abstract entity T { y: Int }")]
-    [Arguments("scalar T extending String")]
+    [Arguments("scalar T extending String;")]
     [Arguments("trait T { z: Int }")]
     public async Task A_trait_takes_a_name_of_its_own(string other)
     {

@@ -61,7 +61,7 @@ public sealed class NestingLimitTests
             "query q() { from x in A select { v = # } }",
             "query q() { from x in A order by # select x }",
             "mutation m() { update A x where x.id == 1 set { x.id = # } }",
-            "mutation m() { insert A x { x.id = 1, x.s = # } }",
+            "mutation m() { insert A x { x.id = 1; x.s = # } }",
         ];
 
     [Test]
@@ -275,7 +275,7 @@ public sealed class NestingLimitTests
     {
         var result = Run(
             "module app;\nentity A { id: Int @primary; j: Json; }\n"
-                + "mutation m() { insert A a { a.id = 1, a.j = \""
+                + "mutation m() { insert A a { a.id = 1; a.j = \""
                 + Repeated("[", 200_000)
                 + Repeated("]", 200_000)
                 + "\" } }"

@@ -157,9 +157,7 @@ public class CreateKeyPartTests
 
             await Assert.That(rounds.Create(Schemas.Project(School("id", "id")))).IsNull();
             await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
-            await Assert
-                .That(rounds.Migrations[^1])
-                .Contains("remove unique(enrollment.id, seat);");
+            await Assert.That(rounds.Migrations[^1]).Contains("remove unique(enrollment.id, seat)");
             await Assert.That(rounds.Create(Schemas.Project(School("number", part)))).IsNull();
             await Assert.That(rounds.Migrations.Count).IsEqualTo(2);
         }
@@ -219,7 +217,7 @@ public class CreateKeyPartTests
                 await Assert.That(restored).Contains($"remove {head}");
             }
 
-            var written = restored.Replace("todo;", "sql { SELECT 1 }");
+            var written = restored.Replace("todo", "sql { SELECT 1 }");
 
             await Assert.That(Schemas.Created([.. migrations, written], project)).IsEmpty();
         }
@@ -247,8 +245,8 @@ public class CreateKeyPartTests
         var m2 = Schemas.Created([m1], [withoutRef]);
         var m3 = Schemas.Created([m1, m2], [withRef]);
 
-        await Assert.That(m2).Contains("keep room;");
-        await Assert.That(m3).Contains("restore room: Room by (code) = todo;");
+        await Assert.That(m2).Contains("keep room");
+        await Assert.That(m3).Contains("restore room: Room by (code) = todo");
         await Assert.That(m3).DoesNotContain("declare");
 
         var rounds = new CreateRounds();
@@ -295,7 +293,7 @@ public class CreateKeyPartTests
         var m2 = Schemas.Created([m1], [$"module app; {room} {withoutRef}"]);
         var m3 = Schemas.Created([m1, m2], [$"module app; {room} {withAllShared}"]);
 
-        await Assert.That(m2).Contains("keep room;");
+        await Assert.That(m2).Contains("keep room");
         await Assert.That(m3).Contains("declare");
     }
 
@@ -312,7 +310,7 @@ public class CreateKeyPartTests
         var m2 = Schemas.Created([m1], [$"module app; {leaf20} {mid} {bookingWithoutRef}"]);
         var m3 = Schemas.Created([m1, m2], [$"module app; {leaf10} {mid} {bookingWithRef}"]);
 
-        await Assert.That(m2).Contains("keep mid;");
+        await Assert.That(m2).Contains("keep mid");
         await Assert.That(m3).Contains("declare");
     }
 
@@ -330,13 +328,13 @@ public class CreateKeyPartTests
 
         var m1 = Schemas.Created([], [baseSchema]);
         var m2 = Schemas.Created([m1], [refSchema]);
-        var m2Filled = m2.Replace("= todo;", "= \"A1\";");
+        var m2Filled = m2.Replace("= todo", "= \"A1\"");
         var m3 = Schemas.Created([m1, m2Filled], [baseSchema]);
         var m4 = Schemas.Created([m1, m2Filled, m3], [refSchema]);
 
-        await Assert.That(m2).Contains("add room: Room by (code) = todo;");
-        await Assert.That(m3).Contains("keep room;");
-        await Assert.That(m4).Contains("restore room: Room by (code) = todo;");
+        await Assert.That(m2).Contains("add room: Room by (code) = todo");
+        await Assert.That(m3).Contains("keep room");
+        await Assert.That(m4).Contains("restore room: Room by (code) = todo");
         await Assert.That(m4).DoesNotContain("declare");
 
         var rounds = new CreateRounds();
@@ -362,13 +360,13 @@ public class CreateKeyPartTests
 
         var m1 = Schemas.Created([], [baseSchema]);
         var m2 = Schemas.Created([m1], [refSchema]);
-        var m2Filled = m2.Replace("= todo;", "= \"A1\";");
+        var m2Filled = m2.Replace("= todo", "= \"A1\"");
         var m3 = Schemas.Created([m1, m2Filled], [baseSchema]);
         var m4 = Schemas.Created([m1, m2Filled, m3], [refSchema]);
 
-        await Assert.That(m2).Contains("add room: Room by (tenant_id shared, code) = todo;");
-        await Assert.That(m3).Contains("keep room;");
-        await Assert.That(m4).Contains("restore room: Room by (tenant_id shared, code) = todo;");
+        await Assert.That(m2).Contains("add room: Room by (tenant_id shared, code) = todo");
+        await Assert.That(m3).Contains("keep room");
+        await Assert.That(m4).Contains("restore room: Room by (tenant_id shared, code) = todo");
         await Assert.That(m4).DoesNotContain("declare");
 
         var rounds = new CreateRounds();
@@ -402,9 +400,9 @@ public class CreateKeyPartTests
         var m2 = Schemas.Created([m1], [sharedSchema]);
         var m3 = Schemas.Created([m1, m2], [plainSchema]);
 
-        await Assert.That(m2).Contains("alter student: Student by (tenant_id shared, id);");
+        await Assert.That(m2).Contains("alter student: Student by (tenant_id shared, id)");
         await Assert.That(m2).DoesNotContain("declare");
-        await Assert.That(m3).Contains("alter student: Student;");
+        await Assert.That(m3).Contains("alter student: Student");
         await Assert.That(m3).DoesNotContain("declare");
 
         // Keep plain -> restore shared, and keep shared -> restore plain, both need no declare.
@@ -413,14 +411,14 @@ public class CreateKeyPartTests
 
         await Assert
             .That(restoredAsShared)
-            .Contains("restore student: Student by (tenant_id shared, id) = todo;");
+            .Contains("restore student: Student by (tenant_id shared, id) = todo");
 
         await Assert.That(restoredAsShared).DoesNotContain("declare");
 
         var keptShared = Schemas.Created([m1, m2], [withoutSchema]);
         var restoredAsPlain = Schemas.Created([m1, m2, keptShared], [plainSchema]);
 
-        await Assert.That(restoredAsPlain).Contains("restore student: Student = todo;");
+        await Assert.That(restoredAsPlain).Contains("restore student: Student = todo");
         await Assert.That(restoredAsPlain).DoesNotContain("declare");
 
         var rounds = new CreateRounds();

@@ -89,7 +89,7 @@ internal sealed class CreateRounds
             [.. project.Modules.Select(x => x.ModuleName)]
         );
 
-        if (plan.Unwritten.Count > 0 && !plan.Text.Contains("todo;", StringComparison.Ordinal))
+        if (plan.Unwritten.Count > 0 && !plan.Text.Contains("todo", StringComparison.Ordinal))
         {
             return "Unwritten without a todo: " + string.Join(", ", plan.Unwritten);
         }

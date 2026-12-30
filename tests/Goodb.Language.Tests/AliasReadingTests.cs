@@ -165,15 +165,15 @@ public sealed class AliasReadingTests
     [Test]
     [Arguments(
         "scalar Code extending Text { constraint max_length(3); }",
-        "'scalar Code extending Text @max_length(3);'"
+        "'scalar Code extending Text @max_length(3)'"
     )]
     [Arguments(
         "entity E { id: Int @primary; code: Text { constraint max_length(3); } }",
-        "'code: Text @max_length(3);'"
+        "'code: Text @max_length(3)'"
     )]
     [Arguments(
         "trait Coded { code: Text; constraint unique on (code); }",
-        "'unique(code);' in 'rules' of 'trait Coded'"
+        "'unique(code)' in 'rules' of 'trait Coded'"
     )]
     public async Task An_old_form_with_an_alias_shows_its_new_text(string declaration, string shown)
     {

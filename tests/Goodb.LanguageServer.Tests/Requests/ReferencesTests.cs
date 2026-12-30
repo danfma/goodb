@@ -256,7 +256,7 @@ public sealed class ReferencesTests
             .That(partRefs)
             .IsEqualTo(
                 "schema.goql 13:2-13:12, schema.goql 20:23-20:33, schema.goql 21:22-21:32, "
-                    + "units.goql 5:47-5:57, units.goql 5:96-5:106"
+                    + "units.goql 5:47-5:57, units.goql 5:97-5:107"
             );
 
         var idPosition = units.IndexOf(".id, s.day", StringComparison.Ordinal) + 1;

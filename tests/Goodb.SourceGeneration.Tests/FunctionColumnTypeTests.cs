@@ -16,7 +16,7 @@ public class FunctionColumnTypeTests
         function plain(period: String): Bool = "pg_catalog.upper_inf"
         function hull(one: String {{Range}}, other: String {{Range}}): String {{Range}} = "pg_catalog.range_merge";
         function short_text(value: Uuid @postgres::column_type("varchar(36)")): Int = "pg_catalog.length"
-        entity E { id: Int @primary; period: String; {{Range}} note: String }
+        entity E { id: Int @primary; period: String {{Range}}; note: String }
         """;
 
     [Test]

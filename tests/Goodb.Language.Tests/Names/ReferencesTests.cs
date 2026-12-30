@@ -82,11 +82,11 @@ public sealed class ReferencesTests
             .That(Asked("app.goql", "owner_name: String"))
             .IsEqualTo(
                 """
-                app.goql: [owner_name]: String @max_length(10);
-                app.goql: unique([owner_name], number);
+                app.goql: [owner_name]: String @max_length(10)
+                app.goql: unique([owner_name], number)
                 units.goql: where m.[owner_name] == wanted && who == platform.slug(wanted) && m.number == session::tenant
-                units.goql: select m { [owner_name], dishes: { owner_name, price } }
-                units.goql: select m { owner_name, dishes: { [owner_name], price } }
+                units.goql: select m { [owner_name]; dishes: { owner_name; price } }
+                units.goql: select m { owner_name; dishes: { [owner_name]; price } }
                 units.goql: set { d.[owner_name] = name }
                 """
             );
@@ -99,8 +99,8 @@ public sealed class ReferencesTests
             .That(Asked("units.goql", "price }", withDeclarations: false))
             .IsEqualTo(
                 """
-                app.goql: dishes: List<Dish>(order: [price], owner: menu);
-                units.goql: select m { owner_name, dishes: { owner_name, [price] } }
+                app.goql: dishes: List<Dish>(order: [price], owner: menu)
+                units.goql: select m { owner_name; dishes: { owner_name; [price] } }
                 """
             );
     }
@@ -112,15 +112,15 @@ public sealed class ReferencesTests
             .That(Asked("app.goql", "platform.Code"))
             .IsEqualTo(
                 """
-                app.goql: code: [platform].Code;
-                app.goql: operator: [platform].Operator;
-                platform.goql: module [platform];
+                app.goql: code: [platform].Code
+                app.goql: operator: [platform].Operator
+                platform.goql: module [platform]
                 units.goql: where m.owner_name == wanted && who == [platform].slug(wanted) && m.number == session::tenant
                 """
             );
 
         await Assert
-            .That(Asked("app.goql", "app;", withDeclarations: false))
+            .That(Asked("app.goql", "app\n", withDeclarations: false))
             .IsEqualTo(string.Empty);
     }
 
@@ -131,8 +131,8 @@ public sealed class ReferencesTests
             .That(Asked("units.goql", "tenant\n"))
             .IsEqualTo(
                 """
-                app.goql: session [tenant]: Int;
-                app.goql: number: Int @default(session::[tenant]);
+                app.goql: session [tenant]: Int
+                app.goql: number: Int @default(session::[tenant])
                 units.goql: where m.owner_name == wanted && who == platform.slug(wanted) && m.number == session::[tenant]
                 """
             );
@@ -155,7 +155,7 @@ public sealed class ReferencesTests
     public async Task A_value_is_written_where_it_is_declared_or_assigned_and_read_elsewhere()
     {
         await Assert
-            .That(Accesses("units.goql", "owner_name, dishes: {"))
+            .That(Accesses("units.goql", "owner_name; dishes: {"))
             .IsEqualTo("Text Read Read Read Read Write");
 
         await Assert.That(Accesses("units.goql", "name: String) {")).IsEqualTo("Write Read");

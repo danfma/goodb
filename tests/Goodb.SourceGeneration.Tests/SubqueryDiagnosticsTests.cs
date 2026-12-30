@@ -108,7 +108,7 @@ public sealed class SubqueryDiagnosticsTests
         var lets = string.Concat(
             Enumerable
                 .Range(1, 31)
-                .Select(i => $"let v{i} = v{i - 1} + v{i - 1} ".Replace("v0", "a.words"))
+                .Select(i => $"let v{i} = v{i - 1} + v{i - 1}; ".Replace("v0", "a.words"))
         );
 
         var diagnosing = Task.Run(() =>

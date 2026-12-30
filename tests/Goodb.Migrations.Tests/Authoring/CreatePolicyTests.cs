@@ -3,7 +3,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes of session values and policies (041).</summary>
 public class CreatePolicyTests
 {
-    private const string Session = "module app; session tenant_id: Uuid";
+    private const string Session = "module app; session tenant_id: Uuid;";
 
     private const string Member = "tenant_id: Uuid @default(session::tenant_id);";
 
@@ -25,7 +25,7 @@ public class CreatePolicyTests
 
         await Assert.That(text).Contains("create session tenant_id: Uuid");
         await Assert.That(text).Contains("create entity Note {");
-        await Assert.That(text).Contains($"{Tenant};");
+        await Assert.That(text).Contains($"{Tenant}");
         await Assert.That(text).Contains("@default(session::tenant_id)");
     }
 
@@ -47,7 +47,7 @@ public class CreatePolicyTests
     [Test]
     public async Task Several_modules_may_read_one_setting()
     {
-        const string setting = "session tenant_id: Uuid @setting(\"app.tenant\")";
+        const string setting = "session tenant_id: Uuid @setting(\"app.tenant\");";
 
         var text = Schemas.Created(
             [],
@@ -85,7 +85,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("add postgres::policy(level <= 3 && tenant_id == session::tenant_id);");
+            .Contains("add postgres::policy(level <= 3 && tenant_id == session::tenant_id)");
     }
 
     [Test]
@@ -95,7 +95,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove postgres::policy(tenant_id == session::tenant_id);");
+            .Contains("// remove postgres::policy(tenant_id == session::tenant_id)");
 
         await Assert.That(Running(text).Any(x => x.Contains("remove"))).IsFalse();
     }
@@ -110,11 +110,11 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("add postgres::policy(tenant_id == session::tenant_id || level == 0);");
+            .Contains("add postgres::policy(tenant_id == session::tenant_id || level == 0)");
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove postgres::policy(tenant_id == session::tenant_id);");
+            .Contains("// remove postgres::policy(tenant_id == session::tenant_id)");
     }
 
     [Test]
@@ -127,7 +127,7 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(text))
-            .Contains("// remove policy(tenant_id == session::tenant_id);");
+            .Contains("// remove policy(tenant_id == session::tenant_id)");
     }
 
     [Test]
@@ -139,7 +139,7 @@ public class CreatePolicyTests
         );
 
         await Assert.That(Running(text).Any(x => x.Contains("keep"))).IsFalse();
-        await Assert.That(Lines(text)).Contains("// keep tenant_id;");
+        await Assert.That(Lines(text)).Contains("// keep tenant_id");
     }
 
     [Test]
@@ -158,9 +158,9 @@ public class CreatePolicyTests
 
         await Assert
             .That(Lines(changed))
-            .Contains("// alter session tenant_id: Uuid @setting(\"legacy.tenant\");");
+            .Contains("// alter session tenant_id: Uuid @setting(\"legacy.tenant\")");
 
-        await Assert.That(Lines(gone)).Contains("// drop session tenant_id;");
+        await Assert.That(Lines(gone)).Contains("// drop session tenant_id");
 
         await Assert.That(Running(gone).Any(x => x.Contains("drop session"))).IsFalse();
     }

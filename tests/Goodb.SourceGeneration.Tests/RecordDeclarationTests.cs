@@ -41,7 +41,7 @@ public sealed class RecordDeclarationTests
     public async Task A_member_holds_a_composite_key_as_its_key_type()
     {
         const string Declared =
-            "module app " + Venue + "record NewShift { venue: Venue; other: Venue? }";
+            "module app; " + Venue + "record NewShift { venue: Venue; other: Venue? }";
 
         await Assert.That(Filled.Diagnostics(Declared)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Declared, "")).IsEmpty();

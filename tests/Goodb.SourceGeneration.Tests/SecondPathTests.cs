@@ -54,11 +54,7 @@ public sealed class SecondPathTests
     [Arguments("/work/Common/app.goql", null, Schema)]
     [Arguments("/work/Real/myschema/app.goql", null, Schema)]
     [Arguments("/work/Real/schema/app.goql", "Shared/app.goql", Schema)]
-    [Arguments(
-        "/work/Real/schema/app.goql",
-        null,
-        "module app\nentity A { id: Long @primary }\n"
-    )]
+    [Arguments("/work/Real/schema/app.goql", null, "module app\nentity A { id: Long @primary }\n")]
     public async Task Another_file_is_still_read(string path, string? link, string text)
     {
         var result = Run((path, link, text), ("/work/Link/schema/app.goql", null, Schema));

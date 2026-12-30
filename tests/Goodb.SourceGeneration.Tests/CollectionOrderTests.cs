@@ -135,7 +135,7 @@ public sealed class CollectionOrderTests
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM179 ");
-        await Assert.That(diagnostics[0]).Contains("unique(order, code);");
+        await Assert.That(diagnostics[0]).Contains("unique(order, code)");
     }
 
     [Test]
@@ -276,9 +276,9 @@ public sealed class CollectionOrderTests
     private static string Schema(string member, string unique)
     {
         var line =
-            unique == "@unique" ? Line.Replace("code: String;", "code: String @unique;")
+            unique == "@unique" ? Line.Replace("code: String", "code: String @unique")
             : string.IsNullOrEmpty(unique) ? Line
-            : Line.Replace("  other: Other;\n}", $"  other: Other;\n  rules {{ {unique} }}\n}}");
+            : Line.Replace("  other: Other\n}", $"  other: Other\n  rules {{ {unique} }}\n}}");
 
         return $"module app\nentity Order {{ id: Long @primary; {member} }}\n{line}";
     }

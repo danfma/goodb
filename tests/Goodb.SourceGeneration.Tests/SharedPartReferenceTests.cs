@@ -244,7 +244,7 @@ public sealed class SharedPartReferenceTests
     [Test]
     public async Task A_member_takes_one_question_mark()
     {
-        var result = Run("entity U { id: Int @primary; x: Int?; ? }");
+        var result = Run("entity U { id: Int @primary; x: Int? ? }");
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
     }

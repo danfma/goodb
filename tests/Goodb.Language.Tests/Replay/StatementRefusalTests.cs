@@ -27,7 +27,7 @@ public sealed class StatementRefusalTests
     [Arguments("create module shop", "(1,15): Module 'shop' already exists.")]
     [Arguments(
         "alter module none",
-        "(1,14): There is no module 'none'; 'create module none;' makes it."
+        "(1,14): There is no module 'none'; 'create module none' makes it."
     )]
     [Arguments(
         "alter module shop { remove @schema }",
@@ -35,13 +35,13 @@ public sealed class StatementRefusalTests
     )]
     [Arguments(
         "rename module none to other",
-        "(1,15): There is no module 'none'; 'create module none;' makes it."
+        "(1,15): There is no module 'none'; 'create module none' makes it."
     )]
     [Arguments("restore module shop", "(1,16): There is no kept module 'shop' to restore.")]
     [Arguments("drop module none", "(1,13): There is no module 'none' to drop.")]
     [Arguments(
         "module none\ncreate entity X { id: Int @primary }",
-        "(2,15): There is no module 'none'; 'create module none;' makes it."
+        "(2,15): There is no module 'none'; 'create module none' makes it."
     )]
     [Arguments(
         "create entity Customer { id: Int @primary }",
@@ -62,7 +62,7 @@ public sealed class StatementRefusalTests
     )]
     [Arguments(
         "rename entity Customer to none.Client",
-        "(1,27): There is no module 'none'; 'create module none;' makes it."
+        "(1,27): There is no module 'none'; 'create module none' makes it."
     )]
     [Arguments(
         "restore entity Customer",
@@ -111,7 +111,7 @@ public sealed class StatementRefusalTests
     )]
     [Arguments(
         "alter entity Customer { keep fax; alter mail: String @column(\"fax\") }",
-        "(1,35): The column 'fax' of Customer.mail is kept, for 'fax', since 0002_m2; write 'restore', or 'drop fax;' first."
+        "(1,35): The column 'fax' of Customer.mail is kept, for 'fax', since 0002_m2; write 'restore', or 'drop fax' first."
     )]
     [Arguments(
         "alter entity Customer { drop id }",
@@ -160,7 +160,7 @@ public sealed class StatementRefusalTests
         await Assert
             .That(said)
             .IsEqualTo(
-                "ORM236 0003(1,14): Which module is 'Customer' of? Write 'module …;', or 'module.Customer'."
+                "ORM236 0003(1,14): Which module is 'Customer' of? Write 'module …', or 'module.Customer'."
             );
     }
 
@@ -172,7 +172,7 @@ public sealed class StatementRefusalTests
         await Assert
             .That(said)
             .IsEqualTo(
-                "ORM236 0001(1,15): There is no module for 'X'; write 'create module …;' first."
+                "ORM236 0001(1,15): There is no module for 'X'; write 'create module …' first."
             );
     }
 

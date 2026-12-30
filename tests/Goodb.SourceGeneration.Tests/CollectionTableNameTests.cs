@@ -23,7 +23,7 @@ public sealed class CollectionTableNameTests
     public async Task A_name_of_a_collection_is_asked_as_the_collection(string filter)
     {
         var units =
-            $"query q(tag: String) {{ from p in Product let t = p.tags {filter}; select p {{ id }} }}";
+            $"query q(tag: String) {{ from p in Product let t = p.tags; {filter} select p {{ id }} }}";
 
         await Assert.That(Filled.Diagnostics(Schema, units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, units)).IsEmpty();

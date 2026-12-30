@@ -58,8 +58,7 @@ public sealed class PostgreSqlAloneTests
     [Test]
     public async Task One_table_on_PostgreSQL_is_still_refused()
     {
-        const string first =
-            "module a @schema(\"s\")\n@table(\"t\") entity A { id: Int @primary }";
+        const string first = "module a @schema(\"s\")\n@table(\"t\") entity A { id: Int @primary }";
 
         const string second =
             "module b @schema(\"s\")\n@table(\"t\") entity B { id: Int @primary }";

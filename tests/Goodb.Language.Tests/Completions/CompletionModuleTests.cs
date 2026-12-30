@@ -35,7 +35,7 @@ public sealed class CompletionModuleTests
     public async Task After_a_module_a_member_is_offered_what_that_module_declares()
     {
         var labels = Asked.Labels(
-            "module shop\nentity Line { id: Int @primary; who: platform;.| }",
+            "module shop\nentity Line { id: Int @primary; who: platform.| }",
             Platform
         );
 
@@ -61,7 +61,7 @@ public sealed class CompletionModuleTests
 
     // The file that is asked about has no alias, so nothing of it says that one may stand there.
     [Test]
-    [Arguments("entity Line { id: Int @primary; at: platform;.| }", "Day, Days, Mark, Boss", "")]
+    [Arguments("entity Line { id: Int @primary; at: platform.| }", "Day, Days, Mark, Boss", "")]
     [Arguments("query q(at: platform.|) { from l in Line select l }", "Day, Days", "Boss")]
     [Arguments("query q() { from o in platform.| }", "Boss", "Day, Days, Mark")]
     public async Task After_a_module_an_alias_is_offered_where_what_it_names_may_stand(
@@ -73,7 +73,7 @@ public sealed class CompletionModuleTests
         var labels = Asked.Labels(
             "module shop\n" + declaration,
             Platform
-                + "\nalias Day = Date\nalias Days = Set<Date>\nalias Mark = Code\nalias Boss = Operator"
+                + "\nalias Day = Date\nalias Days = Set<Date>\nalias Mark = Code\nalias Boss = Operator;"
         );
 
         foreach (var name in Listed(offered))

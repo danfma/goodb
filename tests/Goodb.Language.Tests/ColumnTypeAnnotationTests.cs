@@ -97,7 +97,7 @@ public sealed class ColumnTypeAnnotationTests
     public async Task A_member_takes_the_type_of_its_scalar_and_may_not_say_another()
     {
         const string Scalar =
-            "module d; scalar S extending String @postgres::column_type(\"inet\") ";
+            "module d; scalar S extending String @postgres::column_type(\"inet\"); ";
 
         var taken = Read(Scalar + "entity E { id: Int @primary; a: S }");
 
@@ -133,8 +133,8 @@ public sealed class ColumnTypeAnnotationTests
     public async Task A_shared_column_has_one_type(string ofPart, string ofMember, string ids)
     {
         var schema = Read(
-            $"module d; entity Student {{ tenant: Uuid; {ofPart} id: Int; rules {{ primary(tenant, id) }} }} "
-                + $"entity Enrollment {{ id: Int @primary; tenant: Uuid; {ofMember} "
+            $"module d; entity Student {{ tenant: Uuid {ofPart}; id: Int; rules {{ primary(tenant, id) }} }} "
+                + $"entity Enrollment {{ id: Int @primary; tenant: Uuid {ofMember}; "
                 + "student: Student by (tenant shared, id) }"
         );
 

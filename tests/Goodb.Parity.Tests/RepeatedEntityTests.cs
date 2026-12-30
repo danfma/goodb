@@ -49,7 +49,7 @@ public sealed class RepeatedEntityTests
                 "schema/b.goql",
                 Shelved.Replace(
                     "add(id: Int) { insert Chapter c { c.id = id } }",
-                    "add(id: Int, book: Int) { insert Chapter c { c.id = id c.book = book } }"
+                    "add(id: Int, book: Int) { insert Chapter c { c.id = id; c.book = book } }"
                 )
             ),
         };

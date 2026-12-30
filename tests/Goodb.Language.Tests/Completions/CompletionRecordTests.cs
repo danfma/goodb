@@ -70,7 +70,7 @@ public sealed class CompletionRecordTests
     {
         await Assert.That(Mutation("insert Shift s |")).Contains("from");
 
-        var withoutList = Asked.Labels(Shop + "mutation add(id: Int) { insert Shift s; | }");
+        var withoutList = Asked.Labels(Shop + "mutation add(id: Int) { insert Shift s | }");
 
         await Assert.That(withoutList).DoesNotContain("from");
     }
@@ -78,7 +78,7 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task In_is_offered_after_the_item()
     {
-        await Assert.That(Mutation("insert Shift s; from row |")).IsEquivalentTo(["in"]);
+        await Assert.That(Mutation("insert Shift s from row |")).IsEquivalentTo(["in"]);
     }
 
     [Test]
@@ -90,7 +90,7 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task The_body_is_offered_after_the_list()
     {
-        await Assert.That(Mutation("insert Shift s from row in shifts; |")).Contains("{ … }");
+        await Assert.That(Mutation("insert Shift s from row in shifts |")).Contains("{ … }");
     }
 
     [Test]
@@ -111,7 +111,7 @@ public sealed class CompletionRecordTests
     public async Task The_item_is_no_value_after_returning()
     {
         var returned = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning { x = |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name } returning { x = |"
         );
 
         await Assert.That(returned).DoesNotContain("row");
@@ -121,19 +121,19 @@ public sealed class CompletionRecordTests
     public async Task Order_by_and_item_alias_are_offered_after_returning_of_a_list_insert()
     {
         var afterReturning = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name } returning s |"
         );
 
         var afterOrder = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s order |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name } returning s order |"
         );
 
         var afterOrderBy = Mutation(
-            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name }; returning s order by |"
+            "insert Shift s from row in shifts { s.id = row.id; s.name = row.name } returning s order by |"
         );
 
         var plainInsert = Mutation(
-            "insert Shift s { s.id = one.id; s.name = one.name }; returning s |"
+            "insert Shift s { s.id = one.id; s.name = one.name } returning s |"
         );
 
         await Assert.That(afterReturning).Contains("order by");
@@ -146,7 +146,7 @@ public sealed class CompletionRecordTests
     public async Task Else_offers_update_discard_and_keep()
     {
         var actions = Mutation(
-            "insert Shift s from row in shifts matched by s.id { s.id = row.id; s.name = row.name } else; |"
+            "insert Shift s from row in shifts matched by s.id { s.id = row.id; s.name = row.name } else |"
         );
 
         await Assert.That(actions).Contains("keep");
@@ -227,7 +227,7 @@ public sealed class CompletionRecordTests
     [Test]
     public async Task After_a_module_a_record_member_is_offered_composite_key_entities_and_scalars_alone()
     {
-        const string File = "module shop\nrecord Booking { at: one;.| }";
+        const string File = "module shop\nrecord Booking { at: one.| }";
 
         var labels = Asked.Labels(
             File,

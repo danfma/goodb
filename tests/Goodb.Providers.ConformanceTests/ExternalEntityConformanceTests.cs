@@ -206,7 +206,7 @@ public sealed class ExternalEntityConformanceTests
             "module platform; create module platform; create session code: String; "
             + "create function make_code(): String = \"make_code\"; "
             + "create function postgres_code(): String = postgres::\"make_code\"; "
-            + $"external entity Operator {{ id: Int @primary; code: String; {written} }}";
+            + $"external entity Operator {{ id: Int @primary; code: String {written} }}";
 
         await using var postgres = await AppliedDatabase.CreateAsync();
 

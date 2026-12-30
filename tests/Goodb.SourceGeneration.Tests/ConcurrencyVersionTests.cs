@@ -99,7 +99,10 @@ public sealed class ConcurrencyVersionTests
     }
 
     [Test]
-    [Arguments("insert Page p { p.id = 1; p.slug = \"a\"; p.body = \"b\"; p.version = 1 }", "ORM158")]
+    [Arguments(
+        "insert Page p { p.id = 1; p.slug = \"a\"; p.body = \"b\"; p.version = 1 }",
+        "ORM158"
+    )]
     [Arguments("update Page p where p.id == 1 set { p.version = 1 }", "ORM158")]
     [Arguments("update Page p where p.id == 1 set { p.version += 1 }", "ORM158")]
     [Arguments(

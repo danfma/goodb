@@ -57,10 +57,10 @@ public sealed class RowLockDiagnosticsTests
     [Arguments(
         "query q() { from a in Article select { a.id; t = (from t in a.tags for update select t.label) } }"
     )]
-    [Arguments("mutation m() { delete Article a where a.done for; update }")]
-    [Arguments("mutation m() { update Article a where a.done for; update set { a.words = 1 } }")]
+    [Arguments("mutation m() { delete Article a where a.done for update }")]
+    [Arguments("mutation m() { update Article a where a.done for update set { a.words = 1 } }")]
     [Arguments(
-        "mutation m() { with x = (delete Article a where a.done for; update); delete Tag t where t.label == \"x\" }"
+        "mutation m() { with x = (delete Article a where a.done for update); delete Tag t where t.label == \"x\" }"
     )]
     public async Task A_lock_inside_parentheses_or_in_a_command_is_refused(string unit)
     {
@@ -93,7 +93,7 @@ public sealed class RowLockDiagnosticsTests
     public async Task A_name_that_cannot_be_locked_is_refused(string clause, string why)
     {
         var diagnostics = Diagnose(
-            $"from a in Article left join e in Author on e.name == a.title let n = a.words {clause}; select {{ a.id; n = n }}"
+            $"from a in Article left join e in Author on e.name == a.title let n = a.words; {clause} select {{ a.id; n = n }}"
         );
 
         await Assert.That(diagnostics[0]).StartsWith("ORM493 ");

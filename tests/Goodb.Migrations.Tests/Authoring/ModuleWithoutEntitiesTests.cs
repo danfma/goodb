@@ -80,7 +80,7 @@ public class ModuleWithoutEntitiesTests
         var migration = Schemas.Created([], files);
 
         await Assert.That(migration).DoesNotContain("freight_probe");
-        await Assert.That(migration).Contains("note: String?;");
+        await Assert.That(migration).Contains("note: String?");
         await Assert.That(Schemas.Created([migration], files)).IsEmpty();
         await Assert.That(Schemas.Difference([migration], files).IsEmpty).IsTrue();
 

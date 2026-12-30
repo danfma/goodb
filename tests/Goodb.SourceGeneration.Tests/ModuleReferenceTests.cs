@@ -145,7 +145,7 @@ public sealed class ModuleReferenceTests
 
         await Assert.That(problems.Select(x => x.Id)).IsEquivalentTo(["ORM331"]);
 
-        var generated = Generated(shared, app.Replace("codes: Set<shared.Code>;", ""));
+        var generated = Generated(shared, app.Replace("codes: Set<shared.Code>", ""));
 
         await Assert.That(generated).Contains("public required string Code");
         await Assert.That(generated).Contains("public required decimal Cost");

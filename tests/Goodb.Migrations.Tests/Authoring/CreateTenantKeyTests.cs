@@ -24,7 +24,7 @@ public class CreateTenantKeyTests
     {
         var text = Schemas.Created([First(Plain)], Schema(Defaulted));
 
-        await Assert.That(text).Contains($"alter {Defaulted}");
+        await Assert.That(text).Contains($"alter {Defaulted.TrimEnd(';')}");
     }
 
     [Test]
@@ -32,6 +32,6 @@ public class CreateTenantKeyTests
     {
         var text = Schemas.Created([First(Defaulted)], Schema(Plain));
 
-        await Assert.That(text).Contains($"alter {Plain}");
+        await Assert.That(text).Contains($"alter {Plain.TrimEnd(';')}");
     }
 }

@@ -212,7 +212,7 @@ public sealed class JsonLiteralTests
     [Arguments("""@check("nope" == body)""", "ORM058")]
     public async Task A_check_refuses_another_text(string check, string id)
     {
-        var run = RunOf($"entity Bad {{ id: Int @primary; body: Json; {check} spare: Json? }}");
+        var run = RunOf($"entity Bad {{ id: Int @primary; body: Json {check}; spare: Json? }}");
 
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
 

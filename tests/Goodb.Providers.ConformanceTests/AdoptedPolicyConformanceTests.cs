@@ -48,7 +48,7 @@ public sealed class AdoptedPolicyConformanceTests
         + " } }";
 
     private const string Managed =
-        "module app "
+        "module app; "
         + Session
         + " @table(\"brand\") entity Brand { "
         + Members

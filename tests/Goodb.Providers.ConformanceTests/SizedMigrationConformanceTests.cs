@@ -129,7 +129,7 @@ public sealed class SizedMigrationConformanceTests
 
         await Assert
             .That(async () =>
-                await applier.ApplyAsync(Directory(Created, "module sized " + change))
+                await applier.ApplyAsync(Directory(Created, "module sized; " + change))
             )
             .Throws<InvalidOperationException>();
 

@@ -138,9 +138,7 @@ public sealed class DatabaseSqlBlockTests
 
         await Assert.That(Places(file)).IsEqualTo("ORM230(1,18)");
 
-        await Assert
-            .That(Messages(file))
-            .IsEqualTo("expected 'remove @schema;' but found 'remove'");
+        await Assert.That(Messages(file)).IsEqualTo("expected 'remove @schema' but found 'remove'");
     }
 
     private static string Blocks(MigrationFile file) =>

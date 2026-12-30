@@ -41,13 +41,13 @@ public sealed class AggregateFunctionTests
             query active_customers() {
               from c in Customer
               where any(c.orders)
-              select { c.id, orders = count(c.orders) }
+              select { c.id; orders = count(c.orders) }
             }
 
             query paid_customer_orders() {
               from c in Customer
               where any(from o in c.orders where o.paid)
-              select { c.id, paid_orders = count(from o in c.orders where o.paid) }
+              select { c.id; paid_orders = count(from o in c.orders where o.paid) }
             }
 
             query high_value_customers(minimum: Decimal) {
@@ -59,10 +59,10 @@ public sealed class AggregateFunctionTests
             query customer_order_stats() {
               from c in Customer
               select {
-                c.id,
-                total = sum(from o in c.orders select o.total),
-                mean = average(from o in c.orders select o.total),
-                smallest = min(from o in c.orders select o.total),
+                c.id
+                total = sum(from o in c.orders select o.total)
+                mean = average(from o in c.orders select o.total)
+                smallest = min(from o in c.orders select o.total)
                 largest = max(from o in c.orders select o.total)
               }
             }
@@ -73,13 +73,13 @@ public sealed class AggregateFunctionTests
 
             query distinct_codes() {
               from c in Customer
-              select { c.id, codes = count(from o in c.orders select distinct o.code) }
+              select { c.id; codes = count(from o in c.orders select distinct o.code) }
             }
 
             query product_tag_counts() {
               from p in Product
               where p.name.StartsWith("A") && p.tags.Contains("sale")
-              select { p.id, tags = count(p.tags) }
+              select { p.id; tags = count(p.tags) }
             }
             """;
 
@@ -118,12 +118,12 @@ public sealed class AggregateFunctionTests
               let average = count(sum.items)
               where count(sum.items) == count && !any(sum.items) && sum.min == min && sum.max == max && sum.any == any
               select {
-                count = average,
-                any = any(sum.items),
-                all = all(from all in sum.items select all.value > 0),
-                sum = sum(from item in sum.items select item.value),
-                average = average(from item in sum.items select item.value),
-                min = min(from item in sum.items select item.value),
+                count = average
+                any = any(sum.items)
+                all = all(from all in sum.items select all.value > 0)
+                sum = sum(from item in sum.items select item.value)
+                average = average(from item in sum.items select item.value)
+                min = min(from item in sum.items select item.value)
                 max = max(from item in sum.items select item.value)
               }
             }
@@ -399,7 +399,7 @@ public sealed class AggregateFunctionTests
               from c in Customer
               let top2 = (from o in c.orders order by o.total descending take 2 select o)
               select {
-                capped = count(from o in top2 take 5),
+                capped = count(from o in top2 take 5)
                 second_total = sum(from o in top2 skip 1 select o.total)
               }
             }
@@ -451,7 +451,7 @@ public sealed class AggregateFunctionTests
               let names = (from o in c.orders select o.seller.name)
               let top_names = (from o in c.orders order by o.total descending take 2 select o.seller.name)
               select {
-                n = count(from x in names where x == "Ada"),
+                n = count(from x in names where x == "Ada")
                 t = count(from x in top_names where x == "Ada")
               }
             }
@@ -493,7 +493,7 @@ public sealed class AggregateFunctionTests
               from c in Customer
               let top2 = (from o in c.orders order by o.total descending take 2 select o)
               select {
-                codes = count(from o in top2 select distinct o.code),
+                codes = count(from o in top2 select distinct o.code)
                 totals = sum(from o in top2 select distinct o.total)
               }
             }
@@ -534,8 +534,8 @@ public sealed class AggregateFunctionTests
               from c in Customer
               let paid = (from o in c.orders where o.paid select o)
               select {
-                shapes = count(from x in paid select distinct x { id, code }),
-                projected = count(from x in paid select distinct { x.id, x.code })
+                shapes = count(from x in paid select distinct x { id; code })
+                projected = count(from x in paid select distinct { x.id; x.code })
               }
             }
             """;

@@ -116,10 +116,7 @@ public sealed class MapItemDiagnosticsTests
     )
     {
         var diagnostics = Filled.Diagnostics(
-            Schema.Replace(
-                "locales: Set<String>(from: Title, value: locale);",
-                $"locales: {type};"
-            ),
+            Schema.Replace("locales: Set<String>(from: Title, value: locale)", $"locales: {type}"),
             "query q() { from p in Product select p { id; locales } }"
         );
 
@@ -139,8 +136,8 @@ public sealed class MapItemDiagnosticsTests
     {
         var diagnostics = Filled.Diagnostics(
             Schema.Replace(
-                "names: Map<String, String>(from: Title, key: locale, value: text);",
-                "names: Map<String, String>(from: Title, value: text);"
+                "names: Map<String, String>(from: Title, key: locale, value: text)",
+                "names: Map<String, String>(from: Title, value: text)"
             ),
             $"query q() {{ {query} }}"
         );

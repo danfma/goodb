@@ -75,7 +75,7 @@ public sealed class HoverTests
             .That(hover.Declaration!)
             .StartsWith("@table(\"customers\")\nentity Customer {");
 
-        await Assert.That(hover.Declaration!).EndsWith("tags: Set<String>;\n}");
+        await Assert.That(hover.Declaration!).EndsWith("tags: Set<String>\n}");
         await Assert.That(hover.Comment).IsEqualTo("Who buys.\nTwo lines.");
     }
 
@@ -109,7 +109,7 @@ public sealed class HoverTests
     {
         var hover = HoverOn(Schema, "email:");
 
-        await Assert.That(hover.Declaration).IsEqualTo("email: String @column(\"mail\") @unique;");
+        await Assert.That(hover.Declaration).IsEqualTo("email: String @column(\"mail\") @unique");
         await Assert.That(hover.Comment).IsEqualTo("The address.");
         await Assert.That(Told(hover.Places)).IsEqualTo("Customer shop.customers.mail");
     }
@@ -383,7 +383,7 @@ public sealed class HoverTests
 
         await Assert
             .That(HoverOn(Units, "placed = ").Declaration)
-            .IsEqualTo("placed = (insert Order o { o.id = who, o.buyer = who })");
+            .IsEqualTo("placed = (insert Order o { o.id = who; o.buyer = who })");
     }
 
     [Test]
@@ -509,10 +509,7 @@ public sealed class HoverTests
         {
             new("/sample/a.goql", "module a\nentity Part { id: Uuid @primary; owner: Box }\n"),
             new("/sample/b.goql", "module b\nentity Part { id: Uuid @primary; owner: Box }\n"),
-            new(
-                "/sample/c.goql",
-                "module c\nentity Box { id: Uuid @primary; parts: Set<Part> }\n"
-            ),
+            new("/sample/c.goql", "module c\nentity Box { id: Uuid @primary; parts: Set<Part> }\n"),
         };
 
         var names = new NameIndex();
@@ -549,7 +546,7 @@ public sealed class HoverTests
             "content:"
         );
 
-        await Assert.That(hover.Declaration).IsEqualTo("content: Bytes?;");
+        await Assert.That(hover.Declaration).IsEqualTo("content: Bytes?");
         await Assert.That(Told(hover.Places)).IsEqualTo("File shop.file.content");
     }
 

@@ -226,10 +226,10 @@ public sealed class OrderedInsertTests
         "mutation add(label: String) { insert Step s { s.label = label } returning s order by s }"
     )]
     [Arguments(
-        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label }; order by row }"
+        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } order by row }"
     )]
     [Arguments(
-        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label }; order by row returning s }"
+        "mutation add(steps: List<NewStep>) { insert Step s from row in steps { s.label = row.label } order by row returning s }"
     )]
     [Arguments(
         "mutation put(id: Long, label: String) { update Step s where s.id == id set { s.label = label } returning s order by s }"

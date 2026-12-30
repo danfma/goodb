@@ -340,7 +340,7 @@ public sealed class PolicyMigrationConformanceTests
         await using var database = await AppliedAsync(
             allowDestructive: false,
             "create module app; create session tenant_id: Uuid; create entity Note { id: Int @primary; owner: Uuid? @postgres::column_type(\"text\") @default(session::tenant_id) }",
-            $"module app; alter entity Note {{ alter owner: Uuid?; {standing} }}"
+            $"module app; alter entity Note {{ alter owner: Uuid? {standing} }}"
         );
 
         await database.ExecuteAsync("INSERT INTO app.note (id) VALUES (1);");
@@ -444,7 +444,7 @@ public sealed class PolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: true,
-            [Created, Rows, .. changes.Select(x => "module app " + x)]
+            [Created, Rows, .. changes.Select(x => "module app; " + x)]
         );
 
         await Assert.That(await PoliciesAsync(database)).IsEqualTo("note.note_policy");
@@ -458,7 +458,7 @@ public sealed class PolicyMigrationConformanceTests
     public async Task The_member_that_a_policy_reads_cannot_be_taken_away(string change)
     {
         await Assert
-            .That(() => Directory(Created, "module app " + change))
+            .That(() => Directory(Created, "module app; " + change))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("tenant_id");
     }

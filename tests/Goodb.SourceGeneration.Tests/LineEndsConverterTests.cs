@@ -523,6 +523,50 @@ public sealed class LineEndsConverterTests
         await AssertConvertsAndIsIdempotent("agg_json.goql", before, expected);
     }
 
+    [Test]
+    public async Task Leaves_CSharp_interpolations_concatenated_fragments_cursors_and_prose_intact()
+    {
+        const string before = """"
+            public sealed class Edge
+            {
+                private const string Prefix = "module app; " + "entity E { id: Int @primary; }";
+                private const string Cursor = "entity Product {\n  id: Int @primary;\n  code: String;\n  @|\n}";
+                private const string GenericCursor = "entity A { id: Int @primary; m: Map<|, Item>; }";
+                private const string IncompleteCommand = "insert Page p matched |";
+                private const string InvalidCommand = "delete Product p where p.id == id returning p.tags";
+                private const string Prose = "let next = b.owner.name\n\nvalue of a let\n\nType: String";
+
+                public static string WithBody(string body) => "module app; " + body;
+
+                public static string WithAnn(string ann) => $"scalar S extending Int {ann};";
+
+                public static string WithMatch(string matchedBy, string block) =>
+                    $"insert Item i matched by {matchedBy} {block}";
+            }
+            """";
+
+        const string expected = """"
+            public sealed class Edge
+            {
+                private const string Prefix = "module app; " + "entity E { id: Int @primary }";
+                private const string Cursor = "entity Product {\n  id: Int @primary\n  code: String\n  @|\n}";
+                private const string GenericCursor = "entity A { id: Int @primary; m: Map<|, Item> }";
+                private const string IncompleteCommand = "insert Page p matched |";
+                private const string InvalidCommand = "delete Product p where p.id == id returning p.tags";
+                private const string Prose = "let next = b.owner.name\n\nvalue of a let\n\nType: String";
+
+                public static string WithBody(string body) => "module app; " + body;
+
+                public static string WithAnn(string ann) => $"scalar S extending Int {ann};";
+
+                public static string WithMatch(string matchedBy, string block) =>
+                    $"insert Item i matched by {matchedBy} {block}";
+            }
+            """";
+
+        await AssertConvertsAndIsIdempotent("Edge.cs", before, expected);
+    }
+
     private static async Task AssertConvertsAndIsIdempotent(
         string name,
         string before,

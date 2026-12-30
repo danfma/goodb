@@ -23,7 +23,7 @@ public sealed class EntityParameterTests
     [Arguments("mutation m(venue: Venue) { delete a.Visit v where v.id == 1 }")]
     public async Task A_name_of_two_other_modules_says_to_write_the_module(string unit)
     {
-        var told = Told(A, B, "module c " + unit);
+        var told = Told(A, B, "module c; " + unit);
 
         await Assert
             .That(told)
@@ -38,7 +38,7 @@ public sealed class EntityParameterTests
     {
         const string unit = "query q(venue: a.Venue) { from v in a.Venue select v }";
 
-        await Assert.That(Told(A, B, "module c " + unit)).IsEmpty();
+        await Assert.That(Told(A, B, "module c; " + unit)).IsEmpty();
         await Assert
             .That(Told(A, B + " query q(venue: Venue) { from v in Venue select v }"))
             .IsEmpty();
@@ -136,7 +136,7 @@ public sealed class EntityParameterTests
         string entity
     )
     {
-        var told = Told(A, B, "module c " + unit);
+        var told = Told(A, B, "module c; " + unit);
 
         await Assert.That(told.Count).IsEqualTo(1);
 

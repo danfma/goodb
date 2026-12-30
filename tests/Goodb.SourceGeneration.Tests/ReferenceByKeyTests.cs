@@ -1196,7 +1196,7 @@ public sealed class ReferenceByKeyTests
         "number"
     )]
     [Arguments(
-        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.id",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.id",
         "update Booking k where k.id == id set { k.ext = r }",
         "number"
     )]
@@ -1288,7 +1288,7 @@ public sealed class ReferenceByKeyTests
     public async Task The_member_that_a_shared_reference_refers_by_is_compared_with_the_part_that_a_binding_returns()
     {
         var result = RunBound(
-            "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
+            "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
             "delete Booking k where k.scoped.number == r"
         );
 
@@ -1325,15 +1325,15 @@ public sealed class ReferenceByKeyTests
     [Arguments(NewRoom, "delete Booking k where k.whole.id == r")]
     [Arguments(NewSuite, "insert Booking k { k.id = id; k.tenant_id = tenant; k.home = r }")]
     [Arguments(
-        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
         "insert Booking k { k.id = id; k.tenant_id = tenant; k.ext = r }"
     )]
     [Arguments(
-        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
         "update Booking k where k.id == id set { k.scoped = r }"
     )]
     [Arguments(
-        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number }; returning x.number",
+        "insert Room x { x.id = id; x.tenant_id = tenant; x.number = number } returning x.number",
         "delete Booking k where k.ext == r"
     )]
     public async Task A_binding_stays_accepted_where_it_holds_what_the_reference_refers_by(

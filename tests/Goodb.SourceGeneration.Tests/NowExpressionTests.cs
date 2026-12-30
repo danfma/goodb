@@ -180,8 +180,7 @@ public sealed class NowExpressionTests
     [Test]
     public async Task A_default_that_calls_a_function_named_as_the_clock_points_at_it()
     {
-        var source =
-            "module app; entity E { id: Int @primary; at: DateTime @default(app::now()) }";
+        var source = "module app; entity E { id: Int @primary; at: DateTime @default(app::now()) }";
 
         var diagnostic = Results(source).Single();
 

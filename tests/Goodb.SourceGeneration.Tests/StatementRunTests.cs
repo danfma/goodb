@@ -23,22 +23,22 @@ public sealed class StatementRunTests
     private const string Batch = "ExecuteBatchAsync(";
 
     private const string Owner =
-        "with o = (insert Owner x { x.id = id, x.name = name, x.at = at, x.code = code, x.raw = name }";
+        "with o = (insert Owner x { x.id = id; x.name = name; x.at = at; x.code = code; x.raw = name }";
 
     private const string Parameters =
         "id: Uuid, item: Uuid, name: String, at: DateTime, code: Code";
 
     // The key, or a member of a type that comes back as it was given, is the caller's.
     [Test]
-    [Arguments("", "i.owner = o, i.at = at, i.text = name")]
-    [Arguments(" returning x.name", "i.owner = id, i.at = at, i.text = o")]
+    [Arguments("", "i.owner = o; i.at = at; i.text = name")]
+    [Arguments(" returning x.name", "i.owner = id; i.at = at; i.text = o")]
     public async Task A_value_that_the_caller_gave_goes_in_one_batch(
         string returning,
         string assignments
     )
     {
         var generated = Generated(
-            $"mutation m({Parameters}) {{ {Owner}{returning}) "
+            $"mutation m({Parameters}) {{ {Owner}{returning}); "
                 + $"insert Item i {{ i.id = item; {assignments} }} }}"
         );
 
@@ -48,12 +48,12 @@ public sealed class StatementRunTests
     // The database may give back a date and time, or what a column of another type holds, changed; and with
     // 'on conflict' the row that was there.
     [Test]
-    [Arguments("", " returning x.at", "i.owner = id, i.at = o, i.text = name")]
-    [Arguments("", " returning x.raw", "i.owner = id, i.at = at, i.text = o")]
+    [Arguments("", " returning x.at", "i.owner = id; i.at = o; i.text = name")]
+    [Arguments("", " returning x.raw", "i.owner = id; i.at = at; i.text = o")]
     [Arguments(
         " matched by x.id",
         " else update { x.name = name }",
-        "i.owner = o, i.at = at, i.text = name"
+        "i.owner = o; i.at = at; i.text = name"
     )]
     public async Task A_value_that_the_database_may_change_is_waited_for(
         string matchedBy,
@@ -64,7 +64,7 @@ public sealed class StatementRunTests
         var owner = Owner.Replace("insert Owner x {", $"insert Owner x{matchedBy} {{");
 
         var generated = Generated(
-            $"mutation m({Parameters}) {{ {owner}{clause}) "
+            $"mutation m({Parameters}) {{ {owner}{clause}); "
                 + $"insert Item i {{ i.id = item; {assignments} }} }}"
         );
 

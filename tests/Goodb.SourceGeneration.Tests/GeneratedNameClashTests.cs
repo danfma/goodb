@@ -52,7 +52,7 @@ public sealed class GeneratedNameClashTests
         string later
     )
     {
-        var files = new[] { ("schema/app.goql", "module app " + schema) };
+        var files = new[] { ("schema/app.goql", "module app; " + schema) };
 
         var said = Filled.DiagnosticsOfSchemas(files);
         var errors = Errors(files);
@@ -163,8 +163,8 @@ public sealed class GeneratedNameClashTests
     {
         var files = new[]
         {
-            ("schema/a.goql", "module app " + schema),
-            ("schema/b.goql", "module app " + other),
+            ("schema/a.goql", "module app; " + schema),
+            ("schema/b.goql", "module app; " + other),
         };
 
         await Assert.That(Filled.DiagnosticsOfSchemas(files)).IsEmpty();

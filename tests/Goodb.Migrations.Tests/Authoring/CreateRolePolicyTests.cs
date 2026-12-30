@@ -3,7 +3,7 @@ namespace Goodb.Migrations.Tests.Authoring;
 /// <summary>What <c>create</c> writes of the policies of roles (065).</summary>
 public class CreateRolePolicyTests
 {
-    private const string Session = "module app; session tenant_id: Uuid";
+    private const string Session = "module app; session tenant_id: Uuid;";
 
     private const string General = "postgres::policy(tenant_id == session::tenant_id)";
 
@@ -21,8 +21,8 @@ public class CreateRolePolicyTests
     {
         var text = First(General, Dispatcher);
 
-        await Assert.That(text).Contains($"{General};");
-        await Assert.That(text).Contains($"{Dispatcher};");
+        await Assert.That(text).Contains($"{General}");
+        await Assert.That(text).Contains($"{Dispatcher}");
     }
 
     [Test]
@@ -41,7 +41,7 @@ public class CreateRolePolicyTests
     {
         var text = Schemas.Created([First(General)], Schema(General, Dispatcher));
 
-        await Assert.That(Lines(text)).Contains($"// add {Dispatcher};");
+        await Assert.That(Lines(text)).Contains($"// add {Dispatcher}");
     }
 
     [Test]
@@ -49,7 +49,7 @@ public class CreateRolePolicyTests
     {
         var text = Schemas.Created([First(General, Dispatcher)], Schema(General));
 
-        await Assert.That(Lines(text)).Contains($"// remove {Dispatcher};");
+        await Assert.That(Lines(text)).Contains($"// remove {Dispatcher}");
     }
 
     [Test]
@@ -63,11 +63,11 @@ public class CreateRolePolicyTests
                 + $"entity Note {{ id: Int @primary; rank: Int; tenant_id: Uuid; rules {{ {General}; postgres::policy(rank > 1, to: (\"relay\", \"audit\")); }} }}"
         );
 
-        await Assert.That(Lines(text)).Contains("// rename level to rank;");
+        await Assert.That(Lines(text)).Contains("// rename level to rank");
 
         await Assert
             .That(Lines(text))
-            .Contains("// add postgres::policy(rank > 1, to: (\"audit\", \"relay\"));");
+            .Contains("// add postgres::policy(rank > 1, to: (\"audit\", \"relay\"))");
     }
 
     // Feature 069: 'for:' is written, and tells one policy of a role from another.
@@ -83,11 +83,11 @@ public class CreateRolePolicyTests
         var first = First(General, policy);
         var added = Schemas.Created([First(General)], Schema(General, policy));
 
-        await Assert.That(first).Contains($"{policy};");
+        await Assert.That(first).Contains($"{policy}");
         await Assert
             .That(Schemas.Created([first], Schema(General, policy)))
             .DoesNotContain("policy");
-        await Assert.That(Lines(added)).Contains($"// add {policy};");
+        await Assert.That(Lines(added)).Contains($"// add {policy}");
         await Assert.That(added).Contains($"lets its roles {command} rows");
     }
 
@@ -100,7 +100,7 @@ public class CreateRolePolicyTests
 
         var text = Schemas.Created([First(General, read)], Schema(General, remove));
 
-        await Assert.That(Lines(text)).Contains($"// remove {read};");
-        await Assert.That(Lines(text)).Contains($"// add {remove};");
+        await Assert.That(Lines(text)).Contains($"// remove {read}");
+        await Assert.That(Lines(text)).Contains($"// add {remove}");
     }
 }

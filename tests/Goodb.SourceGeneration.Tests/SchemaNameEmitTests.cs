@@ -132,7 +132,7 @@ public sealed class SchemaNameEmitTests
     )
     {
         var diagnostics = Diagnostics(
-            "module sales " + entities.Replace("ID", Id, StringComparison.Ordinal)
+            "module sales; " + entities.Replace("ID", Id, StringComparison.Ordinal)
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);

@@ -34,7 +34,7 @@ public sealed class FunctionCallTests
     [Arguments("postgres::\"a\", postgres::\"b\"")]
     public async Task A_name_in_the_database_that_cannot_be_used_is_reported(string target)
     {
-        var result = Run($"function f(x: String): String =; {target};");
+        var result = Run($"function f(x: String): String = {target};");
 
         await Assert.That(Ids(result)).Contains("ORM370");
     }

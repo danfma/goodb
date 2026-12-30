@@ -226,12 +226,9 @@ public sealed class DeclarationClashTests
         var result = Run(
             new(
                 "schema/one.goql",
-                $"module app @schema(\"s\"); entity A {{ n: Int; {constraint} }}"
+                $"module app @schema(\"s\"); entity A {{ n: Int {constraint} }}"
             ),
-            new(
-                "schema/two.goql",
-                $"module web @schema(\"s\"); entity B {{ n: Int; {constraint} }}"
-            )
+            new("schema/two.goql", $"module web @schema(\"s\"); entity B {{ n: Int {constraint} }}")
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
@@ -272,7 +269,7 @@ public sealed class DeclarationClashTests
         var result = Run(
             new TestAdditionalText(
                 "schema/one.goql",
-                $"module app; @table(\"a\", schema: \"{stem}x\") entity A {{ n: Int; {first} }} @table(\"b\", schema: \"{stem}y\") entity B {{ n: Int; {second} }}"
+                $"module app; @table(\"a\", schema: \"{stem}x\") entity A {{ n: Int {first} }} @table(\"b\", schema: \"{stem}y\") entity B {{ n: Int {second} }}"
             )
         );
 

@@ -15,23 +15,23 @@ public class LongMemberWritingTests
     [Test]
     public async Task A_member_of_100_columns_stays_on_one_line()
     {
-        var pattern = new string('a', 61);
+        var pattern = new string('a', 62);
 
         var text = Created([Before], Project + $"code: Int?; {Added(pattern)} }}");
 
-        await Assert.That(text).Contains($"\n  add note: String? @regex(\"{pattern}\") @unique;\n");
+        await Assert.That(text).Contains($"\n  add note: String? @regex(\"{pattern}\") @unique\n");
     }
 
     [Test]
     public async Task A_longer_member_puts_each_annotation_after_the_first_on_its_own_line()
     {
-        var pattern = new string('a', 62);
+        var pattern = new string('a', 63);
 
         var text = Created([Before], Project + $"code: Int?; {Added(pattern)} }}");
 
         await Assert
             .That(text)
-            .Contains($"\n  add note: String? @regex(\"{pattern}\")\n    @unique;\n");
+            .Contains($"\n  add note: String? @regex(\"{pattern}\")\n    @unique\n");
     }
 
     [Test]
@@ -41,22 +41,20 @@ public class LongMemberWritingTests
 
         var text = Created([], Project + Added(pattern) + " }");
 
-        await Assert
-            .That(text)
-            .Contains($"\n  note: String? @regex(\"{pattern}\")\n    @unique;\n");
+        await Assert.That(text).Contains($"\n  note: String? @regex(\"{pattern}\")\n    @unique\n");
     }
 
     [Test]
     public async Task A_member_inside_a_declare_block_counts_both_indents()
     {
-        var pattern = new string('a', 59);
+        var pattern = new string('a', 60);
 
         var text = Created([Before], Project + $"code: String? @regex(\"{pattern}\") @unique; }}");
 
         await Assert.That(text).Contains("declare {");
         await Assert
             .That(text)
-            .Contains($"\n    alter code: String? @regex(\"{pattern}\")\n      @unique;\n");
+            .Contains($"\n    alter code: String? @regex(\"{pattern}\")\n      @unique\n");
     }
 
     private static string Added(string pattern) => $"note: String? @regex(\"{pattern}\") @unique;";

@@ -55,8 +55,8 @@ public class CreateValueCollectionTests
         var text = Created(From(before), Head + after + " }");
 
         await Assert.That(text).Contains("declare {");
-        await Assert.That(text).Contains("alter " + after);
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("alter " + after.TrimEnd(';'));
+        await Assert.That(text).Contains("todo");
     }
 
     [Test]
@@ -64,12 +64,12 @@ public class CreateValueCollectionTests
     {
         const string Kept = "module m; alter entity Item { keep tags }";
 
-        await Assert.That(Created(From("tags: Set<String>;"), Head + "}")).Contains("keep tags;");
+        await Assert.That(Created(From("tags: Set<String>;"), Head + "}")).Contains("keep tags");
 
         var back = Created([.. From("tags: Set<String>;"), Kept], Head + "tags: Set<String>; }");
 
-        await Assert.That(back).Contains("restore tags: Set<String>;");
-        await Assert.That(back).DoesNotContain("todo;");
+        await Assert.That(back).Contains("restore tags: Set<String>");
+        await Assert.That(back).DoesNotContain("todo");
     }
 
     [Test]

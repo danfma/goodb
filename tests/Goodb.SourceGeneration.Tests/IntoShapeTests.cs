@@ -76,11 +76,11 @@ public sealed class IntoShapeTests
         var units = Query(
             """
             select o {
-                id,
-                customer: { id, name } into Domain.Customer,
-                items: { id, quantity } into Domain.Item,
-                steps: { id } into Domain.Step,
-                notes: { text } into Domain.Note,
+                id
+                customer: { id; name } into Domain.Customer
+                items: { id; quantity } into Domain.Item
+                steps: { id } into Domain.Step
+                notes: { text } into Domain.Note
                 labels: { name } into Domain.Label
               } into Domain.Order
             """
@@ -112,7 +112,7 @@ public sealed class IntoShapeTests
         var units = Query(
             """
             select o {
-                customer: { name } into Domain.Named,
+                customer: { name } into Domain.Named
                 referrer: { name }
               }
             """
@@ -135,7 +135,7 @@ public sealed class IntoShapeTests
     [Test]
     public async Task Into_on_the_root_leaves_the_nested_objects_their_records()
     {
-        var units = Query("select o { id, customer: { name } } into Domain.Order");
+        var units = Query("select o { id; customer: { name } } into Domain.Order");
 
         await Assert
             .That(
@@ -156,7 +156,7 @@ public sealed class IntoShapeTests
     [Test]
     public async Task An_optional_reference_gives_null_to_its_type()
     {
-        var units = Query("select o { referrer: { id, name } into Domain.Customer }");
+        var units = Query("select o { referrer: { id; name } into Domain.Customer }");
 
         await Assert
             .That(Generated(units))
@@ -191,7 +191,7 @@ public sealed class IntoShapeTests
     )]
     public async Task A_set_compares_a_type_of_the_user_by_the_properties_of_the_key(string type)
     {
-        var units = Query("select o { items: { id, quantity } into Domain.Item }");
+        var units = Query("select o { items: { id; quantity } into Domain.Item }");
 
         await Assert.That(Errors(units, $"namespace Domain;\n{type}")).IsEmpty();
         await Assert.That(Generated(units)).Contains("a0.Equals(b0)");
@@ -200,7 +200,7 @@ public sealed class IntoShapeTests
     [Test]
     public async Task A_type_of_a_set_without_the_property_of_the_key_is_a_csharp_error()
     {
-        var units = Query("select o { items: { id, quantity } into Domain.Item }");
+        var units = Query("select o { items: { id; quantity } into Domain.Item }");
 
         const string type = """
             namespace Domain;
@@ -217,7 +217,7 @@ public sealed class IntoShapeTests
     [Test]
     public async Task A_member_that_the_type_does_not_declare_is_a_csharp_error()
     {
-        var units = Query("select o { customer: { id, name } into Domain.Customer }");
+        var units = Query("select o { customer: { id; name } into Domain.Customer }");
 
         await Assert
             .That(Errors(units, "namespace Domain; public sealed record Customer(int Id);"))
@@ -230,8 +230,8 @@ public sealed class IntoShapeTests
         var units = Query(
             """
             select o {
-                items: { id, quantity } into Domain.Item,
-                spares: { id, quantity } into Domain.Item
+                items: { id; quantity } into Domain.Item
+                spares: { id; quantity } into Domain.Item
               }
             """
         );
@@ -245,7 +245,7 @@ public sealed class IntoShapeTests
         var units = Query(
             """
             select {
-                shaped = (from i in o.items select i { id, quantity } into Domain.Item),
+                shaped = (from i in o.items select i { id; quantity } into Domain.Item)
                 composed = (from s in o.steps select { id = s.id } into Domain.Step)
               } into Domain.Both
             """
@@ -306,16 +306,16 @@ public sealed class IntoShapeTests
     public async Task The_statements_are_those_of_the_shape_without_into()
     {
         const string plain =
-            "select o { id, customer: { id, name }, items: { id, quantity }, labels: { name } }";
+            "select o { id; customer: { id; name }; items: { id; quantity }; labels: { name } }";
         const string typed =
-            "select o { id, customer: { id, name } into A.C, items: { id, quantity } into A.I, labels: { name } into A.L } into A.O";
+            "select o { id; customer: { id; name } into A.C; items: { id; quantity } into A.I; labels: { name } into A.L } into A.O";
 
         await Assert.That(Statements(Query(typed))).IsEquivalentTo(Statements(Query(plain)));
     }
 
     [Test]
     [Arguments("select o into Domain.Order")]
-    [Arguments("select { o.id, o.code } into Domain.Order")]
+    [Arguments("select { o.id; o.code } into Domain.Order")]
     [Arguments("select { codes = (from i in o.items select i.id into Domain.Item) }")]
     [Arguments("select { codes = (from i in o.items select i into Domain.Item) }")]
     [Arguments("select { codes = (from i in o.items select { i.id } into Domain.Item) }")]
@@ -458,7 +458,7 @@ public sealed class IntoShapeTests
     {
         var units = Query(
             """
-            let found = (from o2 in Order select o2 { notes: text; into; Domain.Item })
+            let found = (from o2 in Order select o2 { notes: text into Domain.Item })
               select { one = found; other = found }
             """
         );
@@ -471,8 +471,8 @@ public sealed class IntoShapeTests
     }
 
     [Test]
-    [Arguments("select a { b: { id }, into }")]
-    [Arguments("select a { b: { id } into }")]
+    [Arguments("select a { b: { id }; into }")]
+    [Arguments("select a {\n  b: { id }\n  into\n}")]
     public async Task A_member_called_into_that_no_name_follows_is_a_member_still(string select)
     {
         const string schema = """

@@ -219,42 +219,42 @@ public sealed class BoundedUpdateTests
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1; skip 5 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 skip 5 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1; order by j.run_at set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 order by j.run_at set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" order by j.run_at; order by j.id take 1 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" order by j.run_at order by j.id take 1 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1; take 2 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 take 2 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1 skip locked; skip locked set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 skip locked skip locked set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1; where j.id > 0 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" take 1 where j.id > 0 set { j.status = \"running\" }",
         "ORM650"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" skip locked; take 1 set { j.status = \"running\" }",
+        "update Job j where j.status == \"ready\" skip locked take 1 set { j.status = \"running\" }",
         "ORM650"
     )]
-    [Arguments("delete Job j where j.status == \"ready\"; take 1", "ORM650")]
-    [Arguments("delete Job j where j.status == \"ready\"; order by j.run_at take 1", "ORM650")]
-    [Arguments("delete Job j where j.status == \"ready\"; skip locked", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\" take 1", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\" order by j.run_at take 1", "ORM650")]
+    [Arguments("delete Job j where j.status == \"ready\" skip locked", "ORM650")]
     [Arguments(
         "update Job j matched by j.id == 1 take 1 { j.status = \"running\" } else insert { j.status = \"running\"; j.run_at = 0 }",
         "ORM651"
     )]
     [Arguments(
-        "update Job j where j.status == \"ready\" take 1; matched by j.id == 1 { j.status = \"running\" } else insert { j.status = \"running\", j.run_at = 0 }",
+        "update Job j where j.status == \"ready\" take 1 matched by j.id == 1 { j.status = \"running\" } else insert { j.status = \"running\"; j.run_at = 0 }",
         "ORM651"
     )]
     [Arguments(
@@ -469,13 +469,13 @@ public sealed class BoundedUpdateTests
 
     [Test]
     [Arguments(
-        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count; when count set { j.status = \"running\" } }"
+        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count when count set { j.status = \"running\" } }"
     )]
     [Arguments(
-        "mutation bad(count: Int) { with n = (update Job j where j.status == \"ready\" take count; when count set { j.status = \"running\" }); update Job x where x.run_at == n set { x.status = \"done\" } }"
+        "mutation bad(count: Int) { with n = (update Job j where j.status == \"ready\" take count when count set { j.status = \"running\" }); update Job x where x.run_at == n set { x.status = \"done\" } }"
     )]
     [Arguments(
-        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count; when 123 set { j.status = \"running\" } }"
+        "mutation bad(count: Int) { update Job j where j.status == \"ready\" take count when 123 set { j.status = \"running\" } }"
     )]
     public async Task When_after_take_in_mutation_reports_ORM650(string mutation)
     {

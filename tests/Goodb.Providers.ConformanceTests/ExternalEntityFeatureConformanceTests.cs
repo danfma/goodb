@@ -154,7 +154,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     )]
     public async Task A_migration_gives_no_policy_to_an_external_entity(string written)
     {
-        var migration = "create module app; create session tenant_id: Uuid " + written;
+        var migration = "create module app; create session tenant_id: Uuid; " + written;
 
         await Assert
             .That(() => Directory(("base", migration)))

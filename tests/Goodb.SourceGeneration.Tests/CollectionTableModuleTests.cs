@@ -25,7 +25,7 @@ public sealed class CollectionTableModuleTests
 
         entity Crate extending base.Labelled { id: Int @primary; }
 
-        query crates() { from c in Crate select c { id, marks } }
+        query crates() { from c in Crate select c { id; marks } }
         """;
 
     [Test]
@@ -42,7 +42,7 @@ public sealed class CollectionTableModuleTests
                 module app;
 
                 mutation add(id: Int, marks: List<{{written}}>, mark: {{written}}) {
-                  with added = (insert Crate c { c.id = id, c.marks = marks })
+                  with added = (insert Crate c { c.id = id; c.marks = marks })
                   update Crate c
                   where c.id == id
                   set { c.marks += mark }
@@ -68,7 +68,7 @@ public sealed class CollectionTableModuleTests
 
                     record Mark { weight: Int; }
                     entity Scale { id: Int @primary; loads: List<Mark>(table: "scale_loads"); }
-                    query scales() { from s in Scale select s { id, loads } }
+                    query scales() { from s in Scale select s { id; loads } }
                     """
             ),
         ];
@@ -177,8 +177,8 @@ public sealed class CollectionTableModuleTests
             module NAME;
             record Leg { day: Int; }
             entity Route { id: Int @primary; legs: List<Leg>(table: "NAME_legs"); }
-            query NAME_routes() { from r in Route select r { id, legs } }
-            mutation NAME_add(id: Int, legs: List<Leg>) { insert Route r { r.id = id, r.legs = legs } }
+            query NAME_routes() { from r in Route select r { id; legs } }
+            mutation NAME_add(id: Int, legs: List<Leg>) { insert Route r { r.id = id; r.legs = legs } }
             """;
 
         var errors = Compiled(

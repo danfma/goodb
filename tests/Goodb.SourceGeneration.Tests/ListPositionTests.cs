@@ -241,7 +241,7 @@ public sealed class ListPositionTests
     public async Task A_conflict_on_a_position_left_out_is_refused(string action)
     {
         var units =
-            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 }; "
+            "mutation add(id: Long, owner: Long) { insert Line l matched by l.owner, l.position { l.id = id; l.owner = owner; l.text = \"a\"; l.small = 1 } "
             + $"{action} }}";
 
         var diagnostics = Filled.Diagnostics(

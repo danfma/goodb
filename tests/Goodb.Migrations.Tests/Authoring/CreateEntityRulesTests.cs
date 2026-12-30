@@ -57,19 +57,19 @@ public sealed class CreateEntityRulesTests
 
         var first = Created([], firstSchema);
 
-        await Assert.That(first).Contains("price: Int @check(price > 0, name: \"pos\");");
+        await Assert.That(first).Contains("price: Int @check(price > 0, name: \"pos\")");
         await Assert.That(Created([first], firstSchema)).DoesNotContain("entity");
 
         var second = Created([first], secondSchema);
 
-        await Assert.That(second).Contains("alter price: Long;");
+        await Assert.That(second).Contains("alter price: Long");
         await Assert.That(second).DoesNotContain("@check(price > 0, name: \"pos\")");
-        await Assert.That(second).Contains("add check(price > 0, name: \"pos\");");
+        await Assert.That(second).Contains("add check(price > 0, name: \"pos\")");
         await Assert.That(Created([first, second], secondSchema)).DoesNotContain("entity");
 
         var third = Created([first, second], thirdSchema);
 
-        await Assert.That(third).Contains("alter price: Long?;");
+        await Assert.That(third).Contains("alter price: Long?");
         await Assert.That(third).DoesNotContain("pos");
         await Assert.That(Created([first, second, third], thirdSchema)).DoesNotContain("entity");
     }
@@ -95,12 +95,12 @@ public sealed class CreateEntityRulesTests
         var first = Created([], firstSchema);
         var second = Created([first], secondSchema);
 
-        await Assert.That(second).Contains("add index: Int @default(0);");
-        await Assert.That(second).Contains("add unique: Bool @default(false);");
-        await Assert.That(second).Contains("add check: String @default(\"\");");
-        await Assert.That(second).Contains("add primary: Int @default(0);");
-        await Assert.That(second).Contains("add policy: String @default(\"\");");
-        await Assert.That(second).Contains("add rules: String @default(\"\");");
+        await Assert.That(second).Contains("add index: Int @default(0)");
+        await Assert.That(second).Contains("add unique: Bool @default(false)");
+        await Assert.That(second).Contains("add check: String @default(\"\")");
+        await Assert.That(second).Contains("add primary: Int @default(0)");
+        await Assert.That(second).Contains("add policy: String @default(\"\")");
+        await Assert.That(second).Contains("add rules: String @default(\"\")");
         await Assert.That(Created([first, second], secondSchema)).DoesNotContain("entity");
     }
 
@@ -127,7 +127,7 @@ public sealed class CreateEntityRulesTests
 
         var first = Created([], schema);
 
-        await Assert.That(first).Contains("check(price > 0);");
+        await Assert.That(first).Contains("check(price > 0)");
         await Assert.That(first).DoesNotContain("@check(price > 0)");
         await Assert.That(Created([first], schema)).DoesNotContain("entity");
 
@@ -196,7 +196,7 @@ public sealed class CreateEntityRulesTests
 
         var firstExternal = Created([], externalSchema);
 
-        await Assert.That(firstExternal).Contains("check(price > 0);");
+        await Assert.That(firstExternal).Contains("check(price > 0)");
         await Assert.That(firstExternal).DoesNotContain("@check(price > 0)");
         await Assert.That(Created([firstExternal], externalSchema)).DoesNotContain("entity");
 
@@ -214,7 +214,7 @@ public sealed class CreateEntityRulesTests
 
         var adopted = Created([firstExternal], adoptedSchema);
 
-        await Assert.That(adopted).Contains("check(price > 0);");
+        await Assert.That(adopted).Contains("check(price > 0)");
         await Assert.That(adopted).DoesNotContain("@check(price > 0)");
 
         await Assert
@@ -224,7 +224,7 @@ public sealed class CreateEntityRulesTests
         // Verbatim naming convention preserves the verbatim table name in both schema and migration.
         var firstVerbatim = CreatedUnder([], schema, NamingConvention.Verbatim);
 
-        await Assert.That(firstVerbatim).Contains("check(price > 0);");
+        await Assert.That(firstVerbatim).Contains("check(price > 0)");
         await Assert.That(firstVerbatim).DoesNotContain("@check(price > 0)");
 
         await Assert

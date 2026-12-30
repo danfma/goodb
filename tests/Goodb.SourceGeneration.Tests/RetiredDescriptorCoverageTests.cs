@@ -87,11 +87,11 @@ public sealed class RetiredDescriptorCoverageTests
         "ORM064"
     )]
     [Arguments(
-        "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = u.id, u.name = u.name } }",
+        "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = u.id; u.name = u.name } }",
         "ORM065"
     )]
     [Arguments(
-        "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = 1, u.name = \"a\" } }",
+        "mutation m(items: List<NewUser>) { insert User u from u in items { u.id = 1; u.name = \"a\" } }",
         "ORM443"
     )]
     public async Task Duplicate_alias_is_reported_by_an_active_diagnostic(
@@ -128,23 +128,23 @@ public sealed class RetiredDescriptorCoverageTests
 
     [Test]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.name = \"a\" } on conflict update { u.name = \"b\" } }",
+        "mutation m() { insert User u { u.id = 1; u.name = \"a\" } on conflict update { u.name = \"b\" } }",
         "ORM105"
     )]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.name = \"a\" } on conflict keep }",
+        "mutation m() { insert User u { u.id = 1; u.name = \"a\" } on conflict keep }",
         "ORM105"
     )]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.name = \"a\" } on conflict ignore }",
+        "mutation m() { insert User u { u.id = 1; u.name = \"a\" } on conflict ignore }",
         "ORM105"
     )]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.name = \"a\" } else update { u.name = \"b\" } }",
+        "mutation m() { insert User u { u.id = 1; u.name = \"a\" } else update { u.name = \"b\" } }",
         "ORM590"
     )]
     [Arguments(
-        "mutation m() { insert User u { u.id = 1, u.name = \"a\" } else keep returning u.id }",
+        "mutation m() { insert User u { u.id = 1; u.name = \"a\" } else keep returning u.id }",
         "ORM590"
     )]
     public async Task Removed_on_conflict_and_targetless_else_are_reported_by_active_diagnostics(

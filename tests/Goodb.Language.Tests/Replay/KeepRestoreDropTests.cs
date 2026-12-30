@@ -343,8 +343,8 @@ public sealed class KeepRestoreDropTests
         await Assert
             .That(said)
             .IsEqualTo(
-                "ORM236 0003(1,22): Entity 'Order' is kept since 0002_m2: it takes 'drop x;' and "
-                    + "'remove constraint \"…\";' alone."
+                "ORM236 0003(1,22): Entity 'Order' is kept since 0002_m2: it takes 'drop x' and "
+                    + "'remove constraint \"…\"' alone."
             );
 
         var state = Replayed.State(
@@ -430,7 +430,7 @@ public sealed class KeepRestoreDropTests
             .That(said)
             .IsEqualTo(
                 "ORM236 0003(1,16): Order.coupon referred to an entity that was dropped; write "
-                    + "'alter entity Order { drop coupon; }' above this line."
+                    + "'alter entity Order { drop coupon }' above this line."
             );
 
         var state = Replayed.State(
@@ -454,8 +454,8 @@ public sealed class KeepRestoreDropTests
         await Assert
             .That(said)
             .IsEqualTo(
-                "ORM236 0003(1,25): Customer.phone is kept since 0002_m2; write 'restore phone: …;', or "
-                    + "'drop phone;' and then 'add'."
+                "ORM236 0003(1,25): Customer.phone is kept since 0002_m2; write 'restore phone: …', or "
+                    + "'drop phone' and then 'add'."
             );
     }
 
@@ -517,10 +517,7 @@ public sealed class KeepRestoreDropTests
     [Test]
     public async Task A_kept_column_does_not_stop_a_drop_entity()
     {
-        var state = Replayed.State(
-            Shop,
-            "alter entity Order { keep coupon }\ndrop entity Coupon"
-        );
+        var state = Replayed.State(Shop, "alter entity Order { keep coupon }\ndrop entity Coupon");
 
         await Assert.That(state.Columns.Single().Column).IsEqualTo("coupon_id");
     }

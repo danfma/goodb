@@ -74,7 +74,7 @@ public sealed class QueryCostTests
                 .Select(i =>
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"let q{i} = (from t in a.tags select t) "
+                        $"let q{i} = (from t in a.tags select t); "
                     )
                 )
         );

@@ -34,9 +34,7 @@ public sealed class ConstraintArgumentTests
     }
 
     [Test]
-    [Arguments(
-        "scalar Balance extending Int @min(-3)\nentity B { id: Int @primary; v: Balance }"
-    )]
+    [Arguments("scalar Balance extending Int @min(-3)\nentity B { id: Int @primary; v: Balance }")]
     public async Task Scalar_takes_a_negative_bound(string declarations)
     {
         var result = Run("module app\n" + declarations);
@@ -88,8 +86,7 @@ public sealed class ConstraintArgumentTests
         string id
     )
     {
-        var goql =
-            $"module app\nentity A {{ id: Int @primary; n: Int; rules {{ {constraint} }} }}";
+        var goql = $"module app\nentity A {{ id: Int @primary; n: Int; rules {{ {constraint} }} }}";
 
         await AssertRefused(goql, id);
     }

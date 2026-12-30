@@ -162,8 +162,8 @@ public sealed class DatabaseChangeConformanceTests
                 module app
                 entity Customer {
                   id: Int @primary
-                  mail: String; {{mail}} @unique @check(mail != "\"mail\"");
-                  boss: Customer?; {{boss}}
+                  mail: String {{mail}} @unique @check(mail != "\"mail\"");
+                  boss: Customer? {{boss}}
                 }
                 """;
     }
@@ -328,9 +328,7 @@ public sealed class DatabaseChangeConformanceTests
     {
         var before = LoweredSchema.Of("module app; entity Item { id: Int @primary }");
 
-        var after = LoweredSchema.Of(
-            "module app; entity Item { id: Int @primary; phone: String }"
-        );
+        var after = LoweredSchema.Of("module app; entity Item { id: Int @primary; phone: String }");
 
         await using var database = await ChangedDatabase.CreateAsync(before);
         await database.ExecuteAsync("INSERT INTO app.item VALUES (1)");

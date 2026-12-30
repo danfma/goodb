@@ -34,7 +34,7 @@ public sealed class GroupRecoveryTests
     [Arguments("group")]
     [Arguments("query q() { from w in Widget select w } junk")]
     [Arguments("query q() from w in Widget select w }")]
-    [Arguments("mutation m(id: Int) insert Widget w { w.id = id }; }")]
+    [Arguments("mutation m(id: Int) insert Widget w { w.id = id } }")]
     [Arguments("query q() { from w in Widget select w { = } }")]
     [Arguments("query q() { from w in Widget select w { id; widget: { = } } }")]
     [Arguments("mutation m() { insrt Widget w { w.id = 1 } }")]

@@ -8,8 +8,7 @@ public class CreateFallbackTests
 {
     private const string Session = "session reader: String";
 
-    private const string Members =
-        "entity Item { id: Int @primary; v: Int?; w: Int?; o: String? }";
+    private const string Members = "entity Item { id: Int @primary; v: Int?; w: Int?; o: String? }";
 
     private static string WithRule(string rule) =>
         $"entity Item {{ id: Int @primary; v: Int?; w: Int?; o: String?; rules {{ {rule} }} }}";
@@ -18,15 +17,15 @@ public class CreateFallbackTests
     [Arguments(
         "check((v ?? 0) <= 5)",
         "entity Item { id: Int @primary; v: Int? @check((v ?? 0) <= 5); w: Int?; o: String? }",
-        "alter v: Int? @check((v ?? 0) <= 5);"
+        "alter v: Int? @check((v ?? 0) <= 5)"
     )]
-    [Arguments("check((v ?? w ?? 0) <= 5)", null, "add check((v ?? w ?? 0) <= 5);")]
-    [Arguments("unique(o, where: (v ?? 3) > 1)", null, "add unique(o, where: (v ?? 3) > 1);")]
-    [Arguments("index(o, where: (v ?? 3) > 1)", null, "add index(o, where: (v ?? 3) > 1);")]
+    [Arguments("check((v ?? w ?? 0) <= 5)", null, "add check((v ?? w ?? 0) <= 5)")]
+    [Arguments("unique(o, where: (v ?? 3) > 1)", null, "add unique(o, where: (v ?? 3) > 1)")]
+    [Arguments("index(o, where: (v ?? 3) > 1)", null, "add index(o, where: (v ?? 3) > 1)")]
     [Arguments(
         "postgres::policy((o ?? \"nobody\") == session::reader)",
         null,
-        "add postgres::policy((o ?? \"nobody\") == session::reader);"
+        "add postgres::policy((o ?? \"nobody\") == session::reader)"
     )]
     public async Task A_condition_with_a_fallback_is_written_as_the_schema_has_it(
         string condition,
@@ -35,8 +34,8 @@ public class CreateFallbackTests
     )
     {
         var text = Created(
-            [$"create module m; create {Session} create {Members}"],
-            $"module m; {Session} {entity ?? WithRule(condition)}"
+            [$"create module m; create {Session}; create {Members}"],
+            $"module m; {Session}; {entity ?? WithRule(condition)}"
         );
 
         await Assert.That(text).Contains(expected);

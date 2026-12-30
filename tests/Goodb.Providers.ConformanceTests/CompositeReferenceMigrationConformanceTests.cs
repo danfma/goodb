@@ -573,7 +573,7 @@ public sealed class CompositeReferenceMigrationConformanceTests
             migrations.Add(
                 Written(
                     state,
-                    [new SchemaSource("schema/app.goql", "module app " + project, "snake_case")]
+                    [new SchemaSource("schema/app.goql", "module app; " + project, "snake_case")]
                 )
             );
         }

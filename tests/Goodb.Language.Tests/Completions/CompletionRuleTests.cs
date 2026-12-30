@@ -48,11 +48,11 @@ public sealed class CompletionRuleTests
     public async Task A_key_that_the_database_chooses_is_no_conflict_unless_it_is_overwritten()
     {
         var chosen = Labels(
-            "mutation m() { insert Item i matched by; | { i.code = \"a\" } else discard }"
+            "mutation m() { insert Item i matched by | { i.code = \"a\" } else discard }"
         );
 
         var written = Labels(
-            "mutation m() { insert Item i matched by; | { overwrite i.id = 1 i.code = \"a\" } else discard }"
+            "mutation m() { insert Item i matched by | { overwrite i.id = 1 i.code = \"a\" } else discard }"
         );
 
         await Assert.That(chosen).Contains("i.code");
@@ -61,14 +61,14 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i;.| }")]
-    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i;.| } }")]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no;| }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.| }")]
+    [Arguments("mutation m() { atomic { delete Item i where i.id == 1 returning i.| } }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning i.no| }")]
     [Arguments(
-        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i;.| }"
+        "mutation m() { update Item i where i.id == 1 set { i.label = \"a\" } returning i.| }"
     )]
     [Arguments(
-        "mutation m() { insert Item i matched by i.code { i.code = \"a\"; i.label = \"b\" } else discard returning i;.| }"
+        "mutation m() { insert Item i matched by i.code { i.code = \"a\"; i.label = \"b\" } else discard returning i.| }"
     )]
     public async Task An_optional_member_alone_is_not_offered_where_there_may_be_no_row(
         string mutation
@@ -81,19 +81,19 @@ public sealed class CompletionRuleTests
     }
 
     [Test]
-    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i;.| } }")]
-    [Arguments("mutation m() { insert Item i { i.code = \"a\"; i.label = \"b\" } returning i;.| }")]
+    [Arguments("mutation m() { delete Item i where i.id == 1 returning { i.| } }")]
+    [Arguments("mutation m() { insert Item i { i.code = \"a\"; i.label = \"b\" } returning i.| }")]
     [Arguments(
-        "mutation m() { with gone = (delete Item i where i.id == 1 returning i;.|); insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { with gone = (delete Item i where i.id == 1 returning i.|); insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i;.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { with gone = atomic { delete Item i where i.id == 1 returning i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { delete Item i where i.id == 1 returning i;.| insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { delete Item i where i.id == 1 returning i.| insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     [Arguments(
-        "mutation m() { atomic { delete Item i where i.id == 1 returning i;.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
+        "mutation m() { atomic { delete Item i where i.id == 1 returning i.| }; insert Item j { j.code = \"a\"; j.label = \"b\" } }"
     )]
     public async Task An_optional_member_is_offered_where_it_can_be_told_from_no_row(
         string mutation
@@ -131,7 +131,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_collection_of_values_is_offered_only_the_scalars_that_it_holds()
     {
-        var elements = Declared("entity A { id: Int @primary; m: Set<;|> }");
+        var elements = Declared("entity A { id: Int @primary; m: Set<|> }");
         var members = Declared("entity A { id: Int @primary; m: |; }");
 
         await Assert.That(elements).Contains("Plain").And.Contains("PlainAlias");
@@ -143,8 +143,8 @@ public sealed class CompletionRuleTests
     // It is a member of the entities that keys them, which may be of any type.
     // An alias is offered every scalar of its module: only where it is used says what it may be.
     [Test]
-    [Arguments("entity A { id: Int @primary; m: Map<;| Item> }")]
-    [Arguments("alias M = Map<;|, Item>;")]
+    [Arguments("entity A { id: Int @primary; m: Map<|, Item> }")]
+    [Arguments("alias M = Map<|, Item>;")]
     public async Task The_key_of_a_map_of_entities_is_of_any_scalar(string declaration)
     {
         var keys = Declared(declaration);
@@ -156,7 +156,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_map_of_entities_is_not_keyed_by_a_scalar_of_json()
     {
-        var keys = Declared("entity A { id: Int @primary; m: Map<;| Item> }");
+        var keys = Declared("entity A { id: Int @primary; m: Map<|, Item> }");
 
         await Assert.That(keys).DoesNotContain("Raw");
     }
@@ -185,7 +185,7 @@ public sealed class CompletionRuleTests
     [Test]
     public async Task A_collection_in_an_alias_holds_no_collection()
     {
-        var elements = Declared("alias X = Set<;|>;");
+        var elements = Declared("alias X = Set<|>;");
 
         await Assert.That(elements).Contains("String");
         await Assert.That(elements).DoesNotContain("Set").And.DoesNotContain("Map");
@@ -211,7 +211,7 @@ public sealed class CompletionRuleTests
             """;
 
         var labels = Asked.Labels(
-            "module shop\nmutation m() { insert Pair p matched by p.a,; | { p.a = \"a\" } else discard }",
+            "module shop\nmutation m() { insert Pair p matched by p.a, | { p.a = \"a\" } else discard }",
             twoKeys
         );
 
@@ -223,7 +223,7 @@ public sealed class CompletionRuleTests
     public async Task A_check_of_a_member_is_offered_with_its_arguments()
     {
         var check = Asked
-            .At("module shop\nentity A { id: Int @primary; m: Int @;| }")
+            .At("module shop\nentity A { id: Int @primary; m: Int @| }")
             .Items.Single(x => x.Label == "check");
 
         await Assert.That(check.Snippet).IsEqualTo("check($0)");
@@ -239,8 +239,7 @@ public sealed class CompletionRuleTests
     )
     {
         var types = Asked.Labels(
-            "module shop\nalias Doubles = List<Double>\nalias Items = List<Item>\n"
-                + declaration,
+            "module shop\nalias Doubles = List<Double>\nalias Items = List<Item>\n" + declaration,
             Stock
         );
 

@@ -196,7 +196,7 @@ public sealed class CoalesceAssignmentTests
 
     [Test]
     [Arguments("query bad(note: String?) { select note ??= \"none\" }")]
-    [Arguments("query bad(note: String?) { select { label; ??= note } }")]
+    [Arguments("query bad(note: String?) { select { label ??= note } }")]
     [Arguments("query bad(note: String?) { let label ??= note select label }")]
     public async Task Coalesce_assignment_is_refused_inside_a_query_without_from(string query)
     {

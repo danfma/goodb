@@ -62,7 +62,7 @@ public class CreateColumnTypeTests
     {
         await Assert
             .That(Created(From(from), Head + to + " }"))
-            .IsEqualTo($"module m\n\nalter entity Item {{\n  {written}\n}}\n");
+            .IsEqualTo($"module m\n\nalter entity Item {{\n  {written.TrimEnd(';')}\n}}\n");
     }
 
     [Test]
@@ -100,7 +100,7 @@ public class CreateColumnTypeTests
         var written = Created(From(from), Head + to + " }");
 
         await Assert.That(written).Contains("declare {");
-        await Assert.That(written).Contains("todo;");
+        await Assert.That(written).Contains("todo");
     }
 
     [Test]
@@ -112,7 +112,7 @@ public class CreateColumnTypeTests
                 + "entity Item { id: Int @primary; a: Address }"
         );
 
-        await Assert.That(written).Contains("a: String @postgres::column_type(\"inet\");");
+        await Assert.That(written).Contains("a: String @postgres::column_type(\"inet\")");
     }
 
     [Test]
@@ -124,7 +124,7 @@ public class CreateColumnTypeTests
             [
                 "create module m; create entity Owner { "
                     + Key
-                    + "} "
+                    + "}; "
                     + "create entity Item { id: Int @primary; owner: Owner?; }",
                 "module m; alter entity Item { keep owner }",
                 "module m; declare { alter entity Owner { alter id: String @primary "

@@ -255,7 +255,7 @@ public sealed class ModuleReferenceFeatureTests
     {
         var files = new[]
         {
-            Platform + "alias Key = String",
+            Platform + "alias Key = String;",
             "module app\nentity Seat { id: Int @primary; tags: Map<String, Int> }\n"
                 + "mutation m(x: Map<platform.Key, Int>) { update Seat s where s.id == 1 set { s.tags = x } }",
         };
@@ -319,8 +319,7 @@ public sealed class ModuleReferenceFeatureTests
             "entity Seat extending platform.Dated { id: Int @primary }\n"
             + "mutation m() { insert Seat s { s.id = 1 } }";
 
-        var platform =
-            "module platform\nfunction today(): Date = \"public.today\"\n" + declaration;
+        var platform = "module platform\nfunction today(): Date = \"public.today\"\n" + declaration;
 
         await Assert.That(Problems(platform, "module app\n" + entity)).IsEmpty();
         await Assert
@@ -402,7 +401,7 @@ public sealed class ModuleReferenceFeatureTests
     )]
     [Arguments(
         "postgres::today()",
-        "declare 'function today(…): … = postgres::\"today\";' in the module, and write 'today(…)'"
+        "declare 'function today(…): … = postgres::\"today\"' in the module, and write 'today(…)'"
     )]
     [Arguments("today()", "'today' is not declared as a function of module 'app'")]
     public async Task What_a_default_cannot_call_of_another_module_is_refused(

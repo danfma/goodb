@@ -120,7 +120,7 @@ public sealed class ArithmeticDiagnosticsTests
         var diagnostics = UnitRun.Diagnostics(
             $$"""
             mutation m(id: Uuid, words: Int, at: DateTime) {
-              insert Article a { a.id = id; a.title = "t"; a.price = 1; a.done = true; a.created = at; a.order = 1; a.writer = id {{assignment}} }
+              insert Article a { a.id = id; a.title = "t"; a.price = 1; a.done = true; a.created = at; a.order = 1; a.writer = id; {{assignment}} }
             }
             """
         );

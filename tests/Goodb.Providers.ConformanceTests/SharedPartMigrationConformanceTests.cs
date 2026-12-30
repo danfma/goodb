@@ -25,7 +25,7 @@ public sealed class SharedPartMigrationConformanceTests
         "create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
 
     private const string Created =
-        "create module school "
+        "create module school; "
         + Student
         + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student by (tenant_id shared, id) }";
 
@@ -65,7 +65,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task A_reference_added_over_rows_takes_the_key_that_includes_the_tenant()
     {
         await using var database = await AppliesAsync(
-            "create module school "
+            "create module school; "
                 + Student
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (7, 1), (8, 2); "
@@ -80,7 +80,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task A_shared_key_created_over_rows_of_another_tenant_is_refused()
     {
         var directory = Directory(
-            "create module school "
+            "create module school; "
                 + Student
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student }",
             "sql { INSERT INTO school.student (id, tenant_id) VALUES (8, 2); "
@@ -118,7 +118,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task A_reference_that_starts_to_share_takes_the_tenant_into_its_key()
     {
         await using var database = await AppliesAsync(
-            "create module school "
+            "create module school; "
                 + Student
                 + "create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student }",
             Rows,
@@ -475,7 +475,7 @@ public sealed class SharedPartMigrationConformanceTests
     public async Task A_key_of_a_target_that_holds_a_shared_reference_is_referred_to(string members)
     {
         await using var database = await AppliesAsync(
-            "create module school "
+            "create module school; "
                 + Student
                 + "create entity Visit "
                 + "{ tenant_id: Int; student: Student by (tenant_id shared, id); code: Int; rules { primary(student, code) } }; "
@@ -551,7 +551,7 @@ public sealed class SharedPartMigrationConformanceTests
             var state = migrations.Count == 0 ? SchemaState.Empty : Replayed([.. migrations]);
 
             var declared = DeclaredSchema.Read(
-                [new SchemaSource("schema/app.goql", "module school " + project, "snake_case")],
+                [new SchemaSource("schema/app.goql", "module school; " + project, "snake_case")],
                 NamingConvention.SnakeCase
             );
 

@@ -26,7 +26,7 @@ public sealed class ReturningNoRowTests
             mutation key(id: Int, name: String) { {{write}} returning i.id }
             mutation text(id: Int, name: String) { {{write}} returning i.name }
             mutation moment(id: Int, name: String) { {{write}} returning i.at }
-            mutation part(id: Int, name: String) { {{write}} returning { i.id, i.note } }
+            mutation part(id: Int, name: String) { {{write}} returning { i.id; i.note } }
             group items { mutation one(id: Int, name: String) { {{write}} returning i.id } }
             """;
 

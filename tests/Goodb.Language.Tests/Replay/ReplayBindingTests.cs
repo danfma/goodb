@@ -459,9 +459,7 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
-    [Arguments(
-        "create module m\ncreate entity O { id: Int @primary @check(id > 0, name: \"o\") }"
-    )]
+    [Arguments("create module m\ncreate entity O { id: Int @primary @check(id > 0, name: \"o\") }")]
     [Arguments(
         "create module m\ncreate entity O { id: Int @primary; n: Int? @check(n > 0, name: \"o\") }"
     )]

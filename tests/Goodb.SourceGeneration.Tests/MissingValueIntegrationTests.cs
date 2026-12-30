@@ -69,7 +69,9 @@ public sealed class MissingValueIntegrationTests
     )]
     [Arguments("query q() { from b in Box where b.titles[\"en\"]?.text is not null select b }")]
     [Arguments("mutation m(id: Int) { update Owned o where o.id == id set { o.owner = null } }")]
-    [Arguments("mutation m(id: Int, owner: Int?) { insert Owned o { o.id = id; o.owner = owner } }")]
+    [Arguments(
+        "mutation m(id: Int, owner: Int?) { insert Owned o { o.id = id; o.owner = owner } }"
+    )]
     [Arguments(
         "mutation m(id: Int) { update Enrolment e where e.id == id set { e.student = null } }"
     )]

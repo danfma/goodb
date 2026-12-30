@@ -128,7 +128,7 @@ public sealed class DiagnosticPositionTests
     [Arguments(
         "ORM044",
         "mutation m() { with x = (insert Product p { p.id = 1; p.name = \"a\"; p.price = 1 } returning p.name); update Product q where q.id == 1 set { q.price = x } }",
-        150,
+        151,
         1
     )]
     [Arguments(

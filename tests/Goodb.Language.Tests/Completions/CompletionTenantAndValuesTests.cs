@@ -42,13 +42,13 @@ public sealed class CompletionTenantAndValuesTests
     {
         string[] places =
         [
-            "module shop @;|;",
-            "module shop\nsession tenant_id: Uuid @;|;",
-            "module shop\nscalar Sku extending String @;|;",
+            "module shop @|;",
+            "module shop\nsession tenant_id: Uuid @|;",
+            "module shop\nscalar Sku extending String @|;",
             "module shop\n@|\nentity Product { id: Int @primary }",
             "module shop\nentity Product { id: Int @primary; rules { | } }",
-            "module shop\nentity Product { id: Int @;| }",
-            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @;| }",
+            "module shop\nentity Product { id: Int @| }",
+            "module shop\nentity Owner { id: Int @primary }\nentity Product { id: Int @primary; owner: Owner @| }",
         ];
 
         var offered = places.SelectMany(x => Asked.Labels(x)).ToHashSet();
@@ -68,10 +68,10 @@ public sealed class CompletionTenantAndValuesTests
     {
         var bare = Asked.Labels("module shop\nentity Product { id: Int @primary; rules { | } }");
         var prefixed = Asked.Labels(
-            "module shop\nentity Product { id: Int @primary; rules { postgres;::| } }"
+            "module shop\nentity Product { id: Int @primary; rules { postgres::| } }"
         );
         var sqlite = Asked.Labels(
-            "module shop\nentity Product { id: Int @primary; rules { sqlite;::| } }"
+            "module shop\nentity Product { id: Int @primary; rules { sqlite::| } }"
         );
 
         await Assert.That(bare).Contains("policy").And.Contains("postgres::policy");
@@ -82,8 +82,8 @@ public sealed class CompletionTenantAndValuesTests
     [Test]
     public async Task A_column_type_is_offered_with_its_database_alone()
     {
-        var bare = Asked.Labels("module shop\nentity Product { id: Int @;| }");
-        var prefixed = Asked.Labels("module shop\nentity Product { id: Int @postgres;::| }");
+        var bare = Asked.Labels("module shop\nentity Product { id: Int @| }");
+        var prefixed = Asked.Labels("module shop\nentity Product { id: Int @postgres::| }");
 
         await Assert.That(bare).Contains("postgres::column_type").And.DoesNotContain("column_type");
         await Assert.That(prefixed).IsEquivalentTo(["column_type", "check", "index"]);
@@ -183,7 +183,7 @@ public sealed class CompletionTenantAndValuesTests
         var whole = Asked.Labels(Tenant + "scalar Plain extending String\nquery q(sku: |) { }");
         var ofList = Asked.Labels(Tenant + "query q(skus: List<|>) { }");
         var ofSet = Asked.Labels(Tenant + "query q(skus: Set<|>) { }");
-        var ofMember = Asked.Labels(Tenant + "entity Product { skus: Set<;|> }");
+        var ofMember = Asked.Labels(Tenant + "entity Product { skus: Set<|> }");
 
         await Assert.That(whole).Contains("Sku").And.Contains("Plain");
         await Assert.That(ofList).Contains("Sku");
@@ -196,7 +196,7 @@ public sealed class CompletionTenantAndValuesTests
     {
         var labels = Asked.Labels(
             "module shop\nscalar Short36 extending String @postgres::column_type(\"varchar(36)\")\n"
-                + "entity Product { codes: Set<;|> }"
+                + "entity Product { codes: Set<|> }"
         );
 
         await Assert.That(labels).Contains("String").And.DoesNotContain("Short36");

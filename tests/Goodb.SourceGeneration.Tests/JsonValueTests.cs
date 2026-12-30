@@ -469,7 +469,7 @@ public sealed class JsonValueTests
             query read_as(as: String) {
               from t in Tag
               where t.as == as
-              select t { id, as }
+              select t { id; as }
             }
             """
         );

@@ -196,11 +196,16 @@ public sealed partial class CompletionAcceptanceTests
                 is not (CompletionKind.Keyword or CompletionKind.Body or CompletionKind.Collection)
                 && random.Next(4) == 0;
 
-    // A function as its snippet writes it, so that it is read as one.
+    // A function as its snippet writes it, so that it is read as one. 'into' follows '}' on the same line, so it adds no
+    // line break that would push a following same-line ';' onto the next line.
     private static string Written(Completion item, bool isClause) =>
-        isClause ? ClauseOf(item.Label) + "\n"
-        : item.Snippet is { } snippet ? Stop().Replace(snippet, "$1")
-        : item.Text;
+        isClause
+            ? item.Label == "into"
+                ? " " + ClauseOf(item.Label)
+                : ClauseOf(item.Label) + "\n"
+            : item.Snippet is { } snippet
+                ? Stop().Replace(snippet, "$1")
+                : item.Text;
 
     private static string? ClauseOf(string keyword) =>
         keyword switch

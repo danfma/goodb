@@ -177,7 +177,7 @@ public sealed class SqlCheckTests
     public async Task SQL_does_not_stand_on_a_scalar(string annotation)
     {
         var schema = Read(
-            $"module d; scalar S extending Int; {annotation}; entity E {{ id: Int @primary; s: S; }}"
+            $"module d; scalar S extending Int {annotation}; entity E {{ id: Int @primary; s: S; }}"
         );
 
         await Assert.That(Ids(schema)).IsEqualTo("ORM504");
@@ -222,7 +222,7 @@ public sealed class SqlCheckTests
 
         var declared = module.Replace("@BASE", check);
 
-        var schema = Read("module d " + declared);
+        var schema = Read("module d; " + declared);
 
         await Assert.That(Ids(schema)).IsEqualTo(string.Empty);
         await Assert.That(Ddl(schema, PostgreSqlRenderer.Instance)).Contains("CHECK (code <> '')");

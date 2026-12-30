@@ -17,7 +17,7 @@ internal static class TakenSuggestions
 
         foreach (var line in migration.Split('\n'))
         {
-            if (line.Trim() != "todo;")
+            if (line.Trim() != "todo")
             {
                 lines.Add(line);
 
@@ -28,7 +28,7 @@ internal static class TakenSuggestions
 
             var suggested = lines[^comment..]
                 .Select(x => x.Trim()[3..])
-                .Where(x => x.EndsWith(';') || x.EndsWith('}'))
+                .Where(IsStatement)
                 .ToList();
 
             lines.RemoveRange(lines.Count - comment, comment);
@@ -37,6 +37,14 @@ internal static class TakenSuggestions
 
         return string.Join('\n', lines);
     }
+
+    private static bool IsStatement(string text) =>
+        text.StartsWith("alter ", StringComparison.Ordinal)
+        || text.StartsWith("rename ", StringComparison.Ordinal)
+        || text.StartsWith("restore ", StringComparison.Ordinal)
+        || text.StartsWith("keep ", StringComparison.Ordinal)
+        || text.StartsWith("drop ", StringComparison.Ordinal)
+        || text.StartsWith("create ", StringComparison.Ordinal);
 
     private static bool IsComment(string line) =>
         line.TrimStart().StartsWith("// ", StringComparison.Ordinal);

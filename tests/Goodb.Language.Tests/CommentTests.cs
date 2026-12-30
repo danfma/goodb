@@ -62,7 +62,11 @@ public sealed class CommentTests
     [Arguments("//")]
     public async Task A_comment_after_any_token_changes_nothing(string mark)
     {
-        var commented = CommentedAfterEveryToken(Source, mark);
+        var commented = CommentedAfterEveryToken(
+            Source,
+            mark,
+            breakBeforeTopLevelAnnotation: false
+        );
 
         await Assert.That(TokensOf(commented)).IsEqualTo(TokensOf(Source));
         await Assert.That(ProblemsOf(Source)).IsEmpty();
@@ -102,10 +106,23 @@ public sealed class CommentTests
     [Test]
     public async Task A_block_comment_after_any_token_changes_nothing()
     {
-        var commented = CommentedAfterEveryToken(Source, "/* \"note' } ;\n # // /* */");
+        var singleLine = CommentedAfterEveryToken(
+            Source,
+            "/* \"note' } ; # // /* */",
+            breakBeforeTopLevelAnnotation: true
+        );
 
-        await Assert.That(TokensOf(commented)).IsEqualTo(TokensOf(Source));
-        await Assert.That(ProblemsOf(commented)).IsEmpty();
+        await Assert.That(TokensOf(singleLine)).IsEqualTo(TokensOf(Source));
+        await Assert.That(ProblemsOf(singleLine)).IsEmpty();
+
+        var multiLine = CommentedAfterEveryToken(
+            Source,
+            "/* \"note' } ;\n # // /* */",
+            breakBeforeTopLevelAnnotation: false
+        );
+
+        await Assert.That(TokensOf(multiLine)).IsEqualTo(TokensOf(Source));
+        await Assert.That(ProblemsOf(multiLine)).IsEmpty();
     }
 
     [Test]
@@ -249,16 +266,51 @@ public sealed class CommentTests
         await Assert.That(problems).Contains("ORM001");
     }
 
-    private static string CommentedAfterEveryToken(string source, string mark)
+    private static string CommentedAfterEveryToken(
+        string source,
+        string mark,
+        bool breakBeforeTopLevelAnnotation
+    )
     {
-        var ends = Lexer
-            .Tokenize(source)
-            .Where(x => x.Kind != TokenKind.EndOfFile)
-            .Select(x => x.Start + x.Length)
-            .Reverse();
+        var tokens = Lexer.Tokenize(source).Where(x => x.Kind != TokenKind.EndOfFile).ToList();
 
         var comment =
             mark.StartsWith('/') && mark.Contains('*') ? $" {mark} " : $" {mark} \"note' }} ;\n";
+
+        var depth = 0;
+        var ends = new List<int>();
+
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+
+            if (token.Kind == TokenKind.LeftBrace)
+            {
+                depth++;
+            }
+            else if (token.Kind == TokenKind.RightBrace && depth > 0)
+            {
+                depth--;
+            }
+
+            // Under 090, a line break before '@' at top level detaches the annotation (Rule 7), and a line break
+            // before ';' turns a same-line separator into a stray semicolon on the next line.
+            if (
+                !breakBeforeTopLevelAnnotation
+                && i + 1 < tokens.Count
+                && (
+                    tokens[i + 1].Kind == TokenKind.Semicolon
+                    || (depth == 0 && tokens[i + 1].Kind == TokenKind.Parameter)
+                )
+            )
+            {
+                continue;
+            }
+
+            ends.Add(token.Start + token.Length);
+        }
+
+        ends.Reverse();
 
         return ends.Aggregate(source, (text, end) => text.Insert(end, comment));
     }

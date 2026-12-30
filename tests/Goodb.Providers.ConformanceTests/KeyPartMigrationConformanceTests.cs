@@ -312,7 +312,7 @@ public sealed class KeyPartMigrationConformanceTests
     private static MigrationPlan Planned(SchemaState state, string project)
     {
         var declared = DeclaredSchema.Read(
-            [new SchemaSource("schema/school.goql", "module school " + project, "snake_case")],
+            [new SchemaSource("schema/school.goql", "module school; " + project, "snake_case")],
             NamingConvention.SnakeCase
         );
 

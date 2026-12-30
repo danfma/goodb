@@ -25,7 +25,7 @@ public sealed class CollectionOwnerTests
     {
         var schema = Schema("written: Set<Post>(owner: writer); edited: Bag<Post>(owner: editor);");
         const string Units =
-            "query read() { from u in User select u { written: { id }, edited: { id } } }";
+            "query read() { from u in User select u { written: { id }; edited: { id } } }";
 
         var generated = Filled.Generated(schema, Units);
 
@@ -105,7 +105,7 @@ public sealed class CollectionOwnerTests
             """;
 
         const string Units =
-            "query read() { from f in Folder select f { children: { id }, successors: { id } } }";
+            "query read() { from f in Folder select f { children: { id }; successors: { id } } }";
 
         await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
         await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
@@ -121,7 +121,7 @@ public sealed class CollectionOwnerTests
 
         await Assert.That(refused).Count().IsEqualTo(1);
         await Assert.That(refused[0]).StartsWith("ORM179 ");
-        await Assert.That(refused[0]).Contains("unique(writer, title);");
+        await Assert.That(refused[0]).Contains("unique(writer, title)");
         await Assert
             .That(Filled.Diagnostics(Schema(Member, "unique(writer, title);"), Query))
             .IsEmpty();
@@ -138,7 +138,7 @@ public sealed class CollectionOwnerTests
         await Assert.That(diagnostics[0]).StartsWith("ORM105 ");
         await Assert
             .That(diagnostics[0])
-            .Contains("'written: List<Post>(order: id, owner: writer);'");
+            .Contains("'written: List<Post>(order: id, owner: writer)'");
     }
 
     private static string Schema(string member, string rules = "") =>

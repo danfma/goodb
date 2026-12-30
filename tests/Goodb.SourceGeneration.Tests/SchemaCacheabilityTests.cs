@@ -142,8 +142,7 @@ public sealed class SchemaCacheabilityTests
         const string recordFile = "module app\nrecord NewShift { venue: Venue }";
         const string venueFile =
             "module app\nentity Venue { t: Int; id: Int; rules { primary(t, id) } }";
-        const string unrelatedFile =
-            "module other\nentity Note { id: Int @primary; text: String }";
+        const string unrelatedFile = "module other\nentity Note { id: Int @primary; text: String }";
 
         var compilation = CSharpCompilation.Create("Tests");
         var unrelated = new TestAdditionalText("schema/unrelated.goql", unrelatedFile);

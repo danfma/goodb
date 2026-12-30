@@ -107,7 +107,7 @@ public sealed class DocumentOutlineTests
     {
         var symbols = DocumentOutline.Of(
             "/sample/app.goql",
-            "module \n\nquery; a() { from u in A select u }",
+            "module \n\nquery a() { from u in A select u }",
             NamingConvention.SnakeCase
         );
 

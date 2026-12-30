@@ -70,7 +70,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var text = Created([first], Platform, App);
 
         await Assert.That(text).Contains("\nmodule m\n\ndrop function today\n");
-        await Assert.That(text).DoesNotContain("todo;");
+        await Assert.That(text).DoesNotContain("todo");
         await Assert.That(Created([first, text], Platform, App)).IsEqualTo(string.Empty);
     }
 
@@ -99,10 +99,10 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         var text = Created([first], Platform, seat);
 
-        await Assert.That(text).Contains("// drop function today;\ntodo;");
+        await Assert.That(text).Contains("// drop function today\ntodo");
         await Assert.That(text).DoesNotContain("\ndrop function");
 
-        var decided = text.Replace("todo;", string.Empty, StringComparison.Ordinal);
+        var decided = text.Replace("todo", string.Empty, StringComparison.Ordinal);
 
         await Assert.That(Created([first, decided], Platform, seat)).IsEqualTo(string.Empty);
     }
@@ -120,7 +120,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             $"module m\n@table(\"held\") entity Seat extending {of}.Dated {{ id: Int @primary }}"
         );
 
-        await Assert.That(text).Contains("todo;");
+        await Assert.That(text).Contains("todo");
         await Assert.That(text).DoesNotContain("drop function today");
     }
 
@@ -134,7 +134,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var text = Created([first, kept], Platform, "module m\nentity Seat { id: Int @primary }");
 
         await Assert.That(text).Contains("restore entity Seat");
-        await Assert.That(text).Contains("// drop function today;\ntodo;");
+        await Assert.That(text).Contains("// drop function today\ntodo");
     }
 
     // Another function in the database is not the one that moved.
@@ -146,7 +146,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         var text = Created([first], other, App);
 
-        await Assert.That(text).Contains("// drop function today;");
+        await Assert.That(text).Contains("// drop function today");
         await Assert.That(text).DoesNotContain("\ndrop function");
     }
 
@@ -260,8 +260,8 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         var text = Created([first], "module m\nentity Seat { id: Int @primary }");
 
-        await Assert.That(text).Contains("keep at;");
-        await Assert.That(text).Contains($"// keep module {of};");
+        await Assert.That(text).Contains("keep at");
+        await Assert.That(text).Contains($"// keep module {of}");
         await Assert.That(() => Replayed(first, text)).ThrowsNothing();
     }
 
@@ -282,8 +282,8 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
             "module m\n@table(\"shared\") entity Seat { id: Int @primary; at: Date }"
         );
 
-        await Assert.That(text).Contains("todo;");
-        await Assert.That(text).Contains($"// keep module {of};");
+        await Assert.That(text).Contains("todo");
+        await Assert.That(text).Contains($"// keep module {of}");
     }
 
     // What the plan restores brings its default back, on a column that stays.
@@ -296,7 +296,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
         var text = Created([first, kept], "module m\nentity Seat { id: Int @primary }");
 
         await Assert.That(text).Contains("restore entity Seat");
-        await Assert.That(text).Contains($"// keep module {of};");
+        await Assert.That(text).Contains($"// keep module {of}");
         await Assert.That(() => Replayed(first, kept, text)).ThrowsNothing();
     }
 
@@ -350,7 +350,7 @@ public sealed class CreateDefaultAcrossModulesTests(string of)
 
         var text = Created([before], Platform, app);
 
-        await Assert.That(text).Contains($"alter at: Date @default({of}.today());");
+        await Assert.That(text).Contains($"alter at: Date @default({of}.today())");
         await Assert.That(Created([before, text], Platform, app)).IsEqualTo(string.Empty);
     }
 

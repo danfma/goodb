@@ -64,7 +64,7 @@ public sealed class CompletionBoundedUpdateTests
     {
         const string Body =
             Schema
-            + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count; | }";
+            + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count | }";
 
         var allDatabases = Asked.Labels(Body);
         var sqliteSettings = RepositoryProjects.Settings with { RunsOnSqliteAlone = true };
@@ -83,12 +83,12 @@ public sealed class CompletionBoundedUpdateTests
     {
         var afterSkip = Asked.Labels(
             Schema
-                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count; skip | }"
+                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count skip | }"
         );
 
         var afterSkipLocked = Asked.Labels(
             Schema
-                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count skip locked; | }"
+                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count skip locked | }"
         );
 
         await Assert.That(afterSkip).Contains("locked");
@@ -100,7 +100,7 @@ public sealed class CompletionBoundedUpdateTests
     {
         var labels = Asked.Labels(
             Schema
-                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count set { j.status = \"running\" } returning j;.| }"
+                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count set { j.status = \"running\" } returning j.| }"
         );
 
         await Assert.That(labels).Contains("worker");
@@ -118,7 +118,7 @@ public sealed class CompletionBoundedUpdateTests
 
         var inReturning = Asked.Labels(
             Schema
-                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count skip locked set { j.status = \"running\" } returning; | }"
+                + "mutation m(count: Int) { update Job j where j.status == \"ready\" take count skip locked set { j.status = \"running\" } returning | }"
         );
 
         await Assert.That(inSet).DoesNotContain("skip locked");
