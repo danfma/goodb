@@ -8490,6 +8490,7 @@ internal static class AggregateScope
 internal sealed class EntityKeyCatalog
 {
     private readonly Dictionary<(string Module, string Name), DeclaredEntityKeys> _entities = new();
+    private readonly Dictionary<(string Module, string Name), DeclaredEntityKeys> _kept = new();
     private readonly Dictionary<(string Module, string Name), AliasTarget> _aliases = new();
 
     public EntityKeyCatalog Clone()
@@ -8499,6 +8500,11 @@ internal sealed class EntityKeyCatalog
         foreach (var (key, value) in _entities)
         {
             copy._entities[key] = value.Clone();
+        }
+
+        foreach (var (key, value) in _kept)
+        {
+            copy._kept[key] = value.Clone();
         }
 
         foreach (var (key, target) in _aliases)
@@ -8519,34 +8525,45 @@ internal sealed class EntityKeyCatalog
 
     public void RenameEntity(string module, string from, string to)
     {
-        if (TryRemoveEntity(module, from, out var removedKey, out var keys))
+        if (TryRemoveFrom(_entities, module, from, out var removedKey, out var keys))
         {
             _entities[(removedKey.Module, to)] = keys;
             UpdateReferencesToEntity(removedKey.Module, from, to);
         }
     }
 
-    public void RemoveEntity(string module, string name) =>
-        TryRemoveEntity(module, name, out _, out _);
+    public void KeepEntity(string module, string name)
+    {
+        if (TryRemoveFrom(_entities, module, name, out var removedKey, out var keys))
+        {
+            _kept[removedKey] = keys;
+        }
+    }
+
+    public void RestoreEntity(string module, string name)
+    {
+        if (TryRemoveFrom(_kept, module, name, out var restoredKey, out var keys))
+        {
+            _entities[restoredKey] = keys;
+        }
+    }
+
+    public void RemoveEntity(string module, string name)
+    {
+        TryRemoveFrom(_entities, module, name, out _, out _);
+        TryRemoveFrom(_kept, module, name, out _, out _);
+    }
 
     public void RenameModule(string from, string to)
     {
-        var moved = _entities
-            .Where(x => string.Equals(x.Key.Module, from, StringComparison.Ordinal))
-            .ToList();
-
-        foreach (var (key, keys) in moved)
-        {
-            _entities.Remove(key);
-            _entities[(to, key.Name)] = keys;
-        }
-
+        MoveModuleEntries(_entities, from, to);
+        MoveModuleEntries(_kept, from, to);
         UpdateReferencesToModule(from, to);
     }
 
     private void UpdateReferencesToEntity(string targetModule, string from, string to)
     {
-        foreach (var ((ownerModule, _), keys) in _entities)
+        foreach (var ((ownerModule, _), keys) in _entities.Concat(_kept))
         {
             foreach (var refName in keys.References.Keys.ToList())
             {
@@ -8581,7 +8598,7 @@ internal sealed class EntityKeyCatalog
 
     private void UpdateReferencesToModule(string from, string to)
     {
-        foreach (var (_, keys) in _entities)
+        foreach (var (_, keys) in _entities.Concat(_kept))
         {
             foreach (var refName in keys.References.Keys.ToList())
             {
@@ -8599,21 +8616,39 @@ internal sealed class EntityKeyCatalog
         }
     }
 
-    private bool TryRemoveEntity(
+    private static void MoveModuleEntries(
+        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
+        string from,
+        string to
+    )
+    {
+        var moved = entries
+            .Where(x => string.Equals(x.Key.Module, from, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var (key, keys) in moved)
+        {
+            entries.Remove(key);
+            entries[(to, key.Name)] = keys;
+        }
+    }
+
+    private static bool TryRemoveFrom(
+        Dictionary<(string Module, string Name), DeclaredEntityKeys> entries,
         string module,
         string name,
         out (string Module, string Name) removedKey,
         out DeclaredEntityKeys keys
     )
     {
-        if (_entities.Remove((module, name), out keys!))
+        if (entries.Remove((module, name), out keys!))
         {
             removedKey = (module, name);
 
             return true;
         }
 
-        var matches = _entities
+        var matches = entries
             .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
             .ToList();
 
@@ -8621,7 +8656,7 @@ internal sealed class EntityKeyCatalog
         {
             removedKey = matches[0].Key;
             keys = matches[0].Value;
-            _entities.Remove(removedKey);
+            entries.Remove(removedKey);
 
             return true;
         }
@@ -8991,7 +9026,7 @@ internal static class EntityKeyCatalogReader
 {
     // Keep in sync with TypeMap.ValueTypes and collection keywords in Goodb.Language (verified by
     // AnnotationConverterTests.Built_in_value_types_are_not_treated_as_references_in_migrations).
-    private static readonly HashSet<string> NonReferenceTypes = new(StringComparer.Ordinal)
+    public static readonly HashSet<string> NonReferenceTypes = new(StringComparer.Ordinal)
     {
         "String",
         "Char",
@@ -9111,13 +9146,28 @@ internal static class EntityKeyCatalogReader
             }
         }
 
-        if ((code.Is(i, "drop") || code.Is(i, "keep")) && code.Is(i + 1, "entity"))
+        if (
+            (code.Is(i, "drop") || code.Is(i, "keep") || code.Is(i, "restore"))
+            && code.Is(i + 1, "entity")
+        )
         {
             var (entityMod, entityName, next) = code.ReadQualifiedName(i + 2, module);
 
             if (entityName is not null)
             {
-                catalog.RemoveEntity(entityMod, entityName);
+                if (code.Is(i, "keep"))
+                {
+                    catalog.KeepEntity(entityMod, entityName);
+                }
+                else if (code.Is(i, "restore"))
+                {
+                    catalog.RestoreEntity(entityMod, entityName);
+                }
+                else
+                {
+                    catalog.RemoveEntity(entityMod, entityName);
+                }
+
                 after = next - 1;
 
                 return true;
@@ -11046,42 +11096,52 @@ internal sealed class MigrationDataReferencesRewriter
             return true;
         }
 
-        if (
-            rightOp < end
-            && ComparisonOperators.Contains(_code[rightOp].Value)
-            && !IsNullOrReferenceOperand(rightOp + 1, end, alias, entity.Key)
-        )
+        if (rightOp < end && ComparisonOperators.Contains(_code[rightOp].Value))
         {
-            ApplyReferencePartRewrite(
-                alias,
-                memberIndex,
-                memberName,
-                entity.Module,
-                reference,
-                $"{_code[rightOp].Value} …"
-            );
+            var allowReferencePeer = _code[rightOp].Value is "==" or "!=";
 
-            return true;
+            if (
+                !IsBypassedComparisonOperand(
+                    rightOp + 1,
+                    end,
+                    alias,
+                    entity.Key,
+                    allowReferencePeer
+                )
+            )
+            {
+                ApplyReferencePartRewrite(
+                    alias,
+                    memberIndex,
+                    memberName,
+                    entity.Module,
+                    reference,
+                    $"{_code[rightOp].Value} …"
+                );
+
+                return true;
+            }
         }
 
         var leftOp = exprStart - 1;
 
-        if (
-            leftOp >= start
-            && ComparisonOperators.Contains(_code[leftOp].Value)
-            && !IsNullOrReferenceBefore(start, leftOp, alias, entity.Key)
-        )
+        if (leftOp >= start && ComparisonOperators.Contains(_code[leftOp].Value))
         {
-            ApplyReferencePartRewrite(
-                alias,
-                memberIndex,
-                memberName,
-                entity.Module,
-                reference,
-                $"{_code[leftOp].Value} …"
-            );
+            var allowReferencePeer = _code[leftOp].Value is "==" or "!=";
 
-            return true;
+            if (!IsBypassedComparisonBefore(start, leftOp, alias, entity.Key, allowReferencePeer))
+            {
+                ApplyReferencePartRewrite(
+                    alias,
+                    memberIndex,
+                    memberName,
+                    entity.Module,
+                    reference,
+                    $"{_code[leftOp].Value} …"
+                );
+
+                return true;
+            }
         }
 
         return false;
@@ -11109,72 +11169,139 @@ internal sealed class MigrationDataReferencesRewriter
         return (exprStart, exprEnd);
     }
 
-    private bool IsNullOrReferenceOperand(
+    private bool IsBypassedComparisonOperand(
         int start,
         int limit,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity
+        EntityKeyCatalog.ResolvedEntityKey entity,
+        bool allowReferencePeer
     )
     {
-        var cursor = start;
-
-        while (cursor < limit && _code.Is(cursor, "("))
+        if (start >= limit)
         {
-            cursor++;
+            return false;
         }
 
-        if (cursor < limit && _code.Is(cursor, "null"))
+        if (_code.Is(start, "("))
         {
-            return true;
+            var close = _code.ClosingOf(start);
+
+            return close < limit
+                && !ContinuesOperand(close + 1, limit)
+                && IsExactNullOrReference(start + 1, close, alias, entity, allowReferencePeer);
         }
 
-        if (
-            cursor + 2 < limit
-            && _code.Is(cursor, alias)
-            && _code.Is(cursor + 1, ".")
-            && _code.Word(cursor + 2)
-            && !(cursor + 3 < limit && _code.Is(cursor + 3, "."))
-            && entity.References.ContainsKey(_code[cursor + 2].Value)
-        )
+        if (_code.Is(start, "null") && !ContinuesOperand(start + 1, limit))
         {
             return true;
         }
 
-        return false;
+        return allowReferencePeer
+            && start + 2 < limit
+            && IsReferenceOfEntity(start, start + 3, alias, entity)
+            && !ContinuesOperand(start + 3, limit);
     }
 
-    private bool IsNullOrReferenceBefore(
+    private bool IsBypassedComparisonBefore(
         int start,
         int opIndex,
         string alias,
-        EntityKeyCatalog.ResolvedEntityKey entity
+        EntityKeyCatalog.ResolvedEntityKey entity,
+        bool allowReferencePeer
     )
     {
         var last = opIndex - 1;
 
-        while (last >= start && _code.Is(last, ")"))
+        if (last < start)
         {
-            last--;
+            return false;
         }
 
-        if (last >= start && _code.Is(last, "null"))
+        if (_code.Is(last, ")"))
         {
-            return true;
+            var open = FindOpeningParen(start, last);
+
+            return open >= start
+                && !PrecedesOperand(start, open - 1)
+                && IsExactNullOrReference(open + 1, last, alias, entity, allowReferencePeer);
         }
 
-        if (
-            last - 2 >= start
-            && _code.Is(last - 2, alias)
-            && _code.Is(last - 1, ".")
-            && _code.Word(last)
-            && !(last - 3 >= start && _code.Is(last - 3, "."))
-            && entity.References.ContainsKey(_code[last].Value)
-        )
+        if (_code.Is(last, "null") && !PrecedesOperand(start, last - 1))
         {
             return true;
         }
 
-        return false;
+        return allowReferencePeer
+            && last - 2 >= start
+            && IsReferenceOfEntity(last - 2, last + 1, alias, entity)
+            && !PrecedesOperand(start, last - 3);
+    }
+
+    private bool IsExactNullOrReference(
+        int start,
+        int end,
+        string alias,
+        EntityKeyCatalog.ResolvedEntityKey entity,
+        bool allowReferencePeer
+    )
+    {
+        StripOuterParens(ref start, ref end);
+
+        if (start + 1 == end && _code.Is(start, "null"))
+        {
+            return true;
+        }
+
+        return allowReferencePeer && IsReferenceOfEntity(start, end, alias, entity);
+    }
+
+    private bool ContinuesOperand(int index, int limit) =>
+        index < limit
+        && (
+            _code.Is(index, ".")
+            || _code.Is(index, "?")
+            || _code.Is(index, "is")
+            || _code.Is(index, "in")
+            || _code.Is(index, "+")
+            || _code.Is(index, "-")
+            || _code.Is(index, "*")
+            || _code.Is(index, "/")
+            || _code.Is(index, "%")
+        );
+
+    private bool PrecedesOperand(int start, int index) =>
+        index >= start
+        && (
+            _code.Is(index, ".")
+            || _code.Is(index, "+")
+            || _code.Is(index, "-")
+            || _code.Is(index, "*")
+            || _code.Is(index, "/")
+            || _code.Is(index, "%")
+        );
+
+    private int FindOpeningParen(int start, int closeParen)
+    {
+        var depth = 0;
+
+        for (var i = closeParen; i >= start; i--)
+        {
+            if (_code.Is(i, ")"))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, "("))
+            {
+                depth--;
+
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private bool IsReferenceOfEntity(
@@ -11375,32 +11502,6 @@ internal sealed class MigrationDataReferencesRewriter
 /// </summary>
 internal sealed class LineEndsRewriter
 {
-    private static readonly HashSet<string> ValueTypesSet = new(StringComparer.Ordinal)
-    {
-        "String",
-        "Char",
-        "Byte",
-        "Bytes",
-        "Short",
-        "Int",
-        "Long",
-        "Float",
-        "Double",
-        "Decimal",
-        "Bool",
-        "Uuid",
-        "DateTime",
-        "LocalDateTime",
-        "Date",
-        "Time",
-        "Json",
-        "JsonText",
-        "Set",
-        "List",
-        "Bag",
-        "Map",
-    };
-
     private static readonly HashSet<string> RefusedEntityRules = new(StringComparer.Ordinal)
     {
         "primary",
@@ -14918,7 +15019,7 @@ internal sealed class LineEndsRewriter
         && _code.Is(index + 1, ":")
         && _code.Word(index + 2)
         && (
-            ValueTypesSet.Contains(_code[index + 2].Value)
+            EntityKeyCatalogReader.NonReferenceTypes.Contains(_code[index + 2].Value)
             || (_isWholeFile && char.IsUpper(_code[index + 2].Value[0]))
         );
 

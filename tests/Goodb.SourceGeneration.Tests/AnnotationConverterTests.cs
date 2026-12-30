@@ -2465,11 +2465,18 @@ public sealed class AnnotationConverterTests
             create entity Task { id: Int @primary; boss: Person?; backup: Person?; count: Int; marks: Map<String, String> }
             delete Task t where (t.boss == t.backup) != false
             delete Task t where true == (t.boss is null)
+            delete Task t where t.boss == (t.backup)
+            delete Task t where t.boss == (t.backup is null ? 1 : 2)
+            delete Task t where t.boss == (t.backup == 1 ? 10 : 20)
+            delete Task t where t.boss > t.backup
             update Task t set {
               t.boss.id = t.backup == 1 ? 10 : 20
               t.marks["k"] = t.boss == 1 ? "a" : "b"
               t.count += t.boss == 1 ? 1 : 0
             }
+            keep entity Task
+            restore entity Task
+            insert Task t { t.id = 9; t.boss = 1; t.count = 0 }
             """;
 
         const string expected = """
@@ -2478,11 +2485,18 @@ public sealed class AnnotationConverterTests
             create entity Task { id: Int @primary; boss: Person?; backup: Person?; count: Int; marks: Map<String, String> }
             delete Task t where (t.boss == t.backup) != false
             delete Task t where true == (t.boss is null)
+            delete Task t where t.boss == (t.backup)
+            delete Task t where t.boss.id == (t.backup is null ? 1 : 2)
+            delete Task t where t.boss.id == (t.backup.id == 1 ? 10 : 20)
+            delete Task t where t.boss.id > t.backup.id
             update Task t set {
               t.boss.id = t.backup.id == 1 ? 10 : 20
               t.marks["k"] = t.boss.id == 1 ? "a" : "b"
               t.count += t.boss.id == 1 ? 1 : 0
             }
+            keep entity Task
+            restore entity Task
+            insert Task t { t.id = 9; t.boss.id = 1; t.count = 0 }
             """;
 
         var (exitCode, converted) = Convert("0001_grouped.goml", input);
