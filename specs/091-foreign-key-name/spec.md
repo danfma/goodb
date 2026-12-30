@@ -29,7 +29,8 @@ room: Room by (tenant_id shared, code) @foreign_key(name: "fk_booking_room")
   may give a key the name that the database has for another one, by mistake, and a `DROP` or a `RENAME` that trusted the name
   would take that one. Where there is no such key, a rename fails and changes nothing, and a
   `DROP` has nothing to do. Two references that would be one foreign key twice are `ORM625` if either gives it a name, since
-  nothing would tell their keys apart.
+  nothing would tell their keys apart. With neither named, PostgreSQL refuses the second key, and it is `ORM032` where
+  PostgreSQL may run (#190); SQLite alone takes the pair.
 - **FR-008**: On PostgreSQL, `baseline`, `status` and `apply` say, as a remark, when a key has another name than the one written,
   with the statement that renames it, or, where another key has that name, that the schema is to be corrected. A derived name is not compared: a database that was taken over has other ones, and
   nothing depends on them.

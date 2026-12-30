@@ -16,6 +16,12 @@ public sealed class DeclaredForeignKeyNameTests
         entity Booking { id: Int @primary; n: Int; a: Student by (id shared with n); b: Student by (serial shared with n) }
         """;
 
+    private const string OneKeyTwice = """
+        module app
+        entity Student { id: Int @primary }
+        entity Booking { id: Int @primary; n: Int; a: Student by (id shared with n); b: Student by (id shared with n) }
+        """;
+
     [Test]
     public async Task The_schema_of_PostgreSQL_alone_is_refused()
     {
@@ -33,11 +39,19 @@ public sealed class DeclaredForeignKeyNameTests
         await Assert.That(ids).IsEmpty();
     }
 
-    private static List<string> Ids(TargetDatabase target) =>
+    [Test]
+    public async Task One_key_twice_in_the_schema_of_PostgreSQL_alone_is_refused()
+    {
+        var ids = Ids(TargetDatabase.PostgreSql, OneKeyTwice);
+
+        await Assert.That(ids).IsEquivalentTo(["ORM032"]);
+    }
+
+    private static List<string> Ids(TargetDatabase target, string schema = Schema) =>
         [
             .. DeclaredSchema
                 .Read(
-                    [new SchemaSource("schema/app.goql", Schema, "snake_case")],
+                    [new SchemaSource("schema/app.goql", schema, "snake_case")],
                     NamingConvention.SnakeCase,
                     target
                 )

@@ -183,14 +183,20 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         var keys = relation.Keys().ToList();
 
         // Every holder, since the first may be of the other database.
-        var first = keys.Where(_taken.ContainsKey)
+        var others = keys.Where(_taken.ContainsKey)
             .SelectMany(x =>
                 x.Schema == SqliteNames
                     // Two tables of one name on SQLite are told as that (ORM013), and no index is a table.
                     ? _taken[x].Where(y => y.IsIndex || relation.IsIndex)
                     : _taken[x]
             )
-            .FirstOrDefault(x => !x.IsOneWith(relation));
+            .Where(x => !x.IsOneWith(relation))
+            .ToList();
+
+        // A key written twice is told as that, also where a key to other things has its name: naming it corrects
+        // nothing (091).
+        var twice = others.FirstOrDefault(relation.IsSameKeyTwice);
+        var first = twice ?? others.FirstOrDefault();
 
         foreach (var key in keys)
         {
@@ -214,18 +220,29 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         if (first is not null)
         {
             yield return new DiagnosticInfo(
-                // Keys over other columns whose names merely read alike are told as any two things, and so are two
-                // whose names are both written: they have '@foreign_key' already.
-                runsOnPostgreSql
-                && !(relation.IsWritten && first.IsWritten)
-                && relation.ForeignKeyColumns is { } over
-                && over == first.ForeignKeyColumns
-                    ? DiagnosticDescriptors.RepeatedForeignKeyName
-                    : DiagnosticDescriptors.RepeatedRelationName,
+                DescriptorFor(relation, first, isSameKeyTwice: twice is not null),
                 relation.Entity?.NameLocation,
                 new EquatableArray<string>([relation.Name, first.Description, relation.Description])
             );
         }
+    }
+
+    private DiagnosticDescriptor DescriptorFor(Relation named, Relation other, bool isSameKeyTwice)
+    {
+        if (isSameKeyTwice)
+        {
+            return DiagnosticDescriptors.RepeatedForeignKey;
+        }
+
+        // Keys over other columns whose names merely read alike are told as any two things, and so are two whose
+        // names are both written: they have '@foreign_key' already.
+        return
+            runsOnPostgreSql
+            && !(named.IsWritten && other.IsWritten)
+            && named.ForeignKeyColumns is { } over
+            && over == other.ForeignKeyColumns
+            ? DiagnosticDescriptors.RepeatedForeignKeyName
+            : DiagnosticDescriptors.RepeatedRelationName;
     }
 
     // Tables first, so that a constraint named like a table is the one reported.
@@ -325,8 +342,8 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
                 ? $" to {key.References.Schema}.{key.References.Name}"
                 : "";
 
-            // Where PostgreSQL may run, keys that refer to other things are two, and the same key twice stays one (091).
-            // Elsewhere two keys over the same columns are one unless a name is written.
+            // Where PostgreSQL may run, keys that refer to other things are two, and the same key twice is told by
+            // its owner (IsSameKeyTwice). Elsewhere two keys over the same columns are one unless a name is written.
             var definition = countsEach
                 ? $"foreign key {ownTable} {columns} to {key.References.Schema}.{key.References.Name} {string.Join(",", key.Columns.Select(x => x.Referenced))}"
                 : $"foreign key {ownTable} {columns}{target}";
@@ -340,6 +357,7 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
             {
                 IsWritten = key.IsNameWritten,
                 ForeignKeyColumns = columns,
+                IsCountedKey = countsEach,
             };
         }
     }
@@ -404,6 +422,9 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         /// <summary>The columns of a foreign key, and null for anything else.</summary>
         public string? ForeignKeyColumns { get; init; }
 
+        /// <summary>A foreign key that PostgreSQL counts, whose definition says all that it refers to.</summary>
+        public bool IsCountedKey { get; init; }
+
         /// <summary>The name in the one set of names of SQLite, for a table and for an index.</summary>
         public string? SqliteName { get; init; }
 
@@ -435,13 +456,26 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         // which is ORM013 and so is all that follows from it. Two names written alike are otherwise always two.
         public bool IsOneWith(Relation other) =>
             (Database is { } mine && other.Database is { } theirs && mine != theirs)
-            || (Definition == other.Definition && !(IsWritten && other.IsWritten))
+            || (
+                Definition == other.Definition
+                && !(IsWritten && other.IsWritten)
+                && !IsSameKeyTwice(other)
+            )
             || (
                 Owner != other.Owner
                 && Entity is not null
                 && other.Entity is not null
                 && IsOfTheTableOf(other)
             );
+
+        // Two references of one entity with one derived name and one definition, which PostgreSQL creates once. A
+        // written name over the same columns is ORM625 (091).
+        public bool IsSameKeyTwice(Relation other) =>
+            IsCountedKey
+            && Owner == other.Owner
+            && Definition == other.Definition
+            && !IsWritten
+            && !other.IsWritten;
 
         // The name of a table alone does not say it: SQLite keeps those of two schemas apart by a prefix.
         private bool IsOfTheTableOf(Relation other) =>

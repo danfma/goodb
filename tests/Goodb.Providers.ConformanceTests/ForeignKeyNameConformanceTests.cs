@@ -7,7 +7,7 @@ namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
 /// Why two foreign keys of one name are ORM032 only where PostgreSQL may run: it takes one of a name in a table, and
-/// SQLite takes both, so a history of SQLite that has them stays valid.
+/// SQLite takes both, so a history of SQLite that has them stays valid. The same holds for one key written twice.
 /// </summary>
 public sealed class ForeignKeyNameConformanceTests
 {

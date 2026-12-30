@@ -1519,6 +1519,74 @@ public sealed class ReferenceByKeyTests
         await Assert.That(ErrorsOf(result)).IsEmpty();
     }
 
+    // One key written twice is as much a second constraint of its name, whatever the delete rules (091).
+    [Test]
+    [Arguments("a: Student by (id shared with n); b: Student by (id shared with n)", null)]
+    [Arguments("a: Student by (id shared with n); b: Student by (id shared with n)", "PostgreSql")]
+    [Arguments(
+        "a: Student by (id shared with n) @when_deleted(delete); b: Student by (id shared with n)",
+        null
+    )]
+    // A key to other things has the name already, and naming that one would correct nothing.
+    [Arguments(
+        "x: Teacher by (id shared with n); a: Student by (id shared with n); b: Student by (id shared with n)",
+        null
+    )]
+    public async Task One_foreign_key_written_twice_reports_ORM032(
+        string references,
+        string? database
+    )
+    {
+        var result = Run(OneColumnForTwoReferences(references), database);
+
+        var messages = ErrorsOf(result)
+            .Where(x => x.Id == "ORM032")
+            .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            .ToList();
+
+        await Assert
+            .That(messages)
+            .Contains(x =>
+                x.StartsWith("'booking_n_fkey' would name ", StringComparison.Ordinal)
+                && x.Contains("remove one of the two references, or give each its own columns")
+                && !x.Contains("@foreign_key")
+            );
+    }
+
+    [Test]
+    public async Task A_project_of_SQLite_alone_keeps_one_foreign_key_written_twice()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n); b: Student by (id shared with n)"
+            ),
+            providers: SqliteAlone
+        );
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Two_references_to_one_target_with_their_own_columns_build()
+    {
+        var result = Run(OneColumnForTwoReferences("a: Student; b: Student"));
+
+        await Assert.That(ErrorsOf(result)).IsEmpty();
+    }
+
+    // The member written twice is what is wrong, and its key is not a second thing to correct.
+    [Test]
+    public async Task A_reference_declared_twice_is_not_told_as_one_foreign_key_twice()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n); a: Student by (id shared with n)"
+            )
+        );
+
+        await Assert.That(ErrorsOf(result).Select(x => x.Id)).IsEquivalentTo(["ORM034"]);
+    }
+
     // Columns (a, b) and a column a_b derive one name, and are not one set of columns.
     [Test]
     public async Task Foreign_keys_over_other_columns_of_one_name_are_told_as_two_things()

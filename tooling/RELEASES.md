@@ -10,6 +10,12 @@
 - A reference `by (code)` to a part that a later statement of the file adds was refused with `ORM243`, "`'room' does not
   widen from Int to String`". Its column and its foreign key are those of `code`.
 
+### One foreign key written twice is `ORM032` (#190)
+
+- **Break.** Two references with the same target, key of it and columns, as two `Student by (id shared with n)`, are
+  one foreign key twice, which PostgreSQL refuses when the table is created. The build now says so, in the same cases
+  as for two keys of one name that refer to other things. Remove one of the references, or give each its own columns.
+
 ### Two foreign keys over the same columns that refer to other things are `ORM032` (#178)
 
 - **Break.** Two references that are over the same columns and refer to other things derive one foreign key name,

@@ -168,15 +168,17 @@ public sealed class ForeignKeyNameTests
             .IsEquivalentTo(isRefused ? ["ORM032"] : Array.Empty<string>());
     }
 
-    // They would be one foreign key twice, and nothing would tell the one from the other in a database.
+    // They would be one foreign key twice, and nothing would tell the one from the other in a database. With neither
+    // named, PostgreSQL still takes one of the two, which is ORM032.
     [Test]
-    [Arguments(" @foreign_key(name: \"fk_a\")", " @foreign_key(name: \"fk_b\")", 2)]
-    [Arguments(" @foreign_key(name: \"fk_a\")", "", 1)]
-    [Arguments("", "", 0)]
+    [Arguments(" @foreign_key(name: \"fk_a\")", " @foreign_key(name: \"fk_b\")", "ORM625", 2)]
+    [Arguments(" @foreign_key(name: \"fk_a\")", "", "ORM625", 1)]
+    [Arguments("", "", "ORM032", 1)]
     public async Task Two_references_with_one_foreign_key_give_it_no_name(
         string first,
         string second,
-        int refused
+        string code,
+        int count
     )
     {
         var result = Run(
@@ -186,7 +188,7 @@ public sealed class ForeignKeyNameTests
 
         await Assert
             .That(result.Diagnostics.Select(x => x.Id))
-            .IsEquivalentTo(Enumerable.Repeat("ORM625", refused));
+            .IsEquivalentTo(Enumerable.Repeat(code, count));
     }
 
     [Test]

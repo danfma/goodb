@@ -884,6 +884,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two references would be one foreign key twice, which PostgreSQL refuses.</summary>
+    public static readonly DiagnosticDescriptor RepeatedForeignKey = new(
+        id: "ORM032",
+        title: "Two things of one name in the database",
+        messageFormat: "'{0}' would name {1} twice in the database, and PostgreSQL takes one foreign key of a name in a table; remove one of the two references, or give each its own columns",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A concrete entity has no value and no reference to one entity.</summary>
     public static readonly DiagnosticDescriptor EntityWithoutColumn = new(
         id: "ORM133",

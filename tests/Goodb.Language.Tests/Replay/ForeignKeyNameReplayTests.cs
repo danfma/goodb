@@ -13,6 +13,11 @@ public sealed class ForeignKeyNameReplayTests
         + "create entity Booking { id: Int @primary; n: Int; "
         + "a: Student by (id shared with n); b: Student by (serial shared with n) }";
 
+    private const string OneKeyTwice =
+        "create module app; create entity Student { id: Int @primary }; "
+        + "create entity Booking { id: Int @primary; n: Int; "
+        + "a: Student by (id shared with n); b: Student by (id shared with n) }";
+
     [Test]
     public async Task A_history_for_PostgreSQL_alone_cannot_hold_them()
     {
@@ -26,6 +31,22 @@ public sealed class ForeignKeyNameReplayTests
     public async Task A_history_for_both_databases_may_hold_them()
     {
         var said = Replayed.Said(Replayed.Run(History));
+
+        await Assert.That(said).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task A_history_for_PostgreSQL_alone_cannot_hold_one_key_twice()
+    {
+        var said = Replayed.Said(Replayed.Run(TargetDatabase.PostgreSql, OneKeyTwice));
+
+        await Assert.That(said).StartsWith("ORM032 0001(");
+    }
+
+    [Test]
+    public async Task A_history_for_both_databases_may_hold_one_key_twice()
+    {
+        var said = Replayed.Said(Replayed.Run(OneKeyTwice));
 
         await Assert.That(said).IsEqualTo(string.Empty);
     }
