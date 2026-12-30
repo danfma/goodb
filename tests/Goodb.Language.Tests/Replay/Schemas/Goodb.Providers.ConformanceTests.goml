@@ -2515,3 +2515,40 @@ create entity SharedZoneEntry {
   zone: Zone? by (region shared, tier shared)
   amount: Decimal
 }
+create entity Agency {
+  id: Int @primary
+  tenant_id: Int
+  rules {
+    unique(tenant_id, id)
+  }
+}
+create entity Contract {
+  agency: Agency by (tenant_id, id)
+  no: Int
+  rules {
+    primary(agency, no)
+  }
+}
+create entity Invoice {
+  id: Int @primary
+  contract: Contract
+}
+create entity Chamber {
+  id: Int @primary
+  year: Int
+  no: Int
+  rules {
+    unique(year, no)
+  }
+}
+create entity Berth {
+  chamber: Chamber by (no, year)
+  n: Int
+  rules {
+    primary(chamber, n)
+  }
+}
+create entity Stay {
+  id: Int @primary
+  berth: Berth
+}

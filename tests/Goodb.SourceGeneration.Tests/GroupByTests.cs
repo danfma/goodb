@@ -1644,6 +1644,98 @@ public sealed class GroupByTests
     }
 
     [Test]
+    public async Task Reference_inside_a_group_key_is_read_by_its_own_parts_when_the_outer_key_holds_more()
+    {
+        const string OwnPartsSchema = """
+            module sub
+
+            entity Org {
+              id: Int @primary
+              tenant_id: Int
+
+              rules { unique(tenant_id, id) }
+            }
+
+            entity Project {
+              org: Org by (tenant_id, id)
+              no: Int
+
+              rules { primary(org, no) }
+            }
+
+            entity Entry {
+              id: Int @primary
+              project: Project
+            }
+            """;
+
+        const string Units = """
+            query read_org() {
+              from e in Entry
+              group e by e.project into g
+              select { g.project.org; n = count(g) }
+            }
+
+            query match_org(k: Org) {
+              from e in Entry
+              group e by e.project into g
+              where g.project.org == k
+              select { g.project.no; n = count(g) }
+            }
+            """;
+
+        await Assert.That(Filled.Diagnostics(OwnPartsSchema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(OwnPartsSchema, Units)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("select { x = g.partial.org }")]
+    [Arguments("where g.partial.org == k select { g.partial.code }")]
+    [Arguments("order by g.partial.org select { g.partial.code }")]
+    [Arguments("select { x = g.partial.org is null }")]
+    [Arguments("select { x = count(from y in g select distinct g.partial.org) }")]
+    public async Task Reference_inside_a_group_key_that_holds_none_of_its_parts_is_refused(
+        string tail
+    )
+    {
+        const string NoPartsSchema = """
+            module sub_partial
+
+            entity Org {
+              id: Int @primary
+              tenant_id: Int
+
+              rules { unique(tenant_id, id) }
+            }
+
+            entity Slot {
+              id: Int @primary
+              org: Org by (tenant_id, id)
+              code: String
+
+              rules { unique(org.tenant_id, code) }
+            }
+
+            entity Entry {
+              id: Int @primary
+              partial: Slot by (org.tenant_id, code)
+            }
+            """;
+
+        var diagnostics = Filled.Diagnostics(
+            NoPartsSchema,
+            $"query q(k: Org) {{ from e in Entry group e by e.partial into g {tail} }}"
+        );
+
+        await Assert
+            .That(diagnostics)
+            .Contains(x =>
+                x.StartsWith("ORM342", System.StringComparison.Ordinal)
+                && x.Contains("g.partial.org.tenant_id", System.StringComparison.Ordinal)
+            );
+    }
+
+    [Test]
     public async Task Layered_aggregate_over_grouped_let_without_single_value_select_is_refused()
     {
         const string WithoutSelectUnit = """

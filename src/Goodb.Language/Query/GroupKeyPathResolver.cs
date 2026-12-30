@@ -109,7 +109,7 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         return IsScalarPart(path, matched)
             ? matched[0].Operand
-            : BuildSubKeyOperand(key, composite, path, part, matched);
+            : BuildSubKeyOperand(name, key, composite, part, matched);
     }
 
     private bool ValidateNoConditionalAccess(NameExpression name)
@@ -154,9 +154,9 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
     }
 
     private Operand? BuildSubKeyOperand(
+        NameExpression name,
         GroupKeySymbol key,
         CompositeValue composite,
-        List<string> path,
         KeyPart part,
         List<KeyPartEntry> matched
     )
@@ -169,6 +169,8 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
         {
             return null;
         }
+
+        var path = name.Segments.Skip(2).Select(x => x.Text).ToList();
 
         var subPaths = matched
             .Select(x => (IReadOnlyList<string>)[.. x.Path.Skip(path.Count)])
@@ -200,19 +202,47 @@ internal sealed class GroupKeyPathResolver(UnitContext unit, List<DiagnosticInfo
 
         var suggestedPath = subPaths[preferred >= 0 ? preferred : 0];
 
-        return new Operand(matched[0].Operand.Sql, GoodbType.From(part.Entity.Model.Name))
+        // The outer key can hold more columns than this one, in another order, so each part is found by what it refers to.
+        var byReferred = referred
+            .Select((column, index) => (column, index))
+            .GroupBy(x => x.column, System.StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().index, System.StringComparer.Ordinal);
+
+        var held = subKeyType.Parts.Select(x => x.Column).Where(byReferred.ContainsKey).ToList();
+
+        // A key of which no part is held has no column to stand for it in an order, a count or a test.
+        if (held.Count == 0)
+        {
+            Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                name.Location,
+                $"'{name.Path}' is an entity key, and one value is expected here; name one of its parts, such as '{name.Path}.{string.Join(".", suggestedPath)}'"
+            );
+
+            return null;
+        }
+
+        var extraParts = byReferred
+            .Where(x => !held.Contains(x.Key))
+            .Select(x => new CarriedKeyColumn(x.Key, matched[x.Value].Operand))
+            .ToList();
+
+        return new Operand(
+            matched[byReferred[held[0]]].Operand.Sql,
+            GoodbType.From(part.Entity.Model.Name)
+        )
         {
             Absence = key.Value.Absence,
             Key = new CompositeValue(
                 part.Entity,
                 subKeyType,
-                [.. matched.Select(x => x.Operand)],
-                referred
+                [.. held.Select(x => matched[byReferred[x]].Operand)],
+                held
             )
             {
-                PresenceGuards = composite.PresenceGuards,
                 SuggestedPart = suggestedPath.Count > 0 ? string.Join(".", suggestedPath) : null,
-                PartPaths = subPaths,
+                ExtraParts = extraParts,
+                PartPaths = [.. held.Select(x => subPaths[byReferred[x]])],
             },
         };
     }

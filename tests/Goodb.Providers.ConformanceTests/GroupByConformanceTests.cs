@@ -1045,6 +1045,62 @@ public sealed class GroupByConformanceTests
         await Assert.That(text).IsEqualTo("null:True:3:60|1,1:False:2:45");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Reference_inside_a_group_key_leaves_out_the_other_columns_of_the_outer_key(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddGroupingAgency(1, tenant_id: 7);
+        await session.AddGroupingAgency(2, tenant_id: 8);
+        await session.AddGroupingContract(tenant_id: 7, agency: 1, no: 1);
+        await session.AddGroupingContract(tenant_id: 8, agency: 2, no: 2);
+        await session.AddGroupingInvoice(1, tenant_id: 7, agency: 1, no: 1);
+        await session.AddGroupingInvoice(2, tenant_id: 8, agency: 2, no: 2);
+        await session.AddGroupingInvoice(3, tenant_id: 8, agency: 2, no: 2);
+
+        var projected = await session.InvoicesByContractAgency();
+        var matched = await session.InvoicesOfAgency(new AgencyKey(2));
+
+        await Assert
+            .That(string.Join("|", projected.Select(x => $"{x.Agency.Id}:{x.N}")))
+            .IsEqualTo("1:1|2:2");
+        await Assert.That(string.Join("|", matched.Select(x => $"{x.No}:{x.N}"))).IsEqualTo("2:2");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Reference_inside_a_group_key_pairs_parts_written_in_another_order(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddGroupingChamber(1, year: 1, no: 2);
+        await session.AddGroupingChamber(2, year: 2, no: 1);
+        await session.AddGroupingBerth(new ChamberByYearAndNo(1, 2), n: 1);
+        await session.AddGroupingBerth(new ChamberByYearAndNo(2, 1), n: 2);
+        await session.AddGroupingStay(1, year: 1, no: 2, n: 1);
+        await session.AddGroupingStay(2, year: 2, no: 1, n: 2);
+        await session.AddGroupingStay(3, year: 2, no: 1, n: 2);
+
+        var projected = await session.StaysByBerthChamber();
+        var matched = await session.StaysInChamber(new ChamberByYearAndNo(1, 2));
+
+        await Assert
+            .That(string.Join("|", projected.Select(x => $"{x.Chamber.Year},{x.Chamber.No}:{x.N}")))
+            .IsEqualTo("1,2:1|2,1:2");
+        await Assert
+            .That(string.Join("|", matched.Select(x => $"{x.N}:{x.Count}")))
+            .IsEqualTo("1:1");
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.AddGroupingShop(1, "north");
