@@ -470,10 +470,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // 041: one record per module, whichever of its files declare the values.
         context.RegisterSourceOutput(
-            schemas.Collect().Combine(config),
+            schemas.Collect().Combine(config).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var (allSchemas, generatorConfig) = pair;
+                var ((allSchemas, generatorConfig), shared) = pair;
 
                 foreach (
                     var module in allSchemas
@@ -482,18 +482,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         .Select(x => x.First())
                 )
                 {
-                    var @namespace = generatorConfig.NamespaceOf(
-                        module.Sessions[0].DeclaredIn,
-                        module.ModuleName
-                    );
-
-                    var name = SessionValueAccess.RecordName(module.ModuleName);
+                    var record = SessionRecord.Of(module)!;
+                    var @namespace = record.NamespaceIn(generatorConfig);
 
                     productionContext.AddSource(
-                        $"{@namespace}.{name}.g.cs",
+                        SourceFile.SessionValues(@namespace, record).HintName(shared),
                         SessionValuesEmitter.Emit(
                             @namespace,
-                            module.ModuleName,
+                            record,
                             [.. module.Sessions],
                             generatorConfig.Accessibility
                         )
@@ -785,7 +781,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 );
         });
 
-        return SourceFile.SharedStems(units.Concat(types));
+        var sessionRecords = entities
+            .Select(x => x.SessionRecord)
+            .OfType<SessionRecord>()
+            .Select(x => SourceFile.SessionValues(x.NamespaceIn(config), x));
+
+        return SourceFile.SharedStems(units.Concat(types).Concat(sessionRecords));
     }
 
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so

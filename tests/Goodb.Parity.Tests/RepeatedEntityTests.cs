@@ -110,6 +110,18 @@ public sealed class RepeatedEntityTests
         await Assert.That(Both(files)).IsEquivalentTo(["ORM131"]);
     }
 
+    [Test]
+    public async Task An_entity_named_like_the_record_of_the_session_is_told_once()
+    {
+        var files = new List<(string, string)>
+        {
+            ("schema/a.goql", "module app\n\nsession tenant_id: Uuid\n"),
+            ("schema/b.goql", "module app\n\nentity AppSessionValues { id: Int @primary }\n"),
+        };
+
+        await Assert.That(Both(files)).IsEquivalentTo(["ORM131"]);
+    }
+
     // The ids that both say.
     private static List<string> Both(IReadOnlyList<(string, string)> files)
     {

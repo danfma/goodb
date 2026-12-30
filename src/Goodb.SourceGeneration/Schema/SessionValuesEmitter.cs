@@ -16,7 +16,7 @@ internal static class SessionValuesEmitter
 
     public static string Emit(
         string @namespace,
-        string module,
+        SessionRecord record,
         IReadOnlyList<SessionValueModel> values,
         TypeAccessibility accessibility
     )
@@ -28,10 +28,10 @@ internal static class SessionValuesEmitter
             .Line($"namespace {@namespace};")
             .Line()
             .Line(
-                $"/// <summary>The values that a session of the module '{module}' holds.</summary>"
+                $"/// <summary>The values that a session of the module '{record.Module}' holds.</summary>"
             )
             .Open(
-                $"{accessibility.Keyword()} sealed record {SessionValueAccess.RecordName(module)} : {Sessions}.ISessionValues"
+                $"{accessibility.Keyword()} sealed record {record.Name} : {Sessions}.ISessionValues"
             );
 
         foreach (var value in values)

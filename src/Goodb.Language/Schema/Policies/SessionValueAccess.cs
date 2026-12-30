@@ -16,16 +16,14 @@ internal sealed record SessionValueAccess(SessionValueModel Declared, string Rec
     public SessionInput Input =>
         new(RecordType, Property, ConvertedValue.Of(Declared.CSharp, mayBeNull: false));
 
-    /// <summary>The name of the record of a module.</summary>
-    public static string RecordName(string module) => Naming.ToPascalCase(module) + "SessionValues";
-
     public static SessionValueAccess Of(
         ProjectSettings settings,
         string module,
         SessionValueModel declared
-    ) =>
-        new(
-            declared,
-            $"global::{settings.NamespaceOf(declared.DeclaredIn, module)}.{RecordName(module)}"
-        );
+    )
+    {
+        var record = new SessionRecord(module, declared.DeclaredIn);
+
+        return new(declared, $"global::{record.NamespaceIn(settings)}.{record.Name}");
+    }
 }

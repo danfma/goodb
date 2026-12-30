@@ -41,13 +41,22 @@ internal static class NamespaceTypeRules
     {
         var entities = scope.Entities.OrderBy(x => x.Key, System.StringComparer.Ordinal).ToList();
 
-        return entities
-            .Select(x => new NamespaceType(
-                x.Key,
-                $"the entity '{x.Key}'",
-                x.Value,
-                TypeOrigin.Entity
+        // First, as nobody writes its name: a clash is reported at the other, which can be renamed.
+        return scope
+            .SessionRecords.Select(x => new NamespaceType(
+                x.Name,
+                $"the record of the session values of the module '{x.Module}'",
+                InFile(x.FilePath),
+                TypeOrigin.Other
             ))
+            .Concat(
+                entities.Select(x => new NamespaceType(
+                    x.Key,
+                    $"the entity '{x.Key}'",
+                    x.Value,
+                    TypeOrigin.Entity
+                ))
+            )
             .Concat(
                 entities.Select(x => new NamespaceType(
                     x.Key + "Binding",

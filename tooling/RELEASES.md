@@ -10,6 +10,13 @@
   Tree-sitter grammars follow; they do not mark the missing `;` between two `let`, which the build reports. The Zed
   extension pins them, as version 0.33.0.
 
+### Diagnostics — a type named like the record of the session values (#110)
+
+- An entity or a record named `{Module}SessionValues`, in a module that declares a `session` value, is `ORM131`, at its
+  own name. It stopped the generator (`CS8785`), so nothing of the project was generated. The same is said of two
+  modules whose records come to one name, as `app_x` and `appX` in one folder. A name that differs in case alone is
+  accepted.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

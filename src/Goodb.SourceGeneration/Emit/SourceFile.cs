@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -52,6 +53,10 @@ internal readonly record struct SourceFile
     /// </summary>
     public static SourceFile CollectionTable(string @namespace, string table, string schemaPath) =>
         new($"{@namespace}.{table}.Table", "table:" + schemaPath);
+
+    /// <summary>The record of the values of the session of a module (041), which all its files share.</summary>
+    public static SourceFile SessionValues(string @namespace, SessionRecord record) =>
+        new($"{@namespace}.{record.Name}", "session:" + record.Module);
 
     public static SourceFile Queries(string @namespace, string module, string filePath) =>
         new(

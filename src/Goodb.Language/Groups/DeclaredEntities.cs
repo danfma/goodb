@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Groups;
 
@@ -22,6 +23,9 @@ internal sealed record DeclaredEntities(
 {
     /// <summary>The records (048), each of which emits a type as an entity does.</summary>
     public EquatableArray<DeclaredEntity> Records { get; init; } = new([]);
+
+    /// <summary>The record of the values of the session of its module, which emits a type too; null without one.</summary>
+    public SessionRecord? SessionRecord { get; init; }
 
     public IEnumerable<string> Names => Entities.Select(x => x.Name);
 
@@ -56,5 +60,6 @@ internal sealed record DeclaredEntities(
                     .Records.Select(x => new DeclaredEntity(x.Name, isPlaced ? x.Location : null))
                     .ToArray()
             ),
+            SessionRecord = SessionRecord.Of(schema),
         };
 }

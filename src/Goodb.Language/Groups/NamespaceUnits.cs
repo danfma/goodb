@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Groups;
 
@@ -20,11 +21,13 @@ internal sealed record PlacedUnit(UnitDeclaration Unit, string FilePath);
 /// </param>
 /// <param name="Entities">The entity types in the namespace, each with where it is named.</param>
 /// <param name="Records">The record types in the namespace, one for each declaration.</param>
+/// <param name="SessionRecords">The records of the values of the session, one for each module.</param>
 internal sealed record NamespaceUnits(
     string Namespace,
     IReadOnlyList<PlacedUnit> Units,
     IReadOnlyDictionary<string, LocationInfo> Entities,
-    IReadOnlyList<(string Name, LocationInfo Location)> Records
+    IReadOnlyList<(string Name, LocationInfo Location)> Records,
+    IReadOnlyList<SessionRecord> SessionRecords
 )
 {
     /// <summary>The class that declares the properties of the session: <c>{Module}Groups</c>.</summary>
@@ -81,6 +84,13 @@ internal sealed record NamespaceUnits(
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
 
+        var sessionRecords = declaredEntities
+            .Select(x => x.SessionRecord)
+            .OfType<SessionRecord>()
+            .Distinct()
+            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .ToLookup(x => x.NamespaceIn(settings), System.StringComparer.Ordinal);
+
         return files
             .OrderBy(x => x.IsOfABrokenFile)
             .ThenBy(x => x.FilePath, System.StringComparer.Ordinal)
@@ -107,7 +117,8 @@ internal sealed record NamespaceUnits(
                                 .Location,
                         System.StringComparer.Ordinal
                     ),
-                [.. records[x.Key].Select(s => (s.Name, s.Location))]
+                [.. records[x.Key].Select(s => (s.Name, s.Location))],
+                [.. sessionRecords[x.Key]]
             ));
     }
 }

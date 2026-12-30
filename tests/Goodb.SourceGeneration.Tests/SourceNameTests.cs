@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
@@ -118,6 +119,74 @@ public sealed class SourceNameTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM131");
+    }
+
+    // The record of the values of the session is named after its module, and is declared by no file (#110).
+    [Test]
+    [Arguments("entity AppSessionValues { id: Int @primary }", "the entity 'AppSessionValues'")]
+    [Arguments("record AppSessionValues { id: Int }", "the record 'AppSessionValues'")]
+    public async Task A_type_named_like_the_record_of_the_session_is_reported(
+        string declaration,
+        string described
+    )
+    {
+        var result = Run(
+            ("s/a.goql", $"{Schema}\nsession tenant_id: Uuid"),
+            ("s/b.goql", $"module app\n{declaration}")
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM131"]);
+        await Assert.That(result.Diagnostics[0].Location.GetLineSpan().Path).IsEqualTo("s/b.goql");
+
+        await Assert
+            .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains($"the record of the session values of the module 'app' and {described}");
+
+        await Assert
+            .That(result.GeneratedTrees.Select(x => Path.GetFileName(x.FilePath)))
+            .Contains("S.App.A.g.cs");
+    }
+
+    // Two types of C#, whose files would have one name.
+    [Test]
+    public async Task An_entity_that_differs_from_the_record_of_the_session_in_case_alone_is_generated()
+    {
+        var result = Run(
+            (
+                "s/a.goql",
+                "module app\nsession tenant_id: Uuid\nentity Appsessionvalues { id: Int @primary }"
+            )
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        await Assert
+            .That(result.GeneratedTrees.Any(x => x.ToString().Contains("record AppSessionValues")))
+            .IsTrue();
+
+        await Assert
+            .That(result.GeneratedTrees.Any(x => x.ToString().Contains("class Appsessionvalues")))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Two_modules_whose_records_of_the_session_come_to_one_type_are_reported()
+    {
+        var result = Run(
+            ("s/a.goql", "module app_x\nsession tenant_id: Uuid\nentity A { id: Int @primary }"),
+            ("s/b.goql", "module appX\nsession tenant_id: Uuid\nentity B { id: Int @primary }")
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM131"]);
+
+        await Assert
+            .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains(
+                "the record of the session values of the module 'app_x' and the record of the session values of the module 'appX'"
+            );
     }
 
     // The binding of the entity and the queries of the file come to one name, out of one file.
