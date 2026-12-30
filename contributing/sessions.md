@@ -37,7 +37,7 @@ For who changes a session, a provider or what isolates rows. A mistake here show
 
 ## Locks
 
-A statement that locks rows is refused outside a transaction (`PreparedStatement.LocksRows`), since the lock would end
+A statement that locks rows is refused outside a transaction (`SqlStatement.LocksRows`), since the lock would end
 with it. A session of SQLite throws ([059](../specs/059-row-locks/spec.md)).
 
 ## SQLite concurrency

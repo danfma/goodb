@@ -66,7 +66,7 @@ internal sealed class CollectionWriteEmitter(
     {
         var statement = MethodScope.Statement + suffix;
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             writer,
             statement,
             step.Statement,
@@ -125,7 +125,7 @@ internal sealed class CollectionWriteEmitter(
         {
             var name = $"{MethodScope.Statement}{suffix}_{number++}";
 
-            writer.Line($"var {name} = new {Abs}.Querying.PreparedStatement(");
+            writer.Line($"var {name} = new {Abs}.Querying.SqlStatement(");
 
             DialectSwitch.WriteStatementArg(
                 writer,

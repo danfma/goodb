@@ -7,6 +7,7 @@ using Goodb.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -144,7 +145,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         var looked = new LookedTable(table.Table.Schema ?? string.Empty, table.Table.Name);
         var columns = table.Columns.Select(x => x.Definition.Name).ToArray();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             ColumnsOfTable,
             writer =>
             {
@@ -400,7 +401,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
     ) => FoundAsync(Naming(sql, names), cancellationToken);
 
     private async ValueTask<IReadOnlyList<string>> FoundAsync(
-        PreparedStatement statement,
+        SqlStatement statement,
         CancellationToken cancellationToken
     )
     {
@@ -420,7 +421,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         return found;
     }
 
-    private static PreparedStatement Naming(string sql, string[] names) =>
+    private static SqlStatement Naming(string sql, string[] names) =>
         new(
             sql,
             writer =>

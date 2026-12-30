@@ -26,15 +26,13 @@ public sealed class ConnectivityTests
 
             await session.ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
-                        "CREATE TABLE t (n integer not null, label text not null)"
-                    )
+                    new SqlStatement("CREATE TABLE t (n integer not null, label text not null)")
                 )
             );
 
             await session.ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         "INSERT INTO t(n, label) VALUES ($1, $2)",
                         writer =>
                         {
@@ -53,9 +51,7 @@ public sealed class ConnectivityTests
         {
             await foreach (
                 var row in session.QueryAsync(
-                    new AdmittedStatement(
-                        new PreparedStatement("SELECT n, label FROM t ORDER BY n")
-                    ),
+                    new AdmittedStatement(new SqlStatement("SELECT n, label FROM t ORDER BY n")),
                     reader => (reader.GetValue<int>(0), reader.GetValue<string>(1))
                 )
             )

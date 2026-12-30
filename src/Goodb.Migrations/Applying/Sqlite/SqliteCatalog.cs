@@ -235,7 +235,7 @@ internal sealed class SqliteCatalog(IDbSession session)
     /// <summary>Runs one statement that writes rows.</summary>
     /// <returns>How many rows it affected.</returns>
     public ValueTask<int> WriteAsync(string sql, CancellationToken cancellationToken) =>
-        session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken);
+        session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken);
 
     public async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
         await WriteAsync(sql, cancellationToken).ConfigureAwait(false);
@@ -254,7 +254,7 @@ internal sealed class SqliteCatalog(IDbSession session)
         params string[] values
     )
     {
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             query,
             writer =>
             {

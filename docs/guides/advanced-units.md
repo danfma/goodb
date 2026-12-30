@@ -276,7 +276,7 @@ which one it has.
 - `session.QueryAsync(new CompiledQuery<T>(statement, row => …))` gives the rows. `row.GetValue<T>(i)` reads the column at
   position `i`, from 0, and `row.IsNull(i)` says whether it is NULL; read an optional column only after asking.
 - `session.ExecuteWriteAsync(statement)` runs a statement that changes rows and gives how many it changed.
-- `new PreparedStatement(sql, parameters => parameters.Write(1, value))` carries the values, which are never written into the
+- `new SqlStatement(sql, parameters => parameters.Write(1, value))` carries the values, which are never written into the
   SQL. The first parameter is 1. PostgreSQL writes it `$1`, `$2`, …; on SQLite write `@p1`, `@p2`, …, which are the names
   that its provider binds.
 
@@ -312,11 +312,11 @@ public static class CategoryTree
     {
         public IAsyncEnumerable<Category> CategoriesUnder(int root) =>
             session.QueryAsync(new CompiledQuery<Category>(
-                new PreparedStatement(Subtree, parameters => parameters.Write(1, root)),
+                new SqlStatement(Subtree, parameters => parameters.Write(1, root)),
                 static row => new Category(row.GetValue<int>(0), row.IsNull(1) ? null : row.GetValue<string>(1))));
 
         public ValueTask<int> HideCategoriesUnder(int root, string editor) =>
-            session.ExecuteWriteAsync(new PreparedStatement(
+            session.ExecuteWriteAsync(new SqlStatement(
                 Hide,
                 parameters =>
                 {

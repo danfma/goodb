@@ -47,7 +47,7 @@ public sealed class PolicyAttackConformanceTests
         await using var db = await school.Source.OpenAsync();
 
         var rows = db.QueryAsync(
-            new AdmittedStatement(new PreparedStatement("SELECT count(*) FROM isolation.pupil")),
+            new AdmittedStatement(new SqlStatement("SELECT count(*) FROM isolation.pupil")),
             static reader => reader.GetValue<long>(0)
         );
 
@@ -62,7 +62,7 @@ public sealed class PolicyAttackConformanceTests
     private static async Task RawAsync(IsolatedSchool school, string sql)
     {
         await using var db = await school.Source.OpenAsync();
-        await db.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)));
+        await db.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)));
     }
 
     [Test]

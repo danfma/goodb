@@ -218,10 +218,7 @@ public sealed class RolePolicyConformanceTests
             .That(async () =>
                 await session.ExecuteAsync(
                     new AdmittedStatement(
-                        new PreparedStatement("SELECT id FROM outbox.odd")
-                        {
-                            PolicedTables = [table],
-                        },
+                        new SqlStatement("SELECT id FROM outbox.odd") { PolicedTables = [table] },
                         []
                     )
                 )
@@ -273,7 +270,7 @@ public sealed class RolePolicyConformanceTests
 
         await using var session = await dataSource.OpenAsync();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             "SELECT CAST(concat('goodb:left:0:', body) AS integer) FROM outbox.texts"
         )
         {

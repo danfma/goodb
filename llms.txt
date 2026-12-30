@@ -399,13 +399,13 @@ public static class OwnSql
         // Only inside a transaction: `true` ends the value with it.
         public IAsyncEnumerable<string> SetSessionValue(string name, string value) =>
             session.QueryAsync(new CompiledQuery<string>(
-                new PreparedStatement("SELECT set_config($1, $2, true)", p => { p.Write(1, name); p.Write(2, value); }),
+                new SqlStatement("SELECT set_config($1, $2, true)", p => { p.Write(1, name); p.Write(2, value); }),
                 static row => row.GetValue<string>(0)));
 
         // The place of each book among those of its author, the dearest first.
         public IAsyncEnumerable<RankedBook> BooksByPrice() =>
             session.QueryAsync(new CompiledQuery<RankedBook>(
-                new PreparedStatement(
+                new SqlStatement(
                     "SELECT author_id, book_title, row_number() OVER (PARTITION BY author_id ORDER BY price DESC) "
                         + "FROM bookshop.book ORDER BY author_id, 3"),
                 static row => new RankedBook(row.GetValue<long>(0), row.GetValue<string>(1), row.GetValue<long>(2))));

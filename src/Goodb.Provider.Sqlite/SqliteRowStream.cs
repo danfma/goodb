@@ -13,7 +13,7 @@ namespace Goodb.Provider.Sqlite;
 /// </summary>
 internal sealed class SqliteRowStream<TRow>(
     SqliteSession session,
-    PreparedStatement statement,
+    SqlStatement statement,
     RowMaterializer<TRow> materialize,
     CancellationToken defaultToken
 ) : IAsyncEnumerable<TRow>
@@ -25,7 +25,7 @@ internal sealed class SqliteRowStream<TRow>(
     private sealed class Enumerator : IAsyncEnumerator<TRow>
     {
         private readonly SqliteSession _session;
-        private readonly PreparedStatement _statement;
+        private readonly SqlStatement _statement;
         private readonly RowMaterializer<TRow> _materialize;
         private readonly CancellationTokenSource? _linked;
         private readonly CancellationToken _cancellationToken;
@@ -39,7 +39,7 @@ internal sealed class SqliteRowStream<TRow>(
 
         public Enumerator(
             SqliteSession session,
-            PreparedStatement statement,
+            SqlStatement statement,
             RowMaterializer<TRow> materialize,
             CancellationToken defaultToken,
             CancellationToken enumeratorToken

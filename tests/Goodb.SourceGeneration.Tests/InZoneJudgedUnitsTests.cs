@@ -86,7 +86,7 @@ public sealed class InZoneJudgedUnitsTests
     // What is built to be sent, or what opens a transaction.
     private static readonly string[] Sends =
     [
-        "PreparedStatement",
+        "SqlStatement",
         "TransactionAsync(",
         "StatementBatch",
     ];

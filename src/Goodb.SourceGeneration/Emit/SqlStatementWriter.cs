@@ -11,14 +11,14 @@ namespace Goodb.SourceGeneration.Emit;
 /// <summary>A value an assembled statement binds at one of its placeholders, under one dialect or under all.</summary>
 internal sealed record BoundHere(SqlBind Bind, string? Dialect, IReadOnlyList<string> Guards);
 
-/// <summary>Writes the generated <c>PreparedStatement</c> of a unit.</summary>
-internal static class PreparedStatementWriter
+/// <summary>Writes the generated <c>SqlStatement</c> of a unit.</summary>
+internal static class SqlStatementWriter
 {
-    private const string Statement = "global::Goodb.Abstractions.Querying.PreparedStatement";
+    private const string Statement = "global::Goodb.Abstractions.Querying.SqlStatement";
     private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
 
     /// <summary>
-    /// Writes <c>var {variable} = new PreparedStatement(…)</c>. A statement whose text does not depend on the
+    /// Writes <c>var {variable} = new SqlStatement(…)</c>. A statement whose text does not depend on the
     /// parameters is one literal per dialect; otherwise the generated code appends fragments fixed here.
     /// </summary>
     public static void Write(
@@ -325,7 +325,7 @@ internal static class PreparedStatementWriter
     }
 
     /// <summary>
-    /// Writes <c>var {variable} = new PreparedStatement(…)</c> for one pre-rendered SQL text, binding every value of
+    /// Writes <c>var {variable} = new SqlStatement(…)</c> for one pre-rendered SQL text, binding every value of
     /// <paramref name="binds"/> with <paramref name="bindExpression"/> and <paramref name="bindMethod"/>.
     /// </summary>
     public static void WriteRendered(

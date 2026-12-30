@@ -35,7 +35,7 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
 
         await session
             .ExecuteAsync(
-                new AdmittedStatement(new PreparedStatement(set + ReadStringsAsStandard)),
+                new AdmittedStatement(new SqlStatement(set + ReadStringsAsStandard)),
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -44,7 +44,7 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
         {
             await session
                 .ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement(set + DisableRowSecurity)),
+                    new AdmittedStatement(new SqlStatement(set + DisableRowSecurity)),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -62,9 +62,7 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
         {
             await session
                 .ExecuteAsync(
-                    new AdmittedStatement(
-                        new PreparedStatement("SET LOCAL " + ReadStringsAsStandard)
-                    ),
+                    new AdmittedStatement(new SqlStatement("SET LOCAL " + ReadStringsAsStandard)),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -85,7 +83,7 @@ internal sealed class PostgreSqlStatementExecution(bool disableRowSecurity = fal
 
             await session
                 .ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement(set + DisableRowSecurity)),
+                    new AdmittedStatement(new SqlStatement(set + DisableRowSecurity)),
                     cancellationToken
                 )
                 .ConfigureAwait(false);

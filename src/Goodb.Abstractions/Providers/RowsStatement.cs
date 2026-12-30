@@ -7,11 +7,7 @@ internal sealed class RowsStatement<TRow> : BatchedStatement
 {
     private readonly RowMaterializer<TRow> _materialize;
 
-    public RowsStatement(
-        PreparedStatement statement,
-        RowMaterializer<TRow> materialize,
-        int capacity
-    )
+    public RowsStatement(SqlStatement statement, RowMaterializer<TRow> materialize, int capacity)
         : base(statement)
     {
         ArgumentNullException.ThrowIfNull(materialize);

@@ -97,7 +97,7 @@ public interface ISession : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of affected rows.</returns>
     ValueTask<int> ExecuteWriteAsync(
-        PreparedStatement statement,
+        SqlStatement statement,
         CancellationToken cancellationToken = default
     );
 

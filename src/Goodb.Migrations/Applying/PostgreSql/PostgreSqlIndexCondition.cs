@@ -3,6 +3,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -161,7 +162,7 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
     }
 
     private ValueTask<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
-        session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken);
+        session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken);
 
     private async ValueTask<bool> CanCreateTempTableAsync(CancellationToken cancellationToken)
     {
@@ -171,7 +172,7 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
         }
 
         var answer = session.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(TempPrivilegeCheck)),
+            new AdmittedStatement(new SqlStatement(TempPrivilegeCheck)),
             static x => x.GetValue<bool>(0),
             cancellationToken
         );
@@ -193,10 +194,7 @@ internal sealed class PostgreSqlIndexCondition(IDbSession session)
         CancellationToken cancellationToken
     )
     {
-        var statement = new PreparedStatement(
-            ProbePredicate,
-            writer => writer.Write(1, probeIndexName)
-        );
+        var statement = new SqlStatement(ProbePredicate, writer => writer.Write(1, probeIndexName));
 
         var answer = session.QueryAsync(
             new AdmittedStatement(statement),

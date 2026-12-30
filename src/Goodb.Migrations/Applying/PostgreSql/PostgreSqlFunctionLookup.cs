@@ -83,7 +83,7 @@ internal sealed class PostgreSqlFunctionLookup(IDbSession session) : IFunctionLo
 
     private async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
         await session
-            .ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken)
+            .ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken)
             .ConfigureAwait(false);
 
     // A function, a schema or a right that is not there; anything else says nothing of the function.

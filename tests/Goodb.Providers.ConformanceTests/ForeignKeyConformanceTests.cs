@@ -199,7 +199,7 @@ public sealed class ForeignKeyConformanceTests
             await using (var other = await dataSource.OpenAsync())
             {
                 await other.ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement("PRAGMA foreign_keys = OFF"))
+                    new AdmittedStatement(new SqlStatement("PRAGMA foreign_keys = OFF"))
                 );
             }
 

@@ -6,13 +6,13 @@ namespace Goodb.Abstractions.Querying;
 /// A prebuilt, parameterized SQL statement produced at build time (spec FR-013). Carries the SQL text
 /// and an optional no-boxing parameter-binding callback.
 /// </summary>
-public sealed class PreparedStatement
+public sealed class SqlStatement
 {
-    /// <summary>Creates a prepared statement.</summary>
+    /// <summary>Creates a statement.</summary>
     /// <param name="sql">The prebuilt SQL using positional placeholders (<c>$1</c>, <c>$2</c>, …).</param>
     /// <param name="bindParameters">Optional callback that binds parameter values without boxing.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sql"/> is <see langword="null"/>.</exception>
-    public PreparedStatement(string sql, Action<IParameterWriter>? bindParameters = null)
+    public SqlStatement(string sql, Action<IParameterWriter>? bindParameters = null)
     {
         Sql = sql ?? throw new ArgumentNullException(nameof(sql));
         BindParameters = bindParameters;
@@ -83,7 +83,7 @@ public sealed class PreparedStatement
 
     /// <summary>The statement with another binder of its parameters, and all else as it is.</summary>
     /// <param name="bindParameters">The binder.</param>
-    internal PreparedStatement BindingWith(Action<IParameterWriter>? bindParameters) =>
+    internal SqlStatement BindingWith(Action<IParameterWriter>? bindParameters) =>
         // The one copy, so that nothing a statement carries is lost on the way to the provider.
         new(Sql, bindParameters)
         {

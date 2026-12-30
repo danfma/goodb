@@ -13,14 +13,14 @@ public sealed class CompiledQuery<TResult>
     /// <param name="statement">The prebuilt, parameter-bound SQL statement.</param>
     /// <param name="materialize">The generated, no-boxing row materializer.</param>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
-    public CompiledQuery(PreparedStatement statement, RowMaterializer<TResult> materialize)
+    public CompiledQuery(SqlStatement statement, RowMaterializer<TResult> materialize)
     {
         Statement = statement ?? throw new ArgumentNullException(nameof(statement));
         Materialize = materialize ?? throw new ArgumentNullException(nameof(materialize));
     }
 
     /// <summary>The prebuilt, parameter-bound statement carrying the build-time SQL.</summary>
-    public PreparedStatement Statement { get; }
+    public SqlStatement Statement { get; }
 
     /// <summary>The generated row materializer producing <typeparamref name="TResult"/> without boxing.</summary>
     public RowMaterializer<TResult> Materialize { get; }

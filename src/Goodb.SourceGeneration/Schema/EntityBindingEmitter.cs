@@ -19,7 +19,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class EntityBindingEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
-    private const string Stmt = "global::Goodb.Abstractions.Querying.PreparedStatement";
+    private const string Stmt = "global::Goodb.Abstractions.Querying.SqlStatement";
     private const string DialectId = "global::Goodb.Abstractions.Providers.DialectId";
 
     public static string Emit(

@@ -65,7 +65,7 @@ internal sealed class FallingBeforeCommitDataSource(
             try
             {
                 await session.ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement("SELECT 1")),
+                    new AdmittedStatement(new SqlStatement("SELECT 1")),
                     cancellationToken
                 );
             }

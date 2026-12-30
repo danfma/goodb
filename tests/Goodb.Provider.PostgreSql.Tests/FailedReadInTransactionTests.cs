@@ -17,7 +17,7 @@ public sealed class FailedReadInTransactionTests
 {
     // The first row arrives before the division by zero that ends the statement.
     private static readonly CompiledQuery<int> FailsAfterTheFirstRow = new(
-        new PreparedStatement("SELECT 1 / (100000 - n) FROM generate_series(1, 100000) n"),
+        new SqlStatement("SELECT 1 / (100000 - n) FROM generate_series(1, 100000) n"),
         static reader => reader.GetValue<int>(0)
     );
 

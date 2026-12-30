@@ -179,7 +179,7 @@ public sealed class CheckFormConformanceTests
 
         foreach (var sql in RepositorySchemas.Statements(database, SqliteRenderer.Instance))
         {
-            await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)));
+            await session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)));
         }
 
         var taken = new List<bool>();
@@ -192,7 +192,7 @@ public sealed class CheckFormConformanceTests
             try
             {
                 await session.ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement(sql.Replace("checks.held", table)))
+                    new AdmittedStatement(new SqlStatement(sql.Replace("checks.held", table)))
                 );
 
                 taken.Add(true);

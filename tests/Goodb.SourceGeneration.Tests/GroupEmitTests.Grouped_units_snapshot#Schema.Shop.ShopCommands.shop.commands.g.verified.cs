@@ -8,7 +8,7 @@ public readonly partial struct ProductsGroup
 {
     public async global::System.Threading.Tasks.ValueTask<int> Rename(int id, string name, global::System.Threading.CancellationToken cancellationToken = default)
     {
-        var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+        var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
             __session.Dialect switch
             {
                 global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>

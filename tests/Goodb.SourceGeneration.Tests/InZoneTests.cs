@@ -361,7 +361,7 @@ public sealed class InZoneTests
         await Assert.That(judged).IsGreaterThan(0);
 
         await Assert
-            .That(method.IndexOf("PreparedStatement", StringComparison.Ordinal))
+            .That(method.IndexOf("SqlStatement", StringComparison.Ordinal))
             .IsGreaterThan(judged);
 
         await Assert.That(method).Contains("AT TIME ZONE CASE WHEN ");

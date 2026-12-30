@@ -10,7 +10,7 @@ namespace Goodb.Core.Persistence.Logging;
 internal sealed class StatementEntry
 {
     private readonly SqlLog _log;
-    private readonly PreparedStatement _statement;
+    private readonly SqlStatement _statement;
     private readonly BoundParameters _parameters;
     private readonly long _started;
 
@@ -116,7 +116,7 @@ internal sealed class StatementEntry
     // Claimed also when the level is off, so that a level turned on meanwhile does not give a statement a second entry.
     private bool Claim() => Interlocked.Exchange(ref _written, 1) == 0;
 
-    private PreparedStatement Noting(PreparedStatement statement) =>
+    private SqlStatement Noting(SqlStatement statement) =>
         statement.BindingWith(writer =>
         {
             _parameters.Clear();

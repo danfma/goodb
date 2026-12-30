@@ -30,7 +30,7 @@ internal static class TimeZoneGuards
                 continue;
             }
 
-            var conditions = name.Select(PreparedStatementWriter.Condition).Distinct();
+            var conditions = name.Select(SqlStatementWriter.Condition).Distinct();
 
             writer.Open($"if ({string.Join(" || ", conditions)})");
             writer.Line(require);

@@ -258,10 +258,10 @@ public sealed class BatchedRolePolicyConformanceTests
         await using var session = await sessions.OpenSessionAsync();
         var batch = new StatementBatch();
 
-        batch.AddCount(new PreparedStatement("SELECT 1") { PolicedTables = [table] });
+        batch.AddCount(new SqlStatement("SELECT 1") { PolicedTables = [table] });
 
         batch.AddRow(
-            new PreparedStatement(
+            new SqlStatement(
                 "SELECT CAST(concat('goodb:left:0:', body) AS integer) FROM outbox.texts"
             )
             {
@@ -283,7 +283,7 @@ public sealed class BatchedRolePolicyConformanceTests
         var sessions = database.Factory(await database.RoleAsync());
         await using var session = await sessions.OpenSessionAsync();
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("SELECT 1") { LocksRows = true });
+        batch.AddCount(new SqlStatement("SELECT 1") { LocksRows = true });
 
         await Assert
             .That(async () => await session.ExecuteBatchAsync(batch))
@@ -305,7 +305,7 @@ public sealed class BatchedRolePolicyConformanceTests
         await using var without = await sessions.OpenSessionAsync();
         await using var with = await sessions.OpenSessionAsync(OutboxDatabase.ValuesOf(North));
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("SELECT 1") { PolicedTables = [table] });
+        batch.AddCount(new SqlStatement("SELECT 1") { PolicedTables = [table] });
 
         await Assert
             .That(async () => await without.ExecuteBatchAsync(batch))
@@ -400,7 +400,7 @@ public sealed class BatchedRolePolicyConformanceTests
         };
     }
 
-    private static PreparedStatement Sending(string which, PolicedTable left) =>
+    private static SqlStatement Sending(string which, PolicedTable left) =>
         new($"UPDATE outbox.message SET sent = true WHERE {which}") { PolicedTables = [left] };
 
     // A sequence is not rolled back: it tells whether a statement ran, although nothing of it was kept.

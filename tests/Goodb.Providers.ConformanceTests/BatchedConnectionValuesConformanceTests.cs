@@ -126,8 +126,8 @@ public sealed class BatchedConnectionValuesConformanceTests
         await using var transaction = await connection.BeginTransactionAsync();
         await using var session = SessionOf(connection, transaction);
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("INSERT INTO outbox.journal VALUES (1, 'one')"));
-        batch.AddCount(new PreparedStatement("INSERT INTO outbox.journal VALUES (2, 'two')"));
+        batch.AddCount(new SqlStatement("INSERT INTO outbox.journal VALUES (1, 'one')"));
+        batch.AddCount(new SqlStatement("INSERT INTO outbox.journal VALUES (2, 'two')"));
 
         await Assert.That(async () => await session.ExecuteBatchAsync(batch)).ThrowsNothing();
     }

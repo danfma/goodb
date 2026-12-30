@@ -86,7 +86,7 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // Authored update/delete: returns the affected-row count (0 on a stale concurrency token).
     public ValueTask<int> ExecuteWriteAsync(
-        PreparedStatement statement,
+        SqlStatement statement,
         CancellationToken cancellationToken = default
     )
     {
@@ -218,11 +218,11 @@ internal sealed class Session(IDbSession db, HeldValues values) : ISession
 
     // What has to hold before a statement is sent, and the statement as it is sent: with what the database has to
     // judge of it (065).
-    private AdmittedStatement Admit(PreparedStatement statement) =>
+    private AdmittedStatement Admit(SqlStatement statement) =>
         new(statement, LeftToRole(statement));
 
     // Judged from the tables of the statement alone, so that nothing that another session left on it counts.
-    private IReadOnlyList<TableLeftToRole> LeftToRole(PreparedStatement statement)
+    private IReadOnlyList<TableLeftToRole> LeftToRole(SqlStatement statement)
     {
         var left = values.Admit(statement, db.HoldsPolicies);
 

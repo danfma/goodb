@@ -108,7 +108,7 @@ internal sealed class IsolatedSchool : IAsyncDisposable
 
         var rows = db.QueryAsync(
             new AdmittedStatement(
-                new PreparedStatement(
+                new SqlStatement(
                     "SELECT coalesce(current_setting('isolation.tenant_id', true), ''), pg_backend_pid()"
                 )
             ),

@@ -346,7 +346,7 @@ public sealed class DuplicateKeyInListConformanceTests
             .That(async () =>
                 await session.QuerySingleOrDefaultAsync(
                     new CompiledQuery<int>(
-                        new PreparedStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
+                        new SqlStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
                         r => r.GetValue<int>(0)
                     )
                 )
@@ -364,12 +364,12 @@ public sealed class DuplicateKeyInListConformanceTests
         var batch = new StatementBatch();
 
         batch.AddRow(
-            new PreparedStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
+            new SqlStatement("SELECT (SELECT x FROM (VALUES (1), (2)) AS t(x))"),
             r => r.GetValue<int>(0)
         );
 
         batch.AddCount(
-            new PreparedStatement("SELECT 1")
+            new SqlStatement("SELECT 1")
             {
                 DuplicateKeyInList = static cause => new DuplicateKeyInListException(
                     "matched_by.Reading",

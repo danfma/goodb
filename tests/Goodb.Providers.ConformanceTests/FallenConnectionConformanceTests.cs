@@ -28,7 +28,7 @@ public sealed class FallenConnectionConformanceTests
 
         await Assert
             .That(async () =>
-                await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")))
+                await session.ExecuteAsync(new AdmittedStatement(new SqlStatement("SELECT 1")))
             )
             .Throws<DbException>();
 
@@ -57,14 +57,14 @@ public sealed class FallenConnectionConformanceTests
         await session.BeginAsync();
 
         await session.ExecuteAsync(
-            new AdmittedStatement(new PreparedStatement("INSERT INTO kept VALUES (1)"))
+            new AdmittedStatement(new SqlStatement("INSERT INTO kept VALUES (1)"))
         );
 
         await EndAsync(database, session);
 
         await Assert
             .That(async () =>
-                await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")))
+                await session.ExecuteAsync(new AdmittedStatement(new SqlStatement("SELECT 1")))
             )
             .Throws<DbException>();
 
@@ -91,7 +91,7 @@ public sealed class FallenConnectionConformanceTests
         await using var database = await CreateAsync();
         var session = await new FallingBeforeCommitDataSource(database, EndAsync).OpenAsync();
         await session.BeginAsync();
-        await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement("SELECT 1")));
+        await session.ExecuteAsync(new AdmittedStatement(new SqlStatement("SELECT 1")));
 
         await Assert
             .That(async () => await session.CommitAsync())
@@ -109,7 +109,7 @@ public sealed class FallenConnectionConformanceTests
         await using var factory = new SessionFactory(dataSource);
         await using var session = await factory.OpenSessionAsync();
         await using var transaction = await session.BeginTransactionAsync();
-        await session.ExecuteWriteAsync(new PreparedStatement("SELECT 1"));
+        await session.ExecuteWriteAsync(new SqlStatement("SELECT 1"));
 
         await Assert
             .That(async () => await transaction.CommitAsync())
@@ -170,7 +170,7 @@ public sealed class FallenConnectionConformanceTests
 
         await foreach (
             var id in session.QueryAsync(
-                new AdmittedStatement(new PreparedStatement("SELECT pg_backend_pid()")),
+                new AdmittedStatement(new SqlStatement("SELECT pg_backend_pid()")),
                 static x => x.GetValue<int>(0)
             )
         )

@@ -3,6 +3,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -72,7 +73,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         var schemas = tables.Select(x => x.Table.Schema ?? string.Empty).ToArray();
         var names = tables.Select(x => x.Table.Name).ToArray();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             AllTableConstraints,
             writer =>
             {

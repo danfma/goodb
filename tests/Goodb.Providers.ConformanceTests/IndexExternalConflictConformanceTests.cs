@@ -86,7 +86,7 @@ public sealed class IndexExternalConflictConformanceTests
 
         async Task Run(string sql, int id, string label) =>
             await session.ExecuteWriteAsync(
-                new PreparedStatement(
+                new SqlStatement(
                     sql,
                     parameters =>
                     {

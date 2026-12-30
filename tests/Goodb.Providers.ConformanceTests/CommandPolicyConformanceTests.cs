@@ -257,7 +257,7 @@ public sealed class CommandPolicyConformanceTests
         await using var dataSource = GoodbPostgres.CreateDataSource(login);
         await using var session = await dataSource.OpenAsync();
 
-        var statement = new PreparedStatement("SELECT 1")
+        var statement = new SqlStatement("SELECT 1")
         {
             PolicedTables = [await NoteTableAsync(database)],
         };
@@ -397,7 +397,7 @@ public sealed class CommandPolicyConformanceTests
         await using var dataSource = GoodbPostgres.CreateDataSource(await database.RoleAsync([]));
         await using var session = await dataSource.OpenAsync();
 
-        var statement = new PreparedStatement("SELECT 1")
+        var statement = new SqlStatement("SELECT 1")
         {
             PolicedTables = [table],
             PolicedCommands = [new TableCommands(table, said)],

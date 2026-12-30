@@ -17,7 +17,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
 {
     private readonly NpgsqlBatch _batch;
     private readonly List<NpgsqlBatchCommand> _statements = [];
-    private readonly List<PreparedStatement> _prepared = [];
+    private readonly List<SqlStatement> _prepared = [];
     private readonly NpgsqlBatchCommand? _settings;
     private readonly RoleGate? _gate;
     private readonly NpgsqlBatchCommand? _question;
@@ -74,7 +74,7 @@ internal sealed class StatementEnvelope : IAsyncDisposable
     /// <summary>
     /// The statement of the batch that failed, or null when a setup command failed or every statement completed.
     /// </summary>
-    public PreparedStatement? FailingStatement()
+    public SqlStatement? FailingStatement()
     {
         if (
             _settings is { StatementType: StatementType.Unknown }

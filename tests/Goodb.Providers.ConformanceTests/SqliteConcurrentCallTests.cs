@@ -26,10 +26,10 @@ public sealed class SqliteConcurrentCallTests(bool logged)
         Commit,
     }
 
-    private static PreparedStatement RestockAll =>
+    private static SqlStatement RestockAll =>
         new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
 
-    private static PreparedStatement RestockUncounted =>
+    private static SqlStatement RestockUncounted =>
         new("UPDATE \"catalog.widget\" SET quantity = 7");
 
     // Run inside the transaction of the first write, a second one would be undone with it after reporting success.
@@ -202,7 +202,7 @@ public sealed class SqliteConcurrentCallTests(bool logged)
             await session.BeginAsync();
         }
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             "UPDATE \"catalog.widget\" SET quantity = 7",
             _ =>
             {
@@ -288,7 +288,7 @@ public sealed class SqliteConcurrentCallTests(bool logged)
 
         var change = () => inTransaction ? session.RollbackAsync() : session.BeginAsync();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             "WITH unused AS (SELECT 1) UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity",
             _ => change().AsTask().GetAwaiter().GetResult()
         );

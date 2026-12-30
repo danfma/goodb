@@ -8,13 +8,13 @@ namespace Goodb.Provider.PostgreSql;
 /// <summary>
 /// Recognizes PostgreSQL failures raised for a key repeated in the list of an upsert: either a <c>22P02</c> carrying
 /// <see cref="DuplicateKeyMarker"/> (with the zero-based position of the second item) or a <c>21000</c> cardinality
-/// violation on a statement that declared <c>PreparedStatement.DuplicateKeyInList</c>.
+/// violation on a statement that declared <c>SqlStatement.DuplicateKeyInList</c>.
 /// </summary>
 internal static class DuplicateKeyInList
 {
     public static DuplicateKeyInListException? Of(
         PostgresException failure,
-        PreparedStatement? statement
+        SqlStatement? statement
     )
     {
         if (

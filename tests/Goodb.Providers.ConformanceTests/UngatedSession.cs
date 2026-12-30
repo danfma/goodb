@@ -59,5 +59,5 @@ internal sealed class UngatedSession(IDbSession session) : IDbSession
     public ValueTask DisposeAsync() => session.DisposeAsync();
 
     private static AdmittedStatement Bare(AdmittedStatement statement) =>
-        new(new PreparedStatement(statement.Prepared.Sql, statement.Prepared.BindParameters));
+        new(new SqlStatement(statement.Prepared.Sql, statement.Prepared.BindParameters));
 }

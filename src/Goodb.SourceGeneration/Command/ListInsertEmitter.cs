@@ -453,7 +453,7 @@ internal static class ListInsertEmitter
 
             w.Open($"if ({list}.Count > 1)");
 
-            PreparedStatementWriter.WriteRendered(
+            SqlStatementWriter.WriteRendered(
                 w,
                 check,
                 checkSql,
@@ -462,7 +462,7 @@ internal static class ListInsertEmitter
                 policed,
                 locksRows: false,
                 readsValues,
-                PreparedStatementWriter.Method,
+                SqlStatementWriter.Method,
                 BoundExpression.Of,
                 mapsDuplicateKey: false
             );
@@ -482,7 +482,7 @@ internal static class ListInsertEmitter
 
         ItemLoop.Open(w, rows.Parameter);
 
-        PreparedStatementWriter.WriteRendered(
+        SqlStatementWriter.WriteRendered(
             w,
             statement,
             singleSql,
@@ -493,8 +493,8 @@ internal static class ListInsertEmitter
             readsValues,
             static bind =>
                 bind.Input is RowColumnInput
-                    ? PreparedStatementWriter.Method(bind with { IsList = false })
-                    : PreparedStatementWriter.Method(bind),
+                    ? SqlStatementWriter.Method(bind with { IsList = false })
+                    : SqlStatementWriter.Method(bind),
             static bind => BoundExpression.OfItem(bind, ItemLoop.Item),
             mapsDuplicateKey: false
         );
@@ -533,7 +533,7 @@ internal static class ListInsertEmitter
         var collected = local is null ? MethodScope.Result : MethodScope.Rows + suffix;
         var postgresSql = PostgreSqlRenderer.Instance.Render(step.Statement);
 
-        PreparedStatementWriter.WriteRendered(
+        SqlStatementWriter.WriteRendered(
             w,
             statement,
             postgresSql,
@@ -542,7 +542,7 @@ internal static class ListInsertEmitter
             policed,
             locksRows: false,
             readsValues,
-            PreparedStatementWriter.Method,
+            SqlStatementWriter.Method,
             BoundExpression.Of
         );
 
@@ -564,7 +564,7 @@ internal static class ListInsertEmitter
         IReadOnlyList<PolicedEntity> policed,
         bool readsValues
     ) =>
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             statement,
             step.Statement,

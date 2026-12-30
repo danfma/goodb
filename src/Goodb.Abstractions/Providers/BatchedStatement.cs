@@ -9,7 +9,7 @@ namespace Goodb.Abstractions.Providers;
 /// </summary>
 public abstract class BatchedStatement
 {
-    private protected BatchedStatement(PreparedStatement statement)
+    private protected BatchedStatement(SqlStatement statement)
     {
         // Nothing is left to the role until the session that runs the batch admits it.
         Statement = new AdmittedStatement(statement, []);

@@ -796,7 +796,7 @@ public sealed class ExistingConnectionConformanceTests
         await session.JoinOrBeginTransactionAsync();
 
         var write = new CompiledQuery<int>(
-            new PreparedStatement("INSERT INTO caller_note (body) VALUES ('a'), ('b') RETURNING 1"),
+            new SqlStatement("INSERT INTO caller_note (body) VALUES ('a'), ('b') RETURNING 1"),
             static reader => 1
         );
 

@@ -182,7 +182,7 @@ internal static class CommandEmitter
         IReadOnlyList<SqlBind> binds,
         IReadOnlyList<PolicedEntity> policed
     ) =>
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             MethodScope.Statement,
             statement,

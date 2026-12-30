@@ -29,7 +29,7 @@ public sealed class SqliteLockTests
         Insert,
     }
 
-    private static PreparedStatement RestockAll =>
+    private static SqlStatement RestockAll =>
         new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
 
     [Test]
@@ -137,7 +137,7 @@ public sealed class SqliteLockTests
         await using var first = await database.DataSource.OpenAsync();
         await first.BeginAsync();
 
-        var duplicate = new PreparedStatement(
+        var duplicate = new SqlStatement(
             "INSERT OR ROLLBACK INTO \"catalog.widget\" SELECT * FROM \"catalog.widget\""
         );
 
@@ -752,7 +752,7 @@ public sealed class SqliteLockTests
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
 
-        var duplicate = new PreparedStatement(
+        var duplicate = new SqlStatement(
             "INSERT OR ROLLBACK INTO \"catalog.widget\" SELECT * FROM \"catalog.widget\""
         );
 
@@ -919,7 +919,7 @@ public sealed class SqliteLockTests
         var place = new WriteTurns.Place();
 
         var statement = new AdmittedStatement(
-            new PreparedStatement(SqlOf(write), _ => turns.Take(place))
+            new SqlStatement(SqlOf(write), _ => turns.Take(place))
         );
 
         var writing =

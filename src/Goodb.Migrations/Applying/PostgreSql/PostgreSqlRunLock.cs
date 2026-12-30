@@ -94,10 +94,7 @@ internal sealed class PostgreSqlRunLock : IRunLock
         foreach (var statement in PostgreSqlSessionReset.Statements)
         {
             await Session
-                .ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement(statement)),
-                    cancellationToken
-                )
+                .ExecuteAsync(new AdmittedStatement(new SqlStatement(statement)), cancellationToken)
                 .ConfigureAwait(false);
         }
     }
@@ -128,7 +125,7 @@ internal sealed class PostgreSqlRunLock : IRunLock
 
     private async ValueTask ReleaseAsync() =>
         await Session
-            .ExecuteAsync(new AdmittedStatement(new PreparedStatement(Release)))
+            .ExecuteAsync(new AdmittedStatement(new SqlStatement(Release)))
             .ConfigureAwait(false);
 
     // A connection that is broken has given the lock up.
@@ -151,7 +148,7 @@ internal sealed class PostgreSqlRunLock : IRunLock
     )
     {
         var answer = session.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(question)),
+            new AdmittedStatement(new SqlStatement(question)),
             static x => x.GetValue<bool>(0),
             cancellationToken
         );

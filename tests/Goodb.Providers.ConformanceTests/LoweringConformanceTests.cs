@@ -11,6 +11,7 @@ using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -110,7 +111,7 @@ public sealed class LoweringConformanceTests
 
         foreach (var sql in StatementsOf(project, DialectId.Sqlite))
         {
-            await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)));
+            await session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)));
         }
 
         var expected = await DatabaseCatalog.OfSqliteAsync(created);

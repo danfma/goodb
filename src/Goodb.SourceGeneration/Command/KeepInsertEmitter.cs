@@ -110,7 +110,7 @@ internal static class KeepInsertEmitter
         var collected = local is null ? MethodScope.Result : MethodScope.Rows + suffix;
         var kept = step.Kept!;
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             insertStatement,
             step.Statement,
@@ -121,7 +121,7 @@ internal static class KeepInsertEmitter
             readsValues
         );
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             selectStatement,
             kept.Statement,
@@ -173,7 +173,7 @@ internal static class KeepInsertEmitter
         var kept = step.Kept!;
         var materializer = result.Materializer!;
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             insertStatement,
             step.Statement,
@@ -184,7 +184,7 @@ internal static class KeepInsertEmitter
             readsValues
         );
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             selectStatement,
             kept.Statement,

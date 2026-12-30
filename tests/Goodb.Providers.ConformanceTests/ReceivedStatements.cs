@@ -12,7 +12,7 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
     /// <summary>The statements as they were admitted.</summary>
     public IReadOnlyList<AdmittedStatement> Admitted => _admitted;
 
-    public IReadOnlyList<PreparedStatement> Statements => [.. _admitted.Select(x => x.Prepared)];
+    public IReadOnlyList<SqlStatement> Statements => [.. _admitted.Select(x => x.Prepared)];
 
     /// <summary>What the first transaction that is begun waits for.</summary>
     public Task? FirstBeginWaitsFor { get; set; }

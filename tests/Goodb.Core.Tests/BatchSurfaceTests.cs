@@ -15,7 +15,7 @@ public sealed class BatchSurfaceTests
     [Arguments(typeof(BatchedRow<>), "RowsAffected,Value")]
     [Arguments(typeof(BatchedCount), "RowsAffected")]
     [Arguments(
-        typeof(PreparedStatement),
+        typeof(SqlStatement),
         "BindParameters,CommandsOn,DuplicateKeyInList,LocksRows,MayTakeLong,PolicedCommands,PolicedTables,Sql,UnitReadsSessionValues"
     )]
     public async Task What_the_application_holds_takes_no_answer(Type held, string members)
@@ -41,7 +41,7 @@ public sealed class BatchSurfaceTests
             .SelectMany(x => x.GetParameters())
             .Select(x => x.ParameterType);
 
-        await Assert.That(parameters).DoesNotContain(typeof(PreparedStatement));
+        await Assert.That(parameters).DoesNotContain(typeof(SqlStatement));
     }
 
     [Test]
@@ -78,7 +78,7 @@ public sealed class BatchSurfaceTests
     [Test]
     public async Task A_statement_over_a_table_with_a_policy_is_not_admitted_without_a_word()
     {
-        var statement = new PreparedStatement("SELECT 1")
+        var statement = new SqlStatement("SELECT 1")
         {
             PolicedTables =
             [

@@ -9,7 +9,7 @@ namespace Goodb.Provider.PostgreSql;
 /// </summary>
 internal static class PostgreSqlFailure
 {
-    public static Exception? Translate(PostgresException failure, PreparedStatement? statement) =>
+    public static Exception? Translate(PostgresException failure, SqlStatement? statement) =>
         (Exception?)SharedPartMismatch.Of(failure)
         ?? (Exception?)DuplicateKeyInList.Of(failure, statement)
         ?? InsertRowFailure.Of(failure);

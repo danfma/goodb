@@ -15,8 +15,8 @@ namespace Goodb.Migrations.Applying.PostgreSql;
 /// </summary>
 internal static class PostgreSqlVerbatimStatement
 {
-    public static PreparedStatement Of(string sql) =>
+    public static SqlStatement Of(string sql) =>
         SqlBlockScanner.RefersToACallerParameter(sql)
-            ? new PreparedStatement(sql) { MayTakeLong = true }
-            : new PreparedStatement(sql, static x => x.Write(1, 0)) { MayTakeLong = true };
+            ? new SqlStatement(sql) { MayTakeLong = true }
+            : new SqlStatement(sql, static x => x.Write(1, 0)) { MayTakeLong = true };
 }

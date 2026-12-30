@@ -30,7 +30,7 @@ public sealed class StatementBatch
     /// <returns>What gives the row once the batch ran.</returns>
     /// <exception cref="InvalidOperationException">The batch was sent, or a call is sending it or adding to it.</exception>
     public BatchedRow<TRow> AddRow<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         bool mayGiveNoRow = false
     )
@@ -51,7 +51,7 @@ public sealed class StatementBatch
     /// <returns>The list that holds the rows once the batch ran.</returns>
     /// <exception cref="InvalidOperationException">The batch was sent, or a call is sending it or adding to it.</exception>
     public IReadOnlyList<TRow> AddRows<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         int capacity = 0
     )
@@ -68,7 +68,7 @@ public sealed class StatementBatch
     /// <param name="statement">The statement.</param>
     /// <returns>What gives the count once the batch ran.</returns>
     /// <exception cref="InvalidOperationException">The batch was sent, or a call is sending it or adding to it.</exception>
-    public BatchedCount AddCount(PreparedStatement statement)
+    public BatchedCount AddCount(SqlStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
 

@@ -11,7 +11,7 @@ internal sealed class RowStatement<TRow> : BatchedStatement
     private bool _hasRow;
 
     public RowStatement(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         bool mayGiveNoRow
     )

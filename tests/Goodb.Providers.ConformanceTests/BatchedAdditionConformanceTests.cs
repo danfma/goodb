@@ -19,15 +19,15 @@ public sealed class BatchedAdditionConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("SELECT 1"));
+        batch.AddCount(new SqlStatement("SELECT 1"));
         await session.ExecuteBatchAsync(batch);
 
         await Assert
-            .That(() => batch.AddCount(new PreparedStatement("SELECT 2")))
+            .That(() => batch.AddCount(new SqlStatement("SELECT 2")))
             .Throws<InvalidOperationException>();
 
         await Assert
-            .That(() => batch.AddRow(new PreparedStatement("SELECT 3"), static _ => 0))
+            .That(() => batch.AddRow(new SqlStatement("SELECT 3"), static _ => 0))
             .Throws<InvalidOperationException>();
     }
 
@@ -89,15 +89,15 @@ public sealed class BatchedAdditionConformanceTests
         await Assert.That(await NotesAsync(database)).IsEqualTo("admitted");
     }
 
-    private static PreparedStatement Journal(int id, string note) =>
+    private static SqlStatement Journal(int id, string note) =>
         new($"INSERT INTO outbox.journal (id, note) VALUES ({id}, '{note}')");
 
-    private static PreparedStatement Note(int number, string text) =>
+    private static SqlStatement Note(int number, string text) =>
         new(
             $"""INSERT INTO "batches.note" ("id", "number", "text") VALUES ('{Guid.NewGuid()}', {number}, '{text}')"""
         );
 
-    private static PreparedStatement OverRefusedTable(PreparedStatement statement) =>
+    private static SqlStatement OverRefusedTable(SqlStatement statement) =>
         new(statement.Sql)
         {
             PolicedTables =

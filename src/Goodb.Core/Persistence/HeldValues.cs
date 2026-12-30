@@ -136,7 +136,7 @@ internal sealed class HeldValues
     /// Refuses the statement where the session cannot hold the policies of its tables, before it is sent. Returns what
     /// a role of its own may run without the values, which the database has to judge (065).
     /// </summary>
-    public IReadOnlyList<TableLeftToRole> Admit(PreparedStatement statement, bool holdsPolicies) =>
+    public IReadOnlyList<TableLeftToRole> Admit(SqlStatement statement, bool holdsPolicies) =>
         statement.PolicedTables.Count == 0
             ? []
             :

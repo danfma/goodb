@@ -84,6 +84,12 @@
   where the part was in the primary key of the target. The reference is now followed through the renames, and its columns
   keep their values.
 
+### Break — `PreparedStatement` is called `SqlStatement` (095)
+
+- `Goodb.Abstractions.Querying.PreparedStatement` is `SqlStatement`, with the same members. It holds a text and its
+  parameters and prepares nothing. In code of your own that builds statements, replace the name; there is no alias.
+- The guide of sessions says how Npgsql prepares statements, and what to look at behind PgBouncer.
+
 ### Language — messages about a rule name it as it is written (#133)
 
 - A refusal inside the condition of a rule (an aggregate, a function, a value of the session) says `'check'`, `'index'`,

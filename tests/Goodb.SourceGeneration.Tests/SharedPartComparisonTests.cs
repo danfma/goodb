@@ -38,7 +38,7 @@ public sealed class SharedPartComparisonTests
         await Assert.That(generated).Contains(Check + "\"app.U\", \"p\", \"tenant_id\");");
         await Assert
             .That(generated.IndexOf(Check, StringComparison.Ordinal))
-            .IsLessThan(generated.IndexOf("PreparedStatement(", StringComparison.Ordinal));
+            .IsLessThan(generated.IndexOf("SqlStatement(", StringComparison.Ordinal));
 
         await Assert.That(generated).DoesNotContain("goodb-shared-part");
     }
@@ -739,7 +739,7 @@ public sealed class SharedPartComparisonTests
 
         await Assert
             .That(generated.IndexOf($"if ({difference})", StringComparison.Ordinal))
-            .IsLessThan(generated.IndexOf("PreparedStatement(", StringComparison.Ordinal));
+            .IsLessThan(generated.IndexOf("SqlStatement(", StringComparison.Ordinal));
 
         await Assert.That(generated).DoesNotContain("goodb-shared-part");
 

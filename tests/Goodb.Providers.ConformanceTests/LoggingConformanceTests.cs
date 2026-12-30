@@ -91,10 +91,7 @@ public sealed class LoggingConformanceTests
         await using var db = await scene.DataSource.OpenAsync();
 
         await foreach (
-            var _ in db.QueryAsync(
-                new AdmittedStatement(new PreparedStatement(CountToThree)),
-                ReadInt
-            )
+            var _ in db.QueryAsync(new AdmittedStatement(new SqlStatement(CountToThree)), ReadInt)
         )
         {
             break;
@@ -114,10 +111,7 @@ public sealed class LoggingConformanceTests
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
 
-        var rows = db.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(CountToThree)),
-            ReadInt
-        );
+        var rows = db.QueryAsync(new AdmittedStatement(new SqlStatement(CountToThree)), ReadInt);
 
         await using (var unread = rows.GetAsyncEnumerator()) { }
 
@@ -132,10 +126,7 @@ public sealed class LoggingConformanceTests
         await using var scene = await Scene.CreateAsync(provider);
         await using var db = await scene.DataSource.OpenAsync();
 
-        var rows = db.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(CountToThree)),
-            ReadInt
-        );
+        var rows = db.QueryAsync(new AdmittedStatement(new SqlStatement(CountToThree)), ReadInt);
 
         await foreach (var _ in rows) { }
         await foreach (var _ in rows) { }
@@ -192,7 +183,7 @@ public sealed class LoggingConformanceTests
         await using var db = await scene.DataSource.OpenAsync();
 
         var rows = db.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(CountToThree)),
+            new AdmittedStatement(new SqlStatement(CountToThree)),
             static reader =>
                 reader.GetValue<int>(0) == 2
                     ? throw new FormatException("second row")
@@ -221,10 +212,7 @@ public sealed class LoggingConformanceTests
         await cancellation.CancelAsync();
 
         await CaughtAsync(() =>
-            db.ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement("SELECT 1")),
-                    cancellation.Token
-                )
+            db.ExecuteAsync(new AdmittedStatement(new SqlStatement("SELECT 1")), cancellation.Token)
                 .AsTask()
         );
 
@@ -232,7 +220,7 @@ public sealed class LoggingConformanceTests
         await CaughtAsync(async () =>
         {
             var rows = db.QueryAsync(
-                new AdmittedStatement(new PreparedStatement(CountToThree)),
+                new AdmittedStatement(new SqlStatement(CountToThree)),
                 ReadInt
             );
 
@@ -255,7 +243,7 @@ public sealed class LoggingConformanceTests
         await using var db = await scene.DataSource.OpenAsync();
 
         var rows = db.QueryAsync(
-                new AdmittedStatement(new PreparedStatement("SELECT 7 FROM pg_sleep(0.5)")),
+                new AdmittedStatement(new SqlStatement("SELECT 7 FROM pg_sleep(0.5)")),
                 static reader => reader.GetValue<int>(0)
             )
             .GetAsyncEnumerator();
@@ -282,7 +270,7 @@ public sealed class LoggingConformanceTests
 
         var thrown = await CaughtAsync(() =>
             db.ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement("SELECT pg_sleep(30)")),
+                    new AdmittedStatement(new SqlStatement("SELECT pg_sleep(30)")),
                     cancellation.Token
                 )
                 .AsTask()
@@ -429,7 +417,7 @@ public sealed class LoggingConformanceTests
         var sql = $"SELECT {placeholder}1, {placeholder}2, {placeholder}3, {placeholder}4";
         var bytes = Enumerable.Range(0, 300).Select(x => (byte)x).ToArray();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             sql,
             writer =>
             {
@@ -558,7 +546,7 @@ public sealed class LoggingConformanceTests
         await using var scene = await Scene.CreateAsync("postgres");
         await using var db = await scene.DataSource.OpenAsync();
 
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             "SELECT CAST($1 AS integer)",
             writer => writer.Write(1, "secret-value")
         );
@@ -598,7 +586,7 @@ public sealed class LoggingConformanceTests
             "goodb: c"
         );
 
-        var sent = new PreparedStatement("SELECT @p1", writer => writer.Write(1, 1))
+        var sent = new SqlStatement("SELECT @p1", writer => writer.Write(1, 1))
         {
             MayTakeLong = mayTakeLong,
             LocksRows = mayTakeLong,
@@ -625,19 +613,17 @@ public sealed class LoggingConformanceTests
         // has to be set above.
         if (mayTakeLong)
         {
-            var bare = new PreparedStatement("");
+            var bare = new SqlStatement("");
 
-            foreach (
-                var property in typeof(PreparedStatement).GetProperties().Where(x => x.CanWrite)
-            )
+            foreach (var property in typeof(SqlStatement).GetProperties().Where(x => x.CanWrite))
             {
                 await Assert.That(property.GetValue(sent)).IsNotEqualTo(property.GetValue(bare));
             }
         }
 
-        foreach (var property in typeof(PreparedStatement).GetProperties())
+        foreach (var property in typeof(SqlStatement).GetProperties())
         {
-            if (property.Name != nameof(PreparedStatement.BindParameters))
+            if (property.Name != nameof(SqlStatement.BindParameters))
             {
                 await Assert
                     .That(property.GetValue(received.Statements.Single()))
@@ -779,7 +765,7 @@ public sealed class LoggingConformanceTests
             .Contains("'a\\r\\nb\\u0085c\\u2028d\\u2029e'");
     }
 
-    private static PreparedStatement Restock(int quantity) =>
+    private static SqlStatement Restock(int quantity) =>
         new("UPDATE \"catalog.widget\" SET quantity = @p1", writer => writer.Write(1, quantity));
 
     private static int ReadInt(IFieldReader reader) => reader.GetValue<int>(0);
@@ -789,7 +775,7 @@ public sealed class LoggingConformanceTests
         var read = new List<int>();
 
         await foreach (
-            var row in db.QueryAsync(new AdmittedStatement(new PreparedStatement(sql)), ReadInt)
+            var row in db.QueryAsync(new AdmittedStatement(new SqlStatement(sql)), ReadInt)
         )
         {
             read.Add(row);

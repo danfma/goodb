@@ -10,7 +10,7 @@ public static partial class ShopQueries
     {
         public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> AllNamed(string name, global::System.Threading.CancellationToken cancellationToken = default)
         {
-            var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+            var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
                 __session.Dialect switch
                 {
                     global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
@@ -37,7 +37,7 @@ public readonly partial struct ProductsGroup
 {
     public global::System.Threading.Tasks.ValueTask<global::System.Collections.Generic.IReadOnlyList<Product>> ById(int id, global::System.Threading.CancellationToken cancellationToken = default)
     {
-        var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+        var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(
             __session.Dialect switch
             {
                 global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
@@ -82,7 +82,7 @@ public readonly partial struct ProductsGroup
             __sql.Append("\"name\" = ");
             __sql.Append(__Ph(++__p));
         }
-        var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(__sql.ToString(), __writer =>
+        var __statement = new global::Goodb.Abstractions.Querying.SqlStatement(__sql.ToString(), __writer =>
         {
             var __i = 0;
             if (name != null) { __writer.Write(++__i, name); }

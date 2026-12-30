@@ -67,7 +67,7 @@ internal static class DeclaredExtensions
         {
             await session
                 .ExecuteAsync(
-                    new AdmittedStatement(new PreparedStatement(need.Statement)),
+                    new AdmittedStatement(new SqlStatement(need.Statement)),
                     cancellationToken
                 )
                 .ConfigureAwait(false);

@@ -3,6 +3,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -88,7 +89,7 @@ internal sealed class PostgreSqlIndexLookup(IDbSession session) : IIndexLookup
         CancellationToken cancellationToken
     )
     {
-        var statement = new PreparedStatement(
+        var statement = new SqlStatement(
             Named,
             writer =>
             {

@@ -79,7 +79,7 @@ The stable kernel is grouped by capability rather than generic "ports" terminolo
 
 - `Entities`: entity binding support, the contract between a generated entity and the engine.
 - `Sessions`: session, explicit transaction and session factory abstractions.
-- `Querying`: prepared statements, compiled queries/commands, row materializers, field and collection readers, parameter writers, and
+- `Querying`: SQL statements, compiled queries/commands, row materializers, field and collection readers, parameter writers, and
   `KeyedSet<T>`, the set that a query returns.
 - `Providers`: data source, database session, SQL dialect/provider contracts.
 - `Mapping`: type binding registries, and the values that both databases store alike (`UtcInstant`, `WallClockDateTime`,

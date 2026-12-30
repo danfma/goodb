@@ -27,9 +27,9 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         Begin,
     }
 
-    private static PreparedStatement Restock => new("UPDATE \"catalog.widget\" SET quantity = 9");
+    private static SqlStatement Restock => new("UPDATE \"catalog.widget\" SET quantity = 9");
 
-    private static PreparedStatement Quantities => new("SELECT quantity FROM \"catalog.widget\"");
+    private static SqlStatement Quantities => new("SELECT quantity FROM \"catalog.widget\"");
 
     // These wait between their attempts, so disposing the session gives them up.
     [Test]
@@ -148,7 +148,7 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await database.SeedAsync(Guid.NewGuid());
 
-        var query = new PreparedStatement(
+        var query = new SqlStatement(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n"
         );
 
@@ -207,7 +207,7 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
         await using var database = await SqliteFileDatabase.CreateAsync(logged: logged);
         await database.SeedAsync(Guid.NewGuid());
 
-        var query = new PreparedStatement(
+        var query = new SqlStatement(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) SELECT i FROM n"
         );
 
@@ -309,7 +309,7 @@ public sealed class SqliteDisposeDuringCallTests(bool logged)
             _ => session.BeginAsync().AsTask(),
         };
 
-    private static async Task ReadAsync(IDbSession session, PreparedStatement statement)
+    private static async Task ReadAsync(IDbSession session, SqlStatement statement)
     {
         await foreach (
             var _ in session.QueryAsync(

@@ -198,5 +198,5 @@ public sealed class PausedEnumerationConformanceTests
     }
 
     private static CompiledQuery<int> Numbers(string sql) =>
-        new(new PreparedStatement(sql), static reader => reader.GetValue<int>(0));
+        new(new SqlStatement(sql), static reader => reader.GetValue<int>(0));
 }

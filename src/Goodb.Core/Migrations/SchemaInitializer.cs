@@ -96,7 +96,7 @@ public static class SchemaInitializer
             if (!string.IsNullOrEmpty(schemaSql) && seenSchemas.Add(binding.Schema))
             {
                 await db.ExecuteAsync(
-                        new AdmittedStatement(new PreparedStatement(schemaSql)),
+                        new AdmittedStatement(new SqlStatement(schemaSql)),
                         cancellationToken
                     )
                     .ConfigureAwait(false);
@@ -115,7 +115,7 @@ public static class SchemaInitializer
             if (!string.IsNullOrEmpty(tableSql))
             {
                 await db.ExecuteAsync(
-                        new AdmittedStatement(new PreparedStatement(tableSql)),
+                        new AdmittedStatement(new SqlStatement(tableSql)),
                         cancellationToken
                     )
                     .ConfigureAwait(false);
@@ -150,7 +150,7 @@ public static class SchemaInitializer
             return;
         }
 
-        await db.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)), cancellationToken)
+        await db.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -189,7 +189,7 @@ public static class SchemaInitializer
     )
     {
         var rows = db.QueryAsync(
-            new AdmittedStatement(new PreparedStatement(binding.TableExistsSql(db.Dialect))),
+            new AdmittedStatement(new SqlStatement(binding.TableExistsSql(db.Dialect))),
             static reader => reader.GetValue<int>(0),
             cancellationToken
         );

@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Schema;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.Sqlite;
 
@@ -139,7 +140,7 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
         await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         Insertion("@p1", "@p2", "@p3", "@p4", "@p5"),
                         x =>
                         {
@@ -165,7 +166,7 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
         await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"UPDATE {Qualified} SET \"sql\" = @p1 WHERE \"name\" = @p2",
                         x =>
                         {
@@ -188,7 +189,7 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
         var written = await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"UPDATE {Qualified} SET \"hash\" = @p1 WHERE \"name\" = @p2",
                         x =>
                         {
@@ -213,7 +214,7 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
         var removed = await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"DELETE FROM {Qualified} WHERE \"name\" = @p1",
                         x => x.Write(1, name)
                     )

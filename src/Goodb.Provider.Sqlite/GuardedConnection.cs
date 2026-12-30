@@ -213,7 +213,7 @@ internal readonly struct GuardedConnection
         }
     }
 
-    public SqliteCommand CreateCommand(PreparedStatement statement)
+    public SqliteCommand CreateCommand(SqlStatement statement)
     {
         using var held = Hold();
         var command = _connection.CreateCommand();
@@ -225,7 +225,7 @@ internal readonly struct GuardedConnection
     }
 
     // The driver runs a statement on the calling thread, so these are not asynchronous.
-    public int Count(PreparedStatement statement, CancellationToken cancellationToken)
+    public int Count(SqlStatement statement, CancellationToken cancellationToken)
     {
         using var held = Hold();
         using var command = CreateCommand(statement);
@@ -242,7 +242,7 @@ internal readonly struct GuardedConnection
     }
 
     public IReadOnlyList<TRow> ReadAll<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     )

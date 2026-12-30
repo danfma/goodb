@@ -492,9 +492,7 @@ public sealed class SqliteRebuildMigrationTests
 
         await session.ExecuteAsync(
             new AdmittedStatement(
-                new PreparedStatement(
-                    "INSERT INTO \"app.above\" (id, count, price) VALUES (1, 0, '1')"
-                )
+                new SqlStatement("INSERT INTO \"app.above\" (id, count, price) VALUES (1, 0, '1')")
             )
         );
 
@@ -502,7 +500,7 @@ public sealed class SqliteRebuildMigrationTests
             .That(async () =>
                 await session.ExecuteAsync(
                     new AdmittedStatement(
-                        new PreparedStatement(
+                        new SqlStatement(
                             "INSERT INTO \"app.above\" (id, count, price) VALUES (2, 0, '0.9999999999999999999999')"
                         )
                     )

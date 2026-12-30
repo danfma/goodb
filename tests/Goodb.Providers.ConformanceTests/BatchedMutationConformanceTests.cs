@@ -472,8 +472,8 @@ public sealed class BatchedMutationConformanceTests
 
         await using var session = await harness.Factory.OpenSessionAsync();
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("SELECT 1"));
-        batch.AddCount(new PreparedStatement("INSERT INTO batches.pending VALUES (1)"));
+        batch.AddCount(new SqlStatement("SELECT 1"));
+        batch.AddCount(new SqlStatement("INSERT INTO batches.pending VALUES (1)"));
 
         var failure = await FailureOf(() => session.ExecuteBatchAsync(batch).AsTask());
 
@@ -490,7 +490,7 @@ public sealed class BatchedMutationConformanceTests
         var batch = new StatementBatch();
 
         batch.AddRow(
-            new PreparedStatement(
+            new SqlStatement(
                 """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 1, 'a') RETURNING "number" """
             ),
             reader =>
@@ -502,7 +502,7 @@ public sealed class BatchedMutationConformanceTests
         );
 
         batch.AddCount(
-            new PreparedStatement(
+            new SqlStatement(
                 """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 2, 'b')"""
             )
         );
@@ -674,13 +674,13 @@ public sealed class BatchedMutationConformanceTests
         var batch = new StatementBatch();
 
         batch.AddRow<int>(
-            new PreparedStatement(
+            new SqlStatement(
                 """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 1, 'a') RETURNING "number" """
             ),
             _ => throw new FormatException("unreadable")
         );
 
-        batch.AddCount(new PreparedStatement("""UPDATE "batches"."note" SET "number" = 1 / 0"""));
+        batch.AddCount(new SqlStatement("""UPDATE "batches"."note" SET "number" = 1 / 0"""));
 
         await using (var transaction = inTransaction ? await session.BeginTransactionAsync() : null)
         {
@@ -702,19 +702,19 @@ public sealed class BatchedMutationConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         var batch = new StatementBatch();
 
-        batch.AddCount(new PreparedStatement("SELECT 1"));
-        batch.AddCount(new PreparedStatement("SELECT 1 WHERE 1 = 0"));
-        var two = batch.AddRow(new PreparedStatement("SELECT 2"), x => x.GetValue<int>(0));
+        batch.AddCount(new SqlStatement("SELECT 1"));
+        batch.AddCount(new SqlStatement("SELECT 1 WHERE 1 = 0"));
+        var two = batch.AddRow(new SqlStatement("SELECT 2"), x => x.GetValue<int>(0));
 
         var none = batch.AddRow(
-            new PreparedStatement("SELECT 3 WHERE 1 = 0"),
+            new SqlStatement("SELECT 3 WHERE 1 = 0"),
             x => x.GetValue<int>(0),
             mayGiveNoRow: true
         );
 
-        batch.AddCount(new PreparedStatement("SELECT 4 UNION ALL SELECT 5"));
-        var six = batch.AddRow(new PreparedStatement("SELECT 6"), x => x.GetValue<int>(0));
-        batch.AddCount(new PreparedStatement("SELECT 7"));
+        batch.AddCount(new SqlStatement("SELECT 4 UNION ALL SELECT 5"));
+        var six = batch.AddRow(new SqlStatement("SELECT 6"), x => x.GetValue<int>(0));
+        batch.AddCount(new SqlStatement("SELECT 7"));
 
         await session.ExecuteBatchAsync(batch);
 
@@ -732,8 +732,8 @@ public sealed class BatchedMutationConformanceTests
         var batch = new StatementBatch();
         var table = provider == "postgres" ? "batches.note" : "\"batches.note\"";
 
-        batch.AddRow(new PreparedStatement($"DELETE FROM {table}"), x => x.GetValue<int>(0));
-        batch.AddRow(new PreparedStatement("SELECT 2"), x => x.GetValue<int>(0));
+        batch.AddRow(new SqlStatement($"DELETE FROM {table}"), x => x.GetValue<int>(0));
+        batch.AddRow(new SqlStatement("SELECT 2"), x => x.GetValue<int>(0));
 
         await Assert
             .That(async () => await session.ExecuteBatchAsync(batch))
@@ -751,7 +751,7 @@ public sealed class BatchedMutationConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         var batch = new StatementBatch();
 
-        batch.AddRow(new PreparedStatement("SELECT 1"), reader => reader.GetValue<int>(0));
+        batch.AddRow(new SqlStatement("SELECT 1"), reader => reader.GetValue<int>(0));
         await session.ExecuteBatchAsync(batch);
 
         await Assert
@@ -808,7 +808,7 @@ public sealed class BatchedMutationConformanceTests
         await using var first = await sessions.OpenSessionAsync();
         await using var second = await sessions.OpenSessionAsync();
         var batch = new StatementBatch();
-        batch.AddCount(new PreparedStatement("SELECT 1"));
+        batch.AddCount(new SqlStatement("SELECT 1"));
 
         var sending = first.ExecuteBatchAsync(batch).AsTask();
 
@@ -827,14 +827,14 @@ public sealed class BatchedMutationConformanceTests
         var table = provider == "postgres" ? "batches.note" : "\"batches.note\"";
 
         batch.AddRow<int>(
-            new PreparedStatement(
+            new SqlStatement(
                 $"INSERT INTO {table} (id, number, text) VALUES ('{Guid.NewGuid()}', 1, 'a') RETURNING number"
             ),
             _ => throw new FormatException("unreadable")
         );
 
         batch.AddCount(
-            new PreparedStatement(
+            new SqlStatement(
                 $"INSERT INTO {table} (id, number, text) VALUES ('{Guid.NewGuid()}', 2, 'b')"
             )
         );
@@ -847,13 +847,13 @@ public sealed class BatchedMutationConformanceTests
         var batch = new StatementBatch();
 
         batch.AddCount(
-            new PreparedStatement(
+            new SqlStatement(
                 """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 1, 'a')"""
             )
         );
 
         batch.AddRow<int>(
-            new PreparedStatement(
+            new SqlStatement(
                 """INSERT INTO "batches"."note" ("id", "number", "text") VALUES (gen_random_uuid(), 2, 'b') RETURNING "number" """
             ),
             _ => throw new FormatException("unreadable")

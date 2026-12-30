@@ -197,7 +197,7 @@ On `update`, `delete`, `else discard`, and conditional `else update … if` (wit
 Generated methods carry build-time SQL in C# raw string literals. This keeps quoted identifiers readable in generated code:
 
 ```csharp
-var statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+var statement = new global::Goodb.Abstractions.Querying.SqlStatement(
     """
     SELECT "id", "email" FROM "app"."user" WHERE "email" = $1
     """,

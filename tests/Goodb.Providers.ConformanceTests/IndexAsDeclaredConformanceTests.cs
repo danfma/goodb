@@ -12,6 +12,7 @@ using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -79,7 +80,7 @@ public sealed class IndexAsDeclaredConformanceTests
 
         foreach (var sql in RepositorySchemas.Statements(tables, SqliteRenderer.Instance))
         {
-            await session.ExecuteAsync(new AdmittedStatement(new PreparedStatement(sql)));
+            await session.ExecuteAsync(new AdmittedStatement(new SqlStatement(sql)));
         }
 
         await Assert

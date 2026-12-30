@@ -50,7 +50,7 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
         return new Product(reader);
     }
 
-    public global::Goodb.Abstractions.Querying.PreparedStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Goodb.Abstractions.Entities.IEntityKey<Product> key)
+    public global::Goodb.Abstractions.Querying.SqlStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Goodb.Abstractions.Entities.IEntityKey<Product> key)
     {
         if (key is not global::Schema.Shop.ProductKey __key)
         {
@@ -60,9 +60,9 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
         return SelectByKey(dialect, __key);
     }
 
-    internal global::Goodb.Abstractions.Querying.PreparedStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Schema.Shop.ProductKey key)
+    internal global::Goodb.Abstractions.Querying.SqlStatement SelectByKey(global::Goodb.Abstractions.Providers.DialectId dialect, global::Schema.Shop.ProductKey key)
     {
-        return new global::Goodb.Abstractions.Querying.PreparedStatement(
+        return new global::Goodb.Abstractions.Querying.SqlStatement(
             dialect switch
             {
                 global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>

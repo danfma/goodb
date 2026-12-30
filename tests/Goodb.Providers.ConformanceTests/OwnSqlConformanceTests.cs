@@ -83,7 +83,7 @@ public sealed class OwnSqlConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
 
         var written = await session.ExecuteWriteAsync(
-            new PreparedStatement(
+            new SqlStatement(
                 "UPDATE jobs SET taken_by = @p2 WHERE id = @p1",
                 parameters =>
                 {
@@ -96,7 +96,7 @@ public sealed class OwnSqlConformanceTests
         var free = await session
             .QueryAsync(
                 new CompiledQuery<Job>(
-                    new PreparedStatement(
+                    new SqlStatement(
                         "SELECT id, payload FROM jobs WHERE taken_by IS NULL ORDER BY id LIMIT @p1",
                         parameters => parameters.Write(1, 1)
                     ),
@@ -129,7 +129,7 @@ public sealed class OwnSqlConformanceTests
         session
             .QueryAsync(
                 new CompiledQuery<Job>(
-                    new PreparedStatement(Take, parameters => parameters.Write(1, count)),
+                    new SqlStatement(Take, parameters => parameters.Write(1, count)),
                     static row => Read(row)
                 )
             )
@@ -137,7 +137,7 @@ public sealed class OwnSqlConformanceTests
 
     private static ValueTask<int> MarkAsync(ISession session, int id, string worker) =>
         session.ExecuteWriteAsync(
-            new PreparedStatement(
+            new SqlStatement(
                 Mark,
                 parameters =>
                 {

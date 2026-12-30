@@ -36,6 +36,23 @@ one, as a project on EF Core 10 does. Every change is tested on **11.0.0**. What
 - To run the tests of the repository on another version: `-p:TestNpgsqlVersion=10.0.4`, with `-p:TestFramework=net10.0` for
   .NET 10. The provider stays built against the lowest one, as in the package.
 
+### Prepared Statements
+
+A `SqlStatement` is a text and its parameters. It prepares nothing, and no code of Goodb calls `Prepare`. Whether
+PostgreSQL prepares a statement is up to Npgsql, in the connection string:
+
+```text
+Host=db;Database=shop;Username=app;Max Auto Prepare=50;Auto Prepare Min Usages=5
+```
+
+- `Max Auto Prepare` is how many statements a connection keeps prepared. It is `0`, which is off, unless you say it.
+- `Auto Prepare Min Usages` is how often a text is sent on a connection before it is prepared (5 unless you say it).
+- The text decides. A unit has one text, except one with `optional` parameters: it has one for each combination of those
+  that are given, and each counts.
+- Behind a pooler in transaction mode, such as PgBouncer, a connection of Npgsql meets several connections of the
+  server, and a prepared statement belongs to one of them. PgBouncer follows them from version 1.21 on, where its
+  `max_prepared_statements` is not `0`. With an earlier version, or with `0`, leave `Max Auto Prepare` off.
+
 ## Logging the SQL
 
 Give the factory an `ILoggerFactory` and every statement that Goodb sends is logged, the same way on PostgreSQL and SQLite:

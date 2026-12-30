@@ -63,7 +63,7 @@ internal sealed class ExtensionCatalog(IDbSession session)
         CancellationToken cancellationToken
     )
     {
-        var statement = new PreparedStatement(Extension, writer => writer.Write(1, name));
+        var statement = new SqlStatement(Extension, writer => writer.Write(1, name));
 
         return await OneAsync(
                     statement,
@@ -87,7 +87,7 @@ internal sealed class ExtensionCatalog(IDbSession session)
 
     public async ValueTask<RoleFacts> RoleAsync(CancellationToken cancellationToken) =>
         await OneAsync(
-                new PreparedStatement(Role),
+                new SqlStatement(Role),
                 static reader => new RoleFacts(reader.GetValue<bool>(0), reader.GetValue<bool>(1)),
                 cancellationToken
             )
@@ -99,7 +99,7 @@ internal sealed class ExtensionCatalog(IDbSession session)
         CancellationToken cancellationToken
     )
     {
-        var statement = new PreparedStatement(Schema, writer => writer.Write(1, name));
+        var statement = new SqlStatement(Schema, writer => writer.Write(1, name));
 
         return await OneAsync(
                     statement,
@@ -111,7 +111,7 @@ internal sealed class ExtensionCatalog(IDbSession session)
     }
 
     private async ValueTask<T?> OneAsync<T>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<T> materialize,
         CancellationToken cancellationToken
     )

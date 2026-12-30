@@ -141,7 +141,7 @@ internal sealed class PostgreSqlSession(
 
         try
         {
-            await using var command = CreateCommand(new PreparedStatement(SchemaLock));
+            await using var command = CreateCommand(new SqlStatement(SchemaLock));
 
             // The one that holds it may take longer than a statement is given: only the token ends the wait.
             command.CommandTimeout = 0;
@@ -597,7 +597,7 @@ internal sealed class PostgreSqlSession(
         }
     }
 
-    private NpgsqlCommand CreateCommand(PreparedStatement statement)
+    private NpgsqlCommand CreateCommand(SqlStatement statement)
     {
         var command = connection.CreateCommand();
         command.CommandText = statement.Sql;
@@ -616,7 +616,7 @@ internal sealed class PostgreSqlSession(
     // at a later row.
     private static async ValueTask<TAnswer> NamingMismatchAsync<TSource, TAnswer>(
         TSource source,
-        PreparedStatement? statement,
+        SqlStatement? statement,
         StatementEnvelope? envelope,
         Func<TSource, CancellationToken, Task<TAnswer>> ask,
         CancellationToken cancellationToken
@@ -653,7 +653,7 @@ internal sealed class PostgreSqlSession(
     private static ValueTask<NpgsqlDataReader> OpenReaderAsync(
         NpgsqlCommand? command,
         StatementEnvelope? envelope,
-        PreparedStatement statement,
+        SqlStatement statement,
         CancellationToken cancellationToken
     ) =>
         NamingMismatchAsync(
@@ -665,7 +665,7 @@ internal sealed class PostgreSqlSession(
             cancellationToken
         );
 
-    private bool WaitsWithoutLimit(PreparedStatement statement) =>
+    private bool WaitsWithoutLimit(SqlStatement statement) =>
         statement.MayTakeLong && !namesTimeLimit;
 
     // What has to hold in the database before statements that go together, any of which may depend on the session, and
@@ -781,7 +781,7 @@ internal sealed class PostgreSqlSession(
         int reading,
         NpgsqlCommand? command,
         StatementEnvelope? envelope,
-        PreparedStatement statement
+        SqlStatement statement
     ) : IAsyncDisposable
     {
         public NpgsqlDataReader Reader => reader;

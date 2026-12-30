@@ -23,9 +23,7 @@ internal sealed class SqliteFile : IAsyncDisposable
         foreach (var binding in EntityBindings.All().Where(x => x.Schema == module))
         {
             await session.ExecuteAsync(
-                new AdmittedStatement(
-                    new PreparedStatement(binding.CreateTableSql(DialectId.Sqlite))
-                )
+                new AdmittedStatement(new SqlStatement(binding.CreateTableSql(DialectId.Sqlite)))
             );
         }
     }
@@ -38,7 +36,7 @@ internal sealed class SqliteFile : IAsyncDisposable
 
         var rows = session.QueryAsync(
             new AdmittedStatement(
-                new PreparedStatement("SELECT name FROM sqlite_master WHERE type = 'table'")
+                new SqlStatement("SELECT name FROM sqlite_master WHERE type = 'table'")
             ),
             static reader => reader.GetValue<string>(0)
         );

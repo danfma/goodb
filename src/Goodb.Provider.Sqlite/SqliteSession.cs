@@ -130,7 +130,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     internal (SqliteCommand Command, SqliteDataReader Reader) StartStreaming(
-        PreparedStatement statement,
+        SqlStatement statement,
         CancellationToken cancellationToken
     )
     {
@@ -364,7 +364,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
 
     // SQLite would commit a write outside a transaction when its statement ends, and a statement with RETURNING
     // ends when it is reset, where nothing waits for the readers. So the write gets a transaction of its own.
-    private bool CommitsOnItsOwn(PreparedStatement statement) =>
+    private bool CommitsOnItsOwn(SqlStatement statement) =>
         !_inTransaction && !InCallersTransaction && IsWrite(statement.Sql);
 
     // A session that was disposed says that first.
@@ -377,8 +377,8 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     private void ThrowIfReleased() => ObjectDisposedException.ThrowIf(_connection.IsReleased, this);
 
     private ValueTask<TResult> RunAsync<TResult>(
-        PreparedStatement prepared,
-        Func<SqliteSession, PreparedStatement, CancellationToken, TResult> run,
+        SqlStatement prepared,
+        Func<SqliteSession, SqlStatement, CancellationToken, TResult> run,
         CancellationToken cancellationToken
     ) =>
         RunAsync(
@@ -389,9 +389,9 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         );
 
     private async ValueTask<TResult> RunAsync<TArg, TResult>(
-        PreparedStatement prepared,
+        SqlStatement prepared,
         TArg arg,
-        Func<SqliteSession, PreparedStatement, TArg, CancellationToken, TResult> run,
+        Func<SqliteSession, SqlStatement, TArg, CancellationToken, TResult> run,
         CancellationToken cancellationToken
     )
     {
@@ -494,7 +494,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
         }
     }
 
-    private int Count(PreparedStatement statement, CancellationToken cancellationToken)
+    private int Count(SqlStatement statement, CancellationToken cancellationToken)
     {
         using var held = _connection.Hold();
         ThrowIfRolledBackBySqlite();
@@ -514,7 +514,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     private IReadOnlyList<TRow> ReadAll<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     )
@@ -539,7 +539,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     // Outside a transaction the rows of a write are all read before it commits, and given only after it did. Which
     // of the two it is, is decided here: when the enumeration starts, not when the query was created.
     private async IAsyncEnumerable<TRow> WriteAsync<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
@@ -569,7 +569,7 @@ internal sealed class SqliteSession(SqliteConnection connection, CallersConnecti
     }
 
     private SqliteRowStream<TRow> StreamAsync<TRow>(
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     ) => new(this, statement, materialize, cancellationToken);

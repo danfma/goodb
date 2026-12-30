@@ -374,7 +374,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
     private static int Stored(Waiting waiting, bool inTransaction) =>
         waiting is Waiting.Write or Waiting.WriteThatReturnsRows && !inTransaction ? 9 : 1;
 
-    private static PreparedStatement SetQuantity(int quantity) =>
+    private static SqlStatement SetQuantity(int quantity) =>
         new($"UPDATE catalog.widget SET quantity = {quantity}");
 
     private static async Task AssertTakesNoCallAsync(IDbSession session)

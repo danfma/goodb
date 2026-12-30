@@ -141,7 +141,7 @@ public sealed class ParameterTypeConformanceTests
                 {
                     var sql = $"SELECT \"id\" FROM {table} WHERE \"{member.Column}\" = {parameter}";
 
-                    var answer = await Answer(harness, new PreparedStatement(sql, other.Bind));
+                    var answer = await Answer(harness, new SqlStatement(sql, other.Bind));
                     answers.Add($"{member.Type} == {other.Type}: {answer}");
                 }
             }
@@ -182,7 +182,7 @@ public sealed class ParameterTypeConformanceTests
         return characterAsDocument || !compares && !mixed;
     }
 
-    private static async Task<string> Answer(ProviderHarness harness, PreparedStatement statement)
+    private static async Task<string> Answer(ProviderHarness harness, SqlStatement statement)
     {
         await using var session = await harness.Factory.OpenSessionAsync();
 

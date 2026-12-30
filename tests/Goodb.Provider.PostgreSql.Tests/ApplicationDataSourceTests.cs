@@ -113,7 +113,7 @@ public sealed class ApplicationDataSourceTests
 
         await using var dataSource = GoodbPostgres.CreateDataSource(own);
         await using var session = await dataSource.OpenAsync();
-        var slow = new PreparedStatement("SELECT pg_sleep(20)") { MayTakeLong = true };
+        var slow = new SqlStatement("SELECT pg_sleep(20)") { MayTakeLong = true };
 
         await Assert
             .That(async () => await session.ExecuteAsync(new AdmittedStatement(slow)))

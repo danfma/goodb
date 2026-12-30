@@ -7,6 +7,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Schema;
+using SqlStatement = Goodb.Abstractions.Querying.SqlStatement;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -135,7 +136,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     {
         var columns = await ReadAsync(
                 session,
-                new PreparedStatement(
+                new SqlStatement(
                     "SELECT a.attname::text FROM pg_catalog.pg_attribute a "
                         + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
                         + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
@@ -168,7 +169,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 
         var records = await ReadAsync(
                 session,
-                new PreparedStatement(
+                new SqlStatement(
                     "SELECT \"name\", \"hash\", \"position\", \"applied_at\", \"tool_version\", \"how\", \"sql\" "
                         + $"FROM {Qualified} ORDER BY \"position\", \"name\""
                 ),
@@ -193,7 +194,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         CancellationToken cancellationToken
     ) =>
         await session
-            .ExecuteAsync(new AdmittedStatement(new PreparedStatement(Creation)), cancellationToken)
+            .ExecuteAsync(new AdmittedStatement(new SqlStatement(Creation)), cancellationToken)
             .ConfigureAwait(false);
 
     /// <summary>
@@ -218,7 +219,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         Insertion("$1", "$2", "$3", "$4", "$5"),
                         x =>
                         {
@@ -244,7 +245,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"UPDATE {Qualified} SET \"sql\" = $1 WHERE \"name\" = $2",
                         x =>
                         {
@@ -267,7 +268,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         var written = await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"UPDATE {Qualified} SET \"hash\" = $1 WHERE \"name\" = $2",
                         x =>
                         {
@@ -292,7 +293,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
         var removed = await session
             .ExecuteAsync(
                 new AdmittedStatement(
-                    new PreparedStatement(
+                    new SqlStatement(
                         $"DELETE FROM {Qualified} WHERE \"name\" = $1",
                         x => x.Write(1, name)
                     )
@@ -322,7 +323,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
     {
         var found = await ReadAsync(
                 session,
-                new PreparedStatement(
+                new SqlStatement(
                     "SELECT n.nspname::text, pg_catalog.has_schema_privilege(n.oid, 'USAGE') "
                         + $"AND pg_catalog.has_table_privilege(c.oid, 'SELECT') {OlderTables} ORDER BY 1"
                 ),
@@ -342,7 +343,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 
             var hasRows = await ReadAsync(
                     session,
-                    new PreparedStatement($"SELECT EXISTS (SELECT 1 FROM {table})"),
+                    new SqlStatement($"SELECT EXISTS (SELECT 1 FROM {table})"),
                     static x => x.GetValue<bool>(0),
                     cancellationToken
                 )
@@ -359,7 +360,7 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
 
     private static async ValueTask<List<TRow>> ReadAsync<TRow>(
         IDbSession session,
-        PreparedStatement statement,
+        SqlStatement statement,
         RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     )

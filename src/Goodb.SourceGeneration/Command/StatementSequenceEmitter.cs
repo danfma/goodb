@@ -292,7 +292,7 @@ internal static class StatementSequenceEmitter
     {
         foreach (var step in steps)
         {
-            PreparedStatementWriter.Write(
+            SqlStatementWriter.Write(
                 w,
                 MethodScope.Statement + step.Suffix,
                 step.Run.Step.Statement,
@@ -364,7 +364,7 @@ internal static class StatementSequenceEmitter
         var (binding, planned) = step.Run;
         var statement = MethodScope.Statement + step.Suffix;
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             w,
             statement,
             planned.Statement,

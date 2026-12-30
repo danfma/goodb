@@ -136,7 +136,7 @@ internal static class QueryEmitter
         UnitWriter.WriteGroupSession(
             writer,
             query.Group,
-            PreparedStatementWriter.IsConditional(plan.Statement)
+            SqlStatementWriter.IsConditional(plan.Statement)
         );
 
         UnitWriter.WriteUnavailable(writer, plan.Unavailable);
@@ -156,7 +156,7 @@ internal static class QueryEmitter
         UnitWriter.WriteNonNegative(writer, plan.NonNegative);
         TimeZoneGuards.Write(writer, [plan.Binds]);
 
-        PreparedStatementWriter.Write(
+        SqlStatementWriter.Write(
             writer,
             MethodScope.Statement,
             plan.Statement,
