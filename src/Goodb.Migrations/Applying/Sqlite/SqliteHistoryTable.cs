@@ -178,6 +178,28 @@ internal sealed class SqliteHistoryTable : IHistoryRecords
             )
             .ConfigureAwait(false);
 
+    public async ValueTask RehashAsync(
+        IDbSession session,
+        string name,
+        MigrationHash hash,
+        CancellationToken cancellationToken
+    ) =>
+        await session
+            .ExecuteAsync(
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"UPDATE {Qualified} SET \"hash\" = @p1 WHERE \"name\" = @p2",
+                        x =>
+                        {
+                            x.Write(1, hash.Value);
+                            x.Write(2, name);
+                        }
+                    )
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
     public async ValueTask<bool> ForgetAsync(
         IDbSession session,
         string name,

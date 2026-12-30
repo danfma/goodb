@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Providers;
+using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Applying;
 
@@ -26,6 +27,14 @@ internal interface IHistoryRecords
         IDbSession session,
         string name,
         string sql,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>Writes into the record of a migration another hash of its file, and nothing else.</summary>
+    ValueTask RehashAsync(
+        IDbSession session,
+        string name,
+        MigrationHash hash,
         CancellationToken cancellationToken
     );
 

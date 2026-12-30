@@ -7,6 +7,7 @@ using ConsoleAppFramework;
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
 using Goodb.SourceGeneration.Emit;
@@ -137,18 +138,24 @@ internal static class HistoryCommands
         return Tell(report, "Recorded as applied, without running it");
     }
 
-    /// <summary>Record one migration as applied, or forget its record, without running anything.</summary>
-    /// <param name="migration">The number or name of the migration.</param>
+    /// <summary>
+    /// Record one migration as applied, or forget its record, or record converted files again, without running anything.
+    /// </summary>
+    /// <param name="migration">The number or name of the migration; none with --converted.</param>
     /// <param name="applied">Record it as applied.</param>
     /// <param name="forget">Remove its record.</param>
+    /// <param name="converted">Write the new hash of every applied file that was converted and runs what it ran.</param>
+    /// <param name="accept">With --converted, those recorded without SQL that are taken as they are, as a,b.</param>
     /// <param name="connection">-c, PostgreSQL or SQLite connection string (else GOODB_DB).</param>
     /// <param name="migrationsDir">Folder of the migrations, relative to the current folder (default: migrations).</param>
     /// <param name="historySchema">Database schema of the history (default: goodb).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> MarkAsync(
-        [Argument] string migration,
+        [Argument] string migration = "",
         bool applied = false,
         bool forget = false,
+        bool converted = false,
+        string[]? accept = null,
         string? connection = null,
         string? migrationsDir = null,
         string? historySchema = null,
@@ -163,9 +170,23 @@ internal static class HistoryCommands
             );
         }
 
-        if (applied == forget)
+        if (new[] { applied, forget, converted }.Count(x => x) != 1)
         {
-            throw new CommandFailedException("Give one of --applied and --forget.");
+            throw new CommandFailedException("Give one of --applied, --forget and --converted.");
+        }
+
+        if (converted != (migration.Length == 0))
+        {
+            throw new CommandFailedException(
+                converted
+                    ? "--converted takes no migration: it looks at every applied one."
+                    : "Name the migration: goodb migration mark <number or name> --applied."
+            );
+        }
+
+        if (!converted && accept is not null)
+        {
+            throw new CommandFailedException("--accept goes with --converted.");
         }
 
         await using var target = DatabaseTarget.Existing(connection);
@@ -176,6 +197,14 @@ internal static class HistoryCommands
             historySchema,
             cancellationToken
         );
+
+        if (converted)
+        {
+            return Tell(
+                await recorder.MarkConvertedAsync(accept ?? [], cancellationToken),
+                "Recorded with the new hash"
+            );
+        }
 
         return applied
             ? Tell(
@@ -207,7 +236,8 @@ internal static class HistoryCommands
             target.DataSource,
             ToolRelease.Version,
             HistoryLocation.Of(historySchema),
-            migrationsDir
+            migrationsDir,
+            target.Database == SqliteMigrationDatabase.Instance ? EmptyDatabases.Sqlite : null
         );
     }
 
@@ -337,7 +367,11 @@ internal static class HistoryCommands
             return 1;
         }
 
-        Console.WriteLine($"{done}: {string.Join(", ", report.Migrations)}");
+        if (report.Migrations.Count > 0)
+        {
+            Console.WriteLine($"{done}: {string.Join(", ", report.Migrations)}");
+        }
+
         TellLines(report.Notes);
 
         return 0;

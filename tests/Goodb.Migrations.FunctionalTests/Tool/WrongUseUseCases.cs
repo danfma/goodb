@@ -96,13 +96,8 @@ public sealed class WrongUseUseCases
             .Contains("tooling/convert-annotations")
             .Because(run.Transcript);
         await Assert.That(run.Error).Contains("goodb migration lock").Because(run.Transcript);
-        await Assert.That(run.Error).Contains("mark <name> --forget").Because(run.Transcript);
-        await Assert.That(run.Error).Contains("mark <name> --applied").Because(run.Transcript);
-        await Assert
-            .That(run.Error)
-            .Contains("from the last recorded migration back to the first converted one")
-            .Because(run.Transcript);
-        await Assert.That(run.Error).Contains("in the order of the files").Because(run.Transcript);
+        await Assert.That(run.Error).Contains("mark --converted").Because(run.Transcript);
+        await Assert.That(run.Error).Contains("with no 'apply' before it").Because(run.Transcript);
         await Assert.That(run.Error).Contains("with no 'apply' in between").Because(run.Transcript);
         await Assert
             .That(run.Error)

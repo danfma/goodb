@@ -734,7 +734,8 @@ running it, and `--forget` removes its record. Neither looks at the database. `-
 when the history that would be left does not replay: the refusal names the migrations recorded after that one, and they
 are forgotten first, from the last one back. The last record, and one without its file, can always be forgotten.
 A migration of an earlier version of Goodb (a
-`.json` file) is not read: drop its history table and take the database over with `baseline`. Neither command creates a
+`.json` file) is not read: drop its history table and take the database over with `baseline`. `mark --converted` records
+[converted files](#upgrading-syntax-in-applied-migrations) again. Neither command creates a
 SQLite database: a path without a file is refused, and so is a database in memory, which would lose the record.
 
 ### Upgrading Syntax In Applied Migrations
@@ -745,9 +746,39 @@ entity annotations outside `rules`, `Target(a: b)`, or a data statement that wri
 `t.boss = 1` or `t.boss == 1`), convert it with `tooling/convert-annotations` and refresh
 `migrations.lock` with `goodb migration lock`. Where the converter cannot tell a reference's key part (for example a
 composite key with several own parts, or a target entity declared outside the folder), it prints a note on that line so
-you can rewrite it by hand as `t.ref.<part> = …` (or `t.ref.<part> == …`), keeping `t.ref = null` as it is. Then, on
-each database that applied a converted file, record the history
-again, which touches no table and no row. Do not begin while `status` gives `ORM241` for a record without its file:
+you can rewrite it by hand as `t.ref.<part> = …` (or `t.ref.<part> == …`), keeping `t.ref = null` as it is.
+Then, on each database that applied a converted file, record it again:
+
+```sh
+goodb migration mark --converted --connection "…"
+```
+
+It takes every applied migration whose file has another hash (`ORM240`) and writes the new hash into its record. Nothing
+runs on the database, the order and the dates of the history stay, and no migration is pending at any moment. All of them
+are written in one transaction, under the lock that `apply` takes, or none.
+
+It first shows that nothing changed: the history keeps the SQL that each migration ran, and the SQL of the converted
+file, for the same database, has to be that one. When one differs, nothing is recorded, and the message names the
+migration and the first statement that differs. Where SQLite rebuilds a table, what ran was decided by the database, so
+the files are run on an empty database in memory, which can attach no file, and what that run writes is compared (the
+highest number that a rebuilt table had given is left out).
+
+What makes no SQL on this database is not compared, as `adopt`, the statements of a `declare` and the blocks of another
+database. Look at the diff of your files before you record them.
+
+It refuses, and writes nothing, when:
+
+- a record has no file (`ORM241`);
+- a migration was recorded without SQL, by `mark --applied` or `baseline`. Look at what changed in its file, and then
+  take it as it is by name: `--accept init,add_email`;
+- a rebuild cannot be reproduced on an empty database: a `sql` block fails there or needs what only your database has,
+  the database has an index or a trigger that no migration makes, or a column with a computed default was added to a
+  table with rows.
+
+#### By Hand
+
+For what `mark --converted` refuses, when you know that nothing changed, record the history again one by one, which
+touches no table and no row. Do not begin while `status` gives `ORM241` for a record without its file:
 `mark --applied` cannot record that one again.
 
 1. From the last recorded migration back to the first converted one, run `goodb migration mark <name> --forget` for every

@@ -70,9 +70,7 @@ internal sealed class MigrationsFolder
                 + Environment.NewLine
                 + "If these files were written for an earlier version, convert them with "
                 + "tooling/convert-annotations and run 'goodb migration lock'. On each database that applied a "
-                + "converted one, from the last recorded migration back to the first converted one, run "
-                + "'goodb migration mark <name> --forget' for every one, then 'goodb migration mark <name> --applied' "
-                + "for each in the order of the files, with no 'apply' in between "
+                + "converted one, run 'goodb migration mark --converted', with no 'apply' before it "
                 + "(guide: Upgrading Syntax In Applied Migrations)."
             : message;
     }

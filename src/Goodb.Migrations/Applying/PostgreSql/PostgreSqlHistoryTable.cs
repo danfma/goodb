@@ -251,6 +251,28 @@ internal sealed class PostgreSqlHistoryTable : IHistoryRecords
             )
             .ConfigureAwait(false);
 
+    public async ValueTask RehashAsync(
+        IDbSession session,
+        string name,
+        MigrationHash hash,
+        CancellationToken cancellationToken
+    ) =>
+        await session
+            .ExecuteAsync(
+                new AdmittedStatement(
+                    new PreparedStatement(
+                        $"UPDATE {Qualified} SET \"hash\" = $1 WHERE \"name\" = $2",
+                        x =>
+                        {
+                            x.Write(1, hash.Value);
+                            x.Write(2, name);
+                        }
+                    )
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
     public async ValueTask<bool> ForgetAsync(
         IDbSession session,
         string name,

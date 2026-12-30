@@ -42,6 +42,13 @@
   told by its policies and indexes, or not at all. A history recorded by `mark --applied` over a database without the
   table is now `Diverged`. `apply` says the same as a note.
 
+### Migrations — `mark --converted` records converted files again (#134)
+
+- `goodb migration mark --converted` writes the new hash of every applied migration whose file has another one, in one
+  transaction, where the SQL of the file is the SQL that the history says ran. Order and dates stay, and nothing is
+  pending at any moment. A real change is refused with nothing written. A record without SQL (`mark --applied`,
+  `baseline`) is taken only by name, with `--accept`. `mark --forget` and `--applied`, one by one, stay for the rest.
+
 ### Converter: a check with a list stays in `rules`
 
 - `tooling/convert-annotations` no longer moves a `check` of two members to one of them when its condition has a list
@@ -165,9 +172,8 @@
   updated to assign or compare by part (`t.boss.id = 1`, `t.boss.id == 1`; `t.boss = null` stays valid for optional
   references). `tooling/convert-annotations` rewrites single-own-part reference writes and comparisons in `.goml` data
   statements using the migration folder's schema (and notes any that must be rewritten by hand). After converting applied
-  `.goml` files, run `goodb migration lock`, then on each database run `goodb migration mark <name> --forget` from the
-  last recorded migration back to the first converted one and `goodb migration mark <name> --applied` for each in file
-  order with no `apply` in between ("Upgrading Syntax In Applied Migrations" in the migrations guide).
+  `.goml` files, run `goodb migration lock`, then on each database run `goodb migration mark --converted`, with no
+  `apply` before it ("Upgrading Syntax In Applied Migrations" in the migrations guide).
 - **Grammars & editors:** Tree-sitter (`goodbql`), TextMate (`goodbql`), completion (single-PK and alternate-key entity
   parameters/records, `by (…)` key parts without `shared`, dotted assignment `b.room.<part>`), hover, and go-to-definition
   support the new parameter and part-assignment syntax. The Zed extension pins the grammars, as version 0.32.0.

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ConsoleAppFramework;
 using Goodb.Tool.Authoring;
 using Goodb.Tool.CommandLine;
@@ -28,6 +29,12 @@ if (!CommandWords.Recognizes(args, commands))
     return 1;
 }
 
+// 'mark --converted' names no migration, and the parser takes what stands first for it, an option too.
+var given =
+    args is ["migration", "mark", ['-', ..], ..] && args.Contains("--converted")
+        ? ["migration", "mark", string.Empty, .. args[2..]]
+        : args;
+
 var app = ConsoleApp.Create();
 app.UseFilter<ReportFailures>();
 app.Add("migration create", AuthoringCommands.CreateAsync);
@@ -38,6 +45,6 @@ app.Add("migration script", DeploymentCommands.ScriptAsync);
 app.Add("migration status", HistoryCommands.StatusAsync);
 app.Add("migration baseline", HistoryCommands.BaselineAsync);
 app.Add("migration mark", HistoryCommands.MarkAsync);
-await app.RunAsync(args);
+await app.RunAsync(given);
 
 return Environment.ExitCode;

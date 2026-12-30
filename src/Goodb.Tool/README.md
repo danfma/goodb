@@ -15,6 +15,7 @@ goodb migration rebase   [--onto <ref>] [--move <name>]
 goodb migration lock
 goodb migration baseline [--through <n>] [--connection <cs>] [--history-schema <schema>]
 goodb migration mark     <number or name> (--applied | --forget) [--connection <cs>] [--history-schema <schema>]
+goodb migration mark     --converted [--accept <name,name>] [--connection <cs>] [--history-schema <schema>]
 
 <project options>: [--project <folder or .csproj>] [--no-build] [--configuration <name>] [--framework <tfm>]
 ```
