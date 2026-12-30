@@ -332,7 +332,7 @@ public sealed class CSharpTypeTests
             [
                 new TestAdditionalText(
                     "schema/app0.goql",
-                    Schema.Replace("boss: User?;", "boss: User?; tags: List<String>;")
+                    Schema.Replace("boss: User?", "boss: User?\n  tags: List<String>")
                 ),
                 new TestAdditionalText("schema/app2.goql", Corners),
             ],

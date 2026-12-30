@@ -135,7 +135,7 @@ public sealed class IndexOrderConformanceTests
 
         var renamed =
             $"module moved; alter entity Item {{ rename code to sku; add code: Int?; {also}"
-            + "remove postgres::check(name: \"x\") "
+            + "remove postgres::check(name: \"x\"); "
             + "add postgres::check(\"sku > 0\", language: \"sql\", name: \"x\") }";
 
         await using var databases = await BothAsync.CreateAsync();

@@ -17,7 +17,7 @@ public sealed class ExternalEntityFeatureConformanceTests
     private const string Typed =
         "create module platform; "
         + "external entity platform.Label { id: Uuid @primary @postgres::column_type(\"varchar(36)\"); "
-        + "code: String @postgres::column_type(\"char(4)\"); content: Bytes } "
+        + "code: String @postgres::column_type(\"char(4)\"); content: Bytes }; "
         + "create entity platform.Tag { id: Int @primary; label: platform.Label }";
 
     [Test]
@@ -149,7 +149,7 @@ public sealed class ExternalEntityFeatureConformanceTests
             + "entity Op { id: Int @primary; tenant_id: Uuid; rules { postgres::policy(tenant_id == session::tenant_id) } }"
     )]
     [Arguments(
-        "external entity Op { id: Int @primary; tenant_id: Uuid } "
+        "external entity Op { id: Int @primary; tenant_id: Uuid }; "
             + "alter entity Op { add postgres::policy(tenant_id == session::tenant_id) }"
     )]
     public async Task A_migration_gives_no_policy_to_an_external_entity(string written)
@@ -202,11 +202,11 @@ public sealed class ExternalEntityFeatureConformanceTests
     [Arguments("renamed reference")]
     public async Task A_foreign_key_that_waits_for_an_entity_declared_below_is_made(string word)
     {
-        const string module = "create module platform ";
+        const string module = "create module platform; ";
         const string declared = "entity platform.Operator { id: Int @primary }";
 
         const string job =
-            "create entity platform.Job { id: Int @primary; op: platform.Operator } ";
+            "create entity platform.Job { id: Int @primary; op: platform.Operator }; ";
 
         (string, string)[] migrations = word switch
         {
@@ -264,7 +264,7 @@ public sealed class ExternalEntityFeatureConformanceTests
                     "base",
                     module
                         + job
-                        + "external entity platform.Other { id: Int @primary } create "
+                        + "external entity platform.Other { id: Int @primary }; create "
                         + declared
                 ),
             ],
@@ -324,14 +324,14 @@ public sealed class ExternalEntityFeatureConformanceTests
     )
     {
         const string module =
-            "create module platform; create entity platform.Place { id: Int @primary } ";
+            "create module platform; create entity platform.Place { id: Int @primary }; ";
 
         const string alone = "entity platform.Operator { id: Int @primary }";
 
         const string placed =
             "entity platform.Operator { id: Int @primary; place: platform.Place }";
 
-        const string other = " create entity platform.Other { id: Int @primary }";
+        const string other = "; create entity platform.Other { id: Int @primary }";
 
         const string third =
             "create entity platform.Third { id: Int @primary; place: platform.Place }";

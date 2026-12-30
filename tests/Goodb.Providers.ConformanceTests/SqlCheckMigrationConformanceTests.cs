@@ -418,7 +418,7 @@ public sealed class SqlCheckMigrationConformanceTests
             Schema.Replace("code: String", "label: String").Replace("length(code)", "length(label)")
         );
 
-        await Assert.That(suggested).Contains("// rename code to label;");
+        await Assert.That(suggested).Contains("// rename code to label");
 
         await Assert
             .That(suggested)
@@ -449,7 +449,7 @@ public sealed class SqlCheckMigrationConformanceTests
         project.Create(renamed);
         await databases.ApplyAsync(project);
 
-        project.Create(renamed.Replace("n: Int;", "n: Int @unique;"));
+        project.Create(renamed.Replace("n: Int", "n: Int @unique"));
         await databases.ApplyAsync(project);
 
         await databases.RefusesAsync(
@@ -569,8 +569,8 @@ public sealed class SqlCheckMigrationConformanceTests
 
         var changed = project.Create(
             Schema.Replace(
-                "amount: Int;",
-                "amount: Int; note: String? @check(\"amount > 0\", language: \"sql\", name: \"item_note\");"
+                "amount: Int",
+                "amount: Int; note: String? @check(\"amount > 0\", language: \"sql\", name: \"item_note\")"
             )
         );
 
@@ -656,7 +656,7 @@ public sealed class SqlCheckMigrationConformanceTests
 
         var removed = project.Create(
             Schema.Replace(
-                "sqlite::check(amount > 0 && amount <= ceiling, name: \"item_positive\");",
+                "sqlite::check(amount > 0 && amount <= ceiling, name: \"item_positive\")",
                 ""
             )
         );

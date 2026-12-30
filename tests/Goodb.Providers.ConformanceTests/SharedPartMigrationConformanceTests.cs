@@ -22,7 +22,7 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class SharedPartMigrationConformanceTests
 {
     private const string Student =
-        "create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } } ";
+        "create entity Student { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }; ";
 
     private const string Created =
         "create module school; "
@@ -397,8 +397,8 @@ public sealed class SharedPartMigrationConformanceTests
             Target + Owner + "}"
         );
 
-        await Assert.That(texts[2]).Contains("alter student: Student?;");
-        await Assert.That(texts[3]).Contains("alter student: Student? by (tenant_id shared, id);");
+        await Assert.That(texts[2]).Contains("alter student: Student?\n");
+        await Assert.That(texts[3]).Contains("alter student: Student? by (tenant_id shared, id)");
 
         await using var database = await AppliesAsync(texts);
     }
@@ -436,7 +436,7 @@ public sealed class SharedPartMigrationConformanceTests
         );
 
         await Assert.That(texts[1]).Contains("declare {");
-        await Assert.That(texts[1]).Contains("alter student: Student?;");
+        await Assert.That(texts[1]).Contains("alter student: Student?\n");
     }
 
     // The two types change one statement after the other, and the reference goes on sharing between them.

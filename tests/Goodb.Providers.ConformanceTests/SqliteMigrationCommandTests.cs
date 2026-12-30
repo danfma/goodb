@@ -375,7 +375,7 @@ public sealed class SqliteMigrationCommandTests
         await database.AppliesAsync(First);
 
         var pending = await StatusAsync(database, First, Second);
-        var diverged = await StatusAsync(database, First + " sql { SELECT 1 }");
+        var diverged = await StatusAsync(database, First + "; sql { SELECT 1 }");
 
         await Assert.That(pending.Pending).IsEquivalentTo(["0002_m2"]);
         await Assert.That(pending.Standing).IsEqualTo(Standing.Pending);

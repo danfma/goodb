@@ -37,7 +37,7 @@ public sealed class KeyPartMigrationConformanceTests
         "create module school; "
         + "create "
         + Enrollment
-        + "create entity Sheet { "
+        + "; create entity Sheet { "
         + Members
         + "}";
 
@@ -65,7 +65,7 @@ public sealed class KeyPartMigrationConformanceTests
         await using var database = await AppliesAsync(
             "create module school; create "
                 + Enrollment
-                + "create entity Sheet { "
+                + "; create entity Sheet { "
                 + Members
                 + "rules { "
                 + Key
@@ -158,7 +158,7 @@ public sealed class KeyPartMigrationConformanceTests
 
         var declared = changed[..changed.IndexOf("} run {", System.StringComparison.Ordinal)];
         await Assert.That(declared).StartsWith("module school");
-        await Assert.That(declared).Contains($"add primary({after});");
+        await Assert.That(declared).Contains($"add primary({after})");
     }
 
     [Test]
@@ -220,7 +220,7 @@ public sealed class KeyPartMigrationConformanceTests
 
         var kept = Authored(Replayed(first), Referred + Own + "}");
 
-        await Assert.That(kept).Contains("keep enrollment;");
+        await Assert.That(kept).Contains("keep enrollment");
         await using var database = await AppliedDatabase.CreateAsync();
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(

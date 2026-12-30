@@ -53,7 +53,7 @@ public sealed class SqliteMigrationHistoryTests
         await database.AppliesAsync(First);
         var before = await database.EverythingAsync();
 
-        var report = await database.ApplyAsync(First + " sql { SELECT 1 }", Second);
+        var report = await database.ApplyAsync(First + "; sql { SELECT 1 }", Second);
 
         await Assert.That(report.Refusal).IsNotNull();
         await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);

@@ -8,7 +8,7 @@ namespace Goodb.Providers.ConformanceTests;
 // order: the policy that the files say may not be the one of the database.
 public sealed class PolicyTakeoverConformanceTests
 {
-    private const string Session = "create module app; create session tenant_id: Uuid ";
+    private const string Session = "create module app; create session tenant_id: Uuid; ";
 
     private const string Members = "entity Note { tenant_id: Uuid; id: Int @primary }";
 

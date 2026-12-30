@@ -68,7 +68,7 @@ public sealed class RolePolicyMigrationConformanceTests
     {
         await using var database = await AppliedAsync(
             allowDestructive: false,
-            Created.Replace($"{Dispatcher};", ""),
+            Created.Replace(Dispatcher, ""),
             Rows,
             $"module app; alter entity Note {{ add {Dispatcher} }}"
         );
@@ -135,7 +135,7 @@ public sealed class RolePolicyMigrationConformanceTests
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
             Directory(
-                Created.Replace($"{Dispatcher};", ""),
+                Created.Replace(Dispatcher, ""),
                 "module app; alter entity Note { add postgres::policy(true, to: \"nobody_at_all\") }"
             ),
             allowDestructive: false
@@ -306,7 +306,7 @@ public sealed class RolePolicyMigrationConformanceTests
     [Test]
     public async Task A_table_in_use_is_never_without_protection_while_its_policies_change()
     {
-        var created = Created.Replace(Dispatcher + ";", "");
+        var created = Created.Replace(Dispatcher, "");
         var change = $"module app; alter entity Note {{ add {Reads}; add {Removes} }}";
         const string pause = "sql { SELECT pg_sleep(1.5); }";
         const string undo = "alter entity Note { remove ";
@@ -320,7 +320,12 @@ public sealed class RolePolicyMigrationConformanceTests
 
         var applying = new MigrationApplier(database.DataSource, "1")
             .ApplyAsync(
-                Directory(created, Rows, change + pause, $"module app; {undo}{Reads}; }} {pause}"),
+                Directory(
+                    created,
+                    Rows,
+                    change + "; " + pause,
+                    $"module app; {undo}{Reads}; }}; {pause}"
+                ),
                 allowDestructive: true
             )
             .AsTask();

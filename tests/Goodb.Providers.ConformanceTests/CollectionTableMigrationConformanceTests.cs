@@ -207,7 +207,7 @@ public sealed class CollectionTableMigrationConformanceTests
     [Arguments("alter titles: Map<Int, String>(table: \"product_titles\");", "widen")]
     [Arguments("alter marks: List<String>(table: \"product_marks\");", "widen")]
     [Arguments("alter titles: Map<String, String>;", "a column and a table")]
-    [Arguments("keep titles;", "drop titles;")]
+    [Arguments("keep titles;", "drop titles")]
     public async Task A_change_that_would_move_data_is_refused(string change, string reason)
     {
         await Assert

@@ -138,7 +138,7 @@ public sealed class SqliteRebuildMigrationTests
     [Arguments("Bool @default(false)")]
     public async Task A_table_with_a_default_is_rebuilt(string member)
     {
-        var shop = Shop.Replace("  code: String?;", $"  code: String?;\n  rate: {member};");
+        var shop = Shop.Replace("  code: String?", $"  code: String?\n  rate: {member}");
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(shop);
@@ -275,7 +275,7 @@ public sealed class SqliteRebuildMigrationTests
     [Test]
     [Arguments("")]
     [Arguments(
-        "sql { CREATE TEMP TABLE scratch (i INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO scratch DEFAULT VALUES } "
+        "sql { CREATE TEMP TABLE scratch (i INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO scratch DEFAULT VALUES }; "
     )]
     public async Task A_generated_key_gives_no_number_a_second_time(string before)
     {
@@ -474,7 +474,7 @@ public sealed class SqliteRebuildMigrationTests
             database,
             "ORM251",
             Shop,
-            NewDefault + " sql { INSERT INTO nowhere VALUES (1) }"
+            NewDefault + "; sql { INSERT INTO nowhere VALUES (1) }"
         );
     }
 

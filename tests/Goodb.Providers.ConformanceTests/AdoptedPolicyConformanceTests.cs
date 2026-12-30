@@ -36,7 +36,7 @@ public sealed class AdoptedPolicyConformanceTests
 
     private const string Policy = "postgres::policy(tenant_id == session::tenant_id);";
 
-    private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\")";
+    private const string Session = "session tenant_id: Uuid @setting(\"app.tenant_id\");";
 
     private const string Adopted =
         "module app; create "

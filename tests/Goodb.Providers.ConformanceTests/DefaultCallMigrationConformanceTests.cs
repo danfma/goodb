@@ -132,8 +132,8 @@ public sealed class DefaultCallMigrationConformanceTests
         await databases.TakesAsync("INSERT INTO ITEM VALUES (1, 'a'), (2, 'b'), (3, 'c')");
 
         var scored = Plain.Replace(
-            "code: String;",
-            $"code: String;\n  score: Double @default(dice()){constraint};",
+            "code: String",
+            $"code: String\n  score: Double @default(dice()){constraint}",
             StringComparison.Ordinal
         );
 

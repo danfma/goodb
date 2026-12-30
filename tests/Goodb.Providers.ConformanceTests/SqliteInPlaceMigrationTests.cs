@@ -257,8 +257,8 @@ public sealed class SqliteInPlaceMigrationTests
         const string Change = "alter entity Order { keep customer }";
 
         var shop = Shop.Replace(
-            "total: Int @min(0);",
-            "total: Int @min(0) @unique(name: \"shared\");"
+            "total: Int @min(0)",
+            "total: Int @min(0) @unique(name: \"shared\")"
         );
 
         await using var database = SqliteAppliedDatabase.Create();

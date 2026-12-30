@@ -19,11 +19,11 @@ public sealed class SuggestionConformanceTests
 {
     private const string Keep = "entity Keep { id: Int @primary }";
     private const string Visit = "entity Visit { id: Int @primary }";
-    private const string InA = "module a @schema(\"public\") ";
-    private const string InB = "module b @schema(\"public\") ";
+    private const string InA = "module a @schema(\"public\"); ";
+    private const string InB = "module b @schema(\"public\"); ";
 
     private const string Both =
-        "create module a @schema(\"public\"); create " + Keep + " create " + Visit;
+        "create module a @schema(\"public\"); create " + Keep + "; create " + Visit;
 
     private const string KeptModule =
         "module a; keep entity Visit; keep entity Keep; keep module a";

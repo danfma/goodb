@@ -34,10 +34,10 @@ public sealed class SqlWrittenAgainConformanceTests
         + "add unique(label, where: \"code > 0\", language: \"sql\", name: \"live\"); }";
 
     // The removal and the addition in a statement of their own, after that of the columns.
-    private const string Apart = "} alter entity Item { ";
+    private const string Apart = "}; alter entity Item { ";
 
     // SQLite builds the table again for the type.
-    private const string Retyped = "alter entity Item { alter other: Long } ";
+    private const string Retyped = "; alter entity Item { alter other: Long }";
 
     [Test]
     [Arguments("", "")]
@@ -48,7 +48,7 @@ public sealed class SqlWrittenAgainConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            Directory(("base", Check), ("again", Rename + between + CheckAgain + " " + also))
+            Directory(("base", Check), ("again", Rename + between + CheckAgain + also))
         );
 
         await Assert.That(report.Refusal?.Message).IsNull();
@@ -74,7 +74,7 @@ public sealed class SqlWrittenAgainConformanceTests
     {
         await using var database = SqliteAppliedDatabase.Create();
 
-        await database.AppliesAsync(Check, Rename + between + CheckAgain + " " + also);
+        await database.AppliesAsync(Check, Rename + between + CheckAgain + also);
 
         await database.ExecuteAsync(
             "INSERT INTO \"shop.item\" (id, sku, code, label, other) VALUES (1, -1, 1, 1, 1)"
@@ -98,7 +98,7 @@ public sealed class SqlWrittenAgainConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
 
         var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            Directory(("base", Index), ("again", Rename + between + IndexAgain + " " + also))
+            Directory(("base", Index), ("again", Rename + between + IndexAgain + also))
         );
 
         await Assert.That(report.Refusal?.Message).IsNull();
@@ -125,7 +125,7 @@ public sealed class SqlWrittenAgainConformanceTests
     {
         await using var database = SqliteAppliedDatabase.Create();
 
-        await database.AppliesAsync(Index, Rename + between + IndexAgain + " " + also);
+        await database.AppliesAsync(Index, Rename + between + IndexAgain + also);
 
         await database.ExecuteAsync(
             "INSERT INTO \"shop.item\" (id, sku, code, label, other) VALUES (1, 1, -1, 7, 1), (2, 1, -1, 7, 1)"

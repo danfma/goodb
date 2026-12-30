@@ -41,7 +41,7 @@ public sealed class SchemaOfTheProjectUseCases
         var run = new ProjectRun(solution, database);
 
         await run.RunAsync("create", "--name", "init");
-        await Assert.That(run.Migration("0001_init.goml")).Contains("title: String;");
+        await Assert.That(run.Migration("0001_init.goml")).Contains("title: String");
         await run.ApplyAsync();
 
         var status = await run.StatusAsync();
@@ -80,7 +80,7 @@ public sealed class SchemaOfTheProjectUseCases
 
         var drift = await run.StatusAsync();
         await Assert.That(drift.Output).Contains("State: Drift").Because(drift.Transcript);
-        await Assert.That(drift.Output).Contains("add done: Bool?;");
+        await Assert.That(drift.Output).Contains("add done: Bool?");
 
         // Without a database, which is how a build server runs it.
         var checkedDrift = await run.GoodbAsync("status", "--check");

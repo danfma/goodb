@@ -385,8 +385,8 @@ public sealed class PostgreSqlAloneConformanceTests
         var forBoth = Proposed(files, TargetDatabase.Every, moved);
         var alone = Proposed(files, TargetDatabase.PostgreSql, moved);
 
-        await Assert.That(forBoth).Contains("todo;");
-        await Assert.That(alone).DoesNotContain("todo;");
+        await Assert.That(forBoth).Contains("todo");
+        await Assert.That(alone).DoesNotContain("todo");
         await Assert.That(alone).Contains("create entity Label");
     }
 

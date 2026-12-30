@@ -63,7 +63,7 @@ public sealed class SqliteMigrationGuardTests
             database,
             "ORM249",
             Shop,
-            "sql { PRAGMA legacy_alter_table = 1 } " + change
+            "sql { PRAGMA legacy_alter_table = 1 }; " + change
         );
     }
 
@@ -250,7 +250,7 @@ public sealed class SqliteMigrationGuardTests
     [Test]
     public async Task A_check_of_a_table_with_an_option_is_dropped_in_place()
     {
-        var shop = Shop.Replace("total: Int;", "total: Int @min(0);");
+        var shop = Shop.Replace("total: Int", "total: Int @min(0)");
 
         await using var database = SqliteAppliedDatabase.Create();
         await database.AppliesAsync(shop);

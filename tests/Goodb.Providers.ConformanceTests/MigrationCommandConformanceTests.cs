@@ -220,7 +220,7 @@ public sealed class MigrationCommandConformanceTests
 
         await Assert.That(status.Divergences[0].Code).IsEqualTo("ORM240");
         await Assert
-            .That(status.Drift.Any(x => x.Trim().StartsWith("keep a;", StringComparison.Ordinal)))
+            .That(status.Drift.Any(x => x.Trim().StartsWith("keep a ", StringComparison.Ordinal)))
             .IsTrue();
         await Assert.That(status.Kept).Count().IsEqualTo(1);
     }

@@ -251,7 +251,7 @@ step "A migration, created by the installed tool"
 # As the guide says: from a folder below the one of nuget.config.
 (cd "$work/Planner" && dotnet tool install Goodb.Tool --prerelease --tool-path "$work/tools")
 (cd "$work/Planner" && "$work/tools/goodb" migration create --name init)
-grep -q 'email: String;' "$work/Planner/migrations/0001_init.goml" || fail "the migration does not have the schema"
+grep -qE 'email: String$' "$work/Planner/migrations/0001_init.goml" || fail "the migration does not have the schema"
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
   fail "a second migration found changes"
 # The type of a column is written by Goodb.Language, one for each database.
@@ -275,7 +275,7 @@ if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-hidden.log"; then
 fi
 [[ $("$work/aot-hidden/Hidden") == "found ada@example.com" ]] || fail "the native application with internal types failed"
 (cd "$work/Hidden" && "$work/tools/goodb" migration create --name init)
-grep -q 'email: String;' "$work/Hidden/migrations/0001_init.goml" || fail "the tool did not read internal types"
+grep -qE 'email: String$' "$work/Hidden/migrations/0001_init.goml" || fail "the tool did not read internal types"
 
 step "The same application for .NET 11, with both providers, and the packages and the tool of .NET 10"
 mkdir "$work/Later"
@@ -297,7 +297,7 @@ if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-later.log"; then
 fi
 [[ $("$work/later/Planner") == "found ada@example.com" ]] || fail "the application for .NET 11 did not find what it wrote"
 (cd "$work/Later" && "$work/tools/goodb" migration create --name init) || fail "the tool did not take a project for .NET 11"
-grep -q 'email: String;' "$work/Later/migrations/0001_init.goml" || fail "the migration of .NET 11 does not have the schema"
+grep -qE 'email: String$' "$work/Later/migrations/0001_init.goml" || fail "the migration of .NET 11 does not have the schema"
 
 step "The language server, as a native tool of the project"
 # What `dotnet pack` leaves names a package for each system; the one of this system is packed here, as a release does on

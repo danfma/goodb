@@ -194,7 +194,7 @@ public sealed class ForcePolicyMigrationConformanceTests
               alter note: String? = "filled"
             }
             update Venue v where v.score == 0 set { v.score = 10 }
-            insert Venue v { v.id = 3; v.tenant_id = "{{North}}" v.score = 20; v.label = "temp"; v.note = "temp" }
+            insert Venue v { v.id = 3; v.tenant_id = "{{North}}"; v.score = 20; v.label = "temp"; v.note = "temp" }
             delete Venue v where v.id == 3
             insert Audit a { a.id = 1; a.venue = 1 }
             insert Audit a { a.id = 2; a.venue = 2 }

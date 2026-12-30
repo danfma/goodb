@@ -400,8 +400,8 @@ public sealed class PolicyMigrationConformanceTests
         string[] texts =
         [
             Created
-                + " create @table(\"first\") entity First { id: Int @primary }"
-                + "; create @table(\"second\") entity Second { id: Int @primary }",
+                + "\ncreate @table(\"first\") entity First { id: Int @primary }"
+                + "\ncreate @table(\"second\") entity Second { id: Int @primary }",
             "module app; alter @table(\"second\") entity First; "
                 + "alter entity Note { remove postgres::policy(tenant_id == session::tenant_id) }; "
                 + "alter @table(\"first\") entity Second",

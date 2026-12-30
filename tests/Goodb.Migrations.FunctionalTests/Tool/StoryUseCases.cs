@@ -132,16 +132,16 @@ public sealed class StoryUseCases
         await Assert.That(created.Error).Contains("ORM237").Because(created.Transcript);
 
         var orders = ana.Migration("0002_orders.goml");
-        await Assert.That(orders).Contains("add phone: String = todo;");
-        await Assert.That(orders).Contains("keep notes;");
-        await Assert.That(orders).Contains("keep fax;");
+        await Assert.That(orders).Contains("add phone: String = todo");
+        await Assert.That(orders).Contains("keep notes");
+        await Assert.That(orders).Contains("keep fax");
 
         var undecided = await ana.GoodbAsync("apply", "-c", database.ConnectionString);
         await Assert.That(undecided.ExitCode).IsEqualTo(1).Because(undecided.Transcript);
         await Assert.That(undecided.Error).Contains("ORM237");
 
         ana.Edit("0002_orders.goml", "= todo", "= \"\"");
-        ana.Edit("0002_orders.goml", "keep fax;", "drop fax;");
+        ana.Edit("0002_orders.goml", "keep fax", "drop fax");
 
         var stale = await ana.StatusAsync();
         await Assert.That(stale.Error).Contains("warning ORM235").Because(stale.Transcript);
@@ -166,8 +166,8 @@ public sealed class StoryUseCases
         await ana.RunAsync("create", "--name", "notes");
 
         var proposed = ana.Migration("0003_notes.goml");
-        await Assert.That(proposed).Contains("add email: String? @unique;");
-        await Assert.That(proposed).Contains("keep mail;");
+        await Assert.That(proposed).Contains("add email: String? @unique");
+        await Assert.That(proposed).Contains("keep mail");
 
         ana.Write(
             "0003_notes.goml",
@@ -256,7 +256,7 @@ public sealed class StoryUseCases
         await elena.RunAsync("create", "--name", "no_coupons");
 
         var kept = elena.Migration("0002_no_coupons.goml");
-        await Assert.That(kept).Contains("keep coupon;").And.Contains("keep entity Coupon");
+        await Assert.That(kept).Contains("keep coupon").And.Contains("keep entity Coupon");
 
         // On SQLite too without a rebuild, so it can be scripted.
         await elena.RunAsync("script", "--provider", provider, "--from", "2");
@@ -270,7 +270,7 @@ public sealed class StoryUseCases
         await Assert
             .That(back)
             .Contains("restore entity Coupon")
-            .And.Contains("restore coupon: Coupon?;");
+            .And.Contains("restore coupon: Coupon?");
 
         var refused = await elena.GoodbAsync("apply", "-c", database.ConnectionString);
         await Assert.That(refused.ExitCode).IsEqualTo(1).Because(refused.Transcript);

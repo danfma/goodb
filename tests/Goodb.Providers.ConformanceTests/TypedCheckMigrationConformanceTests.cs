@@ -89,7 +89,7 @@ public sealed class TypedCheckMigrationConformanceTests
         await databases.ApplyAsync(project);
         await TakesAsync(databases, 1, "abc", "01020304");
 
-        project.Create(Typed.Replace("amount: Int;", "amount: Int @default(1);"));
+        project.Create(Typed.Replace("amount: Int", "amount: Int @default(1)"));
         await databases.ApplyAsync(project);
 
         await TakesAsync(databases, 2, "abc", "05060708");

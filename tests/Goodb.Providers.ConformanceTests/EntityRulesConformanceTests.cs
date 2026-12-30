@@ -88,11 +88,11 @@ public sealed class EntityRulesConformanceTests
         using var project = new AuthoredProject();
         var first = project.Create(FirstSchema);
 
-        await Assert.That(first).Contains("patient: Patient @unique;");
-        await Assert.That(first).Contains("room: Room? @unique(name: \"badge_room_key\");");
+        await Assert.That(first).Contains("patient: Patient @unique");
+        await Assert.That(first).Contains("room: Room? @unique(name: \"badge_room_key\")");
         await Assert.That(first).Contains("rules {");
-        await Assert.That(first).Contains("check(starts_at < ends_at);");
-        await Assert.That(first).Contains("index(code, starts_at desc);");
+        await Assert.That(first).Contains("check(starts_at < ends_at)");
+        await Assert.That(first).Contains("index(code, starts_at desc)");
         await Assert.That(project.Create(FirstSchema)).IsEqualTo(string.Empty);
 
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -165,9 +165,9 @@ public sealed class EntityRulesConformanceTests
         // Second migration drops single-ref unique and index, replaces check, adds composite unique.
         var second = project.Create(SecondSchema);
 
-        await Assert.That(second).Contains("remove unique(patient);");
-        await Assert.That(second).Contains("add unique(patient, starts_at);");
-        await Assert.That(second).Contains("remove index(name: \"badge_code_starts_at_idx\");");
+        await Assert.That(second).Contains("remove unique(patient)");
+        await Assert.That(second).Contains("add unique(patient, starts_at)");
+        await Assert.That(second).Contains("remove index(name: \"badge_code_starts_at_idx\")");
         await Assert.That(project.Create(SecondSchema)).IsEqualTo(string.Empty);
 
         var appliedSecond = await new MigrationApplier(postgres.DataSource, "1").ApplyAsync(
@@ -342,7 +342,7 @@ public sealed class EntityRulesConformanceTests
         var first = project.Create(firstSchema);
 
         await Assert.That(first).Contains("rules {");
-        await Assert.That(first).Contains("check(price > 0);");
+        await Assert.That(first).Contains("check(price > 0)");
         await Assert.That(first).DoesNotContain("@check(price > 0)");
         await Assert.That(project.Create(firstSchema)).IsEqualTo(string.Empty);
 
@@ -374,8 +374,8 @@ public sealed class EntityRulesConformanceTests
 
         var second = project.Create(secondSchema);
 
-        await Assert.That(second).Contains("remove check(name: \"item_check\");");
-        await Assert.That(second).Contains("remove check(name: \"goods_check\");");
+        await Assert.That(second).Contains("remove check(name: \"item_check\")");
+        await Assert.That(second).Contains("remove check(name: \"goods_check\")");
         await Assert.That(project.Create(secondSchema)).IsEqualTo(string.Empty);
 
         var appliedSecond = await new MigrationApplier(postgres.DataSource, "1").ApplyAsync(

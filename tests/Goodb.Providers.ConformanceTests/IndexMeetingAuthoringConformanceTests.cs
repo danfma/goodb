@@ -56,8 +56,8 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([Templates, Apart]).Text;
         var second = Plan([Templates, Apart], first).Text;
 
-        await Assert.That(first).Contains("index(issued_at desc);");
-        await Assert.That(first).Contains("unique(code, where: retired_at is null);");
+        await Assert.That(first).Contains("index(issued_at desc)");
+        await Assert.That(first).Contains("unique(code, where: retired_at is null)");
         await Assert.That(second).DoesNotContain("entity");
 
         await using var postgres = await AppliedDatabase.CreateAsync();
@@ -86,7 +86,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var second = Plan([External], first).Text;
 
         await Assert.That(first).Contains("external");
-        await Assert.That(first).Contains("unique(code, where: deleted_at is null);");
+        await Assert.That(first).Contains("unique(code, where: deleted_at is null)");
         await Assert.That(second).DoesNotContain("entity");
 
         const string table =
@@ -129,7 +129,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
     public async Task Create_writes_an_external_entity_again_when_only_its_partial_unique_index_changes()
     {
         var without = External.Replace(
-            " rules { unique(code, where: deleted_at is null); }",
+            " rules { unique(code, where: deleted_at is null) }",
             string.Empty
         );
         var other = External.Replace("deleted_at is null", "deleted_at is not null");
@@ -139,10 +139,10 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var removed = Plan([without], first, added, changed).Text;
 
         await Assert.That(added).Contains("external entity Coupon");
-        await Assert.That(added).Contains("unique(code, where: deleted_at is null);");
+        await Assert.That(added).Contains("unique(code, where: deleted_at is null)");
 
         await Assert.That(changed).Contains("external entity Coupon");
-        await Assert.That(changed).Contains("unique(code, where: deleted_at is not null);");
+        await Assert.That(changed).Contains("unique(code, where: deleted_at is not null)");
 
         await Assert.That(removed).Contains("external entity Coupon");
         await Assert.That(removed).DoesNotContain("unique(");
@@ -159,9 +159,9 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([External]).Text;
         var second = Plan([Adopted], first).Text;
 
-        await Assert.That(second).Contains("add unique(seen_at, where: deleted_at is null);");
-        await Assert.That(second).Contains("add index(code, id);");
-        await Assert.That(second).DoesNotContain("index(code, id); }");
+        await Assert.That(second).Contains("add unique(seen_at, where: deleted_at is null)");
+        await Assert.That(second).Contains("add index(code, id)");
+        await Assert.That(second.Split("index(code, id)").Length - 1).IsEqualTo(1);
         await Assert.That(second).Contains("may not satisfy");
         await Assert.That(Plan([Adopted], first, second).Text).DoesNotContain("entity");
 
@@ -218,7 +218,7 @@ public sealed class IndexMeetingAuthoringConformanceTests
         var first = Plan([Defaulted]).Text;
         var second = Plan([Indexed], first).Text;
 
-        await Assert.That(second).Contains("add index(code, id);");
+        await Assert.That(second).Contains("add index(code, id)");
         await Assert.That(Plan([Indexed], first, second).Text).DoesNotContain("entity");
 
         // The rows get one value each, which the index over those that are not 'ABC' does not take.

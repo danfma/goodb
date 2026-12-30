@@ -15,7 +15,7 @@ public sealed class ExternalEntityConformanceTests
 {
     private const string Migration =
         "create module platform; create module academic; "
-        + "external @table(\"operators\") entity platform.Operator { id: Int @primary; name: String; } "
+        + "external @table(\"operators\") entity platform.Operator { id: Int @primary; name: String; }; "
         + "create entity academic.Menu { id: Int @primary; operator: platform.Operator; }";
 
     private const string PostgreSqlTable =

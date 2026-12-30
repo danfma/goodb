@@ -75,8 +75,8 @@ public sealed class IndexAuthoringConformanceTests
     {
         var migrations = Authored(Indexed);
 
-        await Assert.That(migrations[0]).Contains("index(status, at desc);");
-        await Assert.That(migrations[0]).Contains("unique(code, where: deleted_at is null);");
+        await Assert.That(migrations[0]).Contains("index(status, at desc)");
+        await Assert.That(migrations[0]).Contains("unique(code, where: deleted_at is null)");
         await Assert.That(IsUnchanged(Indexed, migrations)).IsTrue();
         await AppliesToBothAsync(migrations);
     }
@@ -86,13 +86,13 @@ public sealed class IndexAuthoringConformanceTests
     {
         var migrations = Authored(Plain, Indexed, Changed, Plain);
 
-        await Assert.That(migrations[1]).Contains("add index(status, at desc);");
+        await Assert.That(migrations[1]).Contains("add index(status, at desc)");
 
         await Assert
             .That(migrations[1])
             .Contains("Rows that exist may not satisfy this; apply fails then (ORM244).");
 
-        await Assert.That(migrations[2]).Contains("remove index(name: \"sale_tags_idx\");");
+        await Assert.That(migrations[2]).Contains("remove index(name: \"sale_tags_idx\")");
 
         // What reads a member that goes is gone with it, and no line removes it.
         await Assert.That(migrations[2]).DoesNotContain("remove index(name: \"ix_open\")");
@@ -111,7 +111,7 @@ public sealed class IndexAuthoringConformanceTests
     [Arguments("@index @index(name: \"sale_at_idx\")")]
     public async Task Create_writes_one_line_for_the_declarations_of_one_index(string twice)
     {
-        var repeated = Plain.Replace("at: Int;", $"at: Int {twice};");
+        var repeated = Plain.Replace("  at: Int", $"  at: Int {twice}");
 
         var migrations = Authored(Plain, repeated, Plain);
 
@@ -161,28 +161,25 @@ public sealed class IndexAuthoringConformanceTests
             """;
 
         // Writing tenant_id explicitly before child, room produces the exact same columns and index name.
-        var withExplicit = WithShort.Replace(
-            "index(child, room);",
-            "index(tenant_id, child, room);"
-        );
+        var withExplicit = WithShort.Replace("index(child, room)", "index(tenant_id, child, room)");
 
         var migrations = Authored(Base, WithShort, Base);
 
-        await Assert.That(migrations[1]).Contains("add index(child, room);");
+        await Assert.That(migrations[1]).Contains("add index(child, room)");
 
         await Assert
             .That(migrations[1])
-            .Contains("add unique(tenant_id, child, room, where: live);");
+            .Contains("add unique(tenant_id, child, room, where: live)");
 
-        await Assert.That(migrations[1]).Contains("add postgres::index(child, include: (room));");
-
-        await Assert
-            .That(migrations[2])
-            .Contains("remove index(name: \"stay_tenant_id_child_id_room_id_idx\");");
+        await Assert.That(migrations[1]).Contains("add postgres::index(child, include: (room))");
 
         await Assert
             .That(migrations[2])
-            .Contains("remove index(name: \"stay_tenant_id_child_id_room_id_key\");");
+            .Contains("remove index(name: \"stay_tenant_id_child_id_room_id_idx\")");
+
+        await Assert
+            .That(migrations[2])
+            .Contains("remove index(name: \"stay_tenant_id_child_id_room_id_key\")");
 
         await Assert.That(IsUnchanged(WithShort, migrations[..2])).IsTrue();
         await Assert.That(IsUnchanged(withExplicit, migrations[..2])).IsTrue();

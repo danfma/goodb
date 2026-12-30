@@ -39,7 +39,7 @@ internal static partial class ChainPerson
 
         for (var i = 0; i < lines.Count; i++)
         {
-            if (lines[i].Trim() != "todo;")
+            if (lines[i].Trim() != "todo")
             {
                 continue;
             }
@@ -245,7 +245,7 @@ internal static partial class ChainPerson
             _ => "7",
         };
 
-    [GeneratedRegex(@"^\s*module (?<module>\w+);", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*module (?<module>\w+);?\s*$", RegexOptions.Multiline)]
     private static partial Regex ModuleLine();
 
     // The annotations of a member stand between its type and its value, and may go on lines of their own.

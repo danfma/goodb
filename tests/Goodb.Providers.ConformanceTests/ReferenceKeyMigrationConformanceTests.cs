@@ -167,15 +167,13 @@ public sealed class ReferenceKeyMigrationConformanceTests
 
         var migrations = Authored(step1, step2, step3, step1);
 
-        await Assert
-            .That(migrations[1])
-            .Contains("add room: Room by (code shared with room_code);");
+        await Assert.That(migrations[1]).Contains("add room: Room by (code shared with room_code)");
 
         await Assert
             .That(migrations[2])
-            .Contains("alter room: Room by (code shared with room_code) @when_deleted(restrict);");
+            .Contains("alter room: Room by (code shared with room_code) @when_deleted(restrict)");
 
-        await Assert.That(migrations[3]).Contains("drop room;");
+        await Assert.That(migrations[3]).Contains("drop room");
 
         // Apply all 4 steps on PostgreSQL and verify data preserved.
         await using var pg = await AppliedDatabase.CreateAsync();
