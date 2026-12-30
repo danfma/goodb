@@ -177,6 +177,10 @@ export function renderVersionMarkdown(
     );
     lines.push('');
     lines.push(
+      'EF Core and NHibernate have no Native AOT row: the documentation of EF Core calls its Native AOT support experimental and not yet suited for production, and NHibernate generates proxy classes at run time, which a Native AOT program cannot do.',
+    );
+    lines.push('');
+    lines.push(
       'EF Core documents compiled models for the start of applications with large models; the model of this program has one entity, and it uses no compiled model.',
     );
     lines.push('');

@@ -150,6 +150,14 @@ class ShouldRunTests(unittest.TestCase):
                     run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
                 self.assertTrue(run)
 
+    def test_runs_when_the_list_of_changed_files_is_empty(self) -> None:
+        with mock.patch.object(MOD, "api_get", return_value=[]):
+            run, _ = MOD.should_run(self._args(), "token")
+        self.assertTrue(run)
+        with mock.patch.object(MOD, "api_get", return_value={"files": []}):
+            run, _ = MOD.should_run(self._args(event="push", before="111", pr_number=""), "token")
+        self.assertTrue(run)
+
     def test_runs_on_an_unexpected_exception(self) -> None:
         with mock.patch.object(MOD, "api_get", side_effect=http.client.IncompleteRead(b"")):
             run, _ = MOD.should_run(self._args(), "token")

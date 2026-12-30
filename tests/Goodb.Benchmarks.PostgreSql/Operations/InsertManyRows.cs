@@ -10,7 +10,8 @@ public class InsertManyRows : WriteOperation
 {
     private const int Count = 100;
 
-    // One statement for all rows, the fastest form that Dapper.AOT has short of COPY.
+    // One statement for all rows, the fastest form that Dapper.AOT has short of COPY. Dapper.AOT reads the arrays as
+    // list parameters, and caches no command that has one.
     private const string Sql = """
         INSERT INTO bench.product (id, name, category, price, quantity)
         SELECT * FROM unnest(@ids, @names, @categories, @prices, @quantities)

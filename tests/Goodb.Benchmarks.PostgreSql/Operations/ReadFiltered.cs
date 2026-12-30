@@ -109,7 +109,10 @@ public class ReadFiltered : ReadOperation
         return products.AsList();
     }
 
-    /// <summary>The text is put together for each call, with the conditions of the given filters only.</summary>
+    /// <summary>
+    /// The text is put together for each call, with the conditions of the given filters only. Dapper.AOT caches no
+    /// command for a text that is not a constant, so this call makes a new command each time.
+    /// </summary>
     [Benchmark]
     public async Task<List<ProductRow>> DapperAotComposed()
     {

@@ -4,6 +4,7 @@ using Dapper;
 using Goodb.Benchmarks.Peers;
 
 [module: DapperAot]
+[module: CacheCommand]
 [module: SqlSyntax(SqlSyntax.SQLite)]
 [module: TypeHandler(typeof(Guid), typeof(SqliteGuidHandler))]
 [module: TypeHandler(typeof(decimal), typeof(SqliteDecimalHandler))]

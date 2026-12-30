@@ -5,7 +5,7 @@ Returns `run=true` when the pull request (or push) changes the benchmark project
 their schemas, `tooling/benchmarks/`, this script or the CI workflow. Returns `run=false`
 only when the full list of changed files was read and none of them is one of those.
 Everything else runs: another event, an API that cannot be reached, a list that may be
-cut, or an answer that is not as expected.
+cut or empty, or an answer that is not as expected.
 """
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ def fetch_pr_files(repo: str, pr_number: str, token: str) -> list[str] | None:
         if len(data) < 100:
             break
         page += 1
-    return changed_paths(items)
+    return changed_paths(items) or None
 
 
 def fetch_push_files(repo: str, before: str, sha: str, token: str) -> list[str] | None:
@@ -117,7 +117,7 @@ def fetch_push_files(repo: str, before: str, sha: str, token: str) -> list[str] 
     raw = data.get("files") if isinstance(data, dict) else None
     if not isinstance(raw, list) or len(raw) >= COMPARE_FILES_LIMIT:
         return None
-    return changed_paths(raw)
+    return changed_paths(raw) or None
 
 
 def should_run(args: argparse.Namespace, token: str) -> tuple[bool, str]:

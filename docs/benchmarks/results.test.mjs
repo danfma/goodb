@@ -567,6 +567,7 @@ test('first-call compares a Native AOT row with Goodb Native AOT and a JIT row w
     assert.match(markdown, /\*\*Goodb \(Native AOT\) 1\.50× faster\*\*/);
     assert.match(markdown, /A Native AOT row is compared with Goodb \(Native AOT\)/);
     assert.match(markdown, /it uses no compiled model\./);
+    assert.match(markdown, /EF Core and NHibernate have no Native AOT row:/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

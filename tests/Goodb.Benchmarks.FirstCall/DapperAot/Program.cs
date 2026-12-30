@@ -3,6 +3,7 @@ using Goodb.Benchmarks.FirstCall;
 using Npgsql;
 
 [module: DapperAot]
+[module: CacheCommand]
 [module: SqlSyntax(SqlSyntax.GeneralWithAtParameters)]
 
 await using var dataSource = NpgsqlDataSource.Create(FirstRow.ConnectionString);
