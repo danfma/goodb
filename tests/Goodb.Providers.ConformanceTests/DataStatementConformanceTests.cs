@@ -269,7 +269,7 @@ public sealed class DataStatementConformanceTests
             module app
 
             insert Customer c { c.id = 1; c.mail = "a@b" }
-            insert Note n { n.id = 1; n.of = 99 }
+            insert Note n { n.id = 1; n.of.id = 99 }
             """
         );
 

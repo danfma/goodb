@@ -95,6 +95,8 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public override string? JsonReadRefusal => unit.Entities.HasNoSession ? "a migration" : null;
 
+    public override bool HasParameters => !unit.Entities.HasNoSession;
+
     /// <summary>The number of values bound so far.</summary>
     public int BindCount => _binds.Count;
 
@@ -619,6 +621,16 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return null;
         }
 
+        var extraParts = new List<CarriedKeyColumn>();
+
+        foreach (var entry in byReferred)
+        {
+            if (!heldNames.Contains(entry.Key))
+            {
+                extraParts.Add(new CarriedKeyColumn(entry.Key, ColumnOperand(entry.Value)));
+            }
+        }
+
         var suggestedPart = held
             .Columns.FirstOrDefault(x => !x.IsShared && x.Part is not null)
             ?.Part;
@@ -630,6 +642,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             {
                 PresenceGuards = guards.Count > 0 ? [.. guards] : [],
                 SuggestedPart = suggestedPart,
+                ExtraParts = extraParts,
             },
         };
     }

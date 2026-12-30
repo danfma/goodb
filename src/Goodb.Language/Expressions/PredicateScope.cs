@@ -55,6 +55,11 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
         : null;
 }
 
+/// <summary>An extra column carried by a reference read from a row beyond its <see cref="EntityKeyType"/> parts.</summary>
+/// <param name="Column">The referenced column name on the target entity.</param>
+/// <param name="Value">The column operand (guarded when the reference is optional).</param>
+internal readonly record struct CarriedKeyColumn(string Column, Operand Value);
+
 /// <summary>
 /// A key as an expression reads it (single-part primary key, composite primary key, or alternate <c>by (…)</c> key):
 /// the entity whose key it is, its generated key type, each column operand of it, and what column of the target table
@@ -76,6 +81,12 @@ internal sealed record CompositeValue(
     /// <summary>First own (unshared) key part name to suggest in diagnostics when compared with a plain value (086).</summary>
     public string? SuggestedPart { get; init; }
 
+    /// <summary>
+    /// Additional columns carried by a reference read from a row beyond <see cref="KeyType"/>'s parts (such as a
+    /// shared column beside a primary key in <c>unique(tenant_id, id)</c>), used to verify shared parts on copy (040).
+    /// </summary>
+    public IReadOnlyList<CarriedKeyColumn> ExtraParts { get; init; } = [];
+
     /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
     public Operand? Part(string held)
     {
@@ -84,6 +95,28 @@ internal sealed record CompositeValue(
             if (Held[i] == held)
             {
                 return Parts[i];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The part that holds <paramref name="held"/>, including extra columns carried by a copied reference beyond its
+    /// <see cref="KeyType"/> parts.
+    /// </summary>
+    public Operand? CarriedPart(string held)
+    {
+        if (Part(held) is { } part)
+        {
+            return part;
+        }
+
+        foreach (var extra in ExtraParts)
+        {
+            if (extra.Column == held)
+            {
+                return extra.Value;
             }
         }
 
@@ -100,6 +133,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// Why reading a value inside a <c>Json</c> is refused in this scope (089), or <see langword="null"/> when allowed.
     /// </summary>
     public virtual string? JsonReadRefusal => null;
+
+    /// <summary>Whether the enclosing unit can declare parameters (false in migration data statements).</summary>
+    public virtual bool HasParameters => true;
 
     /// <summary>Whether an expression names a collection of values (037), which has methods of its own.</summary>
     public virtual bool IsValueCollection(Expression receiver) => false;

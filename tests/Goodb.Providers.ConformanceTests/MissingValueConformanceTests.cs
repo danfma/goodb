@@ -23,7 +23,7 @@ public sealed class MissingValueConformanceTests
         module app
 
         insert Person p { p.id = 1 }
-        insert Task t { t.id = 1; t.note = "n"; t.boss = 1 }
+        insert Task t { t.id = 1; t.note = "n"; t.boss.id = 1 }
         update Task t where t.id == 1 set { t.note = null; t.boss = null }
         """;
 

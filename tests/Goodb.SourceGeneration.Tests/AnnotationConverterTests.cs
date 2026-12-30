@@ -2173,6 +2173,175 @@ public sealed class AnnotationConverterTests
         await Assert.That(noteConverted).IsEqualTo(unknownKeyInput);
     }
 
+    [Test]
+    public async Task Rewrites_migration_data_statement_reference_writes_and_comparisons_preserving_null_and_copies()
+    {
+        const string input = """
+            create module app;
+
+            create entity Person {
+              id: Int @primary;
+            }
+
+            create entity Room {
+              id: Int @primary;
+              tenant_id: Int;
+              code: String;
+
+              rules {
+                unique(tenant_id, code);
+              }
+            }
+
+            create entity Task {
+              id: Int @primary;
+              tenant_id: Int;
+              boss: Person?;
+              backup: Person?;
+              room: Room by (tenant_id shared, code);
+              note: String?;
+            }
+
+            insert Person p { p.id = 1; };
+            insert Task t { t.id = 1; t.tenant_id = 1; t.boss = 1; t.backup = null; t.room = "A1"; };
+            insert Task t matched by t.id { t.id = 1; t.tenant_id = 1; t.boss = 1; t.room = "A1"; }
+              else update { t.boss = 2; t.room = "B2"; };
+            update Task t where t.boss == 1 set { t.boss = t.backup; t.note = "copied"; };
+            update Task t where t.boss is null set { t.boss ??= 1; };
+            delete Task t where t.room == "B2";
+            """;
+
+        const string expected = """
+            create module app
+
+            create entity Person {
+              id: Int @primary
+            }
+
+            create entity Room {
+              id: Int @primary
+              tenant_id: Int
+              code: String
+
+              rules {
+                unique(tenant_id, code)
+              }
+            }
+
+            create entity Task {
+              id: Int @primary
+              tenant_id: Int
+              boss: Person?
+              backup: Person?
+              room: Room by (tenant_id shared, code)
+              note: String?
+            }
+
+            insert Person p { p.id = 1 }
+            insert Task t { t.id = 1; t.tenant_id = 1; t.boss.id = 1; t.backup = null; t.room.code = "A1" }
+            insert Task t matched by t.id { t.id = 1; t.tenant_id = 1; t.boss.id = 1; t.room.code = "A1" }
+              else update { t.boss.id = 2; t.room.code = "B2" }
+            update Task t where t.boss.id == 1 set { t.boss = t.backup; t.note = "copied" }
+            update Task t where t.boss is null set { t.boss.id ??= 1 }
+            delete Task t where t.room.code == "B2"
+            """;
+
+        var (exitCode, converted) = Convert("0001_seed.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+
+        var (secondExit, secondConverted) = Convert("0001_seed.goml", converted);
+
+        await Assert.That(secondExit).IsEqualTo(0);
+        await Assert.That(secondConverted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Rewrites_migration_data_statements_across_files_leaving_earlier_files_untouched()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-mig-");
+
+        try
+        {
+            const string initText = """
+                create module app;
+                create entity app.Person { id: Int @primary; }
+                create entity app.Task { id: Int @primary; boss: Person?; }
+                """;
+
+            const string seedText = """
+                module app;
+                insert Person p { p.id = 1; }
+                insert Task t { t.id = 1; t.boss = 1; }
+                alter entity Task { rename boss to lead; }
+                update Task t where t.lead == 1 set { t.lead = 2; }
+                """;
+
+            var initPath = Path.Combine(directory.FullName, "0001_init.goml");
+            var seedPath = Path.Combine(directory.FullName, "0002_seed.goml");
+            File.WriteAllText(initPath, initText);
+            File.WriteAllText(seedPath, seedText);
+
+            var (exitCode, output) = RunPath(directory.FullName);
+
+            await Assert.That(exitCode).IsEqualTo(0);
+            await Assert.That(File.ReadAllText(initPath)).IsEqualTo(initText);
+            await Assert.That(output).Contains("the hash changed: run 'goodb migration lock'");
+
+            const string expectedSeed = """
+                module app
+                insert Person p { p.id = 1 }
+                insert Task t { t.id = 1; t.boss.id = 1 }
+                alter entity Task { rename boss to lead }
+                update Task t where t.lead.id == 1 set { t.lead.id = 2 }
+                """;
+
+            await Assert.That(File.ReadAllText(seedPath)).IsEqualTo(expectedSeed);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Notes_migration_data_statement_references_that_cannot_be_rewritten_automatically()
+    {
+        const string compositeInput = """
+            create module app
+            create entity Pair { tenant_id: Int; id: Int; rules { primary(tenant_id, id) } }
+            create entity Entry { id: Int @primary; pair: Pair }
+            insert Entry e { e.id = 1; e.pair = 1 }
+            """;
+
+        var (compositeExit, compositeConverted, compositeOutput) = Run(
+            "0001_composite.goml",
+            compositeInput
+        );
+
+        await Assert.That(compositeExit).IsEqualTo(1);
+        await Assert.That(compositeConverted).IsEqualTo(compositeInput);
+        await Assert.That(compositeOutput).Contains("e.pair");
+        await Assert.That(compositeOutput).Contains("by hand");
+
+        const string missingTargetInput = """
+            create module app
+            create entity Entry { id: Int @primary; owner: Ghost }
+            insert Entry e { e.id = 1; e.owner = 1 }
+            """;
+
+        var (missingExit, missingConverted, missingOutput) = Run(
+            "0001_missing.goml",
+            missingTargetInput
+        );
+
+        await Assert.That(missingExit).IsEqualTo(1);
+        await Assert.That(missingConverted).IsEqualTo(missingTargetInput);
+        await Assert.That(missingOutput).Contains("e.owner");
+        await Assert.That(missingOutput).Contains("by hand");
+    }
+
     private static string SqlBlockCases([CallerFilePath] string here = "") =>
         Path.GetFullPath(
             Path.Combine(

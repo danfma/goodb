@@ -612,6 +612,125 @@ public sealed class SharedPartComparisonTests
         await Assert.That(generated).DoesNotContain(Check + "\"app.U\", \"p\", \"tenant_id\",");
     }
 
+    // A key copied from another reference carries the source's shared column even when the target's PK is one column
+    // (or composite without the shared column), across update, upsert, and list upsert (040, 086).
+    [Test]
+    [Arguments(
+        "mutation m(id: Int) { update Transfer t where t.id == id set { t.course = t.origin_course } }",
+        "goodb-shared-part|app.Transfer|course|tenant_id|"
+    )]
+    [Arguments(
+        "mutation m(id: Int, moved: Int) { update Transfer t where t.id == id set { t.tenant_id = moved; t.course = t.course } }",
+        "goodb-shared-part|app.Transfer|course|tenant_id|"
+    )]
+    [Arguments(
+        "mutation m(id: Int, tenant: Int, origin: Int) { insert Transfer t matched by t.id { t.id = id; t.tenant_id = tenant; t.origin_tenant = origin } else update { t.course = t.origin_course } }",
+        "goodb-shared-part|app.Transfer|course|tenant_id|"
+    )]
+    [Arguments(
+        "mutation m(rows: List<Row>) { insert Transfer t from row in rows matched by t.id { t.id = row.id; t.tenant_id = row.tenant_id; t.origin_tenant = row.origin_tenant } else update { t.course = t.origin_course } }",
+        "goodb-shared-part|app.Transfer|course|tenant_id|"
+    )]
+    [Arguments(
+        "mutation m(id: Int) { update Booking b where b.id == id set { b.desk = b.origin_desk } }",
+        "goodb-shared-part|app.Booking|desk|tenant_id|"
+    )]
+    [Arguments(
+        "mutation m(id: Int, tenant: Int, origin: Int) { insert Booking b matched by b.id { b.id = id; b.tenant_id = tenant; b.origin_tenant = origin } else update { b.desk = b.origin_desk } }",
+        "goodb-shared-part|app.Booking|desk|tenant_id|"
+    )]
+    public async Task A_key_copied_from_another_reference_compares_its_shared_part_even_when_outside_the_primary_key(
+        string unit,
+        string expectedMarker
+    )
+    {
+        const string CopySchema =
+            "entity Course { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }\n"
+            + "entity Transfer { id: Int @primary; tenant_id: Int; origin_tenant: Int; "
+            + "course: Course? by (tenant_id shared, id); "
+            + "origin_course: Course? by (tenant_id shared with origin_tenant, id) }\n"
+            + "record Row { id: Int; tenant_id: Int; origin_tenant: Int }\n"
+            + "entity Desk { floor: Int; number: Int; tenant_id: Int; rules { primary(floor, number); unique(tenant_id, floor, number) } }\n"
+            + "entity Booking { id: Int @primary; tenant_id: Int; origin_tenant: Int; "
+            + "desk: Desk? by (tenant_id shared, floor, number); "
+            + "origin_desk: Desk? by (tenant_id shared with origin_tenant, floor, number); "
+            + "spare: Desk? }\n";
+
+        var generated = Generated(CopySchema + unit);
+
+        await Assert.That(generated).Contains(expectedMarker);
+        await Assert
+            .That(GeneratedCodeCompilation.Errors(Schema + CopySchema + unit, string.Empty))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task Copying_a_single_pk_reference_to_itself_without_changing_the_shared_member_is_not_compared()
+    {
+        const string CopySchema =
+            "entity Course { id: Int @primary; tenant_id: Int; rules { unique(tenant_id, id) } }\n"
+            + "entity Transfer { id: Int @primary; tenant_id: Int; course: Course? by (tenant_id shared, id) }\n"
+            + "mutation m(id: Int) { update Transfer t where t.id == id set { t.course = t.course } }\n";
+
+        var generated = Generated(CopySchema);
+
+        await Assert.That(generated).DoesNotContain("goodb-shared-part");
+        await Assert.That(generated).DoesNotContain(Check);
+    }
+
+    [Test]
+    [Arguments(
+        "mutation m(t: Int, r: Room by (tenant_id, code)) { insert Stay s { s.id = 1; s.tenant_id = t; s.room = r } }",
+        "r.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(t: Int, r: Room by (tenant_id, code)) { insert Stay s { s.id = 1; s.tenant_id = t; s.room = (r) } }",
+        "r.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(t: Int, r: Room by (tenant_id, code)) { update Stay s where s.tenant_id == t && s.id == 1 set { s.room = r } }",
+        "r.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(t: Int, r: Room by (tenant_id, code), other: Room by (tenant_id, code)) { insert Stay s matched by s.tenant_id, s.id { s.id = 1; s.tenant_id = t; s.room = r } else update { s.room = other } }",
+        "other.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(rows: List<StayRow>) { insert Stay s from row in rows { s.id = row.id; s.tenant_id = row.tenant_id; s.room = row.room } }",
+        "__item.Room.TenantId != __item.TenantId"
+    )]
+    [Arguments(
+        "mutation m(t: Int, s: Int) { atomic { with made = (insert Pair x { x.tenant_id = s; x.id = 1 }); insert U u { u.id = 1; u.tenant_id = t; u.p = (made) } } }",
+        "made.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(t: Int, s: Int) { atomic { with made = (insert Pair x { x.tenant_id = s; x.id = 1 }); update U u where u.tenant_id == t && u.id == 1 set { u.p = made } } }",
+        "made.TenantId != t"
+    )]
+    [Arguments(
+        "mutation m(t: Int, s: Int, p: Pair) { atomic { with made = (insert Pair x { x.tenant_id = s; x.id = 1 }); insert C c matched by c.tenant_id, c.id { c.tenant_id = t; c.id = 1; c.p = p } else update { c.p = made } } }",
+        "made.TenantId != t"
+    )]
+    public async Task Shared_part_checks_hold_for_alternate_keys_parenthesized_values_and_with_bindings(
+        string unit,
+        string difference
+    )
+    {
+        const string ExtraSchema =
+            "entity Room { id: Int @primary; tenant_id: Int; code: String; rules { unique(tenant_id, code) } }\n"
+            + "entity Stay { id: Int; tenant_id: Int; room: Room by (tenant_id shared, code); rules { primary(tenant_id, id) } }\n"
+            + "record StayRow { id: Int; tenant_id: Int; room: Room by (tenant_id, code) }\n"
+            + "entity C { tenant_id: Int; id: Int; p: Pair by (tenant_id shared, id); rules { primary(tenant_id, id) } }\n";
+
+        var generated = Generated(ExtraSchema + unit);
+
+        await Assert.That(generated).Contains($"if ({difference})");
+        await Assert.That(generated).Contains(Check);
+        await Assert
+            .That(GeneratedCodeCompilation.Errors(Schema + ExtraSchema + unit, string.Empty))
+            .IsEmpty();
+    }
+
     private static async Task ComparedInCSharp(string generated, string difference)
     {
         await Assert.That(generated).Contains($"if ({difference})");

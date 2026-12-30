@@ -93,11 +93,11 @@ internal static class SeededRows
           s.totals[-1] = 0.10
         }
 
-        insert Stamp s { s.sample = 2; s.said = std::now(); s.label = "by migration" }
+        insert Stamp s { s.sample.id = 2; s.said = std::now(); s.label = "by migration" }
 
-        insert Stamp s { s.sample = 2; s.said = std::now(); s.label = "removed" }
+        insert Stamp s { s.sample.id = 2; s.said = std::now(); s.label = "removed" }
 
-        insert Stamp s matched by s.label { s.sample = 2; s.said = std::now(); s.label = "by migration" }
+        insert Stamp s matched by s.label { s.sample.id = 2; s.said = std::now(); s.label = "by migration" }
           else discard
 
         update Stamp s where s.label == "removed" set { s.state = "gone" }

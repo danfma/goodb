@@ -542,11 +542,14 @@ internal sealed class AssignmentTranslator(
 
             var partHint = ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities);
 
+            var advice = entities.HasNoSession
+                ? $"assign by parts as '{alias}.{reference.Name}.{partHint} = …'"
+                : $"pass a key or assign by parts as '{alias}.{reference.Name}.{partHint} = …'";
+
             scope.Report(
                 DiagnosticDescriptors.IncompatibleKeyTypes,
                 assignment.Value.Location,
-                $"'{assignment.Column}' expects a key of type '{resolved.KeyType.Name}'; "
-                    + $"pass a key or assign by parts as '{alias}.{reference.Name}.{partHint} = …'"
+                $"'{assignment.Column}' expects a key of type '{resolved.KeyType.Name}'; {advice}"
             );
 
             return [];
@@ -602,10 +605,11 @@ internal sealed class AssignmentTranslator(
             return [];
         }
 
-        // A key read from another reference or a parameter may not carry a part that is beside a collapsed primary key.
+        // A key copied from another reference carries any shared column that reference holds (including one beside a
+        // collapsed primary key), which is compared with the target's shared member before writing (040, 086).
         foreach (var column in shared)
         {
-            if (key.Part(column.Referenced) is { } part)
+            if (key.CarriedPart(column.Referenced) is { } part)
             {
                 Claim(reference, column, columns, input: null, part.Sql, operand.CanBeNull);
             }

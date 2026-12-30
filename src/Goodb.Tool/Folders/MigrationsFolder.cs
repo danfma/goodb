@@ -68,7 +68,7 @@ internal sealed class MigrationsFolder
     {
         var message = $"The migrations of '{Path}' cannot be read.";
 
-        return diagnostics.Any(x => x.IsError && RemovedForms.Contains(x.Descriptor.Id))
+        return diagnostics.Any(IsRemovedForm)
             ? message
                 + Environment.NewLine
                 + "If these files were written for an earlier version, convert them with "
@@ -101,4 +101,17 @@ internal sealed class MigrationsFolder
 
         return true;
     }
+
+    private static bool IsRemovedForm(DiagnosticInfo diagnostic) =>
+        diagnostic.IsError
+        && (
+            RemovedForms.Contains(diagnostic.Descriptor.Id)
+            || (
+                diagnostic.Descriptor.Id == DiagnosticDescriptors.DataStatementDoesNotCompile.Id
+                && (
+                    diagnostic.Message.Contains("expects a key of type", StringComparison.Ordinal)
+                    || diagnostic.Message.Contains("holds a key of ", StringComparison.Ordinal)
+                )
+            )
+        );
 }

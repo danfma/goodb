@@ -112,8 +112,8 @@ public sealed class ColumnTypeMigrationConformanceTests
               r.padded = "cd"
             }
 
-            insert Note n { n.id = "0F000000-0000-4000-8000-00000000000F"; n.row = 1 }
-            insert Reply p { p.id = 1; p.note = "0F000000-0000-4000-8000-00000000000F" }
+            insert Note n { n.id = "0F000000-0000-4000-8000-00000000000F"; n.row.id = 1 }
+            insert Reply p { p.id = 1; p.note.id = "0F000000-0000-4000-8000-00000000000F" }
 
             update Row r
             where r.native == "0A000000-0000-4000-8000-00000000000A"
@@ -140,7 +140,7 @@ public sealed class ColumnTypeMigrationConformanceTests
             }
 
             update Reply p where p.note.id == "0F000000-0000-4000-8000-00000000000F" set {
-              p.note = "0F000000-0000-4000-8000-00000000000F"
+              p.note.id = "0F000000-0000-4000-8000-00000000000F"
             }
             """;
 

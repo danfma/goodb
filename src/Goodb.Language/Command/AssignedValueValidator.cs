@@ -122,14 +122,19 @@ internal sealed class AssignedValueValidator(
             return true;
         }
 
+        var partHint = ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities);
+
+        var literalAdvice = entities.HasNoSession
+            ? $"assign by parts as '{command.Alias}.{reference.Name}.{partHint} = …'"
+            : $"pass a '{ReferenceAssignmentShape.ParameterSyntax(resolved)}' parameter or assign by parts "
+                + $"as '{command.Alias}.{reference.Name}.{partHint} = …'";
+
         var problem = assignment.Value.Kind switch
         {
             CommandValueKind.StringLiteral or CommandValueKind.NumberLiteral => Report(
                 DiagnosticDescriptors.IncompatibleKeyTypes,
                 assignment.Value.Location,
-                $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not a literal; "
-                    + $"pass a '{ReferenceAssignmentShape.ParameterSyntax(resolved)}' parameter or assign by parts "
-                    + $"as '{command.Alias}.{reference.Name}.{ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities)} = …'"
+                $"'{reference.Name}' expects a key of type '{resolved.KeyType.Name}', not a literal; {literalAdvice}"
             ),
             CommandValueKind.Parameter => ReferenceParameterProblem(
                 assignment,

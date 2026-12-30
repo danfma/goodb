@@ -34,7 +34,7 @@ public sealed class MissingValueIntegrationConformanceTests
         module app
 
         insert Target g { g.id = 1 }
-        insert Task t { t.id = 1; t.target = 1 }
+        insert Task t { t.id = 1; t.target.id = 1 }
         insert Task t { t.id = 2; t.email = null; t.legacy = null; t.target = null }
         update Task t where t.id == 1 set { t.email = null; t.legacy = null; t.target = null }
         """;

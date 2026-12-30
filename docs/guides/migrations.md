@@ -385,7 +385,9 @@ delete Coupon c where c.code == "expired"
 
 A statement is read against the schema **as it is at its line**, so it stays right when a later migration renames or
 drops what it names; a name that an earlier line dropped is `ORM239`. It takes no parameters, `with`, `returning`,
-`when` or call of a function of the database, and `insert` writes one row.
+`when` or call of a function of the database, and `insert` writes one row. To write a to-one reference with a literal,
+assign its own key part(s) (`t.boss.id = 1`, or `t.boss = null` for an optional reference); to compare one with a
+literal, name the key part (`t.boss.id == 1`).
 
 An `insert` that leaves out a member whose `@default` calls a function calls it, as that of a mutation does: the function
 as the migrations declare it at that line. A function without a name for a database, such as one of `postgres::` alone
@@ -731,8 +733,12 @@ SQLite database: a path without a file is refused, and so is a database in memor
 
 A trailing `;` at the end of a line stays accepted, so applied `.goml` files that end their statements in `;` keep their
 hash and need no change. If an applied `.goml` file uses a form that a newer version removed (such as commas inside `{ … }`,
-entity annotations outside `rules`, or `Target(a: b)`), convert it with `tooling/convert-annotations` and refresh
-`migrations.lock` with `goodb migration lock`. Then, on each database that applied a converted file, record the history
+entity annotations outside `rules`, `Target(a: b)`, or a data statement that writes or compares a reference directly as
+`t.boss = 1` or `t.boss == 1`), convert it with `tooling/convert-annotations` and refresh
+`migrations.lock` with `goodb migration lock`. Where the converter cannot tell a reference's key part (for example a
+composite key with several own parts, or a target entity declared outside the folder), it prints a note on that line so
+you can rewrite it by hand as `t.ref.<part> = …` (or `t.ref.<part> == …`), keeping `t.ref = null` as it is. Then, on
+each database that applied a converted file, record the history
 again, which touches no table and no row. Do not begin while `status` gives `ORM241` for a record without its file:
 `mark --applied` cannot record that one again.
 

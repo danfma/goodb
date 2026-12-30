@@ -72,6 +72,14 @@ public sealed class WrongUseUseCases
     [Arguments("ORM105", "create entity E { @primary id: Int }\n")]
     [Arguments("ORM655", "create entity E { id: Int @primary name: String }\n")]
     [Arguments("ORM656", "create entity E { id: Int @primary, name: String }\n")]
+    [Arguments(
+        "ORM239",
+        "create entity P { id: Int @primary }\ncreate entity T { id: Int @primary; p: P }\ninsert T t { t.id = 1; t.p = 1 }\n"
+    )]
+    [Arguments(
+        "ORM239",
+        "create entity P { id: Int @primary }\ncreate entity T { id: Int @primary; p: P }\ndelete T t where t.p == 1\n"
+    )]
     public async Task A_migration_in_a_removed_form_says_how_to_go_on(string code, string entity)
     {
         var run = await StatusOfAsync("create module m\n" + entity);

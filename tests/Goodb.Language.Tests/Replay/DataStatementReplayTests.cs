@@ -178,6 +178,41 @@ public sealed class DataStatementReplayTests
     }
 
     [Test]
+    public async Task A_data_statement_that_writes_or_compares_a_reference_with_a_literal_names_the_part_form()
+    {
+        const string Schema = """
+            module app
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person? }
+            """;
+
+        var insertError = Replayed.Said(
+            Schema,
+            """
+            module app
+            insert Task t { t.id = 1; t.boss = 1 }
+            """
+        );
+
+        await Assert.That(insertError).StartsWith("ORM239 0002(2,");
+        await Assert.That(insertError).Contains("t.boss.id = …");
+        await Assert.That(insertError).DoesNotContain("parameter");
+
+        var compareError = Replayed.Said(
+            Schema,
+            """
+            module app
+            delete Task t where t.boss == 1
+            """
+        );
+
+        await Assert.That(compareError).StartsWith("ORM239 0002(2,");
+        await Assert.That(compareError).Contains("t.boss.id");
+        await Assert.That(compareError).DoesNotContain("parameter");
+    }
+
+    [Test]
     public async Task What_an_entity_lacks_is_told_once_for_all_its_statements()
     {
         var said = Replayed.Said(

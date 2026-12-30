@@ -250,7 +250,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             scope.Report(
                 DiagnosticDescriptors.ReferenceComparedWithPlainValue,
                 comparison.Location,
-                PlainValueComparisonProblem(comparison, left, right)
+                PlainValueComparisonProblem(comparison, left, right, scope.HasParameters)
             );
 
             return null;
@@ -1129,7 +1129,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     private static string PlainValueComparisonProblem(
         ComparisonExpression comparison,
         Operand left,
-        Operand right
+        Operand right,
+        bool hasParameters
     )
     {
         var leftIsKey = left.Key is not null;
@@ -1154,7 +1155,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                     : $"{other} {symbol} {keyMember}";
 
                 var paramHint =
-                    otherSide is ParameterExpression
+                    hasParameters && otherSide is ParameterExpression
                         ? key.KeyType.IsPrimary
                             ? $", or declare '{other}' as '{entityName}'"
                             : $", or declare '{other}' as '{entityName} by ({string.Join(", ", key.KeyType.UniqueMembers)})'"
@@ -1163,7 +1164,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; write '{suggestion}'{paramHint}";
             }
 
-            return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare a part such as '{keyMember}' instead, or pass a key parameter";
+            var parameterSuffix = hasParameters ? ", or pass a key parameter" : string.Empty;
+
+            return $"'{reference.Path}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare a part such as '{keyMember}' instead{parameterSuffix}";
         }
 
         return $"'{keyWritten}' holds a key of '{entityName}' ('{keyName}'), not a plain '{otherOperand.TypeName}'; compare it with a key of the same type";

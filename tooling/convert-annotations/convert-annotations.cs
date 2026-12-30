@@ -8517,6 +8517,53 @@ internal sealed class EntityKeyCatalog
     public bool TryGetEntity(string module, string name, out DeclaredEntityKeys keys) =>
         _entities.TryGetValue((module, name), out keys!);
 
+    public void RenameEntity(string module, string from, string to)
+    {
+        if (TryRemoveEntity(module, from, out var keys))
+        {
+            _entities[(module, to)] = keys;
+        }
+    }
+
+    public void RemoveEntity(string module, string name) => TryRemoveEntity(module, name, out _);
+
+    public void RenameModule(string from, string to)
+    {
+        var moved = _entities
+            .Where(x => string.Equals(x.Key.Module, from, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var (key, keys) in moved)
+        {
+            _entities.Remove(key);
+            _entities[(to, key.Name)] = keys;
+        }
+    }
+
+    private bool TryRemoveEntity(string module, string name, out DeclaredEntityKeys keys)
+    {
+        if (_entities.Remove((module, name), out keys!))
+        {
+            return true;
+        }
+
+        var matches = _entities
+            .Where(x => string.Equals(x.Key.Name, name, StringComparison.Ordinal))
+            .ToList();
+
+        if (matches.Count == 1)
+        {
+            keys = matches[0].Value;
+            _entities.Remove(matches[0].Key);
+
+            return true;
+        }
+
+        keys = null!;
+
+        return false;
+    }
+
     public void SetAlias(string module, string name, string targetType, bool isGeneric) =>
         _aliases[(module, name)] = new AliasTarget(targetType, isGeneric);
 
@@ -8527,7 +8574,13 @@ internal sealed class EntityKeyCatalog
     public bool IsNonEntityAlias(string currentModule, string writtenType) =>
         ResolveAliasTarget(currentModule, writtenType).IsNonEntity;
 
-    public ResolvedEntityKey? Resolve(string currentModule, string writtenType)
+    public ResolvedEntityKey? Resolve(string currentModule, string writtenType) =>
+        ResolveWithModule(currentModule, writtenType)?.Key;
+
+    public (string Module, ResolvedEntityKey Key)? ResolveWithModule(
+        string currentModule,
+        string writtenType
+    )
     {
         var entry = Find(currentModule, writtenType);
 
@@ -8539,7 +8592,7 @@ internal sealed class EntityKeyCatalog
         var accumulator = new KeyAccumulator();
         CollectEntity(entry.Value.Key, entry.Value.Keys, accumulator);
 
-        return accumulator.Build();
+        return (entry.Value.Key.Module, accumulator.Build());
     }
 
     private void CollectEntity(
@@ -8666,6 +8719,9 @@ internal sealed class EntityKeyCatalog
         public Dictionary<string, HashSet<string>> SharedByRef { get; } =
             new(StringComparer.Ordinal);
 
+        public Dictionary<string, DeclaredReference> References { get; } =
+            new(StringComparer.Ordinal);
+
         public void Merge(DeclaredEntityKeys keys)
         {
             foreach (var member in keys.Members)
@@ -8685,6 +8741,11 @@ internal sealed class EntityKeyCatalog
                 {
                     set.Add(part);
                 }
+            }
+
+            foreach (var (refName, reference) in keys.References)
+            {
+                References[refName] = reference;
             }
 
             if (keys.ExplicitPrimary.Count > 0)
@@ -8709,15 +8770,29 @@ internal sealed class EntityKeyCatalog
             }
         }
 
-        public ResolvedEntityKey Build() => new(Members, Primary, Uniques, SharedByRef);
+        public ResolvedEntityKey Build() => new(Members, Primary, Uniques, SharedByRef, References);
     }
 
     internal sealed record ResolvedEntityKey(
         HashSet<string> Members,
         List<string> Primary,
         List<List<string>> Uniques,
-        Dictionary<string, HashSet<string>> SharedByRef
+        Dictionary<string, HashSet<string>> SharedByRef,
+        Dictionary<string, DeclaredReference> References
     );
+}
+
+/// <summary>One part listed inside a <c>by (…)</c> clause on a reference member (086).</summary>
+internal readonly record struct DeclaredKeyPart(string Part, bool IsShared);
+
+/// <summary>A to-one reference member declared on an entity (086).</summary>
+internal sealed record DeclaredReference(
+    string TargetType,
+    List<DeclaredKeyPart> KeyParts,
+    List<string> OldSharedParts
+)
+{
+    public DeclaredReference Copy() => new(TargetType, [.. KeyParts], [.. OldSharedParts]);
 }
 
 /// <summary>Key declarations accumulated for one entity or trait while scanning GoodbQL/GOML files (086).</summary>
@@ -8730,6 +8805,8 @@ internal sealed class DeclaredEntityKeys
     public List<List<string>> Uniques { get; } = [];
 
     public Dictionary<string, HashSet<string>> SharedByRef { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, DeclaredReference> References { get; } = new(StringComparer.Ordinal);
 
     public void AddSharedPart(string refName, string holder)
     {
@@ -8749,6 +8826,16 @@ internal sealed class DeclaredEntityKeys
             Members.Add(to);
         }
 
+        if (SharedByRef.Remove(from, out var shared))
+        {
+            SharedByRef[to] = shared;
+        }
+
+        if (References.Remove(from, out var reference))
+        {
+            References[to] = reference;
+        }
+
         RenameInList(MarkedPrimary, from, to);
         RenameInList(ExplicitPrimary, from, to);
 
@@ -8761,6 +8848,8 @@ internal sealed class DeclaredEntityKeys
     public void RemoveMember(string member)
     {
         Members.Remove(member);
+        SharedByRef.Remove(member);
+        References.Remove(member);
         MarkedPrimary.Remove(member);
         ExplicitPrimary.Remove(member);
 
@@ -8792,6 +8881,11 @@ internal sealed class DeclaredEntityKeys
             copy.SharedByRef[k] = new HashSet<string>(v, StringComparer.Ordinal);
         }
 
+        foreach (var (k, v) in References)
+        {
+            copy.References[k] = v.Copy();
+        }
+
         return copy;
     }
 
@@ -8817,6 +8911,32 @@ internal sealed class DeclaredEntityKeys
 /// </summary>
 internal static class EntityKeyCatalogReader
 {
+    private static readonly HashSet<string> NonReferenceTypes = new(StringComparer.Ordinal)
+    {
+        "String",
+        "Char",
+        "Byte",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Bool",
+        "Uuid",
+        "DateTime",
+        "LocalDateTime",
+        "Date",
+        "Time",
+        "Json",
+        "JsonText",
+        "Bytes",
+        "Set",
+        "List",
+        "Bag",
+        "Map",
+    };
+
     public static void ReadInto(EntityKeyCatalog catalog, string text, bool applyAlters = true)
     {
         var code = new GoqlCode(text);
@@ -8832,30 +8952,113 @@ internal static class EntityKeyCatalogReader
                 continue;
             }
 
-            if (code.Is(i, "alias") && code.Word(i + 1) && code.Is(i + 2, "="))
-            {
-                i = ReadAlias(catalog, code, i, module);
-
-                continue;
-            }
-
-            if (TryReadEntityOrTrait(catalog, code, i, module, out var next))
+            if (TryApplySchemaChange(catalog, code, i, module, applyAlters, out var next))
             {
                 i = next;
-
-                continue;
-            }
-
-            if (TryReadAlterEntity(catalog, code, i, module, applyAlters, out var afterAlter))
-            {
-                i = afterAlter;
             }
         }
     }
 
+    public static bool TryApplyStep(
+        EntityKeyCatalog catalog,
+        GoqlCode code,
+        int start,
+        string module,
+        out int after
+    ) => TryApplySchemaChange(catalog, code, start, module, applyAlters: true, out after);
+
     public static void ApplyAlter(EntityKeyCatalog catalog, GoqlCode code, int start, string module)
     {
         TryReadAlterEntity(catalog, code, start, module, applyBody: true, out _);
+    }
+
+    private static bool TryApplySchemaChange(
+        EntityKeyCatalog catalog,
+        GoqlCode code,
+        int i,
+        string module,
+        bool applyAlters,
+        out int after
+    )
+    {
+        after = i;
+
+        if (code.Is(i, "alias") && code.Word(i + 1) && code.Is(i + 2, "="))
+        {
+            after = ReadAlias(catalog, code, i, module);
+
+            return true;
+        }
+
+        if (TryReadEntityOrTrait(catalog, code, i, module, out after))
+        {
+            return true;
+        }
+
+        if (TryReadAlterEntity(catalog, code, i, module, applyAlters, out after))
+        {
+            return true;
+        }
+
+        if (applyAlters && TryApplyEntityLifecycle(catalog, code, i, module, out after))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryApplyEntityLifecycle(
+        EntityKeyCatalog catalog,
+        GoqlCode code,
+        int i,
+        string module,
+        out int after
+    )
+    {
+        after = i;
+
+        if (code.Is(i, "rename") && code.Is(i + 1, "entity"))
+        {
+            var (entityMod, entityName, next) = code.ReadQualifiedName(i + 2, module);
+
+            if (entityName is not null && code.Is(next, "to") && code.Word(next + 1))
+            {
+                catalog.RenameEntity(entityMod, entityName, code[next + 1].Value);
+                after = next + 1;
+
+                return true;
+            }
+        }
+
+        if ((code.Is(i, "drop") || code.Is(i, "keep")) && code.Is(i + 1, "entity"))
+        {
+            var (entityMod, entityName, next) = code.ReadQualifiedName(i + 2, module);
+
+            if (entityName is not null)
+            {
+                catalog.RemoveEntity(entityMod, entityName);
+                after = next - 1;
+
+                return true;
+            }
+        }
+
+        if (
+            code.Is(i, "rename")
+            && code.Is(i + 1, "module")
+            && code.Word(i + 2)
+            && code.Is(i + 3, "to")
+            && code.Word(i + 4)
+        )
+        {
+            catalog.RenameModule(code[i + 2].Value, code[i + 4].Value);
+            after = i + 4;
+
+            return true;
+        }
+
+        return false;
     }
 
     private static int ReadAlias(EntityKeyCatalog catalog, GoqlCode code, int start, string module)
@@ -9159,8 +9362,33 @@ internal static class EntityKeyCatalogReader
             return limit;
         }
 
-        cursor = SkipTypeAndGenerics(code, cursor, limit);
-        cursor = ReadMemberSharedClause(code, cursor, limit, memberName, keys);
+        var (writtenType, isGeneric, afterType) = ReadTypeExpression(code, cursor, limit);
+        cursor = afterType;
+
+        var keyParts = new List<DeclaredKeyPart>();
+        var oldSharedParts = new List<string>();
+        cursor = ReadMemberSharedClause(
+            code,
+            cursor,
+            limit,
+            memberName,
+            keys,
+            keyParts,
+            oldSharedParts
+        );
+
+        if (writtenType is not null && !isGeneric && !NonReferenceTypes.Contains(writtenType))
+        {
+            keys.References[memberName] = new DeclaredReference(
+                writtenType,
+                keyParts,
+                oldSharedParts
+            );
+        }
+        else
+        {
+            keys.References.Remove(memberName);
+        }
 
         var end = Math.Min(code.EndOfMember(nameIndex), limit);
         cursor = ReadMemberAnnotations(code, cursor, end, memberName, keys);
@@ -9168,10 +9396,17 @@ internal static class EntityKeyCatalogReader
         return cursor < limit && code.Is(cursor, ";") ? cursor + 1 : cursor;
     }
 
-    private static int SkipTypeAndGenerics(GoqlCode code, int cursor, int limit)
+    private static (string? WrittenType, bool IsGeneric, int Next) ReadTypeExpression(
+        GoqlCode code,
+        int cursor,
+        int limit
+    )
     {
+        var typeParts = new List<string>();
+
         while (cursor < limit && code.Word(cursor))
         {
+            typeParts.Add(code[cursor].Value);
             cursor++;
 
             if (cursor < limit && code.Is(cursor, "."))
@@ -9184,8 +9419,11 @@ internal static class EntityKeyCatalogReader
             break;
         }
 
+        var isGeneric = false;
+
         if (cursor < limit && code.Is(cursor, "<"))
         {
+            isGeneric = true;
             var depth = 1;
             cursor++;
 
@@ -9209,7 +9447,14 @@ internal static class EntityKeyCatalogReader
             }
         }
 
-        return cursor < limit && code.Is(cursor, "?") ? cursor + 1 : cursor;
+        if (cursor < limit && code.Is(cursor, "?"))
+        {
+            cursor++;
+        }
+
+        var writtenType = typeParts.Count > 0 ? string.Join(".", typeParts) : null;
+
+        return (writtenType, isGeneric, cursor);
     }
 
     private static int ReadMemberSharedClause(
@@ -9217,19 +9462,21 @@ internal static class EntityKeyCatalogReader
         int cursor,
         int limit,
         string memberName,
-        DeclaredEntityKeys keys
+        DeclaredEntityKeys keys,
+        List<DeclaredKeyPart> keyParts,
+        List<string> oldSharedParts
     )
     {
         if (cursor < limit && code.Is(cursor, "("))
         {
             var closeParen = code.ClosingOf(cursor);
-            CollectOldSharedParts(code, cursor + 1, closeParen, memberName, keys);
+            CollectOldSharedParts(code, cursor + 1, closeParen, memberName, keys, oldSharedParts);
             cursor = closeParen + 1;
         }
         else if (cursor + 1 < limit && code.Is(cursor, "by") && code.Is(cursor + 1, "("))
         {
             var closeParen = code.ClosingOf(cursor + 1);
-            CollectNewSharedParts(code, cursor + 2, closeParen, memberName, keys);
+            CollectNewSharedParts(code, cursor + 2, closeParen, memberName, keys, keyParts);
             cursor = closeParen + 1;
         }
 
@@ -9278,13 +9525,15 @@ internal static class EntityKeyCatalogReader
         int first,
         int closeParen,
         string memberName,
-        DeclaredEntityKeys keys
+        DeclaredEntityKeys keys,
+        List<string> oldSharedParts
     )
     {
         for (var i = first; i < closeParen; i++)
         {
             if (code.Word(i) && code.Is(i + 1, ":") && code.Word(i + 2))
             {
+                oldSharedParts.Add(code[i].Value);
                 keys.AddSharedPart(memberName, code[i + 2].Value);
                 i += 2;
             }
@@ -9296,7 +9545,8 @@ internal static class EntityKeyCatalogReader
         int first,
         int closeParen,
         string memberName,
-        DeclaredEntityKeys keys
+        DeclaredEntityKeys keys,
+        List<DeclaredKeyPart> keyParts
     )
     {
         for (var i = first; i < closeParen; )
@@ -9311,14 +9561,17 @@ internal static class EntityKeyCatalogReader
             var part = code[i].Value;
             i++;
 
-            if (i + 1 < closeParen && code.Is(i, ".") && code.Word(i + 1))
+            while (i + 1 < closeParen && code.Is(i, ".") && code.Word(i + 1))
             {
                 part = $"{part}.{code[i + 1].Value}";
                 i += 2;
             }
 
+            var isShared = false;
+
             if (i < closeParen && code.Is(i, "shared"))
             {
+                isShared = true;
                 i++;
 
                 if (i + 1 < closeParen && code.Is(i, "with") && code.Word(i + 1))
@@ -9331,6 +9584,8 @@ internal static class EntityKeyCatalogReader
                     keys.AddSharedPart(memberName, part);
                 }
             }
+
+            keyParts.Add(new DeclaredKeyPart(part, isShared));
 
             while (i < closeParen && !code.Is(i, ","))
             {
@@ -9993,6 +10248,907 @@ internal sealed class SharedReferencesRewriter
 
         return candidates.Count == 1 ? candidates[0] : null;
     }
+}
+
+/// <summary>
+/// Rewrites removed literal reference assignments (<c>t.boss = 1</c>) and comparisons (<c>t.boss == 1</c>) in GOML
+/// data statements into explicit part form (<c>t.boss.id = 1</c>, <c>t.boss.id == 1</c>) when the reference has a
+/// single own key part, leaving <c>t.boss = null</c> and reference-to-reference copies/comparisons intact (086).
+/// </summary>
+internal sealed class MigrationDataReferencesRewriter
+{
+    private static readonly HashSet<string> StatementStarters = new(StringComparer.Ordinal)
+    {
+        "module",
+        "create",
+        "external",
+        "adopt",
+        "alter",
+        "rename",
+        "keep",
+        "restore",
+        "drop",
+        "declare",
+        "run",
+        "sql",
+        "postgres",
+        "sqlite",
+        "todo",
+        "without",
+        "insert",
+        "update",
+        "delete",
+    };
+
+    private static readonly HashSet<string> ContinuationOperators = new(StringComparer.Ordinal)
+    {
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "&&",
+        "||",
+        "==",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">=",
+        "?",
+        ":",
+        ",",
+        "=",
+        "(",
+        "[",
+        "is",
+        "in",
+        "not",
+        "and",
+        "or",
+    };
+
+    private static readonly HashSet<string> ComparisonOperators = new(StringComparer.Ordinal)
+    {
+        "==",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">=",
+    };
+
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly EntityKeyCatalog _catalog;
+    private readonly List<Note> _notes;
+    private readonly List<Edit> _edits = [];
+    private string _module = string.Empty;
+
+    private MigrationDataReferencesRewriter(
+        string text,
+        EntityKeyCatalog? external,
+        List<Note> notes
+    )
+    {
+        _text = text;
+        _code = new GoqlCode(text);
+        _catalog = external?.Clone() ?? new EntityKeyCatalog();
+        _notes = notes;
+    }
+
+    public static List<Edit> Edits(string text, List<Note> notes, EntityKeyCatalog? external = null)
+    {
+        var rewriter = new MigrationDataReferencesRewriter(text, external, notes);
+        rewriter.Scan();
+
+        return rewriter._edits;
+    }
+
+    private void Scan()
+    {
+        for (var i = 0; i < _code.Count; i++)
+        {
+            if (_code.IsModuleDirective(i))
+            {
+                _module = _code[i + 1].Value;
+                i++;
+
+                continue;
+            }
+
+            if (_code.Is(i, "run") && _code.Is(i + 1, "{"))
+            {
+                var close = _code.ClosingBraceOf(i + 1);
+                i = close < 0 ? _code.Count - 1 : close;
+
+                continue;
+            }
+
+            if (_code.Is(i, "declare") && _code.Is(i + 1, "{"))
+            {
+                i++;
+
+                continue;
+            }
+
+            if (EntityKeyCatalogReader.TryApplyStep(_catalog, _code, i, _module, out var afterStep))
+            {
+                i = afterStep;
+
+                continue;
+            }
+
+            if (_code.Is(i, "insert") && TryScanInsert(i, out var afterInsert))
+            {
+                i = afterInsert;
+
+                continue;
+            }
+
+            if (_code.Is(i, "update") && TryScanUpdate(i, out var afterUpdate))
+            {
+                i = afterUpdate;
+
+                continue;
+            }
+
+            if (_code.Is(i, "delete") && TryScanDelete(i, out var afterDelete))
+            {
+                i = afterDelete;
+            }
+        }
+    }
+
+    private bool TryScanInsert(int start, out int after)
+    {
+        after = start;
+
+        if (!TryReadDataHeader(start + 1, out var entity, out var alias, out var cursor))
+        {
+            return false;
+        }
+
+        var openBrace = FindOpenBrace(cursor);
+
+        if (openBrace < 0)
+        {
+            return false;
+        }
+
+        var closeBrace = _code.ClosingBraceOf(openBrace);
+
+        if (closeBrace < 0)
+        {
+            return false;
+        }
+
+        if (entity is { } resolved)
+        {
+            ScanConditionClauses(cursor, openBrace, alias, resolved);
+            ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
+        }
+
+        after = closeBrace;
+
+        var next = closeBrace + 1;
+
+        if (_code.Is(next, "else") && _code.Is(next + 1, "update"))
+        {
+            if (_code.Is(next + 2, "same"))
+            {
+                after = next + 2;
+
+                return true;
+            }
+
+            var updateOpen = FindOpenBrace(next + 2);
+
+            if (updateOpen >= 0)
+            {
+                var updateClose = _code.ClosingBraceOf(updateOpen);
+
+                if (updateClose >= 0)
+                {
+                    if (entity is { } resolvedForUpdate)
+                    {
+                        ScanConditionClauses(next + 2, updateOpen, alias, resolvedForUpdate);
+                        ScanAssignmentBlock(updateOpen, updateClose, alias, resolvedForUpdate);
+                    }
+
+                    after = updateClose;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private bool TryScanUpdate(int start, out int after)
+    {
+        after = start;
+
+        if (!TryReadDataHeader(start + 1, out var entity, out var alias, out var cursor))
+        {
+            return false;
+        }
+
+        var openBrace = FindOpenBrace(cursor);
+
+        if (openBrace < 0)
+        {
+            return false;
+        }
+
+        var closeBrace = _code.ClosingBraceOf(openBrace);
+
+        if (closeBrace < 0)
+        {
+            return false;
+        }
+
+        if (entity is { } resolved)
+        {
+            ScanConditionClauses(cursor, openBrace, alias, resolved);
+            ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
+        }
+
+        after = closeBrace;
+
+        return true;
+    }
+
+    private bool TryScanDelete(int start, out int after)
+    {
+        after = start;
+
+        if (!TryReadDataHeader(start + 1, out var entity, out var alias, out var cursor))
+        {
+            return false;
+        }
+
+        var end = FindDeleteEnd(cursor);
+
+        if (entity is { } resolved)
+        {
+            ScanConditionClauses(cursor, end, alias, resolved);
+        }
+
+        after = Math.Max(start, end - 1);
+
+        return true;
+    }
+
+    private bool TryReadDataHeader(
+        int start,
+        out (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
+        out string alias,
+        out int next
+    )
+    {
+        entity = null;
+        alias = string.Empty;
+        next = start;
+
+        var (entityMod, entityName, afterName) = _code.ReadQualifiedName(start, _module);
+
+        if (entityName is null || !_code.Word(afterName))
+        {
+            return false;
+        }
+
+        alias = _code[afterName].Value;
+        entity = _catalog.ResolveWithModule(entityMod, entityName);
+        next = afterName + 1;
+
+        return true;
+    }
+
+    private int FindOpenBrace(int start)
+    {
+        var depth = 0;
+
+        for (var i = start; i < _code.Count; i++)
+        {
+            if (_code.Is(i, "(") || _code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")") || _code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0)
+            {
+                if (_code.Is(i, "{"))
+                {
+                    return i;
+                }
+
+                if (_code.Is(i, ";") || _code.Is(i, "}"))
+                {
+                    return -1;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private int FindDeleteEnd(int start)
+    {
+        var depth = 0;
+
+        for (var i = start; i < _code.Count; i++)
+        {
+            if (_code.Is(i, "(") || _code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")") || _code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0)
+            {
+                if (_code.Is(i, ";") || _code.Is(i, "}"))
+                {
+                    return i;
+                }
+
+                if (
+                    i > start
+                    && HasLineBreakBetween(i - 1, i)
+                    && StatementStarters.Contains(_code[i].Value)
+                )
+                {
+                    return i;
+                }
+            }
+        }
+
+        return _code.Count;
+    }
+
+    private void ScanAssignmentBlock(
+        int openBrace,
+        int closeBrace,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
+    )
+    {
+        var i = openBrace + 1;
+
+        while (i < closeBrace)
+        {
+            if (_code.Is(i, ";") || _code.Is(i, "overwrite"))
+            {
+                i++;
+
+                continue;
+            }
+
+            if (
+                _code.Is(i, alias)
+                && _code.Is(i + 1, ".")
+                && _code.Word(i + 2)
+                && i + 2 < closeBrace
+            )
+            {
+                var memberIndex = i + 2;
+                var memberName = _code[memberIndex].Value;
+                var opStart = memberIndex + 1;
+
+                if (TryReadReplaceOperator(opStart, closeBrace, out var rhsStart))
+                {
+                    var rhsEnd = FindAssignmentEnd(rhsStart, closeBrace, alias);
+
+                    if (entity.Key.References.TryGetValue(memberName, out var reference))
+                    {
+                        RewriteReferenceAssignment(
+                            alias,
+                            memberIndex,
+                            memberName,
+                            entity.Module,
+                            entity.Key,
+                            reference,
+                            rhsStart,
+                            rhsEnd
+                        );
+                    }
+
+                    i = rhsEnd;
+
+                    continue;
+                }
+            }
+
+            i++;
+        }
+    }
+
+    private bool TryReadReplaceOperator(int start, int limit, out int rhsStart)
+    {
+        rhsStart = start;
+
+        if (start < limit && _code.Is(start, "="))
+        {
+            rhsStart = start + 1;
+
+            return true;
+        }
+
+        if (
+            start + 2 < limit
+            && _code.Is(start, "?")
+            && _code.Is(start + 1, "?")
+            && _code.Is(start + 2, "=")
+        )
+        {
+            rhsStart = start + 3;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private int FindAssignmentEnd(int rhsStart, int closeBrace, string alias)
+    {
+        var depth = 0;
+
+        for (var i = rhsStart; i < closeBrace; i++)
+        {
+            if (_code.Is(i, "(") || _code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")") || _code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0)
+            {
+                if (_code.Is(i, ";"))
+                {
+                    return i;
+                }
+
+                if (
+                    i > rhsStart
+                    && HasLineBreakBetween(i - 1, i)
+                    && !ContinuationOperators.Contains(_code[i - 1].Value)
+                    && StartsAssignment(i, closeBrace, alias)
+                )
+                {
+                    return i;
+                }
+            }
+        }
+
+        return closeBrace;
+    }
+
+    private bool StartsAssignment(int index, int closeBrace, string alias) =>
+        _code.Is(index, "overwrite")
+        || (
+            index + 2 < closeBrace
+            && _code.Is(index, alias)
+            && _code.Is(index + 1, ".")
+            && _code.Word(index + 2)
+        );
+
+    private void RewriteReferenceAssignment(
+        string alias,
+        int memberIndex,
+        string memberName,
+        string entityModule,
+        EntityKeyCatalog.ResolvedEntityKey entity,
+        DeclaredReference reference,
+        int rhsStart,
+        int rhsEnd
+    )
+    {
+        StripOuterParens(ref rhsStart, ref rhsEnd);
+
+        if (rhsStart >= rhsEnd)
+        {
+            return;
+        }
+
+        if (rhsStart + 1 == rhsEnd && _code.Is(rhsStart, "null"))
+        {
+            return;
+        }
+
+        if (IsReferenceOfEntity(rhsStart, rhsEnd, alias, entity))
+        {
+            return;
+        }
+
+        ApplyReferencePartRewrite(alias, memberIndex, memberName, entityModule, reference, "= …");
+    }
+
+    private void ScanConditionClauses(
+        int start,
+        int end,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
+    )
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (!_code.Is(i, "where") && !_code.Is(i, "if"))
+            {
+                continue;
+            }
+
+            var clauseEnd = FindConditionClauseEnd(i + 1, end);
+            ScanExpressionTokens(i + 1, clauseEnd, alias, entity);
+            i = clauseEnd - 1;
+        }
+    }
+
+    private int FindConditionClauseEnd(int start, int limit)
+    {
+        var depth = 0;
+
+        for (var i = start; i < limit; i++)
+        {
+            if (_code.Is(i, "(") || _code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")") || _code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (
+                depth == 0
+                && (_code.Is(i, "set") || _code.Is(i, "where") || _code.Is(i, "if"))
+            )
+            {
+                return i;
+            }
+        }
+
+        return limit;
+    }
+
+    private void ScanExpressionTokens(
+        int start,
+        int end,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
+    )
+    {
+        for (var i = start; i + 2 < end; i++)
+        {
+            if (!_code.Is(i, alias) || !_code.Is(i + 1, ".") || !_code.Word(i + 2))
+            {
+                continue;
+            }
+
+            var memberIndex = i + 2;
+            var memberName = _code[memberIndex].Value;
+
+            if (memberIndex + 1 < end && _code.Is(memberIndex + 1, "."))
+            {
+                continue;
+            }
+
+            if (!entity.Key.References.TryGetValue(memberName, out var reference))
+            {
+                continue;
+            }
+
+            var rightOp = memberIndex + 1;
+
+            if (
+                rightOp < end
+                && (
+                    _code.Is(rightOp, "in")
+                    || (
+                        _code.Is(rightOp, "not") && rightOp + 1 < end && _code.Is(rightOp + 1, "in")
+                    )
+                )
+            )
+            {
+                ApplyReferencePartRewrite(
+                    alias,
+                    memberIndex,
+                    memberName,
+                    entity.Module,
+                    reference,
+                    "in […]"
+                );
+
+                i = memberIndex;
+
+                continue;
+            }
+
+            if (
+                rightOp < end
+                && ComparisonOperators.Contains(_code[rightOp].Value)
+                && !IsNullOrReferenceOperand(rightOp + 1, end, alias, entity.Key)
+            )
+            {
+                ApplyReferencePartRewrite(
+                    alias,
+                    memberIndex,
+                    memberName,
+                    entity.Module,
+                    reference,
+                    $"{_code[rightOp].Value} …"
+                );
+
+                i = memberIndex;
+
+                continue;
+            }
+
+            if (
+                i > start
+                && ComparisonOperators.Contains(_code[i - 1].Value)
+                && !IsNullOrReferenceBefore(start, i - 1, alias, entity.Key)
+            )
+            {
+                ApplyReferencePartRewrite(
+                    alias,
+                    memberIndex,
+                    memberName,
+                    entity.Module,
+                    reference,
+                    $"{_code[i - 1].Value} …"
+                );
+
+                i = memberIndex;
+            }
+        }
+    }
+
+    private bool IsNullOrReferenceOperand(
+        int start,
+        int limit,
+        string alias,
+        EntityKeyCatalog.ResolvedEntityKey entity
+    )
+    {
+        var cursor = start;
+
+        while (cursor < limit && _code.Is(cursor, "("))
+        {
+            cursor++;
+        }
+
+        if (cursor < limit && _code.Is(cursor, "null"))
+        {
+            return true;
+        }
+
+        if (
+            cursor + 2 < limit
+            && _code.Is(cursor, alias)
+            && _code.Is(cursor + 1, ".")
+            && _code.Word(cursor + 2)
+            && !(cursor + 3 < limit && _code.Is(cursor + 3, "."))
+            && entity.References.ContainsKey(_code[cursor + 2].Value)
+        )
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsNullOrReferenceBefore(
+        int start,
+        int opIndex,
+        string alias,
+        EntityKeyCatalog.ResolvedEntityKey entity
+    )
+    {
+        var last = opIndex - 1;
+
+        while (last >= start && _code.Is(last, ")"))
+        {
+            last--;
+        }
+
+        if (last >= start && _code.Is(last, "null"))
+        {
+            return true;
+        }
+
+        if (
+            last - 2 >= start
+            && _code.Is(last - 2, alias)
+            && _code.Is(last - 1, ".")
+            && _code.Word(last)
+            && !(last - 3 >= start && _code.Is(last - 3, "."))
+            && entity.References.ContainsKey(_code[last].Value)
+        )
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsReferenceOfEntity(
+        int start,
+        int end,
+        string alias,
+        EntityKeyCatalog.ResolvedEntityKey entity
+    ) =>
+        start + 3 == end
+        && _code.Is(start, alias)
+        && _code.Is(start + 1, ".")
+        && _code.Word(start + 2)
+        && entity.References.ContainsKey(_code[start + 2].Value);
+
+    private void StripOuterParens(ref int start, ref int end)
+    {
+        while (start + 1 < end && _code.Is(start, "(") && _code.ClosingOf(start) == end - 1)
+        {
+            start++;
+            end--;
+        }
+    }
+
+    private void ApplyReferencePartRewrite(
+        string alias,
+        int memberIndex,
+        string memberName,
+        string entityModule,
+        DeclaredReference reference,
+        string exampleSuffix
+    )
+    {
+        var resolution = ResolveSingleOwnPart(entityModule, reference, []);
+
+        if (resolution.PartPath is { } partPath)
+        {
+            var token = _code[memberIndex];
+            _edits.Add(new Edit(token.End, token.End, "." + partPath));
+
+            return;
+        }
+
+        var line = Lines.NumberOf(_text, _code[memberIndex].Start);
+
+        _notes.Add(
+            new Note(
+                line,
+                $"'{alias}.{memberName}' could not be rewritten ({resolution.Reason}); "
+                    + $"rewrite it by hand as '{alias}.{memberName}.<part> {exampleSuffix}'"
+            )
+        );
+    }
+
+    private (string? PartPath, string? Reason) ResolveSingleOwnPart(
+        string entityModule,
+        DeclaredReference reference,
+        HashSet<(string Module, string Target)> visited
+    )
+    {
+        var ownParts = OwnPartsFromByClause(reference);
+
+        if (ownParts is null)
+        {
+            if (
+                _catalog.ResolveWithModule(entityModule, reference.TargetType)
+                is not var (targetModule, target)
+            )
+            {
+                return (null, $"target '{reference.TargetType}' is not declared here");
+            }
+
+            if (!visited.Add((targetModule, reference.TargetType)))
+            {
+                return (null, $"circular key reference through '{reference.TargetType}'");
+            }
+
+            ownParts = OwnPartsFromTarget(target, reference.OldSharedParts);
+
+            if (ownParts is null || ownParts.Count == 0)
+            {
+                return (null, $"'{reference.TargetType}' has no single own key part");
+            }
+
+            return ExpandSinglePart(targetModule, target, ownParts, visited);
+        }
+
+        if (ownParts.Count == 0)
+        {
+            return (null, "all key parts are shared");
+        }
+
+        if (ownParts.Count > 1)
+        {
+            return (null, $"it has several own key parts ({string.Join(", ", ownParts)})");
+        }
+
+        if (
+            _catalog.ResolveWithModule(entityModule, reference.TargetType)
+            is var (mod, resolvedTarget)
+        )
+        {
+            if (visited.Add((mod, reference.TargetType)))
+            {
+                return ExpandSinglePart(mod, resolvedTarget, ownParts, visited);
+            }
+        }
+
+        return (ownParts[0], null);
+    }
+
+    private (string? PartPath, string? Reason) ExpandSinglePart(
+        string targetModule,
+        EntityKeyCatalog.ResolvedEntityKey target,
+        List<string> ownParts,
+        HashSet<(string Module, string Target)> visited
+    )
+    {
+        if (ownParts.Count > 1)
+        {
+            return (null, $"it has several own key parts ({string.Join(", ", ownParts)})");
+        }
+
+        var part = ownParts[0];
+
+        if (
+            !part.Contains('.', StringComparison.Ordinal)
+            && target.References.TryGetValue(part, out var nested)
+        )
+        {
+            var inner = ResolveSingleOwnPart(targetModule, nested, visited);
+
+            return inner.PartPath is { } innerPath
+                ? ($"{part}.{innerPath}", null)
+                : (null, inner.Reason);
+        }
+
+        return (part, null);
+    }
+
+    private static List<string>? OwnPartsFromByClause(DeclaredReference reference) =>
+        reference.KeyParts.Count == 0
+            ? null
+            : [.. reference.KeyParts.Where(x => !x.IsShared).Select(x => x.Part)];
+
+    private static List<string>? OwnPartsFromTarget(
+        EntityKeyCatalog.ResolvedEntityKey target,
+        List<string> oldSharedParts
+    )
+    {
+        if (oldSharedParts.Count == 0)
+        {
+            return target.Primary.Count > 0 ? [.. target.Primary] : null;
+        }
+
+        var sharedSet = new HashSet<string>(oldSharedParts, StringComparer.Ordinal);
+
+        if (
+            target.Primary.Count > 0
+            && oldSharedParts.All(x => target.Primary.Contains(x, StringComparer.Ordinal))
+        )
+        {
+            return [.. target.Primary.Where(x => !sharedSet.Contains(x))];
+        }
+
+        var matchingUnique = target.Uniques.FirstOrDefault(u =>
+            oldSharedParts.All(x => u.Contains(x, StringComparer.Ordinal))
+        );
+
+        return matchingUnique is not null
+            ? [.. matchingUnique.Where(x => !sharedSet.Contains(x))]
+            : null;
+    }
+
+    private bool HasLineBreakBetween(int first, int second) =>
+        _text[_code[first].End.._code[second].Start].Any(GoqlTokens.IsLineEnd);
 }
 
 /// <summary>
@@ -13896,10 +15052,17 @@ internal static class GoqlFile
             )
         );
 
-        return Edit.Apply(
+        var shared = Edit.Apply(
             ruled,
             SharedReferencesRewriter.Edits(SqlBlocks.Blanked(ruled), notes, external)
         );
+
+        return isMigration
+            ? Edit.Apply(
+                shared,
+                MigrationDataReferencesRewriter.Edits(SqlBlocks.Blanked(shared), notes, external)
+            )
+            : shared;
     }
 
     // What follows it is not read, so what would be converted there is left. Only a whole file is sure to be GoodbQL: a

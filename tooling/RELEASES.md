@@ -24,6 +24,15 @@
   `<Entity>Key` (primary key) for single-column PKs as well as composite PKs. Assigning that binding to a reference that
   points `by (…)` another key is `ORM637` (take the referenced part with `returning r.code` and assign
   `b.room.code = code`); comparing or assigning it to a plain scalar column requires an explicit `returning x.id`.
+- **Break (`.goml` data statements writing or comparing a reference):** assigning a plain literal to a reference
+  (`insert Task t { t.id = 1; t.boss = 1 }`) or comparing a reference with a literal (`where t.boss == 1`) in a `.goml`
+  data statement is now `ORM239` — also in already-applied migrations, which stops `status`, `create`, and `apply` until
+  updated to assign or compare by part (`t.boss.id = 1`, `t.boss.id == 1`; `t.boss = null` stays valid for optional
+  references). `tooling/convert-annotations` rewrites single-own-part reference writes and comparisons in `.goml` data
+  statements using the migration folder's schema (and notes any that must be rewritten by hand). After converting applied
+  `.goml` files, run `goodb migration lock`, then on each database run `goodb migration mark <name> --forget` from the
+  last recorded migration back to the first converted one and `goodb migration mark <name> --applied` for each in file
+  order with no `apply` in between ("Upgrading Syntax In Applied Migrations" in the migrations guide).
 - **Grammars & editors:** Tree-sitter (`goodbql`), TextMate (`goodbql`), completion (single-PK and alternate-key entity
   parameters/records, `by (…)` key parts without `shared`, dotted assignment `b.room.<part>`), hover, and go-to-definition
   support the new parameter and part-assignment syntax.
