@@ -12190,7 +12190,7 @@ internal sealed class LineEndsRewriter
             && _code.Word(header + 1)
         )
         {
-            var after = SkipTypeName(header + 1, limit);
+            var after = _code.EndOfTypeExpression(header + 1);
 
             return after < limit && (_code.Is(after, "{") || _code.Is(after, "extending"));
         }
@@ -12204,6 +12204,7 @@ internal sealed class LineEndsRewriter
                 "function" => named && _code.Is(index + 2, "("),
                 "group" => named && _code.Is(index + 2, "{"),
                 "create" or "adopt" when _code.Is(index + 1, "external") => true,
+                "external" => _code.Is(index + 1, "@") || _code.Is(index + 1, "entity"),
                 "without" => _code.Is(index + 1, "transaction"),
                 _ => false,
             }

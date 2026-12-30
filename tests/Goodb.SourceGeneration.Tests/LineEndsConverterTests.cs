@@ -869,6 +869,21 @@ public sealed class LineEndsConverterTests
         await AssertLeftAsItIs("Messages.cs", code);
     }
 
+    [Test]
+    [Arguments("external entity a.U { id: Int @primary }")]
+    [Arguments("external @table(\"u\") entity a.U { id: Int @primary }")]
+    [Arguments("external entity U { id: Int @primary }")]
+    public async Task Separates_an_external_entity_from_the_statement_before_it(string statement)
+    {
+        const string first = "create entity a.A { id: Int @primary }";
+
+        await AssertConvertsAndIsIdempotent(
+            "0001_init.goml",
+            $"{first} {statement}",
+            $"{first}; {statement}"
+        );
+    }
+
     private static async Task AssertLeftAsItIs(string name, string text)
     {
         var (exitCode, converted, output) = Run(name, text);
