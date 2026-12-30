@@ -19,7 +19,7 @@ Goodb is **alpha** pre-release software: the language and API still change betwe
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | Goodb counts a `concurrency` member: 0 at the insert, `+ 1` in every `update`. The condition on the version stays in the `where` of the mutation. |
 | Checks written in SQL (`language: "sql"`), and checks of one database (`@postgres::check`, `@sqlite::check`) | **Implemented** | See the [schema guide](guides/types-and-constraints.md#checks-written-in-sql). Goodb does not read the SQL; none on a `scalar`. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
-| `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables are not: a specification of their own. |
+| `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables do not exist yet. |
 | Names across files and modules (`module.Name`) | **Implemented** | A name is looked for in its module, then in the whole project. See the [schema guide](guides/schema-basics.md#names-across-files-and-modules). |
 | `external entity`: a table that the project does not own | **Implemented** | Never created, altered or dropped; `apply`, `status` and `baseline` check its columns. See the [schema guide](guides/custom-types-and-database-features.md#external-entities). |
 | Foreign keys | **Implemented** | For references to an entity with a key of one column or of several, whose parts may be shared with members of the owner. |

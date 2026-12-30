@@ -137,6 +137,12 @@ dotnet remove package Goodb.Provider.Sqlite
 dotnet add package Goodb.Provider.PostgreSql --prerelease
 ```
 
+É preciso um servidor PostgreSQL com um banco de dados vazio, que o `goodb` não cria:
+
+```sql
+create database hello_goodb;
+```
+
 Aplique a migration existente no PostgreSQL:
 
 ```sh
