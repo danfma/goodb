@@ -1428,6 +1428,65 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    public async Task Puts_the_rules_of_an_entity_of_one_line_in_lines_of_their_own()
+    {
+        var (code, converted) = Convert(
+            "schema.goql",
+            "@unique(a, b)\n  entity E { a: Int; b: Int }\n"
+        );
+
+        await Assert.That(code).IsEqualTo(0);
+
+        await Assert
+            .That(converted)
+            .IsEqualTo(
+                "  entity E { a: Int; b: Int\n    rules {\n      unique(a, b)\n    }\n  }\n"
+            );
+    }
+
+    // The commas of a list are not those of the arguments of the check.
+    [Test]
+    [Arguments("state in [\"a\", \"b\"] || ended_at is null")]
+    [Arguments("state not in [\"a\", \"b\"] || ended_at is null")]
+    [Arguments("ended_at is null || state in [\"a\", \"b\"]")]
+    [Arguments("state in [\"a\", \"b\"] && state != \"c\" || ended_at is null")]
+    public async Task Puts_a_check_of_two_members_in_the_rules_whatever_its_list_has(
+        string condition
+    )
+    {
+        var (code, converted) = Convert(
+            "schema.goql",
+            $"@check({condition}, name: \"two\")\nentity Job {{\n  state: String\n  ended_at: Int?\n}}\n"
+        );
+
+        await Assert.That(code).IsEqualTo(0);
+
+        await Assert
+            .That(converted)
+            .IsEqualTo(
+                "entity Job {\n  state: String\n  ended_at: Int?\n\n  rules {\n    "
+                    + $"check({condition}, name: \"two\")\n  }}\n}}\n"
+            );
+    }
+
+    [Test]
+    [Arguments("state in [\"a\", \"b\"]")]
+    [Arguments("state not in [\"a\", \"b\"]")]
+    public async Task Moves_a_check_of_one_member_with_a_list_to_it(string condition)
+    {
+        var (code, converted) = Convert(
+            "schema.goql",
+            $"@check({condition}, name: \"one\")\nentity Job {{\n  state: String\n}}\n"
+        );
+
+        await Assert.That(code).IsEqualTo(0);
+
+        await Assert
+            .That(converted)
+            .IsEqualTo($"entity Job {{\n  state: String @check({condition}, name: \"one\")\n}}\n");
+    }
+
+    [Test]
     [Arguments(
         "schema.goql",
         "@check(price > 0)\nentity Item {\n  id: Int @primary;\n  price: Int;\n}\n",
