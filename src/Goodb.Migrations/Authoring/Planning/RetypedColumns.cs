@@ -37,11 +37,13 @@ internal static class RetypedColumns
 
         var declare = ofPlan[at];
         var later = ofPlan.Skip(at + 1).Select(x => x.After).ToList();
+
         var before = PhysicalLowering.TablesOf(
             declare.Before,
             [declare.After, .. later],
             convention
         );
+
         var after = PhysicalLowering.TablesOf(declare.After, later, convention);
         var origins = MemberOrigins.Of(new ReplayUnit(declare));
 

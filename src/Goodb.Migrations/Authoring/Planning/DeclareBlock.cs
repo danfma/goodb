@@ -58,7 +58,7 @@ internal sealed class DeclareBlock
     /// <param name="retyped">The columns that the SQL of the person gives another type, one to a line.</param>
     public void WriteTo(MigrationText migration, IReadOnlyList<string> retyped)
     {
-        if (_statements.Count == 0)
+        if (IsEmpty)
         {
             return;
         }

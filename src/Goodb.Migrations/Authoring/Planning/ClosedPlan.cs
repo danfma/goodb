@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
@@ -41,9 +42,22 @@ internal static class ClosedPlan
         // What a 'declare' retypes is read off the replay of it, and then written over it.
         if (plan.HasDeclare)
         {
-            var retyped = RetypedColumns.Of(ReplayOf(plan.Text).Steps, Planned, convention, target);
+            var replay = ReplayOf(plan.Text);
 
-            plan = MigrationPlanner.Plan(given, project, convention, extensions, target, retyped);
+            // A plan that does not replay is refused by who asked for it, and has no tables to read.
+            if (!replay.Diagnostics.Any(x => x.IsErrorBesidesTodo))
+            {
+                var retyped = RetypedColumns.Of(replay.Steps, Planned, convention, target);
+
+                plan = MigrationPlanner.Plan(
+                    given,
+                    project,
+                    convention,
+                    extensions,
+                    target,
+                    retyped
+                );
+            }
         }
 
         if (plan.MovedFunctions.Count == 0)
