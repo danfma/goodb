@@ -1,11 +1,10 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
-using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
@@ -56,7 +55,10 @@ public sealed class ConstraintAgreementTests
             ]
         );
 
-        var review = ConstraintAgreement.Compare([table], [actual], PostgresDialect());
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
 
         await Assert.That(review.Constraints.Missing).IsEmpty();
         await Assert.That(review.Constraints.Warnings).IsEmpty();
@@ -65,7 +67,7 @@ public sealed class ConstraintAgreementTests
     }
 
     [Test]
-    public async Task Primary_key_and_unique_require_columns_in_the_same_order()
+    public async Task Primary_key_and_unique_require_columns_in_the_same_order_and_drop_conflicting_names()
     {
         var table = TableOf(Schema, "booking");
 
@@ -85,15 +87,28 @@ public sealed class ConstraintAgreementTests
             ]
         );
 
-        var review = ConstraintAgreement.Compare([table], [actual], PostgresDialect());
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
 
         await Assert.That(review.Constraints.Missing.Count).IsEqualTo(2);
+
         await Assert
             .That(review.Constraints.Missing[0])
-            .Contains("primary key over \"tenant_id\", \"seq\"");
+            .Contains("primary key over \"tenant_id\", \"seq\"")
+            .And.Contains(
+                "ALTER TABLE \"app\".\"booking\" DROP CONSTRAINT \"booking_pkey\", "
+                    + "ADD CONSTRAINT \"booking_pkey\" PRIMARY KEY (\"tenant_id\", \"seq\");"
+            );
+
         await Assert
             .That(review.Constraints.Missing[1])
-            .Contains("unique constraint over \"room_id\", \"day\"");
+            .Contains("unique constraint over \"room_id\", \"day\"")
+            .And.Contains(
+                "ALTER TABLE \"app\".\"booking\" DROP CONSTRAINT \"booking_room_id_day_key\", "
+                    + "ADD CONSTRAINT \"booking_room_id_day_key\" UNIQUE (\"room_id\", \"day\");"
+            );
     }
 
     [Test]
@@ -117,7 +132,10 @@ public sealed class ConstraintAgreementTests
             ]
         );
 
-        var review = ConstraintAgreement.Compare([table], [actual], PostgresDialect());
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
 
         await Assert
             .That(review.Constraints.Missing.Single())
@@ -148,7 +166,10 @@ public sealed class ConstraintAgreementTests
             ForeignKeys: []
         );
 
-        var review = ConstraintAgreement.Compare([table], [actual], PostgresDialect());
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
 
         await Assert.That(review.Constraints.Missing).IsEmpty();
     }
@@ -175,7 +196,10 @@ public sealed class ConstraintAgreementTests
             ]
         );
 
-        var review = ConstraintAgreement.Compare([table], [actual], PostgresDialect());
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
 
         await Assert.That(review.Constraints.Missing).IsEmpty();
         await Assert.That(review.Constraints.Warnings.Count).IsEqualTo(2);
@@ -189,6 +213,47 @@ public sealed class ConstraintAgreementTests
             .That(review.Constraints.Warnings[1])
             .Contains("NOT VALID")
             .And.Contains("VALIDATE CONSTRAINT \"fk_unvalidated\"");
+    }
+
+    [Test]
+    public async Task Not_valid_foreign_key_with_mismatched_delete_rule_reports_only_delete_rule_mismatch()
+    {
+        const string cascadeSchema = """
+            create module app
+            create entity Account { id: Int @primary }
+            create entity Contract {
+              id: Int @primary
+              account: Account @when_deleted(delete)
+            }
+            """;
+
+        var table = TableOf(cascadeSchema, "contract");
+
+        var actual = new FoundTableConstraints(
+            PrimaryKey: new FoundKeyConstraint("contract_pkey", ["id"]),
+            Uniques: [],
+            Checks: [],
+            ForeignKeys:
+            [
+                new FoundForeignKey(
+                    "contract_account_id_fkey",
+                    new TableRef("app", "account"),
+                    [new ForeignKeyColumn("account_id", "id")],
+                    DatabaseDeleteAction.NoAction,
+                    [],
+                    IsValid: false
+                ),
+            ]
+        );
+
+        var review = ConstraintAgreement.Compare(
+            [new InspectedTable(table, actual)],
+            new PostgreSqlConstraintDialect("public")
+        );
+
+        await Assert.That(review.Constraints.Missing).IsEmpty();
+        await Assert.That(review.Constraints.Warnings).IsEmpty();
+        await Assert.That(review.ForeignKeys.Mismatched.Single()).Contains("ON DELETE CASCADE");
     }
 
     [Test]
@@ -231,39 +296,5 @@ public sealed class ConstraintAgreementTests
         return PhysicalLowering
             .TablesOf(state, [], NamingConvention.SnakeCase)
             .Single(x => x.Table.Name == tableName);
-    }
-
-    private static ConstraintDialect PostgresDialect()
-    {
-        var renderer = PostgreSqlRenderer.Instance;
-
-        return new ConstraintDialect(
-            StringComparer.Ordinal,
-            ConstraintNames.AsStored,
-            renderer.QualifyTable,
-            static expected => new TableRef(
-                ConstraintNames.AsStored(expected.Schema ?? "public"),
-                ConstraintNames.AsStored(expected.Name)
-            ),
-            table =>
-                [
-                    .. PostgreSqlTranslation
-                        .Instance.ConstraintsKept(table)
-                        .Where(x => renderer.ConstraintDefinition(x).Length > 0),
-                ],
-            (table, constraint) =>
-                $"Run: ALTER TABLE {renderer.QualifyTable(table)} ADD {renderer.ConstraintDefinition(constraint)};",
-            (table, definition, existing) =>
-            {
-                var qualified = renderer.QualifyTable(table);
-                var added = renderer.ForeignKeyDefinition(definition);
-
-                return existing?.Name is { } name
-                    ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {renderer.Quote(name)}, ADD {added};"
-                    : $"Run: ALTER TABLE {qualified} ADD {added};";
-            },
-            (table, name) =>
-                $"Run: ALTER TABLE {renderer.QualifyTable(table)} VALIDATE CONSTRAINT {renderer.Quote(name)};"
-        );
     }
 }

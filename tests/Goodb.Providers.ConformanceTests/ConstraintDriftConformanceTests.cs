@@ -5,7 +5,6 @@ using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
-using Goodb.Migrations.Translation;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -51,8 +50,6 @@ public sealed class ConstraintDriftConformanceTests
           }
         }
         """;
-
-    public static IEnumerable<string> Projects() => RepositorySchemas.Projects;
 
     [Test]
     [Arguments(
@@ -140,16 +137,22 @@ public sealed class ConstraintDriftConformanceTests
             """;
 
         const string pk = "CONSTRAINT \"booking_pkey\" PRIMARY KEY (\"id\")";
+
         const string unique =
             "CONSTRAINT \"booking_room_id_day_key\" UNIQUE (\"room_id\", \"day\")";
+
         const string oneOf =
             "CONSTRAINT \"booking_kind_oneof\" CHECK (\"kind\" IN ('standard', 'vip'))";
+
         const string min = "CONSTRAINT \"booking_seats_min\" CHECK (\"seats\" >= 1)";
         const string max = "CONSTRAINT \"booking_seats_max\" CHECK (\"seats\" <= 20)";
+
         const string len =
             "CONSTRAINT \"booking_note_len\" CHECK (length(\"note\") >= 2 AND length(\"note\") <= 100)";
+
         const string vipCheck =
             "CONSTRAINT \"booking_vip_seats\" CHECK (\"seats\" <= 10 OR \"kind\" = 'vip')";
+
         const string fk =
             "CONSTRAINT \"booking_room_id_fkey\" FOREIGN KEY (\"room_id\") REFERENCES \"app.room\" (\"id\")";
 
@@ -304,7 +307,7 @@ public sealed class ConstraintDriftConformanceTests
     }
 
     [Test]
-    public async Task Swapped_column_order_of_primary_key_or_unique_reports_ORM645_on_both_databases()
+    public async Task Swapped_column_order_of_primary_key_or_unique_reports_ORM645_and_actionable_remedy_on_both_databases()
     {
         const string schema = """
             create module app
@@ -320,7 +323,7 @@ public sealed class ConstraintDriftConformanceTests
             }
             """;
 
-        // PostgreSQL: PK (b, a) and UNIQUE (y, x) -> both missing.
+        // PostgreSQL: existing PK (b, a) under custom name and UNIQUE (y, x) under same name -> executable DROP+ADD SQL.
         await using var pg = await AppliedDatabase.CreateAsync();
 
         await pg.ExecuteAsync(
@@ -331,8 +334,8 @@ public sealed class ConstraintDriftConformanceTests
               b integer NOT NULL,
               x integer NOT NULL,
               y integer NOT NULL,
-              PRIMARY KEY (b, a),
-              UNIQUE (y, x)
+              CONSTRAINT slot_wrong_pk PRIMARY KEY (b, a),
+              CONSTRAINT slot_x_y_key UNIQUE (y, x)
             );
             """
         );
@@ -347,10 +350,28 @@ public sealed class ConstraintDriftConformanceTests
 
         await Assert.That(pgStatus.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(pgStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
+        const string fixPk =
+            "ALTER TABLE \"app\".\"slot\" DROP CONSTRAINT \"slot_wrong_pk\", "
+            + "ADD CONSTRAINT \"slot_pkey\" PRIMARY KEY (\"a\", \"b\");";
+
+        const string fixUnique =
+            "ALTER TABLE \"app\".\"slot\" DROP CONSTRAINT \"slot_x_y_key\", "
+            + "ADD CONSTRAINT \"slot_x_y_key\" UNIQUE (\"x\", \"y\");";
+
         await Assert
             .That(pgStatus.Divergences.Single().Message)
             .Contains("primary key over \"a\", \"b\"")
-            .And.Contains("unique constraint over \"x\", \"y\"");
+            .And.Contains(fixPk)
+            .And.Contains("unique constraint over \"x\", \"y\"")
+            .And.Contains(fixUnique);
+
+        await pg.ExecuteAsync(fixPk + "\n" + fixUnique);
+
+        var pgResolved = await StatusAsync(pg, schema);
+
+        await Assert.That(pgResolved.Standing).IsEqualTo(Standing.UpToDate);
+        await Assert.That(pgResolved.Divergences).IsEmpty();
 
         // SQLite: PK (b, a) and UNIQUE (y, x) -> both missing.
         await using var sq = SqliteAppliedDatabase.Create();
@@ -378,6 +399,7 @@ public sealed class ConstraintDriftConformanceTests
 
         await Assert.That(sqStatus.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
         await Assert
             .That(sqStatus.Divergences.Single().Message)
             .Contains("primary key over \"a\", \"b\"")
@@ -512,6 +534,7 @@ public sealed class ConstraintDriftConformanceTests
 
         await Assert.That(sqStatus.Standing).IsEqualTo(Standing.Diverged);
         await Assert.That(sqStatus.Divergences.Select(x => x.Code)).IsEquivalentTo(["ORM645"]);
+
         await Assert
             .That(sqStatus.Divergences.Single().Message)
             .Contains("\"score_ok\"")
@@ -645,6 +668,7 @@ public sealed class ConstraintDriftConformanceTests
         await pg.ExecuteAsync(
             "CREATE SCHEMA app; CREATE TABLE app.legacy (id integer, code text);"
         );
+
         await ApplyAsync(pg, schema);
 
         await pg.ExecuteAsync(
@@ -741,6 +765,7 @@ public sealed class ConstraintDriftConformanceTests
         await Assert.That(pgApplied.Notes.Single()).Contains("tag_code_key");
 
         await using var pgBase = await AppliedDatabase.CreateAsync();
+
         await pgBase.ExecuteAsync(
             "CREATE SCHEMA app; CREATE TABLE app.tag (id integer PRIMARY KEY, code text NOT NULL);"
         );
@@ -795,6 +820,7 @@ public sealed class ConstraintDriftConformanceTests
         await ApplyAsync(database, multiTable);
 
         var prepared = Directory(multiTable);
+
         var tables = prepared.TablesAfter([
             .. prepared.InFileOrder.Migrations.Select(x => x.File.Name),
         ]);
@@ -877,6 +903,8 @@ public sealed class ConstraintDriftConformanceTests
         await Assert.That(status.Divergences).IsEmpty();
         await Assert.That(status.Warnings).IsEmpty();
     }
+
+    public static IEnumerable<string> Projects() => RepositorySchemas.Projects;
 
     private static async Task<ApplyReport> ApplyAsync(
         AppliedDatabase database,

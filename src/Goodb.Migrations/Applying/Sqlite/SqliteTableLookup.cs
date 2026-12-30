@@ -7,8 +7,9 @@ using Goodb.SourceGeneration.Ir.Dialects;
 namespace Goodb.Migrations.Applying.Sqlite;
 
 /// <summary>
-/// Looks in a SQLite database for the tables of a replayed schema (031, "baseline"). Names are compared as SQLite
-/// compares them; types are not compared, and of the constraints a check alone by its name.
+/// Looks in a SQLite database for the tables and columns of a replayed schema (031, "baseline"). Names are compared as
+/// SQLite compares them; types are not compared. Constraints and foreign keys are compared by
+/// <see cref="SqliteConstraintLookup"/>.
 /// </summary>
 internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
 {
@@ -67,7 +68,7 @@ internal sealed class SqliteTableLookup(IDbSession session) : ITableLookup
         if (real.Unknown.Count > 0)
         {
             notes.Add(
-                $"The constraints of {quoted} were not compared: its statement holds {string.Join("; ", real.Unknown)}."
+                $"A rebuild of {quoted} would be refused because its statement holds clauses that the migrations do not declare (those clauses were not compared): {string.Join("; ", real.Unknown)}."
             );
         }
 

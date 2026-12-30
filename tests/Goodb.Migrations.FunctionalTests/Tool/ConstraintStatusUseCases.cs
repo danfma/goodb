@@ -127,6 +127,7 @@ public sealed class ConstraintStatusUseCases
 
         await Assert.That(relaxed.ExitCode).IsEqualTo(0).Because(relaxed.Transcript);
         await Assert.That(relaxed.Output).Contains("State: UpToDate");
+
         await Assert
             .That(relaxed.Error)
             .Contains("warning:")

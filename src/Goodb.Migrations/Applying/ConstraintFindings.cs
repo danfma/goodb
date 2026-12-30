@@ -1,3 +1,5 @@
+using Goodb.Migrations.Translation;
+
 namespace Goodb.Migrations.Applying;
 
 /// <summary>A primary key or unique constraint read from a database catalog.</summary>
@@ -25,6 +27,9 @@ internal sealed record FoundTableConstraints(
 {
     public static FoundTableConstraints Empty { get; } = new(null, [], [], []);
 }
+
+/// <summary>Pairs one expected table from the replayed migrations with the constraints read from the catalog.</summary>
+internal sealed record InspectedTable(PhysicalTable Table, FoundTableConstraints Actual);
 
 /// <summary>
 /// Compares the constraints declared by the applied migrations with those present in the database.

@@ -3,18 +3,6 @@ using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.Migrations.Applying;
 
-/// <summary>Dialect-specific rules for comparing table constraints and formatting remediation instructions.</summary>
-internal sealed record ConstraintDialect(
-    IEqualityComparer<string> NameComparer,
-    Func<string, string> NormalizeName,
-    Func<TableRef, string> FormatTable,
-    Func<TableRef, TableRef> NormalizeExpectedTarget,
-    Func<PhysicalTable, IReadOnlyList<ConstraintDef>> ExpectedConstraints,
-    Func<TableRef, ConstraintDef, string> FormatConstraintRemedy,
-    Func<TableRef, ForeignKeyDef, FoundForeignKey?, string> FormatForeignKeyRemedy,
-    Func<TableRef, string, string>? FormatValidateRemedy = null
-);
-
 /// <summary>
 /// Compares primary keys, unique constraints, checks, and foreign keys declared by the applied migrations against
 /// what a database catalog holds.
@@ -22,9 +10,8 @@ internal sealed record ConstraintDialect(
 internal static class ConstraintAgreement
 {
     public static ConstraintCatalogReview Compare(
-        IReadOnlyList<PhysicalTable> tables,
-        IReadOnlyList<FoundTableConstraints> actualByTable,
-        ConstraintDialect dialect
+        IReadOnlyList<InspectedTable> inspected,
+        IConstraintDialect dialect
     )
     {
         var missing = new List<string>();
@@ -32,10 +19,8 @@ internal static class ConstraintAgreement
         var fkMismatched = new List<string>();
         var fkWarnings = new List<string>();
 
-        for (var i = 0; i < tables.Count; i++)
+        foreach (var (table, actual) in inspected)
         {
-            var table = tables[i];
-            var actual = actualByTable[i];
             var tableLabel = dialect.FormatTable(table.Table);
 
             CompareConstraints(table, tableLabel, actual, dialect, missing, constraintWarnings);
@@ -45,23 +30,11 @@ internal static class ConstraintAgreement
                 continue;
             }
 
-            var fkDialect = new ForeignKeyDialect(
-                dialect.NameComparer,
-                dialect.NormalizeName,
-                dialect.FormatTable,
-                dialect.NormalizeExpectedTarget,
-                (definition, existing) =>
-                    dialect.FormatForeignKeyRemedy(table.Table, definition, existing),
-                dialect.FormatValidateRemedy is { } validate
-                    ? name => validate(table.Table, name)
-                    : null
-            );
-
             var fkFindings = ForeignKeyAgreement.Compare(
                 table,
                 tableLabel,
                 actual.ForeignKeys,
-                fkDialect
+                dialect
             );
 
             missing.AddRange(fkFindings.Missing);
@@ -76,11 +49,17 @@ internal static class ConstraintAgreement
         );
     }
 
+    public static string NotValidMessage(
+        string tableLabel,
+        string subject,
+        string validateRemedy
+    ) => $"{tableLabel} {subject} is NOT VALID: existing rows were never checked. {validateRemedy}";
+
     private static void CompareConstraints(
         PhysicalTable table,
         string tableLabel,
         FoundTableConstraints actual,
-        ConstraintDialect dialect,
+        IConstraintDialect dialect,
         List<string> missing,
         List<string> warnings
     )
@@ -99,6 +78,7 @@ internal static class ConstraintAgreement
                         missing,
                         warnings
                     );
+
                     break;
                 case ConstraintIrKind.Unique:
                     CompareUnique(
@@ -110,10 +90,12 @@ internal static class ConstraintAgreement
                         missing,
                         warnings
                     );
+
                     break;
                 case ConstraintIrKind.Check:
                 case ConstraintIrKind.Regex:
                     CompareCheck(table, tableLabel, constraint, actual, dialect, missing, warnings);
+
                     break;
             }
         }
@@ -124,7 +106,7 @@ internal static class ConstraintAgreement
         string tableLabel,
         ConstraintDef constraint,
         FoundTableConstraints actual,
-        ConstraintDialect dialect,
+        IConstraintDialect dialect,
         List<string> missing,
         List<string> warnings
     )
@@ -137,12 +119,10 @@ internal static class ConstraintAgreement
             if (
                 !found.IsValid
                 && found.Name is { } name
-                && dialect.FormatValidateRemedy is { } validate
+                && dialect.FormatValidateRemedy(table.Table, name) is { } validate
             )
             {
-                warnings.Add(
-                    NotValidMessage(tableLabel, "primary key", name, validate(table.Table, name))
-                );
+                warnings.Add(NotValidMessage(tableLabel, $"primary key \"{name}\"", validate));
             }
 
             return;
@@ -152,7 +132,7 @@ internal static class ConstraintAgreement
 
         missing.Add(
             $"{tableLabel} has no primary key over {cols} (declared as \"{constraint.Name}\"). "
-                + dialect.FormatConstraintRemedy(table.Table, constraint)
+                + dialect.FormatConstraintRemedy(table.Table, constraint, actual.PrimaryKey?.Name)
         );
     }
 
@@ -161,7 +141,7 @@ internal static class ConstraintAgreement
         string tableLabel,
         ConstraintDef constraint,
         FoundTableConstraints actual,
-        ConstraintDialect dialect,
+        IConstraintDialect dialect,
         List<string> missing,
         List<string> warnings
     )
@@ -177,27 +157,30 @@ internal static class ConstraintAgreement
             if (
                 !matched.IsValid
                 && matched.Name is { } name
-                && dialect.FormatValidateRemedy is { } validate
+                && dialect.FormatValidateRemedy(table.Table, name) is { } validate
             )
             {
                 warnings.Add(
-                    NotValidMessage(
-                        tableLabel,
-                        "unique constraint",
-                        name,
-                        validate(table.Table, name)
-                    )
+                    NotValidMessage(tableLabel, $"unique constraint \"{name}\"", validate)
                 );
             }
 
             return;
         }
 
+        var expectedName = dialect.NormalizeName(constraint.Name);
+
+        var sameName = actual
+            .Uniques.FirstOrDefault(x =>
+                x.Name is { } name && dialect.NameComparer.Equals(name, expectedName)
+            )
+            ?.Name;
+
         var cols = FormatColumns(constraint.Columns);
 
         missing.Add(
             $"{tableLabel} has no unique constraint over {cols} (declared as \"{constraint.Name}\"). "
-                + dialect.FormatConstraintRemedy(table.Table, constraint)
+                + dialect.FormatConstraintRemedy(table.Table, constraint, sameName)
         );
     }
 
@@ -206,7 +189,7 @@ internal static class ConstraintAgreement
         string tableLabel,
         ConstraintDef constraint,
         FoundTableConstraints actual,
-        ConstraintDialect dialect,
+        IConstraintDialect dialect,
         List<string> missing,
         List<string> warnings
     )
@@ -221,16 +204,12 @@ internal static class ConstraintAgreement
 
         if (matched is not null)
         {
-            if (!matched.IsValid && dialect.FormatValidateRemedy is { } validate)
+            if (
+                !matched.IsValid
+                && dialect.FormatValidateRemedy(table.Table, matched.Name) is { } validate
+            )
             {
-                warnings.Add(
-                    NotValidMessage(
-                        tableLabel,
-                        "check",
-                        matched.Name,
-                        validate(table.Table, matched.Name)
-                    )
-                );
+                warnings.Add(NotValidMessage(tableLabel, $"check \"{matched.Name}\"", validate));
             }
 
             return;
@@ -246,7 +225,7 @@ internal static class ConstraintAgreement
     private static bool ColumnsInOrderMatch(
         IReadOnlyList<string> expected,
         IReadOnlyList<string> actual,
-        ConstraintDialect dialect
+        IConstraintDialect dialect
     )
     {
         if (expected.Count != actual.Count)
@@ -264,14 +243,6 @@ internal static class ConstraintAgreement
 
         return true;
     }
-
-    private static string NotValidMessage(
-        string tableLabel,
-        string kind,
-        string name,
-        string validateRemedy
-    ) =>
-        $"{tableLabel} {kind} \"{name}\" is NOT VALID: existing rows were never checked. {validateRemedy}";
 
     private static string FormatColumns(IEnumerable<string> columns) =>
         string.Join(", ", columns.Select(x => $"\"{x}\""));

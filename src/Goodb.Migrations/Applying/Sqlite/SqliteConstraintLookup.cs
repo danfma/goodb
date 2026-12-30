@@ -1,6 +1,5 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Translation;
-using Goodb.Migrations.Translation.Sqlite;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 
@@ -13,8 +12,6 @@ namespace Goodb.Migrations.Applying.Sqlite;
 /// </summary>
 internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLookup
 {
-    private static readonly SqliteRenderer Renderer = SqliteRenderer.Instance;
-
     private readonly SqliteCatalog _catalog = new(session);
 
     /// <inheritdoc/>
@@ -24,7 +21,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
     )
     {
         var relevant = tables
-            .Where(x => ExpectedConstraintsOf(x).Count > 0 || x.ForeignKeys.Count > 0)
+            .Where(x => SqliteConstraintDialect.ExpectedOf(x).Count > 0 || x.ForeignKeys.Count > 0)
             .ToList();
 
         if (relevant.Count == 0)
@@ -32,24 +29,15 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
             return ConstraintCatalogReview.Empty;
         }
 
-        var actualByTable = new List<FoundTableConstraints>(relevant.Count);
+        var inspected = new List<InspectedTable>(relevant.Count);
 
         foreach (var table in relevant)
         {
-            actualByTable.Add(await ReadTableAsync(table, cancellationToken).ConfigureAwait(false));
+            var actual = await ReadTableAsync(table, cancellationToken).ConfigureAwait(false);
+            inspected.Add(new InspectedTable(table, actual));
         }
 
-        var dialect = new ConstraintDialect(
-            SqliteNameComparer.Instance,
-            static x => x,
-            Renderer.QualifyTable,
-            static expected => new TableRef(null, SqliteRenderer.TableName(expected)),
-            ExpectedConstraintsOf,
-            ConstraintRemedy,
-            ForeignKeyRemedy
-        );
-
-        return ConstraintAgreement.Compare(relevant, actualByTable, dialect);
+        return ConstraintAgreement.Compare(inspected, SqliteConstraintDialect.Instance);
     }
 
     private async ValueTask<FoundTableConstraints> ReadTableAsync(
@@ -58,7 +46,7 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
     )
     {
         var name = SqliteRenderer.TableName(table.Table);
-        var expected = ExpectedConstraintsOf(table);
+        var expected = SqliteConstraintDialect.ExpectedOf(table);
 
         var hasPrimaryKey = expected.Any(x => x.Kind == ConstraintIrKind.PrimaryKey);
         var hasUniques = expected.Any(x => x.Kind == ConstraintIrKind.Unique);
@@ -167,33 +155,6 @@ internal sealed class SqliteConstraintLookup(IDbSession session) : IConstraintLo
                 )),
         ];
     }
-
-    private static IReadOnlyList<ConstraintDef> ExpectedConstraintsOf(PhysicalTable table) =>
-        [
-            .. SqliteTranslation
-                .Instance.ConstraintsKept(table)
-                .Where(x => Renderer.ConstraintDefinition(x).Length > 0),
-        ];
-
-    private static string ConstraintRemedy(TableRef table, ConstraintDef constraint) =>
-        RebuildRemedy(Renderer.QualifyTable(table), Renderer.ConstraintDefinition(constraint));
-
-    private static string ForeignKeyRemedy(
-        TableRef table,
-        ForeignKeyDef definition,
-        FoundForeignKey? existing
-    ) =>
-        definition.SetNullColumns.Count > 0
-            ? $"SQLite does not support column-scoped ON DELETE SET NULL ({string.Join(", ", definition.SetNullColumns.Select(Renderer.Quote))})."
-            : RebuildRemedy(
-                Renderer.QualifyTable(table),
-                Renderer.ForeignKeyDefinition(definition)
-            );
-
-    private static string RebuildRemedy(string tableLabel, string clause) =>
-        $"Run PRAGMA foreign_keys = OFF before BEGIN, then inside the transaction rebuild {tableLabel} "
-        + $"with {clause}, run PRAGMA foreign_key_check, COMMIT, "
-        + "and run PRAGMA foreign_keys = ON after COMMIT.";
 
     private static DatabaseDeleteAction DeleteActionFromText(string text)
     {

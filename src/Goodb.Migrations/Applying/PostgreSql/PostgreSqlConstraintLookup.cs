@@ -1,10 +1,7 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Translation;
-using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Applying.PostgreSql;
 
@@ -37,8 +34,6 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
         + "LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace "
         + "ORDER BY t.ord, k.conname";
 
-    private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
-
     /// <inheritdoc/>
     public async ValueTask<ConstraintCatalogReview> ReviewAsync(
         IReadOnlyList<PhysicalTable> tables,
@@ -46,7 +41,9 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
     )
     {
         var relevant = tables
-            .Where(x => ExpectedConstraintsOf(x).Count > 0 || x.ForeignKeys.Count > 0)
+            .Where(x =>
+                PostgreSqlConstraintDialect.ExpectedOf(x).Count > 0 || x.ForeignKeys.Count > 0
+            )
             .ToList();
 
         if (relevant.Count == 0)
@@ -54,27 +51,19 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
             return ConstraintCatalogReview.Empty;
         }
 
-        var (actualByTable, currentSchema) = await FetchAllAsync(relevant, cancellationToken)
+        var (inspected, currentSchema) = await FetchAllAsync(relevant, cancellationToken)
             .ConfigureAwait(false);
 
-        var dialect = new ConstraintDialect(
-            StringComparer.Ordinal,
-            ConstraintNames.AsStored,
-            Renderer.QualifyTable,
-            expected => NormalizeTarget(expected, currentSchema),
-            ExpectedConstraintsOf,
-            ConstraintRemedy,
-            ForeignKeyRemedy,
-            ValidateRemedy
+        return ConstraintAgreement.Compare(
+            inspected,
+            new PostgreSqlConstraintDialect(currentSchema)
         );
-
-        return ConstraintAgreement.Compare(relevant, actualByTable, dialect);
     }
 
-    private async ValueTask<(
-        IReadOnlyList<FoundTableConstraints> Tables,
-        string CurrentSchema
-    )> FetchAllAsync(List<PhysicalTable> tables, CancellationToken cancellationToken)
+    private async ValueTask<(List<InspectedTable> Inspected, string CurrentSchema)> FetchAllAsync(
+        List<PhysicalTable> tables,
+        CancellationToken cancellationToken
+    )
     {
         var schemas = tables.Select(x => x.Table.Schema ?? string.Empty).ToArray();
         var names = tables.Select(x => x.Table.Name).ToArray();
@@ -127,45 +116,15 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
             builders[row.Ordinal - 1].Add(row);
         }
 
-        return ([.. builders.Select(x => x.Build())], currentSchema);
+        var inspected = new List<InspectedTable>(tables.Count);
+
+        for (var i = 0; i < tables.Count; i++)
+        {
+            inspected.Add(new InspectedTable(tables[i], builders[i].Build()));
+        }
+
+        return (inspected, currentSchema);
     }
-
-    private static IReadOnlyList<ConstraintDef> ExpectedConstraintsOf(PhysicalTable table) =>
-        [
-            .. PostgreSqlTranslation
-                .Instance.ConstraintsKept(table)
-                .Where(x => Renderer.ConstraintDefinition(x).Length > 0),
-        ];
-
-    private static TableRef NormalizeTarget(TableRef expected, string currentSchema)
-    {
-        var schema = string.IsNullOrEmpty(expected.Schema) ? currentSchema : expected.Schema;
-
-        return new TableRef(
-            ConstraintNames.AsStored(schema),
-            ConstraintNames.AsStored(expected.Name)
-        );
-    }
-
-    private static string ConstraintRemedy(TableRef table, ConstraintDef constraint) =>
-        $"Run: ALTER TABLE {Renderer.QualifyTable(table)} ADD {Renderer.ConstraintDefinition(constraint)};";
-
-    private static string ForeignKeyRemedy(
-        TableRef table,
-        ForeignKeyDef definition,
-        FoundForeignKey? existing
-    )
-    {
-        var qualified = Renderer.QualifyTable(table);
-        var added = Renderer.ForeignKeyDefinition(definition);
-
-        return existing?.Name is { } name
-            ? $"Run: ALTER TABLE {qualified} DROP CONSTRAINT {Renderer.Quote(name)}, ADD {added};"
-            : $"Run: ALTER TABLE {qualified} ADD {added};";
-    }
-
-    private static string ValidateRemedy(TableRef table, string name) =>
-        $"Run: ALTER TABLE {Renderer.QualifyTable(table)} VALIDATE CONSTRAINT {Renderer.Quote(name)};";
 
     private static DatabaseDeleteAction DeleteActionFromCode(string code) =>
         code switch
@@ -223,14 +182,17 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                         SplitColumns(row.Columns),
                         row.IsValid
                     );
+
                     break;
                 case "u":
                     _uniques.Add(
                         new FoundKeyConstraint(row.Name, SplitColumns(row.Columns), row.IsValid)
                     );
+
                     break;
                 case "c":
                     _checks.Add(new FoundCheck(row.Name, row.IsValid));
+
                     break;
                 case "f":
                     _foreignKeys.Add(
@@ -243,6 +205,7 @@ internal sealed class PostgreSqlConstraintLookup(IDbSession session) : IConstrai
                             row.IsValid
                         )
                     );
+
                     break;
             }
         }

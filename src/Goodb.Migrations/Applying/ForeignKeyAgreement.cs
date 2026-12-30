@@ -5,16 +5,6 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Applying;
 
-/// <summary>Dialect-specific rules for comparing foreign keys and formatting remediation instructions (084).</summary>
-internal sealed record ForeignKeyDialect(
-    IEqualityComparer<string> NameComparer,
-    Func<string, string> NormalizeName,
-    Func<TableRef, string> FormatTarget,
-    Func<TableRef, TableRef> NormalizeExpectedTarget,
-    Func<ForeignKeyDef, FoundForeignKey?, string> FormatRemedy,
-    Func<string, string>? FormatValidateRemedy = null
-);
-
 /// <summary>
 /// Compares the foreign keys declared for a table with the ones read from a database catalog (084).
 /// </summary>
@@ -24,7 +14,7 @@ internal static class ForeignKeyAgreement
         PhysicalTable table,
         string tableLabel,
         IReadOnlyList<FoundForeignKey> actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         var mismatched = new List<string>();
@@ -38,7 +28,7 @@ internal static class ForeignKeyAgreement
             var expectedTarget = dialect.NormalizeExpectedTarget(definition.References);
             var matched = Match(definition, expectedTarget, actual, dialect);
             var cols = FormatColumns(definition);
-            var target = dialect.FormatTarget(definition.References);
+            var target = dialect.FormatTable(definition.References);
 
             if (matched is null)
             {
@@ -47,39 +37,42 @@ internal static class ForeignKeyAgreement
                     { } wrongKey
                 )
                 {
-                    CompareReferencedKey(tableLabel, definition, wrongKey, dialect, mismatched);
+                    CompareReferencedKey(
+                        table.Table,
+                        tableLabel,
+                        definition,
+                        wrongKey,
+                        dialect,
+                        mismatched
+                    );
                 }
                 else
                 {
-                    missing.Add(MissingMessage(tableLabel, definition, cols, target, dialect));
+                    missing.Add(
+                        MissingMessage(table.Table, tableLabel, definition, cols, target, dialect)
+                    );
                 }
 
                 continue;
             }
 
-            if (
-                !matched.IsValid
-                && matched.Name is { } fkName
-                && dialect.FormatValidateRemedy is { } validate
-            )
-            {
-                validationWarnings.Add(
-                    $"{tableLabel} {KeyLabel(matched, cols, target)} is NOT VALID: "
-                        + $"existing rows were never checked. {validate(fkName)}"
-                );
-            }
-
             if (definition.DeleteRule != ForeignKeyDeleteRule.None)
             {
-                CompareDeleteRule(
-                    tableLabel,
-                    definition,
-                    matched,
-                    cols,
-                    target,
-                    dialect,
-                    mismatched
-                );
+                if (!RuleMatches(definition, matched, dialect))
+                {
+                    AddDeleteRuleMismatch(
+                        table.Table,
+                        tableLabel,
+                        definition,
+                        matched,
+                        cols,
+                        target,
+                        dialect,
+                        mismatched
+                    );
+
+                    continue;
+                }
             }
             else if (matched.Action != DatabaseDeleteAction.NoAction)
             {
@@ -88,6 +81,21 @@ internal static class ForeignKeyAgreement
                 warnings.Add(
                     $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
                         + "which the schema does not declare."
+                );
+            }
+
+            if (
+                !matched.IsValid
+                && matched.Name is { } fkName
+                && dialect.FormatValidateRemedy(table.Table, fkName) is { } validate
+            )
+            {
+                validationWarnings.Add(
+                    ConstraintAgreement.NotValidMessage(
+                        tableLabel,
+                        KeyLabel(matched, cols, target),
+                        validate
+                    )
                 );
             }
         }
@@ -100,11 +108,12 @@ internal static class ForeignKeyAgreement
     }
 
     private static string MissingMessage(
+        TableRef table,
         string tableLabel,
         ForeignKeyDef definition,
         string cols,
         string target,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         var referenced = FormatColumns(definition.Columns.Select(x => x.Referenced));
@@ -116,24 +125,20 @@ internal static class ForeignKeyAgreement
 
         return $"{tableLabel} has no foreign key over {cols} to {target} ({referenced})"
             + $"{ruleClause} (declared as \"{definition.Name}\"). "
-            + dialect.FormatRemedy(definition, null);
+            + dialect.FormatForeignKeyRemedy(table, definition, null);
     }
 
-    private static void CompareDeleteRule(
+    private static void AddDeleteRuleMismatch(
+        TableRef table,
         string tableLabel,
         ForeignKeyDef definition,
         FoundForeignKey matched,
         string cols,
         string target,
-        ForeignKeyDialect dialect,
+        IConstraintDialect dialect,
         List<string> mismatched
     )
     {
-        if (RuleMatches(definition, matched, dialect))
-        {
-            return;
-        }
-
         var expectedClause = FormatAction(
             ActionOf(definition.DeleteRule),
             definition.SetNullColumns
@@ -144,29 +149,30 @@ internal static class ForeignKeyAgreement
         mismatched.Add(
             $"{tableLabel} {KeyLabel(matched, cols, target)} has {actualClause}, "
                 + $"and the schema declares {expectedClause}. "
-                + dialect.FormatRemedy(definition, matched)
+                + dialect.FormatForeignKeyRemedy(table, definition, matched)
         );
     }
 
     private static void CompareReferencedKey(
+        TableRef table,
         string tableLabel,
         ForeignKeyDef definition,
         FoundForeignKey wrongKey,
-        ForeignKeyDialect dialect,
+        IConstraintDialect dialect,
         List<string> mismatched
     )
     {
         var actualCols = FormatColumns(wrongKey.Columns.Select(x => x.Column));
-        var actualTarget = dialect.FormatTarget(wrongKey.Target);
+        var actualTarget = dialect.FormatTable(wrongKey.Target);
         var actualReferenced = FormatColumns(wrongKey.Columns.Select(x => x.Referenced));
         var expectedCols = FormatColumns(definition);
-        var expectedTarget = dialect.FormatTarget(definition.References);
+        var expectedTarget = dialect.FormatTable(definition.References);
         var expectedReferenced = FormatColumns(definition.Columns.Select(x => x.Referenced));
 
         mismatched.Add(
             $"{tableLabel} {KeyLabel(wrongKey, actualCols, actualTarget)} references ({actualReferenced}), "
                 + $"and the schema declares over {expectedCols} to {expectedTarget} ({expectedReferenced}). "
-                + dialect.FormatRemedy(definition, wrongKey)
+                + dialect.FormatForeignKeyRemedy(table, definition, wrongKey)
         );
     }
 
@@ -181,7 +187,7 @@ internal static class ForeignKeyAgreement
         ForeignKeyDef definition,
         TableRef expectedTarget,
         IReadOnlyList<FoundForeignKey> actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         var unmatched = actual
@@ -218,7 +224,7 @@ internal static class ForeignKeyAgreement
     private static bool MatchedByAnyExpected(
         PhysicalTable table,
         FoundForeignKey candidate,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     ) =>
         table.ForeignKeys.Any(x =>
             TargetsMatch(
@@ -231,7 +237,7 @@ internal static class ForeignKeyAgreement
     private static bool LocalColumnsMatch(
         EquatableArray<ForeignKeyColumn> expected,
         IReadOnlyList<ForeignKeyColumn> actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     ) =>
         expected.Count == actual.Count
         && expected
@@ -242,7 +248,7 @@ internal static class ForeignKeyAgreement
     private static bool IsLocalColumnSubset(
         IEnumerable<ForeignKeyColumn> subset,
         IEnumerable<ForeignKeyColumn> superset,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         var supersetColumns = superset
@@ -256,7 +262,7 @@ internal static class ForeignKeyAgreement
         ForeignKeyDef definition,
         TableRef expectedTarget,
         IReadOnlyList<FoundForeignKey> actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         var candidates = actual
@@ -275,7 +281,7 @@ internal static class ForeignKeyAgreement
     private static bool TargetsMatch(
         TableRef actual,
         TableRef expected,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     ) =>
         dialect.NameComparer.Equals(actual.Schema ?? string.Empty, expected.Schema ?? string.Empty)
         && dialect.NameComparer.Equals(actual.Name, expected.Name);
@@ -312,7 +318,7 @@ internal static class ForeignKeyAgreement
     private static bool RuleMatches(
         ForeignKeyDef expected,
         FoundForeignKey actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         if (actual.Action != ActionOf(expected.DeleteRule))
@@ -335,7 +341,7 @@ internal static class ForeignKeyAgreement
     private static bool ColumnsMatch(
         EquatableArray<ForeignKeyColumn> expected,
         IReadOnlyList<ForeignKeyColumn> actual,
-        ForeignKeyDialect dialect
+        IConstraintDialect dialect
     )
     {
         if (expected.Count != actual.Count)
