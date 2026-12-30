@@ -115,6 +115,38 @@ public sealed class TransientSharedPartMigrationConformanceTests
     }
 
     [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task A_declare_between_the_two_sides_leaves_the_reference_as_it_is(string school)
+    {
+        const string Declared = """
+            module school
+            alter entity Student { alter tenant: Region }
+            declare { alter entity Tenant { add name: String? } } run {
+              postgres::sql { ALTER TABLE school.tenant ADD COLUMN name text }
+              sqlite::sql { ALTER TABLE "school.tenant" ADD COLUMN name TEXT }
+            }
+            alter entity Enrollment { alter tenant: Region }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            school,
+            Rows,
+            Declared
+        );
+
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            school,
+            Rows,
+            Declared
+        );
+    }
+
+    [Test]
     public async Task The_key_of_the_target_widens_between_the_two_sides()
     {
         const string Widened = """
