@@ -32,6 +32,7 @@ public sealed class ParityTests
         "ORM575",
         "ORM598",
         "ORM645",
+        "ORM665",
     ];
 
     // 060 and 077: of a property of the project, which no file is the place of.
