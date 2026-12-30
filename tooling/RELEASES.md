@@ -12,7 +12,10 @@
 
 - `alter entity Booking { drop room_number; }` followed by `keep entity Booking`, where `room` shares `room_number`, is
   `ORM351` at the `drop`, which says to write `drop room` first. It planned a column that the entity never had, which
-  `apply` refused with `ORM243` or `ORM244` over a table with rows. `keep room_number` is refused the same way.
+  `apply` refused with `ORM243` or `ORM244` over a table with rows. `keep room_number` is refused the same way, as is a
+  change that leaves the member unable to hold the part, such as `alter tenant_id: Int?`.
+- `alter entity Booking { drop tenant_id; keep room; }` is refused too: it was accepted, and kept `room` under the
+  columns of a reference that shares nothing. Write `keep room` first.
 
 ### Language — a clause may follow a `let` on the same line (#132)
 

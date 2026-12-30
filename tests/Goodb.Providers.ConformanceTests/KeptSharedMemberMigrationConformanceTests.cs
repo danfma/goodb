@@ -103,6 +103,63 @@ public sealed class KeptSharedMemberMigrationConformanceTests
             .IsEquivalentTo(["10"]);
     }
 
+    // Kept after the member left, the reference took the columns of one that shares nothing, and its values were gone.
+    [Test]
+    public async Task Sqlite_keeps_the_value_of_a_reference_that_is_kept_before_the_member_leaves()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(SharedInPart);
+        await database.ExecuteAsync(SqliteSharedInPartRows);
+        var before = await database.EverythingAsync();
+
+        await Assert
+            .That(async () =>
+                await database.ApplyAsync(SharedInPart, Altered("drop tenant_id; keep room"))
+            )
+            .Throws<Exception>()
+            .WithMessageContaining("write 'keep room' before this");
+
+        await Assert.That(await database.EverythingAsync()).IsEquivalentTo(before);
+
+        await database.AppliesAsync(SharedInPart, Altered("keep room; drop tenant_id"));
+
+        await Assert
+            .That(await database.RowsAsync("SELECT id, room_code FROM \"app.booking\""))
+            .IsEquivalentTo(["10|7"]);
+    }
+
+    [Test]
+    public async Task PostgreSql_keeps_the_value_of_a_reference_that_is_kept_before_the_member_leaves()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, AppliedDatabase.ToolVersion);
+        var created = await applier.ApplyAsync(Directory(SharedInPart, SharedInPartRows));
+        await Assert.That(created.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(async () =>
+                await applier.ApplyAsync(
+                    Directory(SharedInPart, SharedInPartRows, Altered("drop tenant_id; keep room"))
+                )
+            )
+            .Throws<Exception>()
+            .WithMessageContaining("write 'keep room' before this");
+
+        var report = await applier.ApplyAsync(
+            Directory(SharedInPart, SharedInPartRows, Altered("keep room; drop tenant_id")),
+            allowDestructive: true
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(await database.RowsAsync("SELECT id, room_code FROM app.booking"))
+            .IsEquivalentTo(["10|7"]);
+    }
+
+    private static string Altered(string changes) =>
+        $"module app\nalter entity Booking {{ {changes} }}";
+
     private static string Kept(string changes) =>
         $"module app\nalter entity Booking {{ {changes} }}\nkeep entity Booking";
 }

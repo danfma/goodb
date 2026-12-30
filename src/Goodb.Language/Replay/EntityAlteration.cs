@@ -776,6 +776,14 @@ internal sealed class EntityAlteration
             return Refuse(location, KeptColumns.NoOwnColumnsToKeepMessage(_entity.Name, name));
         }
 
+        if (
+            Model.References.FirstOrDefault(x => x.Name == name) is { } shared
+            && KeptColumns.RefuseUnheldShare(_migration, _entity, shared, location, $"keep {name}")
+        )
+        {
+            return false;
+        }
+
         if (IsOfTheKey(name))
         {
             return Refuse(

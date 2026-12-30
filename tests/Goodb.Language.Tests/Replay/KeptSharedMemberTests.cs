@@ -43,6 +43,62 @@ public sealed class KeptSharedMemberTests
         await Assert.That(said).DoesNotContain("\n");
     }
 
+    // It is there, but cannot hold the part, so the reference would have other columns than it has.
+    [Test]
+    [Arguments("alter tenant_id: Int?")]
+    [Arguments("drop tenant_id; add tenant_id: Int?")]
+    public async Task A_member_that_can_no_longer_hold_the_part_is_refused(string change)
+    {
+        var said = Replayed.Said(
+            SharedInPart,
+            $"module app\nalter entity Booking {{ {change} }}\nkeep entity Booking"
+        );
+
+        await Assert.That(said).StartsWith("ORM351 0002(");
+        await Assert.That(said).Contains("is optional");
+        await Assert.That(said).Contains("write 'drop room' before this");
+    }
+
+    // A kept entity takes the 'drop', and no rules read it until it is live at the end of a migration.
+    [Test]
+    public async Task A_member_dropped_while_the_entity_was_kept_is_refused_when_it_is_kept_again()
+    {
+        var said = Replayed.Said(
+            AllShared,
+            "module app\nkeep entity Booking",
+            "module app\nalter entity Booking { drop room_number }",
+            "module app\nrestore entity Booking\nkeep entity Booking"
+        );
+
+        await Assert.That(said).StartsWith("ORM351 0004(3,13): Reference 'room' cannot take");
+        await Assert.That(said).Contains("write 'drop room' before this");
+    }
+
+    [Test]
+    [Arguments("drop tenant_id")]
+    [Arguments("alter tenant_id: Int?")]
+    public async Task A_reference_is_not_kept_after_the_member_that_it_shares_left(string change)
+    {
+        var said = Replayed.Said(
+            SharedInPart,
+            $"module app\nalter entity Booking {{ {change}; keep room }}"
+        );
+
+        await Assert.That(said).StartsWith("ORM351 0002(2,");
+        await Assert.That(said).Contains("write 'keep room' before this");
+    }
+
+    [Test]
+    public async Task A_reference_that_is_kept_first_lets_the_member_go()
+    {
+        var said = Replayed.Said(
+            SharedInPart,
+            "module app\nalter entity Booking { keep room; drop tenant_id }"
+        );
+
+        await Assert.That(said).IsEmpty();
+    }
+
     [Test]
     [Arguments(AllShared, "drop room; drop room_number")]
     [Arguments(AllShared, "drop room_number; drop room")]

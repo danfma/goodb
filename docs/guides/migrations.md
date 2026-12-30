@@ -238,6 +238,9 @@ owner or of the target takes the foreign key with it, and `keep` and `restore` l
 they belong to their own members. An all-shared reference (owning no column of its own) is added with `add`, altered with
 `alter` (e.g. changing `@when_deleted`), and removed with `drop` (since there is no own column to `keep`).
 
+A member that a reference shares does not leave before the reference. Before `keep entity` of the owner, write `drop` of
+the reference first; `keep` of the reference has to come before the `drop` of the member. Otherwise it is `ORM351`.
+
 - When the own columns of the reference stay the same (for example adding or removing `tenant_id shared` beside a single
   primary key `id` with `unique(tenant_id, id)`), `alter` replaces the foreign key directly. Starting to share is refused
   (`ORM244`) over rows that point at another tenant.

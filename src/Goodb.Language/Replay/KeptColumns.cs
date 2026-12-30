@@ -60,6 +60,52 @@ internal static class KeptColumns
     }
 
     /// <summary>
+    /// Whether a member that the reference shares is gone, or cannot hold its part, which it says. What is kept then
+    /// would have the columns of a reference that shares nothing, which the table never had, and the rules at the end of
+    /// a migration do not read what is kept.
+    /// </summary>
+    /// <param name="migration">The migration.</param>
+    /// <param name="entity">The entity of the reference.</param>
+    /// <param name="reference">The reference.</param>
+    /// <param name="location">The <c>keep</c>, where it is said when this migration did not take the member away.</param>
+    /// <param name="remedy">What to write before the member leaves.</param>
+    public static bool RefuseUnheldShare(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        ReferenceModel reference,
+        LocationInfo location,
+        string remedy
+    )
+    {
+        var problem = migration
+            .Database.References.TargetsOf(entity, entity.Model)
+            .SharedProblemOf(entity.Model, reference, migration.Database.Convention);
+
+        if (problem is not { Kind: SharedProblemKind.UnfitMember, HoldsColumns: false })
+        {
+            return false;
+        }
+
+        var (part, member, why) = (problem.Said[0], problem.Said[1], problem.Said[2]);
+
+        migration.Report(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.UnfitSharedMember,
+                migration.LeftMembers.TryGetValue((entity, member), out var left) ? left : location,
+                new EquatableArray<string>([
+                    reference.Name,
+                    reference.TypeName,
+                    part,
+                    member,
+                    $"{why}; write '{remedy}' before this",
+                ])
+            )
+        );
+
+        return true;
+    }
+
+    /// <summary>
     /// The column that a reference leaves when it is kept, of the type that the key of its target has now; null once it
     /// is refused.
     /// </summary>
