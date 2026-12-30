@@ -43,8 +43,9 @@ internal sealed record PhysicalForeignKey(
 /// Every constraint that the table is declared with, the key that a column declares and the <c>unique</c>s of kept
 /// columns among them. Which of them a database keeps is for <see cref="IDatabaseTranslation"/> to say.
 /// </param>
-/// <param name="References">The members that are live references, with a foreign key or waiting for their target. One whose target has no
-/// constraint over what it shares has no foreign key, and is not among them.</param>
+/// <param name="References">The members that are live references, with a foreign key or waiting. One whose target has no
+/// constraint over what it shares, or over what it names while it does not fit, has no foreign key, and is not among
+/// them: a database that has its key drops it.</param>
 /// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
 internal sealed record PhysicalTable(
     int Id,
@@ -57,8 +58,9 @@ internal sealed record PhysicalTable(
 )
 {
     /// <summary>
-    /// The foreign keys of the references whose target comes later in the migration, for a database that declares a key
-    /// with its table.
+    /// The foreign keys of the references whose target comes later in the migration, and of those that do not fit their
+    /// target until a later statement, for a database that declares a key with its table. A database that has one of the
+    /// latter keeps it.
     /// </summary>
     public IReadOnlyList<PhysicalForeignKey> AwaitedForeignKeys { get; init; } = [];
 

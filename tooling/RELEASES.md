@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Migrations — a shared part that changes on both sides is planned (#162)
+
+- A file that changes a shared part on the target and then on the owner was refused with `ORM243`, "`'student' is held
+  by other columns than it was`", where the part was in the primary key of the target. Between the two statements the
+  reference keeps the columns that it had.
+- A reference `by (code)` to a part that a later statement of the file adds was refused with `ORM243`, "`'room' does not
+  widen from Int to String`". Its column and its foreign key are those of `code`.
+
 ### Two foreign keys over the same columns that refer to other things are `ORM032` (#178)
 
 - **Break.** Two references that are over the same columns and refer to other things derive one foreign key name,

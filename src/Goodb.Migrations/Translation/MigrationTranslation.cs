@@ -193,7 +193,8 @@ internal sealed class MigrationTranslation
         PhysicalLowering.TablesOf(
             units[at].After,
             units.Skip(at + 1).SelectMany(x => x.Steps).Select(x => x.After),
-            _convention
+            _convention,
+            units.Take(at + 1).Reverse().Select(x => x.Before)
         );
 
     private static bool CanBeJoined(ReplayUnit unit) =>

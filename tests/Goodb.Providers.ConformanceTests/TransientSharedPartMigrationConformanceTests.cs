@@ -1,0 +1,199 @@
+using Goodb.Migrations.Applying;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// Feature 040 on both databases: migrations that pass through a state in which a reference does not fit its target.
+/// Each applies, over the rows that there are, and gives the tables of a database made of the last schema at once.
+/// </summary>
+public sealed class TransientSharedPartMigrationConformanceTests
+{
+    private const string Beside = """
+        create module school
+        create entity Tenant { id: Int @primary }
+        create entity Region { id: Int @primary }
+        create entity Student { id: Int @primary; tenant: Tenant; rules { unique(tenant, id) } }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id) }
+        """;
+
+    private const string InTheKey = """
+        create module school
+        create entity Tenant { id: Int @primary }
+        create entity Region { id: Int @primary }
+        create entity Student { id: Int; tenant: Tenant; rules { primary(tenant, id) } }
+        create entity Enrollment { id: Int @primary; tenant: Tenant; student: Student by (tenant shared, id) }
+        """;
+
+    private const string Rows = """
+        postgres::sql {
+          INSERT INTO school.tenant VALUES (1);
+          INSERT INTO school.region VALUES (1);
+          INSERT INTO school.student (id, tenant_id) VALUES (7, 1);
+          INSERT INTO school.enrollment (id, tenant_id, student_id) VALUES (10, 1, 7);
+        }
+        sqlite::sql {
+          INSERT INTO "school.tenant" VALUES (1);
+          INSERT INTO "school.region" VALUES (1);
+          INSERT INTO "school.student" (id, tenant_id) VALUES (7, 1);
+          INSERT INTO "school.enrollment" (id, tenant_id, student_id) VALUES (10, 1, 7);
+        }
+        """;
+
+    private const string BothSides = """
+        module school
+        alter entity Student { alter tenant: Region }
+        alter entity Enrollment { alter tenant: Region }
+        """;
+
+    private const string Rooms = """
+        create module app
+        create entity Room { id: Int @primary }
+
+        """;
+
+    private const string Booking = """
+        create entity Booking { id: Int @primary; room: Room by (code); rules { index(room, id) } }
+        alter entity Room { add code: String @unique }
+        """;
+
+    [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task PostgreSql_changes_a_shared_part_on_both_sides(string school) =>
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            school,
+            Rows,
+            BothSides
+        );
+
+    [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task Sqlite_changes_a_shared_part_on_both_sides(string school) =>
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            school,
+            Rows,
+            BothSides
+        );
+
+    // What the database has of the reference is not forgotten by SQL that runs between the two statements.
+    [Test]
+    [Arguments(Beside)]
+    [Arguments(InTheKey)]
+    public async Task SQL_between_the_two_sides_leaves_the_reference_as_it_is(string school)
+    {
+        const string Between = """
+            module school
+            alter entity Student { alter tenant: Region }
+            sql { SELECT 1 }
+            alter entity Enrollment { alter tenant: Region }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            school,
+            Rows,
+            Between
+        );
+
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            school,
+            Rows,
+            Between
+        );
+    }
+
+    [Test]
+    public async Task The_key_of_the_target_widens_between_the_two_sides()
+    {
+        const string Widened = """
+            module school
+            alter entity Student { alter tenant: Region }
+            alter entity Student { alter id: Long }
+            alter entity Enrollment { alter tenant: Region }
+            """;
+
+        await AppliesOnPostgreSqlAsync(
+            "SELECT id, tenant_id, student_id FROM school.enrollment",
+            "10|1|7",
+            InTheKey,
+            Rows,
+            Widened
+        );
+
+        await AppliesOnSqliteAsync(
+            "SELECT id, tenant_id, student_id FROM \"school.enrollment\"",
+            "10|1|7",
+            InTheKey,
+            Rows,
+            Widened
+        );
+    }
+
+    [Test]
+    public async Task PostgreSql_makes_a_reference_by_a_part_that_is_added_later()
+    {
+        await AppliesOnPostgreSqlAsync("SELECT count(*) FROM app.booking", "0", Rooms + Booking);
+        await AppliesOnPostgreSqlAsync(
+            "SELECT count(*) FROM app.booking",
+            "0",
+            Rooms,
+            "module app\n" + Booking
+        );
+    }
+
+    [Test]
+    public async Task Sqlite_makes_a_reference_by_a_part_that_is_added_later()
+    {
+        await AppliesOnSqliteAsync("SELECT count(*) FROM \"app.booking\"", "0", Rooms + Booking);
+        await AppliesOnSqliteAsync(
+            "SELECT count(*) FROM \"app.booking\"",
+            "0",
+            Rooms,
+            "module app\n" + Booking
+        );
+    }
+
+    private static async Task AppliesOnPostgreSqlAsync(
+        string query,
+        string row,
+        params string[] texts
+    )
+    {
+        var directory = Directory(texts);
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var final = directory.InFileOrder.Replay.Final;
+        await using var created = await CreatedAsync(final);
+
+        await Assert
+            .That(await DifferenceAsync(created, final, database.ConnectionString))
+            .IsEqualTo(string.Empty);
+
+        await Assert.That(await database.RowsAsync(query)).IsEquivalentTo([row]);
+    }
+
+    private static async Task AppliesOnSqliteAsync(string query, string row, params string[] texts)
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+        await database.AppliesAsync(texts);
+
+        await Assert.That(await database.DifferenceAsync(texts)).IsEmpty();
+        await Assert.That(await database.RowsAsync(query)).IsEquivalentTo([row]);
+    }
+}

@@ -20,11 +20,13 @@ internal static class PhysicalLowering
     /// <param name="state">The state whose tables are wanted.</param>
     /// <param name="later">The states after it in its migration, in order.</param>
     /// <param name="convention">The naming convention of the migrations.</param>
+    /// <param name="earlier">The states before it in its migration, the latest first.</param>
     public static IReadOnlyList<PhysicalTable> TablesOf(
         SchemaState state,
         IEnumerable<SchemaState> later,
-        NamingConvention convention
-    ) => TablesOf(state, later, convention, areExternal: false);
+        NamingConvention convention,
+        IEnumerable<SchemaState>? earlier = null
+    ) => TablesOf(state, later, earlier ?? [], convention, areExternal: false);
 
     /// <summary>
     /// The tables of the external entities of a state, as their declarations say they are (049). No statement is written
@@ -33,7 +35,7 @@ internal static class PhysicalLowering
     public static IReadOnlyList<PhysicalTable> ExternalTablesOf(
         SchemaState state,
         NamingConvention convention
-    ) => TablesOf(state, [], convention, areExternal: true);
+    ) => TablesOf(state, [], [], convention, areExternal: true);
 
     /// <summary>
     /// The identities of the entities whose tables a step of the migrations makes or changes: those that they manage
@@ -59,6 +61,7 @@ internal static class PhysicalLowering
     private static IReadOnlyList<PhysicalTable> TablesOf(
         SchemaState state,
         IEnumerable<SchemaState> later,
+        IEnumerable<SchemaState> earlier,
         NamingConvention convention,
         bool areExternal
     )
@@ -67,14 +70,56 @@ internal static class PhysicalLowering
         var targets = new Targets(now, state.Targets, later, convention);
         var kept = state.Columns.ToLookup(x => (x.Module, x.Entity));
 
-        return
-        [
-            .. now.Where(x => x.Model.IsExternal == areExternal)
-                .Select(x =>
-                    TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention, state.Database)
-                ),
-        ];
+        var tables = now.Where(x => x.Model.IsExternal == areExternal)
+            .Select(x =>
+                TableOf(
+                    x,
+                    targets,
+                    kept[(x.Module, x.Model.Name)],
+                    earlier,
+                    later,
+                    convention,
+                    state.Database
+                )
+            )
+            .ToList();
+
+        var byId = tables.ToLookup(x => x.Id);
+
+        return [.. tables.Select(x => WithoutUnreachableKeys(x, byId))];
     }
+
+    // The key of a reference that waits, to a target that is there, is one that does not fit. It stays only while the
+    // table has its columns and the target has those that it names under a key or a 'unique'; else it goes before them.
+    private static PhysicalTable WithoutUnreachableKeys(
+        PhysicalTable table,
+        ILookup<int, PhysicalTable> tables
+    )
+    {
+        var columns = table.Columns.Select(x => x.Definition.Name).ToHashSet();
+
+        // A target that is not among these comes later, or is external and loses nothing.
+        var gone = table
+            .AwaitedForeignKeys.Where(x =>
+                !x.Definition.Columns.All(y => columns.Contains(y.Column))
+                || tables[x.TargetId].Any() && !tables[x.TargetId].Any(y => HasTheKeyOf(y, x))
+            )
+            .ToList();
+
+        return gone.Count == 0
+            ? table
+            : table with
+            {
+                AwaitedForeignKeys = [.. table.AwaitedForeignKeys.Except(gone)],
+                References = table.References.Where(x => gone.All(y => y.Member != x)).ToHashSet(),
+            };
+    }
+
+    private static bool HasTheKeyOf(PhysicalTable target, PhysicalForeignKey key) =>
+        target.Constraints.Any(x =>
+            x.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique
+            && x.Columns.ToHashSet().SetEquals(key.Definition.Columns.Select(y => y.Referenced))
+        );
 
     private static IEnumerable<StateEntity> EntitiesOf(
         SchemaState state,
@@ -193,6 +238,8 @@ internal static class PhysicalLowering
         StateEntity entity,
         Targets targets,
         IEnumerable<KeptColumn> keptColumns,
+        IEnumerable<SchemaState> earlier,
+        IEnumerable<SchemaState> later,
         NamingConvention convention,
         TargetDatabase database
     )
@@ -201,9 +248,14 @@ internal static class PhysicalLowering
         var references = ReferencesOf(entity, model, targets);
         var declaredHere = DeclaredWith(model, references, targets, convention);
 
-        var referred = entity.KeptReferences is { } left
+        var asWritten = entity.KeptReferences is { } left
             ? KeptColumns.TargetsOf(declaredHere, left, entity.KeptShared)
             : ReferenceTargets.Of(declaredHere);
+
+        var borrowed = BorrowedColumns(entity, model, asWritten, earlier, later, convention);
+
+        var referred =
+            borrowed.Count == 0 ? asWritten : ReferenceTargets.OfKept(declaredHere, borrowed);
 
         var lowered = TableLowering.BuildCreateTable(
             WithoutUnready(model, referred, convention, database),
@@ -219,6 +271,7 @@ internal static class PhysicalLowering
             lowered,
             references,
             referred,
+            borrowed.Keys,
             convention
         );
 
@@ -268,6 +321,103 @@ internal static class PhysicalLowering
             ? table.WithMember(CollectionTables.BackReferenceName(owner), "$owner")
             : table;
     }
+
+    // Between two statements of a migration a reference may not fit its target, as when a shared part changes on both
+    // sides. The columns that it falls back to were never there: it has those that it had where it last fitted, or else
+    // those that it takes where it next does, by the member. One that does not fit again is not between two statements.
+    private static Dictionary<string, IReadOnlyList<ReferenceColumn>> BorrowedColumns(
+        StateEntity entity,
+        EntityModel model,
+        ReferenceTargets referred,
+        IEnumerable<SchemaState> earlier,
+        IEnumerable<SchemaState> later,
+        NamingConvention convention
+    )
+    {
+        var borrowed = new Dictionary<string, IReadOnlyList<ReferenceColumn>>();
+
+        if (entity.IsKept)
+        {
+            return borrowed;
+        }
+
+        var unfit = EntityColumns.ToOne(model).Where(x => !Fits(model, x, referred, convention));
+
+        foreach (var member in unfit)
+        {
+            IReadOnlyList<ReferenceColumn>? FirstFitting(IEnumerable<SchemaState> states) =>
+                states
+                    .Select(x => FittingColumns(x, entity.Id, member, convention))
+                    .FirstOrDefault(x => x is not null);
+
+            if (FirstFitting(later) is not { } next)
+            {
+                continue;
+            }
+
+            var columns = FirstFitting(earlier) ?? next;
+            var fallback = referred.ColumnsOf(model, member, convention);
+
+            // Under the same names they are those that it had, of the types that the key has now.
+            if (!NamesOf(fallback).SequenceEqual(NamesOf(columns)))
+            {
+                borrowed[member.Name] = columns;
+            }
+        }
+
+        return borrowed;
+    }
+
+    private static IEnumerable<string> NamesOf(IReadOnlyList<ReferenceColumn> columns) =>
+        columns.Own().Select(x => x.Column);
+
+    // Those of the reference in that state, when it is written there as here and fits; else null.
+    private static IReadOnlyList<ReferenceColumn>? FittingColumns(
+        SchemaState state,
+        int entityId,
+        ReferenceModel written,
+        NamingConvention convention
+    )
+    {
+        var now = EntitiesOf(state, convention).ToList();
+
+        if (now.FirstOrDefault(x => x.Id == entityId && !x.IsKept) is not { } entity)
+        {
+            return null;
+        }
+
+        var model = Complete(entity.Model);
+        var targets = new Targets(now, state.Targets, [], convention);
+        var references = ReferencesOf(entity, model, targets);
+        var referred = ReferenceTargets.Of(DeclaredWith(model, references, targets, convention));
+
+        // Against the stand-in for a target that the state does not have, nothing says what its columns are.
+        var member = references
+            .FirstOrDefault(x =>
+                x.Target is not null
+                && x.Member.Name == written.Name
+                && IsWrittenAs(x.Member, written)
+            )
+            ?.Member;
+
+        return member is not null && Fits(model, member, referred, convention)
+            ? referred.ColumnsOf(model, member, convention)
+            : null;
+    }
+
+    private static bool Fits(
+        EntityModel model,
+        ReferenceModel member,
+        ReferenceTargets referred,
+        NamingConvention convention
+    ) => referred.SharedProblemOf(model, member, convention) is not { HoldsColumns: false };
+
+    private static bool IsWrittenAs(ReferenceModel member, ReferenceModel written) =>
+        member.TargetEntity == written.TargetEntity
+        && member.TargetModule == written.TargetModule
+        && member
+            .KeyParts.Select(x => x.Written)
+            .SequenceEqual(written.KeyParts.Select(x => x.Written));
 
     // The part of the key that each column of a reference to a key of several holds, by the column.
     private static Dictionary<string, (string Part, EquatableArray<MemberKey> Path)> PartsOf(
@@ -451,6 +601,7 @@ internal static class PhysicalLowering
         CreateTableStatement lowered,
         IReadOnlyList<StateReference> references,
         ReferenceTargets referred,
+        IEnumerable<string> unfit,
         NamingConvention convention
     )
     {
@@ -475,7 +626,8 @@ internal static class PhysicalLowering
                 && HasWhatItRefersTo(model, member, referred, convention)
             )
             {
-                (isThere ? foreignKeys : awaited).Add(
+                // The key of one that does not fit waits too: a key that the database has stays as it is.
+                (isThere && !unfit.Contains(member.Name) ? foreignKeys : awaited).Add(
                     ForeignKeyOf(model, member, parts, there, convention)
                 );
             }
