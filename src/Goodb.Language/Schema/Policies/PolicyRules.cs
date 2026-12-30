@@ -39,7 +39,10 @@ internal static class PolicyRules
         var members = EntityColumns.ConstraintMembers(entity, referred, convention);
         var problems = new List<DiagnosticInfo>();
 
-        foreach (var policy in entity.Policies)
+        // A value of a scalar with two bases has no type to judge a condition by (131), and the scalar is refused.
+        var judged = sessions.Any(x => x.IsDisputed) ? [] : entity.Policies;
+
+        foreach (var policy in judged)
         {
             PolicyDefinition.Condition(
                 policy,

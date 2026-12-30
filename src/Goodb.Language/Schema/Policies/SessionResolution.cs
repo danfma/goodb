@@ -149,7 +149,7 @@ internal static class SessionResolution
                 {
                     var value = new SessionValueModel(
                         declared.Name,
-                        isDisputed ? "String" : type!,
+                        isDisputed ? DisputedType(type) : type!,
                         setting,
                         file.FilePath
                     )
@@ -191,6 +191,10 @@ internal static class SessionResolution
             ? null
             : $"'{declared.Type}' is not a type that a session holds; those are {string.Join(", ", Types)}";
     }
+
+    // The base of the first file by its path, or a type of a session for the scalar of another module (131).
+    private static string DisputedType(string? type) =>
+        type is not null && Types.Contains(type) ? type : "String";
 
     // Through the aliases of the module.
     private static string? NameOf(string written, ModuleNames names) =>

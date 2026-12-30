@@ -182,6 +182,11 @@ internal static class PolicyDefinition
         );
     }
 
+    // A value of a scalar with two bases has no type to judge a condition by (131). The build fails on the scalar, and
+    // what is lowered meanwhile reaches no row.
+    private static LiteralExpr? NoRow(IReadOnlyList<SessionValueModel> sessions) =>
+        sessions.Any(x => x.IsDisputed) ? new LiteralExpr(LiteralKind.Boolean, "false") : null;
+
     public static DiagnosticInfo Invalid(LocationInfo location, string message) =>
         new(DiagnosticDescriptors.InvalidPolicy, location, new EquatableArray<string>([message]));
 
@@ -196,6 +201,7 @@ internal static class PolicyDefinition
         IReadOnlyList<SessionValueModel> sessions
     ) =>
         Condition(policy, entity.Name, members, convention, sessions, TargetDatabase.PostgreSql, [])
+        ?? (SqlExpr?)NoRow(sessions)
         ?? throw new System.InvalidOperationException(
             $"A policy of entity '{entity.Name}' reached the emitters without a valid condition."
         );
