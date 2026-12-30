@@ -799,7 +799,7 @@ public sealed class ReferenceByKeyTests
               id: Int @primary
               tenant_id: Int
               venue: Venue by (tenant_id shared, id)
-              shift: Shift by (tenant_id, venue shared)
+              shift: Shift by (tenant_id, venue shared) @foreign_key(name: "owner_shift")
             }
 
             mutation add_owner(id: Int, tenant_id: Int, venue: Venue) {
@@ -809,8 +809,7 @@ public sealed class ReferenceByKeyTests
                 o.venue = venue
               }
             }
-            """,
-            providers: SqliteAlone
+            """
         );
 
         await Assert.That(validResult.Results[0].Exception).IsNull();
@@ -842,7 +841,7 @@ public sealed class ReferenceByKeyTests
               id: Int @primary
               tenant_id: Int
               venue: Venue by (tenant_id shared, id)
-              shift: Shift by (tenant_id, venue shared)
+              shift: Shift by (tenant_id, venue shared) @foreign_key(name: "owner_shift")
             }
 
             mutation add_owner(id: Int, tenant_id: Int, venue: Venue) {
@@ -1440,6 +1439,10 @@ public sealed class ReferenceByKeyTests
         "PostgreSql"
     )]
     [Arguments("a: Student by (id shared with n); b: Teacher by (id shared with n)", null)]
+    [Arguments(
+        "a: Student by (id shared with n); b: Teacher by (id shared with n) @foreign_key(name: \"booking_n_fkey\")",
+        null
+    )]
     public async Task Two_foreign_keys_over_the_same_columns_report_ORM032(
         string references,
         string? database
@@ -1454,6 +1457,23 @@ public sealed class ReferenceByKeyTests
         await Assert.That(message).StartsWith("'booking_n_fkey' would name both ");
         await Assert.That(message).Contains("PostgreSQL");
         await Assert.That(message).Contains("@foreign_key(name:");
+    }
+
+    [Test]
+    public async Task Two_foreign_keys_of_one_written_name_are_not_advised_to_write_one()
+    {
+        var result = Run(
+            OneColumnForTwoReferences(
+                "a: Student by (id shared with n) @foreign_key(name: \"x\"); b: Teacher by (id shared with n) @foreign_key(name: \"x\")"
+            )
+        );
+
+        var error = ErrorsOf(result).Single();
+
+        await Assert.That(error.Id).IsEqualTo("ORM032");
+        await Assert
+            .That(error.GetMessage(CultureInfo.InvariantCulture))
+            .DoesNotContain("@foreign_key");
     }
 
     [Test]
@@ -1514,6 +1534,7 @@ public sealed class ReferenceByKeyTests
         var errors = ErrorsOf(result);
 
         await Assert.That(errors.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+
         await Assert
             .That(errors[0].GetMessage(CultureInfo.InvariantCulture))
             .DoesNotContain("PostgreSQL");

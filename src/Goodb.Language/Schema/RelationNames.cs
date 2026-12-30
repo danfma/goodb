@@ -214,8 +214,10 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         if (first is not null)
         {
             yield return new DiagnosticInfo(
-                // Keys over other columns whose names merely read alike are told as any two things.
+                // Keys over other columns whose names merely read alike are told as any two things, and so are two
+                // whose names are both written: they have '@foreign_key' already.
                 runsOnPostgreSql
+                && !(relation.IsWritten && first.IsWritten)
                 && relation.ForeignKeyColumns is { } over
                 && over == first.ForeignKeyColumns
                     ? DiagnosticDescriptors.RepeatedForeignKeyName
@@ -319,12 +321,12 @@ internal sealed class RelationNames(TargetDatabase database, bool runsOnPostgreS
         {
             var columns = string.Join(",", key.Columns.Select(x => x.Column));
 
-            // Two derived names over the same columns are not told, and one that is written is that of no other key.
             var target = key.IsNameWritten
                 ? $" to {key.References.Schema}.{key.References.Name}"
                 : "";
 
-            // Where PostgreSQL may run, keys that refer to other things are two. The same key twice stays one (091).
+            // Where PostgreSQL may run, keys that refer to other things are two, and the same key twice stays one (091).
+            // Elsewhere two keys over the same columns are one unless a name is written.
             var definition = countsEach
                 ? $"foreign key {ownTable} {columns} to {key.References.Schema}.{key.References.Name} {string.Join(",", key.Columns.Select(x => x.Referenced))}"
                 : $"foreign key {ownTable} {columns}{target}";
