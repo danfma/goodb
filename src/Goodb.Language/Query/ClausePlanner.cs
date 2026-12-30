@@ -141,7 +141,11 @@ internal sealed class ClausePlanner(
             );
         }
 
-        return (value.Key?.Parts ?? [value]).Select(x => new SqlGroupExpr(x.Sql, x.Type));
+        // A computed Decimal is told apart by the digits that C# holds, as it is in a 'group'.
+        return (value.Key?.Parts ?? [value]).Select(x => new SqlGroupExpr(
+            PredicateTranslator.Output(x),
+            x.Type
+        ));
     }
 
     private SqlLimit? PickCount(PageBound bound)

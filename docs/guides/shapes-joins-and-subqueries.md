@@ -491,7 +491,7 @@ the same rows every time; `distinct` results are ordered only by what they selec
 list in no stated order: only a shape gives a dictionary.
 
 Queries in parentheses and aggregates nest at most 8 deep, a `let` is made of another at most 32 deep, and clauses follow a page
-at most 32 times.
+or a `pick` at most 32 times.
 
 ## Aggregates
 

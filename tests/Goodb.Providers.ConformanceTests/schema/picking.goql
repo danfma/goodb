@@ -202,6 +202,29 @@ query pick_distinct() {
   select distinct { p.status }
 }
 
+query pick_distinct_reordered() {
+  from p in Price
+  order by p.since descending, p.id
+  pick 1 per p.product
+  order by p.status
+  select distinct { p.status }
+}
+
+query pick_by_computed_decimal() {
+  from p in Price
+  where p.status == "exact"
+  order by p.since, p.id
+  pick 1 per p.amount * p.amount - p.amount - p.amount
+  select p { id }
+}
+
+query group_by_computed_decimal() {
+  from p in Price
+  where p.status == "exact"
+  group p by key = p.amount * p.amount - p.amount - p.amount into g
+  select { rows = count(g) }
+}
+
 query pick_joined() {
   from p in Price
   join o in Product on p.product.id == o.id
@@ -218,6 +241,8 @@ query pick_of_each_product() {
     latest = (from p in o.prices order by p.since descending, p.id pick 1 per p.status select p { id; status })
     kinds = count(from p in o.prices order by p.since pick 1 per p.status)
     total = sum(from p in o.prices order by p.since descending, p.id pick 1 per p.status select p.amount)
+    statuses = count(from p in o.prices order by p.since descending, p.id pick 2 per p.product order by p.status select distinct p.status)
+    greatest = max(from p in o.prices order by p.since, p.id pick 1 per p.product select p.amount)
     any_open = any(from p in o.prices order by p.since descending, p.id pick 1 per p.product where p.status == "open")
     all_paid = all(from p in o.prices order by p.since descending, p.id pick 1 per p.status select p.paid)
   }

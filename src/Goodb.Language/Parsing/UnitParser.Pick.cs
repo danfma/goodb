@@ -23,6 +23,7 @@ internal sealed partial class UnitParser
         if (Peek().Text == "per" && PeekAt(2).Text != "per" && !_parameterNames.Contains("per"))
         {
             _pos++;
+
             InvalidPick(
                 LocationOf(Current),
                 "'pick' takes how many rows of each key it keeps before 'per', as in 'pick 1 per …'"

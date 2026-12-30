@@ -505,7 +505,8 @@ query last_orders() {
 - A key is what a key of [`group`](shapes-joins-and-subqueries.md#grouping) is: a reference stands for its key, the rows where it is
   missing are those of one key, and a type that cannot be compared is refused (`ORM679`). It may be computed, and needs no name.
 - The rows come in the order of that `order by`. What is written after `pick` holds for the chosen rows: another `order by`, a
-  `skip` or `take`, and a `where`.
+  `skip` or `take`, and a `where`. As after a page, a `select distinct` of something else than what orders them needs an
+  `order by` of its own, on what it selects.
 
 So the place of a `where` matters. Before `pick` it chooses the candidates, and after it, among the chosen. This gives the
 customers whose *last* order is a large one; with the `where` first, it would give the last large order of each customer:

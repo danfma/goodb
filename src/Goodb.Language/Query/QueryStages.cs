@@ -263,6 +263,7 @@ internal sealed class QueryStages
     )
     {
         var rows = (SelectBlock?)null;
+        var isPicked = _closed.Any(x => x.Pick is not null);
         keys = [.. SourceOrder];
 
         foreach (var stage in _closed)
@@ -305,8 +306,8 @@ internal sealed class QueryStages
                 rows = Over(rows, part, alias);
             }
 
-            // The rows of a source that is no page have no order: the keys go to the blocks around it.
-            if (!stage.IsPaged)
+            // The rows that 'pick' numbers, and the groups before it, need no order there: the keys go to the blocks around.
+            if (!stage.IsPaged && isPicked)
             {
                 rows = CollectionPlanner.Unordered(rows);
             }

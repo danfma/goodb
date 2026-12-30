@@ -66,6 +66,33 @@ public sealed class PickTests
     }
 
     [Test]
+    public async Task A_group_after_it_is_told_to_go_before_it()
+    {
+        var said = Diagnose("order by a.title pick 1 per a.writer group a by a.words into g")
+            .First();
+
+        await Assert.That(said).Contains("before 'order by', 'skip', 'take', and 'pick'");
+    }
+
+    // As after a page: the rows keep an order that equal rows, being one, cannot have.
+    [Test]
+    [Arguments("take 3")]
+    [Arguments("pick 1 per a.writer")]
+    public async Task A_distinct_result_needs_an_order_of_what_it_selects(string chosen)
+    {
+        var refused = UnitRun.Diagnostics(
+            $"query q() {{ from a in Article order by a.title {chosen} select distinct {{ a.words }} }}"
+        );
+
+        var ordered = UnitRun.Diagnostics(
+            $"query q() {{ from a in Article order by a.title {chosen} order by a.words select distinct {{ a.words }} }}"
+        );
+
+        await Assert.That(refused).IsNotEmpty();
+        await Assert.That(ordered).IsEmpty();
+    }
+
+    [Test]
     public async Task A_take_with_per_shows_the_pick_to_write()
     {
         var said = Diagnose("order by a.title take 2 per a.writer, a.words").Single();

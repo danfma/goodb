@@ -111,7 +111,7 @@ internal sealed partial class UnitParser
         {
             ReportInvalidGroup(
                 location,
-                "'group' must appear before 'order by', 'skip', and 'take'"
+                "'group' must appear before 'order by', 'skip', 'take', and 'pick'"
             );
 
             return false;

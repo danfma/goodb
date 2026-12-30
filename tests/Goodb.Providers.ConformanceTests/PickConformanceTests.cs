@@ -169,9 +169,30 @@ public sealed class PickConformanceTests
         await Assert.That(Said(await session.PickReordered(), x => x.Id)).IsEqualTo("22 31 42 13");
         await Assert.That(Said(await session.PickAfterPage(), x => x.Id)).IsEqualTo("42 13");
         await Assert.That(Said(await session.PickTwice(), x => x.Id)).IsEqualTo("42 13");
+
         await Assert
             .That(Said(await session.PickDistinct(), x => x.Status))
             .IsEqualTo("closed open");
+
+        await Assert
+            .That(Said(await session.PickDistinctReordered(), x => x.Status))
+            .IsEqualTo("closed open");
+    }
+
+    // They differ past the digits that a decimal of C# holds, so they are one key, as they are of a 'group'.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_computed_Decimal_is_the_key_that_it_is_in_a_group(string provider)
+    {
+        await using var harness = await SeededAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAsync(session, 51, 1, 1, since: 1, 1m, paid: true, "exact");
+        await AddAsync(session, 52, 1, 1, since: 2, 1.0000000000000001m, paid: true, "exact");
+
+        await Assert.That(Said(await session.GroupByComputedDecimal(), x => x.Rows)).IsEqualTo("2");
+
+        await Assert.That(Said(await session.PickByComputedDecimal(), x => x.Id)).IsEqualTo("51");
     }
 
     [Test]
@@ -222,6 +243,11 @@ public sealed class PickConformanceTests
             .IsEqualTo("13,12 22,21 31");
 
         await Assert.That(Said(products, x => x.Kinds)).IsEqualTo("2 2 1");
+        await Assert.That(Said(products, x => x.Statuses)).IsEqualTo("2 2 1");
+
+        await Assert
+            .That(Said(products, x => x.Greatest?.ToString("0.#", CultureInfo.InvariantCulture)))
+            .IsEqualTo("4 10 4");
 
         await Assert
             .That(Said(products, x => x.Total.ToString("0.#", CultureInfo.InvariantCulture)))

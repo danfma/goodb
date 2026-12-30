@@ -89,7 +89,7 @@ internal sealed class QueryLimits
             {
                 if (++pages > MaxPages)
                 {
-                    Refuse(at, $"clauses follow a page at most {MaxPages} times");
+                    Refuse(at, $"clauses follow a page or a 'pick' at most {MaxPages} times");
 
                     return total;
                 }
