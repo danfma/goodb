@@ -68,7 +68,7 @@ public sealed class AtomicBlockTests
     )]
     [Arguments("delete Tag t where t.id == id; delete Tag u where u.id == other")]
     [Arguments(
-        "insert Tag t { t.id = id; t.label = label; t.article.id = article } insert Tag u { u.id = other; u.label = label; u.article.id = article }"
+        "insert Tag t { t.id = id; t.label = label; t.article.id = article }; insert Tag u { u.id = other; u.label = label; u.article.id = article }"
     )]
     public async Task Outside_of_a_block_nothing_is_opened(string body)
     {

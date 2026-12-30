@@ -160,7 +160,7 @@ public sealed class GeneratedKeyTests
         "only in an 'insert'"
     )]
     [Arguments(
-        "insert Line l { overwrite; l.order.id = 1; l.qty = 1 }",
+        "insert Line l { overwrite l.order.id = 1; l.qty = 1 }",
         "ORM159",
         "plain assignment"
     )]

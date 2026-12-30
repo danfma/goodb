@@ -67,7 +67,7 @@ public sealed class NameIndexTests
             """
             mutation add(title: Title, who: Uuid, key: Uuid, code: String) {
               with found = (update User u where u.id == who set { u.name = title } returning u.id)
-              insert Book b { b.id = key; b.code = code; b.title = title; b.owner = found } returning b
+              insert Book b { b.id = key; b.code = code; b.title = title; b.owner.id = found } returning b
             }
             """
         );
@@ -80,7 +80,7 @@ public sealed class NameIndexTests
                     + "found:Binding User:Entity u:RowAlias u:RowAlias id:Member who:Parameter "
                     + "u:RowAlias name:Member title:Parameter u:RowAlias id:Member "
                     + "Book:Entity b:RowAlias b:RowAlias id:Member key:Parameter b:RowAlias code:Member code:Parameter "
-                    + "b:RowAlias title:Member title:Parameter b:RowAlias owner:Member found:Binding b:RowAlias"
+                    + "b:RowAlias title:Member title:Parameter b:RowAlias owner:Member id:Member found:Binding b:RowAlias"
             );
     }
 

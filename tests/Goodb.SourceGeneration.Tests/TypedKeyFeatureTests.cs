@@ -51,7 +51,7 @@ public sealed class TypedKeyFeatureTests
     public async Task The_reference_of_an_item_that_is_named_is_compared(string condition)
     {
         var source = Source(
-            "query q(t: Title, owner: User) { from f in Folder let d = f.documents[t] "
+            "query q(t: Title, owner: User) { from f in Folder let d = f.documents[t]; "
                 + $"where {condition} select f }}"
         );
 

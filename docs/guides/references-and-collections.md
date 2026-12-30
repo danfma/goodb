@@ -496,8 +496,8 @@ VALUES ($1, $2, COALESCE((SELECT max("position") + 1 FROM "billing"."invoice_lin
 
 <!-- example:uses indexed_invoice -->
 ```goql
-mutation add_line(invoice: Invoice, description: String) {
-  insert InvoiceLine l { l.invoice = invoice; l.description = description }
+mutation add_line(invoice: Long, description: String) {
+  insert InvoiceLine l { l.invoice.id = invoice; l.description = description }
   returning l.position
 }
 ```

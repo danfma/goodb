@@ -286,7 +286,7 @@ public sealed class ReferencesAcrossFeaturesTests
             module app
 
             mutation add_lines(code: String) {
-              with outer = (insert Line l { l.code = code })
+              with outer = (insert Line l { l.code = code } returning l.id)
               with total = atomic(mode: "checkpoint") {
                 with inner = (insert Line l { l.code = code; l.amount = outer } returning l.id)
                 update Line l where l.id == inner set { l.amount = outer } returning l.amount
@@ -324,7 +324,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(FindAt("outer = ("))
             .IsEqualTo(
                 """
-                units.goql: with [outer] = (insert Line l { l.code = code })
+                units.goql: with [outer] = (insert Line l { l.code = code } returning l.id)
                 units.goql: with inner = (insert Line l { l.code = code; l.amount = [outer] } returning l.id)
                 units.goql: update Line l where l.id == inner set { l.amount = [outer] } returning l.amount
                 units.goql: update Line l where l.id == [outer] set { l.amount = total }
@@ -355,7 +355,7 @@ public sealed class ReferencesAcrossFeaturesTests
 
             mutation leaked(code: String) {
               atomic {
-                with inner = (insert Line l { l.code = code })
+                with inner = (insert Line l { l.code = code } returning l.id)
                 update Line l where l.id == inner set { l.amount = 1 }
               }
               update Line l where l.id == inner set { l.amount = 2 }
@@ -388,7 +388,7 @@ public sealed class ReferencesAcrossFeaturesTests
             .That(leakedUses)
             .IsEqualTo(
                 """
-                units.goql: with [inner] = (insert Line l { l.code = code })
+                units.goql: with [inner] = (insert Line l { l.code = code } returning l.id)
                 units.goql: update Line l where l.id == [inner] set { l.amount = 1 }
                 """
             );

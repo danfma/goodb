@@ -47,7 +47,7 @@ public sealed class HoverTests
         }
 
         mutation place(who: Uuid) {
-            with placed = (insert Order o { o.id = who; o.buyer = who })
+            with placed = (insert Order o { o.id = who; o.buyer.id = who })
             update Customer c where c.id == who set { c.email = "x" }
         }
         """;
@@ -379,11 +379,11 @@ public sealed class HoverTests
             .That(HoverOn(Units, "address = ").Declaration)
             .IsEqualTo("let address = c.email");
 
-        await Assert.That(HoverOn(Units, "placed = ").Type).IsEqualTo("Uuid");
+        await Assert.That(HoverOn(Units, "placed = ").Type).IsEqualTo("Order");
 
         await Assert
             .That(HoverOn(Units, "placed = ").Declaration)
-            .IsEqualTo("placed = (insert Order o { o.id = who; o.buyer = who })");
+            .IsEqualTo("placed = (insert Order o { o.id = who; o.buyer.id = who })");
     }
 
     [Test]
@@ -438,7 +438,7 @@ public sealed class HoverTests
 
             mutation place(who: Uuid) {
                 atomic {
-                    insert Order o { o.id = who; o.buyer = who }
+                    insert Order o { o.id = who; o.buyer.id = who }
                 }
                 atomic(mode: "checkpoint") {
                     delete Order o where o.id == who
