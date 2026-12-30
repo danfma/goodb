@@ -20,6 +20,11 @@
   It is refused now when it is read, so the file has to be corrected. A database that applied it before may still have
   the column that was made (`room_id`), for `sql` to drop.
 
+### Fixed — completion leaves out the other kind of time in a comparison (#99)
+
+- In `a.at == |`, `| == a.at` and `a.at == b.|`, a parameter or a member of the other of `DateTime` and `LocalDateTime`
+  is no longer offered, which the build refuses with `ORM048`. A `scalar` over one of them counts as it.
+
 ### Language — a clause may follow a `let` on the same line (#132)
 
 - `from e in Item let n = e.id where n > 0 select e` needs no `;` before `where`, as clauses need none after any other

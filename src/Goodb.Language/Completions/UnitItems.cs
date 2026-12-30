@@ -54,13 +54,15 @@ internal static class UnitItems
 
         var isRequired = IsRequired(expected.AssignedTo, scope, subject);
 
-        var assignedType = TypeOf(expected.AssignedTo, scope, subject);
+        var expectedType =
+            TypeOf(expected.AssignedTo, scope, subject)
+            ?? TypeOf(expected.ComparedWith, scope, subject);
 
         // One that may be missing is no value of a required member (052), unless '??' supplies a fallback, and an
         // instant and a wall-clock time are no values of each other (ORM048).
         var given = scope.Parameters.Where(x =>
             (!isRequired || expected.IsCoalesced || !x.MayBeMissing)
-            && (assignedType is null || !ValueComparison.Mixes(assignedType, x.DslType))
+            && (expectedType is null || !ValueComparison.Mixes(expectedType, x.DslType))
         );
 
         var parameters = given.Select(x => new Completion(x.Name, CompletionKind.Parameter)
@@ -192,6 +194,18 @@ internal static class UnitItems
                 row,
                 subject.Catalog
             )
+            : null;
+
+    /// <summary>The value type of the other side of a comparison, where it is known.</summary>
+    public static string? TypeOf(
+        Expression? compared,
+        CursorScope scope,
+        CompletionSubject subject
+    ) =>
+        compared is not null
+        && new ScopeTypes(scope, subject.Catalog, subject.Module).Of(compared)
+            is ReceiverType.OfValue value
+            ? value.Type
             : null;
 
     // The C# record of the items of the collection that is written, where they are of one.

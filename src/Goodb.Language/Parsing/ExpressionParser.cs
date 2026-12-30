@@ -62,6 +62,9 @@ internal sealed class ExpressionParser(
     // What the argument that starts at the cursor is looked for in, for the one who asks there.
     private SearchedCollection? _searched;
 
+    // Where the side of a comparison that is read starts, and the side before it, for the one who asks there.
+    private (int Start, Expression? Left) _side;
+
     /// <summary>The member that the expression is assigned to, for the one who asks where it starts.</summary>
     public AssignedMember? AssignedTo { get; init; }
 
@@ -227,6 +230,7 @@ internal sealed class ExpressionParser(
     private Expression? ParseComparison()
     {
         var start = Current;
+        _side = (Position, null);
         var left = ParseOperand();
 
         if (left is null)
@@ -276,6 +280,7 @@ internal sealed class ExpressionParser(
         }
 
         var rightStart = Current;
+        _side = (Position, left);
         var right = ParseOperand();
 
         if (right is null)
@@ -1829,6 +1834,7 @@ internal sealed class ExpressionParser(
                 AssignedTo = Position == _start ? AssignedTo : null,
                 IsCoalesced = Next.Kind == TokenKind.QuestionQuestion,
                 AllowsAggregates = parseSubquery is not null,
+                ComparedWith = OtherSide(),
             }
         );
 
@@ -1838,10 +1844,40 @@ internal sealed class ExpressionParser(
     private Expression? ExpectMember(Expression receiver)
     {
         cursor?.Takes(
-            inCheck ? new ExpectedWords([]) : new ExpectedMember(cursor.CurrentScope, receiver)
+            inCheck
+                ? new ExpectedWords([])
+                : new ExpectedMember(cursor.CurrentScope, receiver) { ComparedWith = OtherSide() }
         );
 
         return Fail(Current, "expected a member name after '.'");
+    }
+
+    // What the name at the cursor is compared with, where that name is all of its side: the side before it, or the one
+    // after the operator that follows. Nothing is read after the cursor otherwise, so what fails there is of no use.
+    private Expression? OtherSide()
+    {
+        for (var i = _side.Start; i < Position; i++)
+        {
+            if (
+                tokens[i].Kind
+                is not (TokenKind.Identifier or TokenKind.Dot or TokenKind.QuestionDot)
+            )
+            {
+                return null;
+            }
+        }
+
+        if (_side.Left is not null || OperatorAt(Next) is null)
+        {
+            return _side.Left;
+        }
+
+        var asked = Position;
+        Position += 2;
+        var right = ParseOperand();
+        Position = asked;
+
+        return right;
     }
 
     // What is nested too deeply is left unread.

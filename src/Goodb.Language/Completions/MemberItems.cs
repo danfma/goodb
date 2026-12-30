@@ -77,6 +77,7 @@ internal static class MemberItems
         properties.Select(x => new Completion(x.Name, CompletionKind.Member)
         {
             Detail = x.IsNullable ? x.TypeName + "?" : x.TypeName,
+            ValueType = x.DslType,
             Documentation = subject.CommentOf(x.NameLocation),
             Rank = CompletionRank.Likely,
         });
@@ -114,6 +115,7 @@ internal static class MemberItems
                         ? value.TypeName + "?"
                         : value.TypeName
                     : TypeOf(x.Reference!),
+                ValueType = x.Value?.DslType,
                 Documentation = subject.CommentOf(x.Location),
                 Rank = CompletionRank.Likely,
             });

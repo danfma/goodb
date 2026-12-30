@@ -638,6 +638,68 @@ public sealed class CompletionNewerSyntaxTests
         await Assert.That(labels).Contains("named_" + offered);
     }
 
+    [Test]
+    [Arguments("a.at == | set { a.local = wall }", "instant", "wall")]
+    [Arguments("a.local == | set { a.local = wall }", "wall", "instant")]
+    [Arguments("a.named != | set { a.local = wall }", "instant", "wall")]
+    [Arguments("a.due.at >= |", "wall", "instant")]
+    [Arguments("a.id == 1 && a.at < |", "instant", "wall")]
+    [Arguments("| == a.at set { a.local = wall }", "instant", "wall")]
+    [Arguments("| > a.local set { a.local = wall }", "wall", "instant")]
+    [Arguments("(| == a.named) && a.id == 1 set { a.local = wall }", "instant", "wall")]
+    [Arguments("inst| == a.local set { a.local = wall }", "wall", "instant")]
+    [Arguments("named_instant == |", "instant", "wall")]
+    [Arguments("| == named_wall set { a.local = wall }", "wall", "instant")]
+    public async Task A_parameter_of_the_other_kind_of_time_is_not_offered_to_be_compared(
+        string condition,
+        string offered,
+        string leftOut
+    )
+    {
+        var labels = Asked.Labels(Times + "update A a where " + condition);
+
+        await Assert.That(labels).Contains(offered).And.Contains("named_" + offered);
+        await Assert.That(labels).Contains("text").And.Contains("a");
+        await Assert.That(labels).DoesNotContain(leftOut).And.DoesNotContain("named_" + leftOut);
+    }
+
+    [Test]
+    [Arguments("a.at == b.|", "at,named", "local,later")]
+    [Arguments("a.local == b.|", "local,later", "at,named")]
+    [Arguments("a.named == b.lo|", "at,named", "local,later")]
+    [Arguments("a.at == b.due.|", "", "at")]
+    [Arguments("b.| == a.at select a", "at,named", "local,later")]
+    [Arguments("b.| == a.local && a.id == 1 select a", "local,later", "at,named")]
+    public async Task A_member_of_the_other_kind_of_time_is_not_offered_to_be_compared(
+        string condition,
+        string offered,
+        string leftOut
+    )
+    {
+        var labels = Asked.Labels(
+            Times + "} query q() { from a in A join b in A on a.id == b.id where " + condition
+        );
+
+        await Assert.That(labels.Intersect(leftOut.Split(','))).IsEmpty();
+
+        await Assert
+            .That(labels.Intersect(["at", "named", "local", "later"]))
+            .IsEquivalentTo(offered.Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    // What is not the whole side of a comparison may be of any type.
+    [Test]
+    [Arguments("a.id == 1 && |")]
+    [Arguments("a.at == instant && |")]
+    [Arguments("a.id == |")]
+    [Arguments("a.at == (a.id == 1 ? |")]
+    public async Task Both_kinds_of_time_are_offered_where_neither_is_compared(string condition)
+    {
+        var labels = Asked.Labels(Times + "update A a where " + condition);
+
+        await Assert.That(labels).Contains("instant").And.Contains("wall");
+    }
+
     // Only a member is tested for 'null', in a policy as in a check.
     [Test]
     [Arguments("| is null", false)]

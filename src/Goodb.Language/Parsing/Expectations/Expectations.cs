@@ -244,6 +244,9 @@ internal sealed record ExpectedMember(CursorScope Scope, Expression Receiver) : 
 {
     /// <summary>Whether it is on the way to the collection that a query reads.</summary>
     public bool IsOfSource { get; init; }
+
+    /// <summary>The other side of the comparison that the member is one side of, as far as it is written.</summary>
+    public Expression? ComparedWith { get; init; }
 }
 
 /// <summary>
@@ -274,6 +277,9 @@ internal sealed record ExpectedValue(CursorScope Scope, bool OpensQuery) : Expec
 
     /// <summary>The member of the row of a command that the value is assigned to, whole or as an item of it.</summary>
     public AssignedMember? AssignedTo { get; init; }
+
+    /// <summary>The other side of the comparison that the value is one side of, as far as it is written.</summary>
+    public Expression? ComparedWith { get; init; }
 
     /// <summary>Whether what stands here follows <c>in</c>, where a value is a collection or nothing.</summary>
     public bool IsCollectionOnly { get; init; }
