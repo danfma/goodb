@@ -18,7 +18,8 @@ internal sealed class RefusedReferences(ReferenceTargets targets, NamingConventi
     public bool Contains(EntityModel owner, ReferenceModel reference)
     {
         if (
-            targets.Target(reference) is not { } target
+            reference.IsAmbiguous
+            || targets.Target(reference) is not { } target
             || reference.HasRemovedSharedForm
             || RemovedReferenceForm.Diagnose(reference, target) is not null
         )

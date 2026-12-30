@@ -115,6 +115,32 @@ public sealed class KeyPartCompletionTests
     }
 
     [Test]
+    public async Task Refused_reference_offers_no_part_to_assign()
+    {
+        const string broken = """
+            module school
+
+            entity Seat {
+              row: Int
+              col: Int
+
+              rules {
+                primary(row, col)
+              }
+            }
+
+            entity Booking {
+              id: Uuid @primary
+              seat: Seat by (missing, col)
+            }
+
+            mutation m(id: Uuid) { update Booking b where b.id == id set { b.seat.| = 1 } }
+            """;
+
+        await Assert.That(Asked.Labels(broken)).IsEmpty();
+    }
+
+    [Test]
     public async Task Parameter_and_record_by_clause_offer_target_parts_without_shared_or_with()
     {
         const string Schema = """

@@ -36,6 +36,7 @@
 - A reference that the schema refuses, as one with a wrong part in `by (…)`, no longer stops the generator (`CS8785`)
   when a unit writes or reads its entity, and no longer adds errors that only follow from it, as `ORM028` for a member
   that is declared once. The other errors of such a unit are still reported, unless it names the reference itself.
+  A unit that goes through a reference to an entity without a key is still told so (`ORM098`).
 
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 

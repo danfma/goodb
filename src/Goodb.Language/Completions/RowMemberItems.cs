@@ -70,7 +70,8 @@ internal static class RowMemberItems
             .ToOne(entity.Model)
             .FirstOrDefault(x => x.Name == expected.Reference);
 
-        if (reference is null)
+        // One that the schema refuses has no part to write.
+        if (reference is null or { IsRefused: true })
         {
             return [];
         }
