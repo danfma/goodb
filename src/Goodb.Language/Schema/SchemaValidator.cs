@@ -43,6 +43,7 @@ internal static class SchemaValidator
         List<EntityModel> reachable = [.. entities, .. reached];
         var diagnostics = new List<DiagnosticInfo>();
         var referred = ReferenceTargets.Of(reachable);
+        var refused = new RefusedReferences(referred, convention);
 
         diagnostics.AddRange(UndefinedTargets(entities, reachable, traits));
 
@@ -119,7 +120,7 @@ internal static class SchemaValidator
         diagnostics.AddRange(ReferencesWithoutHeldKey(entities, referred, convention));
 
         diagnostics.AddRange(
-            UnheldSharedParts(entities.Where(x => !x.IsTemplate), referred, convention)
+            UnheldSharedParts(entities.Where(x => !x.IsTemplate), referred, refused, convention)
         );
 
         diagnostics.AddRange(
@@ -214,6 +215,7 @@ internal static class SchemaValidator
     private static IEnumerable<DiagnosticInfo> UnheldSharedParts(
         IEnumerable<EntityModel> entities,
         ReferenceTargets referred,
+        RefusedReferences refused,
         NamingConvention convention
     ) =>
         entities
@@ -225,6 +227,7 @@ internal static class SchemaValidator
                 RemovedReferenceForm.Diagnose(x.Reference, referred.Target(x.Reference))
                 ?? (
                     referred.SharedProblemOf(x.Entity, x.Reference, convention) is { } problem
+                    && (problem.HoldsColumns || !refused.FollowsFromAnother(x.Entity, x.Reference))
                         ? new DiagnosticInfo(
                             DescriptorOf(problem.Kind),
                             problem.Location,

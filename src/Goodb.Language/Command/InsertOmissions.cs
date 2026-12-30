@@ -18,7 +18,8 @@ internal sealed record PositionedMember(PropertyModel Member, ListPosition Posit
 /// </param>
 /// <param name="ByPosition">The members that the statement computes a position for.</param>
 /// <param name="ByNobody">
-/// The members and references whose column is NOT NULL and that nothing fills: the insert has to assign them.
+/// The members and references whose column is NOT NULL and that nothing fills: the insert has to assign them. Not a
+/// reference that the schema refuses, which has no column to fill.
 /// </param>
 internal sealed record InsertOmissions(
     IReadOnlyList<PropertyModel> ByDatabase,
@@ -72,6 +73,7 @@ internal sealed record InsertOmissions(
                     .ToOne(entity)
                     .Where(x =>
                         x.IsRequired
+                        && !x.IsRefused
                         && !ReferenceAssignmentShape.HasNoOwnColumns(root, x, entities, convention)
                         && !assigned.Contains(x.Name)
                     )

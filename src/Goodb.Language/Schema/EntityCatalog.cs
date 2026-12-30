@@ -95,6 +95,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// </summary>
     public int LackingEntitiesReached { get; private set; }
 
+    /// <summary>
+    /// How many times a unit named a reference that the schema refuses: what would be found wrong with the unit may
+    /// follow from that.
+    /// </summary>
+    public int RefusedReferencesNamed { get; private set; }
+
     /// <summary>The databases that the project says its schema runs on (077).</summary>
     public TargetDatabase Database => project.Settings.Database;
 
@@ -141,12 +147,28 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>
         project.PositionsOf(entity.Module, entity.Model.Name);
 
-    /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
-    /// <remarks>
-    /// The order of <see cref="ProjectEntities.Referred"/>, which cannot be asked here: only an entity found by its name
-    /// counts in <see cref="LackingEntitiesReached"/>.
-    /// </remarks>
+    /// <summary>
+    /// The entity a reference of <paramref name="owner"/> points to, for a unit that names the reference.
+    /// </summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference)
+    {
+        var target = Referred(owner, reference);
+
+        // That an entity without a key cannot be reached is said of the unit too (ORM098).
+        if (
+            reference.IsRefused
+            && (target is null || EntityColumns.KeyNames(target.Model).Count > 0)
+        )
+        {
+            RefusedReferencesNamed++;
+        }
+
+        return target;
+    }
+
+    // The order of ProjectEntities.Referred, which cannot be asked here: only an entity found by its name counts among
+    // those that lack members. A refused reference is not counted, as the columns of a whole entity are read here too.
+    private CatalogEntity? Referred(CatalogEntity owner, ReferenceModel reference)
     {
         if (reference.CollectionTable is { } table)
         {
@@ -171,7 +193,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
     /// wrong with it, and a unit that only reads the column has nothing to add.
     /// </summary>
     public string KeyTypeOf(CatalogEntity owner, ReferenceModel reference) =>
-        Target(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
+        Referred(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
 
     /// <summary>Resolves the C# key type and columns for a to-one reference of <paramref name="owner"/> (086).</summary>
     public ResolvedCatalogReferenceKey? ReferenceKeyOf(
@@ -265,20 +287,35 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         NamingConvention convention
     ) => new(alias, column, stored) { Key = KeyStandingOf(entity, column, convention) };
 
-    /// <summary>The columns of a to-one reference of <paramref name="owner"/>, each with what it holds.</summary>
+    /// <summary>
+    /// The columns of a to-one reference of <paramref name="owner"/>, each with what it holds. One that the schema
+    /// refuses has one column that no member has, so that a unit that does not name it is still held to the rules.
+    /// </summary>
     public IReadOnlyList<ReferenceColumn> ColumnsOf(
         CatalogEntity owner,
         ReferenceModel reference,
         NamingConvention convention
     ) =>
-        KeyColumns.OfReference(
-            owner,
-            reference,
-            Target(owner, reference),
-            x => x.Model,
-            Target,
-            convention
-        );
+        reference.IsRefused
+            ?
+            [
+                .. ColumnsOf(owner, reference, target: null, convention)
+                    .Select(x =>
+                        x with
+                        {
+                            Column = $"{x.Column} (refused)",
+                            Names = new EquatableArray<string>([reference.Name, "refused"]),
+                        }
+                    ),
+            ]
+            : ColumnsOf(owner, reference, Referred(owner, reference), convention);
+
+    private IReadOnlyList<ReferenceColumn> ColumnsOf(
+        CatalogEntity owner,
+        ReferenceModel reference,
+        CatalogEntity? target,
+        NamingConvention convention
+    ) => KeyColumns.OfReference(owner, reference, target, x => x.Model, Referred, convention);
 
     /// <summary>The columns of the primary key of an entity, or why none can be held.</summary>
     public EntityKey KeyOf(CatalogEntity entity, NamingConvention convention)
@@ -300,7 +337,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         }
 
         var before = LackingEntitiesReached;
-        var key = KeyColumns.Of(entity, x => x.Model, Target, convention);
+        var key = KeyColumns.Of(entity, x => x.Model, Referred, convention);
 
         _keys[entity] = (key, LackingEntitiesReached > before);
 

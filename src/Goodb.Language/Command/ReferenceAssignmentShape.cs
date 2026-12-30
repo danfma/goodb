@@ -75,14 +75,14 @@ internal static class ReferenceAssignmentShape
             return null;
         }
 
-        if (reference.IsAllShared)
-        {
-            return AllSharedMessage(reference.Name);
-        }
-
         if (entities.Target(root, reference) is null)
         {
             return null;
+        }
+
+        if (reference.IsAllShared)
+        {
+            return AllSharedMessage(reference.Name);
         }
 
         var all = entities.ColumnsOf(root, reference, convention);

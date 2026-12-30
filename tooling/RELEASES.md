@@ -31,6 +31,12 @@
 - `ORM242` no longer tells to create the database again: it tells how to record the history again, or, when the
   database ran migrations in another order than the files, to put the files in that order.
 
+### Fixed — a refused reference is reported alone (#139)
+
+- A reference that the schema refuses, as one with a wrong part in `by (…)`, no longer stops the generator (`CS8785`)
+  when a unit writes or reads its entity, and no longer adds errors that only follow from it, as `ORM028` for a member
+  that is declared once. The other errors of such a unit are still reported, unless it names the reference itself.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

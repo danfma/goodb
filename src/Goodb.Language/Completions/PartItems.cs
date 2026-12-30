@@ -29,7 +29,7 @@ internal static class PartItems
 
         return EntityColumns
             .ToOne(entity.Model)
-            .Where(x => x.HasSharedParts)
+            .Where(x => x.HasSharedParts && !x.IsRefused)
             .SelectMany(reference =>
                 subject.Catalog.Target(entity, reference) is { } target
                 && (

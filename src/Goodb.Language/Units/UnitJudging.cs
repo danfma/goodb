@@ -105,6 +105,7 @@ internal static class UnitJudging
             }
 
             var reachedBefore = entities.LackingEntitiesReached;
+            var namedBefore = entities.RefusedReferencesNamed;
             var found = new List<DiagnosticInfo>();
             var planned = plan(unit, found);
 
@@ -112,6 +113,12 @@ internal static class UnitJudging
             if (entities.LackingEntitiesReached > reachedBefore)
             {
                 reachesLackingEntity = true;
+                continue;
+            }
+
+            // The reference is reported where it is declared; the other units of the file do not depend on it.
+            if (entities.RefusedReferencesNamed > namedBefore)
+            {
                 continue;
             }
 

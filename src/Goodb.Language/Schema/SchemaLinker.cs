@@ -181,8 +181,12 @@ internal sealed class SchemaLinker
 
         var written = RemovedFormSuggestion.Held(diagnostics, pending.Suggestions, namesCollide);
 
+        var refused = new RefusedReferences(ReferenceTargets.Of(file.Reachable), convention);
+
         return file with
         {
+            // What is wrong with a reference is said here, and nothing that follows from it is said of a unit.
+            Entities = new EquatableArray<EntityModel>([.. file.Entities.Select(refused.Marked)]),
             Diagnostics = new EquatableArray<DiagnosticInfo>([.. pending.Lexical, .. written]),
             Unvalidated = null,
         };

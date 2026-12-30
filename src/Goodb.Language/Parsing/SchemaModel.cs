@@ -568,6 +568,12 @@ internal sealed record ReferenceModel(
     public bool HasRemovedSharedForm { get; init; }
 
     /// <summary>
+    /// Whether the rules of the schema refuse it, so that a unit finds no column of it; known once the file is held to
+    /// them.
+    /// </summary>
+    public bool IsRefused { get; init; }
+
+    /// <summary>
     /// Where the values of a collection of values are kept when that is not a column, in which case
     /// <see cref="TargetEntity"/> is the entity that holds them (047); null for every collection of entities.
     /// </summary>
