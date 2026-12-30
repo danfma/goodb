@@ -10518,72 +10518,49 @@ internal sealed class MigrationDataReferencesRewriter
     {
         after = start;
 
-        if (!TryScanBlockStatement(start, out var alias, out var entity, out var closeBrace))
+        if (
+            !TryScanBlockStatement(
+                start,
+                scanMatchedBy: false,
+                out var alias,
+                out var entity,
+                out var closeBrace
+            )
+        )
         {
             return false;
         }
 
-        after = TryScanElseUpdate(closeBrace + 1, alias, entity, closeBrace);
+        after = TryScanElseClause(closeBrace + 1, "update", alias, entity, closeBrace);
 
         return true;
-    }
-
-    private int TryScanElseUpdate(
-        int next,
-        string alias,
-        (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
-        int fallback
-    )
-    {
-        if (!_code.Is(next, "else") || !_code.Is(next + 1, "update"))
-        {
-            return fallback;
-        }
-
-        if (_code.Is(next + 2, "same"))
-        {
-            return next + 2;
-        }
-
-        var updateOpen = FindOpenBrace(next + 2);
-
-        if (updateOpen < 0)
-        {
-            return fallback;
-        }
-
-        var updateClose = _code.ClosingBraceOf(updateOpen);
-
-        if (updateClose < 0)
-        {
-            return fallback;
-        }
-
-        if (entity is { } resolved)
-        {
-            ScanConditionClauses(next + 2, updateOpen, alias, resolved);
-            ScanAssignmentBlock(updateOpen, updateClose, alias, resolved);
-        }
-
-        return updateClose;
     }
 
     private bool TryScanUpdate(int start, out int after)
     {
         after = start;
 
-        if (!TryScanBlockStatement(start, out _, out _, out var closeBrace))
+        if (
+            !TryScanBlockStatement(
+                start,
+                scanMatchedBy: true,
+                out var alias,
+                out var entity,
+                out var closeBrace
+            )
+        )
         {
             return false;
         }
 
-        after = closeBrace;
+        after = TryScanElseClause(closeBrace + 1, "insert", alias, entity, closeBrace);
 
         return true;
     }
 
     private bool TryScanBlockStatement(
         int start,
+        bool scanMatchedBy,
         out string alias,
         out (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
         out int closeBrace
@@ -10612,11 +10589,148 @@ internal sealed class MigrationDataReferencesRewriter
 
         if (entity is { } resolved)
         {
+            if (scanMatchedBy && _code.Is(cursor, "matched") && _code.Is(cursor + 1, "by"))
+            {
+                ScanUpdateMatchedBy(cursor + 2, openBrace, alias, resolved);
+            }
+
             ScanConditionClauses(cursor, openBrace, alias, resolved);
             ScanAssignmentBlock(openBrace, closeBrace, alias, resolved);
         }
 
         return true;
+    }
+
+    private int TryScanElseClause(
+        int next,
+        string action,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key)? entity,
+        int fallback
+    )
+    {
+        if (!_code.Is(next, "else") || !_code.Is(next + 1, action))
+        {
+            return fallback;
+        }
+
+        var clauseStart = next + 2;
+        var clauseEnd = FindElseClauseEnd(clauseStart, out var openBrace);
+
+        if (entity is { } resolved)
+        {
+            ScanConditionClauses(clauseStart, clauseEnd, alias, resolved);
+        }
+
+        if (openBrace < 0)
+        {
+            return Math.Max(fallback, clauseEnd - 1);
+        }
+
+        var closeBrace = _code.ClosingBraceOf(openBrace);
+
+        if (closeBrace < 0)
+        {
+            return fallback;
+        }
+
+        if (entity is { } resolvedBlock)
+        {
+            ScanAssignmentBlock(openBrace, closeBrace, alias, resolvedBlock);
+        }
+
+        return closeBrace;
+    }
+
+    private void ScanUpdateMatchedBy(
+        int start,
+        int limit,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
+    )
+    {
+        var end = FindConditionClauseEnd(start, limit);
+        var depth = 0;
+        var itemStart = start;
+
+        for (var i = start; i <= end; i++)
+        {
+            var isBoundary = i == end;
+
+            if (!isBoundary)
+            {
+                if (_code.Is(i, "(") || _code.Is(i, "["))
+                {
+                    depth++;
+                }
+                else if (_code.Is(i, ")") || _code.Is(i, "]"))
+                {
+                    depth--;
+                }
+                else if (depth == 0 && _code.Is(i, ","))
+                {
+                    isBoundary = true;
+                }
+            }
+
+            if (!isBoundary)
+            {
+                continue;
+            }
+
+            ScanUpdateMatchedByItem(itemStart, i, alias, entity);
+            itemStart = i + 1;
+        }
+    }
+
+    private void ScanUpdateMatchedByItem(
+        int itemStart,
+        int itemEnd,
+        string alias,
+        (string Module, EntityKeyCatalog.ResolvedEntityKey Key) entity
+    )
+    {
+        if (
+            itemStart + 4 > itemEnd
+            || !_code.Is(itemStart, alias)
+            || !_code.Is(itemStart + 1, ".")
+            || !_code.Word(itemStart + 2)
+            || !_code.Is(itemStart + 3, "==")
+        )
+        {
+            return;
+        }
+
+        var memberIndex = itemStart + 2;
+        var memberName = _code[memberIndex].Value;
+        var rhsStart = itemStart + 4;
+
+        if (entity.Key.References.ContainsKey(memberName))
+        {
+            var trimmedStart = rhsStart;
+            var trimmedEnd = itemEnd;
+            StripOuterParens(ref trimmedStart, ref trimmedEnd);
+
+            var isBypassed =
+                trimmedStart >= trimmedEnd
+                || (trimmedStart + 1 == trimmedEnd && _code.Is(trimmedStart, "null"))
+                || IsReferenceChain(trimmedStart, trimmedEnd, alias, entity);
+
+            if (!isBypassed)
+            {
+                var line = Lines.NumberOf(_text, _code[memberIndex].Start);
+
+                _notes.Add(
+                    new Note(
+                        line,
+                        $"'{alias}.{memberName}' in 'update … matched by' cannot use a dotted part; "
+                            + "rewrite the statement from the 'insert … matched by' side"
+                    )
+                );
+            }
+        }
+
+        ScanExpressionTokens(rhsStart, itemEnd, alias, entity);
     }
 
     private bool TryScanDelete(int start, out int after)
@@ -10696,6 +10810,45 @@ internal sealed class MigrationDataReferencesRewriter
         return -1;
     }
 
+    private int FindElseClauseEnd(int start, out int openBrace)
+    {
+        openBrace = -1;
+        var depth = 0;
+
+        for (var i = start; i < _code.Count; i++)
+        {
+            if (_code.Is(i, "(") || _code.Is(i, "["))
+            {
+                depth++;
+            }
+            else if (_code.Is(i, ")") || _code.Is(i, "]"))
+            {
+                depth--;
+            }
+            else if (depth == 0)
+            {
+                if (_code.Is(i, "{"))
+                {
+                    openBrace = i;
+
+                    return i;
+                }
+
+                if (_code.Is(i, ";") || _code.Is(i, "}") || _code.Is(i, "else"))
+                {
+                    return i;
+                }
+
+                if (StartsNextStatement(i))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return _code.Count;
+    }
+
     private int FindDeleteEnd(int start)
     {
         var depth = 0;
@@ -10717,11 +10870,7 @@ internal sealed class MigrationDataReferencesRewriter
                     return i;
                 }
 
-                if (
-                    i > 0
-                    && HasLineBreakBetween(i - 1, i)
-                    && StatementStarters.Contains(_code[i].Value)
-                )
+                if (StartsNextStatement(i))
                 {
                     return i;
                 }
@@ -10730,6 +10879,12 @@ internal sealed class MigrationDataReferencesRewriter
 
         return _code.Count;
     }
+
+    private bool StartsNextStatement(int i) =>
+        i > 0
+        && !_code.Is(i - 1, ".")
+        && HasLineBreakBetween(i - 1, i)
+        && StatementStarters.Contains(_code[i].Value);
 
     private void ScanAssignmentBlock(
         int openBrace,
@@ -11099,7 +11254,10 @@ internal sealed class MigrationDataReferencesRewriter
         {
             var allowReferencePeer = _code[rightOp].Value is "==" or "!=";
 
-            if (!IsBypassedComparisonOperand(rightOp + 1, end, alias, entity, allowReferencePeer))
+            if (
+                PrecedesOperand(start, exprStart - 1)
+                || !IsBypassedComparisonOperand(rightOp + 1, end, alias, entity, allowReferencePeer)
+            )
             {
                 ApplyReferencePartRewrite(
                     alias,
@@ -11120,7 +11278,10 @@ internal sealed class MigrationDataReferencesRewriter
         {
             var allowReferencePeer = _code[leftOp].Value is "==" or "!=";
 
-            if (!IsBypassedComparisonBefore(start, leftOp, alias, entity, allowReferencePeer))
+            if (
+                ContinuesOperand(exprEnd + 1, end)
+                || !IsBypassedComparisonBefore(start, leftOp, alias, entity, allowReferencePeer)
+            )
             {
                 ApplyReferencePartRewrite(
                     alias,
@@ -11267,6 +11428,7 @@ internal sealed class MigrationDataReferencesRewriter
         index >= start
         && (
             _code.Is(index, ".")
+            || (index > start && _code.Is(index - 1, "?") && _code.Is(index, "?"))
             || _code.Is(index, "+")
             || _code.Is(index, "-")
             || _code.Is(index, "*")

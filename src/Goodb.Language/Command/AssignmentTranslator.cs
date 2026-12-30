@@ -542,9 +542,9 @@ internal sealed class AssignmentTranslator(
 
             var partHint = ReferenceAssignmentShape.FirstOwnPartHint(root, reference, entities);
 
-            var advice = entities.HasNoSession
-                ? $"assign by parts as '{alias}.{reference.Name}.{partHint} = …'"
-                : $"pass a key or assign by parts as '{alias}.{reference.Name}.{partHint} = …'";
+            var advice = scope.HasParameters
+                ? $"pass a key or assign by parts as '{alias}.{reference.Name}.{partHint} = …'"
+                : $"assign by parts as '{alias}.{reference.Name}.{partHint} = …'";
 
             scope.Report(
                 DiagnosticDescriptors.IncompatibleKeyTypes,

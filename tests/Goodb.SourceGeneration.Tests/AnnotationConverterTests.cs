@@ -2616,6 +2616,79 @@ public sealed class AnnotationConverterTests
         await Assert.That(converted).IsEqualTo(expected);
     }
 
+    [Test]
+    public async Task Rewrites_else_update_same_else_insert_and_coalescing_comparisons()
+    {
+        const string input = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; note: String? }
+            insert Task t matched by t.id { t.id = 1; t.boss = 1 } else update same if t.boss == 1 { t.boss = 2 }
+            insert Task t matched by t.id { t.id = 2; t.boss = 1 } else update same except t.note { t.boss = 3 }
+            insert Task t matched by t.id { t.id = 3; t.boss = 1 } else update same if t.boss == 1
+            insert Task t { t.id = 4; t.boss = 4 }
+            insert Task t matched by t.id { t.id = 5; t.boss = 1 } else update same
+            insert Task t { t.id = 6; t.boss = 6 }
+            update Task t matched by t.id == 1 { t.boss = 2 } else insert { t.id = 1; t.boss = 1 }
+            update Task t matched by t.id == 2 { t.boss = 2 } else insert same except t.note { t.boss = 3 }
+            delete Task t where t.boss == t.backup ?? 1
+            delete Task t where 1 ?? t.backup == t.boss
+            """;
+
+        const string expected = """
+            create module app
+            create entity Person { id: Int @primary }
+            create entity Task { id: Int @primary; boss: Person?; backup: Person?; note: String? }
+            insert Task t matched by t.id { t.id = 1; t.boss.id = 1 } else update same if t.boss.id == 1 { t.boss.id = 2 }
+            insert Task t matched by t.id { t.id = 2; t.boss.id = 1 } else update same except t.note { t.boss.id = 3 }
+            insert Task t matched by t.id { t.id = 3; t.boss.id = 1 } else update same if t.boss.id == 1
+            insert Task t { t.id = 4; t.boss.id = 4 }
+            insert Task t matched by t.id { t.id = 5; t.boss.id = 1 } else update same
+            insert Task t { t.id = 6; t.boss.id = 6 }
+            update Task t matched by t.id == 1 { t.boss.id = 2 } else insert { t.id = 1; t.boss.id = 1 }
+            update Task t matched by t.id == 2 { t.boss.id = 2 } else insert same except t.note { t.boss.id = 3 }
+            delete Task t where t.boss.id == t.backup.id ?? 1
+            delete Task t where 1 ?? t.backup.id == t.boss.id
+            """;
+
+        var (exitCode, converted) = Convert("0001_upsert_and_coalesce.goml", input);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Notes_reference_literal_in_update_matched_by_and_still_rewrites_else_insert()
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-update-matched-by-");
+
+        try
+        {
+            const string text = """
+                create module app
+                create entity Person { id: Int @primary }
+                create entity Task { id: Int @primary; boss: Person @unique; note: String? }
+                update Task t matched by t.boss == 1 { t.note = "x" } else insert { t.id = 1; t.boss = 1 }
+                """;
+
+            var path = Path.Combine(directory.FullName, "0001_init.goml");
+            File.WriteAllText(path, text);
+
+            var (exitCode, output) = RunPath(path);
+            var after = File.ReadAllText(path);
+
+            await Assert.That(exitCode).IsEqualTo(1);
+            await Assert.That(after).Contains("matched by t.boss == 1");
+            await Assert.That(after).Contains("else insert { t.id = 1; t.boss.id = 1 }");
+            await Assert.That(output).Contains("t.boss");
+            await Assert.That(output).Contains("insert");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static string SqlBlockCases([CallerFilePath] string here = "") =>
         Path.GetFullPath(
             Path.Combine(
