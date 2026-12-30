@@ -103,6 +103,16 @@ internal static class StatementTables
             VisitExpr(condition, tables);
         }
 
+        foreach (var group in block.GroupBy)
+        {
+            VisitExpr(group.Expr, tables);
+        }
+
+        foreach (var condition in block.Having)
+        {
+            VisitExpr(condition, tables);
+        }
+
         foreach (var item in block.Items)
         {
             switch (item)
@@ -403,6 +413,16 @@ internal static class StatementTables
                 if (a.Value is not null)
                 {
                     VisitExpr(a.Value, tables);
+                }
+
+                if (a.Filter is not null)
+                {
+                    VisitExpr(a.Filter, tables);
+                }
+
+                foreach (var part in a.DistinctParts)
+                {
+                    VisitExpr(part.Expr, tables);
                 }
 
                 break;

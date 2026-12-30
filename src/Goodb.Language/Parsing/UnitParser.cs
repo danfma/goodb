@@ -50,6 +50,7 @@ internal sealed partial class UnitParser
         Where,
         Let,
         Join,
+        Group,
         OrderBy,
         Skip,
         Take,
@@ -66,6 +67,7 @@ internal sealed partial class UnitParser
         ("let", null, ClauseKind.Let),
         ("join", null, ClauseKind.Join),
         ("left", "join", ClauseKind.Join),
+        ("group", null, ClauseKind.Group),
         ("order", "by", ClauseKind.OrderBy),
         ("skip", null, ClauseKind.Skip),
         ("take", null, ClauseKind.Take),
@@ -1029,6 +1031,13 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (IsKeyword("group"))
+        {
+            ReportInvalidGroup(LocationOf(Current), "'group' requires a 'from' clause");
+
+            return null;
+        }
+
         if (IsKeyword("let") || IsKeyword("select"))
         {
             if (streamToken is { } stream)
@@ -1217,6 +1226,13 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        if (IsKeyword("group"))
+        {
+            ReportInvalidGroup(LocationOf(Current), "'group' requires a 'from' clause");
+
+            return false;
+        }
+
         if (IsKeyword("for") || ClauseHere() is not null)
         {
             RefuseRowless(
@@ -1330,7 +1346,8 @@ internal sealed partial class UnitParser
 
         if (
             !ExpectKeyword("from", starts)
-            || ParseSource(isNested, isAggregate) is not var (alias, source, location, isLetSource)
+            || ParseSource(isNested, isAggregate)
+                is not var (alias, source, location, isLetSource, isGroupSource)
         )
         {
             return null;
@@ -1338,18 +1355,19 @@ internal sealed partial class UnitParser
 
         var mark = _names.Mark;
         var body = new BlockBody();
+        var isNamedSource = isLetSource || isGroupSource;
 
         _names.Introduce(
             new ScopedName(
                 alias,
                 NameOrigin.Row,
                 location,
-                source.Count == 1 && !isLetSource ? source[0].Text : null
+                source.Count == 1 && !isNamedSource ? source[0].Text : null
             )
             {
                 // The element of the collection that the source reads.
                 Over =
-                    _cursor is null || (source.Count == 1 && !isLetSource)
+                    _cursor is null || (source.Count == 1 && !isNamedSource)
                         ? null
                         : new NameExpression(
                             new EquatableArray<NameSegment>([.. source]),
@@ -1365,11 +1383,11 @@ internal sealed partial class UnitParser
         {
             if (IsAtCursor)
             {
-                _cursor?.Expects(new ExpectedWords(ClausesAfter(body, isNested)));
+                _cursor?.Expects(new ExpectedWords(ClausesAfter(body, isNested, isGroupSource)));
                 ExpectRowLock(body, isNested);
             }
 
-            if (!ParseQueryClause(alias, body, isNested))
+            if (!ParseQueryClause(alias, body, isNested, mark))
             {
                 return null;
             }
@@ -1389,6 +1407,7 @@ internal sealed partial class UnitParser
             Lock = body.Lock,
             HasSelect = body.Select is not null,
             IsLetSource = isLetSource,
+            IsGroupSource = isGroupSource,
         };
     }
 
@@ -1434,7 +1453,7 @@ internal sealed partial class UnitParser
     }
 
     // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
-    private bool ParseQueryClause(string alias, BlockBody body, bool isNested)
+    private bool ParseQueryClause(string alias, BlockBody body, bool isNested, int blockMark)
     {
         if (body.Lock is not null && body.Select is null && !MayFollowRowLock())
         {
@@ -1461,8 +1480,20 @@ internal sealed partial class UnitParser
                 CheckClauseOrder("let", IsLate("let", body));
                 return ParseLet(body);
             case ClauseKind.Join:
+                if (body.Group is not null)
+                {
+                    ReportInvalidGroup(
+                        LocationOf(Current),
+                        "'join' cannot appear after 'group'; write joins before 'group'"
+                    );
+
+                    return false;
+                }
+
                 StartClause("join", body);
                 return ParseJoin(body);
+            case ClauseKind.Group:
+                return ParseGroup(body, blockMark);
             case ClauseKind.OrderBy:
                 return ParseOrder(body);
             case ClauseKind.Skip:
@@ -1471,7 +1502,9 @@ internal sealed partial class UnitParser
                 return ParseTake(body);
             case ClauseKind.Select:
                 CheckClauseOrder("select", IsLate("select", body));
-                body.Select = ParseSelectClause(alias, isNested, body.Lock is not null);
+
+                body.Select = ParseSelectClause(alias, isNested, body.Lock is not null, body.Group);
+
                 return body.Select is not null;
         }
 
@@ -1490,7 +1523,7 @@ internal sealed partial class UnitParser
         if (!DetectRemovedClause())
         {
             ErrorWhereClauseMayStart(
-                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'let', 'join', 'order by', 'skip', 'take', or 'select'"
+                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'let', 'join', 'group', 'order by', 'skip', 'take', or 'select'"
             );
         }
 
@@ -1587,7 +1620,7 @@ internal sealed partial class UnitParser
     }
 
     // The clauses that may follow those that are read.
-    private string[] ClausesAfter(BlockBody body, bool isNested)
+    private string[] ClausesAfter(BlockBody body, bool isNested, bool isGroupSource = false)
     {
         if (body.Select is { } select)
         {
@@ -1597,6 +1630,11 @@ internal sealed partial class UnitParser
         if (body.Lock is not null)
         {
             return ["select"];
+        }
+
+        if (isGroupSource)
+        {
+            return ["where", "select"];
         }
 
         return
@@ -1617,13 +1655,16 @@ internal sealed partial class UnitParser
         {
             "skip" => body.Select is not null || body.HasSkip || body.HasTake,
             "take" => body.Select is not null || body.HasTake,
+            "group" => body.Select is not null
+                || body.Group is not null
+                || body.Clauses.Any(x => x is OrderClause or SkipClause or TakeClause),
+            "join" or "left join" => body.Select is not null || body.Group is not null,
             _ => body.Select is not null,
         };
 
     private string? UnsupportedClause() =>
         Current.Text switch
         {
-            "group" => "'group' is not supported yet",
             "window" => "'window' is not supported yet",
             "traverse" => "'traverse' is not supported yet",
             "from" => "a second 'from' is not supported; write 'join' or a query in parentheses",
@@ -1805,7 +1846,12 @@ internal sealed partial class UnitParser
     }
 
     // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
-    private SelectModel? ParseSelectClause(string alias, bool isNested, bool isLocked)
+    private SelectModel? ParseSelectClause(
+        string alias,
+        bool isNested,
+        bool isLocked,
+        GroupClause? group
+    )
     {
         _pos++;
 
@@ -1818,6 +1864,7 @@ internal sealed partial class UnitParser
         var isDistinct =
             IsKeyword("distinct")
             && alias != "distinct"
+            && group?.Alias != "distinct"
             && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace or TokenKind.Cursor;
 
         if (isDistinct)
@@ -1825,7 +1872,7 @@ internal sealed partial class UnitParser
             _pos++;
         }
 
-        if (ParseSelect(alias, isNested) is not { } select)
+        if (ParseSelect(alias, isNested, group) is not { } select)
         {
             return null;
         }
@@ -1855,12 +1902,13 @@ internal sealed partial class UnitParser
         return ParseTypeName() is { } type ? new IntoTarget(type, location) : null;
     }
 
-    // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'; in an aggregate, also a 'let'
+    // source := alias 'in' Entity (FR-024); in parentheses, also a collection or group; in an aggregate, also a 'let'
     private (
         string Alias,
         List<NameSegment> Source,
         LocationInfo Location,
-        bool IsLetSource
+        bool IsLetSource,
+        bool IsGroupSource
     )? ParseSource(bool isNested, bool isAggregate = false)
     {
         if (Current.Kind != TokenKind.Identifier)
@@ -1905,16 +1953,34 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var isLet = isAggregate && !isPath && !IsQualifiedSource() && _names.IsLet(Current.Text);
+        var isGroup = isNested && !isPath && !IsQualifiedSource() && _names.IsGroup(Current.Text);
 
-        if (isPath || isLet)
+        var isLet =
+            isAggregate
+            && !isGroup
+            && !isPath
+            && !IsQualifiedSource()
+            && _names.IsLet(Current.Text);
+
+        var isRow =
+            isAggregate
+            && !isGroup
+            && !isLet
+            && !isPath
+            && !IsQualifiedSource()
+            && _names.IsRow(Current.Text);
+
+        var isNamedSource = isPath || isLet || isGroup || isRow;
+
+        if (isNamedSource)
         {
-            // The row or let whose collection is read.
+            // The row, group, or let whose collection is read.
             _said?.Use(Current, _names);
         }
 
-        var first =
-            isPath || isLet ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
+        var first = isNamedSource
+            ? new NameSegment(Current.Text, LocationOf(Current))
+            : SourceEntity();
 
         if (first is null)
         {
@@ -1923,7 +1989,7 @@ internal sealed partial class UnitParser
 
         _said?.Declare(aliasToken, NameKind.RowAlias);
 
-        if (!isPath && !isLet)
+        if (!isNamedSource)
         {
             _said?.Describe(aliasToken, first.Text);
         }
@@ -1977,7 +2043,7 @@ internal sealed partial class UnitParser
             ReportName(aliasToken, alias, taken);
         }
 
-        return (alias, source, LocationOf(aliasToken), isLet);
+        return (alias, source, LocationOf(aliasToken), isLet, isGroup);
     }
 
     // The entity that the current name is, or an alias of it (035), as the source of a 'from' or of a 'join'; null after
@@ -2127,7 +2193,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        if (RefuseRowLockOfCommand())
+        if (RefuseQueryClauseOfCommand())
         {
             return false;
         }
@@ -2693,7 +2759,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        if (RefuseRowLockOfCommand() || !ExpectKeyword("set"))
+        if (RefuseQueryClauseOfCommand() || !ExpectKeyword("set"))
         {
             return false;
         }
@@ -4577,34 +4643,48 @@ internal sealed partial class UnitParser
 
     // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'  |  value, in parentheses
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
-    private SelectModel? ParseSelect(string alias, bool isNested)
+    private SelectModel? ParseSelect(string alias, bool isNested, GroupClause? group)
     {
         var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
         // The result of the query is a row or what 'let' names; a query in parentheses selects any value.
-        CursorHere?.Takes(
-            new ExpectedValue(
-                isNested
-                    ? _cursor!.CurrentScope
-                    : _cursor!.CurrentScope with
-                    {
-                        Parameters = [],
-                        Bindings = [],
-                    },
-                OpensQuery: false
-            )
-            {
-                IsNameOnly = !isNested,
-                AllowsAggregates = isNested,
-            }
-        );
+        if (group is null || isNested)
+        {
+            CursorHere?.Takes(
+                new ExpectedValue(
+                    isNested
+                        ? _cursor!.CurrentScope
+                        : _cursor!.CurrentScope with
+                        {
+                            Parameters = [],
+                            Bindings = [],
+                        },
+                    OpensQuery: false
+                )
+                {
+                    IsNameOnly = !isNested,
+                    AllowsAggregates = isNested,
+                }
+            );
+        }
 
         // 009 US1: root-object shape — `select alias { … }` (alias immediately before a brace).
         if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.LeftBrace)
         {
             var selectedAlias = Current.Text;
+            var selectedToken = Current;
             _said?.Use(Current, _names);
             _pos++; // alias
+
+            if (group is not null)
+            {
+                ReportInvalidGroupScope(
+                    LocationOf(selectedToken),
+                    $"after 'group … into {group.Alias}', select the group's keys and aggregates in 'select {{ … }}'"
+                );
+
+                return null;
+            }
 
             if (selectedAlias != alias)
             {
@@ -4630,7 +4710,9 @@ internal sealed partial class UnitParser
 
         if (Current.Kind == TokenKind.LeftBrace)
         {
-            return IsComposition(alias) ? ParseComposition() : ParseProjection(alias);
+            return group is not null || IsComposition(alias)
+                ? ParseComposition()
+                : ParseProjection(alias);
         }
 
         if (isNested)
@@ -4646,7 +4728,9 @@ internal sealed partial class UnitParser
             }
 
             return
-                value is NameExpression { Segments.Count: 1 } name && name.Segments[0].Text == alias
+                group is null
+                && value is NameExpression { Segments.Count: 1 } name
+                && name.Segments[0].Text == alias
                 ? whole
                 : whole with
                 {
@@ -4656,7 +4740,7 @@ internal sealed partial class UnitParser
 
         if (
             Current.Kind == TokenKind.Identifier
-            && Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot or TokenKind.LeftParen
         )
         {
             ReportValueAlone();
@@ -4667,8 +4751,26 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Identifier)
         {
             var selected = Current.Text;
+            var selectedToken = Current;
             _said?.Use(Current, _names);
             _pos++;
+
+            if (group is not null)
+            {
+                var isPreGroup =
+                    _names.Find(group.Alias)?.PreGroupNames?.Any(x => x.Text == selected) == true;
+
+                var message =
+                    selected == group.Alias
+                        ? $"cannot select group '{group.Alias}' itself; select its keys and aggregates in 'select {{ … }}'"
+                    : isPreGroup
+                        ? $"'{selected}' was before 'group'; select keys of '{group.Alias}' and aggregates over '{group.Alias}' in 'select {{ … }}'"
+                    : $"after 'group … into {group.Alias}', select keys of '{group.Alias}' and aggregates over '{group.Alias}' in 'select {{ … }}'";
+
+                ReportInvalidGroupScope(LocationOf(selectedToken), message);
+
+                return null;
+            }
 
             if (selected != alias)
             {
@@ -5937,6 +6039,8 @@ internal sealed partial class UnitParser
         public bool SelectsOneValue { get; set; }
 
         public LockClause? Lock { get; set; }
+
+        public GroupClause? Group { get; set; }
 
         // Whether the page that is open has its 'skip' or its 'take'.
         public bool HasSkip { get; set; }

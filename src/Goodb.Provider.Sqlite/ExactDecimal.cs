@@ -161,6 +161,36 @@ internal readonly record struct ExactDecimal
         return _scale == 0 ? sign + digits : sign + digits[..^_scale] + "." + digits[^_scale..];
     }
 
+    /// <summary>
+    /// Normalized decimal text with trailing fractional zeros removed and <c>-0</c> written as <c>0</c>, so numerically
+    /// equal values produce identical strings inside composite distinct keys (087).
+    /// </summary>
+    public string CanonicalText()
+    {
+        if (_unscaled.IsZero)
+        {
+            return "0";
+        }
+
+        var unscaled = _unscaled;
+        var scale = _scale;
+
+        while (scale > 0)
+        {
+            var quotient = BigInteger.DivRem(unscaled, 10, out var remainder);
+
+            if (!remainder.IsZero)
+            {
+                break;
+            }
+
+            unscaled = quotient;
+            scale--;
+        }
+
+        return new ExactDecimal(unscaled, scale).ToString();
+    }
+
     private static ExactDecimal Rounded(ExactDecimal value, int places) =>
         new(Quotient(value._unscaled, PowerOfTen(value._scale - places)), places);
 

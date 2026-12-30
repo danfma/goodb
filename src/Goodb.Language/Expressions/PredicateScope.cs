@@ -27,6 +27,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The type as a message names it: as the member that it reads does, or the type itself.</summary>
     public string TypeName => Member?.TypeName ?? Type.Name;
 
+    /// <summary>The GoodbQL type name with a trailing <c>?</c> when nullable, for hovers and diagnostics.</summary>
+    public string TypeDescription => Type.Name + (CanBeNull ? "?" : string.Empty);
+
     /// <summary>Whether it may have no value, and why.</summary>
     public Absence Absence { get; init; } = Absence.None;
 
@@ -40,6 +43,16 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// The columns, when it is a composite key (040) and no one value: <see cref="Sql"/> is then that of the first.
     /// </summary>
     public CompositeValue? Key { get; init; }
+
+    /// <summary>Rebinds this operand to a hoisted or exported column, preserving its stored type and C# converter.</summary>
+    public Operand AsColumn(string alias, string columnName) =>
+        this with
+        {
+            Sql = new ColumnExpr(alias, columnName, StoredColumn.TypeOf(Sql, Type)),
+            Member = null,
+            Converted = CSharp,
+            Input = null,
+        };
 
     /// <summary>
     /// The C# type of a value of <paramref name="type"/> that is one or the other of two (045): theirs where both are of
@@ -86,6 +99,11 @@ internal sealed record CompositeValue(
     /// shared column beside a primary key in <c>unique(tenant_id, id)</c>), used to verify shared parts on copy (040).
     /// </summary>
     public IReadOnlyList<CarriedKeyColumn> ExtraParts { get; init; } = [];
+
+    /// <summary>
+    /// The member path on <see cref="Entity"/> for each part in <see cref="Parts"/>, preserving alternate keys (086, 087).
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<string>>? PartPaths { get; init; }
 
     /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
     public Operand? Part(string held)
@@ -258,6 +276,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// 'let' and an assignment take.
     /// </summary>
     public virtual bool IsKey(Expression expression) => false;
+
+    /// <summary>An example member access for a composite key where one value is expected (087), or <see langword="null"/>.</summary>
+    public virtual string? ExampleKeyPart(Expression expression) => null;
 
     /// <summary>A value of the session (041), or <see langword="null"/> after reporting why it is not read here.</summary>
     public virtual Operand? Session(SessionExpression value)

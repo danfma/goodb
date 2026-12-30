@@ -858,9 +858,15 @@ internal sealed record CollectionItem(SelectBlock Rows, string Alias) : SqlSelec
     [.. Rows.Items.Select(x => ((ExpressionItem)x).Expr)];
 }
 
+/// <summary>One grouping key of a <c>GROUP BY</c> clause, with its GoodbQL type so dialects apply equality collation (087).</summary>
+internal sealed record SqlGroupExpr(SqlExpr Expr, GoodbType Type);
+
+/// <summary>One part of a composite <c>COUNT(DISTINCT …)</c> expression paired with its GoodbQL type (087).</summary>
+internal sealed record SqlDistinctPart(SqlExpr Expr, GoodbType Type);
+
 /// <summary>
-/// A SELECT, and a source of rows for another one: a <c>FROM</c>, joins, items, a conjunctive WHERE, ORDER BY and a
-/// page. Every query is one of these, and so is what a query in parentheses reads.
+/// A SELECT, and a source of rows for another one: a <c>FROM</c>, joins, items, a conjunctive WHERE, optional GROUP BY
+/// and HAVING, ORDER BY and a page. Every query is one of these, and so is what a query in parentheses reads.
 /// </summary>
 internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem> Items)
     : SqlStatement
@@ -868,6 +874,10 @@ internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem>
     public EquatableArray<SqlJoinClause> Joins { get; init; } = [];
 
     public EquatableArray<SqlExpr> Where { get; init; } = [];
+
+    public EquatableArray<SqlGroupExpr> GroupBy { get; init; } = [];
+
+    public EquatableArray<SqlExpr> Having { get; init; } = [];
 
     public EquatableArray<SqlOrderExpr> OrderBy { get; init; } = [];
 
@@ -898,6 +908,8 @@ internal sealed record ExistsBlockExpr(SelectBlock Block, bool Negated) : SqlExp
 internal enum AggregateFunction
 {
     Count,
+    Any,
+    All,
     Sum,
     Average,
     Min,
@@ -913,7 +925,26 @@ internal sealed record AggregateExpr(
     SqlExpr? Value,
     GoodbType ValueType,
     GoodbType Type
-) : SqlExpr;
+) : SqlExpr
+{
+    /// <summary>Optional <c>FILTER (WHERE …)</c> predicate applied to rows of a group (087).</summary>
+    public SqlExpr? Filter { get; init; }
+
+    /// <summary>Whether distinct values are aggregated (<c>COUNT(DISTINCT …)</c>, 087).</summary>
+    public bool IsDistinct { get; init; }
+
+    /// <summary>
+    /// Whether a single-column <c>COUNT(DISTINCT …)</c> may contain NULL and must count NULL as one distinct value,
+    /// matching <c>SELECT DISTINCT</c> (026 / 087).
+    /// </summary>
+    public bool DistinctIncludesNull { get; init; }
+
+    /// <summary>Columns of a composite reference key or shape when <see cref="IsDistinct"/> is true (087).</summary>
+    public EquatableArray<SqlDistinctPart> DistinctParts { get; init; } = [];
+
+    /// <summary>Group alias whose rows this aggregate summarizes, when created over a <c>group … into</c> (087).</summary>
+    public string? GroupAlias { get; init; }
+}
 
 /// <summary>A condition that is false or unknown.</summary>
 internal sealed record NotTrueExpr(SqlExpr Condition) : SqlExpr;

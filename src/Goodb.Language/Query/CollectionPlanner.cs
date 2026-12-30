@@ -44,62 +44,27 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     {
         var (written, named) = Definition(collection, scope.Let, among: null);
         var site = scope.Capture();
-        var outer = scope.Enter();
+        var outerNames = named ?? site;
 
-        // A named collection is read with the names it was named among, whatever is declared where it is used.
+        if (
+            ResolveSource(collection, written, named, allowTableCollectionQuery)
+            is not var (query, owned, entity, isTableCollection)
+        )
+        {
+            return null;
+        }
+
+        // Enter the nested block atomically after caller joins from Owned(segments) are already recorded in the
+        // caller's Joins, _takenAliases, and _aliasDepths.
+        var stages = new QueryStages();
+        var outer = scope.EnterNestedBlock(stages.Current.FilterJoins);
+
         if (named is { } names)
         {
             scope.Use(names);
         }
 
-        // A collection of values that an entity holds is read as the query of its values.
-        if (
-            written is NameExpression path
-            && scope.ReferenceOf(path) is { Storage: EntityMemberStorage values } read
-        )
-        {
-            written = ReadValuesQuery.Of(path, read, values.Member);
-        }
-
-        var query = written is SubqueryExpression subquery ? subquery.Query : null;
-
-        var segments = written switch
-        {
-            SubqueryExpression x => x.Query.SourceSegments,
-            NameExpression x => x.Segments,
-            _ => default,
-        };
-
         var name = query?.Alias ?? rowName ?? "__element";
-
-        var owned = segments.Count > 1 ? Owned(segments) : null;
-
-        var entity =
-            segments.Count > 1
-                ? owned?.Entity
-                : context.Entity(segments[0].Text, segments[0].Location);
-
-        if (entity is null || IsQueryOfReadValues(query, owned))
-        {
-            scope.Leave(outer);
-            return null;
-        }
-
-        var isTableCollection = owned?.Reference.Place == CollectionStorage.Table;
-
-        if (query is not null && isTableCollection && !allowTableCollectionQuery)
-        {
-            Refuse(
-                collection,
-                $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'any(…)', 'all(…)', 'count(…)', 'Contains' or 'ContainsKey'"
-            );
-
-            scope.Leave(outer);
-
-            return null;
-        }
-
-        var joins = scope.Joins;
         var alias = context.Alias(name, scope.Aliases);
         var isWritten = name[0] != ReadValuesQuery.Hidden;
 
@@ -110,6 +75,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (isValueTableItem)
         {
+            scope.DeclareAlias(alias);
+
             scope.Declare(
                 name,
                 ValueOfItem(entity, alias) with
@@ -127,8 +94,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 }
             );
         }
-
-        var stages = new QueryStages();
 
         if (owned is not null)
         {
@@ -151,6 +116,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 Row = isValueTableItem ? null : new RowSymbol(name, alias, entity),
                 IsNested = true,
+                OuterNames = outerNames,
+                RootAlias = alias,
             }.Read(query.Clauses);
 
             // What it selects has no 'when', and is not always read: a count reads none of it. In a unit with a 'from',
@@ -169,7 +136,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             }
         }
 
-        scope.Joins = joins;
+        // Leave scope.Joins bound to the nested block's active FilterJoins until scope.Leave(outer) restores the caller.
+        scope.Joins = stages.Current.FilterJoins;
         Count++;
 
         var table = new TableSource(
@@ -178,6 +146,90 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         );
 
         return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
+    }
+
+    // Resolves the collection source and any caller-block owner navigation joins before entering the nested block.
+    private (
+        QueryBlockModel? Query,
+        OwnedCollection? Owned,
+        CatalogEntity Entity,
+        bool IsTableCollection
+    )? ResolveSource(
+        Expression collection,
+        Expression written,
+        VisibleNames? named,
+        bool allowTableCollectionQuery
+    )
+    {
+        var lexical = scope.Enter();
+
+        try
+        {
+            // A named collection is read with the names it was named among, whatever is declared where it is used.
+            if (named is { } names)
+            {
+                scope.Use(names);
+            }
+
+            // A collection of values that an entity holds is read as the query of its values.
+            if (
+                written is NameExpression path
+                && scope.ReferenceOf(path) is { Storage: EntityMemberStorage values } read
+            )
+            {
+                written = ReadValuesQuery.Of(path, read, values.Member);
+            }
+
+            var query = written is SubqueryExpression subquery ? subquery.Query : null;
+
+            var segments = written switch
+            {
+                SubqueryExpression x => x.Query.SourceSegments,
+                NameExpression x => x.Segments,
+                _ => default,
+            };
+
+            if (query is { IsGroupSource: true })
+            {
+                scope.Report(
+                    DiagnosticDescriptors.InvalidGroupScopeUse,
+                    query.Location,
+                    $"group '{segments[0].Text}' can only be queried inside an aggregate function, not as a collection"
+                );
+
+                return null;
+            }
+
+            var owned = segments.Count > 1 ? Owned(segments) : null;
+
+            var entity =
+                segments.Count > 1
+                    ? owned?.Entity
+                    : context.Entity(segments[0].Text, segments[0].Location);
+
+            if (entity is null || IsQueryOfReadValues(query, owned))
+            {
+                return null;
+            }
+
+            var isTableCollection = owned?.Reference.Place == CollectionStorage.Table;
+
+            if (query is not null && isTableCollection && !allowTableCollectionQuery)
+            {
+                Refuse(
+                    collection,
+                    $"'{segments[segments.Count - 1].Text}' has a table of its own, and is no source of a query; ask it with 'any(…)', 'all(…)', 'count(…)', 'Contains' or 'ContainsKey'"
+                );
+
+                return null;
+            }
+
+            return (query, owned, entity, isTableCollection);
+        }
+        finally
+        {
+            scope.Leave(lexical);
+        }
     }
 
     // A collection of values has no rows of its own that a query in parentheses could read members of.
@@ -253,8 +305,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return null;
         }
 
-        var collectionJoins = scope.Joins;
-
         try
         {
             var value = new PredicateTranslator(scope).Read(rows.Query!.Select.Value!);
@@ -292,7 +342,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         finally
         {
             scope.Leave(rows.Outer);
-            scope.Joins = collectionJoins;
         }
     }
 
@@ -389,9 +438,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             var property = rows.Entity.Model.Properties.First(x => x.Name == column);
             var type = GoodbType.From(property.DslType);
 
-            // The value that is sought is read among the names around the call, not among those of the rows.
+            // The value that is sought is read among the names around the call, not among those of the rows;
+            // scope.Joins stays on rows.Stages.Current.FilterJoins so joins needed by sought stay inside EXISTS.
             var names = scope.Capture();
             scope.Use(rows.Site);
+            scope.Joins = rows.Stages.Current.FilterJoins;
             var sought = search.Sought(call, type);
             scope.Use(names);
 
@@ -533,7 +584,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             ? [one]
             : select.Composition?.Members.Select(x => x.Value).ToList() ?? [];
 
-        var bound = scope.BindCount;
+        var checkpoint = scope.Checkpoint();
         var joins = scope.Joins;
         scope.Joins = [];
         var translator = new PredicateTranslator(scope);
@@ -544,7 +595,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             translator.Read(value);
         }
 
-        scope.Forget(bound);
+        scope.Forget(checkpoint);
         scope.Joins = joins;
     }
 
@@ -687,19 +738,19 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 return null;
             }
 
-            if (scope.Joins.All(x => x.Target.Alias != next))
+            var join = ReferenceJoin.Create(
+                context.Entities.ColumnsOf(owner, reference, context.Convention),
+                alias,
+                next,
+                target.Model,
+                target.DefaultSchema,
+                mayBeAbsent,
+                context.Convention
+            );
+
+            if (!scope.TryAddJoin(join, scope.JoinTargetDepth(row.SqlAlias), segment.Location))
             {
-                scope.Joins.Add(
-                    ReferenceJoin.Create(
-                        context.Entities.ColumnsOf(owner, reference, context.Convention),
-                        alias,
-                        next,
-                        target.Model,
-                        target.DefaultSchema,
-                        mayBeAbsent,
-                        context.Convention
-                    )
-                );
+                return null;
             }
 
             owner = target;

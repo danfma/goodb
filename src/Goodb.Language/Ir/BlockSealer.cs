@@ -69,6 +69,8 @@ internal static class BlockSealer
             Items = [.. outer.Items.Select(rewriter.Rewrite)],
             Joins = [.. outer.Joins.Select(rewriter.Rewrite)],
             Where = [.. outer.Where.Select(rewriter.Rewrite)],
+            GroupBy = [.. outer.GroupBy.Select(rewriter.Rewrite)],
+            Having = [.. outer.Having.Select(rewriter.Rewrite)],
             OrderBy = [.. outer.OrderBy.Select(rewriter.Rewrite)],
         };
 

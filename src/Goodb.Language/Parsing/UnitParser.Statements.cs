@@ -378,7 +378,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        if (!RefuseRowLockOfCommand())
+        if (!RefuseQueryClauseOfCommand())
         {
             ErrorWhereClauseMayStart(
                 $"unexpected '{Describe(Current)}' after a command of the mutation"

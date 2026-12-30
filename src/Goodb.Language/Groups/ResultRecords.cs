@@ -135,16 +135,23 @@ internal static class ResultRecords
             ? defined
             : value.Unwrapped;
 
-    // Each 'let' names only those above it, so that none is followed further than its definition.
+    // Each 'let' names only those above it, so that none is followed further than its definition. Pre-group 'let's end
+    // at 'group … into', where a post-group 'let' may reuse the same name (087).
     private static Dictionary<string, Expression> Lets(QueryBlockModel block)
     {
         var lets = new Dictionary<string, Expression>(System.StringComparer.Ordinal);
 
-        foreach (var clause in block.Clauses.OfType<LetClause>())
+        foreach (var clause in block.Clauses)
         {
-            if (!lets.ContainsKey(clause.Name))
+            if (clause is GroupClause)
             {
-                lets.Add(clause.Name, Definition(clause.Value, lets));
+                lets.Clear();
+                continue;
+            }
+
+            if (clause is LetClause let && !lets.ContainsKey(let.Name))
+            {
+                lets.Add(let.Name, Definition(let.Value, lets));
             }
         }
 

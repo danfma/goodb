@@ -101,7 +101,7 @@ internal sealed record QueryModel(
         || IsComposed
         || Body.Select.Distinct
         || Body.Lock is not null
-        || Body.Clauses.Any(x => x is LetClause or JoinClause)
+        || Body.Clauses.Any(x => x is LetClause or JoinClause or GroupClause)
         || IsFilteredAfterPage
         || Body.Written.Any(x => x.Navigates || x.ReadsCollection);
 
@@ -137,6 +137,12 @@ internal sealed record QueryBlockModel(
 
     /// <summary>Whether the single-segment source names a <c>let</c> collection inside an aggregate (087).</summary>
     public bool IsLetSource { get; init; }
+
+    /// <summary>Whether the single-segment source names a <c>group … by … into g</c> alias (087).</summary>
+    public bool IsGroupSource { get; init; }
+
+    /// <summary>The <c>group … by … into …</c> clause of this query block, or null (087).</summary>
+    public GroupClause? Group => Clauses.OfType<GroupClause>().FirstOrDefault();
 
     /// <summary>The expressions of the clauses and of the result, as they are written.</summary>
     public IEnumerable<Expression> Written =>
@@ -195,6 +201,40 @@ internal sealed record TakeClause(PageBound Bound) : QueryClause
 {
     public override IEnumerable<Expression> Expressions => [];
 }
+
+/// <summary><c>group &lt;rows&gt; by &lt;key&gt;, … into &lt;name&gt;</c> (087).</summary>
+internal sealed record GroupClause(
+    GroupedRows Rows,
+    EquatableArray<GroupKey> Keys,
+    string Alias,
+    LocationInfo AliasLocation,
+    LocationInfo Location
+) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions =>
+        Rows.Expressions.Concat(Keys.Select(x => x.Value));
+}
+
+/// <summary>What each group holds: one row alias (<c>group o</c>) or named members (<c>group { o.total, c.rate, net }</c>).</summary>
+internal sealed record GroupedRows(
+    string? Alias,
+    LocationInfo? AliasLocation,
+    EquatableArray<CompositionMember> Members,
+    LocationInfo Location
+)
+{
+    public bool IsShape => Alias is null;
+
+    public IEnumerable<Expression> Expressions => Members.Select(x => x.Value);
+}
+
+/// <summary>One grouping key: <c>name = value</c>, or a path taking the name of its last segment (087).</summary>
+internal sealed record GroupKey(
+    string Name,
+    Expression Value,
+    LocationInfo NameLocation,
+    LocationInfo Location
+);
 
 /// <summary>What a <c>select</c> returns. With none of the forms, the row itself.</summary>
 internal sealed record SelectModel(

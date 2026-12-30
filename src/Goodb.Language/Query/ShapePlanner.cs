@@ -916,17 +916,20 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (!readsRowAlone)
         {
-            joins.Add(
-                ReferenceJoin.Create(
-                    Entities.ColumnsOf(owner.Entity, reference, Convention),
-                    owner.Alias,
-                    alias,
-                    target.Model,
-                    target.DefaultSchema,
-                    mayBeAbsent,
-                    Convention
-                )
+            var join = ReferenceJoin.Create(
+                Entities.ColumnsOf(owner.Entity, reference, Convention),
+                owner.Alias,
+                alias,
+                target.Model,
+                target.DefaultSchema,
+                mayBeAbsent,
+                Convention
             );
+
+            if (!scope.TryAddJoin(join, scope.JoinTargetDepth(owner.Alias), node.Location, joins))
+            {
+                context.IsUnreadable = true;
+            }
         }
 
         var typeName = new BuiltType(type, node.Into?.TypeName).Name;

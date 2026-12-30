@@ -34,18 +34,35 @@ internal sealed class ItemPlanner(
 
         if (scope.Guards.Count == 0)
         {
-            Join(found.Join);
+            if (!scope.TryAddJoin(found.Join, scope.JoinTargetDepth(found.Join), item.Location))
+            {
+                return null;
+            }
 
             return Among(found.Row, read);
         }
 
-        var around = scope.Joins;
+        // Under 'when', the item is read through a private scalar SelectBlock, so enter a nested block for its joins.
         var joins = new List<SqlJoin>();
-        scope.Joins = joins;
-        var operand = Among(found.Row, read);
-        scope.Joins = around;
+        var outer = scope.EnterNestedBlock(joins);
 
-        return operand is null ? null : operand with { Sql = OneRow(found.Join, operand, joins) };
+        try
+        {
+            scope.Declare(found.Row);
+
+            var operand = read(found.Row);
+
+            return operand is null
+                ? null
+                : operand with
+                {
+                    Sql = OneRow(found.Join, operand, joins),
+                };
+        }
+        finally
+        {
+            scope.Leave(outer);
+        }
     }
 
     /// <summary>The row of the item, joined here, or null after reporting why there is none.</summary>
@@ -56,7 +73,10 @@ internal sealed class ItemPlanner(
             return null;
         }
 
-        Join(found.Join);
+        if (!scope.TryAddJoin(found.Join, scope.JoinTargetDepth(found.Join), item.Location))
+        {
+            return null;
+        }
 
         return found.Row;
     }
@@ -69,14 +89,6 @@ internal sealed class ItemPlanner(
                 Where = [item.On],
             }
         );
-
-    private void Join(SqlJoin join)
-    {
-        if (scope.Joins.All(x => x.Target.Alias != join.Target.Alias))
-        {
-            scope.Joins.Add(join);
-        }
-    }
 
     private Operand? Among(RowSymbol row, System.Func<RowSymbol, Operand?> read)
     {

@@ -196,7 +196,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var advice =
             expression is ParameterExpression
                 ? "compare it as a whole, or take the part as a parameter of its own"
-                : "name one of its parts";
+            : scope.ExampleKeyPart(expression) is { } part
+                ? $"name one of its parts, such as '{part}'"
+            : "name one of its parts";
 
         scope.Report(
             DiagnosticDescriptors.SeveralColumnsForOneValue,
@@ -406,7 +408,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         sql switch
         {
             GroupExpr group => IsComputed(group.Inner),
-            ColumnExpr or ParamExpr or RowValueExpr or JsonValueExpr => false,
+            ColumnExpr or ParamExpr or RowValueExpr or JsonValueExpr or FitExpr => false,
             _ => true,
         };
 

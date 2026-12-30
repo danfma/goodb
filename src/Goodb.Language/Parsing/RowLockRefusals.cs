@@ -11,6 +11,11 @@ internal static class RowLockRefusals
 {
     public static IEnumerable<string> Of(IReadOnlyCollection<QueryClause> clauses)
     {
+        if (clauses.Any(x => x is GroupClause))
+        {
+            yield return "it groups rows with 'group'";
+        }
+
         // PostgreSQL locks the rows that OFFSET passes over, which are none of the page.
         if (clauses.Any(x => x is SkipClause))
         {

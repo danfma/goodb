@@ -279,6 +279,11 @@ ORM611  | GoodbQL | Error    | Incompatible aggregate value type
 ORM612  | GoodbQL | Error    | Aggregate function not allowed here
 ORM613  | GoodbQL | Error    | Unsupported aggregate on a collection of values
 ORM614  | GoodbQL | Error    | Schema function named like an aggregate function
+ORM615  | GoodbQL | Error    | Invalid 'group' clause
+ORM616  | GoodbQL | Error    | Invalid grouping key or grouped rows
+ORM617  | GoodbQL | Error    | Invalid use of grouped scope
+ORM618  | GoodbQL | Error    | Unsupported clause in query over a group
+ORM619  | GoodbQL | Error    | Aggregate requires a group or rowless query
 ORM620  | GoodbQL | Error    | Member declared after 'rules'
 ORM621  | GoodbQL | Error    | Second 'rules' block
 ORM622  | GoodbQL | Error    | Empty 'rules' block

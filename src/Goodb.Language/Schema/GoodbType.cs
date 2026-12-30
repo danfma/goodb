@@ -48,6 +48,9 @@ internal readonly record struct GoodbType
     /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
     public bool IsComparable => Name != "JsonText" && !IsCollection;
 
+    /// <summary>Whether values of the type can form groups in <c>group … by</c> or distinct counts (087).</summary>
+    public bool CanGroup => !IsJson && !IsCollection;
+
     /// <summary>
     /// Whether values of the type can identify a row or its version. A whole document or collection cannot, nor can
     /// bytes, which C# compares by reference.

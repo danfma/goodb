@@ -4,6 +4,13 @@ using System.Text;
 
 namespace Goodb.SourceGeneration.Ir;
 
+/// <summary>Which SQL condition clause a conditional fragment introduces (087).</summary>
+internal enum ConditionClause
+{
+    Where,
+    Having,
+}
+
 /// <summary>
 /// A piece of a statement, fixed at build time. It is part of the command when every parameter in
 /// <paramref name="Guards"/> was supplied, and <paramref name="Otherwise"/> takes its place when one was not
@@ -12,9 +19,9 @@ namespace Goodb.SourceGeneration.Ir;
 /// <param name="Text">The SQL; a <see cref="ConditionKeyword"/> one does not start with its keyword.</param>
 /// <param name="Guards">The parameters; empty for a piece that is always there.</param>
 /// <param name="Otherwise">What replaces the text.</param>
-/// <param name="ConditionKeyword">Whether 'WHERE' or 'AND' precedes it, depending on what was included before.</param>
-/// <param name="StartsConditions">Whether it is the first such piece of its 'WHERE', of which a statement may have several.</param>
-/// <param name="ConditionDepth">How many active conditional 'WHERE' clauses surround this one, so nested clauses keep separate keywords.</param>
+/// <param name="ConditionKeyword">Whether 'WHERE'/'HAVING' or 'AND' precedes it, depending on what was included before.</param>
+/// <param name="StartsConditions">Whether it is the first such piece of its clause, of which a statement may have several.</param>
+/// <param name="ConditionDepth">How many active conditional clauses surround this one, so nested clauses keep separate keywords.</param>
 internal sealed record SqlFragment(
     string Text,
     IReadOnlyList<string> Guards,
@@ -24,6 +31,9 @@ internal sealed record SqlFragment(
     int ConditionDepth = 0
 )
 {
+    /// <summary>The clause introduced when <see cref="StartsConditions"/> begins a conditional clause (087).</summary>
+    public ConditionClause Clause { get; init; } = ConditionClause.Where;
+
     /// <summary>
     /// The parameters that <see cref="Otherwise"/> itself depends on: those of the condition that the piece is in, which
     /// leaves with all that it holds.

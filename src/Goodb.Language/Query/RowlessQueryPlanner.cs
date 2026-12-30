@@ -32,7 +32,11 @@ internal sealed class RowlessQueryPlanner(PlanningContext context)
             context,
             stages,
             LetUses.Of(clauses, query.Body.Select.Expressions)
-        );
+        )
+        {
+            OuterNames = VisibleNames.Empty,
+            RootAlias = SingleRowSource.AliasName,
+        };
 
         clausePlanner.Read(clauses);
 

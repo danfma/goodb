@@ -17,6 +17,7 @@ internal sealed class ClausePlanner(
     IReadOnlyDictionary<LetClause, int> uses
 )
 {
+    private readonly GroupPlanner _groups = new(scope, context);
     private bool _isOrdered = stages.HasOrder;
     private bool _isReportedUnordered;
 
@@ -25,6 +26,12 @@ internal sealed class ClausePlanner(
 
     /// <summary>Whether these clauses belong to a nested query inside parentheses or an aggregate.</summary>
     public bool IsNested { get; init; }
+
+    /// <summary>The names visible outside this query block, which survive <c>group … into g</c> (087).</summary>
+    public required VisibleNames OuterNames { get; init; }
+
+    /// <summary>The SQL alias of the root table of this block, used when sealing a paged grouped stage (087).</summary>
+    public required string RootAlias { get; init; }
 
     public void Read(IEnumerable<QueryClause> clauses)
     {
@@ -39,6 +46,11 @@ internal sealed class ClausePlanner(
         // What follows a page applies to that page.
         if (stages.Current.IsPaged && clause is not (SkipClause or TakeClause))
         {
+            if (stages.Current.IsGrouped)
+            {
+                _groups.SealStage(stages.Current, RootAlias, OuterNames);
+            }
+
             stages.Close();
         }
 
@@ -53,6 +65,9 @@ internal sealed class ClausePlanner(
             case JoinClause x:
                 Join(x);
                 break;
+            case GroupClause x:
+                Group(x);
+                break;
             case OrderClause x:
                 Order(x);
                 break;
@@ -65,19 +80,37 @@ internal sealed class ClausePlanner(
         }
     }
 
+    private void Group(GroupClause clause) => _groups.Plan(clause, stages, OuterNames, RootAlias);
+
     private void Where(WhereClause clause)
     {
         scope.Joins = stages.Current.FilterJoins;
 
-        stages.Current.Where.AddRange(
-            WhereClauses.Translate(
-                [clause],
-                scope,
-                [.. context.Query.DeclaredParameters],
-                Row,
-                IsNested
-            )
+        var translated = WhereClauses.Translate(
+            [clause],
+            scope,
+            [.. context.Query.DeclaredParameters],
+            stages.Current.IsGrouped ? null : Row,
+            IsNested
         );
+
+        if (
+            stages.Current.IsGrouped
+            && stages.Current.GroupAlias is { } groupAlias
+            && translated.Any(x => SqlRewriter.HasSubqueryReadingGroupAggregate(x, groupAlias))
+        )
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                clause.Condition.Location,
+                $"cannot reference an aggregate over group '{groupAlias}' inside a subquery in 'where'"
+            );
+
+            return;
+        }
+
+        var target = stages.Current.IsGrouped ? stages.Current.Having : stages.Current.Where;
+        target.AddRange(translated);
     }
 
     private void Order(OrderClause clause)
@@ -85,15 +118,31 @@ internal sealed class ClausePlanner(
         _isOrdered = true;
         scope.Joins = stages.Current.OrderJoins;
 
-        stages.Current.OrderBy.AddRange(
-            RowSelectionClauses.TranslateOrderBy(
-                context.Query.Name,
-                clause.Terms,
-                scope,
-                context.Query.DeclaredParameters,
-                context.Diagnostics
-            )
+        var translated = RowSelectionClauses.TranslateOrderBy(
+            context.Query.Name,
+            clause.Terms,
+            scope,
+            context.Query.DeclaredParameters,
+            context.Diagnostics
         );
+
+        if (
+            stages.Current.IsGrouped
+            && stages.Current.GroupAlias is { } groupAlias
+            && clause.Terms.Count > 0
+            && translated.Any(x => SqlRewriter.HasSubqueryReadingGroupAggregate(x.Expr, groupAlias))
+        )
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                clause.Terms[0].Key.Location,
+                $"cannot reference an aggregate over group '{groupAlias}' inside a subquery in 'order by'"
+            );
+
+            return;
+        }
+
+        stages.Current.OrderBy.AddRange(translated);
     }
 
     private void Let(LetClause clause)
@@ -102,6 +151,31 @@ internal sealed class ClausePlanner(
         var readsRow = scope.ReadsAnyRow(clause.Value);
 
         RefuseOptional(clause.Value, "let");
+
+        if (
+            (
+                clause.Value.Unwrapped is NameExpression { Segments.Count: 1 } groupName
+                && scope.Group(groupName.Segments[0].Text) is not null
+            ) || clause.Value.Unwrapped is SubqueryExpression { Query.IsGroupSource: true }
+        )
+        {
+            var groupText = clause.Value.Unwrapped is SubqueryExpression subquery
+                ? subquery.Query.SourceSegments[0].Text
+                : ((NameExpression)clause.Value.Unwrapped).Segments[0].Text;
+
+            scope.Report(
+                DiagnosticDescriptors.InvalidGroupScopeUse,
+                clause.Value.Location,
+                $"group '{groupText}' can only be queried inside an aggregate function, not bound as a collection"
+            );
+
+            scope.Declare(
+                clause.Name,
+                new LetSymbol(null, null, readsRow) { Declaration = clause.Location }
+            );
+
+            return;
+        }
 
         if (
             clause.Value.Unwrapped is ItemExpression item
@@ -132,14 +206,14 @@ internal sealed class ClausePlanner(
             return;
         }
 
-        var bound = scope.BindCount;
+        var checkpoint = scope.Checkpoint();
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
         var value = new PredicateTranslator(scope).ReadWhole(clause.Value);
 
-        if (value is not null && count == 0)
+        if (count == 0)
         {
-            scope.Forget(bound);
+            scope.Forget(checkpoint);
         }
         else if (value is not null)
         {
@@ -149,19 +223,25 @@ internal sealed class ClausePlanner(
 
         scope.Declare(
             clause.Name,
-            new LetSymbol(value, null, readsRow) { Declaration = clause.Location }
+            new LetSymbol(value, null, readsRow)
+            {
+                Declaration = clause.Location,
+                IsUnused = count == 0,
+            }
         );
     }
 
     // The name of an item of entities is that of its row, which may not be there.
     private void LetItem(LetClause clause, ItemExpression item, int count, bool readsRow)
     {
-        var bound = scope.BindCount;
+        var checkpoint = scope.Checkpoint();
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
 
         if (scope.Collections?.ItemRow(item) is not { } row)
         {
+            scope.Forget(checkpoint);
+
             scope.Declare(
                 clause.Name,
                 new LetSymbol(null, null, readsRow) { Declaration = clause.Location }
@@ -172,7 +252,7 @@ internal sealed class ClausePlanner(
 
         if (count == 0)
         {
-            scope.Forget(bound);
+            scope.Forget(checkpoint);
         }
         else
         {
@@ -197,12 +277,14 @@ internal sealed class ClausePlanner(
             return value;
         }
 
-        if (count < 2)
+        // Aggregates cannot appear in a FROM LATERAL join; inline post-group lets in the grouped SELECT block.
+        if (count < 2 || stages.Current.IsGrouped)
         {
             return value with { Sql = new GroupExpr(value.Sql) };
         }
 
         var alias = context.ComputedAlias(clause.Name);
+        scope.DeclareAlias(alias);
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))
@@ -211,21 +293,15 @@ internal sealed class ClausePlanner(
             }
         );
 
-        return value with
-        {
-            Sql = new ColumnExpr(alias, clause.Name, StoredColumn.TypeOf(value.Sql, value.Type)),
-            Member = null,
-            Converted = value.CSharp,
-            Input = null,
-        };
+        return value.AsColumn(alias, clause.Name);
     }
 
     private void Unused(System.Action check)
     {
-        var bound = scope.BindCount;
+        var checkpoint = scope.Checkpoint();
         scope.Joins = [];
         check();
-        scope.Forget(bound);
+        scope.Forget(checkpoint);
     }
 
     private void Join(JoinClause clause)

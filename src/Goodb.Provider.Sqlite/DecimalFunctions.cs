@@ -33,6 +33,14 @@ internal static class DecimalFunctions
             static (context, _, arguments) =>
                 Answer(context, arguments, static values => values[0].Fitted())
         );
+
+        Create(
+            connection,
+            "goodb_decimal_key",
+            arguments: 1,
+            static (context, _, arguments) =>
+                AnswerText(context, arguments, static values => values[0].CanonicalText())
+        );
     }
 
     private static void Binary(
@@ -84,28 +92,29 @@ internal static class DecimalFunctions
         sqlite3_context context,
         sqlite3_value[] arguments,
         Func<ExactDecimal[], ExactDecimal> compute
+    ) => Run(context, arguments, compute, static value => value.ToString());
+
+    private static void AnswerText(
+        sqlite3_context context,
+        sqlite3_value[] arguments,
+        Func<ExactDecimal[], string> compute
+    ) => Run(context, arguments, compute, static text => text);
+
+    private static void Run<TResult>(
+        sqlite3_context context,
+        sqlite3_value[] arguments,
+        Func<ExactDecimal[], TResult> compute,
+        Func<TResult, string> format
     )
     {
         try
         {
-            var values = new ExactDecimal[arguments.Length];
-
-            for (var i = 0; i < arguments.Length; i++)
+            if (!TryReadOperands(context, arguments, out var values))
             {
-                if (raw.sqlite3_value_type(arguments[i]) == raw.SQLITE_NULL)
-                {
-                    raw.sqlite3_result_null(context);
-                    return;
-                }
-
-                if (!ExactDecimal.TryParse(raw.sqlite3_value_blob(arguments[i]), out values[i]))
-                {
-                    raw.sqlite3_result_error(context, "a Decimal operand is not a number");
-                    return;
-                }
+                return;
             }
 
-            raw.sqlite3_result_text(context, compute(values).ToString());
+            raw.sqlite3_result_text(context, format(compute(values)));
         }
         catch (DivideByZeroException)
         {
@@ -115,5 +124,33 @@ internal static class DecimalFunctions
         {
             raw.sqlite3_result_error(context, exception.Message);
         }
+    }
+
+    private static bool TryReadOperands(
+        sqlite3_context context,
+        sqlite3_value[] arguments,
+        out ExactDecimal[] values
+    )
+    {
+        values = new ExactDecimal[arguments.Length];
+
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (raw.sqlite3_value_type(arguments[i]) == raw.SQLITE_NULL)
+            {
+                raw.sqlite3_result_null(context);
+
+                return false;
+            }
+
+            if (!ExactDecimal.TryParse(raw.sqlite3_value_blob(arguments[i]), out values[i]))
+            {
+                raw.sqlite3_result_error(context, "a Decimal operand is not a number");
+
+                return false;
+            }
+        }
+
+        return true;
     }
 }

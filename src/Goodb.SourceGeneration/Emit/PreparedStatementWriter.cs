@@ -137,7 +137,7 @@ internal static class PreparedStatementWriter
     }
 
     // What decides which pieces are written, and when.
-    private static IEnumerable<(string, bool, bool, bool, int, string)> Shape(
+    private static IEnumerable<(string, bool, bool, bool, int, string, ConditionClause)> Shape(
         IReadOnlyList<SqlFragment> fragments
     ) =>
         fragments.Select(x =>
@@ -147,7 +147,8 @@ internal static class PreparedStatementWriter
                 x.StartsConditions,
                 x.Otherwise.Length > 0,
                 x.ConditionDepth,
-                string.Join(",", x.OtherwiseGuards)
+                string.Join(",", x.OtherwiseGuards),
+                x.Clause
             )
         );
 
@@ -180,9 +181,12 @@ internal static class PreparedStatementWriter
 
                 conditions[fragment.ConditionDepth] = seen + 1;
 
-                if (seen > 0)
+                if (seen > 0 || fragment.Clause != ConditionClause.Where)
                 {
-                    writer.Line($"{keyword} = \" WHERE \";");
+                    var clauseKeyword =
+                        fragment.Clause == ConditionClause.Having ? " HAVING " : " WHERE ";
+
+                    writer.Line($"{keyword} = \"{clauseKeyword}\";");
                 }
             }
 

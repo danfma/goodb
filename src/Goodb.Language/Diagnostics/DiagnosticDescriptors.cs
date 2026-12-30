@@ -2954,6 +2954,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>ORM615 — invalid <c>group … by … into …</c> clause syntax, placement, or duplicate keys (087).</summary>
+    public static readonly DiagnosticDescriptor InvalidGroupClause = new(
+        id: "ORM615",
+        title: "Invalid 'group' clause",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM616 — invalid grouping key or grouped row payload in <c>group … by … into …</c> (087).</summary>
+    public static readonly DiagnosticDescriptor InvalidGroupKeyOrRows = new(
+        id: "ORM616",
+        title: "Invalid grouping key or grouped rows",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM617 — pre-group name read after <c>into g</c>, or <c>g</c>/entity collection selected after <c>group</c> (087).</summary>
+    public static readonly DiagnosticDescriptor InvalidGroupScopeUse = new(
+        id: "ORM617",
+        title: "Invalid use of grouped scope",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM618 — unsupported clause or nested query inside a query over a group <c>g</c> (087).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedGroupQueryClause = new(
+        id: "ORM618",
+        title: "Unsupported clause in query over a group",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM619 — row-level aggregate written without <c>group</c>, or invalid group-level aggregate use (087).</summary>
+    public static readonly DiagnosticDescriptor AggregateWithoutGroup = new(
+        id: "ORM619",
+        title: "Aggregate requires a group or rowless query",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>ORM620 — a member declared after the <c>rules</c> block of an entity or trait (085).</summary>
     public static readonly DiagnosticDescriptor MemberAfterRulesBlock = new(
         id: "ORM620",

@@ -75,10 +75,16 @@ internal sealed class QueryPlanner(PlanningContext context)
             context,
             stages,
             LetUses.Of(clauses, query.Body.Select.Expressions)
-        );
+        )
+        {
+            OuterNames = VisibleNames.Empty,
+            RootAlias = query.Alias,
+        };
 
-        // The values of the result are bound before those of the keys and the page that end the query.
-        var last = clauses.FindLastIndex(x => x is WhereClause or LetClause or JoinClause);
+        // The values of the result are bound before those of the keys and the page that end the query. An 'order by'
+        // after 'skip' or 'take' seals the page before 'select', so include it here too.
+        var last = LastStageBoundary(clauses);
+
         planner.Read(clauses.Take(last + 1));
 
         var children = collections.Count;
@@ -286,5 +292,39 @@ internal sealed class QueryPlanner(PlanningContext context)
                 ValueType = values.Contains(x.Column) ? x.Type : null,
             }),
         ];
+    }
+
+    private static int LastStageBoundary(List<QueryClause> clauses)
+    {
+        var last = -1;
+        var hasPaged = false;
+
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            var clause = clauses[i];
+
+            if (clause is SkipClause or TakeClause)
+            {
+                hasPaged = true;
+
+                continue;
+            }
+
+            if (clause is WhereClause or LetClause or JoinClause or GroupClause)
+            {
+                last = i;
+                hasPaged = false;
+
+                continue;
+            }
+
+            if (hasPaged && clause is OrderClause)
+            {
+                last = i;
+                hasPaged = false;
+            }
+        }
+
+        return last;
     }
 }

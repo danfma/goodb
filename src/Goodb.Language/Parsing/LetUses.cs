@@ -27,6 +27,7 @@ internal static class LetUses
             if (clause is LetClause let)
             {
                 var count = uses.TryGetValue(let.Name, out var found) ? found : 0;
+                uses.Remove(let.Name);
                 lets[let] = count;
 
                 if (count > 0)
@@ -34,6 +35,15 @@ internal static class LetUses
                     // A collection is written again wherever it is used, and so is what it reads.
                     Count(let.Expressions, uses, weight: let.Value.ReadsCollection ? count : 1);
                 }
+
+                continue;
+            }
+
+            // Pre-group 'let' values cannot be read after 'into g': only 'group' itself and earlier clauses read them.
+            if (clause is GroupClause group)
+            {
+                uses.Clear();
+                Count(group.Expressions, uses, weight: 1);
 
                 continue;
             }

@@ -903,36 +903,83 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         + Quote(compute.Alias);
 
     // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows.
-    protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
-        aggregate.Function switch
+    protected override string RenderAggregate(
+        AggregateExpr aggregate,
+        string value,
+        string? filterCondition,
+        IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
+    )
+    {
+        var filter = FilterClause(filterCondition);
+
+        return aggregate.Function switch
         {
-            AggregateFunction.Count => "CAST(count(*) AS integer)",
-            AggregateFunction.Min => "min(" + value + ")",
-            AggregateFunction.Max => "max(" + value + ")",
-            AggregateFunction.Sum => Sum(aggregate, value),
-            _ => Average(aggregate, value),
+            AggregateFunction.Count when aggregate.IsDistinct => DistinctCount(
+                aggregate,
+                value,
+                filterCondition,
+                filter,
+                distinctParts
+            ),
+            AggregateFunction.Count => "CAST(count(*)" + filter + " AS integer)",
+            AggregateFunction.Any => "(count(*)" + filter + " > 0)",
+            AggregateFunction.All => "(count(*)" + filter + " = 0)",
+            AggregateFunction.Min => "min(" + value + ")" + filter,
+            AggregateFunction.Max => "max(" + value + ")" + filter,
+            AggregateFunction.Sum => Sum(aggregate, value, filter),
+            _ => Average(aggregate, value, filter),
         };
+    }
 
     // C# adds up single precision in double precision.
-    private string Sum(AggregateExpr aggregate, string value)
+    private string Sum(AggregateExpr aggregate, string value, string filter)
     {
-        var sum = "COALESCE(sum(" + Widened(aggregate.ValueType, value) + "), 0)";
+        var sum = "COALESCE(sum(" + Widened(aggregate.ValueType, value) + ")" + filter + ", 0)";
 
         return aggregate.Type.Name is "Int" or "Long" or "Float"
             ? "CAST(" + sum + " AS " + TypeName(aggregate.Type) + ")"
             : sum;
     }
 
-    // The sum over the count, both NULL-skipping, which is NULL for no value: nothing is divided by zero.
-    private static string Average(AggregateExpr aggregate, string value)
+    private static string DistinctCount(
+        AggregateExpr aggregate,
+        string value,
+        string? filterCondition,
+        string filter,
+        IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
+    )
     {
-        var count = "count(" + value + ")";
+        var target =
+            distinctParts.Count > 1
+                ? "(" + string.Join(", ", distinctParts.Select(x => x.Sql)) + ")"
+                : value;
+
+        var nonNull = "CAST(count(DISTINCT " + target + ")" + filter + " AS integer)";
+
+        if (!aggregate.DistinctIncludesNull || distinctParts.Count > 1)
+        {
+            return nonNull;
+        }
+
+        return "("
+            + nonNull
+            + " + CASE WHEN count(*)"
+            + NullDistinctFilter(value, filterCondition)
+            + " > 0 THEN 1 ELSE 0 END)";
+    }
+
+    // The sum over the count, both NULL-skipping, which is NULL for no value: nothing is divided by zero.
+    private static string Average(AggregateExpr aggregate, string value, string filter)
+    {
+        var count = "count(" + value + ")" + filter;
 
         if (aggregate.Type == GoodbType.Decimal)
         {
             return "round((sum("
                 + value
-                + ") + "
+                + ")"
+                + filter
+                + " + "
                 + ExactZero
                 + ") / "
                 + count
@@ -942,7 +989,12 @@ internal sealed partial class PostgreSqlRenderer : SqlDialectRendererBase
         }
 
         var average =
-            "CAST(sum(" + Widened(aggregate.ValueType, value) + ") AS double precision) / " + count;
+            "CAST(sum("
+            + Widened(aggregate.ValueType, value)
+            + ")"
+            + filter
+            + " AS double precision) / "
+            + count;
 
         return aggregate.Type.Name == "Float" ? "CAST(" + average + " AS real)" : average;
     }

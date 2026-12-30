@@ -715,6 +715,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         ComposeWhere(composer, block.Where, numbered);
 
+        AppendSpliced(composer, GroupByClause(block.GroupBy, numbered), default);
+
+        ComposeHaving(composer, block.Having, numbered);
+
         AppendSpliced(
             composer,
             OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []),
@@ -965,7 +969,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         EquatableArray<string> outerGuards,
         bool conditionKeyword = false,
         bool startsConditions = false,
-        bool inConditionalWhere = false
+        bool inConditionalWhere = false,
+        ConditionClause clause = ConditionClause.Where
     )
     {
         if (text.Length == 0)
@@ -975,7 +980,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         if (_spliced is null || text.IndexOf(SpliceMarker) < 0)
         {
-            AppendPlainPart(composer, text, outerGuards, conditionKeyword, startsConditions);
+            AppendPlainPart(
+                composer,
+                text,
+                outerGuards,
+                conditionKeyword,
+                startsConditions,
+                clause
+            );
+
             return;
         }
 
@@ -994,7 +1007,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     text.Substring(position),
                     outerGuards,
                     needsKeyword,
-                    needsStart
+                    needsStart,
+                    clause
                 );
 
                 break;
@@ -1018,7 +1032,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     text.Substring(position, open - position + 1),
                     outerGuards,
                     needsKeyword,
-                    needsStart
+                    needsStart,
+                    clause
                 );
 
                 position = open + 1;
@@ -1032,7 +1047,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     text.Substring(position, open - position),
                     outerGuards,
                     needsKeyword,
-                    needsStart
+                    needsStart,
+                    clause
                 );
             }
 
@@ -1042,7 +1058,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 outerGuards,
                 inConditionalWhere,
                 needsKeyword,
-                needsStart
+                needsStart,
+                clause
             );
 
             position = close + 1;
@@ -1103,22 +1120,37 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return numbered ? Bound(limit.ParameterIndex) : Marked(limit.ParameterIndex);
     }
 
+    private void ComposeWhere(SqlComposer composer, EquatableArray<SqlExpr> where, bool numbered) =>
+        ComposeConditions(composer, where, numbered, ConditionClause.Where);
+
+    private void ComposeHaving(
+        SqlComposer composer,
+        EquatableArray<SqlExpr> having,
+        bool numbered
+    ) => ComposeConditions(composer, having, numbered, ConditionClause.Having);
+
     // Unconditional conditions come first, so that what follows them knows its keyword.
-    private void ComposeWhere(SqlComposer composer, EquatableArray<SqlExpr> where, bool numbered)
+    private void ComposeConditions(
+        SqlComposer composer,
+        EquatableArray<SqlExpr> conditions,
+        bool numbered,
+        ConditionClause clause
+    )
     {
-        var always = where.Where(x => x is not ConditionalExpr).ToList();
+        var always = conditions.Where(x => x is not ConditionalExpr).ToList();
 
         if (always.Count > 0)
         {
-            var conditions = always.Select(x => RenderConjunct(x, where.Count, numbered));
-            AppendSpliced(composer, " WHERE " + string.Join(" AND ", conditions), default);
+            var keyword = clause == ConditionClause.Having ? " HAVING " : " WHERE ";
+            var rendered = always.Select(x => RenderConjunct(x, conditions.Count, numbered));
+            AppendSpliced(composer, keyword + string.Join(" AND ", rendered), default);
         }
 
         var isFirst = true;
 
-        foreach (var conditional in where.OfType<ConditionalExpr>())
+        foreach (var conditional in conditions.OfType<ConditionalExpr>())
         {
-            var condition = RenderConjunct(conditional.Condition, where.Count, numbered);
+            var condition = RenderConjunct(conditional.Condition, conditions.Count, numbered);
 
             if (always.Count > 0)
             {
@@ -1132,13 +1164,23 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     conditional.Guards,
                     conditionKeyword: true,
                     startsConditions: isFirst,
-                    inConditionalWhere: true
+                    inConditionalWhere: true,
+                    clause: clause
                 );
             }
 
             isFirst = false;
         }
     }
+
+    private string GroupByClause(EquatableArray<SqlGroupExpr> terms, bool numbered) =>
+        terms.Count == 0
+            ? string.Empty
+            : " GROUP BY "
+                + string.Join(
+                    ", ",
+                    terms.Select(x => RenderOperand(RenderKey(x.Expr, numbered), x.Type))
+                );
 
     protected string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
         OrderByClause(terms, numbered, selected: []);
@@ -1209,6 +1251,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var isPlain =
             block is { Take: null, Skip: null, Distinct: false }
+            && block.GroupBy.Count == 0
             && (block.OrderBy.Count == 0 || block.IsOrderTotal)
             && block.From is TableSource
             && block.Joins.All(x => x is SqlJoin)
@@ -1307,7 +1350,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         );
 
     /// <summary>Writes an aggregate of a value already written; <paramref name="value"/> is empty for a count.</summary>
-    protected abstract string RenderAggregate(AggregateExpr aggregate, string value);
+    protected abstract string RenderAggregate(
+        AggregateExpr aggregate,
+        string value,
+        string? filterCondition,
+        IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
+    );
 
     protected void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
     {
@@ -1513,7 +1561,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ")",
             AggregateExpr a => RenderAggregate(
                 a,
-                a.Value is null ? string.Empty : RenderExpr(a.Value, numbered)
+                a.Value is null ? string.Empty : RenderExpr(a.Value, numbered),
+                a.Filter is null ? null : RenderCondition(a.Filter, numbered),
+                a.DistinctParts.Count == 0
+                    ? []
+                    : [.. a.DistinctParts.Select(x => (RenderExpr(x.Expr, numbered), x.Type))]
             ),
             NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
             RowNumberExpr r => "row_number() OVER ("
@@ -1833,10 +1885,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         string text,
         EquatableArray<string> outerGuards,
         bool needsKeyword,
-        bool needsStart
+        bool needsStart,
+        ConditionClause clause
     )
     {
-        AppendPlainPart(composer, text, outerGuards, needsKeyword, needsStart);
+        AppendPlainPart(composer, text, outerGuards, needsKeyword, needsStart, clause);
 
         return outerGuards.Count > 0 ? (false, false) : (needsKeyword, needsStart);
     }
@@ -1846,7 +1899,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         string text,
         EquatableArray<string> outerGuards,
         bool conditionKeyword,
-        bool startsConditions
+        bool startsConditions,
+        ConditionClause clause
     )
     {
         if (outerGuards.Count == 0)
@@ -1862,6 +1916,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 ConditionKeyword: conditionKeyword,
                 StartsConditions: startsConditions
             )
+            {
+                Clause = clause,
+            }
         );
     }
 
@@ -1871,7 +1928,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         EquatableArray<string> outerGuards,
         bool inConditionalWhere,
         bool needsKeyword,
-        bool needsStart
+        bool needsStart,
+        ConditionClause clause
     )
     {
         foreach (var inner in fragments)
@@ -1893,6 +1951,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                     )
                     {
                         OtherwiseGuards = otherwiseGuards,
+                        Clause = clause,
                     }
                 );
 
@@ -1919,4 +1978,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         return (needsKeyword, needsStart);
     }
+
+    protected static string FilterClause(string? condition) =>
+        condition is null ? string.Empty : " FILTER (WHERE " + condition + ")";
+
+    protected static string NullDistinctFilter(string value, string? condition) =>
+        condition is null
+            ? " FILTER (WHERE (" + value + ") IS NULL)"
+            : " FILTER (WHERE (" + condition + ") AND (" + value + ") IS NULL)";
 }

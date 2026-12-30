@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -18,6 +19,16 @@ internal sealed record CollectionRefusal(DiagnosticDescriptor Descriptor, string
         new(DiagnosticDescriptors.UnsupportedForm, ["a collection is not read in a mutation"]);
 }
 
+/// <summary>Snapshot of the active lexical scope, join target, and nesting depth saved by <see cref="UnitScope.Enter"/>.</summary>
+internal readonly record struct ScopeFrame(
+    VisibleNames Names,
+    HashSet<string> TakenAliases,
+    ImmutableDictionary<string, int> AliasDepths,
+    List<SqlJoin> Joins,
+    int BlockDepth,
+    Stage? OpenGroupedStage
+);
+
 /// <summary>
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
 /// expressions need and every value they bind, in the order of the SQL parameter numbers.
@@ -29,6 +40,9 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     // The rows of the items read so far, each with how many values were bound when it was first read.
     private readonly List<(ItemRow Item, int Binds)> _items = [];
+
+    // Transactional log of mutations appended to grouped stages during speculative reads, rolled back by Forget (087).
+    private readonly List<GroupStageMutation> _groupMutations = [];
 
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
@@ -47,6 +61,14 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     private HashSet<string> _takenAliases = unit.WithoutFrom
         ? [SingleRowSource.AliasName]
         : [unit.Alias];
+
+    // Block depth at which each SQL alias was introduced, so hoisted group aggregates refuse enclosing nested aliases (087).
+    private ImmutableDictionary<string, int> _aliasDepths = ImmutableDictionary
+        .Create<string, int>(System.StringComparer.Ordinal)
+        .Add(unit.WithoutFrom ? SingleRowSource.AliasName : unit.Alias, 0);
+
+    // Active grouped stage of the current query block while still open, so outer-row joins cannot enter GROUP BY (087).
+    private Stage? _openGroupedStage;
 
     public IReadOnlyList<SqlBind> Binds => _binds;
 
@@ -85,11 +107,26 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
     /// <summary>Whether there is a row whose members can be read, as the update of an upsert has one.</summary>
     public bool ReadsRow { get; set; } = unit.ReadsRow;
 
+    /// <summary>
+    /// Block depth of the group currently being aggregated by <c>from x in g</c>, or <see langword="null"/> outside a
+    /// group aggregate query (087).
+    /// </summary>
+    public int? GroupAggregateDepth { get; set; }
+
+    /// <summary>Whether translation is currently inside a <c>from x in g</c> group aggregate query (087).</summary>
+    public bool IsInsideGroupAggregate => GroupAggregateDepth is not null;
+
     /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
     public CollectionPlanner? Collections { get; set; }
 
     /// <summary>What translates aggregate functions over collections and inline queries; a mutation has none.</summary>
     public AggregatePlanner? Aggregates { get; set; }
+
+    /// <summary>The visible names in the current scope.</summary>
+    public VisibleNames CurrentNames => _names;
+
+    /// <summary>How many nested query blocks surround the current translation site (087).</summary>
+    public int BlockDepth { get; private set; }
 
     protected override bool ReadsCollections => Collections is not null;
 
@@ -99,7 +136,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     /// <summary>The number of values bound so far.</summary>
     public int BindCount => _binds.Count;
-
     /// <summary>The names of the rows that can be read here.</summary>
     public IEnumerable<RowSymbol> Rows => _names.Rows.Values;
 
@@ -108,29 +144,179 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     protected override string Subject => unit.Name;
 
-    /// <summary>Forgets the values bound after the first <paramref name="count"/>.</summary>
-    public void Forget(int count)
-    {
-        _binds.RemoveRange(count, _binds.Count - count);
-        _items.RemoveAll(x => x.Binds > count);
+    /// <summary>Whether parameter <paramref name="parameterIndex"/> (1-based) was bound under one or more <c>when</c> guards.</summary>
+    public bool IsGuardedBind(int parameterIndex) =>
+        parameterIndex > 0
+        && parameterIndex <= _binds.Count
+        && _binds[parameterIndex - 1].Guards.Count > 0;
 
-        foreach (var forgotten in _numbers.Where(x => x.Value > count).ToList())
+    /// <summary>The nesting depth at which SQL <paramref name="alias"/> was introduced, or 0 when root/unknown (087).</summary>
+    public int AliasDepth(string alias) =>
+        _aliasDepths.TryGetValue(alias, out var depth) ? depth : 0;
+
+    /// <summary>Records SQL <paramref name="alias"/> at the current <see cref="BlockDepth"/> when first introduced (087).</summary>
+    public void DeclareAlias(string alias) => DeclareAlias(alias, BlockDepth);
+
+    /// <summary>Records SQL <paramref name="alias"/> at <paramref name="depth"/> and reserves it as taken (087).</summary>
+    public void DeclareAlias(string alias, int depth)
+    {
+        _takenAliases.Add(alias);
+
+        if (!_aliasDepths.ContainsKey(alias))
         {
-            _numbers.Remove(forgotten.Key);
+            _aliasDepths = _aliasDepths.SetItem(alias, depth);
         }
     }
 
-    /// <summary>Remembers what is in scope, for <see cref="Leave"/>.</summary>
-    public (VisibleNames Names, HashSet<string> TakenAliases) Enter()
+    /// <summary>
+    /// Block depth where a join targeting <paramref name="ownerAlias"/> lives: the current block outside group
+    /// aggregates, or at least the active group's block depth inside <c>from x in g</c> (087).
+    /// </summary>
+    public int JoinTargetDepth(string ownerAlias) =>
+        GroupAggregateDepth is { } groupDepth
+            ? System.Math.Max(groupDepth, AliasDepth(ownerAlias))
+            : BlockDepth;
+
+    /// <summary>
+    /// Block depth where <paramref name="join"/>'s target alias lives: the current block outside group aggregates, or
+    /// at least the active group's block depth inside <c>from x in g</c> (087).
+    /// </summary>
+    public int JoinTargetDepth(SqlJoin join) =>
+        GroupAggregateDepth is { } groupDepth
+            ? System.Math.Max(groupDepth, JoinDepth(join))
+            : BlockDepth;
+
+    /// <summary>The maximum block depth of source aliases referenced by <paramref name="join"/>'s condition (087).</summary>
+    public int JoinDepth(SqlJoin join)
     {
-        var outer = (_names, _takenAliases);
+        var target = join.Target.Alias;
+        var maxDepth = 0;
+
+        foreach (var alias in SqlRewriter.Reads(join.On))
+        {
+            if (alias != target && AliasDepth(alias) is var depth && depth > maxDepth)
+            {
+                maxDepth = depth;
+            }
+        }
+
+        return maxDepth;
+    }
+
+    /// <summary>
+    /// Admits <paramref name="join"/> into <paramref name="targetJoins"/> (or <see cref="Joins"/>) once, refusing any
+    /// new join in an open grouped block outside <c>from x in g</c> and recording its target alias depth (087).
+    /// </summary>
+    public bool TryAddJoin(
+        SqlJoin join,
+        int aliasDepth,
+        LocationInfo location,
+        List<SqlJoin>? targetJoins = null
+    )
+    {
+        if (_openGroupedStage is { IsClosed: false } && !IsInsideGroupAggregate)
+        {
+            Report(
+                DiagnosticDescriptors.UnsupportedGroupQueryClause,
+                location,
+                "cannot join or navigate an outer-query row after 'group'; bind the value with 'let' before the subquery or include it in 'by'"
+            );
+
+            return false;
+        }
+
+        var list = targetJoins ?? Joins;
+
+        if (join.Target.Alias is { } target)
+        {
+            DeclareAlias(target, aliasDepth);
+
+            if (list.Any(x => x.Target.Alias == target))
+            {
+                return true;
+            }
+        }
+
+        list.Add(join);
+
+        return true;
+    }
+
+    /// <summary>Captures a rollback mark for parameter binds, map items, and grouped-stage mutations.</summary>
+    public ScopeCheckpoint Checkpoint() => ScopeCheckpoint.Capture(this);
+
+    /// <summary>Forgets every bind, map item, and grouped-stage mutation added after <paramref name="checkpoint"/>.</summary>
+    public void Forget(ScopeCheckpoint checkpoint) => checkpoint.Restore(this);
+
+    private void Restore(int binds, int groupMutations)
+    {
+        _binds.RemoveRange(binds, _binds.Count - binds);
+        _items.RemoveAll(x => x.Binds > binds);
+
+        foreach (var forgotten in _numbers.Where(x => x.Value > binds).ToList())
+        {
+            _numbers.Remove(forgotten.Key);
+        }
+
+        RollbackGroupMutations(groupMutations);
+    }
+
+    /// <summary>Remembers the active lexical scope within the current query block, for <see cref="Leave"/>.</summary>
+    public ScopeFrame Enter() =>
+        new(_names, _takenAliases, _aliasDepths, Joins, BlockDepth, _openGroupedStage);
+
+    /// <summary>
+    /// Atomically enters an isolated nested query block backed by <paramref name="joins"/>, returning the caller's
+    /// <see cref="ScopeFrame"/> for <see cref="Leave"/> (087).
+    /// </summary>
+    public ScopeFrame EnterNestedBlock(List<SqlJoin> joins)
+    {
+        var outer = new ScopeFrame(
+            _names,
+            _takenAliases,
+            _aliasDepths,
+            Joins,
+            BlockDepth,
+            _openGroupedStage
+        );
+
         _takenAliases = new(_takenAliases);
+        Joins = joins;
+        BlockDepth++;
+        _openGroupedStage = null;
 
         return outer;
     }
 
-    public void Leave((VisibleNames Names, HashSet<string> TakenAliases) outer) =>
-        (_names, _takenAliases) = outer;
+    public void Leave(ScopeFrame outer)
+    {
+        var leftNestedBlock = BlockDepth != outer.BlockDepth;
+        _names = outer.Names;
+        Joins = outer.Joins;
+        BlockDepth = outer.BlockDepth;
+
+        if (!leftNestedBlock)
+        {
+            return;
+        }
+
+        _openGroupedStage = outer.OpenGroupedStage;
+        _takenAliases = outer.TakenAliases;
+
+        // Preserve aliases recorded at outer block depths while inside the nested block (e.g. hoisted group joins).
+        var keptDepths = outer.AliasDepths;
+
+        foreach (var entry in _aliasDepths)
+        {
+            if (entry.Value <= outer.BlockDepth && !keptDepths.ContainsKey(entry.Key))
+            {
+                keptDepths = keptDepths.SetItem(entry.Key, entry.Value);
+                _takenAliases.Add(entry.Key);
+            }
+        }
+
+        _aliasDepths = keptDepths;
+    }
 
     /// <summary>The names in scope as they are now, which later declarations do not change.</summary>
     public VisibleNames Capture() => _names;
@@ -144,7 +330,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         unit.Names?.Describe(row.Declaration, row.Entity.Model.Name);
 
         _names = _names.With(row);
-        _takenAliases.Add(row.SqlAlias);
+        DeclareAlias(row.SqlAlias);
     }
 
     public void Declare(string name, LetSymbol let)
@@ -156,14 +342,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             names.Describe(let.Declaration, type);
         }
 
-        _names = _names.With(name, let);
+        // Unused lets keep no dead SQL after their hover type is recorded, so sealing a grouped stage never emits them.
+        _names = _names.With(name, let.IsUnused ? let with { Value = null } : let);
     }
 
     // A value that was refused has no type to tell, and what holds rows is read where it is used.
     private static string? TypeOf(LetSymbol let) =>
         let switch
         {
-            { Value: { } value } => value.Type.Name + (value.CanBeNull ? "?" : string.Empty),
+            { Value: { } value } => value.TypeDescription,
             { Collection: not null } => "a collection",
             _ => null,
         };
@@ -172,7 +359,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     public LetSymbol? Let(string name) => _names.Lets.TryGetValue(name, out var let) ? let : null;
 
-    /// <summary>Whether an expression reads a member of a row, itself or through a <c>let</c>.</summary>
+    /// <summary>Whether an expression reads a member of a row or group, itself or through a <c>let</c>.</summary>
     public bool ReadsAnyRow(Expression expression) =>
         expression
             .DescendantsAndSelf()
@@ -180,16 +367,41 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
                 x switch
                 {
                     NameExpression name => NamesRow(name),
+                    AggregateCallExpression call => ReadsAnyRow(call.Argument),
+                    SubqueryExpression subquery => subquery.Query.IsGroupSource
+                        || (
+                            subquery.Query.SourceSegments.Count > 1
+                            && NamesRow(
+                                new NameExpression(subquery.Query.SourceSegments, subquery.Location)
+                            )
+                        ),
                     // The collection of 'x in name' is not a node of its own, and a 'let' can name one of a row.
                     MembershipExpression { Parameter: { } list } => LetReadsRow(list.Name),
                     _ => false,
                 }
             );
 
-    private bool NamesRow(NameExpression name) =>
-        _names.Rows.TryGetValue(name.Segments[0].Text, out var row)
-            ? name.Segments.Count > 1 || row.IsOptional
-            : LetReadsRow(name.Segments[0].Text);
+    private bool NamesRow(NameExpression name)
+    {
+        var first = name.Segments[0].Text;
+
+        if (_names.Rows.TryGetValue(first, out var row))
+        {
+            return name.Segments.Count > 1 || row.IsOptional;
+        }
+
+        if (_names.GroupShapes.ContainsKey(first))
+        {
+            return name.Segments.Count > 1;
+        }
+
+        if (_names.Groups.ContainsKey(first))
+        {
+            return true;
+        }
+
+        return LetReadsRow(first);
+    }
 
     private bool LetReadsRow(string name) =>
         _names.Lets.TryGetValue(name, out var let) && let.ReadsRow;
@@ -203,7 +415,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             NameExpression { Segments.Count: 1 } x => IsKeyName(x.Segments[0].Text),
             NameExpression x => Row(x.Segments[0].Text) is { } row
                 ? ColumnsAlong(row, x.Segments) is { IsReference: true }
-                : IsKeyOfRecord(x),
+            : Group(x.Segments[0].Text) is { } group
+            && x.Segments.Count >= 2
+            && group.Keys.TryGetValue(x.Segments[1].Text, out var groupKey)
+                ? IsCompositeGroupKeyPath(groupKey, x.Segments)
+            : GroupShape(x.Segments[0].Text) is { } shapeRow
+            && x.Segments.Count == 2
+            && shapeRow.Fields.TryGetValue(x.Segments[1].Text, out var shapeField)
+                ? shapeField.Value.Key is not null
+            : IsKeyOfRecord(x),
             _ => false,
         };
 
@@ -278,6 +498,16 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             return Bare(first);
         }
 
+        if (Group(first.Text) is { } group)
+        {
+            return ReadGroupKey(group, name);
+        }
+
+        if (GroupShape(first.Text) is { } shapeRow)
+        {
+            return ReadGroupShapeMember(shapeRow, name);
+        }
+
         if (Row(first.Text) is not { } row)
         {
             ReportNoRow(first);
@@ -296,7 +526,7 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             SayMembers(name.Segments, held.Declarations);
 
-            return Read(held, row);
+            return Read(held, row, name.Location);
         }
 
         var path = NavigationPath.Resolve(
@@ -314,7 +544,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         }
 
         SayMembers(name.Segments, path);
-        var alias = JoinPath.Add(path.Hops, row, Joins, unit.Convention);
+
+        if (AddNavigationJoins(path.Hops, row, name.Location) is not { } alias)
+        {
+            return null;
+        }
 
         return new Operand(
             unit.Entities.ColumnOf(
@@ -502,7 +736,6 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             )
             : null;
     }
-
     // Whether the columns under a path are all that it stands for: a part of a key that is a reference shares some of
     // its columns with the members of that key, and is read through a join then. A value of that part is one column.
     private bool HoldsWhole(CatalogEntity target, List<string> path, List<ReferenceColumn> under)
@@ -547,12 +780,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         unit.Entities.ReferenceKeyOf(part.Owner, part.Reference, unit.Convention)?.KeyType
         ?? unit.Entities.KeyTypeOf(part.Entity, default, unit.Convention, out _);
 
-    private Operand? Read(HeldColumns held, RowSymbol row)
+    private Operand? Read(HeldColumns held, RowSymbol row, LocationInfo location)
     {
         var alias =
-            held.Hops.Count == 0
-                ? row.SqlAlias
-                : JoinPath.Add(held.Hops, row, Joins, unit.Convention);
+            held.Hops.Count == 0 ? row.SqlAlias : AddNavigationJoins(held.Hops, row, location);
+
+        if (alias is null)
+        {
+            return null;
+        }
 
         var qualifier = QualifiesRoot || !row.IsRoot || held.Hops.Count > 0 ? alias : null;
 
@@ -651,31 +887,33 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     // The column, in the table of the entity that is compared, that one of these holds: what two keys pair their parts by,
     // however each of them is reached.
-    private string ReferredColumn(HeldColumns held, ReferenceColumn column)
+    private string ReferredColumn(HeldColumns held, ReferenceColumn column) =>
+        KeyPathMetadata.ReferredColumn(
+            unit.Entities,
+            unit.Convention,
+            unit.Entities.Target(held.Owner, held.Reference)!,
+            column.Referenced,
+            held.Path
+        );
+
+    private string? AddNavigationJoins(
+        IReadOnlyList<NavigationHop> hops,
+        RowSymbol row,
+        LocationInfo location
+    )
     {
-        var entity = unit.Entities.Target(held.Owner, held.Reference)!;
-        var referred = column.Referenced;
+        var (alias, built) = JoinPath.Build(hops, row, unit.Convention);
+        var depth = JoinTargetDepth(row.SqlAlias);
 
-        foreach (var name in held.Path)
+        foreach (var join in built)
         {
-            var reference = entity.Model.References.First(x => x.Name == name);
-
-            var part = unit
-                .Entities.ColumnsOf(entity, reference, unit.Convention)
-                .FirstOrDefault(x => x.Column == referred);
-
-            // Only a schema that is refused has none, as one with '@primary' on a reference.
-            if (part is null)
+            if (!TryAddJoin(join, depth, location))
             {
-                return referred;
+                return null;
             }
-
-            referred = part.Referenced;
-
-            entity = unit.Entities.Target(entity, reference)!;
         }
 
-        return referred;
+        return alias;
     }
 
     private EquatableArray<ColumnExpr> GuardColumnsOf(HeldColumns held, string? qualifier) =>
@@ -724,6 +962,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
         {
             Invalid(first.Location, $"'{first.Text}' is a value, which has no members");
 
+            return;
+        }
+
+        if (ReportIfPreGroup(first))
+        {
             return;
         }
 
@@ -987,6 +1230,15 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             }
 
             return ParameterJsonType(first);
+        }
+
+        if (
+            name.Segments.Count == 2
+            && GroupShape(first) is { } shapeRow
+            && shapeRow.Fields.TryGetValue(name.Segments[1].Text, out var shapeField)
+        )
+        {
+            return shapeField.Value.Type;
         }
 
         if (
@@ -1750,6 +2002,19 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private Operand? Bare(NameSegment segment)
     {
+        if (Group(segment.Text) is { } group)
+        {
+            unit.Names?.Add(segment.Location, segment.Text, NameKind.GroupAlias, group.Declaration);
+
+            Report(
+                DiagnosticDescriptors.InvalidGroupScopeUse,
+                segment.Location,
+                $"cannot use group '{group.Name}' as a value; read its keys ('{group.Name}.…') or aggregate it with 'count({group.Name})' or 'sum(from x in {group.Name} select …)'"
+            );
+
+            return null;
+        }
+
         if (Let(segment.Text) is { } let)
         {
             unit.Names?.Add(segment.Location, segment.Text, NameKind.Let, let.Declaration);
@@ -1764,6 +2029,11 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
             }
 
             return let.Value;
+        }
+
+        if (ReportIfPreGroup(segment))
+        {
+            return null;
         }
 
         if (unit.Bindings.TryGetValue(segment.Text, out var binding))
@@ -1870,6 +2140,38 @@ internal sealed partial class UnitScope(UnitContext unit, List<DiagnosticInfo> d
 
     private static string Quoted(LiteralExpression literal) =>
         literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
+
+    /// <summary>
+    /// Opaque transactional rollback mark capturing parameter binds, map items, and grouped-stage mutations (087).
+    /// </summary>
+    internal readonly struct ScopeCheckpoint
+    {
+        private readonly UnitScope? _owner;
+        private readonly int _binds;
+        private readonly int _groupMutations;
+
+        private ScopeCheckpoint(UnitScope owner, int binds, int groupMutations)
+        {
+            _owner = owner;
+            _binds = binds;
+            _groupMutations = groupMutations;
+        }
+
+        internal void Restore(UnitScope scope)
+        {
+            if (!ReferenceEquals(_owner, scope))
+            {
+                throw new System.InvalidOperationException(
+                    "Checkpoint does not belong to this scope."
+                );
+            }
+
+            scope.Restore(_binds, _groupMutations);
+        }
+
+        internal static ScopeCheckpoint Capture(UnitScope scope) =>
+            new(scope, scope._binds.Count, scope._groupMutations.Count);
+    }
 }
 
 /// <summary>A name for a row: the root, a joined row, or the row of a query in parentheses.</summary>
@@ -1904,6 +2206,9 @@ internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool Re
 
     /// <summary>The names a collection was named among, which it is read with.</summary>
     public VisibleNames? Among { get; init; }
+
+    /// <summary>Whether nothing in the unit reads this binding, so its SQL and binds were discarded.</summary>
+    public bool IsUnused { get; init; }
 }
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>
@@ -1948,20 +2253,6 @@ internal sealed record HeldColumns(
     /// <summary>Whether the path ends in a reference, or at a key, and not in a value member.</summary>
     public bool IsReference => Member is null;
 }
-
-/// <summary>Where a path into the key of an entity ends.</summary>
-/// <param name="Owner">The entity that declares <paramref name="Reference"/>.</param>
-/// <param name="Reference">The reference leading to <paramref name="Entity"/>.</param>
-/// <param name="Entity">The entity that declares the value, or whose key it is.</param>
-/// <param name="Member">The value member, when the path ends at one.</param>
-/// <param name="Declarations">Where each member of the path is declared.</param>
-internal sealed record KeyPart(
-    CatalogEntity Owner,
-    ReferenceModel Reference,
-    CatalogEntity Entity,
-    PropertyModel? Member,
-    IReadOnlyList<LocationInfo?> Declarations
-);
 
 /// <summary>What a unit declares, for the expressions written in it.</summary>
 /// <param name="Name">The unit, as diagnostics name it.</param>

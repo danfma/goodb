@@ -54,6 +54,8 @@ internal sealed class QueryLimits
         var keys = 0;
         var pages = 0;
         var isPaged = false;
+        var isGrouped = false;
+        var localLets = new List<string>();
         var uses = LetUses.Of([.. block.Clauses], block.Select.Expressions);
 
         if (
@@ -95,6 +97,7 @@ internal sealed class QueryLimits
                 // The rows of the page keep their order, so its keys are written again for them.
                 total = total.WithParts(keys);
                 isPaged = false;
+                isGrouped = false;
             }
 
             foreach (var expression in clause.Expressions)
@@ -102,11 +105,23 @@ internal sealed class QueryLimits
                 var extent = Read(expression, names);
 
                 var written = clause is LetClause let
-                    ? Name(let, extent, uses[let], names)
+                    ? Name(let, extent, uses[let], isGrouped, names, localLets)
                     : extent;
 
                 keys = clause is OrderClause ? Extent.Sum(keys, extent.Parts) : keys;
                 total = total.Beside(written);
+            }
+
+            if (clause is GroupClause)
+            {
+                foreach (var local in localLets)
+                {
+                    names.Remove(local);
+                }
+
+                localLets.Clear();
+                isGrouped = true;
+                keys = 0;
             }
         }
 
@@ -131,7 +146,9 @@ internal sealed class QueryLimits
         LetClause let,
         Extent value,
         int uses,
-        ImmutableDictionary<string, Extent>.Builder names
+        bool isGrouped,
+        ImmutableDictionary<string, Extent>.Builder names,
+        List<string> localLets
     )
     {
         var chain = value.Chain + 1;
@@ -144,6 +161,8 @@ internal sealed class QueryLimits
             );
         }
 
+        localLets.Add(let.Name);
+
         if (let.NamesCollection && !value.IsValue)
         {
             // A collection is read again wherever it is used.
@@ -155,13 +174,15 @@ internal sealed class QueryLimits
             return value;
         }
 
-        // A value read once is written where it is read; one read twice is computed once, and is then one column.
-        var parts = uses < 2 ? value.Parts : 1;
+        // A value read once — or any post-group 'let' (which is inlined rather than computed in a LATERAL join) —
+        // carries its full parts into every use so chained post-group 'let's stay bounded by MaxParts.
+        var isInlined = uses < 2 || isGrouped;
+        var parts = isInlined ? value.Parts : 1;
 
         names[let.Name] = new Extent(value.Height, chain, Queries: 0, parts, IsValue: true);
 
-        // Read once, its parts are written there and are counted there.
-        return uses < 2 ? value with { Parts = 0 } : value;
+        // Inlined values have their parts counted at each use.
+        return isInlined ? value with { Parts = 0 } : value;
     }
 
     private Extent Read(Expression expression, ImmutableDictionary<string, Extent>.Builder names)

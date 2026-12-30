@@ -11,6 +11,9 @@ internal enum NameOrigin
 
     /// <summary>The item that each row of an insert from a list is of (055), whose entity is its <c>record</c>.</summary>
     Item,
+
+    /// <summary>The group introduced by <c>group … by … into g</c> (087).</summary>
+    Group,
 }
 
 /// <summary>A name that is in scope.</summary>
@@ -33,6 +36,12 @@ internal readonly record struct ScopedName(
 
     /// <summary>For a <c>let</c>, what it names.</summary>
     public Expressions.Expression? Value { get; init; }
+
+    /// <summary>For a <see cref="NameOrigin.Group"/>, the clause that declared its rows and keys (087).</summary>
+    public GroupClause? Group { get; init; }
+
+    /// <summary>For a <see cref="NameOrigin.Group"/>, the names visible right before <c>group</c> (087).</summary>
+    public IReadOnlyList<ScopedName>? PreGroupNames { get; init; }
 }
 
 /// <summary>
@@ -68,6 +77,33 @@ internal sealed class NamesInScope
     public bool IsLet(string name) =>
         _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Let);
 
+    public bool IsGroup(string name) =>
+        _names.Exists(x => x.Text == name && x.Origin == NameOrigin.Group);
+
+    /// <summary>
+    /// Ends the names introduced in the current query block since <paramref name="blockMark"/> and introduces the
+    /// group alias in their place, keeping outer query aliases intact (087).
+    /// </summary>
+    public void EnterGroup(int blockMark, ScopedName group)
+    {
+        _names.RemoveRange(blockMark, _names.Count - blockMark);
+        _names.Add(group);
+    }
+
+    /// <summary>Why <paramref name="name"/> is already taken outside the current block (before <paramref name="blockMark"/>), or <see langword="null"/>.</summary>
+    public string? TakenBefore(int blockMark, string name)
+    {
+        for (var i = 0; i < blockMark && i < _names.Count; i++)
+        {
+            if (_names[i].Text == name)
+            {
+                return Reason(_names[i].Origin);
+            }
+        }
+
+        return _functions.Contains(name) ? TakenByFunction : null;
+    }
+
     /// <summary>What a name stands for here, or <see langword="null"/> when the query introduced none of it.</summary>
     public ScopedName? Find(string name)
     {
@@ -86,14 +122,18 @@ internal sealed class NamesInScope
                 continue;
             }
 
-            return taken.Origin switch
-            {
-                NameOrigin.Row => "a row of the query has it",
-                NameOrigin.Let => "a 'let' of the query has it",
-                _ => "an item of the query has it",
-            };
+            return Reason(taken.Origin);
         }
 
         return _functions.Contains(name) ? TakenByFunction : null;
     }
+
+    private static string Reason(NameOrigin origin) =>
+        origin switch
+        {
+            NameOrigin.Row => "a row of the query has it",
+            NameOrigin.Let => "a 'let' of the query has it",
+            NameOrigin.Group => "a group of the query has it",
+            _ => "an item of the query has it",
+        };
 }

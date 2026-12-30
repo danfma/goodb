@@ -17,7 +17,7 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Name">The name of a row.</param>
 /// <param name="Alias">The alias of the source in the statement.</param>
 internal sealed record CollectionRows(
-    (VisibleNames Names, HashSet<string> TakenAliases) Outer,
+    ScopeFrame Outer,
     VisibleNames Site,
     QueryBlockModel? Query,
     QueryStages Stages,

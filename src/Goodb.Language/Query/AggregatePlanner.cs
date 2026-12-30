@@ -21,9 +21,16 @@ internal sealed class AggregatePlanner(
     private const string RowsName = "__rows";
     private const string ValueName = "__v";
 
+    private readonly GroupAggregatePlanner _groupAggregates = new(scope, context);
+
     /// <summary>Plans <paramref name="call"/>, or returns <see langword="null"/> after reporting why it fails.</summary>
     public Operand? Read(AggregateCallExpression call)
     {
+        if (_groupAggregates.TryRead(call) is { Handled: true } grouped)
+        {
+            return grouped.Value;
+        }
+
         if (!scope.IsCollection(call.Argument))
         {
             return RefuseNonCollection(call);
@@ -35,8 +42,6 @@ internal sealed class AggregatePlanner(
         {
             return null;
         }
-
-        var collectionJoins = scope.Joins;
 
         try
         {
@@ -53,7 +58,6 @@ internal sealed class AggregatePlanner(
         finally
         {
             scope.Leave(aggregateRows.Rows.Outer);
-            scope.Joins = collectionJoins;
         }
     }
 
@@ -114,6 +118,22 @@ internal sealed class AggregatePlanner(
             );
         }
 
+        if (query.SourceSegments.Count == 1 && !query.IsLetSource && !query.IsGroupSource)
+        {
+            var segment = query.SourceSegments[0];
+
+            if (scope.Row(segment.Text) is not null)
+            {
+                scope.Report(
+                    DiagnosticDescriptors.AggregateWithoutGroup,
+                    segment.Location,
+                    $"'{segment.Text}' is a row, not a group; add 'group {segment.Text} by … into g' or write a query without 'from', such as 'select count(from …)'"
+                );
+
+                return (true, null);
+            }
+        }
+
         if (query.SourceSegments.Count <= 1)
         {
             return (false, null);
@@ -170,87 +190,93 @@ internal sealed class AggregatePlanner(
             return null;
         }
 
-        var callerJoins = scope.Joins;
+        var distinctItems =
+            innerRows.IsDistinct && innerRows.ReadsValues
+                ? Selected(query.Location, innerRows)
+                : null;
 
-        try
+        scope.Joins = innerRows.Stages.Current.FilterJoins;
+
+        if (!TrySelectedValue(query.Location, innerRows, out var selectedValue))
         {
-            var distinctItems =
-                innerRows.IsDistinct && innerRows.ReadsValues
-                    ? Selected(query.Location, innerRows)
-                    : null;
+            scope.Leave(innerRows.Outer);
 
-            scope.Joins = innerRows.Stages.Current.FilterJoins;
+            return null;
+        }
 
-            if (!TrySelectedValue(query.Location, innerRows, out var selectedValue))
-            {
-                scope.Leave(innerRows.Outer);
+        // A paged or grouped inner source must be sealed before outer clauses or select distinct run so they
+        // operate on the inner result rather than mutating the inner page or GROUP BY.
+        var mustSeal =
+            (innerRows.Stages.Current.IsPaged || innerRows.Stages.Current.IsGrouped)
+            && (query.Clauses.Count > 0 || (query.HasSelect && query.Select.Distinct));
 
-                return null;
-            }
+        var element =
+            mustSeal && innerRows.Stages.Current.IsGrouped
+                ? ExportGroupedSelectedValue(
+                    selectedValue,
+                    innerRows.Stages.Current,
+                    innerRows.Alias
+                )
+                : selectedValue;
 
-            scope.Use(innerRows.Site);
+        scope.Use(innerRows.Site);
 
-            if (selectedValue is not null)
-            {
-                scope.Declare(query.Alias, selectedValue with { Declaration = query.Location });
-            }
-            else
-            {
-                scope.Declare(
-                    new RowSymbol(query.Alias, innerRows.Alias, innerRows.Entity)
-                    {
-                        Declaration = query.Location,
-                    }
-                );
-            }
-
-            // A paged inner source must be sealed before outer clauses or select distinct run so they operate on the inner page.
-            if (
-                innerRows.Stages.Current.IsPaged
-                && (query.Clauses.Count > 0 || (query.HasSelect && query.Select.Distinct))
-            )
-            {
-                innerRows.Stages.Close();
-            }
-
-            var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
-
-            new ClausePlanner(scope, context, innerRows.Stages, uses)
-            {
-                Row = selectedValue is null
-                    ? new RowSymbol(query.Alias, innerRows.Alias, innerRows.Entity)
-                    : null,
-                IsNested = true,
-            }.Read(query.Clauses);
-
-            if (scope.Unit.WithoutFrom && query.HasSelect)
-            {
-                foreach (var selected in query.Select.Expressions)
+        if (element is not null)
+        {
+            scope.Declare(query.Alias, element with { Declaration = query.Location });
+        }
+        else
+        {
+            scope.Declare(
+                new RowSymbol(query.Alias, innerRows.Alias, innerRows.Entity)
                 {
-                    WhereClauses.RefuseOptional(
-                        selected,
-                        "select",
-                        scope,
-                        context.Query.DeclaredParameters
-                    );
+                    Declaration = query.Location,
                 }
-            }
-
-            return new AggregateRows(
-                innerRows with
-                {
-                    Query = query,
-                    Name = query.Alias,
-                    ReadsValues = innerRows.ReadsValues,
-                },
-                InnerDistinct: innerRows.IsDistinct,
-                DistinctItems: distinctItems
             );
         }
-        finally
+
+        if (mustSeal)
         {
-            scope.Joins = callerJoins;
+            innerRows.Stages.Close();
         }
+
+        var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
+
+        new ClausePlanner(scope, context, innerRows.Stages, uses)
+        {
+            Row = element is null
+                ? new RowSymbol(query.Alias, innerRows.Alias, innerRows.Entity)
+                : null,
+            IsNested = true,
+            OuterNames = innerRows.Site,
+            RootAlias = innerRows.Alias,
+        }.Read(query.Clauses);
+
+        if (scope.Unit.WithoutFrom && query.HasSelect)
+        {
+            foreach (var selected in query.Select.Expressions)
+            {
+                WhereClauses.RefuseOptional(
+                    selected,
+                    "select",
+                    scope,
+                    context.Query.DeclaredParameters
+                );
+            }
+        }
+
+        scope.Joins = innerRows.Stages.Current.FilterJoins;
+
+        return new AggregateRows(
+            innerRows with
+            {
+                Query = query,
+                Name = query.Alias,
+                ReadsValues = innerRows.ReadsValues,
+            },
+            InnerDistinct: innerRows.IsDistinct,
+            DistinctItems: distinctItems
+        );
     }
 
     // What an outer query alias stands for when layered over an inner collection: null when it is a row.
@@ -294,6 +320,19 @@ internal sealed class AggregatePlanner(
             return false;
         }
 
+        if (rows.Query?.Clauses.OfType<GroupClause>().Any() == true)
+        {
+            scope.Report(
+                DiagnosticDescriptors.InvalidAggregateArgument,
+                location,
+                "a grouped collection must select a value before another query can read it, as in 'select …'"
+            );
+
+            value = null;
+
+            return false;
+        }
+
         value = null;
 
         return true;
@@ -304,16 +343,24 @@ internal sealed class AggregatePlanner(
     {
         if (call.Argument.Unwrapped is NameExpression path)
         {
+            if (scope.ReportIfPreGroup(path.Segments[0]))
+            {
+                return null;
+            }
+
             if (path.Segments.Count == 1)
             {
                 var name = path.Segments[0].Text;
 
                 if (scope.Row(name) is not null)
                 {
-                    return InvalidArgument(
+                    scope.Report(
+                        DiagnosticDescriptors.AggregateWithoutGroup,
                         call.Location,
-                        $"'{call.Name}({name})' aggregates a group; without 'group by', write a query such as 'select {call.Name}(from …)'"
+                        $"'{call.Name}({name})' aggregates a group; add 'group {name} by … into g' or write a query without 'from', such as 'select {call.Name}(from …)'"
                     );
+
+                    return null;
                 }
 
                 if (scope.Let(name) is not null)
@@ -439,10 +486,11 @@ internal sealed class AggregatePlanner(
             );
         }
 
-        // Distinct values must be deduplicated before paging so skip/take slice the distinct sequence.
-        if (aggregate.IsDistinct && rows.Stages.Current.IsPaged)
+        // Distinct values or grouped rows must be evaluated before paging so skip/take slice the grouped or distinct
+        // sequence without moving aggregates outside GROUP BY.
+        if (rows.Stages.Current.IsPaged && (aggregate.IsDistinct || rows.Stages.Current.IsGrouped))
         {
-            return AllMatchDistinctPaged(aggregate, conditionExpr);
+            return AllMatchProjectedPaged(aggregate, conditionExpr, distinct: aggregate.IsDistinct);
         }
 
         if (rows.Stages.Current.IsPaged)
@@ -452,12 +500,27 @@ internal sealed class AggregatePlanner(
 
         scope.Joins = rows.Stages.Current.FilterJoins;
 
-        if (AllCondition(conditionExpr) is not { } operand)
+        if (AggregateOperands.AllCondition(scope, conditionExpr) is not { } operand)
         {
             return null;
         }
 
-        rows.Stages.Current.Where.Add(new NotTrueExpr(operand.Sql));
+        if (rows.Stages.Current.IsGrouped)
+        {
+            if (
+                rows.Stages.Current.GroupAlias is { } groupAlias
+                && SqlRewriter.HasSubqueryReadingGroupAggregate(operand.Sql, groupAlias)
+            )
+            {
+                return AllMatchProjected(aggregate, operand, joins: [], distinct: false);
+            }
+
+            rows.Stages.Current.Having.Add(new NotTrueExpr(operand.Sql));
+        }
+        else
+        {
+            rows.Stages.Current.Where.Add(new NotTrueExpr(operand.Sql));
+        }
 
         var block = rows.Stages.Assemble(
             rows.Table,
@@ -471,18 +534,32 @@ internal sealed class AggregatePlanner(
         );
     }
 
-    private Operand? AllMatchDistinctPaged(AggregateRows aggregate, Expression conditionExpr)
+    private Operand? AllMatchProjectedPaged(
+        AggregateRows aggregate,
+        Expression conditionExpr,
+        bool distinct
+    )
     {
-        var rows = aggregate.Rows;
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
 
-        if (AllCondition(conditionExpr) is not { } operand)
+        if (AggregateOperands.AllCondition(scope, conditionExpr) is not { } operand)
         {
             return null;
         }
 
-        var told = aggregate.OuterDistinct ? null : aggregate.DistinctItems;
+        return AllMatchProjected(aggregate, operand, joins, distinct);
+    }
+
+    private Operand AllMatchProjected(
+        AggregateRows aggregate,
+        Operand operand,
+        IReadOnlyList<SqlJoin> joins,
+        bool distinct
+    )
+    {
+        var rows = aggregate.Rows;
+        var told = !distinct || aggregate.OuterDistinct ? null : aggregate.DistinctItems;
         var output = PredicateTranslator.Output(operand);
 
         var values = rows.Stages.Assemble(
@@ -497,11 +574,14 @@ internal sealed class AggregatePlanner(
                 []
             )
             {
-                Distinct = true,
+                Distinct = distinct,
             }
         );
 
-        context.CheckDistinct(values);
+        if (distinct)
+        {
+            context.CheckDistinct(values);
+        }
 
         var column = new ColumnExpr(
             RowsName,
@@ -518,29 +598,6 @@ internal sealed class AggregatePlanner(
         };
 
         return new Operand(new ExistsBlockExpr(outer, Negated: true), GoodbType.Bool);
-    }
-
-    private Operand? AllCondition(Expression conditionExpr)
-    {
-        var operand = new PredicateTranslator(scope).Translate(conditionExpr, GoodbType.Bool);
-
-        if (operand is null)
-        {
-            return null;
-        }
-
-        if (!AggregateFunctions.Accepts(AggregateKind.All, operand.Type))
-        {
-            scope.Report(
-                DiagnosticDescriptors.InvalidAggregateValueType,
-                conditionExpr.Location,
-                $"'all' takes a query that selects a Bool, not {operand.TypeName}"
-            );
-
-            return null;
-        }
-
-        return scope.RefusesMissing(operand, conditionExpr.Location) ? null : operand;
     }
 
     private Operand? CountRows(AggregateCallExpression call, AggregateRows aggregate)
@@ -565,7 +622,7 @@ internal sealed class AggregatePlanner(
         var count = new AggregateExpr(AggregateFunction.Count, null, GoodbType.Int, GoodbType.Int);
 
         var block =
-            rows.Stages.Current.IsPaged || aggregate.IsDistinct
+            rows.Stages.Current.IsPaged || rows.Stages.Current.IsGrouped || aggregate.IsDistinct
                 ? Over(
                     aggregate,
                     selected ?? [new ExpressionItem(new OneExpr(GoodbType.Int))],
@@ -600,19 +657,15 @@ internal sealed class AggregatePlanner(
         var told = aggregate.OuterDistinct ? null : aggregate.DistinctItems;
         var value = new PredicateTranslator(scope).Read(valueExpr);
 
-        if (value is null || TypeOf(call, value.Type) is not { } type)
+        if (
+            value is null
+            || AggregateOperands.SummaryResultType(scope, call, value.Type) is not { } type
+        )
         {
             return null;
         }
 
-        var function = call.Kind switch
-        {
-            AggregateKind.Sum => AggregateFunction.Sum,
-            AggregateKind.Average => AggregateFunction.Average,
-            AggregateKind.Min => AggregateFunction.Min,
-            AggregateKind.Max => AggregateFunction.Max,
-            _ => throw new System.NotSupportedException($"Unknown aggregate: {call.Kind}"),
-        };
+        var function = AggregateOperands.SummaryFunction(call.Kind);
 
         var sql = PredicateTranslator.Output(value);
         var block = Aggregated(aggregate, joins, function, sql, value.Type, type, told);
@@ -643,7 +696,7 @@ internal sealed class AggregatePlanner(
         var rows = aggregate.Rows;
         var item = new ExpressionItem(value) { ValueType = valueType };
 
-        if (!rows.Stages.Current.IsPaged && !aggregate.IsDistinct)
+        if (!rows.Stages.Current.IsPaged && !rows.Stages.Current.IsGrouped && !aggregate.IsDistinct)
         {
             var direct = CollectionPlanner.Unordered(
                 rows.Stages.Assemble(
@@ -892,28 +945,30 @@ internal sealed class AggregatePlanner(
         return isValid;
     }
 
-    // The type C# gives the result, or null after reporting that the values have none.
-    private GoodbType? TypeOf(AggregateCallExpression call, GoodbType value)
-    {
-        if (AggregateFunctions.ResultTypeOf(call.Kind, value) is { } result)
-        {
-            return result;
-        }
-
-        scope.Report(
-            DiagnosticDescriptors.InvalidAggregateValueType,
-            call.Location,
-            $"'{call.Name}' does not take values of type {value}"
-        );
-
-        return null;
-    }
-
     private Operand? InvalidArgument(LocationInfo location, string message)
     {
         scope.Report(DiagnosticDescriptors.InvalidAggregateArgument, location, message);
 
         return null;
+    }
+
+    private static LetSymbol? ExportGroupedSelectedValue(
+        LetSymbol? selectedValue,
+        Stage stage,
+        string rootAlias
+    )
+    {
+        if (selectedValue?.Value is not { Key: null } value)
+        {
+            return selectedValue;
+        }
+
+        stage.ExportNamed(PredicateTranslator.Output(value), value.Type, ValueName);
+
+        return selectedValue with
+        {
+            Value = value.AsColumn(rootAlias, ValueName),
+        };
     }
 
     private static NameSegment Segment(string text, LocationInfo location) => new(text, location);

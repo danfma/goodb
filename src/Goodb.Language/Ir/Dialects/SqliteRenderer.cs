@@ -887,29 +887,84 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return ([.. tables, .. values], rest, later);
     }
 
-    protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
-        (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch
+    protected override string RenderAggregate(
+        AggregateExpr aggregate,
+        string value,
+        string? filterCondition,
+        IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
+    )
+    {
+        var filter = FilterClause(filterCondition);
+
+        return (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch
         {
-            (AggregateFunction.Count, _) => "count(*)",
-            (AggregateFunction.Sum, true) => "goodb_decimal_sum(" + value + ")",
-            (AggregateFunction.Average, true) => "goodb_decimal_avg(" + value + ")",
-            (AggregateFunction.Min, true) => "goodb_decimal_min(" + value + ")",
-            (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")",
-            (AggregateFunction.Min, _) => "min(" + value + ")",
-            (AggregateFunction.Max, _) => "max(" + value + ")",
-            (AggregateFunction.Sum, _) => Summed(aggregate, "COALESCE(sum(" + value + "), 0)"),
+            (AggregateFunction.Count, _) when aggregate.IsDistinct => DistinctCount(
+                aggregate,
+                value,
+                filterCondition,
+                filter,
+                distinctParts
+            ),
+            (AggregateFunction.Count, _) => "count(*)" + filter,
+            (AggregateFunction.Any, _) => "(count(*)" + filter + " > 0)",
+            (AggregateFunction.All, _) => "(count(*)" + filter + " = 0)",
+            (AggregateFunction.Sum, true) => "goodb_decimal_sum(" + value + ")" + filter,
+            (AggregateFunction.Average, true) => "goodb_decimal_avg(" + value + ")" + filter,
+            (AggregateFunction.Min, true) => "goodb_decimal_min(" + value + ")" + filter,
+            (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")" + filter,
+            (AggregateFunction.Min, _) => "min(" + value + ")" + filter,
+            (AggregateFunction.Max, _) => "max(" + value + ")" + filter,
+            (AggregateFunction.Sum, _) => Summed(
+                aggregate,
+                "COALESCE(sum(" + value + ")" + filter + ", 0)"
+            ),
             _ => Single(
                 aggregate,
                 (
                     aggregate.ValueType.IsInteger
-                        ? "CAST(sum(" + value + ") AS REAL)"
-                        : "sum(" + value + ")"
+                        ? "CAST(sum(" + value + ")" + filter + " AS REAL)"
+                        : "sum(" + value + ")" + filter
                 )
                     + " / count("
                     + value
                     + ")"
+                    + filter
             ),
         };
+    }
+
+    private string DistinctCount(
+        AggregateExpr aggregate,
+        string value,
+        string? filterCondition,
+        string filter,
+        IReadOnlyList<(string Sql, GoodbType Type)> distinctParts
+    )
+    {
+        if (distinctParts.Count > 1)
+        {
+            return "count(DISTINCT json_array("
+                + string.Join(", ", distinctParts.Select(x => TransportedDistinct(x.Sql, x.Type)))
+                + "))"
+                + filter;
+        }
+
+        var nonNull = "count(DISTINCT " + RenderOperand(value, aggregate.ValueType) + ")" + filter;
+
+        if (!aggregate.DistinctIncludesNull)
+        {
+            return nonNull;
+        }
+
+        return "("
+            + nonNull
+            + " + CASE WHEN count(*)"
+            + NullDistinctFilter(value, filterCondition)
+            + " > 0 THEN 1 ELSE 0 END)";
+    }
+
+    private static string TransportedDistinct(string value, GoodbType type) =>
+        type == GoodbType.Decimal ? "goodb_decimal_key(" + value + ")" : Transported(value, type);
 
     // SQLite adds whole numbers in 64 bits and the others in double precision.
     private static string Summed(AggregateExpr aggregate, string sum) =>
