@@ -182,15 +182,6 @@ entity E { id: Int @primary, name: String }
 ---
 
 ==================
-let followed by clause on same line requires semicolon (090)
-:error
-==================
-
-query q() { let a = 1 select a }
-
----
-
-==================
 let followed by semicolon and clause on same line is valid (090)
 ==================
 
@@ -207,6 +198,54 @@ query q() { let a = 1; select a }
         name: (identifier)
         (expression
           (number_literal))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))))))
+
+==================
+A clause after a let on the same line needs no semicolon (090)
+==================
+
+query q() { let a = 1 select a }
+query r() { from e in Item let a = e.order order by a select e }
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (number_literal))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier)))))
+  (query_definition
+    (identifier)
+    (parameter_list)
+    (query_statement
+      (from_clause
+        (identifier)
+        (qualified_identifier
+          (identifier))))
+    (query_statement
+      (let_clause
+        name: (identifier)
+        (expression
+          (member_expression
+            (expression
+              (identifier))
+            (identifier)))))
+    (query_statement
+      (order_by_clause
+        (order_term
+          (expression
+            (identifier)))))
     (query_statement
       (select_clause
         (expression

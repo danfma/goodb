@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Language — a clause may follow a `let` on the same line (#132)
+
+- `from e in Item let n = e.id where n > 0 select e` needs no `;` before `where`, as clauses need none after any other
+  clause. Two `let` on one line still take a `;` between them (`ORM655`). Every file that was right stays right.
+- `tooling/convert-annotations` puts a `;` only between two `let` on one line, and leaves those that are there. The
+  Tree-sitter grammars follow; they do not mark the missing `;` between two `let`, which the build reports.
+
 ### Break — entity key parameters, key comparisons and projections, and writing by key or parts (086, part 3)
 
 - **Entity key parameters (`ORM553` removed):** any entity with a primary key or an unconditional `unique` can now type

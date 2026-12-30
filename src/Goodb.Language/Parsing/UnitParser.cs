@@ -1686,7 +1686,8 @@ internal sealed partial class UnitParser
         return true;
     }
 
-    // Ends a 'let' binding (090): a new line or ';' is required before any following clause on the same line.
+    // Ends a 'let' binding (090). A clause may follow on the same line, as after any other clause: only another 'let'
+    // there takes a ';' or a new line before it.
     private void EndLetClause()
     {
         if (Current.Kind == TokenKind.Semicolon)
@@ -1696,16 +1697,7 @@ internal sealed partial class UnitParser
             return;
         }
 
-        if (
-            Current.Kind is TokenKind.RightBrace or TokenKind.RightParen or TokenKind.EndOfFile
-            || IsAtCursor
-            || (_pos > 0 && ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
-        )
-        {
-            return;
-        }
-
-        if (_pos > 0 && Current.Kind == TokenKind.Identifier)
+        if (IsKeyword("let") && !ItemEnd.IsNewLine(_tokens[_pos - 1], Current))
         {
             _diagnostics.Add(ItemEnd.MissingSeparator(_filePath, _tokens[_pos - 1], Current));
         }

@@ -136,7 +136,7 @@ public sealed class LineEndsConverterTests
         const string before = """
             module app;
 
-            query q() { from u in User let a = 1 where u.id == a select u { id name } }
+            query q() { from u in User let a = 1 let b = 2; where u.id == a select u { id name } }
 
             mutation m() {
               insert A a { a.id = 1 a.name = "x" } insert B b { b.id = 2 }
@@ -146,7 +146,7 @@ public sealed class LineEndsConverterTests
         const string expected = """
             module app
 
-            query q() { from u in User let a = 1; where u.id == a select u { id; name } }
+            query q() { from u in User let a = 1; let b = 2; where u.id == a select u { id; name } }
 
             mutation m() {
               insert A a { a.id = 1; a.name = "x" }; insert B b { b.id = 2 }
@@ -518,7 +518,7 @@ public sealed class LineEndsConverterTests
               select {
                 city = e.payload["city"]
                   as String
-                paid = count(from o in e.orders let x = o.total; where x > 0)
+                paid = count(from o in e.orders let x = o.total where x > 0)
               }
             }
             """;

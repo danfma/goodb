@@ -12664,8 +12664,11 @@ internal sealed class LineEndsRewriter
             {
                 var exprEnd = ScanQueryExpression(i + 3, end, stopAtNewLine: true);
 
+                // Any other clause follows a 'let' on the same line as it is.
                 i =
-                    _isWholeFile || exprEnd >= end || StartsQueryClause(exprEnd, end)
+                    exprEnd >= end
+                    || (_isWholeFile && _code.Is(exprEnd, ";"))
+                    || (_code.Is(exprEnd, "let") && StartsQueryClause(exprEnd, end))
                         ? EndItem(exprEnd - 1, exprEnd, end, isBlockItem: false)
                         : exprEnd;
 

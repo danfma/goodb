@@ -72,13 +72,13 @@ The generated SQL and C# stay byte-for-byte identical.
 
 ## Decided Edge Cases
 
-1. **`let` followed by any clause on the same line**:
-   After a `let` comes a new line or `;`, whatever follows it on the same line (another `let`, `where`, `join`,
-   `order by`, `skip`, `take`, `for`, `select`). Nothing is needed before a `let` that follows a clause (`from`,
-   `where`, etc.), and clauses among themselves stay free on one line.
+1. **`let` followed by any clause on the same line** (changed on 2026-12-30 by #132; before, every clause took a `;`):
+   A clause may follow a `let` on the same line, as it may follow every other clause: `where`, `join`, `left join`,
+   `order by`, `skip`, `take`, `for`, `select`. Only two `let` on one line take a `;` between them, as two items do. A
+   new line and `;` stay right everywhere.
+   - Valid: `from u in User let a = 1 where a > 0 select u`
    - Valid: `from u in User let a = 1; where a > 0 select u`
-   - Valid: `query q() { let a = 1; select a }`
-   - Error (`ORM655`, pointing between `1` and `select`): `query q() { let a = 1 select a }`
+   - Valid: `query q() { let a = 1 select a }`
    - Error (`ORM655`, pointing between `1` and `let`): `query q() { from u in User let a = 1 let b = 2; select u }`
 2. **Block-ended items in mutations and migrations vs top-level `.goql` declarations**:
    A command of a mutation (`insert`, `update`, `delete`, `with`, `atomic`), and a change or statement of a migration

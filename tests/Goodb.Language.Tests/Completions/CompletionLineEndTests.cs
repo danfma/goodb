@@ -42,6 +42,18 @@ public sealed class CompletionLineEndTests
     }
 
     [Test]
+    [Arguments("let t = o.total |")]
+    [Arguments("let t = o.total |select o")]
+    [Arguments("let t = o.total wh|")]
+    [Arguments("let t = o.total; |")]
+    public async Task Clauses_are_offered_on_the_line_of_a_let(string clause)
+    {
+        var labels = Asked.Labels($"module shop\nquery q() {{ from o in Order {clause} }}", Store);
+
+        await Assert.That(labels).Contains("where");
+    }
+
+    [Test]
     public async Task Entity_body_offers_rules_and_multiline_member_annotations_without_semicolons()
     {
         var afterMember = Asked.Labels(

@@ -383,39 +383,48 @@ public sealed class LineEndRulesTests
     }
 
     [Test]
-    [Arguments("query q() { let a = 1 select a }", "put ';' between '1' and 'select'")]
-    [Arguments(
-        "query q() { from e in Item let a = 1 let b = 2; select e }",
-        "put ';' between '1' and 'let'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 where e.id == a select e }",
-        "put ';' between '1' and 'where'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 order by e.id select e }",
-        "put ';' between '1' and 'order'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 skip 1 select e }",
-        "put ';' between '1' and 'skip'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 take 5 select e }",
-        "put ';' between '1' and 'take'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 join o in Item on o.id == e.id select e }",
-        "put ';' between '1' and 'join'"
-    )]
-    [Arguments(
-        "query q() { from e in Item let a = 1 for update select e }",
-        "put ';' between '1' and 'for'"
-    )]
-    public async Task Let_followed_by_a_clause_on_the_same_line_without_semicolon_reports_ORM655(
-        string unit,
-        string expectedMessage
+    [Arguments("query q() { let a = 1| select a }")]
+    [Arguments("query q() { from e in Item let a = 1| where e.id == a select e }")]
+    [Arguments("query q() { from e in Item let a = 1| order by e.id select e }")]
+    [Arguments("query q() { from e in Item let a = 1| order by e.id skip 1 select e }")]
+    [Arguments("stream query q() { from e in Item order by e.id let a = 1| skip 1 select e }")]
+    [Arguments("query q() { from e in Item order by e.id let a = 1| take 5 select e }")]
+    [Arguments("query q() { from e in Item let a = 1| join o in Item on o.id == a select e }")]
+    [Arguments("query q() { from e in Item let a = 1| left join o in Item on o.id == a select e }")]
+    [Arguments("query q() { from e in Item let a = 1| for update select e }")]
+    [Arguments("query q() { from e in Item let a = 1| select { e.id; a } }")]
+    [Arguments("query q() { let n = count(from e in Item let a = e.id| where a > 0)| select n }")]
+    [Arguments("query q() { from e in Item let a = e.order| order by a select e }")]
+    [Arguments("query q() { from e in Item let a = e.where| where a == 1 select e }")]
+    [Arguments("query q() { from e in Item let a = e.select| select { a } }")]
+    [Arguments("query q() { from e in Item order by e.id let take = e.take| take 5 select e }")]
+    [Arguments("query q() { from e in Item let order = e.id| order by order select e }")]
+    public async Task A_clause_after_a_let_on_the_same_line_is_read_as_after_a_semicolon(
+        string unit
     )
+    {
+        const string schema =
+            "module app\nentity Item { id: Int @primary; order: Int; where: Int; select: Int; take: Int }\n";
+
+        var free = unit.Replace("|", "");
+        var separated = unit.Replace("|", ";");
+        var ofFree = Run(schema + free);
+        var ofSeparated = Run(schema + separated);
+
+        await Assert.That(ofFree.Diagnostics).IsEmpty();
+        await Assert.That(ofFree.GeneratedTrees.Length).IsGreaterThan(0);
+
+        // The text of the file is in the source that creates the schema.
+        await Assert
+            .That(SourceOf(ofFree))
+            .IsEqualTo(SourceOf(ofSeparated).Replace(separated, free));
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Item let a = 1 let b = 2; select e }")]
+    [Arguments("query q() { from e in Item let a = 1 let b = 2 select { a; b } }")]
+    [Arguments("query q() { let a = 1 let b = 2 select { a; b } }")]
+    public async Task Two_lets_on_the_same_line_without_semicolon_report_ORM655(string unit)
     {
         var text = $"module app\nentity Item {{ id: Int @primary }}\n{unit}";
         var diagnostics = Run(text).Diagnostics;
@@ -424,7 +433,17 @@ public sealed class LineEndRulesTests
 
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
-            .Contains(expectedMessage);
+            .Contains("put ';' between '1' and 'let'");
+    }
+
+    [Test]
+    public async Task A_word_after_a_let_that_begins_no_clause_is_refused()
+    {
+        var diagnostics = Run(
+            "module app\nentity Item { id: Int @primary }\nquery q() { from e in Item let a = 1 b select e }"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
     }
 
     [Test]
@@ -1608,4 +1627,7 @@ public sealed class LineEndRulesTests
             .CreateDriver(new TestAdditionalText("schema/app.goql", text))
             .RunGenerators(CSharpCompilation.Create("LineEndTests"))
             .GetRunResult();
+
+    private static string SourceOf(GeneratorDriverRunResult result) =>
+        string.Join('\n', result.GeneratedTrees.Select(x => x.ToString()));
 }

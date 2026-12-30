@@ -50,7 +50,7 @@ public sealed class AggregateConverterTests
     )]
     [Arguments(
         "module app;\n\nquery q() {\n  from c in Customer\n  select {\n    n = (from o in c.orders join p in Product on p.code == o.code select p.id).Count(v => c.orders.Any(p => p.quantity == v * 2))\n  }\n}\n",
-        "module app\n\nquery q() {\n  from c in Customer\n  select {\n    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id; where any(from p1 in c.orders where p1.quantity == v * 2))\n  }\n}\n"
+        "module app\n\nquery q() {\n  from c in Customer\n  select {\n    n = count(from o in c.orders join p in Product on p.code == o.code let v = p.id where any(from p1 in c.orders where p1.quantity == v * 2))\n  }\n}\n"
     )]
     [Arguments(
         "module app;\n\nquery q(count: Int) {\n  from c in Customer\n  where c.orders.Any(count => count.total > 0 && count(count.items) > 0)\n  select c\n}\n",
@@ -204,7 +204,7 @@ public sealed class AggregateConverterTests
 
             query q() {
               from c in Customer
-              where any(from o in c.orders let x = o.total; where any(from y in c.orders let x1 = y.total + x; where x1 > 0))
+              where any(from o in c.orders let x = o.total where any(from y in c.orders let x1 = y.total + x where x1 > 0))
               select c
             }
             """;
@@ -337,7 +337,7 @@ public sealed class AggregateConverterTests
             query q() {
               from c in Customer
               select {
-                items = (from o1 in c.orders where any(from o in o1.lines let o2 = o.price; where o2 > 0) select o1 { id })
+                items = (from o1 in c.orders where any(from o in o1.lines let o2 = o.price where o2 > 0) select o1 { id })
               }
             }
             """;
@@ -458,7 +458,7 @@ public sealed class AggregateConverterTests
 
             query q(x: Decimal) {
               from c in Customer
-              where any(from o in c.orders let x1 = o.total; where any(from p in Product select distinct { x1 }))
+              where any(from o in c.orders let x1 = o.total where any(from p in Product select distinct { x1 }))
               select c
             }
             """;

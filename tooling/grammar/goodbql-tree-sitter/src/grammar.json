@@ -2203,8 +2203,16 @@
           "name": "expression"
         },
         {
-          "type": "SYMBOL",
-          "name": "_item_end"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": ";"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },
